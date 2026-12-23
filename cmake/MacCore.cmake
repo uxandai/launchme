@@ -17,11 +17,12 @@ list(APPEND LAUNCHME_CORE_SOURCES
     src/mac/media_mac.cpp
     src/mac/memory_usage_mac.cpp
     src/mac/power_mac.cpp
+    src/mac/wifi_mac.mm
     src/mac/proc_fs_mac.cpp
     src/mac/sensors_mac.cpp
     src/mac/system_audio_mac.cpp
     src/mac/trash_mac.mm
     src/mac/window_focus_mac.mm)
-list(APPEND LAUNCHME_CORE_LIBS "-framework AppKit" "-framework Foundation" "-framework CoreFoundation" "-framework CoreServices" "-framework CoreAudio" "-framework IOKit" "-framework Security")
+list(APPEND LAUNCHME_CORE_LIBS "-framework AppKit" "-framework Foundation" "-framework CoreFoundation" "-framework CoreServices" "-framework CoreAudio" "-framework IOKit" "-framework CoreWLAN" "-framework Security")
 # src/platform/embedded_resources.cpp's table is only in programs that show her pictures.
 add_link_options("LINKER:-U,_launchme_embedded_resources")

@@ -199,6 +199,8 @@ public:
     static int psfive(HWND window);
     static int snitch(HWND window);
     static int newViews(HWND window); // new_views_ui_cases.hpp
+    static int homeInside(HWND window); // home_inside_ui_cases.hpp
+    static int phoneApp(HWND window);   // phone_ui_cases.hpp
     static int glanceHub(HWND window, bool live = false);
     static int padCursor(HWND window);
     static int storeHub(HWND window);

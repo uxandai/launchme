@@ -545,6 +545,7 @@ void Launcher::buildShelves() {
         }
         if (!expanded.empty()) categories_ = std::move(expanded);
     }
+    if (homeInsideOpen() && !homeInsideApply()) home_inside_ = {}; // The rows were made afresh: the open one again.
     if (pc_source_) pc_library_ = pcSourceGames(*pc_source_);
     else pc_library_.clear();
     category_library_.clear();
@@ -856,6 +857,7 @@ void Launcher::bindShelfAllTile(size_t index, bool replace) {
 
 void Launcher::showCategory(size_t index) {
     if (index >= categories_.size()) return;
+    if (homeInsideOpen() && index != category_ && screen_ == ScreenMode::shelves) homeInsideRestore(); // Another row: that one is itself again.
     rememberPlace();
     screen_ = ScreenMode::shelves;
     category_rail_focus_ = false;

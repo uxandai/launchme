@@ -38,7 +38,9 @@ void closeSocket(Socket socket) { ::close(socket); }
 const char* reason(int status) {
     switch (status) {
     case 200: return "OK";
+    case 302: return "Found";
     case 400: return "Bad Request";
+    case 401: return "Unauthorized";
     case 403: return "Forbidden";
     case 404: return "Not Found";
     case 405: return "Method Not Allowed";
@@ -80,6 +82,11 @@ std::string Request::param(std::string_view name) const {
     return found == query.end() ? std::string{} : found->second;
 }
 
+std::string Request::header(std::string_view name) const {
+    const auto found = headers.find(name);
+    return found == headers.end() ? std::string{} : found->second;
+}
+
 std::string decode(std::string_view text) {
     std::string out;
     out.reserve(text.size());
@@ -104,6 +111,7 @@ std::optional<Request> parseHead(std::string_view head, size_t& length) {
     request.method = std::string(line.substr(0, first));
     auto target = line.substr(first + 1, second - first - 1);
     if (!target.starts_with('/')) return std::nullopt;
+    request.target = std::string(target);
     const auto question = target.find('?');
     request.path = decode(target.substr(0, question));
     if (question != std::string_view::npos) {
@@ -121,6 +129,8 @@ std::optional<Request> parseHead(std::string_view head, size_t& length) {
         const auto start = at + 2;
         const auto end = head.find("\r\n", start);
         const auto header = head.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start);
+        if (const auto colon = header.find(':'); colon != std::string_view::npos)
+            request.headers.emplace(lower(trim(header.substr(0, colon))), std::string(trim(header.substr(colon + 1)))); // The first of two alike.
         if (const auto colon = header.find(':'); colon != std::string_view::npos && lower(trim(header.substr(0, colon))) == "content-length") {
             const auto value = trim(header.substr(colon + 1));
             size_t parsed = 0;
@@ -198,8 +208,10 @@ void Server::run() {
 #endif
         if (client == no_socket) continue;
         {
-            std::lock_guard lock(mutex_);
-            if (active_ >= connection_limit) { closeSocket(client); continue; }
+            // A page of covers asks for many at once: the next one waits for a free place.
+            std::unique_lock lock(mutex_);
+            while (active_ >= connection_limit && !stopping_) idle_.wait_for(lock, std::chrono::milliseconds(100));
+            if (stopping_) { closeSocket(client); continue; }
             ++active_;
         }
         std::thread([this, client] {
@@ -231,7 +243,9 @@ void Server::serve(uintptr_t handle) {
     const auto respond = [&](const Response& response) {
         std::string out = "HTTP/1.1 " + std::to_string(response.status) + " " + reason(response.status) + "\r\n";
         out += "Content-Type: " + response.type + "\r\nContent-Length: " + std::to_string(response.body.size()) + "\r\n";
-        out += "Cache-Control: " + response.cache + "\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";
+        out += "Cache-Control: " + response.cache + "\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n";
+        for (const auto& [name, value] : response.headers) out += name + ": " + value + "\r\n";
+        out += "Connection: close\r\n\r\n";
         if (!request || request->method != "HEAD") out += response.body;
         sendAll(client, out);
         shutdown(client, send_done);
@@ -308,6 +322,17 @@ std::vector<Address> addresses() {
     freeifaddrs(list);
 #endif
     std::stable_sort(out.begin(), out.end(), [](const Address& a, const Address& b) { return a.kind < b.kind; });
+    return out;
+}
+
+std::vector<std::string> names() {
+    char text[256]{};
+    if (gethostname(text, sizeof(text) - 1) != 0) return {};
+    const auto full = lower(text);
+    if (full.empty()) return {};
+    const auto own = full.substr(0, full.find('.'));
+    std::vector<std::string> out{full};
+    for (const auto& name : {own, own + ".local"}) if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
     return out;
 }
 

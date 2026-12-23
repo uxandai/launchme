@@ -78,6 +78,7 @@ bool Launcher::gachaCatalogShown(const Game& game) const {
 }
 
 void Launcher::openPcLibrary(GameSource source) {
+    if (homeInsideEnter(GameKind::pc_platform, {}, source)) return;
     rememberPlace(); library_controls_ = {};
     source = platformSource(source); // Gry dodane ręcznie: DRM-free's library.
     pc_source_ = source; library_console_.clear();

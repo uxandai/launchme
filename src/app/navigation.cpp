@@ -194,6 +194,7 @@ const std::vector<Game>& Launcher::librarySource() const {
 // A console's games: a library like a PC store's (its own view, order, filter and search,
 // saved as "console:<name>"), in every home layout.
 void Launcher::openPlatform(const std::wstring& name) {
+    if (homeInsideEnter(GameKind::platform, name, GameSource::steam)) return;
     const auto* games = consoleGames(name); // A console's, or a publisher's or developer's.
     if (!games || games->empty()) return;
     // From a board of logos (Wydawcy, Developerzy): Back returns to it.
@@ -398,6 +399,7 @@ void Launcher::back(bool escape) {
     }
     if (libraryBandReturn()) return; // A collection opened from Siatka's tiles: back to its tile.
     if (screen_ != ScreenMode::shelves) { showCategory(category_); return; }
+    if (homeInsideOpen() && !metroTabsFocused() && !psfiveDetailsShown() && !psfiveActions() && !psfiveTopFocused() && homeInsideLeave()) return;
     if (xmbActive() && xmb_row_ >= 0) { xmbFocus(xmb_column_, -1); audio_.navigate(); return; }
     if (flixActive() && flix_row_ > 0) { flixFocus(0, categories_.empty() ? 0 : categories_[0].selected); audio_.navigate(); return; }
     if (metroTabsFocused()) { metroFocusTabs(false); audio_.navigate(); return; } // The tabs give the focus back to the page.

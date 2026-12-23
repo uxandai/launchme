@@ -687,6 +687,11 @@ struct AppSettings {
     uint32_t screenshot_custom_pad = 0;     // PadReading::buttons bitmask (0 = use screenshot_pad preset).
     bool screenshot_custom_pad_lt = false;  // Whether analog L2/LT is part of the custom pad chord.
     // System → Streaming (Sunshine / Apollo): integration toggle, host URL, username, and opted-in games.
+    bool show_battery = true, show_wifi = true; // On the home screen of a computer with a battery (src/app/device_status.cpp).
+    bool home_inside = false; // A console's or store's tile opens in its own row (src/app/home_inside.cpp).
+    bool phone = false;     // launchme in the phone's browser (src/app/phone.cpp).
+    int phone_live_port = 0; // A mod's page for the phone (src/net/phone_live.hpp); 0: only the known ones.
+    int phone_port = 47850;
     bool sunshine_enabled = false;
     std::wstring sunshine_url;
     std::wstring sunshine_user;

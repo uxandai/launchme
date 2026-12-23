@@ -313,6 +313,10 @@ constexpr FlagSetting flag_settings[] = {
     {"companion_model_info", &AppSettings::companion_model_info},
     {"companion_typing", &AppSettings::companion_typing},
     {"companion_weather", &AppSettings::companion_weather},
+    {"phone", &AppSettings::phone},
+    {"show_battery", &AppSettings::show_battery},
+    {"show_wifi", &AppSettings::show_wifi},
+    {"home_inside", &AppSettings::home_inside},
     {"companion_remote", &AppSettings::companion_remote},
     {"companion_memory", &AppSettings::companion_memory},
     {"companion_notes", &AppSettings::companion_notes},
@@ -561,6 +565,16 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         if (value == "system") scheme = AppSettings::Scheme::system;
         else if (value == "dark") scheme = AppSettings::Scheme::dark;
         else if (value == "light") scheme = AppSettings::Scheme::light;
+        return true;
+    }
+    if (key == "phone_live_port") {
+        int port = 0;
+        if (std::from_chars(value.data(), value.data() + value.size(), port).ec == std::errc{} && (port == 0 || (port >= 1024 && port <= 65535))) settings.phone_live_port = port;
+        return true;
+    }
+    if (key == "phone_port") {
+        int port = 0;
+        if (std::from_chars(value.data(), value.data() + value.size(), port).ec == std::errc{} && port >= 1024 && port <= 65535) settings.phone_port = port;
         return true;
     }
     if (key == "exit_style") {

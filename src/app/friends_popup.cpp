@@ -2,11 +2,12 @@
 // the friends who are playing or online, Dołącz for the one whose game can be joined, and the way to the full list.
 // It asks for the same lists as the drawer (friends.cpp, friend_networks.cpp).
 #include "launcher.hpp"
+#include "../platform/unix_time.hpp"
 #include "../friends/friend_networks.hpp"
 
 #include <algorithm>
 
-bool Launcher::friendsWanted() const { return friends_open_ || (device_popup_ && device_popup_->friends); }
+bool Launcher::friendsWanted() const { return friends_open_ || (device_popup_ && device_popup_->friends) || static_cast<int64_t>(unix_time::now()) < phone_.friends_until; }
 
 void Launcher::openFriendsPopup() {
     if (!profileMay(profiles::Action::friends)) return;

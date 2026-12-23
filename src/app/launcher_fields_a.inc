@@ -147,6 +147,18 @@
     launcher_state::StoreHub store_hub_;
     launcher_state::Recomps recomps_;
     launcher_state::Romm romm_;
+    std::optional<BatteryStatus> device_battery_;
+    std::optional<int> device_wifi_;
+    uint64_t device_status_at_ = 0;
+    bool device_status_busy_ = false, device_status_fixed_ = false; // fixed: UI tests set the state themselves.
+    struct HomeInside {
+        std::string category;   // The row's; empty: none open.
+        Game tile;
+        size_t at = 0;          // The tile's place in the row.
+        std::wstring title;     // The row's own, and its own tiles, while the list stands there.
+        std::vector<Game> games;
+    } home_inside_;
+    launcher_state::Phone phone_; // launchme on the phone (phone.cpp).
     std::function<romm::Services()> romm_services_; // Tests: a server without the network.
     launcher_state::EmulatorSetup emu_setup_;
     std::function<nxnative::Machine()> switch_machine_; // Tests: another Mac than this one, and nothing looked for on the disk.

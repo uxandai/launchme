@@ -192,7 +192,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
             target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(left, top, left + cell, top + cell), cell * 0.25f, cell * 0.25f), solid_.Get(), 2.2f);
         }
         text(game.name, x + 12, cy + cell + 18, tile_w - 24, 30, button_font_.Get(), gray(0.9f, transparency));
-    } else if (game.kind == GameKind::glance || game.kind == GameKind::companion ||
+    } else if (game.kind == GameKind::back || game.kind == GameKind::glance || game.kind == GameKind::companion ||
                game.kind == GameKind::add || game.kind == GameKind::screenshots || game.kind == GameKind::music) {
         // Glance, Towarzyszka and Dodaj grę as tiles of the first row: their glyph and name.
         const float side = std::min(tile_w, tile_h) * 0.72f;

@@ -415,6 +415,10 @@ void Renderer::drawDesktopSettings() {
             if (!drawSystemLogo(item.logo, D2D1::RectF(text_left, cy - 12, text_left + 88, cy + 12), 0.92f))
                 desktopBrand("retroarch", text_left + 44, cy, 24, gray(0.9f));
             text_left += 104;
+        } else if (item.qr) {
+            const float side = (r.bottom - r.top) - 24;
+            drawQrCode({text_left, cy - side * 0.5f, text_left + side, cy + side * 0.5f}, *item.qr, item.qr_size);
+            text_left += side + 22;
         } else if (!item.app.empty()) {
             drawAppMark(item.app, D2D1::RectF(text_left, cy - 18, text_left + 36, cy + 18), 9);
             text_left += 50;

@@ -366,6 +366,7 @@ bool Launcher::initialize(HWND hwnd) {
     startGameIndex();
     companionAssetsStart(); // Her files: without them she stays off (fetched now when she was on).
     companionRemoteSync(); // Phone access, when switched on.
+    phoneSync();
     restoreFrozenGames();
     announceImport();    // What a staged import brought in (applied by main before this).
     initializeUpdates(); // The previous update's old files away, its changes shown once; then a look for a newer one.
@@ -623,6 +624,8 @@ void Launcher::tick() {
     pollStoreHub();
     pollRecomps();
     pollRomm();
+    pollPhone();
+    tickDeviceStatus();
     pollPluginDownloads();
     pollPluginLibraries();
     aureliaPoll(GetTickCount64());

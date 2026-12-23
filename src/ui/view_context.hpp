@@ -115,9 +115,10 @@ struct TourView {
 
 // Bottom-right button hints (src/app/input_hints.cpp, src/ui/hints_renderer.cpp). The device decides
 // the glyphs: keycaps, or the pad family's buttons by position (A = the bottom face button).
-enum class HintButton { accept, back, menu, search, drawer, home, shoulders, type, stick_press, stick_left }; // stick_press: R3, stick_left: L3.
+enum class HintButton { accept, back, menu, search, drawer, home, shoulders, type, stick_press, stick_left, wifi, battery }; // stick_press: R3, stick_left: L3.
 enum class HintDevice { keyboard, xbox, playstation, nintendo };
-struct InputHint { HintButton button; std::wstring label; std::wstring key; bool disabled = false; }; // key: a keycap caption other than the default.
+// wifi, battery: no button but the device's state, drawn first (src/app/device_status.cpp): `level` in percent.
+struct InputHint { HintButton button; std::wstring label; std::wstring key; bool disabled = false; int level = 0; bool charging = false; }; // key: a keycap caption other than the default.
 
 // Towarzyszka (src/app/companion.cpp, src/ui/companion_renderer.cpp): her pose and the state
 // of the home tile, the bubble and the chat screen as one frame shows them.

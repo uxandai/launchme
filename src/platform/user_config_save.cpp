@@ -366,6 +366,12 @@ std::string settingsText(const AppSettings& settings) {
     output << "companion_model_info=" << settings.companion_model_info << '\n';
     output << "companion_typing=" << settings.companion_typing << '\n';
     output << "companion_weather=" << settings.companion_weather << '\n';
+    output << "show_battery=" << settings.show_battery << '\n';
+    output << "show_wifi=" << settings.show_wifi << '\n';
+    output << "home_inside=" << settings.home_inside << '\n';
+    output << "phone=" << settings.phone << '\n';
+    output << "phone_live_port=" << settings.phone_live_port << '\n';
+    output << "phone_port=" << settings.phone_port << '\n';
     output << "companion_remote=" << settings.companion_remote << '\n';
     output << "companion_remote_port=" << settings.companion_remote_port << '\n';
     // companion_remote_key: not written any more (an older file's is read once and moved to the

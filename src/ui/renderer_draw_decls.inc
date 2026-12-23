@@ -460,6 +460,7 @@ private:
     float hintsLeft();          // The hints pill's left edge (the screen's width without one).
     float hintsCenterY() const; // The middle of the hints' line.
     bool footerShowsPlatform() const; // The default home's footer: the platform beside the game's name.
+    float drawDeviceState(const InputHint& hint, float x, float cy, float alpha);
     float drawHintGlyph(const InputHint& hint, float x, float cy, float alpha); // Returns its width.
     // Home layout miniature (src/ui/settings_layout_renderer.cpp): option = AppSettings::HomeLayout,
     // time = seconds into its one-shot preview (0 = at rest), emphasis 1 for a focused or chosen tile.

@@ -159,6 +159,13 @@ set(LAUNCHME_APP_SOURCES
     src/app/companion_affinity.cpp
     src/app/companion_chat_store.cpp
     src/app/companion_remote.cpp
+    src/app/device_status.cpp
+    src/app/home_inside.cpp
+    src/app/phone.cpp
+    src/app/phone_live_pages.cpp
+    src/app/phone_more.cpp
+    src/net/phone_access.cpp
+    src/net/phone_live.cpp
     src/net/remote_server.cpp
     src/app/description_translation.cpp
     src/app/desktop.cpp
@@ -563,6 +570,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/steam_downloads.cpp
     src/platform/steam_library_sync.cpp
     src/platform/power.cpp
+    src/platform/wifi.cpp
     src/platform/sensors.cpp
     src/platform/discord.cpp
     src/platform/video_player_windows.cpp

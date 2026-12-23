@@ -322,6 +322,15 @@ bool Launcher::settingsExtraChoose(const Row& row) {
 
 // The action rows: the wallpaper picker and "Bez tapety"; false: not one of them.
 bool Launcher::settingsExtraActivate(const Row& row) {
+    if (row.id == Id::show_battery || row.id == Id::show_wifi || row.id == Id::home_inside) {
+        auto& flag = row.id == Id::show_battery ? settings_.show_battery : row.id == Id::show_wifi ? settings_.show_wifi : settings_.home_inside;
+        flag = !flag;
+        device_status_at_ = 0;
+        if (row.id == Id::home_inside && !flag && homeInsideOpen()) homeInsideRestore();
+        settingsChanged(row.id == Id::home_inside); audio_.context();
+        return true;
+    }
+    if (phoneSettingsActivate(row)) return true;     // System → Telefon (phone.cpp).
     if (emulationSettingsActivate(row)) return true; // Folder ROM-ów (emulation_library.cpp).
     if (gameModsSettingsActivate(row)) return true;  // Uruchamianie → Mody gier: Pobrane mody (game_mods.cpp).
     // Biblioteka → Co pokazywać → Wykluczone gry (collections.cpp): back to the library, one or all.

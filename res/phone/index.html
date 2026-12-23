@@ -1,0 +1,455 @@
+<!doctype html>
+<!-- launchme on the phone (docs/PHONE.md): served by launchme itself (src/net/remote_server.hpp). One file, nothing from outside. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#020304">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-title" content="launchme">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>launchme</title>
+<style>
+/* launchme's own look (src/ui/palette.hpp, glass_renderer.cpp): near black, the game's picture dimmed behind everything, grey
+   frosted glass lit from above, white for what is chosen. .light and .square follow the launcher's settings, not the phone's. */
+:root { --accent: #eee; --on-accent: #0b0c0e; --bg: #020304; --ink: 255 255 255; --text: #f2f5f7; --dim: #adb8c2; --bad: #f58f7a; --glass: rgb(30 33 38 / .46); --veil: 2 3 4; --r: 20px; --pill: 999px; --top: env(safe-area-inset-top); --bottom: env(safe-area-inset-bottom); color-scheme: dark; }
+:root.light { --accent: #14171c; --on-accent: #fff; --bg: #eef0f3; --ink: 20 24 30; --text: #14181e; --dim: #56606c; --bad: #b3261e; --glass: rgb(255 255 255 / .5); --veil: 238 240 243; color-scheme: light; }
+:root.square { --r: 4px; --pill: 6px; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+body { height: 100dvh; overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; transition: transform .16s, background .16s; }
+button:active { transform: scale(.96); } button:disabled { opacity: .45; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+h1 { font-size: 30px; line-height: 1.12; margin: 0; font-weight: 600; letter-spacing: -.02em; }
+h2 { font-size: 16px; font-weight: 600; margin: 28px 0 12px; }
+.dim { color: var(--dim); } .bad { color: var(--bad); }
+
+/* Glass: what is behind, blurred and a little richer; a rim brightest at its top left, with a faint light along the bottom. */
+:where(.glass) { position: relative; }
+.glass { background: linear-gradient(rgb(var(--ink) / .09), rgb(var(--ink) / .03)), var(--glass); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); }
+.glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(168deg, rgb(var(--ink) / .5), rgb(var(--ink) / .13) 32%, rgb(var(--ink) / .05) 62%, rgb(var(--ink) / .2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.light .glass::after { background: linear-gradient(168deg, #fff, rgb(255 255 255 / .5) 40%, rgb(0 0 0 / .1)); }
+@media (prefers-reduced-transparency: reduce) { .glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: #1b1e23; } .light .glass { background: #fff; } }
+.main { min-height: 50px; padding: 0 30px; border-radius: var(--pill); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.quiet { min-height: 50px; padding: 0 22px; border-radius: var(--pill); font-weight: 550; }
+
+#back { position: fixed; inset: 0; overflow: hidden; }
+#back img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 30%; opacity: 0; transition: opacity .7s; }
+#back img.on { opacity: 1; }
+#back::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(var(--veil) / .28), rgb(var(--veil) / .1) 22%, rgb(var(--veil) / .82) 58%, rgb(var(--veil) / .96)); transition: background .4s; }
+body:not([data-tab=now]) #back::after, body.down #back::after { background: rgb(var(--veil) / .8); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
+main { position: absolute; inset: 0; }
+.screen { position: absolute; inset: 0; overflow-y: auto; padding: calc(var(--top) + 20px) 20px calc(var(--bottom) + 112px); scrollbar-width: none; }
+#hero { min-height: 58dvh; display: flex; flex-direction: column; justify-content: flex-end; }
+#hero .logo { max-width: 78%; max-height: 118px; object-fit: contain; object-position: left bottom; align-self: flex-start; margin-bottom: 14px; filter: drop-shadow(0 3px 14px rgb(0 0 0 / .5)); }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+nav { position: fixed; left: 50%; bottom: calc(var(--bottom) + 16px); transform: translateX(-50%); width: min(100% - 40px, 380px); display: flex; padding: 5px; border-radius: var(--pill); z-index: 3; box-shadow: 0 12px 34px rgb(0 0 0 / .34); }
+nav button { flex: 1; min-height: 54px; border-radius: var(--pill); display: grid; justify-items: center; align-content: center; gap: 1px; color: var(--dim); font-size: 11.5px; font-weight: 550; }
+nav button[aria-current] { color: var(--text); background: rgb(var(--ink) / .14); box-shadow: inset 0 1px rgb(var(--ink) / .2); }
+svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.art { background: rgb(var(--ink) / .07); display: block; object-fit: cover; border-radius: calc(var(--r) * .6); }
+.row { display: grid; grid-auto-flow: column; grid-auto-columns: 116px; gap: 12px; overflow-x: auto; margin: 0 -20px; padding: 0 20px 4px; scrollbar-width: none; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 18px 12px; margin-top: 18px; }
+.game { text-align: left; min-width: 0; }
+.game .art { width: 100%; aspect-ratio: 2 / 3; box-shadow: 0 0 0 1px rgb(var(--ink) / .1), 0 8px 20px rgb(0 0 0 / .3); }
+.game span { display: block; font-size: 13px; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game.away .art { opacity: .42; } .game.away span { color: var(--dim); }
+.field { display: block; width: 100%; height: 50px; border-radius: var(--pill); border: 1px solid rgb(var(--ink) / .13); background: linear-gradient(rgb(var(--ink) / .08), rgb(var(--ink) / .03)), var(--glass); padding: 0 20px; -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+.field::placeholder { color: var(--dim); opacity: 1; }
+.chips { display: flex; gap: 4px; overflow-x: auto; margin: 12px -20px 0; padding: 0 20px; scrollbar-width: none; }
+.chips button { white-space: nowrap; min-height: 42px; padding: 0 18px; border-radius: var(--pill); color: var(--dim); font-weight: 550; }
+.chips button[aria-pressed=true] { color: var(--text); background: rgb(var(--ink) / .14); box-shadow: inset 0 0 0 1px rgb(var(--ink) / .12), inset 0 1px rgb(var(--ink) / .22); }
+
+#join { position: fixed; inset: 0; z-index: 5; background: radial-gradient(120% 60% at 50% 0, rgb(var(--ink) / .1), transparent), var(--bg); display: flex; flex-direction: column; justify-content: center; padding: 28px; gap: 14px; }
+#join > * { width: 100%; max-width: 420px; margin-inline: auto; }
+#pin { height: 76px; font-size: 34px; letter-spacing: .32em; text-align: center; font-variant-numeric: tabular-nums; }
+dialog { position: fixed; border: 0; padding: 0; margin: auto auto calc(var(--bottom) + 12px); width: calc(100% - 24px); max-width: 520px; max-height: 86dvh; color: var(--text); border-radius: calc(var(--r) * 1.5); overflow: hidden auto; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog[open] { animation: rise .24s ease-out; }
+@keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } #back img, button { transition: none; } button:active { transform: none; } }
+#sheet > div { padding: 20px; }
+.head { display: flex; gap: 16px; align-items: flex-end; } .head .art { width: 104px; aspect-ratio: 2 / 3; flex: none; } .head h1 { font-size: 23px; overflow-wrap: anywhere; }
+progress { width: 100%; height: 5px; margin-top: 18px; accent-color: var(--accent); }
+
+.top { display: flex; align-items: center; gap: 14px; min-height: 46px; } .top h1 { font-size: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.round { flex: none; width: 46px; height: 46px; border-radius: var(--pill); display: grid; place-items: center; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.tiles button { height: 148px; border-radius: calc(var(--r) * 1.2); padding: 16px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; font-weight: 600; font-size: 17px; }
+.tiles button.wide { grid-column: span 2; height: 178px; justify-content: flex-end; } .tiles button:not(.wide):last-child:nth-child(even):not(.wide ~ *), .tiles .wide ~ button:last-child:nth-child(even) { grid-column: span 2; }
+.tiles small { display: block; font-weight: 450; font-size: 13.5px; color: var(--dim); }
+.tiles .her { position: absolute; right: 0; top: 10px; height: 250px; pointer-events: none; -webkit-mask: linear-gradient(#000 55%, transparent 72%); mask: linear-gradient(#000 55%, transparent 72%); }
+.beside { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.beside > * { min-height: 88px; border-radius: var(--r); display: grid; justify-items: center; align-content: center; gap: 7px; font-size: 13px; font-weight: 550; color: var(--text); text-decoration: none; text-align: center; padding: 8px; }
+
+.line { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 0; text-align: left; } .line + .line { border-top: 1px solid rgb(var(--ink) / .08); }
+.line > div { flex: 1; min-width: 0; } .line b, .line small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .line b { font-weight: 600; } .line small { color: var(--dim); font-size: 14px; }
+.face { flex: none; width: 48px; height: 48px; border-radius: min(var(--pill), 50%); background: rgb(var(--ink) / .1); display: grid; place-items: center; position: relative; overflow: hidden; font-weight: 600; color: var(--dim); } .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .off .face { opacity: .45; } .off b { color: var(--dim); }
+.line .quiet { min-height: 42px; padding: 0 18px; }
+.done { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--dim); box-shadow: inset 0 0 0 1.5px rgb(var(--ink) / .22); } .done.yes { background: var(--accent); color: var(--on-accent); box-shadow: none; } .done svg { width: 17px; height: 17px; stroke-width: 2.6; } .done:not(.yes) svg { display: none; }
+
+.talk { display: flex; flex-direction: column; padding-bottom: calc(var(--bottom) + 16px); overflow: hidden; }
+.log { flex: 1; min-height: 0; overflow-y: auto; margin: 10px -20px 12px; padding: 0 20px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: none; overscroll-behavior: contain; } .log > :first-child { margin-top: auto; }
+.say { max-width: 82%; padding: 11px 16px; border-radius: calc(var(--r) * 1.1); align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; border-bottom-left-radius: 5px; }
+.say.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-radius: calc(var(--r) * 1.1); border-bottom-right-radius: 5px; } .say.error { color: var(--bad); }
+.dots { display: flex; gap: 5px; padding: 17px 18px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: dot 1.1s infinite; } .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; transform: translateY(-3px); } }
+.write { display: flex; gap: 10px; } .write .field { flex: 1; min-width: 0; width: auto; } .write .round { width: 50px; height: 50px; background: var(--accent); color: var(--on-accent); }
+#her .sprite { position: absolute; left: 0; right: 0; margin: auto; top: calc(var(--top) + 34px); height: 62%; max-width: 100%; object-fit: contain; object-position: right bottom; pointer-events: none; transition: opacity .3s; -webkit-mask: linear-gradient(#000 60%, transparent); mask: linear-gradient(#000 60%, transparent); }
+#her > :not(.sprite) { position: relative; } #her .log { -webkit-mask: linear-gradient(transparent 26%, #000 46%); mask: linear-gradient(transparent 26%, #000 46%); }
+
+.news { display: grid; gap: 14px; margin-top: 16px; } .news a { display: block; border-radius: calc(var(--r) * 1.2); overflow: hidden; color: var(--text); text-decoration: none; }
+.news img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: rgb(var(--ink) / .06); } .news div { padding: 14px 16px 16px; } .news b { display: block; font-weight: 600; line-height: 1.3; } .news small { color: var(--dim); font-size: 13.5px; }
+.news p { margin: 6px 0 0; font-size: 14.5px; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; } .shots button { border-radius: calc(var(--r) * .6); overflow: hidden; } .shots img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: rgb(var(--ink) / .07); }
+#view { margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; background: #000; color: #fff; } #view > div { height: 100%; display: flex; flex-direction: column; }
+#view img { flex: 1; min-height: 0; width: 100%; object-fit: contain; touch-action: pinch-zoom; } #view .buttons { padding: 12px 20px calc(var(--bottom) + 20px); margin: 0; }
+.volume { display: flex; align-items: center; gap: 10px; } .volume button { flex: 1; height: 50px; border-radius: var(--pill); display: grid; place-items: center; }
+
+#remote { display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+#pad { flex: 1; min-height: 150px; border-radius: calc(var(--r) * 1.4); touch-action: none; display: grid; place-items: center; text-align: center; padding: 24px; user-select: none; -webkit-user-select: none; overflow: hidden; }
+#pad::before { content: ""; position: absolute; left: var(--x, 50%); top: var(--y, 50%); width: 260px; height: 260px; margin: -130px; border-radius: 50%; background: radial-gradient(rgb(var(--ink) / .2), transparent 68%); opacity: 0; transition: opacity .25s; }
+#pad.held::before { opacity: 1; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.keys button { height: 56px; border-radius: var(--pill); display: grid; place-items: center; font-weight: 600; }
+.keys .ok { background: var(--accent); color: var(--on-accent); }
+#toast { position: fixed; left: 50%; bottom: calc(var(--bottom) + 104px); transform: translate(-50%, 8px); z-index: 9; width: max-content; max-width: calc(100% - 40px); border-radius: var(--pill); padding: 13px 22px; text-align: center; font-weight: 550; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+#lost { position: fixed; top: calc(var(--top) + 10px); left: 50%; transform: translateX(-50%); z-index: 8; border-radius: var(--pill); padding: 9px 18px; font-size: 14px; width: max-content; max-width: calc(100% - 40px); }
+</style>
+</head>
+<body data-tab="now">
+<div id="back" aria-hidden="true"></div>
+<div id="lost" class="glass" role="status" hidden></div>
+<main>
+  <section class="screen" id="now"><div id="hero"></div><div id="besides"></div><h2 data-t="recent"></h2><div class="row" id="recent"></div></section>
+  <section class="screen" id="library" hidden><h1 data-t="library"></h1>
+    <input class="field" id="search" type="search" autocomplete="off" enterkeyhint="search" style="margin-top:16px">
+    <div class="chips" id="lists"></div><div class="grid" id="games"></div><p class="dim" id="none" hidden data-t="none"></p></section>
+  <section class="screen" id="remote" hidden>
+    <div id="pad" class="glass"><span class="dim" data-t="pad"></span></div>
+    <input class="field" id="type" autocomplete="off" autocapitalize="off" enterkeyhint="done">
+    <div class="keys" id="keys"></div><div class="volume" id="volume"></div></section>
+  <section class="screen" id="more" hidden><h1 data-t="more"></h1><div class="tiles" id="parts"></div></section>
+  <section class="screen talk" id="her" hidden></section>
+  <section class="screen" id="friends" hidden></section>
+  <section class="screen talk" id="chat" hidden></section>
+  <section class="screen" id="glance" hidden></section>
+  <section class="screen" id="shots" hidden></section>
+  <section class="screen" id="goals" hidden></section>
+</main>
+<nav id="tabs" class="glass"></nav>
+<dialog id="sheet" class="glass"><div></div></dialog>
+<dialog id="view"><div></div></dialog>
+<form id="join" hidden>
+  <h1 data-t="join"></h1><p class="dim" style="margin:0" data-t="joinhow"></p>
+  <input class="field" id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+  <input class="field" id="name" maxlength="40" autocomplete="off">
+  <p class="bad" id="why" role="alert" style="margin:0" hidden></p><button class="main" data-t="connect"></button>
+</form>
+<div id="toast" class="glass" role="status"></div>
+<script>
+"use strict";
+const words = {
+  pl: { now: "Teraz", library: "Biblioteka", remote: "Pilot", recent: "Ostatnio grane", none: "Nic tu nie pasuje.", search: "Szukaj gry", all: "Wszystkie", play: "Graj", install: "Zainstaluj", close: "Zakończ grę", pause: "Wstrzymaj", resume: "Wznów", running: "Uruchomiona", tonight: "Zagraj w to", nothing: "Nic teraz nie działa.",
+    pad: "Przesuwaj, by poruszać się po ekranie. Dotknij, by wybrać.", type: "Pisz na komputerze", back: "Wstecz", menu: "Menu", ok: "Wybierz", up: "W górę", down: "W dół", left: "W lewo", right: "W prawo", join: "Połącz telefon", joinhow: "Na komputerze otwórz Ustawienia → System → Telefon i przepisz kod PIN.", pin: "Kod PIN", name: "Nazwa telefonu", connect: "Połącz",
+    wrong: "To nie ten PIN.", closed: "Ten PIN już nie działa. Pokaż nowy na komputerze.", locked: "Za dużo prób. Spróbuj za kilka minut.", full: "Za dużo telefonów. Usuń jeden w ustawieniach.", failed: "Nie udało się połączyć.", lost: "Brak połączenia z launchme", started: "Uruchamiam na komputerze", queued: "Dodano do pobierania", refused: "Tego nie da się teraz zrobić.", cancel: "Zamknij", played: "Czas gry", areyousure: "Zakończyć grę? Niezapisany postęp przepadnie.",
+    more: "Więcej", her: "Asystentka", friends: "Znajomi", glance: "Glance", shots: "Zrzuty ekranu", goals: "Osiągnięcia", herhow: "Porozmawiaj z nią", friendshow: "Kto teraz gra", glancehow: "Wieści i premiery", shotshow: "Obejrzyj i udostępnij", write: "Napisz wiadomość", send: "Wyślij", nofriends: "Brak znajomych do pokazania.", noshots: "Nie ma jeszcze zrzutów.", nonews: "Brak wieści.", nogoals: "Ta gra nie ma osiągnięć.", join2: "Dołącz", restart: "Nowa rozmowa", share: "Udostępnij", save: "Zapisz", taken: "Zrzut zapisany", beside: "Do tej gry", videos: "Solucje", guides: "Poradniki", live: "Mapa z moda", codes: "Kody", ost: "Soundtrack", secret: "Ukryte osiągnięcie", owned: "Twoje gry", news: "Aktualności", upcoming: "Premiery", steam: "Nowości Steam", louder: "Głośniej", quieter: "Ciszej", players: "graczy", sending: "Uruchamiam na komputerze", shoot: "Zrób zrzut" },
+  en: { now: "Now", library: "Library", remote: "Remote", recent: "Recently played", none: "Nothing matches.", search: "Search games", all: "All", play: "Play", install: "Install", close: "Close game", pause: "Pause", resume: "Resume", running: "Running", tonight: "Play this", nothing: "Nothing is running.",
+    pad: "Swipe to move around the screen. Tap to select.", type: "Type on the computer", back: "Back", menu: "Menu", ok: "Select", up: "Up", down: "Down", left: "Left", right: "Right", join: "Connect your phone", joinhow: "On the computer, open Settings → System → Phone and enter the PIN shown there.", pin: "PIN", name: "Phone name", connect: "Connect",
+    wrong: "That is not the PIN.", closed: "This PIN no longer works. Show a new one on the computer.", locked: "Too many tries. Try again in a few minutes.", full: "Too many phones. Remove one in the settings.", failed: "Could not connect.", lost: "No connection to launchme", started: "Starting on the computer", queued: "Added to downloads", refused: "That can't be done right now.", cancel: "Close", played: "Play time", areyousure: "Close the game? Unsaved progress will be lost.",
+    more: "More", her: "Assistant", friends: "Friends", glance: "Glance", shots: "Screenshots", goals: "Achievements", herhow: "Talk to her", friendshow: "Who is playing now", glancehow: "News and releases", shotshow: "View and share", write: "Write a message", send: "Send", nofriends: "No friends to show.", noshots: "No screenshots yet.", nonews: "No news.", nogoals: "This game has no achievements.", join2: "Join", restart: "New conversation", share: "Share", save: "Save", taken: "Screenshot saved", beside: "For this game", videos: "Walkthroughs", guides: "Guides", live: "Mod map", codes: "Cheats", ost: "Soundtrack", secret: "Hidden achievement", owned: "Your games", news: "News", upcoming: "Releases", steam: "New on Steam", louder: "Louder", quieter: "Quieter", players: "of players", sending: "Starting on the computer", shoot: "Take a screenshot" },
+  de: { now: "Jetzt", library: "Bibliothek", remote: "Fernbedienung", recent: "Zuletzt gespielt", none: "Nichts gefunden.", search: "Spiel suchen", all: "Alle", play: "Spielen", install: "Installieren", close: "Spiel beenden", pause: "Anhalten", resume: "Fortsetzen", running: "Läuft", tonight: "Spiel das", nothing: "Gerade läuft nichts.",
+    pad: "Wische, um dich auf dem Bildschirm zu bewegen. Tippe zum Auswählen.", type: "Am Computer schreiben", back: "Zurück", menu: "Menü", ok: "Auswählen", up: "Hoch", down: "Runter", left: "Links", right: "Rechts", join: "Telefon verbinden", joinhow: "Öffne am Computer Einstellungen → System → Telefon und gib die PIN ein.", pin: "PIN", name: "Name des Telefons", connect: "Verbinden",
+    wrong: "Das ist nicht die PIN.", closed: "Diese PIN gilt nicht mehr. Zeig am Computer eine neue an.", locked: "Zu viele Versuche. Versuch es in ein paar Minuten wieder.", full: "Zu viele Telefone. Entferne eins in den Einstellungen.", failed: "Verbindung fehlgeschlagen.", lost: "Keine Verbindung zu launchme", started: "Startet am Computer", queued: "Zu den Downloads hinzugefügt", refused: "Das geht gerade nicht.", cancel: "Schließen", played: "Spielzeit", areyousure: "Spiel beenden? Nicht gespeicherter Fortschritt geht verloren.",
+    more: "Mehr", her: "Assistentin", friends: "Freunde", glance: "Glance", shots: "Screenshots", goals: "Erfolge", herhow: "Sprich mit ihr", friendshow: "Wer gerade spielt", glancehow: "News und Neuerscheinungen", shotshow: "Ansehen und teilen", write: "Nachricht schreiben", send: "Senden", nofriends: "Keine Freunde zum Anzeigen.", noshots: "Noch keine Screenshots.", nonews: "Keine News.", nogoals: "Dieses Spiel hat keine Erfolge.", join2: "Beitreten", restart: "Neues Gespräch", share: "Teilen", save: "Speichern", taken: "Screenshot gespeichert", beside: "Zu diesem Spiel", videos: "Lösungen", guides: "Guides", live: "Mod-Karte", codes: "Cheats", ost: "Soundtrack", secret: "Versteckter Erfolg", owned: "Deine Spiele", news: "News", upcoming: "Neuerscheinungen", steam: "Neu auf Steam", louder: "Lauter", quieter: "Leiser", players: "der Spieler", sending: "Startet am Computer", shoot: "Screenshot machen" },
+  es: { now: "Ahora", library: "Biblioteca", remote: "Mando", recent: "Jugados hace poco", none: "No hay resultados.", search: "Buscar juego", all: "Todos", play: "Jugar", install: "Instalar", close: "Cerrar juego", pause: "Pausar", resume: "Reanudar", running: "En marcha", tonight: "Juega a esto", nothing: "No hay nada en marcha.",
+    pad: "Desliza para moverte por la pantalla. Toca para elegir.", type: "Escribe en el ordenador", back: "Atrás", menu: "Menú", ok: "Elegir", up: "Arriba", down: "Abajo", left: "Izquierda", right: "Derecha", join: "Conecta tu teléfono", joinhow: "En el ordenador, abre Ajustes → Sistema → Teléfono y escribe el PIN.", pin: "PIN", name: "Nombre del teléfono", connect: "Conectar",
+    wrong: "Ese no es el PIN.", closed: "Este PIN ya no sirve. Muestra otro en el ordenador.", locked: "Demasiados intentos. Prueba en unos minutos.", full: "Demasiados teléfonos. Quita uno en los ajustes.", failed: "No se pudo conectar.", lost: "Sin conexión con launchme", started: "Iniciando en el ordenador", queued: "Añadido a las descargas", refused: "Ahora no se puede hacer.", cancel: "Cerrar", played: "Tiempo de juego", areyousure: "¿Cerrar el juego? Perderás lo que no hayas guardado.",
+    more: "Más", her: "Asistente", friends: "Amigos", glance: "Glance", shots: "Capturas", goals: "Logros", herhow: "Habla con ella", friendshow: "Quién juega ahora", glancehow: "Noticias y estrenos", shotshow: "Mira y comparte", write: "Escribe un mensaje", send: "Enviar", nofriends: "No hay amigos que mostrar.", noshots: "Aún no hay capturas.", nonews: "No hay noticias.", nogoals: "Este juego no tiene logros.", join2: "Unirse", restart: "Nueva conversación", share: "Compartir", save: "Guardar", taken: "Captura guardada", beside: "Para este juego", videos: "Guías en vídeo", guides: "Guías", live: "Mapa del mod", codes: "Trucos", ost: "Banda sonora", secret: "Logro oculto", owned: "Tus juegos", news: "Noticias", upcoming: "Estrenos", steam: "Nuevo en Steam", louder: "Subir volumen", quieter: "Bajar volumen", players: "de jugadores", sending: "Iniciando en el ordenador", shoot: "Hacer captura" },
+  fr: { now: "En cours", library: "Bibliothèque", remote: "Télécommande", recent: "Joués récemment", none: "Aucun résultat.", search: "Rechercher un jeu", all: "Tous", play: "Jouer", install: "Installer", close: "Quitter le jeu", pause: "Suspendre", resume: "Reprendre", running: "En cours", tonight: "Jouez à ceci", nothing: "Rien n'est lancé.",
+    pad: "Glissez pour vous déplacer à l'écran. Touchez pour choisir.", type: "Écrire sur l'ordinateur", back: "Retour", menu: "Menu", ok: "Choisir", up: "Haut", down: "Bas", left: "Gauche", right: "Droite", join: "Connectez votre téléphone", joinhow: "Sur l'ordinateur, ouvrez Paramètres → Système → Téléphone et saisissez le code PIN.", pin: "Code PIN", name: "Nom du téléphone", connect: "Connecter",
+    wrong: "Ce n'est pas le bon code.", closed: "Ce code ne marche plus. Affichez-en un autre sur l'ordinateur.", locked: "Trop d'essais. Réessayez dans quelques minutes.", full: "Trop de téléphones. Retirez-en un dans les paramètres.", failed: "Connexion impossible.", lost: "Pas de connexion à launchme", started: "Lancement sur l'ordinateur", queued: "Ajouté aux téléchargements", refused: "Impossible pour le moment.", cancel: "Fermer", played: "Temps de jeu", areyousure: "Quitter le jeu ? La progression non sauvegardée sera perdue.",
+    more: "Plus", her: "Assistante", friends: "Amis", glance: "Glance", shots: "Captures", goals: "Succès", herhow: "Parlez avec elle", friendshow: "Qui joue en ce moment", glancehow: "Actualités et sorties", shotshow: "Regarder et partager", write: "Écrire un message", send: "Envoyer", nofriends: "Aucun ami à afficher.", noshots: "Pas encore de captures.", nonews: "Aucune actualité.", nogoals: "Ce jeu n'a pas de succès.", join2: "Rejoindre", restart: "Nouvelle conversation", share: "Partager", save: "Enregistrer", taken: "Capture enregistrée", beside: "Pour ce jeu", videos: "Solutions", guides: "Guides", live: "Carte du mod", codes: "Codes", ost: "Bande-son", secret: "Succès caché", owned: "Vos jeux", news: "Actualités", upcoming: "Sorties", steam: "Nouveautés Steam", louder: "Plus fort", quieter: "Moins fort", players: "des joueurs", sending: "Lancement sur l'ordinateur", shoot: "Faire une capture" },
+  pt: { now: "Agora", library: "Biblioteca", remote: "Controle", recent: "Jogados recentemente", none: "Nada encontrado.", search: "Buscar jogo", all: "Todos", play: "Jogar", install: "Instalar", close: "Fechar jogo", pause: "Pausar", resume: "Retomar", running: "Em execução", tonight: "Jogue isto", nothing: "Nada em execução.",
+    pad: "Deslize para se mover pela tela. Toque para escolher.", type: "Digite no computador", back: "Voltar", menu: "Menu", ok: "Escolher", up: "Cima", down: "Baixo", left: "Esquerda", right: "Direita", join: "Conecte seu telefone", joinhow: "No computador, abra Configurações → Sistema → Telefone e digite o PIN.", pin: "PIN", name: "Nome do telefone", connect: "Conectar",
+    wrong: "Esse não é o PIN.", closed: "Este PIN não vale mais. Mostre outro no computador.", locked: "Tentativas demais. Tente em alguns minutos.", full: "Telefones demais. Remova um nas configurações.", failed: "Não foi possível conectar.", lost: "Sem conexão com o launchme", started: "Iniciando no computador", queued: "Adicionado aos downloads", refused: "Não dá para fazer isso agora.", cancel: "Fechar", played: "Tempo de jogo", areyousure: "Fechar o jogo? O progresso não salvo será perdido.",
+    more: "Mais", her: "Assistente", friends: "Amigos", glance: "Glance", shots: "Capturas", goals: "Conquistas", herhow: "Converse com ela", friendshow: "Quem está jogando", glancehow: "Notícias e lançamentos", shotshow: "Veja e compartilhe", write: "Escreva uma mensagem", send: "Enviar", nofriends: "Nenhum amigo para mostrar.", noshots: "Ainda não há capturas.", nonews: "Nenhuma notícia.", nogoals: "Este jogo não tem conquistas.", join2: "Entrar", restart: "Nova conversa", share: "Compartilhar", save: "Salvar", taken: "Captura salva", beside: "Para este jogo", videos: "Detonados", guides: "Guias", live: "Mapa do mod", codes: "Códigos", ost: "Trilha sonora", secret: "Conquista oculta", owned: "Seus jogos", news: "Notícias", upcoming: "Lançamentos", steam: "Novidades no Steam", louder: "Mais alto", quieter: "Mais baixo", players: "dos jogadores", sending: "Iniciando no computador", shoot: "Capturar tela" },
+};
+const icons = { now: "M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0M10 9l5 3-5 3z", library: "M4 4h6v7H4zM14 4h6v7h-6zM4 15h6v5H4zM14 15h6v5h-6z", remote: "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M12 7v4M10 9h4M10 16h4", more: "M4 6h16M4 12h16M4 18h16", back: "M15 5l-7 7 7 7", send: "M5 12h13M12 5l7 7-7 7", her: "M5 5h14v10h-8l-4 4v-4H5z", friends: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-4 2.5-6 6-6s6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M17.5 14.5c2.2.7 3.5 2.5 3.5 5.5", glance: "M4 5h16v14H4zM8 9h8M8 12h8M8 15h5", shots: "M4 7h4l1.5-2h5L16 7h4v12H4zM12 16a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4", videos: "M4 6h16v12H4zM10 9.5l5 2.5-5 2.5z", guides: "M5 4h10l4 4v12H5zM9 12h6M9 16h6", codes: "M9 8l-4 4 4 4M15 8l4 4-4 4", ost: "M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0", goals: "M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4.5 3.5 5M17 6h3c0 3-1 4.5-3.5 5M12 14v4M8 20h8", live: "M4 7l5-2 6 2 5-2v12l-5 2-6-2-5 2zM9 5v12M15 7v12", done: "M5 12.5l4.5 4.5L19 7.5", louder: "M5 10v4h3l4 4V6L8 10zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", quieter: "M5 10v4h3l4 4V6L8 10zM16 12h5", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", left: "M15 6l-6 6 6 6", right: "M9 6l6 6-6 6" };
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const icon = name => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", icons[name]); s.append(p); return s; };
+const button = (cls, text, act) => { const b = el("button", cls, text); b.type = "button"; b.onclick = act; return b; };
+const language = code => words[(code || "").slice(0, 2).toLowerCase()] || words.en;
+let t = language(navigator.language), key = localStorage.getItem("phone-key") || "", ticket = "", tab = "now", list = "", seen = "", asked = 0, parts = {}, talkTo = "", section = 3, chip = "";
+const tabs = ["now", "library", "remote", "more"], under = { her: "more", friends: "more", chat: "friends", glance: "more", shots: "more", goals: "now" };
+
+function speak(code) {
+  t = language(code); document.documentElement.lang = code;
+  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t[e.dataset.t];
+  for (const [id, word] of [["search", t.search], ["type", t.type], ["pin", t.pin], ["name", t.name]]) { $(id).placeholder = id === "pin" ? "000000" : word; $(id).setAttribute("aria-label", word); }
+  $("lost").textContent = t.lost;
+  $("tabs").replaceChildren(...tabs.map(name => { const b = button("", "", () => { history.replaceState({ name }, ""); show(name); }); b.append(icon(name), el("span", "", t[name])); if (name === tab) b.setAttribute("aria-current", "page"); return b; }));
+  $("keys").replaceChildren(...["back", "up", "menu", "left", "ok", "right", null, "down", null].map(name => {
+    if (!name) return el("span");
+    const b = button(name === "ok" ? "ok" : "glass", icons[name] ? undefined : t[name], () => press(name));
+    if (icons[name]) { b.append(icon(name)); b.setAttribute("aria-label", t[name]); }
+    return b;
+  }));
+  $("volume").replaceChildren(...["quieter", "louder"].map(name => { const b = button("glass", undefined, () => act("/api/volume", { step: name === "louder" ? 1 : -1 })); b.append(icon(name)); b.setAttribute("aria-label", t[name]); return b; }));
+}
+function toast(text) { $("toast").textContent = text; $("toast").classList.add("on"); clearTimeout(toast.timer); toast.timer = setTimeout(() => $("toast").classList.remove("on"), 2400); }
+
+// Every request carries this phone's own key in a header; a body makes it a POST.
+async function api(path, body) {
+  let answer;
+  try { answer = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "X-Launchme-Key": key, ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) }); }
+  catch (e) { $("lost").hidden = false; throw e; }
+  $("lost").hidden = true;
+  if (answer.status === 401) { leave(); throw new Error("401"); }
+  if (!answer.ok) throw new Error(String(answer.status));
+  return answer.json();
+}
+async function act(path, body, done) {
+  try { const answer = await api(path, body); if (done || !answer.ok) toast(answer.ok ? done : t.refused); if (done || path === "/api/pause" || path === "/api/close") refresh(); return answer.ok; }
+  catch (e) { if (e.message !== "401") toast(navigator.onLine && $("lost").hidden ? t.refused : t.lost); return false; }
+}
+const picture = (game, kind) => "/api/picture?id=" + encodeURIComponent(game.id) + "&kind=" + kind + "&t=" + encodeURIComponent(ticket);
+function art(game) {
+  const i = el("img", "art"); i.alt = ""; i.loading = "lazy"; i.decoding = "async"; i.src = picture(game, "poster");
+  i.onerror = () => i.removeAttribute("src"); return i;
+}
+// The game's picture behind every screen; the next one shows only once it is here.
+function backdrop(game) {
+  const back = $("back"); if (back.dataset.id === (game ? game.id : "")) return; back.dataset.id = game ? game.id : "";
+  const old = [...back.children], leave = () => old.forEach(i => { i.classList.remove("on"); setTimeout(() => i.remove(), 800); });
+  if (!game) return leave();
+  const i = el("img"); i.alt = ""; i.onload = () => { i.classList.add("on"); leave(); }; i.onerror = () => { i.remove(); leave(); }; i.src = picture(game, "hero"); back.append(i);
+}
+// Its logo, or its name while there is none.
+function title(game) {
+  const name = el("h1", "", game.name), logo = el("img", "logo"); logo.alt = game.name; logo.onload = () => name.replaceWith(logo); logo.src = picture(game, "logo"); return name;
+}
+function tile(game) { const b = button("game" + (game.installed ? "" : " away"), undefined, () => open(game.id)); b.append(art(game), el("span", "", game.name)); return b; }
+
+async function refresh() {
+  if (!key) return;
+  let s; try { s = await api("/api/now"); } catch { return; }
+  ticket = s.ticket;
+  const look = document.documentElement; look.classList.toggle("light", !!s.light); look.classList.toggle("square", !!s.square);
+  document.querySelector("meta[name=theme-color]").content = s.light ? "#eef0f3" : "#020304";
+  for (const [name, value] of [["--accent", s.accent], ["--on-accent", s.on_accent]]) value ? look.style.setProperty(name, value) : look.style.removeProperty(name);
+  if (document.documentElement.lang !== s.lang) speak(s.lang);
+  parts = s.parts || {}; const mark = JSON.stringify([s.running, s.tonight, s.recent, s.lang, parts]); if (mark === seen) return; seen = mark;
+  const game = s.running || s.tonight, hero = $("hero"), box = el("div");
+  backdrop(game);
+  if (!game) box.append(el("p", "dim", t.nothing));
+  else {
+    const top = el("div"); top.append(title(game)); top.style.display = "flex";
+    box.append(top, el("div", "dim", s.running ? t.running + (game.time ? " · " + game.time : "") : t.tonight));
+    const row = el("div", "buttons"); box.append(row);
+    if (s.running) {
+      if (game.pausable) row.append(button("main", game.paused ? t.resume : t.pause, () => act("/api/pause", { id: game.id })));
+      row.append(button("quiet glass", t.close, () => confirm(t.areyousure) && act("/api/close", { id: game.id })));
+    } else row.append(button("main", t.play, () => act("/api/play", { id: game.id }, t.started)));
+  }
+  hero.replaceChildren(box); $("besides").replaceChildren(...(s.running ? [el("h2", "", t.beside), beside(game)] : [])); if (tab === "more") more();
+  $("recent").replaceChildren(...s.recent.map(tile));
+}
+async function library() {
+  const mine = ++asked; let s;
+  try { s = await api("/api/library?list=" + encodeURIComponent(list) + "&q=" + encodeURIComponent($("search").value.trim())); } catch { return; }
+  if (mine !== asked) return; // An older answer than what is typed now.
+  $("lists").replaceChildren(...[{ id: "", name: t.all }, ...s.lists].map(one => { const b = button("", one.name, () => { list = one.id; library(); }); b.setAttribute("aria-pressed", String(one.id === list)); return b; }));
+  $("games").replaceChildren(...s.games.map(tile)); $("none").hidden = s.games.length > 0;
+}
+async function open(id) {
+  let g; try { g = await api("/api/game?id=" + encodeURIComponent(id)); } catch { return; }
+  const box = $("sheet").firstElementChild, head = el("div", "head"), side = el("div"), row = el("div", "buttons");
+  side.append(el("h1", "", g.name), el("div", "dim", [g.platform, g.time && t.played + " " + g.time].filter(Boolean).join(" · "))); head.append(art(g), side); box.replaceChildren(head);
+  if (g.progress !== undefined) { const p = el("progress"); p.max = 100; p.value = g.progress; box.append(p); }
+  if (g.can_play) row.append(button("main", t.play, async () => { if (await act("/api/play", { id }, t.started)) $("sheet").close(); }));
+  if (g.can_install) row.append(button("main", t.install, async () => { if (await act("/api/install", { id }, t.queued)) $("sheet").close(); }));
+  row.append(button("quiet glass", t.cancel, () => $("sheet").close())); box.append(row);
+  if (g.about) box.append(el("p", "dim", g.about));
+  if (!$("sheet").open) $("sheet").showModal();
+}
+function show(name) {
+  if (name !== "chat") talkTo = "";
+  tab = name; const above = tabs.includes(name) ? name : under[name] === "friends" ? "more" : under[name];
+  document.body.dataset.tab = name; for (const e of document.querySelectorAll(".screen")) e.hidden = e.id !== name;
+  $("tabs").hidden = name === "her" || name === "chat";
+  [...$("tabs").children].forEach((b, i) => tabs[i] === above ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  if (screens[name]) screens[name]();
+}
+// A screen opened from another: its name and the way back, which the phone's own Back also takes.
+function go(name) { history.pushState({ name }, ""); show(name); }
+onpopstate = e => { for (const d of document.querySelectorAll("dialog[open]")) d.close(); show(e.state?.name || (tabs.includes(tab) ? tab : under[tab])); };
+function header(name, ...rest) { const line = el("div", "top"), b = button("round glass", undefined, () => history.back()); b.setAttribute("aria-label", t.back); b.append(icon("back")); line.append(b, el("h1", "", name), ...rest); return line; }
+
+// What helps with the game being played. Links open on the phone, in the app that has them.
+function beside(game) {
+  const box = el("div", "beside"), name = encodeURIComponent(game.name);
+  const link = (word, url) => { const a = el("a", "glass"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.append(icon(word), el("span", "", t[word])); return a; };
+  const own = (word, act, picture = word) => { const b = button("glass", undefined, act); b.append(icon(picture), el("span", "", t[word])); return b; };
+  box.append(link("videos", "https://www.youtube.com/results?search_query=" + name + "+walkthrough"), link("guides", game.app ? "https://steamcommunity.com/app/" + game.app + "/guides/" : "https://gamefaqs.gamespot.com/search?game=" + name));
+  box.append(own("goals", () => { goals.game = game; go("goals"); }), link("ost", "https://www.youtube.com/results?search_query=" + name + "+soundtrack"), link("codes", "https://gamefaqs.gamespot.com/search?game=" + name));
+  // Pages the game's mods serve on the computer now: a live map, the inventory. Each opens on an address of its own.
+  api("/api/live?id=" + encodeURIComponent(game.id)).then(s => box.prepend(...s.pages.map(page => {
+    const b = own("live", async () => { const tab = window.open("", "_blank"); try { const a = await api("/api/live", { id: game.id, port: page.port }); const url = "http://" + location.hostname + ":" + a.port + a.path; if (tab) tab.location = url; else location = url; } catch { tab?.close(); toast(t.refused); } });
+    if (page.name) b.lastChild.textContent = page.name; b.style.gridColumn = "span 3"; return b;
+  }))).catch(() => {});
+  if (parts.shots) box.append(own("shoot", () => act("/api/shot", {}, t.taken), "shots"));
+  return box;
+}
+function more() {
+  $("parts").replaceChildren(...["her", "friends", "glance", "shots"].filter(name => parts[name]).map(name => {
+    const b = button("glass" + (name === "her" ? " wide" : ""), undefined, () => go(name)), words = el("div", "", t[name]); words.append(el("small", "", t[name + "how"]));
+    if (name === "her") { const i = el("img", "her"); i.alt = ""; i.src = herPicture(her.last || {}); i.onerror = () => i.remove(); b.append(i); } else b.append(icon(name));
+    b.append(words); return b;
+  }));
+}
+
+// A conversation: hers and a friend's look the same. `rows`: {me, text, error}.
+function talk(screen, title, rows, waiting, say, extra) {
+  const at = $(screen); let log = at.querySelector(".log");
+  if (!log) {
+    log = el("div", "log"); log.setAttribute("aria-live", "polite"); const form = el("form", "write"), field = el("input", "field"), send = el("button", "round"); field.placeholder = t.write; field.setAttribute("aria-label", t.write); field.maxLength = 1000; field.autocomplete = "off"; field.enterKeyHint = "send"; send.setAttribute("aria-label", t.send); send.append(icon("send"));
+    form.append(field, send); form.onsubmit = async e => { e.preventDefault(); const words = field.value.trim(); if (!words) return; field.value = ""; if (!await say(words)) field.value = words; screens[screen](); };
+    at.replaceChildren(header(title), log, form);
+  }
+  at.querySelector("h1").textContent = title;
+  const mark = JSON.stringify([rows, waiting, extra?.textContent]); if (log.dataset.mark === mark) return; log.dataset.mark = mark;
+  const end = log.scrollHeight - log.scrollTop - log.clientHeight < 60 || !log.children.length;
+  log.replaceChildren(...rows.map(row => el("div", "say" + (row.me ? " me" : " glass") + (row.error ? " error" : ""), row.text)));
+  if (waiting) { const dots = el("div", "say glass dots"); dots.append(el("i"), el("i"), el("i")); log.append(dots); }
+  if (extra) log.append(extra);
+  if (end) log.scrollTop = log.scrollHeight;
+}
+const herPicture = s => "/api/picture/her?look=" + encodeURIComponent(s.look || "") + "&e=" + encodeURIComponent(s.emotion || "") + "&c=" + (s.costume || 0) + "&t=" + encodeURIComponent(ticket);
+async function her() {
+  let s; try { s = await api("/api/her"); } catch { return; } if (tab !== "her" || s.off) return; her.last = s;
+  let extra; if (s.restart) extra = button("quiet glass", t.restart, async () => { await act("/api/her/restart", {}); her(); }); else if (s.note) extra = el("p", "dim", s.note);
+  talk("her", s.name, s.messages.map(m => ({ me: m.user, text: m.text, error: m.error })), s.waiting, async text => { try { return (await api("/api/her", { text })).ok; } catch { return false; } }, extra);
+  let i = $("her").querySelector(".sprite"); if (!i) { i = el("img", "sprite"); i.alt = ""; i.onerror = () => i.style.opacity = 0; i.onload = () => i.style.opacity = ""; $("her").prepend(i); }
+  const face = [s.look, s.emotion, s.costume].join(); if (i.dataset.face !== face) { i.dataset.face = face; i.src = herPicture(s); }
+}
+async function chat() {
+  const id = talkTo; if (!id) return; let s; try { s = await api("/api/chat?id=" + id); } catch { return; } if (tab !== "chat" || talkTo !== id) return;
+  talk("chat", s.name, s.messages.map(m => ({ me: m.mine, text: m.text })), s.loading, async text => { try { return (await api("/api/chat", { id, text })).ok; } catch { return false; } }, s.why ? el("p", "dim", s.why) : undefined);
+}
+async function friends() {
+  let s; try { s = await api("/api/friends"); } catch { return; } if (tab !== "friends") return;
+  const mark = JSON.stringify([s, t.friends]); if (friends.mark === mark && $("friends").children.length) return; friends.mark = mark;
+  $("friends").replaceChildren(header(t.friends), ...s.friends.map(f => {
+    const row = f.chat ? button("line", undefined, () => { talkTo = f.id; $("chat").replaceChildren(); go("chat"); talkTo = f.id; chat(); }) : el("div", "line"), who = el("div"), face = el("span", "face", (f.name || "?")[0].toUpperCase()), photo = el("img"); if (!f.on) row.classList.add("off");
+    photo.alt = ""; photo.loading = "lazy"; photo.src = "/api/picture/friend?id=" + f.id + "&t=" + encodeURIComponent(ticket); photo.onerror = () => photo.remove(); face.append(photo);
+    who.append(el("b", "", f.name), el("small", "", f.game || f.status)); row.append(face, who);
+    if (f.join) { const b = el("span", "quiet glass", t.join2); b.role = "button"; b.style.display = "grid"; b.style.placeItems = "center"; b.onclick = e => { e.stopPropagation(); act("/api/join-friend", { id: f.id }, t.sending); }; row.append(b); }
+    return row;
+  }), ...(s.friends.length ? [] : [el("p", "dim", s.why || t.nofriends)]));
+}
+async function glance() {
+  const mine = ++asked, at = $("glance"), names = [["owned", 3], ["news", 2], ["upcoming", 1], ["steam", 0]];
+  const bar = (list, chosen, pick) => { const c = el("div", "chips"); c.append(...list.map(([name, value]) => { const b = button("", name, () => pick(value)); b.setAttribute("aria-pressed", String(value === chosen)); return b; })); return c; };
+  const head = [header(t.glance), bar(names.map(([word, value]) => [t[word], value]), section, value => { section = value; chip = ""; glance(); })];
+  at.replaceChildren(...head, el("p", "dim", "…"));
+  let s; try { s = await api("/api/glance?section=" + section + "&chip=" + encodeURIComponent(chip)); } catch { s = { items: [], chips: [] }; } if (mine !== asked || tab !== "glance") return;
+  const news = el("div", "news"); news.append(...s.items.map(item => {
+    const a = el("a", "glass"), i = el("img"), box = el("div"); a.href = item.url; a.target = "_blank"; a.rel = "noopener noreferrer"; i.alt = ""; i.loading = "lazy"; i.src = "/api/picture/glance?url=" + encodeURIComponent(item.url) + "&t=" + encodeURIComponent(ticket); i.onerror = () => i.remove();
+    box.append(el("b", "", item.title), el("small", "", [item.source, item.when].filter(Boolean).join(" · "))); if (item.summary) box.append(el("p", "", item.summary)); a.append(i, box); return a;
+  }));
+  at.replaceChildren(...head, ...(s.chips.length ? [bar(s.chips.map(c => [c.name, c.id]), s.chip, value => { chip = value; glance(); })] : []), s.items.length ? news : el("p", "dim", t.nonews));
+}
+async function shots() {
+  let s; try { s = await api("/api/shots"); } catch { s = { shots: [] }; } if (tab !== "shots") return;
+  const grid = el("div", "shots"); grid.append(...s.shots.map(one => { const b = button("", undefined, () => view(one)), i = el("img"); i.alt = one.game; i.loading = "lazy"; i.src = shotPicture(one, "small"); b.append(i); return b; }));
+  $("shots").replaceChildren(header(t.shots), s.shots.length ? grid : el("p", "dim", t.noshots));
+}
+const shotPicture = (one, size) => "/api/picture/shot?id=" + encodeURIComponent(one.id) + "&size=" + size + "&t=" + encodeURIComponent(ticket);
+// Browsers hand files to other apps only on a page from https (docs/PHONE.md); saving always works.
+function view(one) {
+  const box = $("view").firstElementChild, i = el("img"), row = el("div", "buttons"), url = shotPicture(one, "full"), name = (one.game || "launchme").replace(/[^\p{L}\p{N} _-]/gu, "") + " " + new Date(one.at * 1000).toISOString().slice(0, 16).replace("T", " ").replace(":", ".");
+  i.alt = one.game; i.src = url; const save = el("a", "quiet glass", t.save); save.href = url; save.download = name; save.style.cssText = "display:grid;place-items:center;color:inherit;text-decoration:none";
+  if (navigator.canShare) row.append(button("main", t.share, async () => { try { const file = await (await fetch(url)).blob(), send = { files: [new File([file], name + "." + file.type.split("/")[1], { type: file.type })] }; if (navigator.canShare(send)) await navigator.share(send); } catch {} }));
+  row.append(save, button("quiet glass", t.cancel, () => $("view").close())); box.replaceChildren(i, row); $("view").showModal();
+}
+async function goals() {
+  const game = goals.game; if (!game) return show("now"); let s; try { s = await api("/api/achievements?id=" + encodeURIComponent(game.id)); } catch { s = { items: [], total: 0 }; } if (tab !== "goals") return;
+  const p = el("progress"); p.max = s.total || 1; p.value = s.unlocked || 0;
+  $("goals").replaceChildren(header(t.goals), ...(s.total ? [p, el("p", "dim", s.unlocked + " / " + s.total)] : [el("p", "dim", t.nogoals)]), ...s.items.map(one => {
+    const row = el("div", "line"), box = el("div"), done = el("span", "done" + (one.done ? " yes" : "")); done.append(icon("done")); const about = el("small", "", one.secret ? t.secret : one.about); about.style.whiteSpace = "normal";
+    box.append(el("b", "", one.name), about); row.append(done, box); if (one.share !== undefined) { const share = el("small", "", Math.round(one.share * 10) / 10 + "%"); share.style.flex = "none"; share.title = t.players; row.append(share); } return row;
+  }));
+}
+const screens = { now: refresh, library, more, her, chat, friends, glance, shots, goals };
+
+// The remote. Presses go out one after another, so they arrive in order.
+let line = Promise.resolve();
+const input = body => line = line.then(() => act("/api/input", body));
+const press = name => { navigator.vibrate?.(8); input({ press: name }); };
+{
+  const pad = $("pad"), step = 46; let from = null, moved = false;
+  const light = e => { const box = pad.getBoundingClientRect(); pad.style.setProperty("--x", e.clientX - box.left + "px"); pad.style.setProperty("--y", e.clientY - box.top + "px"); };
+  pad.onpointerdown = e => { light(e); from = { x: e.clientX, y: e.clientY }; moved = false; pad.setPointerCapture(e.pointerId); pad.classList.add("held"); };
+  pad.onpointermove = e => {
+    if (!from) return; light(e); const x = e.clientX - from.x, y = e.clientY - from.y;
+    if (Math.max(Math.abs(x), Math.abs(y)) < step) return;
+    press(Math.abs(x) > Math.abs(y) ? x > 0 ? "right" : "left" : y > 0 ? "down" : "up"); from = { x: e.clientX, y: e.clientY }; moved = true;
+  };
+  pad.onpointerup = () => { if (from && !moved) press("ok"); from = null; pad.classList.remove("held"); };
+  pad.onpointercancel = () => { from = null; pad.classList.remove("held"); };
+}
+// The whole text each time, not its keys: a phone's keyboard corrects and replaces words.
+$("type").oninput = () => { clearTimeout(show.typing); show.typing = setTimeout(() => input({ text: $("type").value }), 120); };
+$("type").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { clearTimeout(show.typing); input({ text: $("type").value, enter: true }); $("type").value = ""; } };
+$("now").onscroll = () => document.body.classList.toggle("down", $("now").scrollTop > 160);
+$("search").oninput = () => { clearTimeout(library.timer); library.timer = setTimeout(library, 180); };
+$("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").close(); };
+
+function leave() { key = ""; localStorage.removeItem("phone-key"); $("join").hidden = false; }
+$("join").onsubmit = async e => {
+  e.preventDefault(); let answer = {};
+  try { answer = await (await fetch("/api/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value, name: $("name").value }) })).json(); } catch { answer.why = "failed"; }
+  $("why").hidden = !!answer.key; $("why").textContent = t[["wrong", "closed", "locked", "full"].includes(answer.why) ? answer.why : "failed"];
+  if (!answer.key) { $("pin").select(); return; }
+  key = answer.key; localStorage.setItem("phone-key", key); $("join").hidden = true; refresh();
+};
+speak(navigator.language);
+if (location.hash.startsWith("#pin=")) { $("pin").value = location.hash.slice(5, 11); history.replaceState(null, "", "/"); }
+if (!key) leave();
+(async function loop() { if (!document.hidden && key) { await refresh(); if (tab === "friends") await friends(); } setTimeout(loop, 3000); })();
+(async function talking() { if (!document.hidden && key && (tab === "her" || tab === "chat")) await screens[tab](); setTimeout(talking, 1400); })();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+// Chromium also bends the picture at the edge of the glass; other browsers do not take an SVG filter here and keep the frosted one.
+function bend(glass, id) {
+  const w = Math.round(glass.offsetWidth), h = Math.round(glass.offsetHeight), edge = 18, scale = 34; if (!w || !h) return;
+  const map = document.createElement("canvas"); map.width = w; map.height = h;
+  const paint = map.getContext("2d"), pixels = paint.createImageData(w, h), radius = Math.min(h / 2, parseFloat(getComputedStyle(glass).borderRadius) || 0);
+  for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) {
+    const px = x + .5 - w / 2, py = y + .5 - h / 2, qx = Math.abs(px) - w / 2 + radius, qy = Math.abs(py) - h / 2 + radius;
+    const inside = radius - Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - Math.min(Math.max(qx, qy), 0), at = (y * w + x) * 4;
+    const pull = inside < edge ? (1 - Math.max(inside, 0) / edge) ** 2 : 0, corner = qx > 0 && qy > 0, long = Math.hypot(qx, qy) || 1;
+    const nx = corner ? qx / long * Math.sign(px) : qx > qy ? Math.sign(px) : 0, ny = corner ? qy / long * Math.sign(py) : qx > qy ? 0 : Math.sign(py);
+    pixels.data[at] = 128 - nx * pull * 127; pixels.data[at + 1] = 128 - ny * pull * 127; pixels.data[at + 2] = 128; pixels.data[at + 3] = 255;
+  }
+  paint.putImageData(pixels, 0, 0);
+  const holder = document.getElementById(id + "-holder") || document.body.appendChild(Object.assign(el("div"), { id: id + "-holder" })); holder.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+  holder.innerHTML = `<svg width="0" height="0" aria-hidden="true"><filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${map.toDataURL()}" x="0" y="0" width="${w}" height="${h}" result="map"/><feGaussianBlur in="SourceGraphic" stdDeviation="7" result="soft"/><feDisplacementMap in="soft" in2="map" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/></filter></svg>`;
+  glass.style.backdropFilter = `url(#${id}) saturate(1.7)`;
+}
+if (navigator.userAgentData?.brands?.some(b => b.brand === "Chromium") && !matchMedia("(prefers-reduced-transparency: reduce)").matches)
+  new ResizeObserver(() => bend($("tabs"), "bend-tabs")).observe($("tabs"));
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
+</script>
+</body>
+</html>

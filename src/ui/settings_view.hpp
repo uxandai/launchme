@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -158,6 +159,8 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Biblioteka → Emulacja (src/app/emulation_settings.cpp): a system's row (Row::key its folder),
                    // the other systems' fold; a system's page: its emulator, how it was found, the program
                    // chosen by hand and its reset, the launch arguments and the command they make.
+                   show_battery, show_wifi, home_inside,
+                   phone, phone_live_port, phone_pin, phone_paired, // System → Telefon (src/app/phone.cpp).
                    romm_address, romm_code, romm_refresh, romm_logout, // Emulacja → Serwer RomM (src/app/romm.cpp).
                    emulation_system, emulation_more, platforms_more, emulation_emulator, emulation_detected, emulation_program,
                     emulation_program_reset, emulation_arguments, emulation_preview,
@@ -248,6 +251,7 @@ enum class Page {
     artwork_sources, // Media i dane → Źródła grafik: the galleries of "Zmień grafikę", each on or off.
     // Biblioteka → Emulacja: the ROM folder, the emulators and the console row; one system (key: its folder).
     emulation, emulation_system,
+    phone, // System → Telefon: launchme in the phone's browser.
     romm, // Emulacja → Serwer RomM: the player's own ROM server.
     fps_limiter, // Funkcje -> FPS i limiter: the widget, its graph, the frame limiter and the limits of single games.
     dualsense, // Granie i kontrolery -> DualSense: Bluetooth BT+ bridge, speaker/haptics/mic, drivers and DSX UDP 6969.
@@ -516,6 +520,8 @@ struct Row {
     bool badge_danger = false; // Destructive pill button (red tint + trash glyph: Odinstaluj / Usuń pliki).
     std::wstring logo; // Emulacja's systems: their logo's file in assets/systems (src/library/system_logos.hpp).
     std::string app;    // Aplikacje: the app whose mark stands before its name (src/library/app_marks.hpp; its id or its name).
+    std::shared_ptr<const std::vector<uint8_t>> qr; // Telefon: the modules of a square QR code drawn before the text.
+    int qr_size = 0;
     std::string avatar; // Profile: the person's picture (res/avatars, without ".png").
     float progress = -1; // 0..1: total fill bar under the row's text; negative: none.
     float progress_secondary = -1; // 0..1: accent overlay segment inside the bar (e.g. Launchme games share of a drive).

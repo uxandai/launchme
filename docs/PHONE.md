@@ -1,0 +1,68 @@
+# launchme on the phone (1.0.0)
+
+A web app served by launchme itself: opened in the phone's browser, kept on its home screen. No store app and no server
+of ours in between. It replaces the assistant's page (`res/remote`), whose chat becomes one of its screens.
+
+## What it does
+
+| Screen | What is there | Needs |
+| --- | --- | --- |
+| **Now** | the game being played with its time, pause and close, a screenshot; otherwise *Play this* and what was played last | |
+| **Library** | search, collections, a game's page: start it, install it, see its progress | |
+| **Remote** | touchpad, arrows and buttons as on a pad, a keyboard that types into the field open on the screen, volume | TV mode or the desktop window in front |
+| **Companion for a game** | walkthroughs on YouTube, the soundtrack, achievements, notes: beside the game on the phone | a running game |
+| **Glance** | news of your games, premieres | Glance on |
+| **Friends** | who is playing what, chat where launchme has it | a signed-in account |
+| **Assistant** | the chat, larger and with her pictures | the assistant on |
+| **Screenshots** | the gallery, saved to the phone or shared from it | |
+
+What is switched off in launchme, or not allowed to the current profile, is not in the app at all.
+
+## Beside a game
+
+What the *Companion* shows depends on the game, in this order of worth:
+
+1. **A second screen of the game itself**: an emulated console that had two (DS, 3DS, Wii U), or a PC game whose mod draws one.
+2. **Live data from a mod**: a map with the player on it, the inventory, a quest list. The mod runs in the game and gives the
+   data on this computer; launchme passes it to the phone and never injects anything by itself.
+3. **Guides**: walkthroughs on YouTube, written guides, achievements with how to get them, the player's own notes.
+4. **Cheats**: codes for emulators and single-player games, switched on from the phone where the emulator allows it. Never for
+   a game played online with others.
+5. **Soundtrack**.
+
+## Joining
+
+Settings → System → Phone. The screen shows a QR code with the address and a six-digit PIN that works once, for two
+minutes, for five tries. The phone gets a key of its own, stored in launchme only as its hash; the list of phones shows
+each with its name and last visit and removes it with one press. The old key in the address (`?k=`) goes away.
+
+A phone belongs to the profile it was joined in and works only while that profile is on. A child's profile has it only when
+an administrator allows it. The phone never sees private or hidden games, settings, keys or files.
+
+## http and https
+
+Browsers give the share sheet with files, the service worker and full installation only to secure pages. A page from
+`http://192.168.…` is not one. So everything works without them, and they are added where there is https:
+
+- **Home network, http** (the default): all screens; *Add to Home Screen* makes an icon that opens full screen on an
+  iPhone; a screenshot is saved from the page instead of the share sheet.
+- **Tailscale, https**: `tailscale serve` puts a real certificate in front of launchme's port. launchme recognises it
+  and shows that address first. Sharing and installation work fully, also away from home.
+- No self-signed certificate: phones warn about it on every visit, and installing one is a risk not worth taking.
+
+## Rules for the server
+
+- Every request except joining needs the phone's key in a header, not in the address. Pictures use a short-lived ticket.
+- State changes are `POST` only, with an `Origin` that is this server's own; `Host` must be an address of this computer
+  (against DNS rebinding).
+- Joining is limited in tries for all phones together. A wrong PIN says nothing more than that.
+- One stream of events for the page's state instead of asking every two seconds.
+- The keyboard and touchpad act on launchme only, unless the player allows the whole computer in the settings.
+
+## Order of work
+
+1. Joining, the list of phones, the new page with *Now* and *Library*; start and install.
+2. Remote: touchpad, buttons, keyboard.
+3. Assistant, Glance, friends, screenshots.
+4. Beside a game: walkthroughs, soundtrack, achievements. Second-screen tools for emulators and PC games.
+5. Streaming: open; Sunshine/Moonlight is what launchme already works with.

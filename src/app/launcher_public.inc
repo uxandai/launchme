@@ -829,6 +829,52 @@
     void rommPump();
     void rommFinished(uint32_t number, romm::Error error);
     void pollRomm();
+    // The battery and the Wi-Fi among the hints of the home screen (device_status.cpp).
+    void buttonHints(ViewContext& context) const;
+    bool deviceStatusWanted() const;
+    void tickDeviceStatus();
+    void deviceStatusHints(std::vector<InputHint>& hints) const;
+    // A console's or store's tile opened in its own row (home_inside.cpp).
+    bool homeInsideOpen() const;
+    std::vector<Game> homeInsideGames(const Game& tile) const;
+    bool homeInsideApply();
+    bool homeInsideEnter(GameKind kind, const std::wstring& platform, GameSource source);
+    void homeInsideRestore();
+    bool homeInsideLeave();
+    void homeInsideShow(size_t category, size_t tile);
+    // The phone's further screens (phone_more.cpp).
+    struct PhoneGlance { std::vector<glance::OwnedGame> games; glance::Get get; bool english = false; i18n::Language language{}; };
+    int phoneLivePort() const; // phone_live_pages.cpp; 0: no such server.
+    const AppSettings& settingsForPhone() const { return settings_; }
+    bool phoneHer() const;
+    std::optional<PhoneGlance> phoneGlance(int section) const;
+    std::optional<screenshots::ScanOptions> phoneShotOptions() const;
+    std::vector<std::string> phoneSeen(const std::vector<std::string>& keys) const; // Those of games the phone may see.
+    SteamAchievements phoneKnownAchievements(const Game& game, uint32_t& app_id, uint64_t& account) const;
+    std::optional<json::Value> phoneFriends();
+    std::optional<FriendInfo> phoneFriend(uint64_t id) const;
+    bool phoneJoinFriend(uint64_t id);
+    std::optional<json::Value> phoneChat(uint64_t id);
+    bool phoneSay(uint64_t id, const std::wstring& words);
+    static bool stepSystemVolume(float by);
+    std::function<bool(float)> phone_volume_ = &Launcher::stepSystemVolume; // Tests: no system audio.
+    // launchme on the phone (phone.cpp): what the page asks for, all on the UI thread, and its settings.
+    bool phoneAllowed() const;
+    std::optional<Game> phoneGame(const std::string& id) const; // One the phone may see.
+    json::Value phoneTile(const Game& game) const;
+    json::Value phoneNow(const std::string& ticket) const;
+    json::Value phoneLibrary(const std::string& list, const std::wstring& query) const;
+    json::Value phoneDetails(const std::string& id) const;
+    bool phoneAct(const std::string& what, const std::string& id);
+    bool phonePress(const std::string& name);
+    bool phoneType(const std::wstring& typed, bool enter);
+    void phoneSave();
+    void phoneJoined();
+    void phoneSync(); // Starts or stops the server as Settings and the profile say.
+    void phoneShowPin();
+    void pollPhone();
+    void phoneSettingsRows();
+    bool phoneSettingsActivate(const settings_ui::Row& row);
     void rommSettingsRows();
     bool rommSettingsActivate(const settings_ui::Row& row);
     // Switch, macOS (src/app/nxnative.cpp): nxnative's games, in Recompy's screen.

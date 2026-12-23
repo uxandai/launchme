@@ -2,7 +2,7 @@
 // over src/net/remote_server.hpp. The same conversation as on this screen (her chat state lives on
 // the UI thread, so every chat request is a RemoteMessage there), the character choice and her
 // Launchfeed (read from disk on the server's thread). No game is ever started from here.
-#include "launcher.hpp"
+#include "phone_internal.hpp"
 #include "../platform/embedded_resources.hpp"
 #include "../net/companion_assets.hpp"
 #include "../net/companion_characters.hpp"
@@ -44,6 +44,20 @@ std::string imageType(std::string_view bytes) {
 }
 remote::Response error(int status, std::string_view why) { return {status, "application/json; charset=utf-8", "{\"error\":" + json::quote(why) + "}"}; }
 
+} // namespace
+
+remote::Response companionPicture(const remote::Request& request) {
+    const auto look = companion::lookFromKey(request.param("look"));
+    if (!look) return error(404, "look");
+    const auto emotion = companion::emotionFromKey(request.param("e")).value_or(companion::calm);
+    const int slot = std::clamp(std::atoi(request.param("c").c_str()), 0, 31);
+    for (const auto& [face, outfit] : {std::pair{emotion, slot}, std::pair{companion::calm, slot}, std::pair{emotion, 0}, std::pair{companion::calm, 0}})
+        if (const auto bytes = resource(companion_ui::spriteId(*look, companion_ui::Frame::base, face, outfit)))
+            return {200, imageType(*bytes), std::move(*bytes), "max-age=86400"};
+    return error(404, "sprite");
+}
+
+namespace {
 struct Context {
     HWND hwnd = nullptr;
     std::shared_ptr<std::atomic_bool> alive;
@@ -84,16 +98,7 @@ remote::Response serve(const Context& context, const remote::Request& request, c
     }
     if (get && path == "/sw.js") return {200, "text/javascript", "self.addEventListener('fetch', () => {});"};
     // Her pictures are in the program itself: no key needed.
-    if (get && path == "/api/sprite") {
-        const auto look = companion::lookFromKey(request.param("look"));
-        if (!look) return error(404, "look");
-        const auto emotion = companion::emotionFromKey(request.param("e")).value_or(companion::calm);
-        const int slot = std::clamp(std::atoi(request.param("c").c_str()), 0, 31);
-        for (const auto& [face, outfit] : {std::pair{emotion, slot}, std::pair{companion::calm, slot}, std::pair{emotion, 0}, std::pair{companion::calm, 0}})
-            if (const auto bytes = resource(companion_ui::spriteId(*look, companion_ui::Frame::base, face, outfit)))
-                return {200, imageType(*bytes), std::move(*bytes), "max-age=86400"};
-        return error(404, "sprite");
-    }
+    if (get && path == "/api/sprite") return companionPicture(request);
     if (!path.starts_with("/api/")) return error(404, "path");
     if (context.key.empty() || request.param("k") != context.key) return error(403, "key");
     const auto ui = [&](std::function<std::string(Launcher&)> work) {

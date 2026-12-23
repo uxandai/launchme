@@ -87,6 +87,15 @@ float Renderer::xmbTransparency(size_t index, bool selected) const {
 
 void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, float y, float size, float transparency) {
     const auto base = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
+    if (card.game.kind == GameKind::back) { // A row opened in place (home_inside.cpp): the way out of it.
+        target_->SetTransform(base);
+        const float cx = x + size * 0.5f, cy = y + size * 0.5f, reach = size * 0.15f, stroke = std::max(2.0f, size * 0.03f);
+        const auto ink = gray(0.96f, 0.88f * transparency);
+        line(cx - reach, cy, cx + reach, cy, ink, stroke);
+        line(cx - reach, cy, cx - reach * 0.2f, cy - reach * 0.8f, ink, stroke);
+        line(cx - reach, cy, cx - reach * 0.2f, cy + reach * 0.8f, ink, stroke);
+        return;
+    }
     if (card.game.kind == GameKind::category) {
         if (const auto it = context_->collection_logos.find(card.game.app_id); it != context_->collection_logos.end()) {
             target_->SetTransform(base);

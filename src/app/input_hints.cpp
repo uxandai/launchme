@@ -27,6 +27,12 @@ void Launcher::manualHints(ViewContext& context) const {
 }
 
 void Launcher::inputHints(ViewContext& context) const {
+    buttonHints(context);
+    if (closing_ || tour_.open || screensaverActive() || launchAnimationActive() || pending_launch_ || quick_open_ || quick_progress_ > 0.003f || topModal() != Modal::none) return;
+    deviceStatusHints(context.hints); // Also without the hints.
+}
+
+void Launcher::buttonHints(ViewContext& context) const {
     context.hints.clear();
     if (!settings_.input_hints || closing_ || tour_.open || screensaverActive() || launchAnimationActive() || pending_launch_) return;
     // Keep the corner clear until the bottom bar has finished sliding away, too.

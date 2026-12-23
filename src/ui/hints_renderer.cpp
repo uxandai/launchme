@@ -1,6 +1,7 @@
 // Bottom-right button hints (ViewContext::hints): glyph + label pairs on a small frosted pill.
 // Pads by position: A/Cross/B(Nintendo) is the bottom face button, the launcher's accept.
 #include "renderer.hpp"
+#include "../platform/wifi.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +26,7 @@ static std::wstring keyCaption(HintButton button, bool qe) {
     case HintButton::search: return L"F";
     case HintButton::stick_press: return L"O";
     case HintButton::stick_left: return L"Ctrl+Z";
+    case HintButton::wifi: case HintButton::battery: break;
     }
     return {};
 }
@@ -33,7 +35,49 @@ static std::wstring shoulderCaption(HintDevice device) {
     return device == HintDevice::playstation ? L"L1   R1" : device == HintDevice::nintendo ? L"L   R" : L"LB   RB";
 }
 
+// The device's state among the hints: the arcs of the Wi-Fi, a battery filled as far as it is charged.
+constexpr float wifi_width = 22, battery_width = 28;
+static bool deviceState(const InputHint& hint) { return hint.button == HintButton::wifi || hint.button == HintButton::battery; }
+
+float Renderer::drawDeviceState(const InputHint& hint, float x, float cy, float alpha) {
+    if (hint.button == HintButton::wifi) {
+        const float cx = x + wifi_width * 0.5f, base = cy + 6.5f;
+        const int lit = hint.disabled ? 0 : wifi::bars(hint.level);
+        if (hint.disabled) alpha = std::min(1.0f, alpha / 0.36f); // The bar dims what is switched off: these arcs are dim already.
+        brush(gray(0.92f, alpha));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, base), 1.8f, 1.8f), solid_.Get());
+        for (int arc = 1; arc <= 3; ++arc) {
+            // Short chords along the arc: a geometry of its own for three small lines would be a texture more.
+            const float radius = 1.5f + 4.2f * static_cast<float>(arc);
+            const auto ink = gray(0.92f, alpha * (arc <= lit ? 1.0f : 0.28f));
+            constexpr int parts = 8;
+            constexpr float from = -0.785f, step = 1.57f / parts;
+            for (int i = 0; i < parts; ++i) {
+                const float a = from + step * static_cast<float>(i), b = a + step;
+                line(cx + std::sin(a) * radius, base - std::cos(a) * radius, cx + std::sin(b) * radius, base - std::cos(b) * radius, ink, 1.8f);
+            }
+        }
+        if (hint.disabled) line(cx - 7, cy + 7, cx + 7, cy - 7, gray(0.92f, alpha), 1.7f); // Off: struck through.
+        return wifi_width;
+    }
+    const auto body = D2D1::RectF(x + 0.8f, cy - 6.5f, x + 24, cy + 6.5f);
+    const bool low = hint.level <= 15 && !hint.charging;
+    brush(gray(0.92f, alpha * 0.8f));
+    target_->DrawRoundedRectangle(D2D1::RoundedRect(body, 3.6f, 3.6f), solid_.Get(), 1.5f);
+    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + 25.2f, cy - 2.4f, x + 27.4f, cy + 2.4f), 1, 1), solid_.Get());
+    const float full = body.right - body.left - 5, width = std::max(2.0f, full * static_cast<float>(std::clamp(hint.level, 0, 100)) / 100.0f);
+    brush(low ? palette::dangerStrong(alpha) : hint.charging ? palette::good(alpha) : gray(0.92f, alpha));
+    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(body.left + 2.5f, body.top + 2.5f, body.left + 2.5f + width, body.bottom - 2.5f), 1.6f, 1.6f), solid_.Get());
+    if (hint.charging) { // A bolt, dark over the fill and light beside it.
+        const float cx = (body.left + body.right) * 0.5f;
+        const auto ink = hint.level > 50 ? gray(0.05f, alpha) : gray(0.96f, alpha);
+        line(cx + 2.0f, cy - 5.0f, cx - 2.4f, cy + 0.6f, ink, 1.6f); line(cx - 2.4f, cy + 0.6f, cx + 2.4f, cy - 0.6f, ink, 1.6f); line(cx + 2.4f, cy - 0.6f, cx - 2.0f, cy + 5.0f, ink, 1.6f);
+    }
+    return battery_width;
+}
+
 float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float alpha) {
+    if (deviceState(hint)) return drawDeviceState(hint, x, cy, alpha);
     const auto device = context_->hint_device;
     const auto ink = keyCapInk(alpha); // Light on glass key caps, dark on white ones.
     // Key caps and pad buttons: pills (circles) of light glass, no outline.
@@ -93,6 +137,7 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
 }
 
 float Renderer::hintGlyphWidth(const InputHint& hint) {
+    if (deviceState(hint)) return hint.button == HintButton::wifi ? wifi_width : battery_width;
     if (context_->hint_device == HintDevice::keyboard) {
         const auto caption = hint.key.empty() ? keyCaption(hint.button, context_->qe_categories) : hint.key;
         return std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18);

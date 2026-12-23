@@ -685,7 +685,7 @@ int main() {
                 key == "desktop_sort" || key == "desktop_theme" || key == "video_volume" || key == "crt_mask" || key == "music_theme" ||
                 key == "studio_min_games" || key == "video_delay" || key == "start_done" || key == "desktop_pane" ||
                 key == "screensaver_minutes" || key == "ui_sound" || key == "toast_sound" || key == "boot_sound" || key == "fps_limit" || key == "ui_volume" ||
-                key == "stage_dim") continue; // Numbers, not switches.
+                key == "stage_dim" || key == "phone_live_port") continue; // Numbers, not switches.
             const std::string flipped = key + '=' + (line.back() == '1' ? '0' : '1');
             const auto again = text(parseAppSettings(saved + flipped + '\n'));
             if (again.find('\n' + flipped + '\n') == std::string::npos && !again.starts_with(flipped + '\n')) {

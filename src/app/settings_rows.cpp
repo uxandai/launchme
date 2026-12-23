@@ -88,6 +88,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::game_music: return tr(L"Muzyka z gier");
     case Page::soundtracks: return tr(L"Odtwarzacz soundtracków");
     case Page::performance: return tr(L"Wydajność");
+    case Page::phone: return tr(L"Telefon");
     case Page::sunshine: return L"Sunshine / Apollo";
     case Page::romm: return tr(L"Serwer RomM");
     case Page::service_keys: return tr(L"Klucze usług");
@@ -1173,6 +1174,7 @@ void Launcher::buildSettingsRows() {
                 {}, settings_.background_yield});
             break;
         }
+        if (settings_state_.at(Page::phone)) { phoneSettingsRows(); break; }
         if (settings_state_.at(Page::sunshine)) {
             add({Id::sunshine_enabled, Control::toggle, tr(L"Integracja Sunshine / Apollo"),
                 sunshine_syncing_ ? std::wstring(tr(L"Synchronizacja z hostem…"))
@@ -1244,6 +1246,8 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
                 tr(L"Ustawienia, biblioteka i grafiki; także import z Playnite."),
                 transfer_.restart_ready ? std::wstring(tr(L"Import gotowy")) : std::wstring{});
+        if (profileAllows(profiles::Action::phone))
+            pageRow(Page::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), settings_.phone ? tr(L"Włączone") : tr(L"Wyłączone"));
         pageRow(Page::sunshine, L"Sunshine / Apollo", tr(L"Granie na innym urządzeniu przez Moonlight."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone"));
         pageRow(Page::performance, tr(L"Wydajność"), tr(L"Pamięć, efekty i praca w tle."), {});
         section(tr(L"Pomoc"));

@@ -289,6 +289,8 @@ endif()
 set(LAUNCHME_LINUX_FILES_SOURCES
     src/library/drm_free.cpp
     src/library/pe_version.cpp
+    src/net/phone_access.cpp
+    src/net/phone_live.cpp
     src/net/remote_server.cpp
     src/platform/file_listing.cpp
     src/net/companion_backup.cpp
@@ -332,6 +334,7 @@ set(LAUNCHME_LINUX_SERVICE_SOURCES
     src/platform/memory_usage_linux.cpp
     src/platform/performance.cpp
     src/platform/power_linux.cpp
+    src/platform/wifi.cpp
     src/platform/sensors.cpp
     src/platform/sensors_linux.cpp
     src/platform/steam_downloads_linux.cpp
@@ -525,6 +528,9 @@ if(BUILD_TESTING)
     set_source_files_properties(tests/glance_tests.cpp tests/identified_artwork_tests.cpp PROPERTIES COMPILE_OPTIONS -Wno-dangling-pointer)
 
     # Files and sockets:
+    launchme_executable(wifi_tests TEST wifi_strength SOURCES tests/wifi_tests.cpp)
+    launchme_executable(phone_live_tests TEST phone_live_pages SOURCES tests/phone_live_tests.cpp)
+    launchme_executable(phone_access_tests TEST phone_pairing_and_keys SOURCES tests/phone_access_tests.cpp)
     launchme_executable(remote_server_tests TEST remote_server_parsing_and_loopback SOURCES tests/remote_server_tests.cpp)
     launchme_executable(file_listing_tests TEST file_browser_listing_and_drives SOURCES tests/file_listing_tests.cpp)
     launchme_executable(change_watch_tests TEST folder_change_notifications SOURCES tests/change_watch_tests.cpp)

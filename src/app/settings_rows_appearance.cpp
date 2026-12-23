@@ -420,6 +420,7 @@ void Launcher::settingsAppearanceRows() {
     choiceRow(Id::search_art, tr(L"Grafiki w wyszukiwarce"),
               L"",
               search_arts, static_cast<int>(settings_.search_art));
+    add({Id::home_inside, Control::toggle, tr(L"Otwieraj kafle na ekranie głównym"), tr(L"Konsola lub sklep pokaże gry w tym samym rzędzie, z kaflem powrotu, zamiast w bibliotece."), {}, settings_.home_inside});
     choiceRow(Id::home_tiles, tr(L"Kafle Wszystkie, Glance i Towarzyszka"),
               tr(L"Kafle na początku albo końcu pierwszego rzędu. Jak w układzie: pływające skróty."),
               home_tile_places, static_cast<int>(settings_.home_tiles));
@@ -494,6 +495,10 @@ void Launcher::settingsAppearanceRows() {
     choiceRow(Id::hint_style, tr(L"Wygląd podpowiedzi"),
               tr(L"Wygląd klawiszy i przycisków pada: szklane albo białe."),
               hint_styles, static_cast<int>(settings_.hint_style));
+    if (device_battery_) {
+        add({Id::show_battery, Control::toggle, tr(L"Stan baterii"), tr(L"W pasku podpowiedzi na ekranie głównym."), {}, settings_.show_battery});
+        add({Id::show_wifi, Control::toggle, tr(L"Zasięg Wi-Fi"), tr(L"W pasku podpowiedzi na ekranie głównym."), {}, settings_.show_wifi});
+    }
     section(tr(L"Start i wyjście"));
     if (!desktop_mode_) {
         add({Id::boot_logo, Control::toggle, tr(L"Animowane logo na start"), tr(L"Logo launchme z dźwiękiem zamiast wideo. Pominiesz je dowolnym przyciskiem."), {}, settings_.boot_logo});

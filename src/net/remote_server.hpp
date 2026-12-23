@@ -12,19 +12,24 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace remote {
 struct Request {
     std::string method, path, body;
+    std::string target; // As it was asked for: the path with its query, not decoded.
     std::map<std::string, std::string, std::less<>> query;
+    std::map<std::string, std::string, std::less<>> headers; // By their names in lower case.
     std::string param(std::string_view name) const;
+    std::string header(std::string_view name) const;
 };
 struct Response {
     int status = 200;
     std::string type = "application/json; charset=utf-8";
     std::string body;
     std::string cache = "no-store";
+    std::vector<std::pair<std::string, std::string>> headers; // Further ones.
 };
 // Called on the connection's thread; `stopping` turns true when the server stops.
 using Handler = std::function<Response(const Request&, const std::atomic_bool& stopping)>;
@@ -68,6 +73,8 @@ struct Address {
     std::wstring ip;
 };
 std::vector<Address> addresses();
+// The names a browser may call this computer by: its own, the one with ".local" (Bonjour) and Tailscale's.
+std::vector<std::string> names();
 Address::Kind classify(uint32_t ipv4_host_order, std::wstring_view adapter);
 // A random key for the page's address (a-z, 2-9; no 0/o, 1/l).
 std::string newKey();

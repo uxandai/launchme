@@ -141,7 +141,7 @@ void Launcher::rebuildMetro(bool preserve_background) {
             if (const auto category = shortcut(id); category && middle.size() < 2) {
                 Game tile;
                 tile.kind = GameKind::category; // app_id = category index, as the Flix "Wszystkie" tiles.
-                tile.name = categories_[*category].title;
+                tile.name = categories_[*category].id == home_inside_.category ? home_inside_.title : categories_[*category].title;
                 tile.app_id = static_cast<uint32_t>(*category);
                 tile.source_id = categories_[*category].id;
                 middle.emplace_back(std::move(tile), role);
@@ -170,12 +170,12 @@ void Launcher::rebuildMetro(bool preserve_background) {
         page = &pages.back();
         // Logo pages: stores, consoles, publishers and developers, every one of them (columns of
         // three, the page as wide as it needs; its scroll follows the focus).
-        if (category.id == "pc-platforms" || category.id == "emulation" || studioCategory(category.id)) {
+        if ((category.id == "pc-platforms" || category.id == "emulation" || studioCategory(category.id)) && category.id != home_inside_.category) {
             for (size_t i = 0; i < category.games.size(); ++i) add(category.games[i], Role::logo, metro_layout::logo(origin, i));
             continue;
         }
         size_t slot = 0;
-        if (std::any_of(category.games.begin(), category.games.end(), [](const Game& game) { return isGame(game); })) {
+        if (category.id != home_inside_.category && std::any_of(category.games.begin(), category.games.end(), [](const Game& game) { return isGame(game); })) {
             Game all;
             all.kind = GameKind::category;
             all.name = tr(L"Wszystkie");
@@ -185,6 +185,8 @@ void Launcher::rebuildMetro(bool preserve_background) {
         }
         for (const auto& game : category.games) {
             if (slot >= metro_layout::category_tiles) break; // The rest: "Wszystkie".
+            // A console opened in place ends with the way to its whole library.
+            if (category.id == home_inside_.category && slot + 1 == metro_layout::category_tiles) { add(category.games.back(), Role::game, metro_layout::poster(origin, slot++)); break; }
             add(game, Role::game, metro_layout::poster(origin, slot++));
         }
     }
