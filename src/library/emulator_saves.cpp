@@ -431,6 +431,11 @@ std::vector<fs::path> emulatorFolders(std::wstring_view emulator, const fs::path
 GameSaves locate(const GameQuery& query, const Environment& environment) {
     GameSaves found;
     const auto& id = query.emulator;
+    if (id == L"nxnative") { // A Switch game built for this Mac: its own folder, named by the caller.
+        if (std::error_code ec; isFolder(query.rom) && !fs::is_empty(query.rom, ec)) found.items.push_back(query.rom);
+        found.id = query.rom.parent_path().filename().wstring();
+        return found;
+    }
     if (!knownEmulator(id)) { found.known = false; return found; }
     const auto p = places(id, query.program, environment);
     const auto stem = query.rom.stem().wstring();

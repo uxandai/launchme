@@ -538,6 +538,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (modal == Launcher::Modal::theme_studio) app->themeStudioWheel(-static_cast<float>(raw) / WHEEL_DELTA * 90.0f);
             else if (modal == Launcher::Modal::whats_new) app->whatsNewScroll(-static_cast<float>(raw) / WHEEL_DELTA * 60.0f); // Smooth, as text scrolls.
             else if (const int step = notch(); !step) {}
+            else if (modal == Launcher::Modal::emulator_setup) app->emuSetupWheel(step);
             else if (modal == Launcher::Modal::recomp) app->recompWheel(step); // Its list: ports, files or a pack's games.
             else if (modal == Launcher::Modal::game_manual) app->manualTurn(step > 0 ? 1 : -1);
             else if (modal == Launcher::Modal::file_browser) app->fileBrowserWheel(step);

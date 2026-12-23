@@ -657,7 +657,7 @@ int LauncherUiTest::desktop(HWND window) {
         {
             Microsoft::WRL::ComPtr<IWICImagingFactory> wic;
             if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.GetAddressOf())))) return 7806;
-            const auto shot = std::filesystem::temp_directory_path() / L"launchme-desktop-crop-probe.png";
+            const auto shot = std::filesystem::temp_directory_path() / (L"launchme-desktop-crop-probe-" + std::to_wstring(GetCurrentProcessId()) + L".png");
             if (!app.renderer_.captureForTest(shot, [&] { app.paint(); })) return 7806;
             std::ifstream input(shot, std::ios::binary);
             const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{input}, {});

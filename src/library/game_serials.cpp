@@ -269,6 +269,44 @@ std::wstring wiiuTitleId(const std::filesystem::path& rom) {
     return id.starts_with(L"0005") ? id : std::wstring{};
 }
 
+// Xbox 360: a program's execution info, found on a disc image through its own file system (XDVDFS).
+std::wstring xbox360TitleId(const std::filesystem::path& rom) {
+    const auto be32 = [](const uint8_t* at) { return uint32_t{at[0]} << 24 | uint32_t{at[1]} << 16 | uint32_t{at[2]} << 8 | at[3]; };
+    const auto text = [](uint32_t id) { return id ? hex16(id).substr(8) : std::wstring{}; };
+    const auto program = [&](uint64_t start) -> std::wstring {
+        const auto head = readAt(rom, start, 4096);
+        if (head.size() < 24 || std::memcmp(head.data(), "XEX2", 4) != 0) return {};
+        const uint32_t count = std::min<uint32_t>(be32(head.data() + 20), 256);
+        for (uint32_t i = 0; i < count && 24 + (i + 1) * 8 <= head.size(); ++i) {
+            const auto* entry = head.data() + 24 + i * 8;
+            if (be32(entry) != 0x00040006) continue;
+            const auto info = readAt(rom, start + be32(entry + 4), 16);
+            return info.size() == 16 ? text(be32(info.data() + 12)) : std::wstring{};
+        }
+        return {};
+    };
+    if (auto id = program(0); !id.empty()) return id;
+    // A downloaded game's package (Games on Demand, Arcade).
+    if (const auto head = readAt(rom, 0, 0x364); head.size() == 0x364)
+        for (const char* magic : {"CON ", "LIVE", "PIRS"}) if (std::memcmp(head.data(), magic, 4) == 0) return text(be32(head.data() + 0x360));
+    if (lowerExtension(rom) != L".iso") return {};
+    for (const uint64_t part : {uint64_t{0}, uint64_t{0xFD90000}, uint64_t{0x2080000}, uint64_t{0x18300000}}) {
+        const auto volume = readAt(rom, part + 32 * 2048, 28);
+        if (volume.size() != 28 || std::memcmp(volume.data(), "MICROSOFT*XBOX*MEDIA", 20) != 0) continue;
+        const auto files = readAt(rom, part + uint64_t{le32(volume.data() + 20)} * 2048, std::min<uint32_t>(le32(volume.data() + 24), 256 * 1024));
+        // The folder's records are a search tree; each is aligned to four bytes and none crosses a sector.
+        for (size_t at = 0; at + 14 <= files.size();) {
+            const size_t length = files[at + 13];
+            if (files[at] == 0xFF && files[at + 1] == 0xFF) { at = (at / 2048 + 1) * 2048; continue; }
+            if (at + 14 + length > files.size()) break;
+            if (sameName(std::string_view(reinterpret_cast<const char*>(files.data()) + at + 14, length), "default.xex"))
+                return program(part + uint64_t{le32(files.data() + at + 4)} * 2048);
+            at += (14 + length + 3) & ~size_t{3};
+        }
+    }
+    return {};
+}
+
 std::string dolphinId(const std::filesystem::path& rom) {
     const auto header = readAt(rom, 0, 0x60);
     if (header.size() < 0x60) return {};

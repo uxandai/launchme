@@ -83,6 +83,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     }
     case Modal::identify: if (!double_click) identifyClick(x, y); return;
     case Modal::recomp: if (!double_click) recompClick(x, y); return;
+    case Modal::emulator_setup: if (!double_click) emuSetupClick(x, y); return;
     case Modal::gog_install: {
         const int row = install_card::hit(gog_install_ui_, view.width, view.height, x, y);
         if (!double_click && row >= 0) { gog_install_ui_.row = row; gogInstallAccept(); }
@@ -336,7 +337,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
             if (card.game.kind == GameKind::back) { back(); return; }
             if (i == selected_ && double_click) accept();
             else if (i != selected_) {
-                focusCard(i, false);
+                focusCard(i, libraryWall()); // Ściana: the card unfolds, all of it in view.
                 audio_.navigate();
             }
             return;
@@ -395,6 +396,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         return layout.back().contains(x, y) || layout.source().contains(x, y) || layout.search().contains(x, y) || layout.hit(x, y, identify_state_) >= 0;
     }
     case Modal::recomp: return recompLayout().hit(recomps_.ui, x, y) != -2;
+    case Modal::emulator_setup: return emuSetupLayout().hit(emu_setup_.ui, x, y) != -2;
     case Modal::gog_install: return install_card::hit(gog_install_ui_, view.width, view.height, x, y) >= 0;
     case Modal::companion_picker: return companion_ui::PickerLayout{view.width, view.height}.hit(companion_.picker, x, y) != companion_ui::no_hit;
     case Modal::theme_studio: return themeStudioHot(x, y);
@@ -622,6 +624,11 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         const auto view = renderer_.viewport();
         if (theme_.dragging) themeStudioDrag(mouse_x / view.scale, mouse_y / view.scale);
         else themeStudioHover(mouse_x / view.scale, mouse_y / view.scale);
+        return;
+    }
+    if (topModal() == Modal::emulator_setup) {
+        const auto view = renderer_.viewport();
+        emuSetupPointer(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
     if (topModal() == Modal::recomp) {

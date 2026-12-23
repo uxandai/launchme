@@ -386,6 +386,7 @@ struct ViewContext {
     // Quick vertical scrolling: the focused game's initial over a dimmed screen.
     std::wstring scroll_letter;
     float scroll_letter_alpha = 0;
+    const recomps_ui::State* emulator_setup = nullptr; // Konfiguracja emulacji, while open.
     const recomps_ui::State* recomp = nullptr; // Recompy's screen of one game, while open.
     const gog_install_ui::State* gog_install = nullptr;
     const big_box::State* big_box = nullptr; // How Big Box's box is turned.
@@ -644,6 +645,9 @@ struct ViewContext {
     bool psfive_summary_shown = false; // Krótki opis: the logo stands higher, the summary under it (empty: not known yet).
     std::wstring psfive_summary;
     std::wstring library_summary; // Scena's Krótki opis (Launcher::gameSummary; empty: off or not read yet).
+    bool album_slanted = true;    // Album's seam and poster: slanted or straight.
+    bool strips = false, strips_slanted = true; // The Strips home (strips_renderer.cpp), and the focused tile's line of facts.
+    std::wstring strips_facts;
     int stage_dim = 0;            // Scena's Przyciemnij tło (percent, one setting for every Scena).
     std::wstring psfive_clock;   // The time in the top bar (drawer_clock::time).
     std::wstring psfive_caption; // Beside a focused "Wszystkie gry" / "Wszystkie" tile: games (and category).

@@ -325,6 +325,11 @@ int LauncherUiTest::drmFree(HWND window) {
         app.closeArtworkBrowser(); app.openArtworkBrowser(celeste_game);
         art.category = artwork_ui::category(ArtworkKind::hero);
         app.artworkMove(1, 0); app.artworkMove(1, 0);
+        if (art.crop_focus) return 2180; // The whole picture is shown: nothing of a background to crop.
+        app.settings_.artwork_whole = false;
+        app.closeArtworkBrowser(); app.openArtworkBrowser(celeste_game);
+        art.category = artwork_ui::category(ArtworkKind::hero);
+        app.artworkMove(1, 0); app.artworkMove(1, 0);
         if (!art.crop_focus || art.search_focus || art.railFocus()) return 2180;
         app.artworkMove(-1, 0);
         if (!art.search_focus || art.crop_focus) return 2180;

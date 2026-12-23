@@ -304,6 +304,8 @@ void Renderer::drawRecompRows(const State& ui, const Layout& layout, float alpha
                 if (desk) desktopSwitch({x, cy - 11, x + 40, cy + 11}, row.mark == Mark::on ? 1.0f : 0.0f, false, hovered ? 1.0f : 0.0f);
                 else drawRowSwitch(x + 52, cy, row.mark == Mark::on);
                 x += 20;
+            } else if (row.mark == Mark::waiting) { // Nothing to press: an empty ring.
+                brush(palette::gray(1, 0.24f * alpha)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(mx, cy), 14, 14), solid_.Get(), 2);
             } else if (row.mark == Mark::checking) {
                 ui_animating_ = true;
                 for (int k = 0; k < 8; ++k) {
@@ -413,7 +415,22 @@ void Renderer::drawRecompCard(const State& ui, const Layout& layout, float ease,
     }
     const auto zone = layout.stage();
     line(zone.right, zone.top + 30, zone.right, zone.bottom - 30, rgba(1, 1, 1, 0.09f * ease), 1);
-    {
+    if (!ui.rail.empty()) {
+        const float cx = zone.left + 52, gap = std::min(76.0f, (zone.bottom - zone.top - 160) / static_cast<float>(ui.rail.size()));
+        float y = zone.top + 78;
+        for (int i = 0; i < static_cast<int>(ui.rail.size()); ++i, y += gap) {
+            const bool past = i < ui.rail_at, now = i == ui.rail_at, last = i + 1 == static_cast<int>(ui.rail.size());
+            if (!last) line(cx, y + 22, cx, y + gap - 22, past ? rgba(good_ink.r, good_ink.g, good_ink.b, 0.6f * ease) : palette::gray(1, 0.14f * ease), 2);
+            if (past || (now && last)) draw(ui::Check{.x = cx, .y = y, .radius = 16, .tone = ui::Tone::good, .alpha = ease});
+            else {
+                const auto dot = D2D1::Ellipse(D2D1::Point2F(cx, y), 16, 16);
+                if (now) { brush(uiAccent(ease)); target_->FillEllipse(dot, solid_.Get()); }
+                else { brush(palette::gray(1, 0.24f * ease)); target_->DrawEllipse(dot, solid_.Get(), 2); }
+                textLine(std::to_wstring(i + 1), cx - 16, y, 32, settings_body_font_.Get(), now ? palette::gray(darkInkOnColor(uiAccent(1)) ? 0.05f : 0.97f, ease) : palette::muted(ease), DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            textLine(ui.rail[static_cast<size_t>(i)], cx + 32, y, zone.right - cx - 48, menu_font_.Get(), palette::text((now ? 1.0f : past ? 0.8f : 0.52f) * ease));
+        }
+    } else {
         const bool running = ui.stage == Stage::running, done = ui.stage == Stage::done && !ui.failed;
         const float cx = (zone.left + zone.right) * 0.5f, radius = std::min((zone.right - zone.left) * 0.35f, (zone.bottom - zone.top) * 0.27f);
         const float cy = zone.top + (zone.bottom - zone.top) * 0.5f - 36;

@@ -59,18 +59,21 @@ bool tagged(Filter filter, const std::vector<std::wstring>& tags);
 // stage (Scena): the titles alone in a narrow column on the left; the focused game over the rest of the
 // screen as on PSfive's home: its background, logo, Graj / Instaluj with "…", and badges (playtime,
 // achievements, platform).
+// wall (Ściana): posters in rows; the focused one unfolds over four columns and two rows into a wide card with the
+// game's picture, logo, facts and summary (wall_layout). album (Szczegółowy's Album): the titles on the picture's
+// own colour, the picture behind a slanted edge, the poster leaning on the seam (album_layout).
 // big_box (Big Box): the titles in a narrow column; the focused game's box in 3D beside them, turned by hand, with
 // what the game came on, then its logo, facts, buttons and description (src/ui/big_box_view.hpp).
-enum class View { grid = 0, list = 1, cinematic = 2, detailed = 3, coverflow = 5, overview = 9, bookshelf = 10, list_plus = 11, stage = 12, big_box = 13 };
-constexpr int persisted_view_count = 14; // Saved numbers 0..13, including the removed ones.
+enum class View { grid = 0, list = 1, cinematic = 2, detailed = 3, coverflow = 5, overview = 9, bookshelf = 10, list_plus = 11, stage = 12, big_box = 13, wall = 14, album = 15 };
+constexpr int persisted_view_count = 16; // Saved numbers 0..15, including the removed ones.
 inline View viewFromPersisted(int value) {
     return value == 4 ? View::list_plus : value >= 6 && value <= 8 ? View::bookshelf : static_cast<View>(value);
 }
 // The view drawer has one row per family. A family of several views (and view options) shows them
 // in its Wariant option (`variants`, after Options): Lista / Lista+; Kinowy's scrolling and Przegląd;
-// Szczegółowy's Karta / Scena; Coverflow's Półka / Steelbook / Piracka płyta.
-enum class Family { grid, list, cinematic, detailed, coverflow, big_box };
-constexpr int drawer_rows = 6;
+// Szczegółowy's Karta / Scena / Album; Coverflow's Półka / Steelbook / Piracka płyta.
+enum class Family { grid, wall, list, cinematic, detailed, coverflow, big_box };
+constexpr int drawer_rows = 7;
 // What each view is, in one place: the Launcher's libraryX() predicates and the layouts read it.
 struct Traits {
     Family family = Family::grid;
@@ -83,12 +86,14 @@ struct Traits {
 };
 constexpr Traits traits(View view) {
     switch (view) {
+    case View::wall: return {Family::wall, false, false, false, false, true, true};
     case View::list: return {Family::list, true, false, false, false, false, true};
     case View::list_plus: return {Family::list, true, false, false, false, true, true};
     case View::cinematic: return {Family::cinematic, false, true, false, false, false, false};
     case View::overview: return {Family::cinematic, false, true, false, false, false, true};
     case View::detailed:
     case View::stage: return {Family::detailed, true, false, false, true, false, true};
+    case View::album: return {Family::detailed, true, false, false, true, true, true};
     case View::big_box: return {Family::big_box, true, false, false, true, true, true};
     case View::coverflow:
     case View::bookshelf: return {Family::coverflow, false, false, true, false, true, true}; // Year, developer, playtime under the cover.
@@ -111,12 +116,12 @@ inline bool pinnedHeader(View view) { return view != View::grid; }
 // The drawer's rows; a family's row opens its first view (Kinowy keeps its scrolling).
 inline int drawerRow(View view) { return static_cast<int>(family(view)); }
 inline View drawerView(int row) {
-    constexpr View first[drawer_rows] = {View::grid, View::list, View::cinematic, View::detailed, View::bookshelf, View::big_box};
+    constexpr View first[drawer_rows] = {View::grid, View::wall, View::list, View::cinematic, View::detailed, View::bookshelf, View::big_box};
     return first[std::clamp(row, 0, drawer_rows - 1)];
 }
 // The views Ustawienia offers as a library's default view, each by itself.
-inline constexpr View default_views[] = {View::grid, View::list, View::list_plus, View::cinematic, View::overview, View::detailed,
-                                         View::stage, View::bookshelf, View::big_box};
+inline constexpr View default_views[] = {View::grid, View::wall, View::list, View::list_plus, View::cinematic, View::overview, View::detailed,
+                                         View::stage, View::album, View::bookshelf, View::big_box};
 constexpr int default_view_count = static_cast<int>(std::size(default_views));
 inline int defaultViewChoice(View view) {
     if (view == View::coverflow) view = View::bookshelf;
@@ -163,10 +168,11 @@ inline bool posterArt(const Options& options) {
 struct Variant { Family family; View view; int detail = -1; };
 inline constexpr Variant variants[] = {
     {Family::grid, View::grid},
+    {Family::wall, View::wall},
     {Family::list, View::list}, {Family::list, View::list_plus},
     {Family::cinematic, View::cinematic, 0}, {Family::cinematic, View::cinematic, 1}, {Family::cinematic, View::cinematic, 2},
     {Family::cinematic, View::overview},
-    {Family::detailed, View::detailed}, {Family::detailed, View::stage},
+    {Family::detailed, View::detailed}, {Family::detailed, View::stage}, {Family::detailed, View::album},
     {Family::coverflow, View::bookshelf}, {Family::coverflow, View::coverflow, 0}, {Family::coverflow, View::coverflow, 1},
     {Family::big_box, View::big_box},
 };
@@ -250,6 +256,8 @@ inline const wchar_t* label(View view) {
     case View::cinematic: return tr(L"Kinowy");
     case View::detailed: return tr(L"Szczegółowy");
     case View::stage: return tr(L"Scena");
+    case View::album: return tr(L"Album");
+    case View::wall: return tr(L"Ściana");
     case View::coverflow: return tr(L"Coverflow");
     case View::overview: return tr(L"Przegląd");
     case View::big_box: return L"Big Box";
@@ -260,6 +268,7 @@ inline const wchar_t* label(View view) {
 // A drawer row.
 inline const wchar_t* label(Family family) {
     switch (family) {
+    case Family::wall: return tr(L"Ściana");
     case Family::list: return tr(L"Lista");
     case Family::cinematic: return tr(L"Kinowy");
     case Family::detailed: return tr(L"Szczegółowy");
@@ -276,6 +285,8 @@ inline const wchar_t* label(const Variant& variant) {
     case View::overview: return tr(L"Przegląd");
     case View::detailed: return tr(L"Karta");
     case View::stage: return tr(L"Scena");
+    case View::album: return tr(L"Album");
+    case View::wall: return tr(L"Ściana");
     case View::bookshelf: return tr(L"Półka");
     case View::big_box: return L"Big Box";
     case View::coverflow: return variant.detail == 1 ? tr(L"Piracka płyta") : L"Steelbook";

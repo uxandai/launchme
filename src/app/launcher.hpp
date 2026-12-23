@@ -134,6 +134,7 @@
 #endif
 #include "store_hub_state.hpp"
 #include "recomps_state.hpp"
+#include "emulator_setup_state.hpp"
 #include "tray_menu.hpp"
 
 #include <Windows.h>

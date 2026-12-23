@@ -100,7 +100,9 @@ struct State {
         return choices.empty() ? ArtworkProvider::steamgriddb : choices.front();
     }
     // "Kadruj": the cover's square or the part of the background a screen shows (src/app/crop.cpp).
-    bool croppable() const { return tile_key.empty() && !picker() && (kind() == ArtworkKind::cover || kind() == ArtworkKind::hero); }
+    // Backgrounds shown whole ("Cały obraz tła gry") have nothing to crop.
+    bool whole_backgrounds = false;
+    bool croppable() const { return tile_key.empty() && !picker() && (kind() == ArtworkKind::cover || (kind() == ArtworkKind::hero && !whole_backgrounds)); }
     Layout layout(float width, float height) const;
 };
 struct Layout {
@@ -219,6 +221,7 @@ struct Layout {
     }
 };
 inline Layout State::layout(float width, float height) const {
-    return {width, height, kind(), providerChoice(), static_cast<int>(shown().size()), railCount(), tile_key.empty() && !picker()};
+    return {width, height, kind(), providerChoice(), static_cast<int>(shown().size()), railCount(),
+            tile_key.empty() && !picker() && !(kind() == ArtworkKind::hero && whole_backgrounds)};
 }
 }

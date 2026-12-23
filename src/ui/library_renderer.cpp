@@ -260,6 +260,7 @@ void Renderer::drawViewDrawer() {
             case Option::bookshelf_gray: check(tr(L"Szare pudełka z boku"), state.options.bookshelf_gray); break;
             case Option::bookshelf_platform: check(tr(L"Platforma na grzbiecie"), state.options.bookshelf_platform); break;
             case Option::stage_summary: check(tr(L"Krótki opis"), state.options.stage_summary); break;
+            case Option::album_slant: check(tr(L"Ukośnie"), context_->album_slanted); break;
             case Option::stage_dim:
                 label = tr(L"Przyciemnij tło");
                 value = context_->stage_dim ? std::to_wstring(context_->stage_dim) + L"%" : std::wstring(tr(L"Wyłączone"));
@@ -309,6 +310,12 @@ void Renderer::drawViewDrawer() {
                 const float cx = gx + (cell % 2 ? 2.0f : -11.0f), cy = gy + (cell / 2 ? 2.0f : -11.0f);
                 target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx, cy, cx + 9, cy + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
             }
+        } else if (row_view == library_view::View::wall) {
+            // Posters with one unfolded across the top.
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx - 13, gy - 12, gx + 4, gy + 1), 2.5f, 2.5f), solid_.Get(), 1.8f);
+            for (const float left : {-13.0f, -4.0f, 6.0f})
+                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx + left, gy + 4, gx + left + 7, gy + 13), 1.5f, 1.5f), solid_.Get(), 1.5f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx + 7, gy - 12, gx + 13, gy + 1), 1.5f, 1.5f), solid_.Get(), 1.5f);
         } else if (row_view == library_view::View::cinematic) {
             target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx - 13, gy - 9, gx + 13, gy + 7), 3, 3), solid_.Get(), 1.8f);
             line(gx - 7, gy + 12, gx + 7, gy + 12, ink, 1.8f);
@@ -350,7 +357,8 @@ void Renderer::drawLibraryList() {
     const bool detailed = context_->library_mode == library_view::View::detailed;
     const bool plus = context_->library_mode == library_view::View::list_plus;
     const bool big = context_->library_mode == library_view::View::big_box;
-    const bool stage = context_->library_mode == library_view::View::stage || big; // Titles alone, over the game's background.
+    const bool album = context_->library_mode == library_view::View::album;
+    const bool stage = context_->library_mode == library_view::View::stage || big || album; // Titles alone, over the game's background.
     const float left = library_layout::rowLeft(context_->library_mode, width, height);
     const float right = library_layout::rowRight(context_->library_mode, width, height);
     const list_layout::Columns columns{width, context_->library_options};
@@ -447,7 +455,7 @@ void Renderer::drawLibraryList() {
         }
     }
     target_->PopAxisAlignedClip();
-    if (plus) drawLibraryListPlus(); else if (detailed) drawLibraryDetailed(); else if (big) drawLibraryBigBox(); else if (stage) drawLibraryStage(); else drawLibraryPreview();
+    if (plus) drawLibraryListPlus(); else if (detailed) drawLibraryDetailed(); else if (big) drawLibraryBigBox(); else if (album) drawLibraryAlbum(); else if (stage) drawLibraryStage(); else drawLibraryPreview();
 }
 
 void Renderer::drawLibraryListPlus() {
@@ -511,104 +519,103 @@ void Renderer::drawLibraryPreview() {
     const float width = viewport_.width, height = viewport_.height;
     const float left = list_layout::panelLeft(width), right = list_layout::panelRight(width);
     if (right - left < 240) return;
-    const float fade = smoothFade(detail_);
-    const float size = std::min(240.0f, (right - left) * 0.32f), top = list_layout::list_top;
-    // The cover is drawn last: while a game launches everything else dims beneath it.
-    const auto drawCover = [&] {
-        const float launch = smoothFade(context_->launch_progress);
-        if (launch > 0.001f) {
-            brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, launch * 0.82f));
-            target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
-        }
-        const float grow = size * (0.08f * launch - 0.035f * (1 - fade)), lift = 16 * (1 - fade);
-        const auto cover = D2D1::RectF(left - grow, top - grow + lift, left + size + grow, top + size + grow + lift);
-        const auto shape = tileShape(cover, tile_shape_);
-        if (!shape) return;
-        brush(flipped() ? gray(1, 0.10f) : D2D1::ColorF(0.13f, 0.17f, 0.2f));
-        target_->FillGeometry(shape.Get(), solid_.Get());
-        if (selected_ < covers_.size()) fillImage(covers_[selected_], cover, 22, fade * card.cover_opacity * reveal(covers_[selected_]), false, shape.Get());
-        brush(launch > 0.001f ? uiAccent(launch) : gray(1, 0.18f));
-        target_->DrawGeometry(shape.Get(), solid_.Get(), launch > 0.001f ? 3.0f : 1.0f);
-    };
-    const float info_left = left + size + 28, info_width = right - info_left;
-    const auto* details = context_->preview;
-    float facts_bottom = top;
-    if (info_width > 120) {
-        const float title_height = paragraph(game.name, info_left, top - 6, info_width, settings_heading_font_.Get(), palette::text(fade), 2);
-        float y = top + title_height + 12;
-        const auto session = sessionOf(game);
-        textLine(libraryStatus(game, session), info_left, y + 8, info_width, friend_status_font_.Get(),
-                 session != SessionState::none || game.installation.active() ? uiAccent(fade) : palette::muted(fade));
-        y += 36;
-        const auto fact = [&](const std::wstring& value) {
-            if (value.empty()) return;
-            text(value, info_left, y, info_width, 28, settings_body_font_.Get(), gray(0.66f, fade));
-            y += 28;
-        };
-        if (details) {
-            fact(details->genres); fact(details->developer); fact(releaseText(details->release_date));
-        } else if (context_->preview_waiting) { drawSkeleton(D2D1::RectF(info_left, y, info_left + std::min(info_width, 360.0f), y + 84), 3, 28, fade); y += 84; }
-        y += drawRating(info_left, y + 4, info_width, fade);
-        facts_bottom = y;
+    const float fade = smoothFade(detail_), top = list_layout::list_top, foot = height - list_layout::bottom_margin;
+    const float banner = std::clamp((foot - top) * 0.55f, 220.0f, std::max(220.0f, (right - left) * 0.62f));
+    float y = top + banner + 30;
+    drawGameFacts(game, gameFactsLine(game, false), left, y, right - left, fade);
+    y += 24;
+    if (const float rating = drawRating(left, y, right - left, fade); rating > 0) y += rating + 6;
+    y = drawLibraryStats(left, y + 6, right, fade);
+    drawLibraryDescription({left, y + 12, right, foot}, fade);
+    // The picture is drawn last: while a game launches everything else dims beneath it.
+    const float launch = smoothFade(context_->launch_progress);
+    if (launch > 0.001f) {
+        brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, launch * 0.82f));
+        target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     }
-    const float stats_top = std::max(top + size, facts_bottom) + 22;
-    drawLibraryFacts({left, stats_top, right, stats_top + 96}, fade, false);
-    drawLibraryDescription({left, stats_top + 112, right, height - list_layout::bottom_margin}, fade);
-    drawCover();
+    const float grow = 10 * launch, lift = 12 * (1 - fade);
+    drawLibraryBanner(D2D1::RectF(left - grow, top - grow + lift, right + grow, top + banner + grow + lift), {left + 28, top + banner * 0.42f, left + std::min(460.0f, (right - left) * 0.62f), top + banner - 26}, fade, launch);
 }
 
-// The same frosted information cards as the game's page, sized for an inline preview.
+// The focused game's picture with its logo (or name) at the foot: its background, else its poster or cover over a blur of itself.
+void Renderer::drawLibraryBanner(D2D1_RECT_F hero, settings_ui::Rect logo, float alpha, float launch) {
+    const auto& game = (*cards_)[selected_].game;
+    const float previous_corner = squircle_corner_;
+    squircle_corner_ = 0.12f; // A wide picture needs shallower corners than a cover.
+    const auto shape = tileShape(hero, tile_shape_);
+    squircle_corner_ = previous_corner;
+    if (!shape) return;
+    const OwnColours own(*this); // The picture, its shade and the words on it.
+    const auto tone = pictureTone(selected_, 0.06f);
+    brush(D2D1::ColorF(tone.r, tone.g, tone.b));
+    target_->FillGeometry(shape.Get(), solid_.Get());
+    const auto of = [&](std::vector<Cover>& images) { return selected_ < images.size() && images[selected_].bitmap ? &images[selected_] : nullptr; };
+    if (auto* image = of(heroes_)) fillImage(*image, hero, 14, alpha * reveal(*image), false, shape.Get());
+    else if (auto* still = of(posters_) ? of(posters_) : of(covers_)) { // No background: the cover whole, at the right.
+        const auto pixels = still->bitmap->GetSize();
+        const float h = hero.bottom - hero.top - 48, w = std::min((hero.right - hero.left) * 0.45f, h * pixels.width / std::max(1.0f, pixels.height));
+        fillImage(*still, D2D1::RectF(hero.right - 24 - w, hero.top + 24, hero.right - 24, hero.top + 24 + h), 12, alpha * reveal(*still));
+    }
+    if (status_shade_) {
+        status_shade_->SetStartPoint(D2D1::Point2F(hero.right, 0));
+        status_shade_->SetEndPoint(D2D1::Point2F(hero.left, 0));
+        status_shade_->SetOpacity(0.5f);
+        target_->FillGeometry(shape.Get(), status_shade_.Get());
+        status_shade_->SetStartPoint(D2D1::Point2F(0, hero.top + (hero.bottom - hero.top) * 0.25f));
+        status_shade_->SetEndPoint(D2D1::Point2F(0, hero.bottom));
+        status_shade_->SetOpacity(0.9f);
+        target_->FillGeometry(shape.Get(), status_shade_.Get());
+    }
+    brush(launch > 0.001f ? uiAccent(launch) : gray(1, 0.10f));
+    target_->DrawGeometry(shape.Get(), solid_.Get(), launch > 0.001f ? 3.0f : 1.0f);
+    const auto r = box(logo, 8 * (1 - alpha));
+    if (selected_ < logos_.size() && logos_[selected_].bitmap) { drawLibraryLogo(r, alpha); return; }
+    // The game is always named, also while its art loads.
+    const float title_height = paragraph(game.name, r.left, 0, r.right - r.left, settings_heading_font_.Get(), palette::text(alpha), 2, false);
+    paragraph(game.name, r.left, r.bottom - title_height, r.right - r.left, settings_heading_font_.Get(), palette::text(alpha), 2);
+}
+
+// The description on the page itself: as much room as its words take.
 void Renderer::drawLibraryDescription(settings_ui::Rect rect, float alpha) {
-    if (rect.bottom - rect.top < 90) return;
-    glassFill(glassPanel(corners::rect(box(rect), 20, 20), 18), gray(0.04f, 0.78f), alpha);
-    textLine(tr(L"Opis"), rect.left + 24, rect.top + 30, rect.right - rect.left - 48,
-             friend_section_font_.Get(), palette::muted(alpha));
+    const float line_height = typeMetrics(details_body_font_.Get()).line, width = std::min(900.0f, rect.right - rect.left);
+    const int lines = static_cast<int>((rect.bottom - rect.top) / line_height);
+    if (lines < 1) return;
     const auto* info = context_->preview;
-    const auto description = info && !info->description.empty() ? info->description : std::wstring(tr(L"Opis gry nie jest dostępny."));
-    const int lines = static_cast<int>((rect.bottom - rect.top - 76) / typeMetrics(details_body_font_.Get()).line);
-    if (!info && context_->preview_waiting)
-        drawSkeleton(D2D1::RectF(rect.left + 24, rect.top + 54, rect.right - 24, rect.bottom - 22), std::min(lines, 4), typeMetrics(details_body_font_.Get()).line, alpha);
-    else paragraph(description, rect.left + 24, rect.top + 54, rect.right - rect.left - 48, details_body_font_.Get(), gray(0.82f, alpha), lines);
+    if (!info && context_->preview_waiting) { drawSkeleton(D2D1::RectF(rect.left, rect.top, rect.left + width, rect.bottom), std::min(lines, 4), line_height, alpha); return; }
+    if (info && !info->description.empty()) paragraph(info->description, rect.left, rect.top, width, details_body_font_.Get(), gray(0.82f, alpha), lines);
+    else textLine(tr(L"Opis gry nie jest dostępny."), rect.left, rect.top + line_height * 0.5f, width, details_body_font_.Get(), palette::muted(alpha));
 }
 
-void Renderer::drawLibraryFacts(settings_ui::Rect rect, float alpha, bool metadata) {
-    glassFill(glassPanel(corners::rect(box(rect), 20, 20), 18), gray(0.04f, 0.78f), alpha);
-    const float left = rect.left + 24, width = rect.right - rect.left - 48;
-    if (metadata) textLine(tr(L"Informacje"), left, rect.top + 30, width, friend_section_font_.Get(), palette::muted(alpha));
+// One line of a game's numbers and names, as many as fit side by side, a thin rule over it. Returns its foot.
+float Renderer::drawLibraryStats(float left, float top, float right, float alpha) {
     const auto* info = context_->preview;
-    const bool achievements = info && info->achievements_total;
-    const float stat_width = achievements ? (width - 24) * 0.5f : width;
-    const float top = rect.top + (metadata ? 66 : 24);
-    const auto stat = [&](const wchar_t* label, const std::wstring& value, float x) {
-        textLine(label, x, top, stat_width, friend_section_font_.Get(), palette::muted(alpha));
-        textLine(value, x, top + 28, stat_width, category_font_.Get(), palette::text(alpha));
-    };
-    stat(tr(L"Czas gry"), info && info->playtime_minutes ? formatPlaytime(*info->playtime_minutes) : L"-", left);
-    if (achievements) {
-        const float x = left + stat_width + 24;
-        stat(tr(L"Osiągnięcia"), std::to_wstring(info->achievements_unlocked) + L" / " + std::to_wstring(info->achievements_total), x);
-        const float share = std::clamp(static_cast<float>(info->achievements_unlocked) / info->achievements_total, 0.0f, 1.0f);
-        const auto bar = D2D1::RectF(x, top + 49, x + stat_width, top + 53);
+    struct Stat { const wchar_t* label; std::wstring value; float share; };
+    std::vector<Stat> stats;
+    if (info) {
+        if (info->playtime_minutes && *info->playtime_minutes) stats.push_back({tr(L"Czas gry"), formatPlaytime(*info->playtime_minutes), -1});
+        if (info->achievements_total) stats.push_back({tr(L"Osiągnięcia"), std::to_wstring(info->achievements_unlocked) + L" / " + std::to_wstring(info->achievements_total),
+                                                      std::clamp(static_cast<float>(info->achievements_unlocked) / info->achievements_total, 0.0f, 1.0f)});
+        for (const auto& row : {std::pair{tr(L"Premiera"), releaseText(info->release_date)}, {tr(L"Developer"), info->developer}, {tr(L"Wydawca"), info->publisher},
+                               {tr(L"Gracze"), info->players}, {tr(L"Ocena"), info->score}})
+            if (!row.second.empty()) stats.push_back({row.first, row.second, -1});
+    }
+    if (stats.empty()) return top;
+    constexpr float gap = 28;
+    const size_t shown = std::min(stats.size(), static_cast<size_t>(std::max(2.0f, (right - left + gap) / 190)));
+    const float each = (right - left + gap) / static_cast<float>(shown) - gap;
+    line(left, top, right, top, gray(1, 0.10f * alpha), 1);
+    for (size_t i = 0; i < shown; ++i) {
+        const float x = left + static_cast<float>(i) * (each + gap);
+        labelLine(stats[i].label, x, top + 24, each, friend_section_font_.Get(), palette::muted(alpha));
+        textLine(stats[i].value, x, top + 50, each, category_font_.Get(), palette::text(alpha));
+        if (stats[i].share < 0) continue;
+        const auto bar = D2D1::RectF(x, top + 68, x + std::min(each, 180.0f), top + 72);
         brush(gray(1, 0.12f * alpha)); target_->FillRoundedRectangle(corners::rect(bar, 2, 2), solid_.Get());
-        if (share > 0) {
-            brush(uiAccent(alpha));
-            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, bar.top, x + stat_width * share, bar.bottom), 2, 2), solid_.Get());
-        }
+        if (stats[i].share <= 0) continue;
+        brush(uiAccent(alpha));
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, bar.top, x + (bar.right - bar.left) * stats[i].share, bar.bottom), 2, 2), solid_.Get());
     }
-    if (!metadata || !info) return;
-    std::vector<std::pair<const wchar_t*, std::wstring>> rows;
-    for (const auto& row : {std::pair{tr(L"Developer"), info->developer}, {tr(L"Wydawca"), info->publisher},
-                           {tr(L"Premiera"), releaseText(info->release_date)}, {tr(L"Gatunek"), info->genres},
-                           {tr(L"Gracze"), info->players}, {tr(L"Ocena"), info->score}})
-        if (!row.second.empty()) rows.push_back(row);
-    if (rows.empty()) return;
-    const float start = top + 90, step = std::min(34.0f, (rect.bottom - 20 - start) / rows.size());
-    const float label_width = std::min(96.0f, width * 0.3f);
-    for (size_t i = 0; i < rows.size(); ++i) {
-        const float y = start + step * (static_cast<float>(i) + 0.5f);
-        labelLine(rows[i].first, left, y, label_width, settings_body_font_.Get(), palette::muted(alpha));
-        textLine(rows[i].second, left + label_width + 12, y, width - label_width - 12, settings_body_font_.Get(), palette::text(alpha));
-    }
+    return top + 80;
 }
 
 void Renderer::drawLibraryLogo(D2D1_RECT_F rect, float alpha) {
@@ -632,7 +639,7 @@ void Renderer::drawLibraryLogo(D2D1_RECT_F rect, float alpha) {
 
 void Renderer::drawLibraryActions() {
     if (!context_->library_controls || !library_view::actions(context_->library_mode) || selected_ >= cards_->size()) return;
-    const bool stage = context_->library_mode == library_view::View::stage;
+    const bool stage = context_->library_mode == library_view::View::stage || context_->library_mode == library_view::View::album; // Large buttons.
     const library_presentation::Layout layout{viewport_.width, viewport_.height, context_->library_mode};
     const auto& state = *context_->library_controls;
     // PSfive's pair: glass pills, the white one gliding to the focused button.
@@ -821,49 +828,17 @@ void Renderer::drawLibraryDetailed() {
     const library_presentation::Layout layout{viewport_.width, viewport_.height};
     const auto& game = (*cards_)[selected_].game;
     const float fade = smoothFade(detail_), left = layout.left(), width = layout.right() - left;
-    const auto hero = box(layout.hero());
-    const float previous_corner = squircle_corner_;
-    squircle_corner_ = 0.2f; // The wide preview banner needs shallower corners than a cover.
-    const auto shape = tileShape(hero, tile_shape_);
-    squircle_corner_ = previous_corner;
-    std::optional<OwnColours> own(std::in_place, *this); // The banner's picture, its shade and the words on it.
-    brush(gray(0.045f));
-    if (shape) {
-        target_->FillGeometry(shape.Get(), solid_.Get());
-        auto* image = selected_ < heroes_.size() && heroes_[selected_].bitmap ? &heroes_[selected_] :
-                       selected_ < covers_.size() ? &covers_[selected_] : nullptr;
-        if (image) fillImage(*image, hero, 14, fade * reveal(*image), false, shape.Get());
-        // Game-page shading: strong behind the logo and actions, clear artwork on the right.
-        if (status_shade_) {
-            status_shade_->SetStartPoint(D2D1::Point2F(hero.right, 0));
-            status_shade_->SetEndPoint(D2D1::Point2F(hero.left, 0));
-            status_shade_->SetOpacity(0.8f);
-            target_->FillGeometry(shape.Get(), status_shade_.Get());
-            status_shade_->SetStartPoint(D2D1::Point2F(0, hero.top));
-            status_shade_->SetEndPoint(D2D1::Point2F(0, hero.bottom));
-            status_shade_->SetOpacity(0.9f);
-            target_->FillGeometry(shape.Get(), status_shade_.Get());
-        }
+    drawLibraryBanner(box(layout.hero()), layout.logo(), fade, 0);
+    {
+        const OwnColours own(*this); // On the picture.
+        drawGameFacts(game, gameFactsLine(game, false), left + 28, layout.factsCenter(), width - 56, fade);
+        // Glass captures the scene before any buttons are painted, as on the full details page.
+        drawLibraryActions();
+        const float rating_left = layout.action(1).right + 24;
+        drawRating(rating_left, layout.actionTop() + 9, layout.right() - 28 - rating_left, fade);
     }
-    const auto logo = box(layout.logo(), 8 * (1 - fade));
-    if (selected_ < logos_.size() && logos_[selected_].bitmap) drawLibraryLogo(logo, fade);
-    else {
-        // Like the full game page, an inline detail view always identifies its game while art loads.
-        const float title_height = paragraph(game.name, logo.left, 0, logo.right - logo.left, settings_heading_font_.Get(), palette::text(fade), 2, false);
-        paragraph(game.name, logo.left, logo.bottom - title_height, logo.right - logo.left, settings_heading_font_.Get(), palette::text(fade), 2);
-    }
-    const auto* info = context_->preview;
-    std::wstring facts = libraryStatus(game, sessionOf(game));
-    if (info && !info->release_date.empty()) facts += L"   ·   " + releaseText(info->release_date);
-    if (info && !info->genres.empty()) facts += L"   ·   " + info->genres;
-    textLine(facts, left + 28, layout.factsCenter(), width - 56, settings_body_font_.Get(), gray(0.82f, fade));
-    // Glass captures the scene before any buttons are painted, as on the full details page.
-    drawLibraryActions();
-    const float rating_left = layout.action(1).right + 24;
-    drawRating(rating_left, layout.actionTop() + 9, layout.right() - 28 - rating_left, fade);
-    own.reset();
-    drawLibraryDescription(layout.description(), fade);
-    drawLibraryFacts(layout.facts(), fade, true);
+    const float stats = drawLibraryStats(left, layout.statsTop(), layout.right(), fade);
+    drawLibraryDescription({left, stats + 12, layout.right(), viewport_.height - list_layout::bottom_margin}, fade);
 }
 
 // Scena's background: dark under the titles on the left, fading out across the picture; the top bar
@@ -894,18 +869,8 @@ void Renderer::drawLibraryStage() {
     const stage_layout::Layout layout{viewport_.width, viewport_.height, context_->library_options.stage_summary};
     const auto& game = (*cards_)[selected_].game;
     const float fade = smoothFade(detail_), left = layout.left(), width = layout.right() - left;
-    const auto logo = box(layout.logo(), 8 * (1 - fade));
-    if (selected_ < logos_.size() && logos_[selected_].bitmap) drawLibraryLogo(logo, fade);
-    else if (!context_->logo_pending && (selected_ >= logos_.size() || !logos_[selected_].decoding)) {
-        // No logo: the name, large, standing on the same line.
-        const float title_height = paragraph(game.name, logo.left, 0, logo.right - logo.left, hero_font_.Get(), palette::text(fade), 2, false);
-        paragraph(game.name, logo.left, logo.bottom - title_height, logo.right - logo.left, hero_font_.Get(), palette::text(fade), 2);
-    }
-    const auto* info = context_->preview;
-    std::wstring facts = libraryStatus(game, sessionOf(game));
-    if (info && !info->release_date.empty()) facts += (facts.empty() ? L"" : L"   ·   ") + gameReleaseYear(info->release_date);
-    if (info && !info->genres.empty()) facts += (facts.empty() ? L"" : L"   ·   ") + info->genres;
-    textLine(facts, left, layout.factsCenter(), width, settings_body_font_.Get(), gray(0.86f, fade));
+    drawLogoOrName(game, box(layout.logo(), 8 * (1 - fade)), fade);
+    drawGameFacts(game, gameFactsLine(game, false), left, layout.factsCenter(), width, fade);
     if (layout.summary && !context_->library_summary.empty()) {
         const float summary_width = layout.summaryWidth();
         const auto summary = shortSummary(context_->library_summary, summary_width, psfive_summary_font_.Get(), 2);
@@ -914,29 +879,7 @@ void Renderer::drawLibraryStage() {
         paragraph(summary, left, top, summary_width, psfive_summary_font_.Get(), gray(0.96f, fade), 2);
     }
     drawLibraryActions();
-    // Badges: the platform, playtime and achievements, each on its own glass pill.
-    const float cy = layout.badgesCenter(), h = 46;
-    float x = left;
-    const auto platform = activePlatformName(game);
-    if (!platform.empty()) x += drawPsfiveBadge(platform, x, cy, fade) + 12;
-    const auto pill = [&](const std::wstring& value, const wchar_t* label, auto icon) {
-        const float value_w = std::ceil(textAdvance(value, category_font_.Get()));
-        const std::wstring caption = label;
-        const float caption_w = std::ceil(textAdvance(caption, friend_section_font_.Get()));
-        const float w = 18 + 24 + 12 + value_w + 10 + caption_w + 20;
-        if (x + w > layout.right()) return;
-        const auto r = D2D1::RectF(x, cy - h * 0.5f, x + w, cy + h * 0.5f);
-        glassFill(glassPanel(corners::rect(r, h * 0.5f, h * 0.5f), 12), gray(0.06f, 0.62f), fade);
-        icon(x + 18 + 12, cy);
-        textLine(value, x + 18 + 24 + 12, cy, value_w + 2, category_font_.Get(), gray(0.97f, fade));
-        textLine(caption, x + 18 + 24 + 12 + value_w + 10, cy + 1, caption_w + 2, friend_section_font_.Get(), palette::muted(fade));
-        x += w + 12;
-    };
-    if (info && info->playtime_minutes && *info->playtime_minutes)
-        pill(formatPlaytime(*info->playtime_minutes), tr(L"Czas gry"), [&](float ix, float iy) { desktopGlyph(desktop_ui::glyph::history, ix, iy, 18, gray(0.92f, fade)); });
-    if (info && info->achievements_total)
-        pill(std::to_wstring(info->achievements_unlocked) + L" / " + std::to_wstring(info->achievements_total), tr(L"Osiągnięcia"),
-             [&](float ix, float iy) { drawTrophy(ix, iy, fade); });
+    drawGameBadges(left, layout.badgesCenter(), layout.right(), fade);
     const float rating_left = layout.action(1).right + 24;
     drawRating(rating_left, layout.action(0).top + 15, layout.right() - rating_left, fade);
 }

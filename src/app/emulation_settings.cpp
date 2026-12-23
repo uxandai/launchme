@@ -22,6 +22,7 @@ namespace {
 const wchar_t* viaLabel(emulators::Via via) {
     switch (via) {
     case emulators::Via::manual: return tr(L"Wskazany ręcznie");
+    case emulators::Via::launchme: return tr(L"Zainstalowany przez Launchme");
     case emulators::Via::emudeck_script: return tr(L"Skrypt EmuDecka");
     case emulators::Via::emudeck_exe: return tr(L"EmuDeck (program)");
     case emulators::Via::esde_rule: return tr(L"Reguła ES-DE");
@@ -213,7 +214,9 @@ void Launcher::emulationSettingsRows() {
         }
         return;
     }
-    // The page: the console row, where emulated games come from, then the systems.
+    // The page: the wizard, the console row, where emulated games come from, then the systems.
+    add({Id::emulation_setup, Control::action, tr(L"Konfiguracja emulacji"), tr(L"Emulatory, foldery i BIOS-y krok po kroku, także w układzie, który już masz."),
+        emu_setup_.plan ? tr(L"Pokaż postęp") : tr(L"Rozpocznij")});
     section(tr(L"Ekran główny"));
     add({Id::emulation, Control::toggle, tr(L"Rząd konsol na ekranie głównym"),
         tr(L"Zamiast kolekcji Steam ROM Manager."), {}, settings_.show_emulation});
@@ -339,6 +342,7 @@ bool Launcher::emulationSettingsChoose(const Row& row) {
 
 // The action rows of the Emulacja page and its systems; false: not one of them.
 bool Launcher::emulationSettingsActivate(const Row& row) {
+    if (row.id == Id::emulation_setup) { openEmulatorSetup(); return true; }
     if (row.id == Id::emulation_system_rescan) {
         const auto* rule = emulationRule(row.key);
         if (!rule) { navigationBoundary(); return true; }

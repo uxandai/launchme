@@ -84,6 +84,16 @@ int main() {
         if (!located(root / "roms" / "Ocarina.xci").id.empty()) return 34;
     }
 
+    // A Switch game built for the Mac (nxnative): the folder the launcher names, once something is saved in it.
+    {
+        const auto saves = root / "nxnative" / "0100000000010000" / "save";
+        fs::create_directories(saves);
+        const GameQuery query{L"nxnative", {}, saves, L"Game"};
+        if (const auto none = locate(query, env); !none.known || !none.items.empty()) return 35;
+        std::ofstream(saves / "game.dat") << "x";
+        if (const auto found = locate(query, env); found.items.size() != 1 || found.items[0] != saves || found.shared || found.id != L"0100000000010000") return 36;
+    }
+
     fs::remove_all(root, ec);
     std::cout << "emulator_saves passed\n";
     return 0;

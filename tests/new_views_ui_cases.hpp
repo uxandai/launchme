@@ -1,0 +1,147 @@
+// Included after LauncherUiTest: the library's Ściana and Album (src/ui/wall_renderer.cpp) and the Strips home
+// (src/ui/strips_renderer.cpp), slanted and straight. Captures: wall-*.png, album-*.png, strips-*.png.
+// LAUNCHME_UI_ART_LIBRARY: a folder of <app ID>_library_600x900_2x.jpg, _library_hero.jpg, _logo.png and platform_Steam.png, for screenshots.
+#include "../src/ui/grid_layout.hpp"
+#include "../src/ui/strips_layout.hpp"
+
+int LauncherUiTest::newViews(HWND window) {
+    Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
+    app.settings_.launch_animation = false; app.settings_.glance = app.settings_.companion = false;
+    app.settings_.show_uninstalled = true;
+    if (!app.renderer_.initialize(window)) return 26000;
+    wchar_t folder[4096]{}, from[4096]{};
+    const auto count = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
+    const bool captures = count && count < 4096, real = GetEnvironmentVariableW(L"LAUNCHME_UI_ART_LIBRARY", from, 4096) > 0;
+    const auto settle = [&] { for (int i = 0; i < 60; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); } };
+    const auto capture = [&](const wchar_t* name) {
+        app.notifications_.clear(); settle(); app.detail_ = 1;
+        if (!captures) { app.paint(); return SUCCEEDED(app.renderer_.draw_result_for_test); }
+        return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); Sleep(380); app.paint(); }) && SUCCEEDED(app.renderer_.draw_result_for_test);
+    };
+    struct Title { uint32_t id; const wchar_t* name; const wchar_t* date; const wchar_t* genres; uint32_t minutes; };
+    static constexpr Title titles[] = {
+        {1245620, L"ELDEN RING", L"2022-02-24", L"Akcja, RPG", 7320}, {1091500, L"Cyberpunk 2077", L"2020-12-10", L"RPG", 5100}, {1145360, L"Hades", L"2020-09-17", L"Akcja, Indie", 2640},
+        {1174180, L"Red Dead Redemption 2", L"2019-12-05", L"Akcja, Przygodowe", 4200}, {292030, L"Wiedźmin 3: Dziki Gon", L"2015-05-18", L"RPG", 9060}, {367520, L"Hollow Knight", L"2017-02-24", L"Akcja, Indie", 1980},
+        {413150, L"Stardew Valley", L"2016-02-26", L"Symulacje, RPG", 6300}, {504230, L"Celeste", L"2018-01-25", L"Platformowe", 1260}, {588650, L"Dead Cells", L"2018-08-06", L"Akcja", 1500},
+        {1086940, L"Baldur's Gate 3", L"2023-08-03", L"RPG", 8400}, {620, L"Portal 2", L"2011-04-18", L"Logiczne", 900}, {632470, L"Disco Elysium", L"2019-10-15", L"RPG", 2100},
+        {753640, L"Outer Wilds", L"2020-06-18", L"Przygodowe", 1740}, {105600, L"Terraria", L"2011-05-16", L"Akcja, Przygodowe", 3300}, {268910, L"Cuphead", L"2017-09-29", L"Akcja", 960},
+        {391540, L"Undertale", L"2015-09-15", L"RPG", 780}, {400, L"Portal", L"2007-10-10", L"Logiczne", 420}, {1888930, L"The Last of Us Part I", L"2023-03-28", L"Akcja", 1320}};
+    auto library = std::make_unique<LibraryMessage>(); library->account = 1;
+    for (const auto& title : titles) {
+        Game game{title.id, title.name};
+        const auto index = static_cast<uint32_t>(&title - titles);
+        game.last_played = 1000 - index; game.installed = index % 6 != 5;
+        library->games.push_back(std::move(game));
+    }
+    library->collections.push_back(SteamCollection{L"Na kanapę", {1145360, 504230, 588650, 268910}, "couch"});
+    library->collections.push_back(SteamCollection{L"RPG", {1245620, 1091500, 292030, 1086940}, "rpg"});
+    app.onLibrary(std::move(library));
+    const auto file = [&](uint32_t id, const wchar_t* name) {
+        std::ifstream input(std::filesystem::path(from) / (std::to_wstring(id) + L"_" + name), std::ios::binary);
+        return std::vector<uint8_t>{std::istreambuf_iterator<char>(input), {}};
+    };
+    if (real) {
+        std::ifstream mark(std::filesystem::path(from) / L"platform_Steam.png", std::ios::binary);
+        app.renderer_.setPlatformBadge(L"Steam", {std::istreambuf_iterator<char>(mark), {}});
+    }
+    const auto pictures = [&] { // The cards' own pictures; without the folder: plain fixtures in the pictures' shapes.
+        for (size_t i = 0; i < app.cards_.size(); ++i) {
+            if (!isGame(app.cards_[i].game)) continue;
+            const auto id = app.cards_[i].game.app_id;
+            const auto tint = static_cast<uint8_t>(60 + i * 37 % 150);
+            app.renderer_.setPoster(i, shareImage(real ? file(id, L"library_600x900_2x.jpg") : pngFixture(tint, 200, 300)));
+            app.renderer_.setCover(i, real ? file(id, L"library_600x900_2x.jpg") : pngFixture(tint, 200, 200), {});
+            app.renderer_.setHero(i, real ? file(id, L"library_hero.jpg") : pngFixture(tint, 620, 200), HeroTone::full, true);
+            if (real) app.renderer_.setLogo(i, file(id, L"logo.png"));
+        }
+    };
+    const auto told = [&] { // The focused game's facts.
+        const auto& game = app.cards_[app.selected_].game;
+        if (!isGame(game)) return;
+        const auto title = std::find_if(std::begin(titles), std::end(titles), [&](const auto& entry) { return entry.id == game.app_id; });
+        if (title == std::end(titles)) return;
+        auto message = std::make_unique<PreviewMessage>();
+        message->generation = app.preview_.generation(); message->app_id = game.app_id;
+        message->details.release_date = title->date; message->details.genres = title->genres; message->details.playtime_minutes = title->minutes;
+        message->details.achievements_total = 42; message->details.achievements_unlocked = 17;
+        message->details.description = L"Wyrusz w świat pełen tajemnic, walk i spotkań, które zostają w pamięci na długo. Każda droga prowadzi do nowej historii, a o tym, jak się skończy, decydujesz tylko Ty.";
+        app.onPreview(std::move(message));
+    };
+
+    // ---- Ściana and Album ----
+    app.openLibrary();
+    if (app.cards_.size() != std::size(titles)) return 26001;
+    const auto view = app.renderer_.viewport();
+    const auto choose = [&](library_view::View mode) {
+        app.openLibraryPanel(library_ui::Panel::views); app.libraryAccept();
+        app.library_controls_.choice = library_view::drawerRow(mode); app.libraryAccept();
+        if (app.library_controls_.options.view != mode) {
+            app.library_controls_.view_row = 1;
+            int target = 0;
+            for (; target < library_view::variantCount(library_view::family(mode)); ++target) if (library_view::variantAt(library_view::family(mode), target).view == mode) break;
+            app.adjustLibraryView(target - library_view::variantIndex(app.library_controls_.options));
+            app.library_controls_.view_row = 0;
+        }
+        app.closeLibraryPanel(); app.library_controls_.focus = -1; app.focusCard(app.selected_);
+    };
+    const auto focusOn = [&](uint32_t id) { for (size_t i = 0; i < app.cards_.size(); ++i) if (app.cards_[i].game.app_id == id) { app.focusCard(i); told(); return true; } return false; };
+    choose(library_view::View::wall);
+    if (!app.libraryWall() || !library_view::posterArt(app.libraryPresentation())) return 26002;
+    if (!focusOn(292030)) return 26003;
+    pictures();
+    if (!capture(L"wall.png")) return 26004;
+    if (app.cards_[app.selected_].width() < app.cards_[app.selected_ ? 0 : 1].width() * 2) return 26005; // The focused one is wide.
+    for (size_t i = 0; i < app.cards_.size(); ++i) for (size_t j = i + 1; j < app.cards_.size(); ++j) { // Nothing covers anything.
+        const auto &a = app.cards_[i], &b = app.cards_[j];
+        if (a.x + 1 < b.x + b.width() && b.x + 1 < a.x + a.width() && a.y + 1 < b.y + b.size && b.y + 1 < a.y + a.size) return 26006;
+    }
+    app.focusCard(app.cards_.size() - 1); told();
+    if (!capture(L"wall-end.png")) return 26007;
+    if (app.cards_[app.selected_].y + app.cards_[app.selected_].size > view.height) return 26008;
+    choose(library_view::View::album);
+    if (!app.libraryAlbum() || !focusOn(1086940)) return 26010;
+    pictures();
+    if (!capture(L"album-slanted.png")) return 26011;
+    app.settings_.album_slanted = false;
+    if (!capture(L"album-straight.png")) return 26012;
+    app.settings_.album_slanted = true;
+    app.openLibraryPanel(library_ui::Panel::views); app.libraryAccept();
+    if (!capture(L"album-options.png")) return 26013;
+    app.closeLibraryPanel(); app.library_controls_.focus = -1; settle();
+
+    for (const auto& [mode, name] : {std::pair{library_view::View::list, L"list.png"}, std::pair{library_view::View::list_plus, L"list-plus.png"}, std::pair{library_view::View::detailed, L"detailed.png"}}) {
+        choose(mode);
+        if (!focusOn(1145360)) return 26014;
+        pictures();
+        if (!capture(name)) return 26015;
+    }
+
+    // ---- Strips ----
+    app.back(); settle();
+    if (app.screen_ != ScreenMode::shelves) return 26019;
+    app.settings_.home_layout = AppSettings::HomeLayout::strips;
+    app.buildShelves(); app.showCategory(0);
+    if (!app.stripsActive() || app.cards_.size() < 8 || app.snitchActive() || app.shelfPosters()) return 26020;
+    pictures();
+    app.focusCard(1); told();
+    if (!capture(L"strips-slanted.png")) return 26021;
+    const strips_layout::Layout layout{view.width, view.height, true};
+    if (std::abs(app.cards_[1].width() - layout.wide(app.cards_.size())) > 2 || std::abs(app.cards_[0].width() - layout.narrow()) > 2) return 26022;
+    // The pointer follows the slanted edge: near the top a strip's left border is further right than at the foot.
+    const float edge = app.cards_[1].x, top = layout.lean(20), low = layout.lean(view.height - 20);
+    if (!app.cardHit(0, edge + top - 6, 20) || !app.cardHit(1, edge + top + 6, 20) || !app.cardHit(1, edge + low + 6, view.height - 20) || app.cardHit(1, edge + low - 6, view.height - 20)) return 26023;
+    app.settings_.strips_slanted = false;
+    if (!capture(L"strips-straight.png")) return 26024;
+    app.settings_.strips_slanted = true;
+    app.focusCard(app.cards_.size() - 1);
+    if (!capture(L"strips-end.png")) return 26025;
+    if (const auto& last = app.cards_.back(); last.x + last.width() + layout.tilt() * 0.5f < view.width - 1) return 26026; // No gap at the right.
+    app.changeCategory(1); settle();
+    pictures(); told();
+    if (!capture(L"strips-collection.png")) return 26027;
+    app.navigate(1); settle();
+    if (app.selected_ != 1) return 26028;
+    app.settings_.home_layout = AppSettings::HomeLayout::shelves;
+    app.buildShelves(); app.showCategory(0);
+    return app.stripsActive() ? 26029 : 0;
+}

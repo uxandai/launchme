@@ -372,6 +372,93 @@ struct Layout {
 };
 }
 
+// Ściana: rows of posters edge to edge. The focused one unfolds over `span` columns and two rows at its own place
+// in the grid; the others flow around it, so moving the focus by one moves only the posters beside it.
+namespace wall_layout {
+constexpr float left = 68, gap = 18, list_top = 118, bottom_margin = 56, search_drop = 70;
+constexpr int span = 4;
+// Both rows of the unfolded card fit under the top bar on every screen of 16:9 or taller.
+inline int columns(float width) {
+    const float pitch = std::min(226.0f, width * 0.1516f);
+    return std::clamp(static_cast<int>(std::ceil((width - 2 * left + gap) / pitch - 0.01f)), span + 1, 12);
+}
+inline float cell(float width) { const int n = columns(width); return (width - 2 * left - (n - 1) * gap) / n; }
+inline float posterHeight(float width) { return cell(width) * 1.5f; }
+inline float step(float width) { return posterHeight(width) + gap; }
+inline float cardWidth(float width) { return span * cell(width) + (span - 1) * gap; }
+inline float cardHeight(float width) { return 2 * posterHeight(width) + gap; }
+inline float cardAspect(float width) { return cardWidth(width) / cardHeight(width); }
+struct Place { int column = 0, row = 0; };
+inline Place place(size_t index, size_t selected, int n) {
+    const int focus_row = static_cast<int>(selected) / n, block = std::min(static_cast<int>(selected) % n, n - span);
+    if (index == selected) return {block, focus_row};
+    const int order = static_cast<int>(index) - (index > selected ? 1 : 0), before = focus_row * n, beside = n - span;
+    if (order < before) return {order % n, order / n};
+    const int rest = order - before;
+    if (rest < 2 * beside) { const int at = rest % beside; return {at < block ? at : at + span, focus_row + rest / beside}; }
+    return {(rest - 2 * beside) % n, focus_row + 2 + (rest - 2 * beside) / n};
+}
+// The rows taken with the focus on `selected`: its card always needs two.
+inline int rows(size_t count, size_t selected, int n) {
+    if (!count) return 0;
+    return std::max(place(count - 1, selected, n).row + (count - 1 == selected ? 2 : 1), static_cast<int>(selected) / n + 2);
+}
+inline float maxScroll(int rows, float width, float height) {
+    return std::max(0.0f, rows * step(width) - gap - (height - bottom_margin - list_top));
+}
+inline void target(size_t index, size_t selected, float width, float scroll, float drop, float& x, float& y, float& size, float& aspect) {
+    const auto at = place(index, selected, columns(width));
+    x = left + at.column * (cell(width) + gap);
+    y = list_top + drop + at.row * step(width) - scroll;
+    size = index == selected ? cardHeight(width) : posterHeight(width);
+    aspect = index == selected ? cardAspect(width) : 2.0f / 3.0f;
+}
+// The focused card's row at the top, the next ones under it.
+inline float reveal(size_t index, size_t count, float width, float height) {
+    const int n = columns(width);
+    return std::clamp(static_cast<float>(static_cast<int>(index) / n) * step(width), 0.0f, maxScroll(rows(count, index, n), width, height));
+}
+// Whatever is focused: the posters shown are at most a card's cells away from their plain grid places.
+inline std::pair<size_t, size_t> visibleRange(size_t count, float width, float height, float scroll) {
+    const auto n = static_cast<size_t>(columns(width));
+    const auto first = static_cast<size_t>(std::max(0.0f, (scroll - list_top) / step(width))) * n;
+    const auto last = (static_cast<size_t>(std::max(0.0f, (scroll + height - list_top) / step(width))) + 1) * n;
+    const size_t moved = 2 * span;
+    return {std::min(count, first > moved ? first - moved : 0), std::min(count, last)};
+}
+}
+
+// Album: the titles in a column on the picture's own colour; the picture beyond a slanted edge, the poster
+// leaning on the seam; the logo, facts, summary and buttons on the picture's darkened foot.
+namespace album_layout {
+inline float listRight(float width) { return std::clamp(width * 0.295f, 330.0f, 620.0f); }
+struct Layout {
+    float width, height;
+    bool slanted = true; // Only the seam and the poster's lean: the rest stays where it is.
+    float seamTop() const { return width * (slanted ? 0.435f : 0.4035f); }
+    float seamBottom() const { return width * (slanted ? 0.372f : 0.4035f); }
+    settings_ui::Rect poster() const {
+        const float h = std::min(height * 0.46f, width * 0.262f), w = h * (2.0f / 3.0f), bottom = height - 96;
+        const float x = listRight(width) + 34;
+        return {x, bottom - h, x + w, bottom};
+    }
+    float left() const { return poster().right + 52; }
+    float right() const { return width - 68; }
+    float actionsTop() const { return poster().bottom - 60; }
+    float summaryTop() const { return actionsTop() - 88; }
+    float factsCenter(bool summary) const { return (summary ? summaryTop() : actionsTop()) - 30; }
+    settings_ui::Rect logo(bool summary) const {
+        const float bottom = factsCenter(summary) - 34;
+        return {left(), bottom - std::clamp(height * 0.17f, 100.0f, 190.0f), left() + std::min(560.0f, (right() - left()) * 0.7f), bottom};
+    }
+    settings_ui::Rect action(int index) const {
+        const float top = actionsTop(), primary = std::min(280.0f, right() - left() - 84);
+        const float x = left() + (index == 0 ? 0 : primary + 14);
+        return {x, top, x + (index == 0 ? primary : 60), top + 60};
+    }
+};
+}
+
 // Shared drawing/hit-test geometry of the larger inline detail panel and its actions.
 namespace library_presentation {
 constexpr int action_count = 2; // Primary action and the compact game menu.
@@ -381,20 +468,20 @@ struct Layout {
     library_view::View view = library_view::View::detailed; // Scena and Big Box have their own buttons; the rest is Szczegółowy's panel.
     float left() const { return listRight(width) + 44; }
     float right() const { return width - 68; }
-    float heroHeight() const { return std::clamp((height - list_layout::list_top - list_layout::bottom_margin) * 0.46f, 250.0f, 340.0f); }
+    float heroHeight() const { return std::clamp((height - list_layout::list_top - list_layout::bottom_margin) * 0.62f, 250.0f, 560.0f); }
     settings_ui::Rect hero() const { return {left(), 190, right(), 190 + heroHeight()}; }
-    settings_ui::Rect logo() const { return {left() + 28, hero().top + 28, left() + std::min(600.0f, (right() - left()) * 0.72f), hero().bottom - 130}; }
+    settings_ui::Rect logo() const { return {left() + 28, hero().bottom - 130 - std::min(190.0f, heroHeight() - 160), left() + std::min(520.0f, (right() - left()) * 0.6f), hero().bottom - 130}; }
     float factsCenter() const { return hero().bottom - 104; }
     float actionTop() const { return hero().bottom - 76; }
     settings_ui::Rect action(int index) const {
         if (view == library_view::View::stage) return stage_layout::Layout{width, height}.action(index);
+        if (view == library_view::View::album) return album_layout::Layout{width, height}.action(index);
         if (view == library_view::View::big_box) return big_box::Layout{width, height}.action(index);
         const float primary_width = std::min(218.0f, right() - left() - 116);
         const float x = left() + 28 + (index == 0 ? 0 : primary_width + 12);
         return {x, actionTop(), x + (index == 0 ? primary_width : 48), actionTop() + 48};
     }
-    settings_ui::Rect description() const { return {left(), hero().bottom + 18, left() + (right() - left() - 18) * 0.55f, height - list_layout::bottom_margin}; }
-    settings_ui::Rect facts() const { return {description().right + 18, description().top, right(), description().bottom}; }
+    float statsTop() const { return hero().bottom + 18; }
     int hitAction(float x, float y) const {
         for (int i = 0; i < action_count; ++i) if (action(i).contains(x, y)) return i;
         return -1;
@@ -411,6 +498,7 @@ inline float rowLeft(View view, float width, float height) {
 inline float rowRight(View view, float width, float height) {
     return view == View::list_plus ? list_plus_layout::Layout{width, height}.listRight() :
         view == View::detailed ? library_presentation::listRight(width) : view == View::stage ? stage_layout::listRight(width) :
+        view == View::album ? album_layout::listRight(width) :
         view == View::big_box ? big_box::listRight(width) : list_layout::right(width);
 }
 inline float rowThumbLeft(View view, float width, float height) {
@@ -426,6 +514,7 @@ inline float gridHead(View view, float width, const library_view::Options& optio
 inline int columns(View view, float width, const library_view::Options& options = {}) {
     if (view == View::cinematic && options.cinematic_scroll != library_view::CinematicScroll::down) return 1;
     if (library_view::carousel(view)) return 1;
+    if (view == View::wall) return wall_layout::columns(width);
     if (gridLandscape(view, options)) return landscape_grid::columns(width, options.grid_columns);
     return library_view::rows(view) ? 1 : view == View::cinematic ? cinematic_layout::columns(width) :
         view == View::overview ? overview_layout::columns(width, options.overview_columns) : grid_layout::columns(width, gridColumns(view, options));
@@ -450,6 +539,7 @@ inline float maxScroll(View view, size_t count, float width, float height, const
     if (cinematicColumn(view, options)) return cinematic_column::maxScroll(count, width, height);
     if (gridLandscape(view, options)) return landscape_grid::maxScroll(count, width, height, options.grid_columns, gridHead(view, width, options));
     if (library_view::carousel(view)) return 0;
+    if (view == View::wall) return count ? wall_layout::maxScroll(static_cast<int>(count - 1) / wall_layout::columns(width) + 2, width, height) : 0.0f; // With the last game unfolded.
     return library_view::rows(view) ? list_layout::maxScroll(count, height) :
         view == View::cinematic ? cinematic_layout::maxScroll(count, width, height) :
         view == View::overview ? overview_layout::maxScroll(count, width, height, options.overview_columns) :
@@ -468,6 +558,7 @@ inline void cinematicTarget(size_t index, float width, float height, float scrol
 inline std::pair<size_t, size_t> visibleRange(View view, size_t count, float width, float height, float scroll, const library_view::Options& options = {}) {
     if (cinematicColumn(view, options)) return cinematic_column::visibleRange(count, width, height, scroll);
     if (gridLandscape(view, options)) return landscape_grid::visibleRange(count, width, height, scroll, options.grid_columns, gridHead(view, width, options));
+    if (view == View::wall) return wall_layout::visibleRange(count, width, height, scroll);
     if (view == View::cinematic && library_view::cinematicSideways(options)) {
         const auto first = static_cast<size_t>(std::max(0.0f, std::floor((scroll - cinematic_row::left) / cinematic_row::step(width))));
         const auto end = static_cast<size_t>(std::max(0.0f, (scroll + width) / cinematic_row::step(width))) + 1;
@@ -488,6 +579,7 @@ inline float reveal(View view, size_t index, size_t count, float width, float he
     }
     if (cinematicColumn(view, options)) return cinematic_column::reveal(index, count, width, height);
     if (library_view::carousel(view)) return 0;
+    if (view == View::wall) return wall_layout::reveal(index, count, width, height);
     if (library_view::rows(view)) {
         // Rows scroll by whole rows (no half row cut under the column headings) and keep one row of
         // look-ahead above and below the focused one, so the list shows what comes next.

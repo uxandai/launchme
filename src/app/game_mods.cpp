@@ -107,7 +107,7 @@ void Launcher::requestModScan(const Game& game) {
         const auto record = game_mods::loadRecord(data, target.folder);
         scanned.state = game_mods::scan(target, record ? &*record : nullptr);
         target.x86 = scanned.state.x86;
-        if (scanned.emulator) scanned.profile = emulator_mods::read(scanned.query, emulator_saves::systemEnvironment(), load_options);
+        if (scanned.emulator) scanned.profile = emulator_mods::read(scanned.query, emulator_saves::systemEnvironment(), load_options, data / "emulator-patches");
         scanned.recommendations = game_mods::recommend(target, scanned.profile.serial);
         scanned.direct = scanned.state[game_mods::Mod::unhobblex].ours || game_mods::compatiblePhysX(target);
         if (!alive->load()) return;

@@ -122,8 +122,11 @@ void Launcher::onControllerCount(size_t count) {
 void Launcher::focusCouchCategory() {
     if (!couch_category_pending_ || scanning_ || library_transition_ || categories_.empty()) return;
     // Complete an in-progress edit or launch first, then handle the pending connection.
-    if (pending_launch_ || exit_prompt_ || power_menu_ || gogInstallOpen() || recompOpen() || customEditorOpen() || identifyOpen() ||
+    if (pending_launch_ || exit_prompt_ || power_menu_ || gogInstallOpen() || installCardOpen() || customEditorOpen() || identifyOpen() ||
         settingsOpen() || artworkOpen() || cropOpen() || screensaverActive() || gameOverlayOpen()) return;
+    couch_category_pending_ = false; // One jump per transition to two pads, never pin the user to the shelf.
+    if (settings_.two_pads_category == "off") return;
+    const bool automatic = settings_.two_pads_category == "auto";
     const auto matches = [](std::wstring_view name) {
         const auto first = name.find_first_not_of(L" \t\r\n");
         if (first == name.npos) return false;
@@ -132,11 +135,13 @@ void Launcher::focusCouchCategory() {
                CompareStringOrdinal(name.data(), static_cast<int>(name.size()), L"kanapa", -1, TRUE) == CSTR_EQUAL;
     };
     const auto found = std::find_if(categories_.begin(), categories_.end(), [&](const Category& category) {
-        return !category.games.empty() && matches(category.title);
+        return !category.games.empty() && (automatic ? matches(category.title) : category.id == settings_.two_pads_category);
     });
-    couch_category_pending_ = false; // One jump per transition to two pads, never pin the user to the shelf.
-    if (found == categories_.end()) return;
-    const size_t category = static_cast<size_t>(found - categories_.begin());
+    // A chosen collection kept off the home screen has no row there: its library opens instead.
+    const Category* chosen = found != categories_.end() ? &*found : automatic ? nullptr : findCategory(settings_.two_pads_category);
+    if (!chosen || std::none_of(chosen->games.begin(), chosen->games.end(), [](const Game& game) { return isGame(game); })) return;
+    const bool in_library = settings_.two_pads_library || found == categories_.end();
+    const std::string id = chosen->id; // Closing what is open below may build the rows again.
     noteUserInput(); // The couch choice takes precedence over a still-pending startup bookmark.
     cancelEnterHold(); cancelTabHold();
     dismissMenu(); closeQuick(); closeCategoryMenu(); closeFriends();
@@ -144,6 +149,11 @@ void Launcher::focusCouchCategory() {
     // Reuse normal closing paths for library controls, nested views and device services.
     for (int i = 0; i < 8 && screen_ != ScreenMode::shelves; ++i) back();
     if (screen_ != ScreenMode::shelves) { couch_category_pending_ = true; return; }
+    if (desktopActive()) { desktopShowSection(id == desktopFavorites().id ? "favorites" : "collection:" + id); return; } // The window has one place for both.
+    if (in_library) { openCategoryLibrary(id); return; }
+    const auto row = std::find_if(categories_.begin(), categories_.end(), [&](const Category& item) { return item.id == id; });
+    if (row == categories_.end() || row->games.empty()) return;
+    const size_t category = static_cast<size_t>(row - categories_.begin());
     if (xmbActive()) {
         const auto tile = std::find_if(xmb_top_.begin(), xmb_top_.end(), [&](const Game& game) {
             return game.kind == GameKind::category && game.app_id == category;
@@ -160,6 +170,20 @@ void Launcher::focusCouchCategory() {
         metroFocus(page->begin + std::min(categories_[category].selected, page->count - 1));
     } else showCategory(category);
     audio_.navigate();
+}
+
+std::vector<std::pair<std::string, std::wstring>> Launcher::twoPadsChoices() const {
+    std::vector<std::pair<std::string, std::wstring>> result{{"off", tr(L"Nic nie zmieniaj")}, {"auto", tr(L"Kolekcja „Kanapa” lub „Couch”")}};
+    for (const auto* list : {&categories_, &library_categories_})
+        for (const auto& category : *list) {
+            if (category.id.empty() || category.id == "recent" || category.id == "pc-platforms" || category.id == "emulation" || studioCategory(category.id)) continue;
+            if (std::none_of(category.games.begin(), category.games.end(), [](const Game& game) { return isGame(game); })) continue;
+            if (std::none_of(result.begin(), result.end(), [&](const auto& item) { return item.first == category.id; })) result.emplace_back(category.id, category.title);
+        }
+    // The chosen one is not here now (another account, not loaded yet): kept, not silently replaced.
+    if (std::none_of(result.begin(), result.end(), [&](const auto& item) { return item.first == settings_.two_pads_category; }))
+        result.emplace_back(settings_.two_pads_category, tr(L"Kolekcja chwilowo niedostępna"));
+    return result;
 }
 
 void Launcher::openDevices(devices::Panel panel) {

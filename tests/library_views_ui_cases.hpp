@@ -99,6 +99,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     if (app.library_choice_glide_.value.value <= 0 || app.library_choice_glide_.value.value >= 1) return 2601;
     app.navigate(1); // Right neither opens the selector nor commits an expanded choice.
     if (!app.library_controls_.view_dropdown || app.libraryView() != library_view::View::grid) return 2867;
+    app.changeCategory(1); // Past "Ściana".
     app.libraryAccept(); // Enter/A commits "Lista".
     if (!app.library_controls_.open() || app.library_controls_.view_dropdown) return 2831;
     frame();
@@ -786,7 +787,7 @@ int LauncherUiTest::libraryViews(HWND window) {
         library_view::drawerRow(library_view::View::stage) != library_view::drawerRow(library_view::View::detailed) ||
         library_view::drawerRow(library_view::View::bookshelf) != library_view::drawerRow(library_view::View::coverflow) ||
         library_view::variantCount(library_view::Family::cinematic) != 4 || library_view::variantCount(library_view::Family::grid) != 1 ||
-        library_view::drawer_rows != 6 || static_cast<int>(library_view::View::big_box) != 13 || library_ui::views::optionCount(library_view::View::big_box) != 0 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
+        library_view::drawer_rows != 7 || static_cast<int>(library_view::View::big_box) != 13 || library_ui::views::optionCount(library_view::View::big_box) != 0 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
     const auto screen = app.renderer_.viewport();
     // Półka in the steam library: Cover Flow. The focused poster faces front in the middle with
     // its title, year and developer under it; the others stand turned on both sides in perspective

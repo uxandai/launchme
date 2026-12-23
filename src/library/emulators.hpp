@@ -10,6 +10,7 @@
 // The emulators launchme starts emulated games with (Ustawienia → Biblioteka → Emulacja): one entry
 // per emulator, found on its own in this order:
 //   manual           the program chosen by hand (AppSettings::emulator_overrides);
+//   launchme         one Launchme installed itself (Emulacja → Konfiguracja, emulator_install.hpp);
 //   emudeck_script   EmuDeck's launcher <tools>\launchers\<script>.ps1 (.sh on Linux), the exe its
 //                    $emulatorFile names shown beside it (a launcher whose program is gone is passed over);
 //   emudeck_exe      the program in EmuDeck's Emulators folder;
@@ -43,7 +44,7 @@ const Info* find(std::wstring_view id);
 // sudachi, pcsx2-qtx64-avx2, Orchid for Switch 2, Kyty for PS5). Empty: the name says nothing.
 std::wstring_view forProgram(const std::filesystem::path& program);
 
-enum class Via { manual, emudeck_script, emudeck_exe, esde_rule, registry, known_path, path_env, flatpak, appimage, application, none };
+enum class Via { manual, launchme, emudeck_script, emudeck_exe, esde_rule, registry, known_path, path_env, flatpak, appimage, application, none };
 struct Found {
     std::wstring id;
     Via via = Via::none;
@@ -68,6 +69,7 @@ struct Choices {
 
 struct Context {
     bool windows = true;
+    std::map<std::wstring, std::filesystem::path> own; // Installed by Launchme: ID → program.
     std::filesystem::path tools;           // EmuDeck's tools (launchers\).
     std::filesystem::path emudeck;         // EmuDeck's Emulators folder.
     std::filesystem::path esde_install;    // ES-DE's program folder (%ESPATH%), holding resources\systems.

@@ -44,4 +44,10 @@ void readSwitch(Profile& profile, const fs::path& base, const std::string& text)
 std::optional<std::string> changeSwitch(const Profile& profile, const Option& option, const std::string& text);
 void readCemu(Profile& profile, const fs::path& base, const fs::path& rom, const std::string& text);
 std::optional<std::string> changeCemu(const Profile& profile, const Option& option, const std::string& text);
+// emulator_patches.cpp: where the choice is kept, the list with it, and the changed file.
+bool patchFormat(Format format);
+void placePatches(Profile& profile, const fs::path& base, const emulator_saves::GameQuery& game, const fs::path& lists);
+void readPatches(Profile& profile, const fs::path& base, const std::string& text);
+void allowCheats(const Profile& profile); // PPSSPP runs none until its own "Enable cheats" is on.
+std::optional<std::string> changePatches(const Profile& profile, const Option& option, const std::string& text);
 }

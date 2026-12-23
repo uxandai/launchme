@@ -31,6 +31,7 @@ inline constexpr const wchar_t* system_page = L"https://support.apple.com/macos"
 // ---- The list ----
 std::optional<recomp::Catalog> parseList(std::string_view bytes);
 recomp::Source listSource();
+std::filesystem::path saves(std::string_view game_id); // Where a built game keeps its saves (App::id); empty: none yet.
 std::string gameId(std::string_view title_id); // "nx-0100000000010000": App::id.
 // How a game does, App::genre: "works", "partial", "listed" (known to nxnative, nobody confirmed it), "broken".
 

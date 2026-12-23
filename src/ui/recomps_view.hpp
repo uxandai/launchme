@@ -19,7 +19,7 @@ enum class Stage { game, files, running, done, settings };
 enum class Act { none, install, update, setup, play, cancel, hide, page, folder, uninstall, uninstall_yes, back, start, later, retry, version, input, option, root, installer, settings, need, issue, setting, defaults };
 // What the console's games came on: the object on the installer's left.
 enum class Medium { disc, cartridge, package };
-enum class Mark { none, empty, checking, good, unchecked, bad, on, off };
+enum class Mark { none, waiting, empty, checking, good, unchecked, bad, on, off };
 
 struct Button { Act act = Act::none; std::wstring label; bool primary = false, danger = false, enabled = true; int index = 0; };
 struct Row {
@@ -84,6 +84,9 @@ struct State {
     int focus = 0, hover = -2, first = 0; // first: the first row shown.
     uint32_t shown = 0;        // A new stage: its entrance starts again.
 
+    std::vector<std::wstring> rail; // A wizard: its steps at the card's left, in the disc's place.
+    int rail_at = 0;
+
     bool panel() const { return stage != Stage::game; }
 };
 
@@ -114,6 +117,7 @@ inline Medium consoleMedium(std::string_view origin) {
 
 struct Layout {
     float width = 1600, height = 900;
+    float side = 0.40f; // The left part of the card.
 
     static constexpr float button_height = 52, button_gap = 12, row_gap = 8;
     float margin() const { return std::clamp(width * 0.07f, 40.0f, 124.0f); }
@@ -145,7 +149,7 @@ struct Layout {
         const float w = std::min(1220.0f, width - 64), h = std::min(700.0f, height - 72);
         return {(width - w) * 0.5f, (height - h) * 0.5f, (width + w) * 0.5f, (height + h) * 0.5f};
     }
-    Rect stage() const { const auto p = panel(); return {p.left, p.top, p.left + std::round((p.right - p.left) * 0.40f), p.bottom}; } // The disc's half.
+    Rect stage() const { const auto p = panel(); return {p.left, p.top, p.left + std::round((p.right - p.left) * side), p.bottom}; } // The disc's half.
     float formLeft() const { return stage().right + 36; }
     float formRight() const { return panel().right - 36; }
 

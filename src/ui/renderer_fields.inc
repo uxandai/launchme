@@ -414,6 +414,9 @@
     Microsoft::WRL::ComPtr<ID2D1Effect> video_blur_; // Fill behind 4:3 videos.
     std::chrono::steady_clock::time_point video_started_{};
     Microsoft::WRL::ComPtr<ID2D1Bitmap> cinematic_hero_, cinematic_previous_hero_;
+    // Album's page colour, going over from one picture's to the next one's.
+    ID2D1Bitmap* album_picture_ = nullptr; // Compared only.
+    D2D1_COLOR_F album_from_{}, album_to_{}, album_tone_{};
     std::chrono::steady_clock::time_point cinematic_changed_{};
     bool cinematic_waiting_ = false; // A settled picture waits for the cross-fade under way.
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> steelbook_edge_;

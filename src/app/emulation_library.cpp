@@ -40,7 +40,9 @@ void Launcher::startRomScan() {
     choices.roms = settings_.system_roms;
     work_.start([alive = alive_, window = hwnd_, generation, folder, extra, scan_games, hidden, choices = std::move(choices),
                  environment = emulation_environment_]() mutable {
-        auto setup = std::make_shared<emulation_scan::Setup>(emulation_scan::load(environment ? environment() : emulation_scan::systemEnvironment(), folder, std::move(choices)));
+        auto computer = environment ? environment() : emulation_scan::systemEnvironment();
+        computer.own = emulator_setup::installed(userConfigDirectory() / L"emulators"); // Konfiguracja emulacji's.
+        auto setup = std::make_shared<emulation_scan::Setup>(emulation_scan::load(computer, folder, std::move(choices)));
         setup->extra_roms = extra;
         auto games = std::make_shared<std::vector<Game>>();
         auto counts = std::make_shared<std::map<std::wstring, size_t>>();

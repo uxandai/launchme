@@ -333,7 +333,7 @@ Outcome install(const Request& request, const Services& services) {
         const Clean clean{staging, backup};
         report({Phase::download, 0, sizeBytes(app.size), true, {}});
         if (!resolveAsset(app, build, services)) return fail(Error::unavailable);
-        const auto url = downloadUrl(app, build, build.file);
+        const auto url = build.url.empty() ? downloadUrl(app, build, build.file) : build.url;
         if (url.empty()) return fail(Error::unavailable);
         const auto expected = sizeBytes(app.size);
         if (const auto space = fs::space(folder.parent_path(), ec); !ec && expected && space.available < expected * 3) return fail(Error::space);

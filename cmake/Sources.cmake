@@ -109,6 +109,7 @@ set(LAUNCHME_APP_SOURCES
     src/artwork/bulk_covers.cpp
     src/app/store.cpp
     src/app/store_hub.cpp
+    src/app/emulator_setup.cpp
     src/app/recomps.cpp
     src/app/nxnative.cpp
     src/ui/recomps_renderer.cpp
@@ -305,6 +306,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/metro.cpp
     src/app/psfive.cpp
     src/app/snitch.cpp
+    src/app/strips.cpp
     src/app/glassy.cpp
     src/app/achievements.cpp
     src/app/game_sessions.cpp
@@ -363,6 +365,8 @@ set(LAUNCHME_APP_SOURCES
     src/ui/custom_game_renderer.cpp
     src/ui/file_browser_renderer.cpp
     src/ui/library_renderer.cpp
+    src/ui/wall_renderer.cpp
+    src/ui/strips_renderer.cpp
     src/ui/coverflow_renderer.cpp
     src/ui/shelf_renderer.cpp
     src/ui/big_box_renderer.cpp
@@ -404,6 +408,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/emulator_mods.cpp
     src/library/emulator_mods_switch.cpp
     src/library/emulator_mods_cemu.cpp
+    src/library/emulator_patches.cpp
     src/library/game_mods_install.cpp
     src/library/recomp_catalog.cpp
     src/library/recomp_media.cpp
@@ -457,6 +462,9 @@ set(LAUNCHME_APP_SOURCES
     src/library/metadata_databases.cpp
     src/library/emulation_scan.cpp
     src/library/emulation_bios.cpp
+    src/library/emulation_bios_known.cpp
+    src/library/emulator_install.cpp
+    src/library/emulator_setup.cpp
     src/library/disc_identity.cpp
     src/library/setup_installer.cpp
     src/library/xbox_runtime.cpp

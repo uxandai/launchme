@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -35,6 +36,7 @@ struct Environment {
     // the program folders installers use and PATH.
     std::filesystem::path local_app_data, system_drive, steam;
     std::vector<std::filesystem::path> program_dirs, search_path;
+    std::map<std::wstring, std::filesystem::path> own; // Emulators Launchme installed: ID → program.
     bool windows = true;
     bool registry = true; // Windows' registry for emulators (tests: off).
 };

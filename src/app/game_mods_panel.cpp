@@ -172,8 +172,16 @@ void Launcher::modsPanelRefresh(bool scan) {
         const auto& options = scanned->profile.options;
         const auto count = std::count_if(options.begin(), options.end(), [](const auto& o) { return o.enabled; });
         group(ModGroup::emulator, scanned->profile.format == emulator_mods::Format::cemu ?
-              tr(L"Pakiety graficzne Cemu") : tr(L"Mody tej gry"), std::wstring(tr(L"Włączone")) + L"   " + std::to_wstring(count) +
+              tr(L"Pakiety graficzne Cemu") : emulator_mods::patches(scanned->profile) ? tr(L"Łatki emulatora") : tr(L"Mody tej gry"), std::wstring(tr(L"Włączone")) + L"   " + std::to_wstring(count) +
               L" / " + std::to_wstring(options.size()) + L"   ·   " + scanned->profile.serial, count != 0);
+    }
+    if (scanned && scanned->profile.list_missing) {
+        custom_game_ui::ModRow line;
+        line.fetch_patches = true;
+        line.name = tr(L"Łatki emulatora");
+        line.status = tr(L"60 FPS, obraz panoramiczny i poprawki od twórców emulatora.");
+        line.action = tr(L"Pobierz listę");
+        ui.mod_rows.push_back(std::move(line));
     }
     if (scanned && !scanned->profile.options.empty() && ui.mod_group == ModGroup::emulator) {
         const auto& options = scanned->profile.options;
@@ -351,6 +359,33 @@ void Launcher::modsPanelAction(bool remove) {
         for (int i = 0; i < ui.modCount(); ++i) if (ui.mod_rows[i].profile_index >= 0) { ui.mod_row = i; break; }
         return;
     }
+    if (line.fetch_patches) {
+        ui.note.clear();
+        ui.mod_busy = mods_.busy = true;
+        const auto key = mods_.key;
+        const auto generation = mods_.scan_generation;
+        runOnWorker([profile = found->second.profile, query = found->second.query, lists = modsData() / "emulator-patches"] {
+            const auto services = game_mods::defaultServices({}, {});
+            const bool got = emulator_mods::fetchPatches(profile, {services.download, services.extract7z}, lists);
+            return std::pair{got, emulator_mods::read(query, emulator_saves::systemEnvironment(), true, lists)};
+        }, [key, generation](Launcher& app, std::optional<std::pair<bool, emulator_mods::Profile>> result) {
+            app.mods_.busy = false;
+            const bool got = result && result->first;
+            const bool any = got && !result->second.options.empty();
+            auto current = app.mods_.scanned.find(key);
+            if (generation == app.mods_.scan_generation && current != app.mods_.scanned.end() && result) current->second.profile = std::move(result->second);
+            else app.forgetModScans(key);
+            if (key == app.mods_.key && app.custom_editor_.open) {
+                app.custom_editor_.note_failed = !got;
+                app.custom_editor_.note = !got ? tr(L"Nie udało się pobrać listy łatek. Spróbuj ponownie później.") :
+                    any ? tr(L"Lista pobrana. Wybierz łatki tej gry.") : tr(L"Lista pobrana. Dla tej gry nie ma w niej łatek.");
+                if (any) app.custom_editor_.mod_group = ModGroup::emulator;
+            }
+            app.modsPanelRefresh(false);
+        });
+        modsPanelRefresh(false);
+        return;
+    }
     if (line.profile_index >= 0) {
         if (const auto* session = tileSession(mods_game_); session && (session->running() || session->frozen())) {
             ui.note_failed = true;
@@ -375,9 +410,9 @@ void Launcher::modsPanelAction(bool remove) {
         ui.mod_busy = mods_.busy = true;
         const auto key = mods_.key;
         const auto generation = mods_.scan_generation;
-        runOnWorker([profile, query = found->second.query, index = line.profile_index] {
+        runOnWorker([profile, query = found->second.query, index = line.profile_index, lists = modsData() / "emulator-patches"] {
             const bool saved = emulator_mods::toggle(profile, static_cast<size_t>(index));
-            return std::pair{saved, emulator_mods::read(query, emulator_saves::systemEnvironment())};
+            return std::pair{saved, emulator_mods::read(query, emulator_saves::systemEnvironment(), true, lists)};
         }, [key, generation](Launcher& app, std::optional<std::pair<bool, emulator_mods::Profile>> result) {
             app.mods_.busy = false;
             auto current = app.mods_.scanned.find(key);

@@ -27,7 +27,7 @@ constexpr std::string_view computer_keys[] = {
 };
 // Each person's own: how Launchme looks and sounds, what stands on its screens, the assistant.
 constexpr std::string_view personal_keys[] = {
-    "accent_color", "add_game_tile", "artwork_clarity", "artwork_whole", "background_grid", "background_grid_style", "button_color", "button_idle", "collection_order", "companion",
+    "accent_color", "add_game_tile", "album_slanted", "artwork_clarity", "artwork_full", "background_grid", "background_grid_style", "button_color", "button_idle", "collection_order", "companion",
     "companion_city", "companion_claude_model", "companion_debug", "companion_feed_folder", "companion_gamification", "companion_guests",
     "companion_import_folder", "companion_look", "companion_memory", "companion_model", "companion_model_info", "companion_notes",
     "companion_ollama_model", "companion_photo_folder", "companion_photos", "companion_provider", "companion_reply_length", "companion_semantic_memory",
@@ -54,9 +54,9 @@ constexpr std::string_view personal_keys[] = {
     "screensaver", "screensaver_minutes", "screensaver_style", "screenshots_bar", "screenshots_tile", "search_art", "shelves_category_all",
     "shelves_hero_facts", "shelves_posters", "shelves_steam", "show_categories", "show_companies", "show_developers", "show_discovery_row",
     "show_emulation", "show_launchers", "show_private", "show_publishers", "show_store", "show_uninstalled", "show_updated_row", "sidebar_order",
-    "snitch_colour_icons", "stage_dim", "steam_achievement_toasts", "steam_trailers", "studio_libraries", "studio_min_games", "studio_order", "tile_backgrounds",
+    "snitch_colour_icons", "stage_dim", "steam_achievement_toasts", "steam_trailers", "strips_slanted", "studio_libraries", "studio_min_games", "studio_order", "tile_backgrounds",
     "tile_entrance", "tile_logos", "tile_shape", "toast_sound", "trailer_sound", "trailer_volume", "translate_descriptions", "translate_language",
-    "tv_scheme", "tv_square", "ui_accent_color", "ui_muted", "ui_sound", "ui_sound_launch", "ui_sound_menus", "ui_sound_moves", "ui_sound_pack",
+    "tv_scheme", "tv_square", "two_pads_category", "two_pads_library", "ui_accent_color", "ui_muted", "ui_sound", "ui_sound_launch", "ui_sound_menus", "ui_sound_moves", "ui_sound_pack",
     "ui_volume", "video_delay", "video_volume", "wallpaper", "wallpaper_artwork", "wallpaper_file", "wallpaper_id", "wallpaper_menus", "wallpaper_snitch",
     "wallpaper_tiles", "widget_layout", "xmb_compact", "xmb_favorites_icon", "xmb_hide_meta", "xmb_icons_only", "xmb_landscape", "xmb_lower",
     "xmb_platform_badge", "xmb_posters", "xmb_recent_icon", "xmb_size", "xmb_text", "xmb_title_glow",

@@ -170,7 +170,7 @@ void Launcher::paint(bool overlay) {
         const auto* own = metadataOverride(game);
         // Scena shows playtime and achievements side by side: every source of both, a Steam game's too
         // (Steam's own file, Aurelia's or the store's count; the game index's achievements).
-        const bool stage = libraryView() == library_view::View::stage || libraryBigBox();
+        const bool stage = libraryView() == library_view::View::stage || libraryWall() || libraryAlbum() || libraryBigBox();
         if (!steamArtwork(game) || (own && own->playtime) || stage) {
             // What Szczegóły shows: the game index fills the gaps (store descriptions, RAWG, Edytuj metadane).
             // Drawn every frame: made again only when something it is made from changes.
@@ -200,6 +200,7 @@ void Launcher::paint(bool overlay) {
     }
     context.hint_white = settings_.hint_style == AppSettings::HintStyle::white;
     context.qe_categories = settings_.qe_categories;
+    context.album_slanted = settings_.album_slanted;
     context.stage_dim = settings_.stage_dim; // Scena's Przyciemnij tło (its background and its row in Opcje widoku).
     if (libraryTabsShown() || homeTabsShown()) {
         // The small LB/RB (PgUp/PgDn) caps beside the strip, as the bottom-right hints.
@@ -826,6 +827,21 @@ void Launcher::paint(bool overlay) {
             context.metro_tiles.push_back(std::move(tile));
         }
     }
+    if (stripsActive()) {
+        context.strips = true;
+        context.strips_slanted = settings_.strips_slanted;
+        if (selected_ < cards_.size()) {
+            const auto& game = cards_[selected_].game;
+            auto& facts = context.strips_facts;
+            const auto add = [&](const std::wstring& value) { if (!value.empty()) facts += (facts.empty() ? L"" : L"   ·   ") + value; };
+            if (isGame(game)) {
+                const auto* info = preview_.find(game);
+                if (!info) info = localDetails(game);
+                if (info) add(gameReleaseYear(info->release_date));
+                if (const auto minutes = gamePlaytime(game, info ? info->playtime_minutes : std::nullopt); minutes && *minutes) add(formatPlaytime(*minutes));
+            }
+        }
+    }
     if (snitchActive()) {
         context.snitch = true;
         snitchLoadAvatar();
@@ -1103,6 +1119,7 @@ void Launcher::paint(bool overlay) {
         else for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == launch_artwork_key_) { context.launch_artwork_index = i; break; }
     }
     if (recompOpen()) context.recomp = &recomps_.ui;
+    if (emuSetupOpen()) context.emulator_setup = &emu_setup_.ui;
     if (gogInstallOpen()) {
         gog_install_ui_.can_play = gog_install_ui_.snapshot.state == gog::InstallState::completed && installedCopy(gog_install_ui_.game);
         context.gog_install = &gog_install_ui_;

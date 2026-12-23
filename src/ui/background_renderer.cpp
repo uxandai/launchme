@@ -98,6 +98,10 @@ bool Renderer::drawWholeArtwork(ID2D1Bitmap* image, float opacity, float zoom, i
     return true;
 }
 
+void Renderer::drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom, int upscale_slot, bool added) {
+    if (!artwork_whole_ || !drawWholeArtwork(image, opacity, zoom, upscale_slot, added)) drawWallpaper(image, opacity, 0, focus, zoom, upscale_slot);
+}
+
 float Renderer::artworkOpacity(float usual) const {
     return artwork_clarity_ >= 0.5f ? std::lerp(usual, 1.0f, artwork_clarity_ * 2 - 1) : usual * std::lerp(0.3f, 1.0f, artwork_clarity_ * 2);
 }
@@ -117,7 +121,7 @@ void Renderer::lightVeil(float brightness, float opacity, float floor) {
 void Renderer::drawWallpapers(const Wallpaper& under, const Wallpaper& over) {
     const bool lower = under.image && under.opacity > 0.001f, upper = over.image && over.opacity > 0.001f;
     const auto draw = [&](const Wallpaper& one, int slot) {
-        if (!artwork_whole_ || !drawWholeArtwork(one.image, one.opacity, one.zoom, slot, lower && upper)) drawWallpaper(one.image, one.opacity, 0, one.focus, one.zoom, slot);
+        drawArtwork(one.image, one.opacity, one.focus, one.zoom, slot, lower && upper);
     };
     ComPtr<ID2D1DeviceContext> context;
     if (lower && upper) target_.As(&context);
@@ -339,7 +343,7 @@ void Renderer::drawBackground() {
     } else if (hero_shown_.bitmap && !menu_wallpaper && (context_->screen == ScreenMode::settings || context_->screen == ScreenMode::downloads || context_->screen == ScreenMode::devices || context_->screen == ScreenMode::glance ||
                                      context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots || context_->screen == ScreenMode::music || context_->screen == ScreenMode::search)) {
         const float alpha = hero_shown_.tone == HeroTone::logo ? 0.13f : hero_shown_.tone == HeroTone::dimmed ? 0.32f : 0.75f;
-        drawWallpaper(hero_shown_.bitmap.Get(), alpha * hero_shown_.level * picture_share, 0, hero_shown_.focus);
+        drawArtwork(hero_shown_.bitmap.Get(), alpha * hero_shown_.level * picture_share, hero_shown_.focus);
         lightVeil(hero_shown_.brightness, alpha * hero_shown_.level * picture_share, 0.80f);
     }
     drawBackgroundGrid(std::clamp(art, 0.0f, 1.0f));

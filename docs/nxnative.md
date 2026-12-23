@@ -37,13 +37,14 @@ game is added to the library. Your files are only linked to, never copied or cha
 on a card for the controller. They are the same choices its own settings window keeps.
 
 Hold Home for two seconds to leave a game. Saves are in `~/Library/Application Support/nxnative/<title ID>/save` and stay
-after uninstalling.
+after uninstalling. launchme's save backups cover them like any other game's: copies can be
+made, listed and put back.
 
 ## Other launchers
 
 Games built by [NX Play](https://github.com/varyform/nx-native-wrapper) or by hand are found in `/Applications`,
 `~/Applications` and `~/Games`. launchme starts them and never changes them. NX Play itself is in **Stores → Launchers**;
-it also does mods, cheats, save backups and iPhone installs, which launchme does not.
+it also does mods, cheats and iPhone installs, which launchme does not.
 
 ## Limits
 

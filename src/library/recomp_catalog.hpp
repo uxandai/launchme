@@ -34,6 +34,7 @@ struct Build {
     std::string sha256;  // Lowercase; empty when the catalogue has none.
     std::string scan;    // "green", "yellow", "red", "pending" or empty.
     std::string tag;
+    std::wstring url;    // Its direct address, for a project that does not release on GitHub or GitLab (emulator_install.cpp).
     std::string manifest; // recomplauncher.json of this very release, as JSON; empty: none.
     bool easy = false;    // The manifest asks for the player's files or prepares the game itself.
     bool present() const { return !file.empty() || !pattern.empty(); }

@@ -148,6 +148,19 @@ std::string manifestFor(const std::string& id, bool second) {
 }
 }
 
+fs::path saves(std::string_view game_id) {
+    const char* home = std::getenv("HOME");
+    if (!home || *home != '/' || !game_id.starts_with("nx-")) return {};
+    // The title ID in capitals or not: the folder that is there.
+    std::error_code ec;
+    for (fs::directory_iterator it(fs::path(home) / "Library" / "Application Support" / "nxnative", ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code item;
+        if (ascii_text::lower(utf8Lenient(it->path().filename().wstring())) == game_id.substr(3) && fs::is_directory(it->path() / "save", item))
+            return it->path() / "save";
+    }
+    return {};
+}
+
 std::string gameId(std::string_view title_id) { return "nx-" + ascii_text::lower(title_id); }
 
 std::optional<recomp::Catalog> parseList(std::string_view bytes) {

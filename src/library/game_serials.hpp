@@ -33,5 +33,6 @@ std::wstring sonySerial(const std::filesystem::path& rom);                 // Em
 std::wstring switchTitleId(const std::filesystem::path& rom);             // The base game's, upper case.
 std::wstring n3dsTitleId(const std::filesystem::path& rom);               // 16 hex digits, upper case.
 std::wstring wiiuTitleId(const std::filesystem::path& rom);               // 16 hex digits, upper case.
+std::wstring xbox360TitleId(const std::filesystem::path& rom);            // 8 hex digits, upper case (.xex, .iso, a package).
 std::string dolphinId(const std::filesystem::path& rom);                  // "GZLE01"; empty: unknown.
 } // namespace game_serials

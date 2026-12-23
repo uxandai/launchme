@@ -25,7 +25,7 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 
 ## Features
 
-- **Two faces**: TV mode for a pad (Mist, XMB, Flix, Metro, PSfive, Snitch and Glassy layouts, a glass bottom bar,
+- **Two faces**: TV mode for a pad (Mist, XMB, Flix, Metro, PSfive, Strips, Snitch and Glassy layouts, a glass bottom bar,
   an in-game overlay) and a desktop window (sidebar, game pane, Glass or Classic style, 17 colour themes).
 - **Light or dark**: each of the two can be dark, light or as the system is; every colour theme has both versions.
   Corners can be rounded or square, also separately for each.
@@ -50,9 +50,10 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
   early play for selected Windows titles. Linux includes the upstream client.
 - **Controllers** have a live button, stick and trigger tester. The optional [DualSense Bluetooth bridge](docs/dualsense.md)
   brings haptics and adaptive triggers to compatible games.
-- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems, emulators found or picked per game (xbased for
-  original Xbox CHD images), BIOS checks.
-- **Library** offers Grid, List, Cinematic, Detailed, Coverflow and Big Box views with variants, filters, smart collections
+- **Emulation**: a setup wizard that uses your ES-DE, EmuDeck or RetroDECK folders or prepares everything itself:
+  emulators from their own projects, folders per console, your own BIOS files recognised by checksum
+  ([guide](docs/emulation.md)). Emulators found or picked per game (xbased for original Xbox CHD images).
+- **Library** offers Grid, List, Wall, Album, Cinematic, Detailed, Coverflow and Big Box views with variants, filters, smart collections
   and Steam collections. Choose where platforms and collections appear, arrange their tiles, set backgrounds
   and pick collection logos. Restore hidden items in **Settings → Library → Platform and collection visibility**.
 - **Game properties**: metadata (descriptions translated into your language, optional; IGDB, TheGamesDB, RAWG,

@@ -62,6 +62,8 @@ constexpr Info table[] = {
     // A game is a .scummvm file in its folder (ES-DE's and EmuDeck's layout): ScummVM finds the game beside it.
     {L"scummvm", L"ScummVM", L"scummvm", L"'--path=%ROM%' --auto-detect", L"scummvm", {L"scummvm.exe"},
      {L"SCUMMVM"}, {L"ScummVM"}, L"org.scummvm.ScummVM", {L"scummvm"}, L"--path=%ROM% --auto-detect"},
+    // RetroDECK (one flatpak with every emulator) takes a game and picks the emulator by the folder it is in.
+    {L"retrodeck", L"RetroDECK", {}, {}, {}, {}, {}, {}, L"net.retrodeck.retrodeck", {}, {}},
     {L"retroarch", L"RetroArch", L"retroarch", L"", L"RetroArch", {L"retroarch.exe"},
      {L"RETROARCH"}, {L"RetroArch-Win64", L"RetroArch"}, L"org.libretro.RetroArch", {L"retroarch"}, L""},
 };
@@ -288,6 +290,7 @@ public:
         };
         if (manual && fileExists(manual->program)) return take(Via::manual, manual->program.lexically_normal());
         if (info.manual_only) return found;
+        if (const auto own = context_.own.find(std::wstring(info.id)); own != context_.own.end() && fileExists(own->second)) return take(Via::launchme, own->second.lexically_normal());
         // EmuDeck's launcher, unless the program it names is gone.
         if (const auto script = scripts_.find(lower(info.script)); !info.script.empty() && script != scripts_.end()) {
             const auto target = scriptTarget(script->second, context_);

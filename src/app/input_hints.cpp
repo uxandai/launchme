@@ -83,9 +83,11 @@ void Launcher::inputHints(ViewContext& context) const {
         return;
     }
     if (modal == Modal::dualsense_setup && dualsense_.setup.pad_mode == dualsense_setup_ui::PadMode::monitor) return;
-    if (modal == Modal::library_dialog || modal == Modal::identify || modal == Modal::gog_install || modal == Modal::recomp || modal == Modal::bulk_covers || modal == Modal::dualsense_setup || modal == Modal::aurelia) {
+    if (modal == Modal::library_dialog || modal == Modal::identify || modal == Modal::gog_install || modal == Modal::recomp || modal == Modal::emulator_setup || modal == Modal::bulk_covers || modal == Modal::dualsense_setup || modal == Modal::aurelia) {
         add(HintButton::accept, tr(L"Wybierz"));
-        add(HintButton::back, tr(L"Zamknij"));
+        const auto step = emu_setup_.step; // The wizard goes back a step first.
+        const bool step_back = modal == Modal::emulator_setup && (step == launcher_state::EmulatorSetup::Step::systems || step == launcher_state::EmulatorSetup::Step::bios);
+        add(HintButton::back, step_back ? tr(L"Wstecz") : tr(L"Zamknij"));
         return;
     }
     if (modal == Modal::whats_new) {

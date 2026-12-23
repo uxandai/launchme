@@ -108,7 +108,7 @@ constexpr float width = 400, padding = 28;
 // Kinowy, Szczegółowy, Coverflow: library_view::variants), then the shown view's own options.
 enum class Option {
     variant, grid_art, grid_columns, grid_collections, list_year, list_playtime, list_rating, cinematic_platform, cinematic_played,
-    cinematic_playtime, overview_columns, list_plus_steelbook, bookshelf_gray, bookshelf_platform, stage_summary, stage_dim
+    cinematic_playtime, overview_columns, list_plus_steelbook, bookshelf_gray, bookshelf_platform, stage_summary, stage_dim, album_slant
 };
 struct OptionList { Option items[4]; int count = 0; };
 inline OptionList options(library_view::View view) {
@@ -121,6 +121,8 @@ inline OptionList options(library_view::View view) {
     case View::cinematic: return {{Option::variant, Option::cinematic_platform, Option::cinematic_played, Option::cinematic_playtime}, 4};
     case View::overview: return {{Option::variant, Option::overview_columns}, 2};
     case View::stage: return {{Option::variant, Option::stage_summary, Option::stage_dim}, 3}; // Przyciemnij tło: every Scena's.
+    case View::album: return {{Option::variant, Option::stage_summary, Option::album_slant}, 3}; // Ukośnie: every Album's.
+    case View::wall: return {{Option::stage_summary}, 1};
     case View::big_box: return {}; // Nothing to choose.
     case View::bookshelf: return {{Option::variant, Option::bookshelf_gray, Option::bookshelf_platform}, 3};
     default: return {{Option::variant}, 1}; // Szczegółowy's Karta, Coverflow's flat carousels.

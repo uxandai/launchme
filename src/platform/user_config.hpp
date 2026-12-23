@@ -141,7 +141,8 @@ struct AppSettings {
     // metro: Xbox 360-style pages of tiles, a start page then one page per category.
     // psfive: PS5-style row of the recent games on top of a full-screen background, then Biblioteka.
     // glassy: three floating smoked frosted-glass panels (library list, poster showcase, logo + description/actions).
-    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy };
+    // strips: every tile a strip from the top of the screen to its foot, slanted or straight; the focused one wide.
+    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy, strips };
     HomeLayout home_layout = HomeLayout::shelves;
     bool glance = true; // Default home's shortcut-only gaming hub (G / right trigger).
     // The Stores' built-in tabs (src/app/store_hub.cpp): Launchery (install a store client or a front
@@ -420,6 +421,10 @@ struct AppSettings {
     bool show_companies = false;
     int studio_min_games = 3;
     std::unordered_set<std::string> hidden_studios;
+    // Kontrolery -> Gdy połączysz dwa pady: "auto" (a collection named Kanapa or Couch, if there is one), "off" or a
+    // category's id; shown on the home screen or as its library.
+    std::string two_pads_category = "auto";
+    bool two_pads_library = false;
     // Biblioteka → Ekran główny i kolekcje: home rows (category ids: "pc-platforms", "emulation", a collection's id...) kept off
     // the home screen (still tabs of Wszystkie gry), and the tabs left out of Wszystkie gry ("recent"...).
     std::unordered_set<std::string> hidden_home_sections, hidden_library_tabs;
@@ -572,7 +577,8 @@ struct AppSettings {
     bool wallpaper_upscale = true;
     // Interfejs → Tło i szkło → Tła gier: the whole picture (its edge fades into the page) instead of one
     // cropped to fill the screen; and how clear it is, 0..1 (0.5: the pictures and shades as they are made).
-    bool artwork_whole = false;
+    // Saved as artwork_full: 0.9.23 kept every untouched "off" as artwork_whole=0.
+    bool artwork_whole = true;
     float artwork_clarity = 0.5f;
     // Media i dane → Okładki → Tła gier w 4K: keeps up to 3840×2160 in the disk cache and prefers 4K
     // Steam / SteamGridDB heroes over local 1920×620 copies.
@@ -625,6 +631,8 @@ struct AppSettings {
     bool metro_light = false;
     // Snitch: the dock's News/eShop/Album/Controllers discs in colour, as on the real Switch.
     bool snitch_colour_icons = false;
+    bool strips_slanted = true; // Strips: slanted edges, or straight ones.
+    bool album_slanted = true;  // The library's Album: a slanted edge and a leaning poster, or both straight.
     // Glassy: three smoked frosted-glass columns with subtle customisation.
     enum class GlassyTint { dark, neutral, cover };
     float glassy_dim = 0.50f;

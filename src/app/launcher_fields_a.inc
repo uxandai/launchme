@@ -146,6 +146,7 @@
     int store_tab_ = 0;
     launcher_state::StoreHub store_hub_;
     launcher_state::Recomps recomps_;
+    launcher_state::EmulatorSetup emu_setup_;
     std::function<nxnative::Machine()> switch_machine_; // Tests: another Mac than this one, and nothing looked for on the disk.
     recomp::Download recomp_download_; // Tests: the catalogue without the network, and the installer's outside effects.
     std::function<recomp::Services(std::function<bool()>, std::function<void(const recomp::Progress&)>)> recomp_services_;

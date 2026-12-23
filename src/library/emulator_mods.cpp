@@ -91,10 +91,19 @@ std::optional<std::string> contents(const fs::path& path) {
 std::string digest(const std::string& bytes) {
     return hashing::bytesHex(hashing::Algorithm::sha256, {reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()});
 }
+std::string xeniaDigest(const Profile& profile) {
+    std::set<fs::path> files;
+    for (const auto& option : profile.options) files.insert(option.source);
+    std::string all;
+    for (const auto& file : files) all += contents(file).value_or("") + '\n';
+    return files.empty() ? std::string{} : digest(all);
+}
 } // namespace
 
+bool patches(const Profile& profile) { return patchFormat(profile.format); }
+
 Profile read(const emulator_saves::GameQuery& game, const emulator_saves::Environment& environment,
-             bool load_options) {
+             bool load_options, const fs::path& lists) {
     Profile result;
     auto id = unicode_text::lower(game.emulator);
     // An unrecognized Switch program must never edit an unrelated emulator in AppData.
@@ -113,11 +122,13 @@ Profile read(const emulator_saves::GameQuery& game, const emulator_saves::Enviro
         } else return result;
         return read(known, portable);
     }
-    if (id == L"pcsx2") {
+    if (id == L"pcsx2" || id == L"duckstation" || id == L"rpcs3" || id == L"ppsspp") {
+        result.format = id == L"pcsx2" ? Format::pcsx2 : id == L"duckstation" ? Format::duckstation : id == L"rpcs3" ? Format::rpcs3 : Format::ppsspp;
         result.serial = game_serials::sonySerial(game.rom);
-        return result;
-    }
-    if (id == L"dolphin" || id == L"primehack") {
+    } else if (id == L"xenia") {
+        result.format = Format::xenia;
+        result.serial = game_serials::xbox360TitleId(game.rom);
+    } else if (id == L"dolphin" || id == L"primehack") {
         result.format = Format::dolphin;
         result.serial = wideLenient(game_serials::dolphinId(game.rom));
     } else if (id == L"cemu") {
@@ -148,12 +159,21 @@ Profile read(const emulator_saves::GameQuery& game, const emulator_saves::Enviro
         result.folder = base / "graphicPacks";
         result.file = base / "settings.xml";
         break;
-    default: return result;
+    default:
+        placePatches(result, base, game, lists);
+        if (result.format == Format::xenia) { // The choice is in the patches' own files, one for each edition.
+            readPatches(result, base, {});
+            result.snapshot = xeniaDigest(result);
+            return result;
+        }
+        if (result.file.empty()) return result; // Which edition of the game this is could not be told.
+        break;
     }
     const auto text = contents(result.file);
     if (!text) { result.writable = false; return result; }
     result.snapshot = digest(*text);
-    if (result.format == Format::dolphin) dolphin(result, game.program, *text);
+    if (patchFormat(result.format)) readPatches(result, base, *text);
+    else if (result.format == Format::dolphin) dolphin(result, game.program, *text);
     else if (result.format == Format::cemu) readCemu(result, base, game.rom, *text);
     else readSwitch(result, base, *text);
     return result;
@@ -162,24 +182,28 @@ Profile read(const emulator_saves::GameQuery& game, const emulator_saves::Enviro
 bool toggle(const Profile& profile, size_t index) {
     if (!profile.writable || index >= profile.options.size() || profile.snapshot.empty()) return false;
     const auto& option = profile.options[index];
-    const auto text = contents(profile.file);
-    if (!text || digest(*text) != profile.snapshot) return false;
+    const bool xenia = profile.format == Format::xenia;
+    const auto& file = xenia ? option.source : profile.file;
+    const auto text = contents(file);
+    if (!text || (xenia ? xeniaDigest(profile) : digest(*text)) != profile.snapshot) return false;
     std::optional<std::string> updated;
     switch (profile.format) {
     case Format::dolphin: updated = changeDolphin(option, *text); break;
     case Format::cemu: updated = changeCemu(profile, option, *text); break;
     case Format::ryujinx:
     case Format::yuzu: updated = changeSwitch(profile, option, *text); break;
-    default: return false;
+    default: updated = changePatches(profile, option, *text); break;
     }
     if (!updated || updated->empty() || *updated == *text || updated->size() > limit) return false;
     std::error_code ec;
     if (!text->empty()) {
-        auto backup = profile.file;
+        auto backup = file;
         backup += L".launchme-backup";
-        if (!file_io::isFile(backup) && !fs::copy_file(profile.file, backup, ec)) return false;
+        if (!file_io::isFile(backup) && !fs::copy_file(file, backup, ec)) return false;
     }
-    if (contents(profile.file) != text) return false;
-    return atomic_file::write(profile.file, std::span(reinterpret_cast<const uint8_t*>(updated->data()), updated->size()), !text->empty());
+    if (contents(file) != text) return false;
+    if (!atomic_file::write(file, std::span(reinterpret_cast<const uint8_t*>(updated->data()), updated->size()), !text->empty())) return false;
+    if (!option.enabled) allowCheats(profile);
+    return true;
 }
 } // namespace emulator_mods

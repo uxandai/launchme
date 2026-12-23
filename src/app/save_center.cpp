@@ -97,7 +97,22 @@ const Game* Launcher::saveGame(const std::string& key) const {
     return nullptr;
 }
 
+std::filesystem::path Launcher::nxnativeSaves([[maybe_unused]] const Game& game) const {
+#ifdef __APPLE__
+    if (game.source != GameSource::custom) return {};
+    const auto key = gameKey(game);
+    for (const auto& item : recomps_.installed.games) {
+        if (!item.id.starts_with("nx-")) continue;
+        for (const auto& [pack, id] : item.library)
+            if ("custom:" + id == key) return nxnative::saves(item.id);
+    }
+#endif
+    return {};
+}
+bool Launcher::ownSaves(const Game& game) const { return emulatorGame(game) || !nxnativeSaves(game).empty(); }
+
 std::optional<emulator_saves::GameQuery> Launcher::saveQuery(const Game& game) const {
+    if (auto folder = nxnativeSaves(game); !folder.empty()) return emulator_saves::GameQuery{L"nxnative", {}, std::move(folder), game.name};
     if (!emulatorGame(game)) return std::nullopt;
     emulators::Found own;
     const emulators::Found* found = nullptr;
@@ -140,7 +155,7 @@ std::wstring Launcher::saveLudusaviTitle(const Game& game) const {
 Launcher::SaveStatus Launcher::saveStatus(const Game& game) const {
     SaveStatus status;
     const auto key = gameKey(game);
-    if (!emulatorGame(game)) {
+    if (!ownSaves(game)) {
         status.ludusavi_title = saveLudusaviTitle(game);
         if (const auto found = saves_.ludusavi.find(status.ludusavi_title); found != saves_.ludusavi.end()) {
             status.ludusavi = static_cast<int>(found->second.backups.size());

@@ -717,6 +717,8 @@ private:
     bool libraryPreview() const;
     bool libraryCinematic() const;
     bool libraryOverview() const;
+    bool libraryWall() const;  // Ściana.
+    bool libraryAlbum() const; // Szczegółowy → Album.
     bool libraryBookshelf() const; // Półka.
     bool libraryLandscape() const; // Kinowy or Przegląd: 920:430 tiles.
     // The categories of the tab strip: "Wszystkie gry" (empty id), then every shelf with games.
@@ -984,6 +986,8 @@ private:
     void requestHeadphonePicture();
     void requestControllerPicture(devices::Picture picture);
     void focusCouchCategory();
+    // Kontrolery -> Gdy połączysz dwa pady: what can be chosen (two_pads_category's value, its name).
+    std::vector<std::pair<std::string, std::wstring>> twoPadsChoices() const;
     // Obsługa DualSense przez Bluetooth (src/app/dualsense_bt.cpp).
     void readDualSenseStatus();
     void dualSenseControllers(const std::vector<devices::Controller>& pads);

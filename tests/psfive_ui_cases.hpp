@@ -93,7 +93,7 @@ int LauncherUiTest::psfive(HWND window) {
         Microsoft::WRL::ComPtr<IWICImagingFactory> wic;
         if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.GetAddressOf())))) return 4882;
         const auto brightness = [&](bool loading) -> double {
-            const auto file = std::filesystem::temp_directory_path() / (loading ? L"launchme-psfive-loading.png" : L"launchme-psfive-loaded.png");
+            const auto file = std::filesystem::temp_directory_path() / ((loading ? L"launchme-psfive-loading-" : L"launchme-psfive-loaded-") + std::to_wstring(GetCurrentProcessId()) + L".png");
             app.scanning_ = loading;
             const bool ok = app.renderer_.captureForTest(file, [&] { app.paint(); });
             app.scanning_ = false;

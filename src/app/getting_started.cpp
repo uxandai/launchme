@@ -102,7 +102,7 @@ void Launcher::firstStepOpen(int index) {
     switch (step.id) {
     case Id::accounts: if (!settings(settings_ui::Category::library)) return; break;
     case Id::keys: if (!settings(settings_ui::Category::media)) return; break;
-    case Id::roms: if (!settings(settings_ui::Category::library)) return; openSettingsPage(settings_ui::Page::emulation); break;
+    case Id::roms: if (!settings(settings_ui::Category::library)) return; openSettingsPage(settings_ui::Page::emulation); openEmulatorSetup(); return;
     case Id::windows_games:
 #ifdef __APPLE__
         openStoreHub(1); break; // Sklep → Launchery: Soju is there.

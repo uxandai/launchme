@@ -98,6 +98,7 @@ struct ModRow {
     ModGroup group = ModGroup::none;
     int install_index = -1;
     bool recommended = false, next_page = false;
+    bool fetch_patches = false; // The emulator's list of patches, not on this computer yet.
     int profile_index = -1;
     std::wstring url;
     std::wstring name;    // "ReShade"

@@ -26,6 +26,9 @@ if(BUILD_TESTING)
     # Recompy: catalogue, setup manifests, disc recognition and installation, offline.
     launchme_executable(recomps_tests TEST recomps_catalogue_manifest_and_install
         SOURCES tests/recomps_tests.cpp src/library/recomp_install.cpp src/library/nxnative_build.cpp src/platform/helper_process.cpp)
+    launchme_executable(emulator_setup_tests TEST emulator_setup_install_and_bios
+        SOURCES tests/emulator_setup_tests.cpp src/library/emulator_setup.cpp src/library/emulator_install.cpp src/library/recomp_install.cpp src/library/nxnative_build.cpp
+        src/platform/helper_process.cpp)
 endif()
 
 # launchme-xbox (helpers/xbox, Rust) next to the launcher: not part of `all`, it needs cargo, protoc

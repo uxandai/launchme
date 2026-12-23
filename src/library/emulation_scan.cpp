@@ -90,6 +90,13 @@ std::filesystem::path esdeRomDirectory(const Environment& environment) {
     if (folder.starts_with(L"~")) folder = environment.home.wstring() + folder.substr(1);
     return normalPath(folder);
 }
+// RetroDECK's ROM folder, from its settings (Linux: a flatpak).
+std::filesystem::path retroDeckRoms(const Environment& environment) {
+    if (environment.windows || environment.home.empty()) return {};
+    const auto settings = readJson(environment.home / L".var/app/net.retrodeck.retrodeck/config/retrodeck/retrodeck.json");
+    if (auto folder = normalPath(field(settings ? settings->get("paths") : nullptr, "roms_path")); !folder.empty()) return folder;
+    return settings ? environment.home / L"retrodeck" / L"roms" : std::filesystem::path{};
+}
 std::filesystem::path toolsFolder(const Environment& environment, const std::filesystem::path& roms) {
     if (auto tools = normalPath(settingsValue(emuDeckSettings(environment), L"toolsPath")); folderExists(tools)) return tools;
     if (!roms.empty() && folderExists(roms.parent_path() / L"tools")) return roms.parent_path() / L"tools";
@@ -518,6 +525,7 @@ Environment systemEnvironment() {
 emulators::Context emulatorContext(const Environment& environment, const Paths& paths) {
     emulators::Context context;
     context.windows = environment.windows;
+    context.own = environment.own;
     context.tools = paths.tools;
     context.emudeck = paths.emulators;
     context.home = environment.home;
@@ -548,6 +556,7 @@ std::filesystem::path detectRoms(const Environment& environment, std::wstring* o
     };
     if (auto folder = esdeRomDirectory(environment); found(folder, L"ES-DE")) return folder;
     if (auto folder = normalPath(settingsValue(emuDeckSettings(environment), L"romsPath")); found(folder, L"EmuDeck")) return folder;
+    if (auto folder = retroDeckRoms(environment); found(folder, L"RetroDECK")) return folder;
     const auto tools = normalPath(settingsValue(emuDeckSettings(environment), L"toolsPath"));
     for (const auto& folder : {tools / L"userData", environment.app_data / L"steam-rom-manager" / L"userData"}) {
         if (folder.empty() || folder == L"userData") continue;
@@ -652,6 +661,10 @@ Setup load(const Environment& environment, const std::filesystem::path& roms_ove
     }
     setup.context = emulatorContext(environment, setup.paths);
     setup.detected = emulators::detectAll(setup.context, setup.choices.overrides);
+    // RetroDECK plays every system it has a folder for: first in its own ROM folder, else after the system's emulators.
+    if (const auto* deck = setup.found(L"retrodeck"); deck && deck->found())
+        for (auto& rule : setup.rules) if (!rule.emulators.empty() && rule.system != L"switch" && rule.system != L"switch2")
+            rule.emulators.insert(setup.paths.origin == L"RetroDECK" ? rule.emulators.begin() : rule.emulators.end(), L"retrodeck");
     return setup;
 }
 
@@ -668,6 +681,10 @@ std::filesystem::path retroFolder(const emulators::Found& found, const Setup& se
 std::filesystem::path coreFile(const Rule& rule, const Setup& setup, const emulators::Found& found, const std::filesystem::path& retro_folder) {
     if (setup.environment.windows) return (retro_folder.empty() ? std::filesystem::path(L"cores") : retro_folder / L"cores") / (rule.core + L".dll");
     std::filesystem::path folder = setup.paths.ra_cores;
+    if (auto portable = found.target; folder.empty() && !portable.empty()) { // An AppImage that keeps its files beside it.
+        portable += L".home";
+        if (folderExists(portable)) folder = portable / L".config" / L"retroarch" / L"cores";
+    }
     if (folder.empty() && found.via == emulators::Via::flatpak) folder = setup.environment.home / L".var/app/org.libretro.RetroArch/config/retroarch/cores";
     if (folder.empty() && !setup.environment.local_app_data.empty()) folder = setup.environment.local_app_data / L"RetroArch" / L"cores"; // macOS.
     if (folder.empty()) folder = setup.environment.app_data / L"retroarch" / L"cores";

@@ -70,6 +70,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/local_achievements.cpp
     src/library/emulation_scan.cpp
     src/library/emulation_bios.cpp
+    src/library/emulation_bios_known.cpp
     src/library/disc_identity.cpp
     src/library/setup_installer.cpp
     src/library/xbox_runtime.cpp
@@ -82,6 +83,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/emulator_mods.cpp
     src/library/emulator_mods_switch.cpp
     src/library/emulator_mods_cemu.cpp
+    src/library/emulator_patches.cpp
     src/library/game_mods_install.cpp
     src/library/recomp_catalog.cpp
     src/library/recomp_media.cpp

@@ -524,6 +524,7 @@ void Launcher::snapCardsForTransition() {
         else if (psfive) psfiveTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -534,6 +535,8 @@ void Launcher::snapCardsForTransition() {
         } else if (libraryCinematic()) {
             library_layout::cinematicTarget(i, view.width, view.height, grid_scroll_, libraryPresentation(), target_x, target_y, target_size);
             aspect = cinematic_layout::aspect;
+        } else if (libraryWall()) {
+            wall_layout::target(i, selected_, view.width, grid_scroll_, library_controls_.search ? wall_layout::search_drop : 0.0f, target_x, target_y, target_size, aspect);
         } else if (libraryOverview()) {
             const int columns = libraryPresentation().overview_columns;
             target_size = overview_layout::cell(view.width, columns);
@@ -832,6 +835,7 @@ void Launcher::tick() {
         else if (psfive) psfiveTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -845,6 +849,9 @@ void Launcher::tick() {
             library_layout::cinematicTarget(i, view.width, view.height, grid_scroll_, libraryPresentation(), target_x, target_y, target_size);
             aspect = cinematic_layout::aspect;
             delay = std::min<size_t>(i, 10) * 0.03f;
+        } else if (libraryWall()) {
+            wall_layout::target(i, selected_, view.width, grid_scroll_, library_controls_.search ? wall_layout::search_drop : 0.0f, target_x, target_y, target_size, aspect);
+            delay = std::min<size_t>(i, 12) * 0.025f;
         } else if (libraryOverview()) {
             const int columns = libraryPresentation().overview_columns;
             target_size = overview_layout::cell(view.width, columns);
@@ -888,7 +895,7 @@ void Launcher::tick() {
             const size_t wave_first = fixed_row || !selected_ ? 0 : selected_ - 1;
             delay = grid ? std::min<size_t>(i, 10) * 0.035f : static_cast<float>(i > wave_first ? i - wave_first : 0) * 0.09f;
         }
-        if (mist && card.size > 0 && std::abs(card.aspect - aspect) > 0.001f) {
+        if ((mist || libraryWall() || stripsActive()) && card.size > 0 && std::abs(card.aspect - aspect) > 0.001f) {
             card.aspect += (aspect - card.aspect) * ease_x;
             needs_paint = true;
         } else card.aspect = aspect;
@@ -1026,7 +1033,7 @@ void Launcher::tick() {
     // Otherwise frames are painted only for real state changes - no GPU work while
     // a game runs or the screen idles. Static panels always repaint on change only.
     const bool visible_activity = searching() || scanning_ || (gogInstallOpen() && gog_install_ui_.snapshot.busy()) ||
-        (recompOpen() && recomps_.ui.stage == recomps_ui::Stage::running) ||
+        (recompOpen() && recomps_.ui.stage == recomps_ui::Stage::running) || (emuSetupOpen() && (emu_setup_.plan || emu_setup_.searching || emu_setup_.looking)) ||
         std::any_of(cards_.begin(), cards_.end(), [](const GameCard& card) { return card.game.installation.moving(); });
     const bool watched = windowWatched();
     const bool ambient = watched && (now - last_input_ < std::chrono::seconds(60) || visible_activity);
@@ -1063,6 +1070,7 @@ void Launcher::tick() {
     pollPcInstallations();
     pollDrmFree();
     if (gogInstallOpen() && gog_install_ui_.snapshot.busy()) needs_paint = true;
+    if (emuSetupOpen() && (emu_setup_.plan || emu_setup_.searching || emu_setup_.looking)) needs_paint = true; // The marks turn.
     if (recompOpen() && recomps_.job) needs_paint = true; // The disc turns in the drive.
     // Pobierania follows the sources four times a second while it is open.
     if (downloadsOpen()) {

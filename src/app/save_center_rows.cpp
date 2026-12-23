@@ -31,7 +31,7 @@ std::vector<const Game*> Launcher::saveListGames() const {
         games.push_back(&game);
     };
     for (const auto* list : {&public_library_, &installed_library_})
-        for (const auto& game : *list) if (game.installed || emulatorGame(game) || saves_.games.contains(gameKey(game))) take(game);
+        for (const auto& game : *list) if (game.installed || ownSaves(game) || saves_.games.contains(gameKey(game))) take(game);
     std::sort(games.begin(), games.end(), [](const Game* a, const Game* b) { return foldGameTitle(a->name) < foldGameTitle(b->name); });
     return games;
 }
@@ -80,13 +80,14 @@ std::vector<Row> Launcher::saveCenterRows() {
                 add(std::move(row));
             }
             section = tr(L"Kopia");
-            const bool emulated = emulatorGame(*game);
+            const bool emulated = ownSaves(*game);
             std::wstring help;
             if (emulated) {
                 const auto query = saveQuery(*game);
                 const auto* info = query ? emulators::find(query->emulator) : nullptr;
-                help = info ? tr(L"Launchme kopiuje pliki zapisów z emulatora ") + std::wstring(info->name) + L"."
-                            : std::wstring(tr(L"Nie wiadomo, który emulator uruchamia tę grę."));
+                help = query && query->emulator == L"nxnative" ? std::wstring(tr(L"Launchme kopiuje zapisy tej gry Switch z folderu nxnative."))
+                     : info ? tr(L"Launchme kopiuje pliki zapisów z emulatora ") + std::wstring(info->name) + L"."
+                     : std::wstring(tr(L"Nie wiadomo, który emulator uruchamia tę grę."));
             } else if (ludusaviProgram().empty()) help = tr(L"Gry PC kopiuje Ludusavi: pobierz go niżej w Zapisy.");
             else help = status.ludusavi_title.empty() ? std::wstring(tr(L"Ludusavi szuka gry po ID Steam lub GOG, a potem po nazwie."))
                                                       : L"Ludusavi: " + status.ludusavi_title;
@@ -140,7 +141,7 @@ std::vector<Row> Launcher::saveCenterRows() {
             add(std::move(folder));
         }
         // Ludusavi's backups of it.
-        if (game && !emulatorGame(*game)) {
+        if (game && !ownSaves(*game)) {
             const auto title = saveLudusaviTitle(*game);
             if (const auto found = s.ludusavi.find(title); found != s.ludusavi.end()) {
                 section = tr(L"Kopie Ludusavi");

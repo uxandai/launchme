@@ -82,7 +82,7 @@ std::wstring Launcher::ludusaviPaneLabel(const Game& game) const {
     if (const auto state = save_backup_states_.find(key); state != save_backup_states_.end()) return state->second;
     if (saves_.loaded)
         if (const auto status = saveStatus(game); status.last) return tr(L"Ostatnia kopia: ") + save_center::whenLabel(status.last);
-    if (emulatorGame(game)) return saveQuery(game) ? std::wstring(tr(L"Zrób kopię zapisów")) : std::wstring{};
+    if (ownSaves(game)) return saveQuery(game) ? std::wstring(tr(L"Zrób kopię zapisów")) : std::wstring{};
     static bool found = false;
     static std::chrono::steady_clock::time_point checked{};
     if (const auto now = std::chrono::steady_clock::now(); checked == std::chrono::steady_clock::time_point{} || now - checked > std::chrono::seconds(5)) {
@@ -96,7 +96,7 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::
     if (!quiet && !profileMay(profiles::Action::settings)) return; // The quiet ones, around a game, are Launchme's own.
     const auto key = gameKey(game);
     if (key.empty() || !isGame(game)) return;
-    if (emulatorGame(game)) { emulatorGameSaves(game, restore, quiet, backup); return; }
+    if (ownSaves(game)) { emulatorGameSaves(game, restore, quiet, backup); return; }
     const auto program = ludusaviProgram();
     if (program.empty()) {
         if (!quiet) showNotification(NotificationKind::error, tr(L"Brak Ludusavi"), tr(L"Pobierz go w Ustawieniach → Zapisy."));

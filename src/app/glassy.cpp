@@ -155,7 +155,7 @@ void Launcher::glassyHorizontal(int amount) {
 
 bool Launcher::glassyAccept() {
     if (!glassyActive() || pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ ||
-        menu_open_ || launchAnimationActive() || identifyOpen() || gogInstallOpen() || recompOpen() || customEditorOpen() ||
+        menu_open_ || launchAnimationActive() || identifyOpen() || gogInstallOpen() || installCardOpen() || customEditorOpen() ||
         fileBrowserOpen() || libraryDialogOpen() || achievementsOpen()) return false;
     if (glassyTopFocused()) {
         const int item = glassy_top_;

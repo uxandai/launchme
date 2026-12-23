@@ -90,7 +90,7 @@ void Launcher::focusPlayedGame(const std::string& key) {
     if (key.empty() || categories_.empty() || scanning_ || library_transition_) return;
     refreshRecentGames(); // Its session puts it at the front of Recent.
     // An open editor or prompt keeps the view behind it; Home follows on the next start.
-    if (exit_prompt_ || power_menu_ || gogInstallOpen() || recompOpen() || customEditorOpen() || identifyOpen() || settingsOpen() ||
+    if (exit_prompt_ || power_menu_ || gogInstallOpen() || installCardOpen() || customEditorOpen() || identifyOpen() || settingsOpen() ||
         artworkOpen() || cropOpen() || devicesOpen() || libraryDialogOpen() || gameOverlayOpen()) return;
     restore_pending_ = false; // The game wins over a startup bookmark still waiting for a store scan.
     cancelEnterHold(); cancelTabHold();

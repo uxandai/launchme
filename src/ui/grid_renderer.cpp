@@ -50,11 +50,12 @@ void Renderer::drawGrid() {
     if (context_->hide_game_background && context_->library_mode != library_view::View::cinematic) {
         // Stage supplies its own shade. Keep the text and the smaller grid cards legible elsewhere.
         drawWallpaperBackdrop(context_->library_mode == library_view::View::stage ? 1.0f : 0.48f);
-    } else if (library_view::preview(context_->library_mode) && context_->library_mode != library_view::View::cinematic)
+    } else if (library_view::preview(context_->library_mode) && context_->library_mode != library_view::View::cinematic && context_->library_mode != library_view::View::album)
         drawLibraryAmbient(context_->library_mode == library_view::View::stage ? 0.96f : context_->library_mode == library_view::View::detailed ? 0.12f :
-            context_->library_mode == library_view::View::big_box ? 0.20f : context_->library_mode == library_view::View::list ? 0.18f : context_->library_mode == library_view::View::list_plus ? 0.08f :
+            context_->library_mode == library_view::View::big_box ? 0.20f : context_->library_mode == library_view::View::wall ? 0.14f : context_->library_mode == library_view::View::list ? 0.18f : context_->library_mode == library_view::View::list_plus ? 0.08f :
             bookshelf ? 0.14f : 0.32f);
     if (context_->library_mode == library_view::View::stage) drawLibraryStageShade();
+    if (context_->library_mode == library_view::View::album) drawLibraryAlbumPage();
     // Siatka (the library, global search, and Store): the focused game's background, faint, under the covers.
     if (!context_->desktop && !context_->hide_game_background &&
         (context_->screen == ScreenMode::store ||
@@ -199,6 +200,7 @@ void Renderer::drawGrid() {
     const bool carousel = library_view::carousel(context_->library_mode);
     if (context_->library_mode == library_view::View::cinematic) drawLibraryCinematic();
     else if (context_->library_mode == library_view::View::overview) drawLibraryOverview();
+    else if (context_->library_mode == library_view::View::wall) drawLibraryWall();
     else if (carousel) drawLibraryCoverflow();
     else if (context_->library_list) drawLibraryList();
     else {

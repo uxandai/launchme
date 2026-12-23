@@ -102,7 +102,7 @@ void Launcher::accept() {
     // details), the details screen and the Detailed view's buttons keep launch()'s handling.
     const bool details = settings_.accept_action == AppSettings::AcceptAction::details &&
         !launchAnimationActive() && !emulationIntroActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
-        screen_ != ScreenMode::plugin_page && !identifyOpen() && !gogInstallOpen() && !recompOpen() && !customEditorOpen() && !cropOpen() &&
+        screen_ != ScreenMode::plugin_page && !identifyOpen() && !gogInstallOpen() && !installCardOpen() && !customEditorOpen() && !cropOpen() &&
         !devicesOpen() && !artworkOpen() && !achievementsOpen() && !(categoryRailActive() && category_rail_focus_) &&
         (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || screen_ == ScreenMode::library || screen_ == ScreenMode::search) &&
         !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() || library_controls_.action >= 0)) && !libraryBandFocused() &&

@@ -59,6 +59,7 @@ int LauncherUiTest::artworkFit(HWND window) {
     // The game's page: cropped to fill, then whole.
     app.screen_ = ScreenMode::details;
     const Part top{0.80f, 0.10f, 0.95f, 0.22f}, low{0.965f, 0.60f, 0.99f, 0.66f};
+    app.settings_.artwork_whole = false;
     wide();
     if (!capture(L"artwork-details-fill.png")) return 25002;
     const double filled_top = light(top), filled_low = light(low);

@@ -1050,6 +1050,22 @@ void Launcher::buildSettingsRows() {
         add(std::move(pads));
         add({Id::pad_monitor, Control::action, tr(L"Tester kontrolera"),
              tr(L"Sprawdź przyciski, drążki i spusty aktywnego pada."), tr(L"Testuj")});
+        section(tr(L"Wspólne granie"));
+        {
+            Row two{Id::two_pads_category, Control::choice, tr(L"Gdy połączysz dwa pady"),
+                    tr(L"Launchme sam pokazuje tę kolekcję: przy starcie i po podłączeniu drugiego pada.")};
+            const auto choices = twoPadsChoices();
+            for (size_t i = 0; i < choices.size(); ++i) {
+                if (choices[i].first == settings_.two_pads_category) two.choice = static_cast<int>(i);
+                two.choices.push_back({choices[i].second});
+            }
+            two.value = two.choices[static_cast<size_t>(two.choice)].label;
+            add(std::move(two));
+            static constexpr std::array<const wchar_t*, 2> places{trKey(L"Ekran główny"), trKey(L"Biblioteka")};
+            if (settings_.two_pads_category != "off")
+                choiceRow(Id::two_pads_library, tr(L"Gdzie ją pokazać"), tr(L"Na ekranie głównym albo jako otwarta biblioteka (tryb TV)."),
+                          places, settings_.two_pads_library ? 1 : 0);
+        }
         section(tr(L"Sterowanie i nakładka"));
         add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
             tr(L"Lewa gałka: ruch, R2: klik, L2: wstecz."),

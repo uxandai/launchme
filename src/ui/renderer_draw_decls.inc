@@ -183,6 +183,7 @@ private:
     // False: it fills the screen as it is, or it is no landscape picture; drawWallpaper then crops it.
     // `added`: one of two pictures cross-fading, blended by adding.
     bool drawWholeArtwork(ID2D1Bitmap* image, float opacity, float zoom, int upscale_slot, bool added);
+    void drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom = 1, int upscale_slot = 0, bool added = false); // A game's background, whole or filling the screen, as set.
     float artworkOpacity(float usual) const; // A game background's opacity at the chosen clarity…
     float artworkShade() const;              // …and the strength of the shades over it (1: as made).
     void drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, float opacity, int slot_index = 0);
@@ -544,7 +545,8 @@ private:
     void drawLibraryPreview();
     void drawLibraryListPlus();
     void drawLibraryDescription(settings_ui::Rect rect, float alpha);
-    void drawLibraryFacts(settings_ui::Rect rect, float alpha, bool metadata);
+    float drawLibraryStats(float left, float top, float right, float alpha); // One line of numbers and names; returns its foot.
+    void drawLibraryBanner(D2D1_RECT_F hero, settings_ui::Rect logo, float alpha, float launch); // Lista and Szczegółowy: the picture with the logo.
     void drawHeroFacts(float center, float top, float min_left, float alpha);
     void drawLibraryCinematic();
     bool drawCinematicFacts(float x, float center_y, float width, float alpha);
@@ -559,6 +561,15 @@ private:
     // A game's description cut to its first sentences, then to `lines` lines of `width` with "…" (PSfive, Scena).
     std::wstring shortSummary(const std::wstring& description, float width, IDWriteTextFormat* font, int lines);
     void drawPsfiveSummary(float lift);
+    void drawLibraryWall();       // Ściana (wall_renderer.cpp): posters, the focused one unfolded.
+    void drawWallCard(const GameCard& card, size_t index, float alpha, float open);
+    void drawLibraryAlbumPage();  // Album: its colour and picture, under the top bar and the titles.
+    void drawLibraryAlbum();      // Album: the poster on the seam, the logo, facts and buttons.
+    D2D1_COLOR_F pictureTone(size_t index, float light) const; // A game's picture as a dark page colour.
+    void drawGameBadges(float x, float cy, float right, float alpha); // Scena, Ściana, Album.
+    std::wstring gameFactsLine(const Game& game, bool score) const;
+    void drawGameFacts(const Game& game, const std::wstring& facts, float x, float center_y, float width, float alpha);
+    void drawLogoOrName(const Game& game, D2D1_RECT_F rect, float alpha);
     void drawLibraryStageShade(); // Scena: its background darkened under the titles, the top bar and the badges.
     void drawListPlusPoster();
     void drawLibraryActions();
@@ -680,6 +691,8 @@ private:
     // so the start does not jump darker once the row appears.
     void drawPsfiveBackdrop(float opened);
     void drawSnitch();
+    void drawStrips(); // strips_renderer.cpp
+    void drawStrip(const GameCard& card, size_t index);
     void drawGlassy();
     void drawPsfiveTopBar();
     void drawPsfiveMoreMenu();

@@ -394,6 +394,9 @@ int main() {
     auto snitch = config; snitch.home_layout = AppSettings::HomeLayout::snitch;
     if (parseAppSettings("home_layout=snitch\n").home_layout != AppSettings::HomeLayout::snitch ||
         !saveAppSettings(snitch, file) || loadAppSettings(file).home_layout != AppSettings::HomeLayout::snitch || !saveAppSettings(config, file)) return 80;
+    auto strips = config; strips.home_layout = AppSettings::HomeLayout::strips; strips.strips_slanted = strips.album_slanted = false;
+    if (!AppSettings{}.strips_slanted || !AppSettings{}.album_slanted || !saveAppSettings(strips, file) || loadAppSettings(file).home_layout != AppSettings::HomeLayout::strips ||
+        loadAppSettings(file).strips_slanted || loadAppSettings(file).album_slanted || !saveAppSettings(config, file)) return 81;
     auto metro = config; metro.home_layout = AppSettings::HomeLayout::metro;
     if (parseAppSettings("home_layout=metro\n").home_layout != AppSettings::HomeLayout::metro ||
         !saveAppSettings(metro, file) || loadAppSettings(file).home_layout != AppSettings::HomeLayout::metro || !saveAppSettings(config, file)) return 48;
@@ -470,6 +473,9 @@ int main() {
         const auto again = loadAppSettings(file);
         if (again.show_publishers || !again.show_developers || again.studio_min_games != 5 || again.show_updated_row || !again.show_discovery_row ||
             !again.home_tab_icons || !again.flix_rail) return 120;
+        rows.two_pads_category = "couch-fixture"; rows.two_pads_library = true;
+        if (defaults.two_pads_category != "auto" || defaults.two_pads_library || !saveAppSettings(rows, file)) return 310;
+        if (const auto pads = loadAppSettings(file); pads.two_pads_category != "couch-fixture" || !pads.two_pads_library) return 311;
         const auto old = parseAppSettings("studio_libraries=0\nstudio_min_games=4\n");
         if (old.show_publishers || old.show_developers || old.studio_min_games != 3) return 121;
         // The first version's focus_gap=1 was the outline moved outward.
@@ -578,7 +584,7 @@ int main() {
         parseAppSettings("glow_pulse=0\n").glow_pulse || !parseAppSettings("glow_pulse=off\n").glow_pulse) return 54;
     // Background dot grid: 50% by default, clamped to 0-100%.
     if (AppSettings{}.steam_achievement_toasts || !parseAppSettings("steam_achievement_toasts=1\n").steam_achievement_toasts) return 59;
-    if (AppSettings{}.artwork_whole || !parseAppSettings("artwork_whole=1\n").artwork_whole || std::abs(AppSettings{}.artwork_clarity - 0.5f) > 0.001f ||
+    if (!AppSettings{}.artwork_whole || parseAppSettings("artwork_full=0\n").artwork_whole || !parseAppSettings("artwork_whole=0\n").artwork_whole || std::abs(AppSettings{}.artwork_clarity - 0.5f) > 0.001f ||
         std::abs(parseAppSettings("artwork_clarity=0.8\n").artwork_clarity - 0.8f) > 0.001f || parseAppSettings("artwork_clarity=7\n").artwork_clarity != 1.0f ||
         std::abs(parseAppSettings("artwork_clarity=x\n").artwork_clarity - 0.5f) > 0.001f) return 58;
     if (std::abs(AppSettings{}.background_grid - 0.5f) > 0.001f ||

@@ -41,6 +41,130 @@ bool zip(const fs::path& file, const std::vector<std::pair<std::string, std::str
 HttpResponse ok(std::string_view text) { HttpResponse response; response.status = 200; response.body.assign(text.begin(), text.end()); return response; }
 }
 
+// The patches PCSX2, DuckStation, RPCS3, Xenia Canary and PPSSPP keep, each in its own files.
+int emulatorPatches(const fs::path& root) {
+    using emulator_mods::read;
+    using emulator_mods::toggle;
+    const auto text = [](const fs::path& file) { return file_io::readText(file, 1024 * 1024); };
+    emulator_saves::Environment env;
+    {   // PCSX2: which edition a plain image is, from its program; the list from the archive beside the program.
+        const auto base = root / "pcsx2";
+        const std::string elf = std::string("\x01\x02\x03\x04\x10\x20\x30\x40", 8); // XOR: 44332211.
+        std::string image(24 * 2048, '\0');
+        const auto put32 = [&](size_t at, uint32_t value) { for (int i = 0; i < 4; ++i) image[at + static_cast<size_t>(i)] = static_cast<char>(value >> (8 * i)); };
+        image[16 * 2048] = 1; image.replace(16 * 2048 + 1, 5, "CD001");
+        put32(16 * 2048 + 156 + 2, 20); put32(16 * 2048 + 156 + 10, 2048);
+        const auto record = [&](size_t at, std::string_view name, uint32_t sector, size_t size) {
+            image[at] = static_cast<char>(33 + name.size() + 1); put32(at + 2, sector); put32(at + 10, static_cast<uint32_t>(size));
+            image[at + 32] = static_cast<char>(name.size()); image.replace(at + 33, name.size(), name);
+            return at + 33 + name.size() + 1;
+        };
+        const std::string cnf = "BOOT2 = cdrom0:\\SLUS_203.12;1\r\nVER = 1.00\r\n";
+        record(record(20 * 2048, "SYSTEM.CNF;1", 21, cnf.size()), "SLUS_203.12;1", 22, elf.size());
+        image.replace(21 * 2048, cnf.size(), cnf); image.replace(22 * 2048, elf.size(), elf);
+        write(root / "game.iso", image);
+        const std::string list = "gametitle=Game\n\n[Widescreen 16:9]\ngsaspectratio=16:9\nauthor=A\npatch=1,EE,0,word,0\n\n[60 FPS]\nauthor=B\npatch=1,EE,0,word,0\n";
+        if (!zip(base / "resources" / "patches.zip", {{"SLUS-20312_44332211.pnach", list}, {"SLUS-20312_00000001.pnach", "[Other edition]\npatch=1,EE,0,word,0\n"}})) return 200;
+        env.folders[L"pcsx2"] = base;
+        const emulator_saves::GameQuery query{L"pcsx2", base / "pcsx2-qt.exe", root / "game.iso"};
+        const auto first = read(query, env);
+        if (first.serial != L"SLUS20312" || first.options.size() != 2 || first.options[0].name != L"Widescreen 16:9" || first.options[1].group != "B" ||
+            first.options[0].enabled || !toggle(first, 1)) return 201;
+        const auto ini = base / "gamesettings" / "SLUS-20312_44332211.ini";
+        if (text(ini).find("[Patches]\nEnable = 60 FPS\n") == std::string::npos || !read(query, env).options.at(1).enabled) return 202;
+        write(ini, "[EmuCore]\nEnableCheats = false\n\n[Patches]\nEnable = 60 FPS\nEnable = Mine\n");
+        if (!toggle(read(query, env), 0) || !toggle(read(query, env), 1) ||
+            text(ini) != "[EmuCore]\nEnableCheats = false\n\n[Patches]\nEnable = Widescreen 16:9\nEnable = Mine\n") return 203;
+        // Not a plain image: two editions known and nothing says which, then the one with settings.
+        write(root / "Game [SLUS-20312].chd", "x");
+        const emulator_saves::GameQuery packed{L"pcsx2", query.program, root / "Game [SLUS-20312].chd"};
+        if (read(packed, env).options.size() != 2) return 204;
+        fs::remove(ini);
+        if (!read(packed, env).options.empty()) return 205;
+    }
+    {   // DuckStation: one list for the serial, kept under it.
+        const auto base = root / "duck";
+        write(base / "patches" / "SCES-12380.cht", "# Game\n[Widescreen 16:9]\nType = Gameshark\nAuthor = Silent\n80057090 0000\n");
+        write(base / "patches" / "SCES-1238.cht", "[Not this game]\n80057090 0000\n");
+        write(root / "Racing [SCES-12380].bin", "x");
+        env.folders[L"duckstation"] = base;
+        const emulator_saves::GameQuery query{L"duckstation", base / "duckstation.exe", root / "Racing [SCES-12380].bin"};
+        const auto list = read(query, env);
+        if (list.options.size() != 1 || list.options[0].group != "Silent" || !toggle(list, 0) || !read(query, env).options[0].enabled ||
+            text(base / "gamesettings" / "SCES-12380.ini") != "[Patches]\nEnable = Widescreen 16:9\n") return 206;
+    }
+    {   // RPCS3: anchors, two programs of one game, another game's patch; the choice merged into what is there.
+        const auto base = root / "rpcs3";
+        write(base / "patches" / "patch.yml", "Version: 1.2\n\nAnchors:\n  x: &x\n    - [ be32, 0x0, 0x0 ]\n\nPPU-aa:\n  \"Unlock FPS\":\n    Games: &title\n      \"Demon's: Souls\":\n"
+              "        BLUS30443: [ \"01.00\", 01.01 ]\n    Author: \"Who\" # him\n    Notes: >-\n      Games: none\n    Patch:\n      - [ be32, 0x0, 0x0 ]\n  \"32:9\":\n    Games: *title\n    Patch:\n      - [ load, *x ]\n"
+              "PPU-bb:\n  \"Unlock FPS\":\n    Games: *title\n    Patch: \n    - [ be32, 0x0, 0x0 ]\n  \"Other\":\n    Games:\n      Another:\n        BLES00001: [ All ]\n    Patch:\n      - [ be32, 0, 0 ]\n");
+        write(base / "patch_config.yml", "PPU-cc:\n  Keep:\n    Game:\n      BLES00001:\n        All:\n          Enabled: true\n");
+        write(root / "Demon [BLUS30443].iso", "x");
+        env.folders[L"rpcs3"] = base;
+        const emulator_saves::GameQuery query{L"rpcs3", base / "rpcs3.exe", root / "Demon [BLUS30443].iso"};
+        const auto list = read(query, env);
+        if (list.options.size() != 2 || list.options[0].name != L"Unlock FPS" || list.options[0].group != "Who" || list.options[0].keys.size() != 4 ||
+            list.options[1].name != L"32:9" || list.options[0].enabled || !toggle(list, 0)) return 207;
+        const auto on = read(query, env);
+        const auto saved = text(base / "patch_config.yml");
+        if (!on.options[0].enabled || on.options[1].enabled || saved.find("PPU-cc:\n  Keep:\n    Game:\n      BLES00001:\n        All:\n          Enabled: true\n") != 0 ||
+            saved.find("PPU-aa:\n  \"Unlock FPS\":\n    \"Demon's: Souls\":\n      \"BLUS30443\":\n        \"01.01\":\n          Enabled: true\n        \"01.00\":\n          Enabled: true\n") == std::string::npos) {
+            std::cerr << saved; return 208;
+        }
+        if (!toggle(on, 0) || read(query, env).options[0].enabled || !toggle(read(query, env), 0) || !read(query, env).options[0].enabled ||
+            text(base / "patch_config.yml") != saved) return 209;
+    }
+    {   // No list yet: brought from the emulator's project, only with its checksum, and never over the player's own.
+        const auto base = root / "bare";
+        fs::create_directories(base);
+        env.folders[L"rpcs3"] = base;
+        const emulator_saves::GameQuery query{L"rpcs3", base / "rpcs3.exe", root / "Demon [BLUS30443].iso"};
+        const auto none = read(query, env);
+        const std::string list = "PPU-aa:\n  P:\n    Games:\n      T:\n        BLUS30443: [ All ]\n";
+        std::string sum = "00";
+        emulator_mods::PatchSources sources;
+        sources.download = [&](const std::wstring&, const fs::path& file) {
+            write(file, "{\"return_code\":0,\"sha256\":\"" + sum + "\",\"patch\":\"PPU-aa:\\n  P:\\n    Games:\\n      T:\\n        BLUS30443: [ All ]\\n\"}");
+            return true;
+        };
+        if (!none.list_missing || emulator_mods::fetchPatches(none, sources, root / "lists") || fs::exists(base / "patches" / "patch.yml")) return 214;
+        sum = hashing::bytesHex(hashing::Algorithm::sha256, {reinterpret_cast<const uint8_t*>(list.data()), list.size()});
+        if (!emulator_mods::fetchPatches(none, sources, root / "lists") || text(base / "patches" / "patch.yml") != list) return 215;
+        const auto there = read(query, env);
+        if (there.list_missing || there.options.size() != 1 || emulator_mods::fetchPatches(there, sources, root / "lists")) return 216;
+    }
+    {   // Xenia: the title from a program; the switch is in the patch file, found by name.
+        const auto base = root / "xenia";
+        std::string xex(128, '\0');
+        xex.replace(0, 4, "XEX2"); xex[23] = 1; xex.replace(24, 8, std::string("\x00\x04\x00\x06\x00\x00\x00\x40", 8)); xex.replace(64 + 12, 4, "\x4D\x53\x07\xE6");
+        write(root / "default.xex", xex);
+        const auto file = base / "patches" / "4D5307E6 - Halo 3.patch.toml";
+        const std::string toml = "title_id = \"4D5307E6\" # MS\n\n[[patch]]\n    name = \"Aspect Ratio\"\n    author = \"M\"\n    is_enabled = false\n\n    [[patch.be32]]\n        address = 0x1\n"
+                                 "\n[[patch]]\n    name = \"60 FPS\"\n    is_enabled = true # on\n";
+        write(file, toml);
+        env.folders[L"xenia"] = base;
+        const emulator_saves::GameQuery query{L"xenia", base / "xenia_canary.exe", root / "default.xex"};
+        const auto list = read(query, env);
+        if (list.serial != L"4D5307E6" || list.options.size() != 2 || list.options[0].enabled || !list.options[1].enabled || !toggle(list, 1) || toggle(list, 0)) return 210;
+        auto off = toml; off.replace(off.find("true # on"), 4, "false");
+        if (text(file) != off || !toggle(read(query, env), 1) || text(file) != toml) return 211;
+    }
+    {   // PPSSPP: the database's cheats of this game, headings left out; its own switch turned on with the first one.
+        const auto base = root / "ppsspp";
+        write(base / "PSP" / "Cheats" / "cheat.db", "_S ULUS-10041\n_G Game\n_C0 -- Speed --\n_L 0x00000000 0x00000000\n_C0 60 FPS\n_L 0x20000000 0x00000001\n_S ULES-00001\n_C0 Other\n_L 0x20000000 0x00000001\n");
+        write(base / "PSP" / "SYSTEM" / "ppsspp.ini", "[General]\nEnableCheats = False\nFirstRun = False\n");
+        write(root / "City [ULUS-10041].cso", "x");
+        env.folders[L"ppsspp"] = base;
+        const emulator_saves::GameQuery query{L"ppsspp", base / "PPSSPP.exe", root / "City [ULUS-10041].cso"};
+        const auto list = read(query, env);
+        if (list.options.size() != 1 || list.options[0].name != L"60 FPS" || !toggle(list, 0) || !read(query, env).options[0].enabled ||
+            text(base / "PSP" / "Cheats" / "ULUS10041.ini") != "_S ULUS-10041\n_C1 60 FPS\n_L 0x20000000 0x00000001\n" ||
+            text(base / "PSP" / "SYSTEM" / "ppsspp.ini") != "[General]\nEnableCheats = True\nFirstRun = False\n") return 212;
+        if (!toggle(read(query, env), 0) || read(query, env).options[0].enabled) return 213;
+    }
+    return 0;
+}
+
 int main() {
     // The catalogue and its methods.
     if (std::string(slug(Mod::optiscaler)) != "optiscaler" || fromSlug("dlss5") != Mod::dlss5 || fromSlug("x")) return 1;
@@ -538,5 +662,5 @@ int main() {
         }
         if (!overridesUnder(data, deck).empty() || file_io::isFile(deck / "winmm.dll") || file_io::isFile(deck / "d3dcompiler_47.dll")) return 147;
     }
-    return 0;
+    return emulatorPatches(root / L"patches");
 }

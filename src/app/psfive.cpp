@@ -25,7 +25,7 @@ float Launcher::psfiveScale() const { return psfive_layout::sizeScale(static_cas
 bool Launcher::psfiveTopAvailable() const {
     return psfiveActive() && !pending_launch_ && !friends_open_ && !quick_open_ && !menu_open_ && !keyboard_.open &&
         !exit_prompt_ && !power_menu_ && !tour_.open && !profiles_.sign_in.open && !launchAnimationActive() && !screensaverActive() && !identifyOpen() &&
-        !gogInstallOpen() && !recompOpen() && !customEditorOpen() && !fileBrowserOpen() && !libraryDialogOpen();
+        !gogInstallOpen() && !installCardOpen() && !customEditorOpen() && !fileBrowserOpen() && !libraryDialogOpen();
 }
 
 bool Launcher::psfiveTopActive() const {
@@ -135,7 +135,7 @@ void Launcher::psfiveTarget(size_t index, float& x, float& y, float& size, float
 
 bool Launcher::psfiveAccept() {
     if (!psfiveActive() || cards_.empty() || selected_ >= cards_.size() || pending_launch_ || friends_open_ ||
-        category_menu_open_ || quick_open_ || menu_open_ || launchAnimationActive() || identifyOpen() || gogInstallOpen() || recompOpen() ||
+        category_menu_open_ || quick_open_ || menu_open_ || launchAnimationActive() || identifyOpen() || gogInstallOpen() || installCardOpen() ||
         customEditorOpen() || fileBrowserOpen() || libraryDialogOpen() || achievementsOpen()) return false;
     if (psfiveTopFocused()) { psfiveTopActivate(); return true; }
     if (psfiveDetailsShown()) { psfiveDetailsAccept(); return true; }

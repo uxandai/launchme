@@ -57,6 +57,7 @@ Launcher::Modal Launcher::topDialog() const {
     if (bulkCoversOpen()) return Modal::bulk_covers;
     if (dualSenseSetupOpen()) return Modal::dualsense_setup;
     if (gogInstallOpen()) return Modal::gog_install;
+    if (emuSetupOpen()) return Modal::emulator_setup; // Over Ustawienia → Emulacja.
     if (recompOpen()) return Modal::recomp; // Recompy's game screen, over the Stores.
     if (notification_center_.open) return Modal::notifications; // Centrum powiadomień.
     if (profile_.open) return Modal::profile; // Over any screen, from the drawer.
@@ -69,7 +70,7 @@ bool Launcher::homeKeyIsGuide() const {
     if (desktop_mode_) return false;
     // The installer and the power menu leave Home to the Guide gesture (short: menu, hold: power).
     const auto modal = topModal();
-    return (modal == Modal::none || modal == Modal::power_menu || modal == Modal::gog_install || modal == Modal::recomp) &&
+    return (modal == Modal::none || modal == Modal::power_menu || modal == Modal::gog_install || modal == Modal::recomp || modal == Modal::emulator_setup) &&
            !searching() && !editingSecret() && !editingArtworkSearch() && !customEditorOpen() && !metadataOpen() && !fileBrowserOpen();
 }
 
@@ -158,7 +159,7 @@ void Launcher::openGuideMenu() {
     if (launchAnimationActive() || emulationIntroActive()) return;
     if (identifyOpen()) return;
     // Modal panels keep their input (and unsaved text) until closed.
-    if (exit_prompt_ || pending_launch_ || gogInstallOpen() || recompOpen() || customEditorOpen() || metadataOpen() || fileBrowserOpen()) return;
+    if (exit_prompt_ || pending_launch_ || gogInstallOpen() || installCardOpen() || customEditorOpen() || metadataOpen() || fileBrowserOpen()) return;
     if (power_menu_) { closePowerMenu(); return; }
     if (flixRailFocused()) { flixRailFocus(-1); return; }
     if (quick_open_) { closeQuick(); return; }
@@ -931,6 +932,14 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         }
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); tourKey(VK_RETURN, false); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); tourKey(VK_ESCAPE, false); }
+        break;
+    case Modal::emulator_setup:
+        controllerNavigate(0);
+        if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
+            noteUserInput(); emuSetupKey(direction, false); controller_repeat_ = now + (direction != controller_direction_ ? 280 : 170);
+        }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); emuSetupKey(VK_RETURN, false); }
+        else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); emuSetupKey(VK_ESCAPE, false); }
         break;
     case Modal::recomp:
         controllerNavigate(0);

@@ -175,6 +175,8 @@ constexpr FlagSetting flag_settings[] = {
     {"xmb_lower", &AppSettings::xmb_lower},
     {"xmb_compact", &AppSettings::xmb_compact},
     {"xmb_hide_meta", &AppSettings::xmb_hide_meta},
+    {"strips_slanted", &AppSettings::strips_slanted},
+    {"album_slanted", &AppSettings::album_slanted},
     {"psfive_text", &AppSettings::psfive_text},
     {"psfive_lower", &AppSettings::psfive_lower},
     {"psfive_compact", &AppSettings::psfive_compact},
@@ -187,7 +189,7 @@ constexpr FlagSetting flag_settings[] = {
     {"hide_home_game_background", &AppSettings::hide_home_game_background},
     {"hide_details_game_background", &AppSettings::hide_details_game_background},
     {"wallpaper_upscale", &AppSettings::wallpaper_upscale},
-    {"artwork_whole", &AppSettings::artwork_whole},
+    {"artwork_full", &AppSettings::artwork_whole},
     {"backgrounds_4k", &AppSettings::backgrounds_4k},
     {"boot_video_random", &AppSettings::boot_video_random},
     {"boot_video_fill", &AppSettings::boot_video_fill},
@@ -536,6 +538,14 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         if (value == "1" || value == "3" || value == "5" || value == "10") settings.save_backup_keep = value == "10" ? 10 : value[0] - '0';
         return true;
     }
+    if (key == "two_pads_category") {
+        if (!value.empty() && value.size() < 120) settings.two_pads_category = std::string(value);
+        return true;
+    }
+    if (key == "two_pads_library") {
+        if (value == "0" || value == "1") settings.two_pads_library = value == "1";
+        return true;
+    }
     if (key == "studio_min_games") {
         if (value == "1" || value == "2" || value == "3" || value == "5") settings.studio_min_games = value[0] - '0';
         return true;
@@ -759,10 +769,10 @@ AppSettings parseAppSettings(std::string_view text) {
             continue;
         }
         if (key == "default_view_all" || key == "default_view_console" || key == "default_view_collection" || key == "default_view_studio" || key == "default_view_pc") {
-            // library_view::View's saved numbers, 0..13 (library_view::persisted_view_count).
+            // library_view::View's saved numbers, 0..15 (library_view::persisted_view_count).
             if (!value.empty() && value.size() <= 2 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
                 const int view = value.size() == 2 ? (value[0] - '0') * 10 + (value[1] - '0') : value[0] - '0';
-                if (view < 14) (key == "default_view_all" ? settings.default_view_all : key == "default_view_console" ? settings.default_view_console :
+                if (view < 16) (key == "default_view_all" ? settings.default_view_all : key == "default_view_console" ? settings.default_view_console :
                                 key == "default_view_collection" ? settings.default_view_collection :
                                 key == "default_view_pc" ? settings.default_view_pc : settings.default_view_studio) = view;
             }
@@ -1086,6 +1096,7 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "psfive") settings.home_layout = AppSettings::HomeLayout::psfive;
             else if (value == "snitch") settings.home_layout = AppSettings::HomeLayout::snitch;
             else if (value == "glassy") settings.home_layout = AppSettings::HomeLayout::glassy;
+            else if (value == "strips") settings.home_layout = AppSettings::HomeLayout::strips;
             else if (value == "default") settings.home_layout = AppSettings::HomeLayout::shelves;
         } else if (key == "xmb_size" || key == "psfive_size") {
             auto& size = key == "xmb_size" ? settings.xmb_size : settings.psfive_size;

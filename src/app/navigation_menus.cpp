@@ -295,7 +295,7 @@ void Launcher::contextClick(float mouse_x, float mouse_y) {
         return;
     }
     if (libraryDialogOpen()) return;
-    if (gogInstallOpen() || recompOpen()) return;
+    if (gogInstallOpen() || installCardOpen()) return;
     if (pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ || exit_prompt_ || power_menu_ || tour_.open || profiles_.sign_in.open) return;
     if (screen_ != ScreenMode::shelves && screen_ != ScreenMode::platform_games && !gridScreen(screen_)) {
         // Details, Settings, a store...: with only a mouse the right button is Back, as B on the pad.

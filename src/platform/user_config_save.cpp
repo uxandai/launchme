@@ -171,7 +171,8 @@ std::string settingsText(const AppSettings& settings) {
                                  settings.home_layout == AppSettings::HomeLayout::metro ? "metro" :
                                  settings.home_layout == AppSettings::HomeLayout::psfive ? "psfive" :
                                  settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" :
-                                 settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" : "default") << '\n';
+                                 settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" :
+                                 settings.home_layout == AppSettings::HomeLayout::strips ? "strips" : "default") << '\n';
     output << "psfive_size=" << (settings.psfive_size == AppSettings::XmbSize::compact ? "small" :
                                 settings.psfive_size == AppSettings::XmbSize::large ? "large" : "default") << '\n';
     output << "psfive_clock=" << settings.psfive_clock << '\n';
@@ -200,6 +201,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "xmb_lower=" << settings.xmb_lower << '\n';
     output << "xmb_compact=" << settings.xmb_compact << '\n';
     output << "xmb_hide_meta=" << settings.xmb_hide_meta << '\n';
+    output << "strips_slanted=" << settings.strips_slanted << '\n';
+    output << "album_slanted=" << settings.album_slanted << '\n';
     output << "psfive_text=" << settings.psfive_text << '\n';
     output << "psfive_lower=" << settings.psfive_lower << '\n';
     output << "psfive_compact=" << settings.psfive_compact << '\n';
@@ -316,7 +319,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "screen_transitions=" << settings.screen_transitions << '\n';
     output << "glass=" << std::clamp(settings.glass, 0.0f, 1.0f) << '\n';
     output << "wallpaper_upscale=" << settings.wallpaper_upscale << '\n';
-    output << "artwork_whole=" << settings.artwork_whole << '\n';
+    output << "artwork_full=" << settings.artwork_whole << '\n';
     output << "artwork_clarity=" << std::clamp(settings.artwork_clarity, 0.0f, 1.0f) << '\n';
     output << "backgrounds_4k=" << settings.backgrounds_4k << '\n';
     output << "crt=" << settings.crt << "\ncrt_mask=" << std::clamp(settings.crt_mask, 0, 4)
@@ -430,6 +433,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "show_developers=" << settings.show_developers << '\n';
     output << "show_companies=" << settings.show_companies << '\n';
     output << "studio_min_games=" << settings.studio_min_games << '\n';
+    output << "two_pads_category=" << settings.two_pads_category << '\n';
+    output << "two_pads_library=" << (settings.two_pads_library ? 1 : 0) << '\n';
     output << "show_updated_row=" << settings.show_updated_row << '\n';
     output << "show_discovery_row=" << settings.show_discovery_row << '\n';
     output << "home_tab_icons=" << settings.home_tab_icons << '\n';

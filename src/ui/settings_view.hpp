@@ -75,7 +75,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
                    theme_studio, ready_look,
                    // Opcje układu: the default home's facts under the logo.
-                   shelves_hero_facts, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
+                   shelves_hero_facts, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, strips_slanted, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // System → Funkcje: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
                    store_hub,
                    // Towarzyszka → Gdzie mieszkają: one city for all of them, and the chosen one's own.
@@ -83,7 +83,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // System → Aktualizacje: Launchme's own update (src/app/updates.cpp) and whether to look for one.
                    update, update_check,
                    // Platformy PC → MultiMC / Prism: the launcher picked by hand (portable MultiMC).
-                   multimc_path, studio_publishers, studio_developers, studio_companies, studio_min_games, studio_hidden, studio_hidden_entry, studio_show_all,
+                   multimc_path, studio_publishers, studio_developers, studio_companies, studio_min_games, two_pads_category, two_pads_library, studio_hidden, studio_hidden_entry, studio_show_all,
                    updated_row, discovery_row, home_section, library_tab, home_row, home_row_new, home_row_games, home_row_rename, home_row_move,
                    home_row_steam, home_row_delete, home_row_default_order, home_row_reset, home_row_options, home_tab_icons, tile_place, tile_all, tile_member, flix_rail, excluded_games, excluded_game, excluded_restore_all,
                    // System → Wydajność: the low memory mode (AppSettings::low_memory) and Kompresja grafik
@@ -154,7 +154,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    psfive_details, psfive_summary, metro_light, snitch_colour_icons,
                    glassy_dim, glassy_tint, glassy_large_tiles, glassy_title, glassy_list_meta, glassy_visualizer, glassy_video, glassy_clock,
                    qe_categories,
-                   menu_dialog, emulation_source, emulation_folder, emulation_folder_reset, emulation_folder_extra, emulation_folder_add,
+                   menu_dialog, emulation_source, emulation_folder, emulation_folder_reset, emulation_folder_extra, emulation_folder_add, emulation_setup,
                    // Biblioteka → Emulacja (src/app/emulation_settings.cpp): a system's row (Row::key its folder),
                    // the other systems' fold; a system's page: its emulator, how it was found, the program
                    // chosen by hand and its reset, the launch arguments and the command they make.
@@ -281,7 +281,7 @@ inline std::wstring companionImportHelp() {
         tr(L"Zamiast saki użyj klucza postaci. Zdjęcia: PNG, JPEG, WebP, GIF lub BMP; opis o tej samej nazwie w TXT jest opcjonalny. Zakresy 00-09 … 50-59 odblokowują się z poziomem postaci (od pierwszej liczby; najwyższy poziom to 50). Feed wymaga pary zdjęcie + TXT. Brak plików oznacza brak zdjęć lub postów.");
 }
 // Polish keys: draw them through tr(). Indexed like AppSettings::HomeLayout.
-inline constexpr std::array<const wchar_t*, 7> home_layouts{L"Mist", L"XMB", L"Flix", L"Metro", L"PSFive", L"Snitch", L"Glassy"};
+inline constexpr std::array<const wchar_t*, 8> home_layouts{L"Mist", L"XMB", L"Flix", L"Metro", L"PSFive", L"Snitch", L"Glassy", L"Strips"};
 inline constexpr std::array<const wchar_t*, 3> glassy_tints{trKey(L"Ciemne szkło"), trKey(L"Neutralne"), trKey(L"Kolor okładki")};
 inline constexpr int home_layout_count = static_cast<int>(home_layouts.size());
 // The layout tiles of Settings, the desktop window's settings and the walkthrough are a slider:

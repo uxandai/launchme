@@ -372,7 +372,8 @@ void Launcher::tourView(TourView& view) const {
                                     tr(L"Strony kafli: ostatnie gry, dalej kategorie."),
                                     tr(L"Rząd ostatnich gier nad dużym tłem."),
                                     tr(L"Rząd okładek i małe białe ikony na dole."),
-                                    tr(L"Trzy szklane kolumny: lista, plakat i opis gry.")};
+                                    tr(L"Trzy szklane kolumny: lista, plakat i opis gry."),
+                                    tr(L"Pasy przez cały ekran, wybrany się rozszerza.")};
         break;
     case Step::setup: {
         view.title = tr(L"Twoje gry");

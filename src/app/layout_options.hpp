@@ -38,6 +38,8 @@ inline constexpr Switch switches[]{
         trKey(L"Zbliż kafle w górnym rzędzie.")},
     {Home::psfive, Id::psfive_hide_meta, &AppSettings::psfive_hide_meta, trKey(L"Ukryj platformę"),
         trKey(L"Pozostaw tytuł gry bez oznaczenia platformy.")},
+    {Home::strips, Id::strips_slanted, &AppSettings::strips_slanted, trKey(L"Ukośne pasy"),
+        trKey(L"Wyłączone: proste, pionowe krawędzie.")},
 };
 
 inline bool visible(const Switch& item, const AppSettings& s) {
@@ -85,6 +87,7 @@ inline void reset(AppSettings& s) {
         s.metro_light = defaults.metro_light;
         s.metro_title_corner = defaults.metro_title_corner;
         break;
+    case Home::strips: break; // Its switch is above.
     case Home::snitch:
         s.snitch_colour_icons = defaults.snitch_colour_icons;
         break;

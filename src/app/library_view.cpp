@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "../ui/strips_layout.hpp"
 #include "../platform/unix_time.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/text_encoding.hpp"
@@ -58,6 +59,8 @@ bool Launcher::libraryCinematic() const { return libraryView() == library_view::
 bool Launcher::libraryBookshelf() const { return libraryView() == library_view::View::bookshelf; }
 bool Launcher::libraryOverview() const { return libraryView() == library_view::View::overview; }
 bool Launcher::libraryLandscape() const { return library_view::landscape(libraryView()); }
+bool Launcher::libraryWall() const { return libraryView() == library_view::View::wall; }
+bool Launcher::libraryAlbum() const { return libraryView() == library_view::View::album; }
 bool Launcher::libraryListPlus() const { return libraryView() == library_view::View::list_plus; }
 // The tabs in the top bar, in every view: "Wszystkie gry" and the shelves' own libraries; in a
 // store's library the PC stores, in a console's the consoles (Platformy PC / Emulacja). Hidden
@@ -236,7 +239,7 @@ settings_ui::Rect Launcher::libraryButton(int index) const {
     return library_presentation::Layout{view.width, view.height, libraryView()}.action(index);
 }
 int Launcher::libraryColumns() const { return library_layout::columns(libraryView(), renderer_.viewport().width, libraryPresentation()); }
-bool Launcher::menuBeside() const { return xmbActive() || flixActive() || metroActive() || psfiveActive() || snitchActive() || glassyActive() || libraryList() || libraryCarousel(); }
+bool Launcher::menuBeside() const { return xmbActive() || flixActive() || metroActive() || psfiveActive() || snitchActive() || glassyActive() || stripsActive() || libraryList() || libraryCarousel(); }
 std::optional<settings_ui::Rect> Launcher::libraryMenuAnchor() const {
     if (screen_ == ScreenMode::details) {
         const auto view = renderer_.viewport();
@@ -251,7 +254,7 @@ std::optional<settings_ui::Rect> Launcher::libraryMenuAnchor() const {
 }
 bool Launcher::libraryTypeAhead() const {
     return screen_ == ScreenMode::library && !settings_.qe_categories && !library_controls_.open() && !menu_open_ && !friends_open_ && !pending_launch_ &&
-           !quick_open_ && !category_menu_open_ && !customEditorOpen() && !gogInstallOpen() && !recompOpen() && !power_menu_ && !exit_prompt_;
+           !quick_open_ && !category_menu_open_ && !customEditorOpen() && !gogInstallOpen() && !installCardOpen() && !power_menu_ && !exit_prompt_;
 }
 void Launcher::initializeLibraryPreferences() {
     const auto file = profileDirectory() / L"library-state.ini";
@@ -451,6 +454,7 @@ bool Launcher::cardHit(size_t index, float x, float y) const {
     if (psfiveActive() && psfive_corner_ > 0.001f) return index == selected_ && psfive_layout::corner().contains(x, y);
     if (snitchActive() && x < snitch_layout::clip_left) return false;
     const auto& card = cards_[index];
+    if (stripsActive()) return card.contains(x - strips_layout::Layout{view.width, view.height, settings_.strips_slanted}.lean(y), y); // Along the slanted edge.
     if (libraryBookshelf()) {
         // The covers as drawn in perspective around the gliding centre; nearer the middle on top.
         if (y < 180 || card.opacity < 0.05f) return false;
@@ -484,6 +488,7 @@ bool Launcher::cardHit(size_t index, float x, float y) const {
                                    libraryHorizontalCinematic() ? cinematic_row::top(view.width, view.height) : cinematic_layout::list_top) - 12) return false;
     if (libraryOverview() && (y < overview_layout::list_top - 6 || x < overview_layout::gridLeft(view.width) - 6)) return false;
     if (screen_ == ScreenMode::library && library_controls_.search && y < list_layout::list_top) return false;
+    if (libraryWall() && y < 92) return false; // Rows gone under the top bar.
     return card.contains(x, y);
 }
 std::string Launcher::libraryScope() const {
@@ -734,6 +739,7 @@ bool Launcher::adjustLibraryView(int amount) {
     case Option::bookshelf_gray: toggle(options.bookshelf_gray); break;
     case Option::bookshelf_platform: toggle(options.bookshelf_platform); break;
     case Option::stage_summary: toggle(options.stage_summary); break;
+    case Option::album_slant: toggle(settings_.album_slanted); saveSettings(); audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true; // Every Album's.
     case Option::stage_dim: { // Przyciemnij tło: every Scena's, in steps of 10% (A/Enter cycles back to none after 80%).
         const int dim = std::clamp(settings_.stage_dim + (amount ? amount * 10 : settings_.stage_dim >= 80 ? -80 : 10), 0, 80);
         if (dim != settings_.stage_dim) { settings_.stage_dim = dim; saveSettings(); audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }

@@ -69,6 +69,18 @@ int LauncherUiTest::controllerConnections(HWND window) {
         receive(app, {xbox}); app.settings_.hidden_collections.clear();
         app.onLibrary(library(L"Other collection")); receive(app, {xbox, dualsense});
         if (app.category_ != 0 || app.couch_category_pending_) return 1809;
+        // Kontrolery -> Gdy połączysz dwa pady: any collection by its id, on the home screen or as its library, or nothing.
+        const auto again = [&] { leaveCouch(app); receive(app, {xbox}); receive(app, {xbox, dualsense}); };
+        app.settings_.two_pads_category = "couch-fixture"; again();
+        if (!onCouch(app)) return 1820;
+        app.settings_.two_pads_library = true; again();
+        if (app.screen_ != ScreenMode::library || app.library_category_ != "couch-fixture") return 1821;
+        app.back();
+        app.settings_.two_pads_category = "off"; again();
+        if (app.screen_ != ScreenMode::shelves || onCouch(app) || app.couch_category_pending_) return 1822;
+        const auto choices = app.twoPadsChoices();
+        if (choices.size() < 3 || choices[0].first != "off" || choices[1].first != "auto" ||
+            std::none_of(choices.begin(), choices.end(), [](const auto& item) { return item.first == "couch-fixture"; })) return 1823;
     }
     // Exercise the real worker/message route with an injectable enumerator; first
     // connection, second connection and removal each carry that pad's own picture.

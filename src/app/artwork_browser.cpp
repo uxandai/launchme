@@ -308,6 +308,7 @@ void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> i
     artwork_state_ = {};
     artwork_pages_.clear(); artwork_page_key_.clear();
     artwork_state_.game = game;
+    artwork_state_.whole_backgrounds = settings_.artwork_whole && !desktop_mode_; // The desktop's banner still crops them.
     artwork_state_.source = artwork_state_.override_source = selectedArtworkSource(game, coverCacheDirectory());
     artwork_state_.query = game.name;
     artwork_state_.tile_key = std::move(tile_key);

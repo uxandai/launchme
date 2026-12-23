@@ -943,7 +943,8 @@ void Launcher::setHomeLayout(int option) {
     // The console rows keep twelve games: rebuild Recent when entering or leaving them.
     const bool recent_count = layout == AppSettings::HomeLayout::psfive || settings_.home_layout == AppSettings::HomeLayout::psfive ||
                               layout == AppSettings::HomeLayout::snitch || settings_.home_layout == AppSettings::HomeLayout::snitch ||
-                              layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy;
+                              layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy ||
+                              layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::strips;
     settings_.home_layout = layout;
     category_rail_focus_ = false;
     closeCategoryMenu(); category_menu_progress_ = 0;

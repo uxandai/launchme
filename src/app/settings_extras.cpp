@@ -236,6 +236,21 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         settingsChanged();
         return true;
     }
+    if (row.id == Id::two_pads_category || row.id == Id::two_pads_library) { // Kontrolery (devices.cpp).
+        if (row.id == Id::two_pads_library) settings_.two_pads_library = settings_state_.choice == 1;
+        else {
+            // By name: the rows may have been built again under the open list.
+            const auto choices = twoPadsChoices();
+            const auto& label = row.choices[static_cast<size_t>(std::clamp(settings_state_.choice, 0, static_cast<int>(row.choices.size()) - 1))].label;
+            const auto index = static_cast<size_t>(std::max(0, settings_state_.choice));
+            const auto same = index < choices.size() && choices[index].second == label ? choices.begin() + static_cast<std::ptrdiff_t>(index) :
+                std::find_if(choices.begin(), choices.end(), [&](const auto& item) { return item.second == label; });
+            if (same != choices.end()) settings_.two_pads_category = same->first;
+        }
+        settings_state_.editing = false;
+        settingsChanged();
+        return true;
+    }
     if (row.id == Id::studio_min_games) { // Najmniej gier of a studio (studio_libraries.cpp).
         settings_.studio_min_games = studio_min_counts[static_cast<size_t>(std::clamp(settings_state_.choice, 0, static_cast<int>(studio_min_counts.size()) - 1))];
         settings_state_.editing = false;

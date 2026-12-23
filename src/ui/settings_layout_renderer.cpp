@@ -236,6 +236,33 @@ void Renderer::drawLayoutScene(int option, D2D1_RECT_F picture, float time, floa
         rect(169, 91, 30, 9, mix(light, focus_ink, vertical), 4.5f);
         frame(169, 91, 30, 9, faded(ring, vertical), 4.5f);
         rect(203, 91, 21, 9, light, 4.5f);
+    } else if (option == 7) {
+        // Strips: slanted strips over the whole height, the wide one moving to the next.
+        rect(0, 0, scene_width, scene_height, white(0.04f), 4);
+        constexpr float narrow = 26, wide = 92, tilt = 13;
+        float x = -tilt * 0.5f;
+        clip(0, scene_height);
+        for (int strip = 0; strip < 8 && x < scene_width + tilt; ++strip) {
+            const float f = closeness(strip - 1 - horizontal), w = std::lerp(narrow, wide, f);
+            const D2D1_POINT_2F corner[] = {{left + (x + tilt * 0.5f) * scale, top}, {left + (x + w + tilt * 0.5f) * scale, top},
+                                           {left + (x + w - tilt * 0.5f) * scale, top + scene_height * scale}, {left + (x - tilt * 0.5f) * scale, top + scene_height * scale}};
+            Microsoft::WRL::ComPtr<ID2D1PathGeometry> shape;
+            Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+            if (SUCCEEDED(factory_->CreatePathGeometry(shape.GetAddressOf())) && SUCCEEDED(shape->Open(sink.GetAddressOf()))) {
+                sink->BeginFigure(corner[0], D2D1_FIGURE_BEGIN_FILLED);
+                for (int i = 1; i < 4; ++i) sink->AddLine(corner[i]);
+                sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                if (SUCCEEDED(sink->Close())) {
+                    brush(mix(mix(muted, dim, 0.22f * (strip % 3)), focus_ink, f * 0.7f));
+                    target_->FillGeometry(shape.Get(), solid_.Get());
+                    brush(faded(ring, f));
+                    target_->DrawGeometry(shape.Get(), solid_.Get(), 1.4f);
+                }
+            }
+            rect(x - tilt * 0.3f + 8, scene_height - 18, std::lerp(12.0f, 44.0f, f), std::lerp(3.0f, 7.0f, f), faded(label, 0.55f + 0.45f * f), 1.5f);
+            x += w + 1.5f;
+        }
+        target_->PopAxisAlignedClip();
     } else if (option == 5) {
         // snitch: equal covers, selected title above, compact circular shortcuts below.
         rect(0, 0, scene_width, scene_height, white(0.14f), 4);

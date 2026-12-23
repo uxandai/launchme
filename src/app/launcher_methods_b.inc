@@ -474,6 +474,9 @@ private:
     bool saveCenterChoose(const settings_ui::Row& row);
     const Game* saveGame(const std::string& key) const;
     std::optional<emulator_saves::GameQuery> saveQuery(const Game& game) const;
+    // Launchme copies its saves itself: an emulated game, and on macOS a Switch game built by nxnative.
+    bool ownSaves(const Game& game) const;
+    std::filesystem::path nxnativeSaves(const Game& game) const; // Empty: not such a game.
     std::wstring saveLudusaviTitle(const Game& game) const;
     SaveStatus saveStatus(const Game& game) const;
     std::wstring saveStatusText(const SaveStatus& status) const;
@@ -1009,6 +1012,8 @@ private:
         return psfive_intro_ && psfiveActive() && !cards_.empty() && settings_.tile_entrance != AppSettings::TileEntrance::none;
     }
     bool snitchActive() const;
+    bool stripsActive() const; // src/app/strips.cpp
+    void stripsTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
     void snitchTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
     bool snitchClick(float x, float y, bool double_click);
     // Snitch's profile picture (top left): Up from the row focuses it, Enter/A/click opens Profil.

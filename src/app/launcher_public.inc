@@ -689,6 +689,28 @@
     void openSettingsSearch(); // F3, Ctrl+F or Y in Settings (src/app/settings_search.cpp).
     bool gogInstallOpen() const { return gog_install_ui_.open; }
     bool recompOpen() const { return recomps_.ui.open; }
+    // Konfiguracja emulacji (src/app/emulator_setup.cpp): the wizard's card.
+    bool emuSetupOpen() const { return emu_setup_.ui.open; }
+    bool installCardOpen() const { return recompOpen() || emuSetupOpen(); }
+    void openEmulatorSetup();
+    void closeEmulatorSetup();
+    void composeEmulatorSetup();
+    recomps_ui::Layout emuSetupLayout() const;
+    const emulators::Found* emuSetupFound(std::wstring_view id) const;
+    bool emuSetupUses(std::wstring_view id) const;
+    void emuSetupStep(launcher_state::EmulatorSetup::Step step);
+    void emuSetupChoose(launcher_state::EmulatorSetup::Origin origin, std::filesystem::path roms);
+    void emuSetupSearch(std::filesystem::path folder);
+    void emuSetupFolder(bool search);
+    void emuSetupRun();
+    void emuSetupFinished(std::optional<emulator_setup::Result> result);
+    void emuSetupAct(recomps_ui::Act act, int index);
+    void emuSetupAccept();
+    void emuSetupBack();
+    void emuSetupKey(WPARAM key, bool repeated);
+    void emuSetupClick(float x, float y);
+    void emuSetupPointer(float x, float y);
+    void emuSetupWheel(int rows);
     void gogInstallKey(WPARAM key, bool repeated);
     void settingsMove(int amount);
     void settingsAdjust(int amount);
@@ -1020,7 +1042,7 @@
     // exit prompt over the power menu over the walkthrough … the GOG/Epic installer lowest. The
     // topmost open one takes keys, pad buttons, the wheel and clicks before any screen, drawer or
     // menu. The on-screen keyboard is not a layer: it types into the field of the layer beneath.
-    enum class Modal { none, exit_prompt, power_menu, sign_in, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, recomp, companion_picker,
+    enum class Modal { none, exit_prompt, power_menu, sign_in, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, recomp, emulator_setup, companion_picker,
                        whats_new, profile, notifications, metadata, aurelia, theme_studio, game_manual };
     Modal topModal() const;
     // The topmost of the dialogs under the walkthrough (file picker … installer): Back and typed

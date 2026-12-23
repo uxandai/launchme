@@ -240,6 +240,8 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawSnitch();
         } else if (context.glassy) {
             drawGlassy();
+        } else if (context.strips && !scanning_ && !cards.empty()) {
+            drawStrips();
         } else if (context.flix && !scanning_ && !cards.empty()) {
             squircle_corner_ = compact_corner;
             drawFlix();
@@ -309,7 +311,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 drawPlatformBadge();
                 drawLibraryControls();
                 if (!context.flix_rail.empty() && context.screen == ScreenMode::shelves) drawFlixRail();
-                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top)) drawHomeTabs();
+                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top || context.strips)) drawHomeTabs();
                 if (context.glance_shortcut) drawGlanceShortcut();
                 if (context.companion && (context.companion->tile || context.companion->pill)) drawCompanionTile();
             }
@@ -326,6 +328,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawCategoryMenu();
             drawFriends();
             drawRecomp(); // Recompy's game screen and installer.
+            if (context_->emulator_setup) drawInstallCard(*context_->emulator_setup, {viewport_.width, viewport_.height, 0.26f}, modalEntrance(0x5EC2u, 0.2f), install_motion_, nullptr);
             drawGogInstall();
             drawDualSenseSetup();
             drawBulkCovers();

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.23 LANGUAGES C CXX)
+project(launchme VERSION 0.9.24 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -332,6 +332,7 @@ if(BUILD_TESTING)
     add_test(NAME game_music_settings_and_suppression COMMAND launcher_ui_tests --game-music)
     launchme_executable(store_hub_tests TEST store_hub_launchers_promotions_and_grid SOURCES tests/store_hub_tests.cpp)
     launchme_executable(recomps_tests TEST recomps_catalogue_manifest_and_install SOURCES tests/recomps_tests.cpp)
+    launchme_executable(emulator_setup_tests TEST emulator_setup_install_and_bios SOURCES tests/emulator_setup_tests.cpp)
     launchme_executable(updater_tests TEST updater_release_package_and_swap SOURCES tests/updater_tests.cpp)
     launchme_executable(aurelia_tests TEST aurelia_protocol_install_and_process SOURCES tests/aurelia_tests.cpp)
     launchme_executable(amazon_tests TEST amazon_nile_contracts SOURCES tests/amazon_tests.cpp)
