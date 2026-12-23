@@ -77,8 +77,16 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
   Open the installation folder or locate the game executable, ROM or disc image under **Launching**.
   Browse [recommended mods](docs/recommended-mods.md) and manage supported emulator profiles under **Mods**.
 - **Saves**: automatic backups of PC games (Ludusavi) and emulated games (launchme's own, with or without EmuDeck),
-  every backup listed and restorable, whole-emulator backups, Steam Cloud and Aurelia cloud shown per game.
-- **Details**: playtime, achievements (Steam, GOG, Epic, RetroAchievements), HowLongToBeat, PCGamingWiki badges,
+  every backup listed and restorable, whole-emulator backups, Steam Cloud and Aurelia cloud shown per game. Any game
+  can have save folders you choose yourself.
+- **Achievements**: a card over the game for Steam, GOG, Epic, Xbox, RetroAchievements, RPCS3, shadPS4 and DRM-free games,
+  with its own look and sounds, and a lasting copy of what you earned, whatever the store forgets.
+- **Add-ons your way**: extra textures, voices and DLC of Epic and GOG games are chosen before the installation, each
+  with its size, and can be changed later.
+- **Power and network on the couch**: battery, power modes, Wi-Fi and Bluetooth in the right drawer; a power limit (TDP),
+  also per game, on the ROG Ally and on Linux handhelds with SteamOS Manager.
+- **Wide screens**: backgrounds and screenshots made for 21:9 and 32:9 too.
+- **Details**: playtime, achievements, HowLongToBeat, PCGamingWiki badges,
   ProtonDB and Steam Deck ratings (Linux).
 - **Extras**: built-in **Soundtrack Player** (YouTube OST streaming via `yt-dlp` + offline Steam OSTs, 20-band visualizer, TV mini-player & desktop bar), game updates (Epic, GOG, Amazon, Xbox), friends from Steam, Xbox and Epic in [one list](docs/FRIENDS.md), screenshots, Notification Center, widgets, Glance news, an AI companion
   (Gemini, Claude, Grok or Ollama), Sunshine / Apollo sync, Steam account switching, plugins
