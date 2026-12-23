@@ -86,6 +86,8 @@ struct State {
     int focus = 0, hover = -2, first = 0; // first: the first row shown.
     uint32_t shown = 0;        // A new stage: its entrance starts again.
 
+    bool wide = false; // A page led by a 16:9 picture with the facts under it (a plugin's, plugin_catalogue.cpp).
+
     std::vector<std::wstring> rail; // A wizard: its steps at the card's left, in the disc's place.
     int rail_at = 0;
 
@@ -120,18 +122,20 @@ inline Medium consoleMedium(std::string_view origin) {
 struct Layout {
     float width = 1600, height = 900;
     float side = 0.40f; // The left part of the card.
+    bool wide = false;  // State::wide.
 
     static constexpr float button_height = 52, button_gap = 12, row_gap = 8;
     float margin() const { return std::clamp(width * 0.07f, 40.0f, 124.0f); }
 
     // ---- The game's page ----
     Rect poster() const {
+        if (wide) { const float w = std::min(560.0f, std::round(width * 0.36f)); return {margin(), 116, margin() + w, 116 + std::round(w * 9 / 16)}; }
         const float h = std::clamp(height - 290.0f, 240.0f, 500.0f), w = std::round(h / 1.5f);
         return {margin(), 116, margin() + w, 116 + h};
     }
     float contentLeft() const { return poster().right + 52; }
     float contentRight() const { return width - margin(); }
-    bool sideFacts() const { return contentRight() - contentLeft() > 860; }
+    bool sideFacts() const { return !wide && contentRight() - contentLeft() > 860; }
     float textRight() const { return sideFacts() ? contentRight() - 356 : contentRight(); }
     // The height a text needs at this width, by its length (the drawing trims what still would not fit).
     static float textHeight(const std::wstring& text, float width, float character, float line, int most) {
@@ -198,7 +202,9 @@ struct Layout {
         const float top = hasStatus(state) ? status(state).bottom + 14 : buttonsTop() + buttonsHeight(state) + 26;
         return {contentLeft(), top, textRight(), std::min(top + textHeight(state.description, textRight() - contentLeft(), 8.6f, 25, state.rows.empty() ? 12 : 6), height - 60)};
     }
+    static constexpr float fact_line = 40;
     Rect facts(const State& state) const {
+        if (wide) { const auto p = poster(); return {p.left, p.bottom + 24, p.right, p.bottom + 24 + 20 + fact_line * static_cast<float>(state.facts.size())}; }
         const float top = poster().top;
         return {contentRight() - 320, top, contentRight(), std::min(height - 56, top + 28 + 50 * static_cast<float>(state.facts.size()))};
     }

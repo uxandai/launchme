@@ -357,7 +357,7 @@ void Renderer::drawRecompPage(const State& ui, const Layout& layout, float alpha
     const auto poster = box(layout.poster());
     softShadow(poster, corners::square ? 0.0f : 16.0f, 30, 20, 0.6f * alpha);
     brush(toned(ui.tone, 0.8f, alpha)); target_->FillRoundedRectangle(corners::rect(poster, 16, 16), solid_.Get());
-    if (!recomp_images_.empty() && recomp_images_[0].bitmap) fillPoster(recomp_images_[0], poster, 16, reveal(recomp_images_[0]) * alpha, false, nullptr);
+    if (!recomp_images_.empty() && recomp_images_[0].bitmap) { if (ui.wide) fillImage(recomp_images_[0], poster, 16, reveal(recomp_images_[0]) * alpha); else fillPoster(recomp_images_[0], poster, 16, reveal(recomp_images_[0]) * alpha, false, nullptr); }
     else desktopCenteredText(ui.title, (poster.left + poster.right) * 0.5f, poster.top + (poster.bottom - poster.top) * 0.38f, poster.right - poster.left - 40, category_font_.Get(), white, 5);
     brush(rgba(1, 1, 1, 0.16f * alpha)); target_->DrawRoundedRectangle(corners::rect(poster, 16, 16), solid_.Get(), 1);
     paragraph(ui.credit, poster.left, poster.bottom + 20, poster.right - poster.left, toast_sub_font_.Get(), palette::muted(alpha), 3);
@@ -388,13 +388,22 @@ void Renderer::drawRecompPage(const State& ui, const Layout& layout, float alpha
     const auto text = layout.description(ui);
     if (text.bottom - text.top > 24) paragraph(ui.description, text.left, text.top, text.right - text.left, details_body_font_.Get(), palette::text(0.9f * alpha),
                                                std::max(1, static_cast<int>((text.bottom - text.top) / 25)));
-    if (layout.sideFacts() && !ui.facts.empty()) {
+    if ((ui.wide || layout.sideFacts()) && !ui.facts.empty()) {
         const auto card = box(layout.facts(ui));
         const auto ground = desktopDialogs() ? desktop_theme::current().app : D2D1::ColorF(0.022f, 0.026f, 0.034f);
         brush(rgba(ground.r, ground.g, ground.b, 0.72f * alpha)); target_->FillRoundedRectangle(corners::rect(card, 18, 18), solid_.Get());
         brush(flipped() ? cardFill(alpha) : palette::gray(1, 0.055f * alpha)); target_->FillRoundedRectangle(corners::rect(card, 18, 18), solid_.Get());
         brush(palette::gray(1, 0.09f * alpha)); target_->DrawRoundedRectangle(corners::rect(card, 18, 18), solid_.Get(), 1);
         float y = card.top + 14;
+        if (ui.wide) { // A name and its value on one line each.
+            y = card.top + 10 + Layout::fact_line * 0.5f;
+            for (const auto& [name, value] : ui.facts) {
+                const float named = std::ceil(textAdvance(name, toast_sub_font_.Get())) + 16;
+                textLine(name, card.left + 20, y, named, toast_sub_font_.Get(), palette::muted(alpha));
+                textLine(value, card.left + 20 + named, y, card.right - card.left - 40 - named, settings_body_font_.Get(), white, DWRITE_TEXT_ALIGNMENT_TRAILING);
+                y += Layout::fact_line;
+            }
+        } else
         for (const auto& [name, value] : ui.facts) {
             if (y + 50 > card.bottom) break;
             textLine(name, card.left + 20, y + 13, card.right - card.left - 40, toast_sub_font_.Get(), palette::muted(alpha));
@@ -487,7 +496,7 @@ void Renderer::drawRecompCard(const State& ui, const Layout& layout, float ease,
 void Renderer::drawRecomp() {
     if (!context_->recomp || !context_->recomp->open) return;
     const auto& ui = *context_->recomp;
-    const Layout layout{viewport_.width, viewport_.height};
+    const Layout layout{viewport_.width, viewport_.height, 0.40f, ui.wide};
     const float enter = modalEntrance(0x5EC0u, 0.24f);
     const auto screen = D2D1::RectF(0, 0, viewport_.width, viewport_.height);
     // Its key art across the screen, sinking into the window's own colour (Tryb TV: the dark) at the left and the bottom.
@@ -495,7 +504,7 @@ void Renderer::drawRecomp() {
     const auto grounded = [&](float alpha) { return rgba(ground.r, ground.g, ground.b, alpha * enter); };
     brush(grounded(1)); target_->FillRectangle(screen, solid_.Get());
     if (recomp_images_.size() > 1 && recomp_images_[1].bitmap) fillImage(recomp_images_[1], screen, 0, reveal(recomp_images_[1]) * 0.80f * enter);
-    else if (!recomp_images_.empty() && recomp_images_[0].bitmap) fillImage(recomp_images_[0], screen, 0, 0.22f * enter);
+    else if (!ui.wide && !recomp_images_.empty() && recomp_images_[0].bitmap) fillImage(recomp_images_[0], screen, 0, 0.22f * enter);
     const auto shade = [&](D2D1_POINT_2F from, D2D1_POINT_2F to, float first, float last) {
         const D2D1_GRADIENT_STOP stops_data[]{{0, grounded(first)}, {1, grounded(last)}};
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;

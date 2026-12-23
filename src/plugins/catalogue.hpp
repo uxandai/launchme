@@ -1,5 +1,5 @@
 #pragma once
-// The plugins offered in Ustawienia → Pluginy → Katalog: catalogue.json of github.com/uxandai/launchme-plugins, written there
+// The plugins offered in Sklepy → Pluginy: catalogue.json of github.com/uxandai/launchme-plugins, written there
 // by its own build (tools/catalogue.py). It names a ZIP for each system with its SHA-256; a package is opened only when
 // the checksum agrees, and only addresses of that repository's releases are taken. Reading and downloading: on a worker.
 #include "manifest.hpp"
@@ -14,6 +14,7 @@
 namespace plugins::catalogue {
 inline constexpr std::wstring_view address = L"https://raw.githubusercontent.com/uxandai/launchme-plugins/main/catalogue.json";
 inline constexpr std::string_view packages = "https://github.com/uxandai/launchme-plugins/releases/download/";
+inline constexpr std::string_view pictures = "https://raw.githubusercontent.com/uxandai/launchme-plugins/main/plugins/"; // Thumbnails.
 inline constexpr uint64_t max_package = 64ull * 1024 * 1024;
 
 struct Credit { std::wstring name; std::string url; };
@@ -23,6 +24,8 @@ struct Entry {
     std::wstring author;
     std::vector<std::string> languages; // Only of use in these (translations); empty: any.
     std::vector<Credit> credits;        // The projects it uses.
+    std::vector<std::string> network;   // The sites it may ask for something.
+    std::string image;                  // Its thumbnail, 16:9.
     int sdk = 1;
     std::string url, sha256;            // This system's package; empty without one.
     uint64_t size = 0;

@@ -691,13 +691,49 @@
     void loadSoundThemes();
     bool soundThemeActivate(const settings_ui::Row& row);
     void useSoundPack(const std::wstring& name); // Chosen and heard at once.
-    // Pluginy → Katalog (src/app/plugin_catalogue.cpp) and what plugins ask to have fetched (src/app/plugin_requests.cpp).
+    // The plugin shop (Sklepy → Pluginy; src/app/plugin_catalogue.cpp) and what plugins ask to have fetched (src/app/plugin_requests.cpp).
     struct PluginCatalogue {
         std::vector<plugins::catalogue::Entry> list;
         bool loading = false, failed = false, read = false;
         std::string installing;  // Being downloaded or installed.
         std::string switch_on;   // Installed from here for the first time: on at once.
+        enum class View { all, installed, updates } view = View::all;
+        std::wstring query;
+        uint64_t query_at = 0;   // The typed text is applied when it rests until this time.
+        uint64_t read_at = 0;    // GetTickCount64 of the list.
+        std::string page;        // The plugin whose own page was opened from the shop: Back returns there.
+        bool from_settings = false;   // Ustawienia → Pluginy opened the shop: Back returns there.
+        bool settings_return = false; // The shop opened a plugin's settings: Back returns to the shop.
+        std::string confirm_remove;   // "Potwierdź?" on this plugin's row.
     } plugin_catalogue_;
+    struct PluginInfo { // One plugin, from the catalogue, the installed ones and those that came with Launchme.
+        std::string id, version, license, homepage, image;
+        std::wstring name, about, author;
+        std::vector<std::string> languages, network;
+        std::vector<plugins::catalogue::Credit> credits;
+        uint64_t size = 0;
+        const plugins::catalogue::Entry* offer = nullptr;
+        const plugins::Plugin* here = nullptr;
+        bool shipped = false, newer = false, busy = false; // shipped: not installed, and its package is here.
+    };
+    std::optional<PluginInfo> pluginInfo(const std::string& id) const;
+    std::vector<PluginInfo> pluginInfos() const;
+    int pluginUpdates() const;
+    void pluginsChanged();
+    plugin_ui::Page pluginShopPage() const;
+    void showPluginShop(bool refreshed);
+    void openPluginShop(bool from_settings = false);
+    void pluginShopCommand(const std::string& command, const std::wstring* query);
+    void pluginShopAccept(const plugin_ui::Row& row);
+    bool pluginShopBack();
+    bool pluginOfferOpen() const;
+    void openPluginOffer(const std::string& id);
+    std::optional<recomp::App> pluginOfferApp(const std::string& page) const;
+    void composePluginOffer();
+    void pluginOfferAct(recomps_ui::Act act, int index);
+    void installPluginZip();
+    void pluginListRows();
+    bool pluginRemoveRow(const std::string& id);
     // UI tests never ask the network: empty, the list is "not available".
     std::function<HttpResponse(const std::wstring&, size_t)> plugin_catalogue_get_;
     plugins::catalogue::Fetch plugin_catalogue_fetch_;
@@ -706,7 +742,6 @@
     std::shared_ptr<std::atomic_bool> plugin_requests_cancel_;
     const plugins::catalogue::Entry* pluginOffer(const std::string& id) const;
     void loadPluginCatalogue();
-    bool pluginCatalogueRows(); // True on its pages: the rows are made. Else its own row was put on the category's page.
     bool pluginCatalogueActivate(const settings_ui::Row& row);
     void installPluginOffer(const std::string& id);
     void dropPluginCommand(); // Its answer is not wanted any more: the page was left.

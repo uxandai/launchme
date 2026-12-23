@@ -1,4 +1,4 @@
-// The Stores' first two built-in tabs (the third, Recompy: recomps.cpp), before the store plugins' own (Settings → System → Funkcje):
+// The Stores' first two built-in tabs (Recompy: recomps.cpp; Pluginy: plugin_catalogue.cpp), before the store plugins' own (Settings → System → Funkcje):
 //   Launchery  the store clients, streaming apps and front ends of src/store/launchers.hpp as tiles, the
 //              installed ones first, chips above to narrow them; a tile opens its card, which installs
 //              one (winget or the vendor's signed installer; on Linux a question first: the native
@@ -134,7 +134,8 @@ int Launcher::storeTabOf(const std::string& owner) const {
     if (storeHubTabs() && owner == store_hub::launchers_id) return 0;
     if (storeHubTabs() && owner == store_hub::promos_id) return 1;
     if (storeHubTabs() && owner == store_hub::recomps_id) return 2;
-    if (storeHubTabs() && store_hub::tab_count > 3 && owner == store_hub::switch_id) return 3;
+    if (storeHubTabs() && store_hub::plugins_tab > 3 && owner == store_hub::switch_id) return 3;
+    if (storeHubTabs() && owner == store_hub::plugins_id) return store_hub::plugins_tab;
     if (storeHubTabs() > store_hub::tab_count && owner == store_hub::romm_id) return store_hub::tab_count;
     const auto found = std::find_if(plugin_menu_.begin(), plugin_menu_.end(), [&](const auto& entry) { return entry.plugin == owner; });
     return found == plugin_menu_.end() ? -1 : storeHubTabs() + static_cast<int>(found - plugin_menu_.begin());
@@ -440,11 +441,12 @@ void Launcher::promosCommand(const std::string& command, const std::wstring* que
 void Launcher::storeHubTyped() {
     if (!storeHubPage()) return;
     if (plugin_page_.plugin == store_hub::promos_id) store_hub_.query_at = GetTickCount64() + 220;
+    else if (plugin_page_.plugin == store_hub::plugins_id) plugin_catalogue_.query_at = GetTickCount64() + 220;
     else if (plugin_page_.plugin == store_hub::romm_id) romm_.query_at = GetTickCount64() + 220;
     else recompsTyped();
 }
 
-// Shows a built-in tab (0 Launchery, 1 Promocje, 2 Recompy, macOS: 3 Switch; the last one RomM). refreshed: the same tab again with new facts; its
+// Shows a built-in tab (0 Launchery, 1 Promocje, 2 Recompy, macOS: 3 Switch, then Pluginy; the last one RomM). refreshed: the same tab again with new facts; its
 // focus and scroll stay.
 void Launcher::openStoreHub(int tab, bool refreshed) {
     if (!profileMay(profiles::Action::stores)) return;
@@ -463,6 +465,9 @@ void Launcher::openStoreHub(int tab, bool refreshed) {
     } else if (tab == store_hub::tab_count) {
         if (!refreshed) rommLoad(false);
         showPluginPage(store_hub::romm_id, rommPage(), false, refreshed);
+    } else if (tab == store_hub::plugins_tab) {
+        if (!refreshed) plugin_catalogue_.from_settings = false;
+        showPluginShop(refreshed);
     } else if (tab == 3) {
         if (!refreshed) switchLoad(false);
         showPluginPage(store_hub::switch_id, switchPage(), false, refreshed);
@@ -481,6 +486,7 @@ void Launcher::openStoreHub(int tab, bool refreshed) {
 void Launcher::storeHubRefresh() {
     if (!storeHubPage() || plugin_page_.dialog) return;
     // A page that had nothing to pick yet (still loading) hands the focus to the first tile that arrives.
+    if (plugin_page_.plugin == store_hub::plugins_id) { showPluginShop(true); return; } // Shown without the tabs as well.
     const bool waiting = std::none_of(plugin_page_.rows.begin(), plugin_page_.rows.end(), [](const auto& row) { return row.actionable(); });
     openStoreHub(std::max(0, storeTabOf(plugin_page_.plugin)), true);
     if (waiting && plugin_page_.focus < 0) { plugin_page_.focus = plugin_page_.firstTile(); selected_ = static_cast<size_t>(std::max(0, plugin_page_.focus)); }
@@ -493,6 +499,7 @@ void Launcher::storeHubReload() {
     if (plugin_page_.plugin == store_hub::recomps_id) recompsLoad(true);
     else if (plugin_page_.plugin == store_hub::switch_id) switchLoad(true);
     else if (plugin_page_.plugin == store_hub::romm_id) rommLoad(true);
+    else if (plugin_page_.plugin == store_hub::plugins_id) loadPluginCatalogue();
     else if (plugin_page_.plugin == store_hub::promos_id) storeHubLoadPromos(true); else storeHubDetect();
     storeHubRefresh();
 }
@@ -579,6 +586,7 @@ void Launcher::storeHubAccept() {
     if (!row.actionable()) return;
     if (plugin_page_.plugin == store_hub::recomps_id || plugin_page_.plugin == store_hub::switch_id) { recompsAccept(row); return; }
     if (plugin_page_.plugin == store_hub::romm_id) { rommAccept(row); return; }
+    if (plugin_page_.plugin == store_hub::plugins_id) { pluginShopAccept(row); return; }
     if (plugin_page_.plugin == store_hub::promos_id && row.input) {
         closeKeyboard();
         const auto query = plugin_page_.query;
@@ -843,6 +851,10 @@ void Launcher::pollStoreHub() {
         hub.query_at = 0;
         if (storeHubPage() && plugin_page_.plugin == store_hub::promos_id && plugin_page_.query != hub.filter.query) promosCommand("search");
     }
+    if (plugin_catalogue_.query_at && GetTickCount64() >= plugin_catalogue_.query_at) {
+        plugin_catalogue_.query_at = 0;
+        if (storeHubPage() && plugin_page_.plugin == store_hub::plugins_id && plugin_page_.query != plugin_catalogue_.query) pluginShopCommand("search", nullptr);
+    }
     if (hub.handed.empty() || hub.detecting || !storeHubPage() || plugin_page_.plugin != store_hub::launchers_id) return;
     const auto now = GetTickCount64();
     if (now < hub.detect_at) return;
@@ -851,20 +863,20 @@ void Launcher::pollStoreHub() {
 }
 
 // A grid page's columns follow the room it is drawn in: the TV screen's column or the desktop sheet's.
-std::pair<float, float> Launcher::storeHubRoom(bool desktop, bool posters) const {
+std::pair<float, float> Launcher::storeHubRoom(bool desktop, bool posters, bool wide) const {
     if (desktop) {
         const auto view = renderer_.desktopViewport();
         const auto panel = desktop_ui::artworkSheet(view.width, view.height, desktopSheetDock()).panel();
-        return {panel.right - panel.left - 48, posters ? 148.0f : 190.0f};
+        return {panel.right - panel.left - 48, posters ? 148.0f : wide ? 270.0f : 190.0f};
     }
     const auto view = drawerViewport();
-    return {plugin_ui::Layout{view.width, view.height}.contentWidth(), posters ? 196.0f : plugin_ui::Page::tile_minimum};
+    return {plugin_ui::Layout{view.width, view.height}.contentWidth(), posters ? 196.0f : wide ? 400.0f : plugin_ui::Page::tile_minimum};
 }
 void Launcher::arrangeStoreHub() {
     if (!plugin_page_.tiled || plugin_drawer_active_) return;
     const float before = plugin_page_.arranged_width;
     plugin_page_.compact = desktopStorePage();
-    const auto [width, minimum] = storeHubRoom(plugin_page_.compact, plugin_page_.posters);
+    const auto [width, minimum] = storeHubRoom(plugin_page_.compact, plugin_page_.posters, plugin_page_.wide);
     plugin_page_.arrange(width, minimum);
     if (plugin_page_.arranged_width != before) requestStoreHubArt();
 }

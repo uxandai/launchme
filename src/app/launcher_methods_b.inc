@@ -899,6 +899,7 @@ private:
     void settingsChoose(const settings_ui::Row& row); // A choice row's picked option (settingsActivate).
     void settingsToggle(const settings_ui::Row& row); // A switch row; saves and repaints itself.
     bool settingsResetRow(const settings_ui::Row& row); // Its badge button (Row::reset): back to the default.
+    bool clearRemovals();
 public:
     void recentSearchDelete() { if (recentSearchFocused()) askForgetSearch(); } // Delete on Szukaj gier's recent list.
     bool settingsResetFocused(); // Delete or the pad's X on the focused row; false when it has no reset.

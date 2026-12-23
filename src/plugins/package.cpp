@@ -60,18 +60,19 @@ void validateDll(const std::filesystem::path& dll) {
     if (elf.e_machine != processor || elf.e_type != ET_DYN) throw std::runtime_error("Plugin must be a shared object for this processor");
 #endif
 }
-Manifest inspectPackage(const std::filesystem::path& file) {
+std::string readPackageFile(const std::filesystem::path& file, const std::string& name, size_t limit) {
     const auto bytes = readFile(file, 64 * 1024 * 1024);
     mz_zip_archive zip{};
     if (!mz_zip_reader_init_mem(&zip, bytes.data(), bytes.size(), 0)) throw std::runtime_error("Invalid ZIP archive");
     struct Close { mz_zip_archive* zip; ~Close() { mz_zip_reader_end(zip); } } close{&zip};
-    const auto index = mz_zip_reader_locate_file(&zip, "plugin.json", nullptr, MZ_ZIP_FLAG_CASE_SENSITIVE);
+    const auto index = mz_zip_reader_locate_file(&zip, name.c_str(), nullptr, MZ_ZIP_FLAG_CASE_SENSITIVE);
     mz_zip_archive_file_stat stat{};
-    if (index < 0 || !mz_zip_reader_file_stat(&zip, index, &stat) || stat.m_uncomp_size > 64 * 1024) throw std::runtime_error("Invalid bundled manifest");
-    std::string manifest(static_cast<size_t>(stat.m_uncomp_size), '\0');
-    if (!mz_zip_reader_extract_to_mem(&zip, index, manifest.data(), manifest.size(), 0)) throw std::runtime_error("Invalid bundled manifest CRC");
-    return parseManifest(manifest);
+    if (index < 0 || !mz_zip_reader_file_stat(&zip, index, &stat) || stat.m_uncomp_size > limit) throw std::runtime_error("Invalid package: " + name);
+    std::string out(static_cast<size_t>(stat.m_uncomp_size), '\0');
+    if (!mz_zip_reader_extract_to_mem(&zip, index, out.data(), out.size(), 0)) throw std::runtime_error("Invalid package CRC: " + name);
+    return out;
 }
+Manifest inspectPackage(const std::filesystem::path& file) { return parseManifest(readPackageFile(file, "plugin.json", 64 * 1024)); }
 Manifest extractPackage(const std::filesystem::path& file, const std::filesystem::path& staging) {
     const auto bytes = readFile(file, 64 * 1024 * 1024);
     mz_zip_archive zip{};

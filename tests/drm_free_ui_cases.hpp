@@ -55,7 +55,7 @@ int LauncherUiTest::drmFree(HWND window) {
     if (!capture(L"drm-free-overview.png")) return 2102;
     const auto view = app.renderer_.viewport();
     const auto layout = Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);
-    const auto cog = layout.pluginCog(1, 0);
+    const auto cog = layout.pluginCog(1, 0, app.settings_rows_[1]);
     app.settingsClick((cog.left + cog.right) * 0.5f, (cog.top + cog.bottom) * 0.5f);
     // Its page: Dodaj grę (elsewhere than on Windows also from an installer), the scan and its background switch, the
     // folders' tile and the games added by hand.

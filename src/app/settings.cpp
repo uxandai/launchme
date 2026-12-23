@@ -42,6 +42,7 @@ void Launcher::openSettings() {
     profiles_.settings_open = false; // An administrator's PIN opens them once.
     color_editor_ = {};
     settings_page_exits_ = false;
+    plugin_catalogue_.settings_return = false;
     settings_reveal_ = false;
     platforms_all_ = false; // Biblioteka: "Więcej platform" starts closed.
     settings_state_.closeAll();
@@ -151,7 +152,7 @@ void Launcher::settingsMove(int amount) {
     }
     if (!drm_confirm_.empty()) { drm_confirm_.clear(); buildSettingsRows(); } // Moving away cancels "Potwierdź".
     if (settings_confirm_id_) { settings_confirm_id_.reset(); settings_confirm_key_.clear(); buildSettingsRows(); }
-    if (!storage_.confirm_delete_key.empty()) { storage_.confirm_delete_key.clear(); buildSettingsRows(); }
+    if (clearRemovals()) buildSettingsRows();
 #ifndef _WIN32
     if (!compat_.confirm.empty() && !settings_state_.editing) { compat_.confirm.clear(); buildSettingsRows(); }
 #endif
@@ -382,13 +383,13 @@ void Launcher::settingsAdjust(int amount) {
     } else if (settings_state_.editing && !settings_rows_.empty()) {
         const auto& row = settings_rows_[settings_state_.row()];
         if (row.control == Control::platform || Layout::hasDangerBadge(row)) {
+            const bool cog_first = row.control == Control::platform && Layout::hasDangerBadge(row); // A plugin: its options, then "Odinstaluj".
             if (amount < 0) {
-                settings_state_.editing = false;
-                if (!storage_.confirm_delete_key.empty()) { storage_.confirm_delete_key.clear(); buildSettingsRows(); }
+                if (cog_first && settings_state_.subcontrol == 1) settings_state_.subcontrol = 0; else settings_state_.editing = false;
+                if (clearRemovals()) buildSettingsRows();
                 audio_.navigate();
-            } else if (Layout::hasDangerBadge(row)) {
-                navigationBoundary();
-            }
+            } else if (cog_first && settings_state_.subcontrol == 0) { settings_state_.subcontrol = 1; audio_.navigate(); }
+            else if (Layout::hasDangerBadge(row)) navigationBoundary();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
@@ -401,7 +402,7 @@ void Launcher::settingsAdjust(int amount) {
     } else if (amount < 0) settings_state_.options = false;
     else if (!settings_rows_.empty() && (settings_rows_[settings_state_.row()].control == Control::platform ||
              Layout::hasDangerBadge(settings_rows_[settings_state_.row()]))) {
-        settings_state_.editing = true;
+        settings_state_.editing = true; settings_state_.subcontrol = 0;
         audio_.navigate();
     }
     else { settingsActivate(); return; }
@@ -432,7 +433,7 @@ void Launcher::settingsActivate() {
     }
     if (settings_state_.row() < 0 || settings_state_.row() >= static_cast<int>(settings_rows_.size())) return;
     const auto row = settings_rows_[settings_state_.row()];
-    if (settings_state_.editing && Layout::hasDangerBadge(row)) {
+    if (dangerFocused(settings_state_, row)) {
         settingsResetRow(row);
         return;
     }
@@ -830,6 +831,13 @@ bool Launcher::settingsNeedsConfirm(const settings_ui::Row& row) const {
     }
 }
 
+// "Potwierdź?" on a red button is taken back; true when one was asked.
+bool Launcher::clearRemovals() {
+    const bool asked = !storage_.confirm_delete_key.empty() || !plugin_catalogue_.confirm_remove.empty();
+    storage_.confirm_delete_key.clear(); plugin_catalogue_.confirm_remove.clear();
+    return asked;
+}
+
 // A row's badge button (Row::reset): its value back to the default (a game's option, compat_activate.cpp).
 bool Launcher::settingsResetRow(const Row& row) {
     if (row.reset.empty()) return false;
@@ -837,6 +845,7 @@ bool Launcher::settingsResetRow(const Row& row) {
     if (row.reset.starts_with("views:")) { resetLibraryViews(std::string_view(row.reset).substr(6)); return true; }
     // Pamięć masowa: two-press confirmed uninstall / Trash deletion of any game.
     if (row.reset.starts_with("storage-delete:")) return storageDeleteGame(row.reset.substr(15));
+    if (row.reset.starts_with("plugin-remove:")) return pluginRemoveRow(row.reset.substr(14));
 #ifndef _WIN32
     return compatResetOption(row);
 #else
@@ -902,7 +911,8 @@ void Launcher::settingsClick(float x, float y) {
         return;
     }
     if (row.control == Control::platform) {
-        settings_state_.editing = (hasOptionsButton(row.id) ? layout.pluginCog(index, settings_state_.offset()) : layout.connect(index, settings_state_.offset())).contains(x, y);
+        settings_state_.subcontrol = 0;
+        settings_state_.editing = (hasOptionsButton(row.id) ? layout.pluginCog(index, settings_state_.offset(), row) : layout.connect(index, settings_state_.offset())).contains(x, y);
         settingsActivate();
     } else if (row.control == Control::slider) {
         settings_state_.editing = true;

@@ -309,10 +309,11 @@ struct Layout : Sheet {
     }
     Rect toggle(int i, float s, float right_edge) const { const float y = controlY(i, s); return {right_edge - 40, y - 11, right_edge, y + 11}; }
     Rect track(int i, float s) const { const float y = controlY(i, s); return {right() - 64 - 200, y - 10, right() - 64, y + 10}; }
-    Rect cog(int i, float s) const { const float y = controlY(i, s); return {right() - 34, y - 17, right(), y + 17}; }
+    static float dangerRoom(const Row& item) { return settings_ui::Layout::hasDangerBadge(item) ? (settings_ui::Layout::isIconBadge(item) ? 34.0f : 112.0f) + 8.0f : 0.0f; }
+    Rect cog(const Row& item, int i, float s) const { const float y = controlY(i, s), end = right() - dangerRoom(item); return {end - 34, y - 17, end, y + 17}; }
     // The switch of each kind of row, at its right edge.
     float toggleRight(const Row& item) const {
-        if (item.control == Control::platform) return settings_ui::hasOptionsButton(item.id) ? cog(0, 0).left - 14 : action(0, 0).left - 16;
+        if (item.control == Control::platform) return settings_ui::hasOptionsButton(item.id) ? right() - dangerRoom(item) - 48 : action(0, 0).left - 16;
         return right();
     }
     // Where a row's controls begin: its text (and badge) end before them.

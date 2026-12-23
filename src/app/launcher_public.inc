@@ -810,7 +810,7 @@
     void launchersCommand(const std::string& command);
     void promosCommand(const std::string& command, const std::wstring* query = nullptr);
     void storeHubTyped(); // The search field of a built-in tab was edited.
-    std::pair<float, float> storeHubRoom(bool desktop, bool posters) const; // A grid page's width and its smallest tile's.
+    std::pair<float, float> storeHubRoom(bool desktop, bool posters, bool wide = false) const; // A grid page's width and its smallest tile's.
     void storeHubAccept();
     // A launcher's card: the dialog a tile opens, with what can be done with it now (confirm: "Odinstalować?").
     void openLauncherCard(const std::string& id, bool confirm = false);

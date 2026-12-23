@@ -1,7 +1,8 @@
-// Included after LauncherUiTest: Ustawienia → Pluginy → Katalog pluginów (src/app/plugin_catalogue.cpp): the list, a plugin's
-// page, a download with a wrong checksum, the installation that switches the plugin on, an update; and what a plugin asks
+// Included after LauncherUiTest: the plugin shop (Sklepy → Pluginy, src/app/plugin_catalogue.cpp) and Ustawienia → Pluginy: the
+// tiles, the search, a plugin's page, a download with a wrong checksum, the installation that switches the plugin on, an
+// update, switching off and uninstalling from the list; and what a plugin asks
 // Launchme to fetch (src/app/plugin_requests.cpp): the answer goes back to the same command, leaving the page drops it.
-// Captures: plugin-catalogue*.png, plugin-waiting.png.
+// Captures: plugin-shop*.png, plugin-offer*.png, plugin-settings*.png, plugin-waiting.png.
 
 int LauncherUiTest::pluginCatalogue(HWND window) {
     using settings_ui::Id;
@@ -30,46 +31,85 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
         return it == app.settings_rows_.end() ? -1 : static_cast<int>(it - app.settings_rows_.begin());
     };
     const auto press = [&](int row) { app.settings_state_.options = true; app.settings_state_.selected[app.settings_state_.category] = row; app.settingsActivate(); };
+    const auto tile = [&](const std::string& id) {
+        const auto& rows = app.plugin_page_.rows;
+        const auto it = std::find_if(rows.begin(), rows.end(), [&](const auto& row) { return row.tile && row.id == id; });
+        return it == rows.end() ? -1 : static_cast<int>(it - rows.begin());
+    };
+    const auto row = [&](const std::string& command) {
+        const auto& rows = app.plugin_page_.rows;
+        const auto it = std::find_if(rows.begin(), rows.end(), [&](const auto& one) { return one.command == command; });
+        return it == rows.end() ? -1 : static_cast<int>(it - rows.begin());
+    };
+    const auto choose = [&](int index) { app.plugin_page_.focus = index; app.selected_ = static_cast<size_t>(index); app.pluginPageAccept(); };
+    const auto shop = [&] { return app.storeHubPage() && app.plugin_page_.plugin == store_hub::plugins_id && !app.recompOpen(); };
+    using recomps_ui::Act;
+    const auto button = [&](Act act) { for (const auto& one : app.recomps_.ui.buttons) if (one.act == act) return &one; return static_cast<const recomps_ui::Button*>(nullptr); };
+    const auto plugins_settings = [&] { return app.settingsOpen() && app.settings_state_.category == static_cast<int>(settings_ui::Category::plugins) && !app.settings_state_.subpage(); };
+    // Thumbnails: this repository's own.
+    app.store_hub_image_ = [](const std::string& image) {
+        std::filesystem::path folder = "plugins"; // The test runs in the repository or in its build folder.
+        if (std::error_code ec; !std::filesystem::exists(folder / "achievements" / "thumbnail.jpg", ec)) folder = std::filesystem::path("..") / "plugins";
+        return file_io::readBytes(folder / (image.find("nxtranslate") != image.npos ? "achievements" : "howlongtobeat") / "thumbnail.jpg", 4 * 1024 * 1024);
+    };
 
-    // ---- Without the network the page says so and offers another try.
+    // ---- From the settings; without the network the page says so and still has the way in for a ZIP.
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::plugins)); app.buildSettingsRows();
-    if (app.settings_rows_.size() != 2 || app.settings_rows_[0].page != Page::plugin_catalogue || find(Id::plugin_install) != 1) return 23001;
+    if (app.settings_rows_.size() != 2 || find(Id::plugin_shop) != 0 || find(Id::plugin_install) != 1) return 23001;
     press(0);
-    if (!app.settings_state_.at(Page::plugin_catalogue) || app.settings_rows_.size() != 1 || app.settings_rows_[0].id != Id::plugin_catalogue_retry || app.settings_rows_[0].locked) return 23002;
-    if (!capture(L"plugin-catalogue-offline.png")) return 23003;
+    if (!shop() || app.plugin_page_.status.empty() || row("zip") < 0 || !app.plugin_page_.hasSearch()) return 23002;
+    if (!capture(L"plugin-shop-offline.png")) return 23003;
+    app.back();
+    if (!plugins_settings()) return 23030;
 
-    // ---- The list: this language's first, one for others below.
+    // ---- The list: this language's first, one for others below; what came with Launchme is offered again.
     const std::string sum(64, 'a'), system(plugins::host_architecture);
-    const auto entry = [&](const char* id, const char* name, const char* about, const char* languages, int sdk, const char* credits) {
-        return std::string(R"({"id":")") + id + R"(","version":"1.2.0","sdk":)" + std::to_string(sdk) + R"(,"name":")" + name + R"(","description":")" + about + R"(","author":"uxandai","license":"GPL-3.0",)" +
-            R"("homepage":"https://github.com/uxandai/launchme-plugins","languages":[)" + languages + R"(],"credits":[)" + credits + R"(],"packages":{")" + system +
+    const auto entry = [&](const char* id, const char* name, const char* about, const char* languages, int sdk, const char* credits, const char* author = "uxandai") {
+        return std::string(R"({"id":")") + id + R"(","version":"1.2.0","sdk":)" + std::to_string(sdk) + R"(,"name":")" + name + R"(","description":")" + about + R"(","author":")" + author + R"(","license":"GPL-3.0",)" +
+            R"("homepage":"https://github.com/uxandai/launchme-plugins","network":["github.com","api.github.com"],"image":"https://raw.githubusercontent.com/uxandai/launchme-plugins/main/plugins/)" + (std::string_view(id) == "test.translations" ? "nxtranslate" : id) + R"(/thumbnail.jpg",)" +
+            R"("languages":[)" + languages + R"(],"credits":[)" + credits + R"(],"packages":{")" + system +
             R"(":{"url":"https://github.com/uxandai/launchme-plugins/releases/download/packages-1/)" + id + R"(.zip","sha256":")" + sum + R"(","size":245760}}})";
     };
     const auto current = text_encoding::utf8(std::wstring(i18n::localeName())).substr(0, 2);
     const auto list = std::string(R"({"format":1,"plugins":[)") +
-        entry("test.translations", "NXTranslate", "Polskie tłumaczenia gier na Switcha, z wydań ich autorów. Instalują się jako mod w emulatorze.", ("\"" + current + "\"").c_str(), 2,
+        entry("test.translations", "NXTranslate", "Polskie tłumaczenia gier na Switcha, z wydań ich autorów. Instalują się jako mod w emulatorze, a grę zostawiają bez zmian.", ("\"" + current + "\"").c_str(), 2,
               R"j({"name":"NXTranslate (Tieru)","url":"https://github.com/TieruYT/NXTranslate"})j") + "," +
         entry("test.newer", "Plugin z przyszłości", "Potrzebuje nowszego programu.", "", 99, "") + "," +
-        entry("test.other", "Fan translations", "Only for Japanese.", "\"ja\"", 1, "") + "]}";
+        entry("test.other", "Fan translations", "Only for Japanese.", "\"ja\"", 1, "", "Ann") + "]}";
     app.plugin_catalogue_get_ = [list](const std::wstring& url, size_t) {
         HttpResponse reply;
         if (url == plugins::catalogue::address) { reply.status = 200; reply.body.assign(list.begin(), list.end()); }
         return reply;
     };
-    press(0);
-    if (!pumpFor([&] { return app.plugin_catalogue_.read; }) || app.settings_rows_.size() != 3 || app.settings_rows_[0].key != "test.translations" || app.settings_rows_[2].key != "test.other" ||
-        app.settings_rows_[2].section != tr(L"Dla innych języków")) return 23004;
-    if (!capture(L"plugin-catalogue.png")) return 23005;
+    plugins::Shipped shipped;
+    shipped.manifest = plugins::parseManifest(R"({"apiVersion":1,"architecture":")" + system + R"(","id":"launchme.howlongtobeat","version":"1.1.1","entry":"howlongtobeat)" + std::string(plugins::library_extension) +
+        R"(","thumbnail":"thumbnail.jpg","name":"HowLongToBeat","description":"Czas głównej fabuły i porównanie z Twoim czasem gry w Szczegółach oraz widżecie aktywnej gry."})");
+    shipped.zip = "howlongtobeat.zip"; shipped.thumbnail = "howlongtobeat.jpg"; // What store_hub_image_ above is asked for.
+    app.plugins_.shipped = {shipped};
+    app.openStores(); app.openStoreTab(store_hub::plugins_tab);
+    if (!pumpFor([&] { return app.plugin_catalogue_.read; }) || !shop() || !app.storeTabsShown() || app.storeTabIndex() != store_hub::plugins_tab) return 23004;
+    if (tile("test.translations") < 0 || tile("launchme.howlongtobeat") < 0 || tile("test.other") < tile("test.newer") || app.plugin_page_.rows[static_cast<size_t>(tile("test.newer"))].badge != tr(L"Wymaga nowszego Launchme")) return 23005;
+    pumpFor([&] { return app.recomps_.picture_pending.empty(); });
+    if (app.recomps_.pictures.empty()) { std::cerr << "thumbnails: failed " << app.recomps_.picture_failed.size() << ", cards " << app.cards_.size() << '\n'; return 23045; }
+    if (!capture(L"plugin-shop.png")) return 23031;
+
+    // ---- The search takes any word of the name, the description or the authors; Back leaves it first.
+    app.plugin_page_.focus = 0; app.plugin_page_.query = L"tlumaczenia tieru"; app.pluginShopCommand("search", nullptr);
+    if (tile("test.translations") < 0 || tile("test.newer") >= 0 || tile("launchme.howlongtobeat") >= 0) return 23032;
+    if (!capture(L"plugin-shop-search.png")) return 23033;
+    app.back();
+    if (!shop() || tile("test.newer") < 0 || !app.plugin_page_.query.empty()) return 23034;
 
     // ---- One that needs a newer launchme cannot be installed; the pages open in the browser.
-    press(1);
-    if (!app.settings_state_.at(Page::plugin_offer) || find(Id::plugin_offer_install) != 0 || !app.settings_rows_[0].locked || app.settings_rows_[0].value != tr(L"Wymaga nowszego Launchme")) return 23006;
-    press(0);
-    if (!app.plugin_catalogue_.installing.empty()) return 23007;
-    app.back(); press(0);
-    if (find(Id::plugin_link, "https://github.com/TieruYT/NXTranslate") != 2 || !capture(L"plugin-catalogue-offer.png")) return 23008;
-    press(2);
-    if (opened.size() != 1 || opened[0] != L"https://github.com/TieruYT/NXTranslate") return 23009;
+    choose(tile("test.newer"));
+    if (!app.pluginOfferOpen() || button(Act::install) || app.recomps_.ui.status.empty()) return 23006;
+    app.back();
+    if (!shop() || app.plugin_page_.rows[static_cast<size_t>(app.plugin_page_.focus)].id != "test.newer") return 23007;
+    choose(tile("test.translations"));
+    if (!button(Act::install) || app.recomps_.ui.rows.size() != 2 || !capture(L"plugin-offer.png")) return 23008;
+    app.browse_ = [](const std::wstring& url) { opened.push_back(url); };
+    app.recompAct(Act::issue, 0); app.recompAct(Act::page, -1);
+    if (opened.size() != 2 || opened[0] != L"https://github.com/TieruYT/NXTranslate" || opened[1] != L"https://github.com/uxandai/launchme-plugins") return 23009;
 
     // ---- A package that is not the catalogue's is thrown away.
     std::filesystem::path written;
@@ -80,19 +120,20 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
         return true;
     };
     app.notifications_.clear();
-    press(0);
-    if (app.plugin_catalogue_.installing != "test.translations" || app.settings_rows_[0].value != tr(L"Pobieranie…")) return 23010;
+    app.recompAct(Act::install, -1);
+    if (app.plugin_catalogue_.installing != "test.translations" || button(Act::install) || app.recomps_.ui.progress != -2) return 23010;
     if (!pumpFor([&] { return app.plugin_catalogue_.installing.empty(); }) || std::filesystem::exists(written) || app.notifications_.size() != 1 ||
-        app.notifications_[0].kind != NotificationKind::error || app.plugins_busy_) return 23011;
+        app.notifications_[0].kind != NotificationKind::error || app.plugins_busy_ || !button(Act::install)) return 23011;
 
     // ---- Installed from here: on at once. An update keeps the switch as the player left it.
     plugins::Plugin plugin;
     plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"sdk":2,"architecture":")" + system + R"(","id":"test.translations","version":"1.0.0","entry":"fixture)" + std::string(plugins::library_extension) +
-        R"(","name":"NXTranslate","network":["github.com"],"contributions":[{"id":"translate","kind":"context","platform":"Switch","title":"Polskie tłumaczenie","command":"open"},{"id":"list","kind":"page","title":"Wszystkie tłumaczenia","command":"list"}]})");
-    const auto finish = [&](plugins::Job::Kind kind, bool enabled) {
+        R"(","name":"NXTranslate","network":["github.com"],"settings":[{"id":"quiet","type":"boolean","title":"Bez powiadomień","default":false}],"contributions":[{"id":"translate","kind":"context","platform":"Switch","title":"Polskie tłumaczenie","command":"open"},{"id":"list","kind":"page","title":"Wszystkie tłumaczenia","command":"list"}]})");
+    const auto finish = [&](plugins::Job::Kind kind, bool enabled, bool present = true) {
         auto message = std::make_unique<PluginsMessage>();
         message->job.kind = kind; message->job.plugin = plugin.manifest.id; message->job.epoch = app.plugin_epoch_;
-        plugin.enabled = enabled; message->snapshot.plugins = {plugin};
+        plugin.enabled = enabled; message->snapshot.shipped = {shipped};
+        if (present) message->snapshot.plugins = {plugin};
         app.onPlugins(std::move(message));
     };
     app.plugin_catalogue_.installing = app.plugin_catalogue_.switch_on = "test.translations";
@@ -101,10 +142,39 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     if (!app.plugin_catalogue_.installing.empty() || app.plugin_jobs_->jobs.size() != 1 || app.plugin_jobs_->jobs[0].kind != plugins::Job::Kind::enable || !app.plugin_jobs_->jobs[0].value.flag) return 23012;
     app.plugin_jobs_->jobs.clear();
     finish(plugins::Job::Kind::enable, true);
-    if (app.settings_rows_[0].id != Id::plugin_offer_install || app.settings_rows_[0].value != tr(L"Zaktualizuj") || !capture(L"plugin-catalogue-update.png")) return 23013;
-    while (app.settings_state_.subpage()) app.back();
-    if (app.settings_rows_[0].value.find(L"1") == std::wstring::npos || find(Id::plugin_enabled, "test.translations") != 2 || app.settings_rows_[2].section != tr(L"Zainstalowane")) return 23014;
+    if (!app.pluginOfferOpen() || !button(Act::update) || !button(Act::play) || !button(Act::option) || button(Act::option)->label != tr(L"Wyłącz") || !capture(L"plugin-offer-update.png")) return 23013;
+    app.recompAct(Act::option, -1);
+    if (app.plugin_jobs_->jobs.size() != 1 || app.plugin_jobs_->jobs[0].value.flag) return 23035;
+    app.plugin_jobs_->jobs.clear();
+    finish(plugins::Job::Kind::enable, true);
+
+    // ---- Its options and its own page, each back to the shop.
+    app.recompAct(Act::settings, -1);
+    if (!app.settingsOpen() || app.settings_state_.plugin() != "test.translations") return 23036;
+    app.back();
+    if (!shop() || !app.storeTabsShown() || app.plugin_page_.rows[static_cast<size_t>(tile("test.translations"))].badge != tr(L"Aktualizacja")) return 23037;
+    if (!capture(L"plugin-shop-update.png")) return 23038;
+
+    // ---- The settings' list: a switch, the options and "Odinstaluj", asked twice.
+    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::plugins)); app.buildSettingsRows();
+    const int own = find(Id::plugin_enabled, "test.translations");
+    if (own != 1 || app.settings_rows_[0].badge.find(L"1") == std::wstring::npos || app.settings_rows_[1].section != tr(L"Aktywne pluginy") || !settings_ui::Layout::hasDangerBadge(app.settings_rows_[1])) return 23014;
+    app.settings_state_.options = true; app.settings_state_.selected[app.settings_state_.category] = own;
     if (!capture(L"plugin-settings-list.png")) return 23015;
+    app.settingsAdjust(1);
+    if (!app.settings_state_.editing || settings_ui::dangerFocused(app.settings_state_, app.settings_rows_[static_cast<size_t>(own)])) return 23039;
+    app.settingsAdjust(1);
+    if (!settings_ui::dangerFocused(app.settings_state_, app.settings_rows_[static_cast<size_t>(own)])) return 23040;
+    app.settingsActivate();
+    if (!app.plugin_jobs_->jobs.empty() || app.settings_rows_[static_cast<size_t>(own)].badge != tr(L"Potwierdź?") || !capture(L"plugin-settings-remove.png")) return 23041;
+    app.settingsAdjust(-1);
+    if (app.settings_rows_[static_cast<size_t>(own)].badge == tr(L"Potwierdź?")) return 23042;
+    app.settingsAdjust(1); app.settingsActivate(); app.settingsActivate();
+    if (app.plugin_jobs_->jobs.size() != 1 || app.plugin_jobs_->jobs[0].kind != plugins::Job::Kind::remove) return 23043;
+    app.plugin_jobs_->jobs.clear();
+    finish(plugins::Job::Kind::remove, false, false);
+    if (find(Id::plugin_enabled) >= 0) return 23044;
+    finish(plugins::Job::Kind::enable, true);
 
     // ---- Its page, from its settings; the plugin asks for a file first.
     app.openSettingsPage(Page::plugin, "test.translations");

@@ -265,7 +265,7 @@ void Renderer::drawSettings() {
         const float y = Layout::middle(r);
         const bool selected = state.options && state.row() == i;
         const bool hovered = context_->settings_hover_row == i;
-        const bool badge_focused = selected && state.editing && Layout::hasDangerBadge(item);
+        const bool badge_focused = selected && dangerFocused(state, item);
         const bool control_focus = selected && !badge_focused && (state.editing || item.control == Control::action);
         float text_left = r.left + 24 + 36.0f * static_cast<float>(item.indent);
         // Platforms: the store's mark in a fixed-width column, so every name starts at one line.
@@ -313,7 +313,7 @@ void Renderer::drawSettings() {
             drawSettingsTiles(layout, item, i, scroll, selected && 1.0f - solid > 0.004f);
             continue;
         }
-        const float controls_left = hasOptionsButton(item.id) ? r.right - 324 :
+        const float controls_left = hasOptionsButton(item.id) ? r.right - Layout::options_controls - Layout::dangerRoom(item) :
                                     (item.control == Control::action && Layout::hasDangerBadge(item)) ? layout.actionButton(i, scroll, item).left :
                                     layout.controlsLeft(item.control);
         // What the row has room for: thin rows (DRM-free games) one line of description; a row with
@@ -404,7 +404,7 @@ void Renderer::drawSettings() {
             chevron(chevron_x, y, 1, selected ? accent : gray(0.68f));
         } else if (item.control == Control::page && optionsTile(item)) {
             // Emulacja among the platforms: its summary, then the platforms' cog.
-            const auto cog = layout.pluginCog(i, scroll);
+            const auto cog = layout.pluginCog(i, scroll, item);
             textLine(item.value, controls_left - 40, y, cog.left - 16 - (controls_left - 40), body, gray(0.78f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             drawCog(cog, faint(button(cog, selected, hovered), 0.85f));
         } else if (item.control == Control::page) {
@@ -431,10 +431,10 @@ void Renderer::drawSettings() {
             const float toggle_on = i < static_cast<int>(context_->settings_toggles.size()) ?
                                     context_->settings_toggles[static_cast<size_t>(i)] : (item.checked ? 1.0f : 0.0f);
             if (hasOptionsButton(item.id)) {
-                stateLabel(item.checked, false, r.right - 184, y);
-                toggle(r.right - 114, y, toggle_on);
-                const auto cog = layout.pluginCog(i, scroll);
-                drawCog(cog, faint(button(cog, selected && state.editing, hovered), 0.85f));
+                const auto cog = layout.pluginCog(i, scroll, item);
+                stateLabel(item.checked, false, cog.left - 112, y);
+                toggle(cog.left - 42, y, toggle_on);
+                drawCog(cog, faint(button(cog, selected && state.editing && !badge_focused, hovered), 0.85f));
                 continue;
             }
             stateLabel(item.checked, false, r.right - 292, y);
@@ -687,7 +687,7 @@ void Renderer::fitSettingsDescriptions(std::vector<settings_ui::Row>& rows, cons
         if (desktop || layout.compact || row.description.empty() || line <= 0) { row.lines = 0; continue; }
         // The text width drawSettings gives the row (its title and description end before the controls).
         const float text_left = layout.contentLeft() + 24;
-        const float controls_left = hasOptionsButton(row.id) ? layout.contentRight() - 324 : layout.controlsLeft(row.control);
+        const float controls_left = hasOptionsButton(row.id) ? layout.contentRight() - Layout::options_controls - Layout::dangerRoom(row) : layout.controlsLeft(row.control);
         const int wrapped = static_cast<int>(std::lround(paragraph(row.description, 0, 0, controls_left - 24 - text_left, body, {}, 8, false) / line));
         // A standard row holds the title, one line of description and the tags; up to three lines grow it.
         if (row.tags.empty()) row.lines = wrapped > 2 ? std::min(wrapped, 4) : 0; // Two lines fit a standard row.

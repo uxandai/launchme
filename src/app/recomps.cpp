@@ -483,6 +483,7 @@ void Launcher::requestRecompArt() {
 // ---- A game's screen ----------------------------------------------------------------------------
 
 std::optional<recomp::App> Launcher::recompApp(const std::string& id) {
+    if (auto plugin = pluginOfferApp(id)) return plugin;
     const auto* game = recompState().find(id);
     const auto icon = [&](recomp::App& app) { // A Switch game's own icon, once it is built.
         if (game && switchGame(id) && !game->foreign) app.cover = "file:" + utf8Lenient((game->folder / L"icon.jpg").wstring());
@@ -564,7 +565,8 @@ void Launcher::composeRecomp() {
     ui.credit = nx ? std::wstring(tr(L"Lista zgodności: heyflorin i społeczność")) + L"  ·  nxnative (seedds), MIT" : app.origin.empty() ? std::wstring{} : !app.listed.empty() ? std::wstring(L"recompiled-games-list, wangxiaoxiang5599, CC BY 4.0") : std::wstring(tr(L"Katalog: RecompLauncher")) + L", " + tr(L"autor") + L" " + recomp::catalog_author;
     const auto button = [&](Act act, std::wstring label, bool primary = false, bool danger = false, bool enabled = true) { ui.buttons.push_back({act, std::move(label), primary, danger, enabled}); };
 
-    if (ui.stage == Stage::game && nx) switchGamePage(app, installed, working, waiting);
+    if (pluginOfferOpen()) composePluginOffer(); // The plugin shop's page of one plugin (plugin_catalogue.cpp).
+    else if (ui.stage == Stage::game && nx) switchGamePage(app, installed, working, waiting);
     else if (ui.stage == Stage::game) {
         ui.eyebrow = joined({origin, wideLenient(app.released.substr(0, 4)), app.genres.empty() ? genreName(app.genre) : app.genres});
         ui.subtitle = joined({app.name == app.title() ? std::wstring{} : app.name, app.author, app.version.empty() ? std::wstring{} : std::wstring(tr(L"wersja")) + L" " + wideLenient(app.version)});
@@ -763,7 +765,7 @@ void Launcher::composeRecomp() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-recomps_ui::Layout Launcher::recompLayout() const { const auto view = renderer_.viewport(); return {view.width, view.height}; }
+recomps_ui::Layout Launcher::recompLayout() const { const auto view = renderer_.viewport(); return {view.width, view.height, 0.40f, recomps_.ui.wide}; }
 
 void Launcher::recompStage(Stage stage) {
     auto& ui = recomps_.ui;
@@ -1049,6 +1051,7 @@ void Launcher::recompUninstall(const std::string& id) {
 // ---- Keys, pad and mouse ------------------------------------------------------------------------
 
 void Launcher::recompAct(Act act, int index) {
+    if (pluginOfferOpen()) { pluginOfferAct(act, index); return; }
     auto& r = recomps_;
     const auto id = r.ui.id;
     const auto app = recompApp(id);

@@ -26,7 +26,7 @@ std::wstring desktopPlayedWhen(uint64_t seconds); // desktop.cpp
 // The Stores' tabs, and a question one of them opens over itself (a launcher's card): the store's sheet either way.
 bool Launcher::desktopStorePage() const {
     if (!desktop_mode_ || screen_ != ScreenMode::plugin_page) return false;
-    return storeTabsShown() || (stores_open_ && !friends_open_ && !plugin_drawer_active_ && (plugin_page_.subpage() || plugin_page_.dialog));
+    return storeTabsShown() || (!plugin_drawer_active_ && !friends_open_ && plugin_page_.plugin == store_hub::plugins_id) || (stores_open_ && !friends_open_ && !plugin_drawer_active_ && (plugin_page_.subpage() || plugin_page_.dialog));
 }
 
 bool Launcher::desktopSheet() const {
@@ -434,7 +434,7 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
         return {L.action(index, s).contains(x, y) ? K::action : K::row, index};
     case Control::fold: return {K::row, index}; // The whole heading opens or closes its section.
     case Control::platform:
-        if (settings_ui::hasOptionsButton(item.id)) { if (L.cog(index, s).contains(x, y)) return {K::cog, index}; }
+        if (settings_ui::hasOptionsButton(item.id)) { if (L.cog(item, index, s).contains(x, y)) return {K::cog, index}; }
         else if (L.action(index, s).contains(x, y)) return {K::action, index};
         break;
     default: break;
@@ -607,7 +607,7 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
     }
     case K::tile: case K::tile_action: settings_state_.tile = hit.sub; settingsActivate(); return;
     case K::cog: case K::action:
-        if (item.control == Control::platform) settings_state_.editing = true;
+        if (item.control == Control::platform) { settings_state_.editing = true; settings_state_.subcontrol = 0; }
         settingsActivate();
         return;
     case K::toggle: settingsActivate(); return;

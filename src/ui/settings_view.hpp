@@ -28,7 +28,7 @@ enum class Category { appearance, library, emulation, saves, compat, media, audi
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
                 ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, dualsense_game_light, focus_spring, flix_size,
-                plugin_install, plugin_enabled, plugin_setting, plugin_remove, plugin_catalogue_retry, plugin_offer, plugin_offer_install, plugin_link, plugin_open_page, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
+                plugin_install, plugin_enabled, plugin_setting, plugin_remove, plugin_shop, plugin_offer_install, plugin_open_page, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
                  app_add, app_found, app_added, app_scan, drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
                  glow_level, cover_art_glow, glass_sweep, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, identify_in_background, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
@@ -244,8 +244,6 @@ enum class Control { choice, toggle, slider, secret, platform, action, layout, t
 // row it was opened from. Pages nest (a DRM-free catalogue → its found games).
 enum class Page {
     plugin, platform, drm_games, screenscraper, custom_games,
-    plugin_catalogue, // Pluginy → Katalog: what can be downloaded (src/app/plugin_catalogue.cpp).
-    plugin_offer,     // One of them (key: its id): who made it, what it uses, its source and the installation.
     // Settings grouped behind one tile (Control::page).
     layout_options, cover_focus, backdrop, videos, service_keys, sounds, screensaver,
     sound_themes, // Dźwięki interfejsu → Motywy AudioLoadera: deckthemes.com's sound themes (src/app/sound_themes.cpp).
@@ -907,7 +905,14 @@ struct Layout {
         r.left = r.right - actionWidth(item); // A longer value gets a wider button, as far as a choice's field.
         return r;
     }
-    Rect pluginCog(int index, float scroll) const { const auto r = row(index, scroll); const float y = middle(r); return {r.right - 72, y - 22, r.right - 24, y + 22}; }
+    // "Odinstaluj" at the end of a plugin's row moves the rest of its controls to the left.
+    static float dangerRoom(const Row& item) { return hasDangerBadge(item) ? (isIconBadge(item) ? 48.0f : 156.0f) + 12.0f : 0.0f; }
+    static constexpr float options_controls = 324; // A switch with its word and the options' button, from the row's right edge.
+    Rect pluginCog(int index, float scroll, const Row& item) const {
+        const auto r = row(index, scroll);
+        const float y = middle(r), right = r.right - 24 - dangerRoom(item);
+        return {right - 48, y - 22, right, y + 22};
+    }
     // Left edge of a row's right-hand controls; the row's title and description end before it.
     float controlsLeft(Control control) const {
         const float right = contentRight();
@@ -1062,4 +1067,6 @@ struct Layout {
     Rect colorSave() const { const auto p = colorPanel(); return {p.right - 204, p.bottom - 72, p.right - 28, p.bottom - 28}; }
     Rect colorCancel() const { const auto s = colorSave(); return {s.left - 192, s.top, s.left - 16, s.bottom}; }
 };
+// The focus stands on the row's red button (a plugin's row: past its options).
+inline bool dangerFocused(const State& state, const Row& row) { return state.editing && Layout::hasDangerBadge(row) && (row.control != Control::platform || state.subcontrol == 1); }
 } // namespace settings_ui

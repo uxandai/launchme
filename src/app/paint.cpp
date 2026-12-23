@@ -220,7 +220,7 @@ void Launcher::paint(bool overlay) {
     }
     if (storeTabsShown()) {
         static constexpr const wchar_t* hub[]{trKey(L"Launchery"), trKey(L"Promocje"), trKey(L"Recompy")};
-        for (int i = 0; i < storeHubTabs(); ++i) context.store_tabs.push_back({i < static_cast<int>(std::size(hub)) ? std::wstring(tr(hub[i])) : std::wstring(i < store_hub::tab_count ? L"Switch" : L"RomM"), 0, {}, true}); // Switch: macOS only.
+        for (int i = 0; i < storeHubTabs(); ++i) context.store_tabs.push_back({i < static_cast<int>(std::size(hub)) ? std::wstring(tr(hub[i])) : i == store_hub::plugins_tab ? std::wstring(tr(L"Pluginy")) : std::wstring(i < store_hub::tab_count ? L"Switch" : L"RomM"), 0, {}, true}); // Switch: macOS only.
         for (const auto& entry : plugin_menu_) context.store_tabs.push_back({entry.item.title.localized(), 0, {}, true});
         context.store_tab = storeTabIndex();
         context.strip_hints = settings_.input_hints; context.hint_device = hintDevice(); // The LB/RB caps beside the strip, as in the library.

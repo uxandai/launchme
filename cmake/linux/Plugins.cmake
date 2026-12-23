@@ -40,11 +40,13 @@ function(launchme_linux_plugin name)
     file(GENERATE OUTPUT "${stage}/plugin.json" CONTENT "${manifest}\n")
     set(assets)
     set(asset_files)
-    if(EXISTS "${folder}/NOTICE.md")
-        configure_file("${folder}/NOTICE.md" "${stage}/NOTICE.md" COPYONLY)
-        list(APPEND assets NOTICE.md)
-        list(APPEND asset_files "${stage}/NOTICE.md")
-    endif()
+    foreach(asset NOTICE.md thumbnail.jpg)
+        if(EXISTS "${folder}/${asset}")
+            configure_file("${folder}/${asset}" "${stage}/${asset}" COPYONLY)
+            list(APPEND assets "${asset}")
+            list(APPEND asset_files "${stage}/${asset}")
+        endif()
+    endforeach()
     add_custom_command(OUTPUT "${package}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/plugin-packages"
         COMMAND ${CMAKE_COMMAND} -E tar cf "${package}" --format=zip -- plugin.json "${name}.so" ${assets}

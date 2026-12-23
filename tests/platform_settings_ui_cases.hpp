@@ -57,7 +57,7 @@ int LauncherUiTest::pcSettings(HWND window) {
     app.settings_state_.selected[app.settings_state_.category] = position(GameSource::gog); app.ensureSettingVisible();
     app.settings_motion_.valid = false; app.paint();
     const auto view = app.renderer_.viewport(); const auto layout = Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);
-    const auto cog = layout.pluginCog(position(GameSource::gog), app.settings_state_.offset());
+    const auto cog = layout.pluginCog(position(GameSource::gog), app.settings_state_.offset(), app.settings_rows_[position(GameSource::gog)]);
     const auto dispatched_before = dispatched.size();
     app.settingsClick((cog.left + cog.right) * 0.5f, (cog.top + cog.bottom) * 0.5f);
     if (app.settings_state_.platform() != GameSource::gog) return 2002;

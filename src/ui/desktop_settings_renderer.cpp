@@ -335,7 +335,7 @@ void Renderer::drawDesktopSettings() {
             desktopFill({r.left + 9, r.top - settings_sheet::row_gap, r.left + 11, r.bottom}, 1, gray(1, 0.07f));
             r.left += 24.0f * static_cast<float>(item.indent);
         }
-        const bool badge_focused = selected && state.editing && settings_ui::Layout::hasDangerBadge(item);
+        const bool badge_focused = selected && settings_ui::dangerFocused(state, item);
         const bool fold = item.control == Control::fold;
         const float flash = context_->settings_flash_row == i ? context_->settings_flash_level : 0.0f;
         if (in_group) {
@@ -510,9 +510,9 @@ void Renderer::drawDesktopSettings() {
             const float toggle_right = L.toggleRight(item);
             desktopSwitch({toggle_right - 40, cy - 11, toggle_right, cy + 11}, toggle_on, false, hovered(Kind::toggle));
             if (settings_ui::hasOptionsButton(item.id)) {
-                const auto c = L.cog(i, s);
+                const auto c = L.cog(item, i, s);
                 draw(ui::IconButton{.r = c, .icon = glyph::settings, .hover = hovered(Kind::cog), .plate = true});
-                if (view.keyboard && selected && state.editing) desktopFocusRing(c, 8);
+                if (view.keyboard && selected && state.editing && !badge_focused) desktopFocusRing(c, 8);
             } else {
                 const auto a = L.action(i, s);
                 desktopButton(a, 1, hovered(Kind::action), view.pressed == SheetHit{Kind::action, i}, true, 0, item.value);
@@ -574,7 +574,7 @@ void Renderer::drawDesktopSettings() {
             const auto a = L.action(i, s);
             if (settings_ui::optionsTile(item)) {
                 // Emulacja among the platforms: its summary, then the platforms' cog.
-                const auto c = L.cog(i, s);
+                const auto c = L.cog(item, i, s);
                 draw(ui::IconButton{.r = c, .icon = glyph::settings, .hover = hover_row ? 1.0f : 0.0f, .plate = true});
                 textLine(item.value, a.left - 120, cy, c.left - 12 - (a.left - 120), desktop_font_.Get(), gray(0.78f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                 break;

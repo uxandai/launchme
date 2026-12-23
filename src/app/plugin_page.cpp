@@ -26,7 +26,10 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
     if (!drawer) {
         if (screen_ != ScreenMode::plugin_page && screen_ != ScreenMode::store) stores_open_ = stores_opening_;
         stores_opening_ = false;
-        if (stores_open_ && !owner.empty() && storeTabOf(owner) != storeTabIndex()) store_tab_ = std::max(0, storeTabOf(owner));
+        if (screen_ != ScreenMode::plugin_page) plugin_catalogue_.page.clear();
+        // A plugin's own page opened from the shop stays under the shop's tab.
+        const int tab = storeHubTabs() && !owner.empty() && plugin_catalogue_.page == owner && storeTabOf(owner) < 0 ? store_hub::plugins_tab : storeTabOf(owner);
+        if (stores_open_ && !owner.empty() && tab != storeTabIndex()) store_tab_ = std::max(0, tab);
     }
     if (drawer && !page.rows.empty() && page.rows.front().input) {
         // The drawer has no text entry: its pages list results only.
@@ -235,6 +238,7 @@ void Launcher::pluginPageCommand(const std::string& command, const std::wstring*
         if (plugin_page_.plugin == store_hub::recomps_id || plugin_page_.plugin == store_hub::switch_id) recompsCommand(command, query);
         else if (plugin_page_.plugin == store_hub::romm_id) rommCommand(command, query);
         else if (plugin_page_.plugin == store_hub::promos_id) promosCommand(command, query);
+        else if (plugin_page_.plugin == store_hub::plugins_id) pluginShopCommand(command, query);
         else launchersCommand(command);
         return;
     }
@@ -388,6 +392,11 @@ bool Launcher::pluginPageBack() {
         plugin_page_.focus = plugin_page_.firstTile();
         selected_ = static_cast<size_t>(std::max(0, plugin_page_.focus));
         audio_.navigate();
+        return true;
+    }
+    if (shown && storeHubPage() && plugin_page_.plugin == store_hub::plugins_id) return pluginShopBack();
+    if (shown && !plugin_drawer_active_ && plugin_page_.back_command.empty() && !plugin_catalogue_.page.empty() && plugin_catalogue_.page == plugin_page_.plugin) {
+        openPluginShop(); audio_.navigate(); // A plugin's own page, opened from the shop.
         return true;
     }
     if (shown && storeHubPage() && plugin_page_.dialog) { openStoreHub(0); audio_.navigate(); return true; }

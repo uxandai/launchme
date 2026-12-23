@@ -86,6 +86,10 @@ const Plugin* Snapshot::find(const std::string& id) const {
     for (const auto& p : plugins) if (p.manifest.id == id) return &p;
     return nullptr;
 }
+const Shipped* Snapshot::shippedAs(const std::string& id) const {
+    const auto found = std::find_if(shipped.begin(), shipped.end(), [&](const auto& one) { return one.manifest.id == id; });
+    return found == shipped.end() ? nullptr : &*found;
+}
 std::vector<Action> Snapshot::contributions(std::string_view kind, const Game* game) const {
     std::vector<Action> result;
     for (const auto& p : plugins) if (p.enabled && p.error.empty())
@@ -198,10 +202,26 @@ std::string Manager::install(const std::filesystem::path& zip) {
     if (!old_revision.empty()) { std::error_code ec; std::filesystem::remove_all(root_ / L"packages" / old_revision, ec); }
     return id;
 }
+// Its picture for the shop, taken out of the package once for each version; empty without one.
+std::filesystem::path Manager::shippedThumbnail(const Manifest& manifest, const std::filesystem::path& zip) const {
+    if (manifest.thumbnail.empty()) return {};
+    const auto file = root_ / L"thumbnails" / (manifest.id + "-" + manifest.version + (manifest.thumbnail.ends_with(".png") ? ".png" : ".jpg"));
+    std::error_code ec;
+    if (std::filesystem::exists(file, ec)) return file;
+    try {
+        const auto bytes = readPackageFile(zip, manifest.thumbnail, 2 * 1024 * 1024);
+        std::filesystem::create_directories(file.parent_path());
+        std::ofstream out(file, std::ios::binary);
+        if (out.write(bytes.data(), static_cast<std::streamsize>(bytes.size())).good()) return file;
+    } catch (const std::exception&) {} // The shop shows its name instead.
+    return {};
+}
 void Manager::ensureBundled(const std::string& id, const std::filesystem::path& zip) {
-    if ((bundled_.contains(id) && !entries_.contains(id)) || !std::filesystem::exists(zip)) return;
+    if (!std::filesystem::exists(zip)) return;
     const auto manifest = inspectPackage(zip);
     if (manifest.id != id) throw std::runtime_error("Bundled package ID mismatch");
+    if (std::none_of(shipped_.begin(), shipped_.end(), [&](const auto& one) { return one.manifest.id == id; })) shipped_.push_back({manifest, zip, shippedThumbnail(manifest, zip)});
+    if (bundled_.contains(id) && !entries_.contains(id)) return; // Uninstalled: it stays so.
     const bool existing = entries_.contains(id);
     if (existing) {
         const auto before = version(get(id).plugin.manifest.version), after = version(manifest.version);
@@ -277,8 +297,10 @@ json::Value Manager::invoke(const std::string& id, const std::string& method, co
 }
 Snapshot Manager::snapshot() const {
     Snapshot out;
+    out.shipped = shipped_;
     for (const auto& [id, e] : entries_) {
         auto p = e.plugin;
+        if (!p.manifest.thumbnail.empty()) p.thumbnail = root_ / L"packages" / e.revision / p.manifest.thumbnail;
         for (const auto& s : p.manifest.settings) if (s.type == "secret")
             p.settings.properties[s.id] = string(text(p.settings, s.id).empty() ? "" : "set");
         out.plugins.push_back(std::move(p));

@@ -329,7 +329,7 @@ private:
     // badge in its corner and the two caption lines below, in the given fonts.
     void drawStoreChip(const plugin_ui::Row& row, D2D1_RECT_F r, bool focused, bool hovered);
     void drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_F picture, bool focused, bool hovered, IDWriteTextFormat* word_font,
-                       IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption, bool draw_ring = true);
+                       IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption, bool draw_ring = true, int about_lines = 1, float about_room = 0); // about_lines: of the subtitle, in about_room more than the caption.
     void drawDownloads(); // Pobierania (src/ui/downloads_renderer.cpp).
     static std::wstring downloadsHeading(const downloads_ui::State& state);
     void drawDownloadHero(const downloads_ui::State& state, size_t index, D2D1_RECT_F box, bool tv, bool focused, float alpha);

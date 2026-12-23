@@ -61,6 +61,9 @@ std::optional<std::vector<Entry>> parse(std::string_view document, std::string_v
             Credit one{text_encoding::wideLenient(text(credit, "name")), text(credit, "url")};
             if (entry.credits.size() < 8 && !one.name.empty() && one.name.size() <= 120 && page(one.url)) entry.credits.push_back(std::move(one));
         }
+        for (const auto& site : field(item, "network").elements) if (entry.network.size() < 16 && !site.stringOr().empty() && site.stringOr().size() <= 200) entry.network.push_back(site.text);
+        entry.image = text(item, "image");
+        if (!page(entry.image) || !entry.image.starts_with(pictures) || entry.image.find("..") != entry.image.npos || !(entry.image.ends_with(".png") || entry.image.ends_with(".jpg"))) entry.image.clear();
         const auto& package = field(field(item, "packages"), system);
         const auto& size = field(package, "size");
         const auto url = text(package, "url"), sum = text(package, "sha256");

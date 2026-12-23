@@ -285,7 +285,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         else add(HintButton::accept, tr(L"Wybierz"));
         if (settings_state_.at(settings_ui::Page::home_rows) && row && row->id == settings_ui::Id::home_row && homeRowMovable(row->key))
             add(HintButton::accept, tr(L"Przytrzymaj: przesuń")); // A or Enter held lifts the row (home_rows.cpp).
-        if (row && !row->reset.empty()) hints.push_back({HintButton::search, tr(L"Przywróć domyślne"), L"Del"}); // A game's own value.
+        if (row && !row->reset.empty()) hints.push_back({HintButton::search, row->badge_danger ? tr(L"Odinstaluj") : tr(L"Przywróć domyślne"), L"Del"}); // A game's own value; a plugin's bin.
         if (row && row->control == settings_ui::Control::sources && !row->tiles.empty() &&
             row->tiles[std::clamp(settings_state_.tile, 0, static_cast<int>(row->tiles.size()) - 1)].level >= 0)
             add(HintButton::shoulders, tr(L"Głośność")); // The focused source's volume, LB/RB or PgUp/PgDn.

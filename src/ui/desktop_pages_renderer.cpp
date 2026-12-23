@@ -431,8 +431,8 @@ void Renderer::drawDesktopStorePage() {
             const float x = left + row.left;
             const Rect cell{x, y + 4, x + row.width, y + 4 + row.picture};
             drawStoreTile(row, i, box(cell), view.keyboard && page.focus == static_cast<int>(i), row.actionable() && view.hover == hit,
-                          desktop_title_font_.Get(), desktop_font_.Get(), desktop_small_font_.Get(), 52);
-            if (row.actionable()) desktopHot(hit, {cell.left, cell.top, cell.right, cell.bottom + (row.span > 1 ? 0.0f : plugin_ui::Page::compact_caption)});
+                          desktop_title_font_.Get(), desktop_font_.Get(), desktop_small_font_.Get(), 52, true, page.about_lines, page.aboutRoom());
+            if (row.actionable()) desktopHot(hit, {cell.left, cell.top, cell.right, cell.bottom + (row.span > 1 ? 0.0f : plugin_ui::Page::compact_caption + page.aboutRoom())});
             continue;
         }
         const Rect r{left, y, right, y + h - 8};

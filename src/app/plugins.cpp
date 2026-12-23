@@ -321,14 +321,14 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
         }
         if (screen_ == ScreenMode::plugin_page && !storeHubPage()) {
             const auto* owner = plugins_.find(plugin_page_.plugin);
-            if (!owner || !owner->enabled) showCategory(category_);
+            if (!owner || !owner->enabled) { if (plugin_catalogue_.page == plugin_page_.plugin) openPluginShop(); else showCategory(category_); }
         }
         if (!storeEnabled()) {
             store_results_.clear();
             if (screen_ == ScreenMode::store || (screen_ == ScreenMode::details && detail_catalog_)) showCategory(category_);
             if (detail_return_ == ScreenMode::store) detail_return_ = ScreenMode::shelves;
         }
-        if (settingsOpen()) buildSettingsRows();
+        pluginsChanged();
     };
     // A failure is applied before any early return below (a launch, a superseded command): a
     // quarantined plugin must not stay shown as enabled until the next management job.
@@ -373,7 +373,7 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
     if (job.kind == plugins::Job::Kind::install && message->error.empty() && std::exchange(plugin_catalogue_.switch_on, {}) == job.plugin && !job.plugin.empty()) {
         plugins::Job on; on.kind = plugins::Job::Kind::enable; on.plugin = job.plugin; on.value = plugins::wire::boolean(true);
         submitPlugin(std::move(on)); // Chosen in the catalogue: at work without another switch.
-        if (settingsOpen()) buildSettingsRows();
+        pluginsChanged();
     }
     // Achievements answer quietly: a failure shows on their screen, not as a notification.
     if (job.kind == plugins::Job::Kind::achievements) { if (receivePluginAchievements(*message)) InvalidateRect(hwnd_, nullptr, FALSE); return; }
@@ -565,15 +565,7 @@ void Launcher::pluginSettingsRows() {
     using namespace settings_ui;
     if (settings_state_.in(Page::plugin) && !plugins_.find(settings_state_.plugin())) settings_state_.close(Page::plugin);
     if (!settings_state_.in(Page::plugin)) {
-        if (pluginCatalogueRows()) return; // Its page, or one plugin's.
-        settings_rows_.push_back({Id::plugin_install, Control::action, tr(L"Zainstaluj plugin z ZIP"), {}, plugins_busy_ ? tr(L"Przetwarzanie…") : tr(L"Zainstaluj")});
-        const auto first = settings_rows_.size();
-        for (const auto& p : plugins_.plugins) {
-            Row enabled{Id::plugin_enabled, Control::platform, p.manifest.name.localized(), p.error.empty() ?
-                p.manifest.description.localized() : text_encoding::wideLenient(p.error), {}, p.enabled};
-            enabled.key = p.manifest.id; settings_rows_.push_back(std::move(enabled));
-        }
-        if (settings_rows_.size() > first) settings_rows_[first].section = tr(L"Zainstalowane");
+        pluginListRows();
         return;
     }
     const auto& p = *plugins_.find(settings_state_.plugin());
@@ -611,29 +603,14 @@ void Launcher::pluginSettingsRows() {
 bool Launcher::pluginSettingsActivate(const settings_ui::Row& row) {
     using namespace settings_ui;
     if (pluginCatalogueActivate(row)) return true;
-    if (row.id != Id::plugin_install && row.id != Id::plugin_enabled && row.id != Id::plugin_setting && row.id != Id::plugin_remove) return false;
+    if (row.id != Id::plugin_enabled && row.id != Id::plugin_setting && row.id != Id::plugin_remove) return false;
     if (plugins_busy_) return true;
     if (row.id == Id::plugin_enabled && settings_state_.editing) {
         openSettingsPage(Page::plugin, row.key);
         return true;
     }
     plugins::Job job; job.plugin = row.key;
-    if (row.id == Id::plugin_install) {
-        job.kind = plugins::Job::Kind::install;
-        if (!pick_plugin_) {
-            file_browser::Request request;
-            request.title = tr(L"Zainstaluj plugin z ZIP");
-            request.extensions = {L".zip"};
-            request.native = [this] { return pickPluginPackage(hwnd_); };
-            openFileBrowser(std::move(request), [this, job](const std::filesystem::path& picked) mutable {
-                if (plugins_busy_) return;
-                job.file = picked;
-                submitPlugin(std::move(job)); buildSettingsRows();
-            });
-            return true;
-        }
-        job.file = pick_plugin_(hwnd_); if (job.file.empty()) return true; // Tests: an injected picker.
-    } else if (row.id == Id::plugin_enabled) { job.kind = plugins::Job::Kind::enable; job.value = plugins::wire::boolean(!row.checked); }
+    if (row.id == Id::plugin_enabled) { job.kind = plugins::Job::Kind::enable; job.value = plugins::wire::boolean(!row.checked); }
     else if (row.id == Id::plugin_remove) job.kind = plugins::Job::Kind::remove;
     else {
         const auto* p = plugins_.find(row.key); if (!p) return true;

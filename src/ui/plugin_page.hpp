@@ -103,9 +103,13 @@ struct Page {
     static constexpr size_t max_filter_columns = 3; // A plugin's own page has at most two (parse).
     bool tiled = false;
     bool posters = false; // Tall 2:3 pictures (Recompy) instead of wide ones.
+    bool wide = false;    // Larger tiles, about three beside each other: a plugin is chosen by its description.
+    int about_lines = 0;  // The plugin shop: the subtitle in up to so many lines under the title.
     int columns = 0;
     bool compact = false; // The desktop window's smaller letters and captions.
     float tile_width = 0, tile_height = 0, arranged_width = 0;
+    float aboutLine() const { return compact ? 17.0f : 21.0f; }
+    float aboutRoom() const { return about_lines > 1 ? static_cast<float>(about_lines - 1) * aboutLine() + 4 : 0.0f; } // On top of a caption's.
     static constexpr float chip_height = 44, chip_gap = 10, compact_caption = 52;
     bool mosaic() const { return std::any_of(rows.begin(), rows.end(), [](const Row& row) { return row.chip || row.span > 1; }); }
 
@@ -126,7 +130,7 @@ struct Page {
         int column = 0;
         float line = 0;
         bool had_section = false;
-        const float step = tile_height + tile_caption + tile_gap;
+        const float step = tile_height + tile_caption + aboutRoom() + tile_gap;
         int beside = 0;       // Lines still standing beside a big tile, the current one too.
         float chip_x = -1, chip_line = 0;
         for (auto& row : rows) {
@@ -152,7 +156,7 @@ struct Page {
                 line = total; total += 2 * step;
                 row.top = line; row.column = 0; row.extent = 2 * step; row.left = 0;
                 row.width = 2 * tile_width + tile_gap;
-                row.picture = 2 * tile_height + tile_caption + tile_gap + (compact ? compact_caption : 0.0f);
+                row.picture = 2 * tile_height + tile_caption + aboutRoom() + tile_gap + (compact ? compact_caption : 0.0f);
                 if (columns > 2) { beside = 2; column = 2; }
                 continue;
             }
@@ -390,7 +394,7 @@ struct Layout {
     Box tile(const Page& page, size_t i) const {
         const auto& row = page.rows[i];
         const float x = left + row.left, y = rowTop(page, i);
-        return {x, y, x + row.width, y + row.picture + (row.chip || row.span > 1 ? 0.0f : Page::tile_caption)};
+        return {x, y, x + row.width, y + row.picture + (row.chip || row.span > 1 ? 0.0f : Page::tile_caption + page.aboutRoom())};
     }
 
     float contentWidth() const { return width - 2 * left; }

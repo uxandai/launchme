@@ -344,6 +344,7 @@ void Launcher::back(bool escape) {
                     libraryBandFocus(found == tiles.end() ? band : static_cast<int>(found - tiles.begin()));
                     return;
                 }
+                if (std::exchange(plugin_catalogue_.settings_return, false)) { openPluginShop(); return; } // A plugin's options, from the shop.
                 showCategory(category_);
                 // Visibility changes rebuild the shelves. Restore the opener by identity if it is still visible.
                 if (tile && !desktopActive()) {
@@ -360,7 +361,7 @@ void Launcher::back(bool escape) {
         if (epic_state_.state == epic::State::preparing || epic_state_.state == epic::State::signing_in || epic_state_.state == epic::State::verifying) epicCommand(epic::Command::cancel);
         if (settings_state_.back()) {
             clearSecretInput();
-            if (!storage_.confirm_delete_key.empty()) { storage_.confirm_delete_key.clear(); buildSettingsRows(); }
+            if (clearRemovals()) buildSettingsRows();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }

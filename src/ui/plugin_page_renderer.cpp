@@ -89,7 +89,7 @@ void Renderer::drawFilterGlyph(D2D1_RECT_F box, D2D1_COLOR_F ink) {
 }
 
 void Renderer::drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_F picture, bool focused, bool hovered, IDWriteTextFormat* word_font,
-                             IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption, bool draw_ring) {
+                             IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption, bool draw_ring, int about_lines, float about_room) {
     const uint64_t key = (static_cast<uint64_t>(index) << 16) ^ static_cast<uint64_t>(row.tone) ^ (row.title.empty() ? 0u : static_cast<uint64_t>(row.title.front()));
     auto& spring = store_tile_springs_[key];
     auto& last_at = store_tile_at_[key];
@@ -124,7 +124,7 @@ void Renderer::drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_
     // The desktop window: the picture and its caption are one card (the window's material), the picture
     // rounded with it at the top only, as Zrzuty ekranu's tiles.
     const bool joined = desktop_style_ && caption > 0;
-    const auto whole = D2D1::RectF(card.left, card.top, card.right, card.bottom + caption);
+    const auto whole = D2D1::RectF(card.left, card.top, card.right, card.bottom + caption + about_room);
     if (joined) {
         desktopCard({whole.left, whole.top, whole.right, whole.bottom}, radius, hovered || focused ? 1.0f : 0.0f, 0.55f);
         target_->PushAxisAlignedClip(D2D1::RectF(card.left - 1, card.top - 1, card.right + 1, card.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
@@ -253,6 +253,12 @@ void Renderer::drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_
     // The caption: inside the joined card (desktop), else under the picture.
     const float cap_top = joined ? card.bottom : picture.bottom + 3.0f;
     const float cap_left = joined ? card.left + 12 : picture.left + 2, cap_w = joined ? width - 24 : base_w - 4;
+    if (about_lines > 1) { // A plugin: its name, then what it does, close under it.
+        const float name_y = cap_top + caption * 0.32f;
+        textLine(row.title, cap_left, name_y, cap_w, title_font, row.enabled ? D2D1::ColorF(0.97f, 0.97f, 0.97f) : D2D1::ColorF(0.45f, 0.45f, 0.45f));
+        paragraph(row.subtitle, cap_left, name_y + (joined ? 10.0f : 13.0f), cap_w, joined ? note_font : settings_body_font_.Get(), D2D1::ColorF(0.68f, 0.71f, 0.75f), about_lines);
+        return;
+    }
     textLine(row.title, cap_left, cap_top + caption * (row.hasSubtitle() || !row.price.empty() ? 0.32f : 0.5f), cap_w, title_font,
              row.enabled ? D2D1::ColorF(0.97f, 0.97f, 0.97f) : D2D1::ColorF(0.45f, 0.45f, 0.45f));
     const float cap_right = price(cap_left + cap_w, cap_top + caption * 0.70f, note_font, cap_w - 64);
@@ -502,7 +508,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
             if (!page.menu_open && page.focus == static_cast<int>(i)) { deferred_focused_tile = static_cast<int>(i); continue; }
             const float tx = layout.left + row.left;
             drawStoreTile(row, i, D2D1::RectF(origin + tx, y, origin + tx + row.width, y + row.picture), false, false,
-                          category_font_.Get(), menu_font_.Get(), friend_status_font_.Get(), plugin_ui::Page::tile_caption, false);
+                          category_font_.Get(), menu_font_.Get(), friend_status_font_.Get(), plugin_ui::Page::tile_caption, false, page.about_lines, page.aboutRoom());
             continue;
         }
         if (row.input) {
@@ -554,7 +560,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
         const float tx = layout.left + row.left;
         const auto pic = D2D1::RectF(origin + tx, y, origin + tx + row.width, y + row.picture);
         drawStoreTile(row, i, pic, true, false,
-                      category_font_.Get(), menu_font_.Get(), friend_status_font_.Get(), plugin_ui::Page::tile_caption, false);
+                      category_font_.Get(), menu_font_.Get(), friend_status_font_.Get(), plugin_ui::Page::tile_caption, false, page.about_lines, page.aboutRoom());
         const float out = focusOutset(3.2f);
         const float grow = row.span > 1 ? 0.018f : 0.052f;
         const float dx = row.width * grow * 0.5f, dy = row.picture * grow * 0.5f;

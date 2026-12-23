@@ -269,11 +269,11 @@ function(launchme_plugin target folder id dll)
     add_dependencies(launchme ${target}_package)
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/plugin-packages/${id}.zip" DESTINATION plugin-packages COMPONENT ${ARG_COMPONENT})
 endfunction()
-launchme_plugin(launchme_howlongtobeat plugins/howlongtobeat launchme.howlongtobeat howlongtobeat plugins/howlongtobeat/hltb.cpp plugins/howlongtobeat/service.cpp)
+launchme_plugin(launchme_howlongtobeat plugins/howlongtobeat launchme.howlongtobeat howlongtobeat plugins/howlongtobeat/hltb.cpp plugins/howlongtobeat/service.cpp ASSETS thumbnail.jpg)
 # Achievements of games outside Steam (after SuccessStory, MIT: plugins/achievements/NOTICE.md, also shipped in the package).
 set(LAUNCHME_ACHIEVEMENTS_PLUGIN_SOURCES plugins/achievements/common.cpp plugins/achievements/stores.cpp plugins/achievements/retro.cpp
     plugins/achievements/trophies.cpp plugins/achievements/service.cpp)
-launchme_plugin(launchme_achievements plugins/achievements launchme.achievements achievements ${LAUNCHME_ACHIEVEMENTS_PLUGIN_SOURCES} ASSETS NOTICE.md)
+launchme_plugin(launchme_achievements plugins/achievements launchme.achievements achievements ${LAUNCHME_ACHIEVEMENTS_PLUGIN_SOURCES} ASSETS NOTICE.md thumbnail.jpg)
 target_link_libraries(launchme_achievements PRIVATE bcrypt)
 install(FILES plugins/achievements/NOTICE.md DESTINATION plugin-packages/licenses RENAME successstory.txt COMPONENT Runtime)
 install(FILES "${miniz_SOURCE_DIR}/LICENSE" DESTINATION plugin-packages/licenses RENAME miniz.txt COMPONENT Runtime)

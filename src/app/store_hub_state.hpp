@@ -18,13 +18,15 @@ inline constexpr const char* launchers_id = "launchme.launchers";
 inline constexpr const char* promos_id = "launchme.promos";
 inline constexpr const char* recomps_id = "launchme.recomps";
 inline constexpr const char* switch_id = "launchme.switch"; // macOS only.
+inline constexpr const char* plugins_id = "launchme.plugins"; // The plugin shop (plugin_catalogue.cpp): the last of the built-in ones.
 inline constexpr const char* romm_id = "launchme.romm"; // With a RomM server connected; after the others.
 #ifdef __APPLE__
-inline constexpr int tab_count = 4;
+inline constexpr int tab_count = 5;
 #else
-inline constexpr int tab_count = 3;
+inline constexpr int tab_count = 4;
 #endif
-inline bool builtin(const std::string& owner) { return owner == launchers_id || owner == promos_id || owner == recomps_id || owner == switch_id || owner == romm_id; }
+inline constexpr int plugins_tab = tab_count - 1;
+inline bool builtin(const std::string& owner) { return owner == launchers_id || owner == promos_id || owner == recomps_id || owner == switch_id || owner == plugins_id || owner == romm_id; }
 // A tile's picture, for a worker: "logo:<platform mark>", "system:<assets/systems file>", "file:<path>" (a
 // built game's icon) or an https picture
 // kept in <config>/store-hub/images. Empty when there is none.

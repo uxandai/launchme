@@ -89,6 +89,10 @@ Manifest parseManifest(std::string_view bytes) {
         out.icon = text(*root, "icon");
         require(packagePath(out.icon) && out.icon.ends_with(".png"), "Invalid plugin icon path");
     }
+    if (root->get("thumbnail")) {
+        out.thumbnail = text(*root, "thumbnail");
+        require(packagePath(out.thumbnail) && (out.thumbnail.ends_with(".png") || out.thumbnail.ends_with(".jpg")), "Invalid plugin thumbnail path");
+    }
     if (root->get("iconText")) {
         const auto value = text(*root, "iconText");
         require(!value.empty() && value.size() <= 3 && std::all_of(value.begin(), value.end(), [](char c) {
@@ -126,7 +130,7 @@ Manifest parseManifest(std::string_view bytes) {
             require(!c.active_game || c.kind == "widget", "activeGame requires a widget");
         }
         require(identifier(c.id) && ids.insert(c.id).second && identifier(c.command), "Invalid contribution ID or command");
-        require(c.kind == "menu" || c.kind == "context" || c.kind == "catalog" || c.kind == "widget" || c.kind == "details" || c.kind == "library" || c.kind == "downloads" || c.kind == "achievements" || c.kind == "launch" || (out.sdk >= 2 && c.kind == "page"), "Unknown contribution kind");
+        require(c.kind == "menu" || c.kind == "context" || c.kind == "catalog" || c.kind == "widget" || c.kind == "details" || c.kind == "library" || c.kind == "downloads" || c.kind == "achievements" || c.kind == "launch" || (out.sdk >= 2 && c.kind == "page") || (out.sdk >= 3 && c.kind == "badges"), "Unknown contribution kind");
         c.platform = text(v, "platform");
         require(c.platform.empty() || (out.sdk >= 2 && c.platform.size() <= 60 && (c.kind == "context" || c.kind == "details")), "Invalid platform filter");
         require(c.kind != "library" || c.source == "steam", "Library supplements require a Steam source");
@@ -138,6 +142,7 @@ Manifest parseManifest(std::string_view bytes) {
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "catalog"; }) <= 1, "One catalog per plugin");
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "details"; }) <= 1, "One details provider per plugin");
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "library"; }) <= 1, "One library supplement per plugin");
+    require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "badges"; }) <= 1, "One set of badges per plugin");
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "downloads"; }) <= 1, "One download provider per plugin");
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "achievements"; }) <= 1, "One achievements provider per plugin");
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "launch"; }) <= 1, "One launch provider per plugin");
