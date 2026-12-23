@@ -7,6 +7,7 @@
 #include "../platform/music_themes.hpp"
 #include "../platform/sound_cues.hpp"
 #include "../platform/sound_packs.hpp"
+#include "../platform/file_io.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../store/game_music.hpp"
 #include "../library/description_translation.hpp"
@@ -500,6 +501,18 @@ void Launcher::buildSettingsRows() {
                 tr(L"W pierwszym rzędzie trybu TV."), {}, settings_.screenshots_tile});
             add({Id::screenshots_bar, Control::toggle, tr(L"Zrzuty ekranu na dolnym pasku"),
                 L"", {}, settings_.screenshots_bar});
+            section(tr(L"Dodatkowe foldery"));
+            for (const auto& extra : settings_.screenshots_extra) {
+                Row row{Id::screenshots_extra, Control::action, screenshots::folderTitle(extra),
+                        extra.wstring() + (file_io::isFolder(extra) ? L"" : L" · " + std::wstring(tr(L"Tego folderu nie ma."))), tr(L"Usuń")};
+                row.key = text_encoding::utf8Lenient(extra.wstring());
+                add(std::move(row));
+            }
+            if (const auto found = screenshots_.minecraft_fn(); !found.empty() && file_io::isFolder(found) &&
+                std::find(settings_.screenshots_extra.begin(), settings_.screenshots_extra.end(), found) == settings_.screenshots_extra.end())
+                add({Id::screenshots_extra_minecraft, Control::action, tr(L"Zrzuty z Minecrafta"), found.wstring(), tr(L"Dodaj")});
+            add({Id::screenshots_extra_add, Control::action, tr(L"Dodaj folder ze zrzutami"),
+                tr(L"Na przykład z gry, emulatora albo nagrywarki. Pliki zostają na swoim miejscu."), tr(L"Dodaj")});
             section(tr(L"Zapisywanie zrzutów"));
             add({Id::screenshots_folder, Control::action, tr(L"Folder zapisu zrzutów"),
                 screenshots::effectiveFolder(settings_.screenshots_folder).wstring(), tr(L"Zmień")});

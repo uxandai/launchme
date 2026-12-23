@@ -416,6 +416,23 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         audio_.context();
         return true;
     }
+    if (row.id == Id::screenshots_extra) { // Out of the gallery; its files stay.
+        std::erase(settings_.screenshots_extra, std::filesystem::path(text_encoding::wideLenient(row.key)));
+        settingsChanged(); audio_.context();
+        settings_state_.selected[settings_state_.category] = std::max(0, settings_state_.row() - 1);
+        buildSettingsRows();
+        return true;
+    }
+    if (row.id == Id::screenshots_extra_minecraft) { addScreenshotFolder(screenshots_.minecraft_fn()); return true; }
+    if (row.id == Id::screenshots_extra_add) {
+        file_browser::Request request;
+        request.mode = file_browser::Mode::folder;
+        request.title = tr(L"Dodaj folder ze zrzutami");
+        request.initial = !settings_.screenshots_extra.empty() ? settings_.screenshots_extra.back() : screenshots::effectiveFolder(settings_.screenshots_folder);
+        request.native = [this, initial = request.initial] { return pickPath(hwnd_, true, tr(L"Dodaj folder ze zrzutami"), {}, {}, false, initial); };
+        openFileBrowser(std::move(request), [this](const std::filesystem::path& picked) { addScreenshotFolder(picked); });
+        return true;
+    }
     if (row.id == Id::screenshots_folder_reset) {
         settings_.screenshots_folder.clear();
         settingsChanged(); audio_.context();

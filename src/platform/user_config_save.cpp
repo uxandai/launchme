@@ -297,6 +297,7 @@ std::string settingsText(const AppSettings& settings) {
            << "screenshot_custom_pad_lt=" << settings.screenshot_custom_pad_lt << '\n';
     output << "emulation_source=" << (settings.emulation_source == AppSettings::EmulationSource::steam ? "steam" : "roms") << '\n';
     output << "emulation_roms=" << text_encoding::utf8Lenient(settings.emulation_roms.wstring()) << '\n';
+    for (const auto& folder : settings.screenshots_extra) output << "screenshots_extra=" << text_encoding::utf8Lenient(folder.wstring()) << '\n';
     for (const auto& folder : settings.emulation_roms_extra) output << "emulation_roms_extra=" << text_encoding::utf8Lenient(folder.wstring()) << '\n';
     for (const auto& [system, folder] : settings.system_roms)
         if (emulatorKey(system) && folder.is_absolute() && folder.wstring().find_first_of(L"\r\n") == std::wstring::npos)

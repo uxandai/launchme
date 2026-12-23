@@ -34,6 +34,8 @@ namespace {
 constexpr wchar_t index_filename[] = L".launchme-screenshots.json";
 constexpr size_t max_index_bytes = 4 * 1024 * 1024;
 constexpr size_t max_vdf_bytes = 8 * 1024 * 1024;
+constexpr size_t max_extra_files = 20000; // Of one added folder: a whole photo library picked by mistake.
+constexpr int max_extra_depth = 4;
 
 bool isImageExtension(std::wstring_view ext) {
     const auto low = ascii_text::lower(text_encoding::utf8Lenient(ext));
@@ -163,6 +165,22 @@ const GameInfo* matchGameByFolderName(std::wstring_view folder_name, const std::
         if (unicode_text::lower(g.name) == wanted) return &g;
     }
     return nullptr;
+}
+
+// Folder names that say nothing about the game.
+bool genericFolder(std::wstring_view name) {
+    static constexpr std::wstring_view words[]{L"screenshots", L"screenshot", L"screens", L"screen shots", L"shots", L"captures", L"pictures", L"images",
+                                               L"photos", L"snapshots", L"snaps", L"zrzuty", L"zrzuty ekranu", L"obrazy"};
+    const auto low = unicode_text::lower(name);
+    return std::find(std::begin(words), std::end(words), low) != std::end(words);
+}
+
+// Whether `inner` is `outer` or stands inside it, by their names.
+bool holds(const std::filesystem::path& outer, const std::filesystem::path& inner) {
+    if (outer.empty() || outer == outer.root_path()) return false;
+    const auto a = unicode_text::lower(outer.lexically_normal().generic_wstring()), b = unicode_text::lower(inner.lexically_normal().generic_wstring());
+    const std::wstring_view base = a.ends_with(L'/') ? std::wstring_view(a).substr(0, a.size() - 1) : std::wstring_view(a);
+    return b.starts_with(base) && (b.size() == base.size() || b[base.size()] == L'/');
 }
 
 struct IndexRecord {
@@ -536,6 +554,106 @@ std::vector<Entry> scanOwnFolder(const std::filesystem::path& folder, const std:
     return out;
 }
 
+std::wstring folderTitle(const std::filesystem::path& folder) {
+    const auto name = [](const std::filesystem::path& path) { return path.has_filename() ? path.filename().wstring() : path.parent_path().filename().wstring(); };
+    const auto plain = folder.has_filename() ? folder : folder.parent_path(); // "C:/Shots/" names C:/Shots.
+    auto title = name(plain);
+    if (genericFolder(title)) {
+        // Only a parent that says something: not a disk, nor the player's own home folder.
+        const auto parent = plain.parent_path();
+        const auto above = unicode_text::lower(name(parent.parent_path()));
+        if (const auto other = parent.filename().wstring(); !other.empty() && !genericFolder(other) && above != L"users" && above != L"home" && above != L"volumes")
+            title = other;
+    }
+    if (title.size() > 1 && title.front() == L'.') {
+        title.erase(0, 1);
+        if (title.front() >= L'a' && title.front() <= L'z') title.front() = static_cast<wchar_t>(title.front() - L'a' + L'A');
+    } else if (title == L"minecraft") title = L"Minecraft"; // The folder's name on a Mac.
+    return title;
+}
+
+std::filesystem::path pictureFolder(const std::filesystem::path& picked) {
+    const auto plain = picked.has_filename() ? picked : picked.parent_path();
+    if (genericFolder(plain.filename().wstring())) return picked; // A folder of pictures, whatever else is in it.
+    for (const auto* inside : {L"screenshots", L"Screenshots", L"ScreenShots", L".minecraft/screenshots", L"minecraft/screenshots"})
+        if (auto folder = plain / std::filesystem::path(inside).make_preferred(); file_io::isFolder(folder)) return folder;
+    return picked;
+}
+
+std::filesystem::path minecraftFolder() {
+#ifdef _WIN32
+    PWSTR data = nullptr;
+    std::filesystem::path out;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &data)) && data) out = std::filesystem::path(data) / L".minecraft" / L"screenshots";
+    if (data) CoTaskMemFree(data);
+    return out;
+#else
+    const auto home = xdg_paths::home();
+    if (home.empty()) return {};
+#ifdef __APPLE__
+    return home / "Library" / "Application Support" / "minecraft" / "screenshots";
+#else
+    return home / ".minecraft" / "screenshots";
+#endif
+#endif
+}
+
+std::vector<Entry> scanExtraFolder(const std::filesystem::path& folder, const std::vector<GameInfo>& games) {
+    std::vector<Entry> out;
+    if (folder.empty() || !file_io::isFolder(folder)) return out;
+    const auto title = folderTitle(folder);
+    const GameInfo* around = nullptr;
+    size_t longest = 0;
+    for (const auto& game : games) {
+        const size_t size = game.folder.native().size();
+        if (size > longest && holds(game.folder, folder)) { around = &game; longest = size; }
+    }
+    const auto* named = matchGameByFolderName(title, games);
+    // Names a file can begin with, lower case; the longest one wins ("Portal 2" before "Portal").
+    std::vector<std::pair<std::wstring, const GameInfo*>> names;
+    if (!around) for (const auto& game : games) if (game.name.size() >= 4) names.emplace_back(unicode_text::lower(safeFolderName(game.name)), &game);
+    std::stable_sort(names.begin(), names.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+    const auto byFile = [&](const std::filesystem::path& file) -> const GameInfo* {
+        const auto stem = unicode_text::lower(file.stem().wstring());
+        for (const auto& [name, game] : names)
+            if (stem.size() > name.size() && stem.starts_with(name) && std::wstring_view(L" -_.(").find(stem[name.size()]) != std::wstring_view::npos) return game;
+        return nullptr;
+    };
+    // One folder at a time: what its name says holds for the folders inside it too.
+    const auto walk = [&](const auto& self, const std::filesystem::path& at, const GameInfo* game, const std::wstring& label, int depth) -> void {
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(at, std::filesystem::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+            if (out.size() >= max_extra_files) return;
+            std::error_code kind;
+            if (it->is_directory(kind)) {
+                const auto name = it->path().filename().wstring();
+                if (depth >= max_extra_depth || name.starts_with(L".")) continue;
+                const auto* inside = matchGameByFolderName(name, games);
+                self(self, it->path(), inside ? inside : game, genericFolder(name) ? label : name, depth + 1);
+                continue;
+            }
+            if (!it->is_regular_file(kind) || !isImageExtension(it->path().extension().wstring())) continue;
+            Entry entry;
+            entry.source = Source::folder;
+            entry.path = it->path();
+            entry.id = normalizePathKey(entry.path);
+            entry.file_size = fileSizeQuiet(entry.path);
+            entry.captured_at = fileModifiedUnix(entry.path);
+            const auto* owner = game ? game : around;
+            if (!owner) owner = byFile(entry.path);
+            if (!owner && label == title) owner = named;
+            if (owner) {
+                entry.game_key = owner->key;
+                entry.app_id = owner->app_id;
+                entry.game_name = owner->name;
+            } else entry.game_name = label;
+            out.push_back(std::move(entry));
+        }
+    };
+    walk(walk, folder, nullptr, title, 0);
+    return out;
+}
+
 std::vector<Entry> scanAll(const ScanOptions& options) {
     std::vector<Entry> all;
     auto own = scanOwnFolder(effectiveFolder(options.own_folder), options.games);
@@ -544,6 +662,11 @@ std::vector<Entry> scanAll(const ScanOptions& options) {
     if (options.include_steam && !options.steam_root.empty()) {
         auto steam = scanSteam(options.steam_root, options.steam_account, options.games);
         all.insert(all.end(), std::make_move_iterator(steam.begin()), std::make_move_iterator(steam.end()));
+    }
+
+    for (const auto& folder : options.extra) {
+        auto more = scanExtraFolder(folder, options.games);
+        all.insert(all.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
     }
 
     // Deduplicate by normalized path (keep Launchme index entry if both point to the same folder).

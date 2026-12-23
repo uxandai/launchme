@@ -13,7 +13,8 @@ inline constexpr std::array advanced_ids{
     Id::merge_versions, Id::recent_uninstalled, Id::identify_in_background, Id::backgrounds_4k, Id::pcgw_enabled, Id::pcgw_badges, Id::protondb_enabled,
     Id::video_folder, Id::video_folder_reset, Id::game_music_normalize, Id::sound_folder,
     // Screenshots and music.
-    Id::screenshots_tile, Id::screenshots_bar, Id::screenshots_folder, Id::screenshots_folder_reset, Id::screenshots_jpeg, Id::screenshots_outside_games,
+    Id::screenshots_tile, Id::screenshots_bar, Id::screenshots_folder, Id::screenshots_folder_reset, Id::screenshots_extra, Id::screenshots_extra_add,
+    Id::screenshots_extra_minecraft, Id::screenshots_jpeg, Id::screenshots_outside_games,
     Id::screenshot_key_custom, Id::screenshot_pad_custom, Id::music_tile, Id::music_bar, Id::music_resume_tv, Id::music_resume_desktop,
     // Sounds, one by one.
     Id::ui_sound_packs, Id::ui_sound_moves, Id::ui_sound_menus, Id::ui_sound_launch, Id::ui_sound_jingles, Id::ui_sound_keys,

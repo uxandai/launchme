@@ -15,6 +15,10 @@ using Kind = desktop_ui::SheetHit::Kind;
 namespace {
 using palette::gray;
 float middle(desktop_ui::Rect r) { return (r.top + r.bottom) * 0.5f; }
+std::wstring sourceName(const screenshots::Entry& entry) {
+    using screenshots::Source;
+    return entry.source == Source::steam ? L"Steam" : entry.source == Source::folder ? std::wstring(tr(L"Folder")) : L"Launchme";
+}
 } // namespace
 
 void Renderer::setScreenshotThumbnail(size_t index, ImageBytes pixels) {
@@ -265,7 +269,7 @@ void Renderer::drawScreenshots() {
             }
 
             // Source pill in the top-right corner of the thumbnail.
-            const std::wstring badge = entry->source == screenshots::Source::steam ? L"Steam" : L"Launchme";
+            const std::wstring badge = sourceName(*entry);
             const float bw = textAdvance(badge, friend_status_font_.Get()) + 16;
             // Top-left, as on the desktop window's tiles (their top-right holds Usuń).
             const auto br = corners::rect(D2D1::RectF(pic.left + 8, pic.top + 8, pic.left + 8 + bw, pic.top + 30), 6, 6);
@@ -520,7 +524,7 @@ void Renderer::drawScreenshots() {
             brush(gray(1, 0.08f * va));
             target_->FillRectangle(D2D1::RectF(0, viewport_.height - 92, viewport_.width, viewport_.height - 91), solid_.Get());
             std::wstring meta = screenshots::formatTimestamp(entry->captured_at);
-            meta += entry->source == screenshots::Source::steam ? L"  ·  Steam" : L"  ·  Launchme";
+            meta += L"  ·  " + sourceName(*entry);
             if (entry->width && entry->height) meta += L"  ·  " + std::to_wstring(entry->width) + L"×" + std::to_wstring(entry->height);
             meta += L"  ·  " + std::to_wstring(state->viewer_index + 1) + L" / " + std::to_wstring(count);
             textLine(entry->game_name, layout.margin, viewport_.height - 62, viewport_.width - 420, category_font_.Get(), gray(0.97f, va));
@@ -728,7 +732,7 @@ void Renderer::drawDesktopScreenshots() {
             }
 
             // Source badge top-left.
-            const std::wstring badge = entry->source == screenshots::Source::steam ? L"Steam" : L"Launchme";
+            const std::wstring badge = sourceName(*entry);
             const float bw = textAdvance(badge, desktop_small_font_.Get()) + 14;
             const Rect br{pic.left + 8, pic.top + 8, pic.left + 8 + bw, pic.top + 28};
             desktopFill(br, 6, color(0.03f, 0.04f, 0.06f, 0.76f));
@@ -875,7 +879,7 @@ void Renderer::drawDesktopScreenshots() {
             const Rect bar{p.left, p.bottom - 66, p.right, p.bottom};
             desktopFill(bar, 0, color(0.05f, 0.055f, 0.07f, 0.94f * vt));
             std::wstring meta = screenshots::formatTimestamp(entry->captured_at);
-            meta += entry->source == screenshots::Source::steam ? L"  ·  Steam" : L"  ·  Launchme";
+            meta += L"  ·  " + sourceName(*entry);
             meta += L"  ·  " + std::to_wstring(state->viewer_index + 1) + L" / " + std::to_wstring(count);
             // As wide as their words are in this language.
             const float del_w = std::max(90.0f, textAdvance(tr(L"Usuń"), desktop_button_font_.Get()) + 40);

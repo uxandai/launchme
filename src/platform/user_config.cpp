@@ -645,6 +645,12 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         if (std::filesystem::path(decoded).is_absolute()) settings.emulation_roms = decoded;
         return true;
     }
+    if (key == "screenshots_extra") {
+        const std::filesystem::path decoded = text_encoding::wide(value);
+        auto& extra = settings.screenshots_extra;
+        if (decoded.is_absolute() && extra.size() < 32 && std::find(extra.begin(), extra.end(), decoded) == extra.end()) extra.push_back(decoded);
+        return true;
+    }
     if (key == "emulation_roms_extra") {
         const std::filesystem::path decoded = text_encoding::wide(value);
         if (decoded.is_absolute() && settings.emulation_roms_extra.size() < 32 &&

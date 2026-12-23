@@ -35,4 +35,5 @@ struct ScreenshotsState {
     // Injectable backends for unit/UI tests (empty = real OS backends).
     std::function<screen_capture::Result(const screen_capture::Request&)> capture_fn;
     std::function<bool(const screenshots::Entry&, const std::filesystem::path&)> remove_fn;
+    std::function<std::filesystem::path()> minecraft_fn = screenshots::minecraftFolder;
 };

@@ -5310,6 +5310,10 @@ constexpr Entry entries[] = {
     {L"Odznacz wszystko", L"Desmarcar todo"},
     {L"Zaznacz wszystko", L"Marcar todo"},
     {L"Dodatki gry…", L"Contenido adicional…"},
+    {L"Dodatkowe foldery", L"Más carpetas"},
+    {L"Dodaj folder ze zrzutami", L"Añadir una carpeta de capturas"},
+    {L"Na przykład z gry, emulatora albo nagrywarki. Pliki zostają na swoim miejscu.", L"Por ejemplo, de un juego, un emulador o una grabadora. Los archivos se quedan en su sitio."},
+    {L"Zrzuty z Minecrafta", L"Capturas de Minecraft"},
 };
 } // namespace
 

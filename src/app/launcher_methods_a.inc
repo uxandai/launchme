@@ -634,6 +634,8 @@ private:
     uint64_t next_guide_hotkey_retry_ = 0;
     ScreenshotsState screenshots_;
     std::vector<screenshots::GameInfo> screenshotGameCatalog() const;
+    screenshots::ScanOptions screenshotScanOptions() const;
+    void addScreenshotFolder(const std::filesystem::path& chosen); // Ustawienia > Zrzuty ekranu: one more folder in the gallery.
     void syncScreenshotThumbnails(bool reset);
     void pumpScreenshotThumbnails();
     void screenshotsArtLost();

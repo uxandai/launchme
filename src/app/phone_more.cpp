@@ -243,13 +243,7 @@ std::optional<Launcher::PhoneGlance> Launcher::phoneGlance(int section) const {
 
 std::optional<screenshots::ScanOptions> Launcher::phoneShotOptions() const {
     if (!phoneAllowed() || !profileAllows(profiles::Action::screenshots)) return std::nullopt;
-    screenshots::ScanOptions options;
-    options.own_folder = settings_.screenshots_folder;
-    options.steam_root = findSteamRoot();
-    options.steam_account = account_;
-    options.include_steam = settings_.screenshots_steam;
-    options.games = screenshotGameCatalog();
-    return options;
+    return screenshotScanOptions();
 }
 
 std::vector<std::string> Launcher::phoneSeen(const std::vector<std::string>& keys) const {

@@ -297,12 +297,38 @@ std::vector<screenshots::GameInfo> Launcher::screenshotGameCatalog() const {
     const auto addFrom = [&](const std::vector<Game>& list) {
         for (const auto& g : list) {
             if (!isGame(g)) continue;
-            catalog.push_back({gameKey(g), g.app_id, g.shortcut_id, g.name, g.source});
+            catalog.push_back({gameKey(g), g.app_id, g.shortcut_id, g.name, g.source, g.install_directory});
         }
     };
     addFrom(installed_library_);
     addFrom(uninstalled_library_);
     return catalog;
+}
+
+screenshots::ScanOptions Launcher::screenshotScanOptions() const {
+    screenshots::ScanOptions options;
+    options.own_folder = settings_.screenshots_folder;
+    options.steam_root = findSteamRoot();
+    options.steam_account = account_;
+    options.include_steam = settings_.screenshots_steam;
+    options.extra = settings_.screenshots_extra;
+    options.games = screenshotGameCatalog();
+    return options;
+}
+
+void Launcher::addScreenshotFolder(const std::filesystem::path& chosen) {
+    if (!settingsOpen() || chosen.empty() || !chosen.is_absolute()) return;
+    const auto picked = screenshots::pictureFolder(chosen);
+    auto& extra = settings_.screenshots_extra;
+    const auto refuse = [&](std::wstring reason) { showNotification(NotificationKind::error, std::move(reason), picked.wstring()); };
+    if (picked == picked.root_path()) { refuse(tr(L"Nie można dodać tego katalogu")); return; } // A whole disk.
+    if (extra.size() >= screenshots::max_extra_folders) { refuse(tr(L"Osiągnięto limit katalogów: ") + std::to_wstring(screenshots::max_extra_folders)); return; }
+    if (picked == screenshots::effectiveFolder(settings_.screenshots_folder) || std::find(extra.begin(), extra.end(), picked) != extra.end()) {
+        refuse(tr(L"Ten katalog jest już dodany")); return;
+    }
+    extra.push_back(picked);
+    settingsChanged(); audio_.context();
+    buildSettingsRows();
 }
 
 void Launcher::openScreenshots(std::string game_filter) {
@@ -362,15 +388,8 @@ void Launcher::refreshScreenshots() {
     screenshots_.ui.loading = true;
     screenshots_.scan_busy = true;
     const uint64_t generation = ++screenshots_.scan_generation;
-    screenshots::ScanOptions opts;
-    opts.own_folder = settings_.screenshots_folder;
-    opts.steam_root = findSteamRoot();
-    opts.steam_account = account_;
-    opts.include_steam = settings_.screenshots_steam;
-    opts.games = screenshotGameCatalog();
-
     auto post = uiPost();
-    work_.start([post, generation, opts = std::move(opts)]() mutable {
+    work_.start([post, generation, opts = screenshotScanOptions()]() mutable {
         auto entries = screenshots::scanAll(opts);
         post([generation, entries = std::move(entries)](Launcher& app) mutable {
             if (generation != app.screenshots_.scan_generation) return;

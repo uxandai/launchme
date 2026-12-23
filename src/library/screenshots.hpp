@@ -15,7 +15,7 @@
 
 namespace screenshots {
 
-enum class Source { launchme, steam };
+enum class Source { launchme, steam, folder }; // folder: one the player added (ScanOptions::extra).
 
 struct Entry {
     std::string id;
@@ -37,6 +37,7 @@ struct GameInfo {
     uint64_t shortcut_id = 0;
     std::wstring name;
     GameSource source = GameSource::steam;
+    std::filesystem::path folder; // Where it is installed; empty when it is not.
 };
 
 struct GameGroup {
@@ -65,8 +66,10 @@ struct ScanOptions {
     std::filesystem::path steam_root;
     uint64_t steam_account = 0; // SteamID64; 0 scans all userdata folders found under steam_root.
     bool include_steam = true;
+    std::vector<std::filesystem::path> extra; // More folders to show; Launchme never writes to them.
     std::vector<GameInfo> games;
 };
+inline constexpr size_t max_extra_folders = 32;
 
 // Default save folder when AppSettings::screenshots_folder is empty:
 // Pictures/Launchme on Windows and Linux, falling back to <config>/screenshots.
@@ -84,6 +87,21 @@ std::vector<Entry> scanSteam(const std::filesystem::path& steam_root, uint64_t s
 
 // Scans Launchme's own screenshot folder (index + subfolder fallback).
 std::vector<Entry> scanOwnFolder(const std::filesystem::path& folder, const std::vector<GameInfo>& games);
+
+// Scans a folder the player added, with its subfolders. A picture belongs to the game its subfolder is named after,
+// else to the one installed around the folder, else to the one its own file name begins with ("Hades 2026-12-23.png"),
+// else to the one the folder is named after; with none of them it is shown under the folder's name.
+std::vector<Entry> scanExtraFolder(const std::filesystem::path& folder, const std::vector<GameInfo>& games);
+
+// What an added folder is called: its name, or its parent's when it is only "screenshots" (.minecraft/screenshots: Minecraft).
+std::wstring folderTitle(const std::filesystem::path& folder);
+
+// The folder of pictures inside one picked whole (a game's or an instance's own folder with "screenshots" in it), or the
+// picked one itself.
+std::filesystem::path pictureFolder(const std::filesystem::path& picked);
+
+// Minecraft's own screenshots on this computer, where its launcher keeps them (they need not exist); empty when unknown.
+std::filesystem::path minecraftFolder();
 
 // Scans all enabled sources, deduplicates by normalized path, and sorts newest-first.
 std::vector<Entry> scanAll(const ScanOptions& options);

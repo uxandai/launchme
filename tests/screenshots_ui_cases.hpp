@@ -331,6 +331,54 @@ int LauncherUiTest::screenshots(HWND window) {
     app.closeScreenshots();
     app.setDesktopMode(true);
 
+    // Settings > Zrzuty ekranu > Dodatkowe foldery: Minecraft's own offered once, another added, both in the gallery.
+    {
+        using Id = settings_ui::Id;
+        const auto minecraft = temp_dir.parent_path() / (temp_dir.filename().wstring() + L"-extra") / L".minecraft" / L"screenshots";
+        const auto videos = minecraft.parent_path().parent_path() / L"Recordings";
+        struct Extra { std::filesystem::path root; ~Extra() { std::error_code ec; std::filesystem::remove_all(root, ec); } } extra{videos.parent_path()};
+        std::filesystem::create_directories(minecraft); std::filesystem::create_directories(videos);
+        std::error_code copied;
+        for (const auto& shot : screenshots::scanOwnFolder(temp_dir, {})) {
+            std::filesystem::copy_file(shot.path, minecraft / L"2026-12-23_12.30.11.png", copied); copied.clear();
+            std::filesystem::copy_file(shot.path, videos / L"clip.png", copied);
+            break;
+        }
+        app.screenshots_.minecraft_fn = [minecraft] { return minecraft; };
+        app.settings_.settings_basic = false;
+        app.openSettings();
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
+        app.openSettingsPage(settings_ui::Page::screenshots);
+        const auto press = [&](Id id) {
+            for (int i = 0; i < static_cast<int>(app.settings_rows_.size()); ++i)
+                if (app.settings_rows_[static_cast<size_t>(i)].id == id) { app.settings_state_.selected[app.settings_state_.category] = i; app.settingsActivate(); return true; }
+            return false;
+        };
+        if (findRow(Id::screenshots_extra) >= 0 || !press(Id::screenshots_extra_minecraft)) return 8870;
+        if (app.settings_.screenshots_extra != std::vector<std::filesystem::path>{minecraft} || findRow(Id::screenshots_extra_minecraft) >= 0) return 8871;
+        const int added = findRow(Id::screenshots_extra);
+        if (added < 0 || app.settings_rows_[static_cast<size_t>(added)].title != L"Minecraft") return 8872;
+        app.addScreenshotFolder(videos); app.addScreenshotFolder(videos); // The second time refused.
+        if (app.settings_.screenshots_extra.size() != 2) return 8873;
+        app.notifications_.clear();
+        if (!capturePng(L"screenshots-extra-settings-desktop.png")) return 8874;
+        while (app.settingsOpen()) app.back();
+        const auto before = app.screenshots_.ui.all.size();
+        app.openScreenshots();
+        if (!waitUntil([&] { return !app.screenshots_.scan_busy; })) return 8875;
+        const auto& all = app.screenshots_.ui.all;
+        const auto from = [&](const wchar_t* name) { return std::count_if(all.begin(), all.end(), [&](const auto& e) { return e.source == screenshots::Source::folder && e.game_name == name; }); };
+        if (from(L"Minecraft") != 1 || from(L"Recordings") != 1) { std::cerr << before << " then " << all.size() << '\n'; return 8876; }
+        if (!waitUntil(shownLoaded) || !capturePng(L"screenshots-extra-desktop.png")) return 8877;
+        app.closeScreenshots();
+        app.openSettings();
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
+        app.openSettingsPage(settings_ui::Page::screenshots);
+        if (!press(Id::screenshots_extra) || app.settings_.screenshots_extra != std::vector<std::filesystem::path>{videos} || !std::filesystem::exists(minecraft / L"2026-12-23_12.30.11.png") ||
+            findRow(Id::screenshots_extra_minecraft) < 0) return 8878; // Out of the gallery, still on the disk, offered again.
+        while (app.settingsOpen()) app.back();
+    }
+
     // 9. Custom keyboard shortcut recording in Settings.
     app.openSettings();
     app.screenshots_.record_mode = ScreenshotsState::RecordMode::keyboard;

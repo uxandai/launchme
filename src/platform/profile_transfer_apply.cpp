@@ -82,11 +82,11 @@ AppSettings mergeSettings(const AppSettings& local, AppSettings imported, const 
     imported.video_folder = imported.video_folder.empty() ? imported.video_folder : movedOr(imported.video_folder, local.video_folder, paths);
     imported.wallpaper_file = imported.wallpaper_file.empty() ? imported.wallpaper_file : movedOr(imported.wallpaper_file, local.wallpaper_file, paths);
     imported.emulation_roms = imported.emulation_roms.empty() ? imported.emulation_roms : movedOr(imported.emulation_roms, local.emulation_roms, paths);
-    {
+    for (const auto list : {&AppSettings::emulation_roms_extra, &AppSettings::screenshots_extra}) {
         std::vector<std::filesystem::path> extra;
-        for (const auto& folder : imported.emulation_roms_extra)
+        for (const auto& folder : imported.*list)
             if (const auto moved = mapPath(folder, paths); present(moved)) extra.push_back(moved);
-        imported.emulation_roms_extra = extra.empty() ? local.emulation_roms_extra : extra;
+        imported.*list = extra.empty() ? local.*list : extra;
     }
     for (auto& [id, override] : imported.emulator_overrides) {
         if (override.program.empty()) continue;

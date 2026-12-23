@@ -662,6 +662,7 @@ struct AppSettings {
     // Screenshot gallery & capture (src/library/screenshots.hpp, src/app/screenshots.cpp):
     // Custom save folder (empty = Pictures/Launchme), Steam gallery scan, TV tile and bottom bar visibility.
     std::filesystem::path screenshots_folder;
+    std::vector<std::filesystem::path> screenshots_extra; // More folders the gallery shows (Minecraft's, an emulator's).
     bool screenshots_steam = true;
     bool screenshots_tile = false;          // Opt-in TV home tile (like add_game_tile); bottom bar is on by default.
     bool screenshots_bar = true;

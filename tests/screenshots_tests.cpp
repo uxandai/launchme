@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -164,10 +165,39 @@ int main() {
     const auto after_delete = screenshots::scanOwnFolder(own_folder, catalog);
     if (!after_delete.empty()) { std::cerr << "checkpoint 20\n"; return 20; }
 
+    // Folders the player added: whose pictures they are, and that nothing but the picture itself is ever removed.
+    {
+        auto library = catalog;
+        const auto minecraft = root / "ann" / ".minecraft" / "screenshots", instance = root / "Prism" / "instances" / "Skyblock";
+        library.push_back({"multimc:sky", 0, 0, L"Sky Factory", GameSource::multimc, instance});
+        const auto mixed = root / "Captures";
+        for (const auto& file : {minecraft / "2026-12-23_12.30.11.png", instance / ".minecraft" / "screenshots" / "2026-01-01_10.00.00.png", mixed / "Hollow Knight" / "Screenshots" / "a.png",
+                                 mixed / "Portal 2 2026-12-01.png", mixed / "Portal 2000.png", mixed / "Some Game" / "b.jpg", mixed / ".trash" / "c.png", mixed / "readme.txt"})
+            if (!writeBytes(file, samplePng())) return 30;
+        if (screenshots::folderTitle(minecraft) != L"Minecraft" || screenshots::folderTitle(mixed) == L"" || screenshots::folderTitle(root / "Shots of mine") != L"Shots of mine" ||
+            screenshots::folderTitle("/home/ann/Screenshots") != L"Screenshots") { std::cerr << "checkpoint 31\n"; return 31; }
+        if (screenshots::pictureFolder(root / "ann" / ".minecraft") != minecraft || screenshots::pictureFolder(instance) != instance / ".minecraft" / "screenshots" ||
+            screenshots::pictureFolder(mixed) != mixed || screenshots::pictureFolder(root / "Prism") != root / "Prism") { std::cerr << "checkpoint 32\n"; return 32; }
+        const auto plain = screenshots::scanExtraFolder(minecraft, library);
+        if (plain.size() != 1 || plain[0].game_name != L"Minecraft" || !plain[0].game_key.empty() || plain[0].source != screenshots::Source::folder || !plain[0].captured_at) { std::cerr << "checkpoint 33\n"; return 33; }
+        const auto own = screenshots::scanExtraFolder(screenshots::pictureFolder(instance), library);
+        if (own.size() != 1 || own[0].game_key != "multimc:sky" || own[0].game_name != L"Sky Factory") { std::cerr << "checkpoint 34\n"; return 34; }
+        std::map<std::string, std::wstring> names;
+        for (const auto& entry : screenshots::scanExtraFolder(mixed, library)) names[entry.path.filename().string()] = entry.game_name;
+        if (names.size() != 4 || names["a.png"] != L"Hollow Knight" || names["Portal 2 2026-12-01.png"] != L"Portal 2" || names["Portal 2000.png"] == L"Portal 2" ||
+            names["b.jpg"] != L"Some Game") { std::cerr << "checkpoint 35\n"; return 35; }
+        auto more = opts;
+        more.include_steam = false; more.games = library; more.extra = {minecraft, mixed, mixed / "Some Game", root / "gone"};
+        const auto together = screenshots::scanAll(more);
+        if (together.size() != 5) { std::cerr << "checkpoint 36: got " << together.size() << "\n"; return 36; } // A folder inside another one: each picture once.
+        if (!screenshots::removeEntry(plain[0], own_folder, false) || std::filesystem::exists(plain[0].path) || !std::filesystem::exists(minecraft)) { std::cerr << "checkpoint 37\n"; return 37; }
+    }
+
     // 7. AppSettings round-trip for screenshot gallery and custom shortcuts.
     AppSettings s;
     s.screenshots_folder = own_folder;
     s.screenshots_steam = false;
+    s.screenshots_extra = {root / "Prism", root / "Captures"};
     s.screenshots_tile = true;
     s.screenshots_bar = false;
     s.screenshots_jpeg = true;
@@ -181,7 +211,7 @@ int main() {
     const auto ini = root / "settings.ini";
     if (!saveAppSettings(s, ini)) { std::cerr << "checkpoint 21\n"; return 21; }
     const auto loaded = loadAppSettings(ini);
-    if (loaded.screenshots_folder != own_folder || loaded.screenshots_steam || !loaded.screenshots_tile ||
+    if (loaded.screenshots_folder != own_folder || loaded.screenshots_extra != s.screenshots_extra || loaded.screenshots_steam || !loaded.screenshots_tile ||
         loaded.screenshots_bar || !loaded.screenshots_jpeg || loaded.screenshots_outside_games ||
         loaded.screenshot_key != AppSettings::ScreenshotKey::ctrl_shift_s ||
         loaded.screenshot_pad != AppSettings::ScreenshotPad::view_rb ||

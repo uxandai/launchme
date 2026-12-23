@@ -206,7 +206,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    sound_themes, sound_theme, sound_themes_more, sound_themes_retry,
                    // Media i dane → Zrzuty ekranu: gallery visibility, folder, format and shortcuts.
                    screenshots_tile, screenshots_bar, screenshots_steam, screenshots_jpeg, screenshots_outside_games,
-                   screenshots_folder, screenshots_folder_reset, screenshot_key, screenshot_key_custom,
+                   screenshots_folder, screenshots_folder_reset, screenshots_extra, screenshots_extra_add, screenshots_extra_minecraft, screenshot_key, screenshot_key_custom,
                    screenshot_pad, screenshot_pad_custom, screenshots_open,
                    // System → Pamięć masowa (src/app/storage.cpp): drive bars, largest games, duplicates and caches.
                    storage_refresh, storage_drive, storage_duplicate, storage_clear_cache, storage_game,
