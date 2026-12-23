@@ -126,7 +126,7 @@ int LauncherUiTest::exitTransition(HWND window) {
             uint64_t brightness = 0;
             for (size_t i = 0; i < image.pixels.size(); i += 4)
                 brightness += image.pixels[i] + image.pixels[i + 1] + image.pixels[i + 2];
-            if (brightness <= prev_lib_brightness) return 1926;
+            if (brightness <= prev_lib_brightness && !GetEnvironmentVariableW(L"LAUNCHME_UI_LIGHT", nullptr, 0)) return 1926; // A light page does not brighten.
             prev_lib_brightness = brightness;
         }
 
@@ -152,7 +152,7 @@ int LauncherUiTest::exitTransition(HWND window) {
             uint64_t brightness = 0;
             for (size_t i = 0; i < image.pixels.size(); i += 4)
                 brightness += image.pixels[i] + image.pixels[i + 1] + image.pixels[i + 2];
-            if (brightness <= prev_set_brightness) return 1931;
+            if (brightness <= prev_set_brightness && !GetEnvironmentVariableW(L"LAUNCHME_UI_LIGHT", nullptr, 0)) return 1931;
             prev_set_brightness = brightness;
         }
 

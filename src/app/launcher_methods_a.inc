@@ -639,11 +639,12 @@ private:
     // Linux (src/app/compat_ratings.cpp): ProtonDB's tier and the Steam Deck rating of a Steam game or
     // a Windows game umu-database knows, once fetched (asked for on a worker the first time; cached
     // for three days); empty until then and on Windows. openProtonDb opens the game's ProtonDB page.
-    std::wstring protonDbLabel(const Game& game);
+    std::vector<GameBadge> protonDbBadges(const Game& game);
+    std::wstring protonDbLabel(const Game& game); // The same in one line.
     void openProtonDb(const Game& game);
     const pcgamingwiki::Facts* pcgwFacts(const Game& game);
-    std::wstring antiCheatBadge(const Game& game);
-    std::vector<std::wstring> techBadges(const Game& game);
+    GameBadge antiCheatBadge(const Game& game);
+    std::vector<GameBadge> techBadges(const Game& game);
     void refreshBiosIndex(bool notify = false, std::wstring notify_system = {});
     std::wstring biosStatusSummary(std::wstring_view system) const;
     void sunshineSyncLauncherShortcut(bool add);

@@ -186,6 +186,7 @@ constexpr FlagSetting flag_settings[] = {
     {"hide_home_game_background", &AppSettings::hide_home_game_background},
     {"hide_details_game_background", &AppSettings::hide_details_game_background},
     {"wallpaper_upscale", &AppSettings::wallpaper_upscale},
+    {"artwork_whole", &AppSettings::artwork_whole},
     {"backgrounds_4k", &AppSettings::backgrounds_4k},
     {"boot_video_random", &AppSettings::boot_video_random},
     {"boot_video_fill", &AppSettings::boot_video_fill},
@@ -994,6 +995,12 @@ AppSettings parseAppSettings(std::string_view text) {
             const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.glow_level = std::clamp(level, 0.0f, 2.0f);
+        }
+        else if (key == "artwork_clarity") {
+            float level = 0;
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
+            if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
+                settings.artwork_clarity = std::clamp(level, 0.0f, 1.0f);
         }
         else if (key == "background_grid") {
             float level = 0;

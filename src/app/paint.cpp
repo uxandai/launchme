@@ -366,7 +366,7 @@ void Launcher::paint(bool overlay) {
         }
     }
     if (screen_ == ScreenMode::details && !cards_.empty()) {
-        context.mod_badges = xboxBadges(cards_[0].game); // Game Pass, Offline do, Aktualizacja first.
+        for (auto& badge : xboxBadges(cards_[0].game)) context.mod_badges.emplace_back(std::move(badge)); // Game Pass, Offline do, Aktualizacja first.
         for (auto& badge : modBadges(cards_[0].game)) context.mod_badges.push_back(std::move(badge)); // Asks for its folder's scan the first time.
         context.tech_badges = techBadges(cards_[0].game);
         if (!settings_.mod_badges && !mods_.scanned.contains(gameKey(cards_[0].game))) requestModScan(cards_[0].game);
@@ -435,12 +435,12 @@ void Launcher::paint(bool overlay) {
             }
             {
                 std::wstring mods;
-                for (const auto& badge : context.mod_badges) mods += (mods.empty() ? L"" : L" · ") + badge;
+                for (const auto& badge : context.mod_badges) mods += (mods.empty() ? L"" : L" · ") + badge.text;
                 fact(L"Uruchamianie", mods);
             }
             {
                 std::wstring tech;
-                for (const auto& badge : context.tech_badges) tech += (tech.empty() ? L"" : L" · ") + badge;
+                for (const auto& badge : context.tech_badges) tech += (tech.empty() ? L"" : L" · ") + badge.text;
                 fact(L"Funkcje", tech);
             }
             context.detail_modal = std::move(modal);
@@ -959,7 +959,7 @@ void Launcher::paint(bool overlay) {
             fact(L"Ocena", info.score);
             {
                 std::wstring mods; // Opcje uruchamiania: the mods in its folder, HDR and logs.
-                for (const auto& badge : modBadges(game)) mods += (mods.empty() ? L"" : L" · ") + badge;
+                for (const auto& badge : modBadges(game)) mods += (mods.empty() ? L"" : L" · ") + badge.text;
                 fact(L"Uruchamianie", mods);
             }
             for (const auto& similar : psfive_similar_games_) details_sheet.similar_names.push_back(similar.name);

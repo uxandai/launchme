@@ -53,14 +53,18 @@ void Renderer::drawDetails() {
                                                  {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.22f)}};
         if (SUCCEEDED(createStops(left_stops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(width, 0)),
-                                                         stops.Get(), across.GetAddressOf())))
+                                                         stops.Get(), across.GetAddressOf()))) {
+            across->SetOpacity(artworkShade());
             target_->FillRectangle(D2D1::RectF(0, 0, width, height), across.Get());
+        }
         stops.Reset();
         const D2D1_GRADIENT_STOP bottom_stops[] = {{0.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0)}, {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.9f)}};
         if (SUCCEEDED(createStops(bottom_stops, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, height * 0.4f), D2D1::Point2F(0, height)),
-                                                         stops.Get(), down.GetAddressOf())))
+                                                         stops.Get(), down.GetAddressOf()))) {
+            down->SetOpacity(artworkShade());
             target_->FillRectangle(D2D1::RectF(0, height * 0.4f, width, height), down.Get());
+        }
     }
     const auto* media = context_->details_media ? &*context_->details_media : nullptr;
     // Scrolled down to the strips: the picture blurred and a little darker behind them (as PSfive's details).
@@ -159,7 +163,7 @@ void Renderer::drawDetails() {
 
     if (play_width > 0) textLine(playtime_fact, facts_x, facts_y, play_width + 4, menu_font_.Get(), gray(0.86f));
     if (async_width > 0 && async_alpha > 0.005f) textLine(async_draw, async_x, facts_y, async_width + 4, menu_font_.Get(), gray(0.86f, async_alpha));
-    if (actions.badges) drawModBadges(context_->mod_badges, layout.left(), layout.badgesCenter(actions), layout.right(), settings_body_font_.Get(), 34);
+    if (actions.badges) drawModBadges(context_->mod_badges, layout.left(), layout.badgesCenter(actions), layout.right(), settings_body_font_.Get(), 34, true);
     // Icon-only buttons explain themselves directly underneath when focused (Gestalt proximity).
     if (focus && !actions.mod_tip) {
         std::wstring hint_label;
@@ -472,120 +476,30 @@ void Renderer::drawPlaytimeBody(settings_ui::Rect r, const std::wstring& playtim
     } else if (!comparison->status.empty()) textLine(comparison->status, r.left + 24, r.bottom - 40, inner, settings_body_font_.Get(), palette::muted(alpha));
 }
 
-float Renderer::drawModBadges(const std::vector<std::wstring>& badges, float x, float cy, float right, IDWriteTextFormat* font, float height) {
-    const float radius = height * 0.5f;
-    const auto accent = uiAccent();
-    const D2D1_COLOR_F glass_top = D2D1::ColorF(std::lerp(1.0f, accent.r, 0.42f), std::lerp(1.0f, accent.g, 0.42f), std::lerp(1.0f, accent.b, 0.42f), 0.22f);
-    const D2D1_COLOR_F glass_mid = D2D1::ColorF(accent.r, accent.g, accent.b, 0.11f);
-    const D2D1_COLOR_F glass_bot = D2D1::ColorF(accent.r, accent.g, accent.b, 0.05f);
-    const D2D1_COLOR_F rim = D2D1::ColorF(std::lerp(1.0f, accent.r, 0.48f), std::lerp(1.0f, accent.g, 0.48f), std::lerp(1.0f, accent.b, 0.48f), 0.36f);
-    for (const auto& label : badges) {
-        const bool is_aurelia = label == L"Aurelia";
-        const bool is_hdr = label == L"HDR";
-        const bool is_anticheat = label.starts_with(L"Anti-Cheat:");
-        const bool ac_blocked = is_anticheat && (label.find(L"Zablokowany") != std::wstring::npos ||
-                                                 label.find(L"Denied") != std::wstring::npos ||
-                                                 label.find(L"Nie działa") != std::wstring::npos ||
-                                                 label.find(L"Broken") != std::wstring::npos);
-        // ProtonDB / Steam Deck (Linux): a dot in the rating's colour (protondb::label, English or Polish).
-        std::optional<D2D1_COLOR_F> rating_dot;
-        if (label.starts_with(L"ProtonDB:") || label.starts_with(L"Steam Deck:")) {
-            const auto has = [&](std::initializer_list<const wchar_t*> words) {
-                for (const auto* word : words) if (label.find(word) != std::wstring::npos) return true;
-                return false;
-            };
-            // The first tier named (the overall one; "(now …)" follows it).
-            const auto tier = label.substr(0, label.find(L" ("));
-            const auto tierHas = [&](std::initializer_list<const wchar_t*> words) {
-                for (const auto* word : words) if (tier.find(word) != std::wstring::npos) return true;
-                return false;
-            };
-            if (tierHas({L"Platinum", L"Platyna", L"Native", L"Natywna"})) rating_dot = D2D1::ColorF(0.71f, 0.78f, 0.86f);
-            else if (tierHas({L"Gold", L"Złoto"})) rating_dot = D2D1::ColorF(0.85f, 0.71f, 0.23f);
-            else if (tierHas({L"Silver", L"Srebro"})) rating_dot = D2D1::ColorF(0.66f, 0.66f, 0.66f);
-            else if (tierHas({L"Bronze", L"Brąz"})) rating_dot = D2D1::ColorF(0.80f, 0.50f, 0.20f);
-            else if (tierHas({L"Borked", L"Nie działa"})) rating_dot = D2D1::ColorF(0.92f, 0.26f, 0.26f);
-            else if (has({L"Verified", L"Zweryfikowana"})) rating_dot = D2D1::ColorF(0.36f, 0.82f, 0.45f);
-            else if (has({L"Playable", L"Grywalna"})) rating_dot = D2D1::ColorF(0.95f, 0.78f, 0.25f);
-            else if (has({L"Unsupported", L"Nieobsługiwana"})) rating_dot = D2D1::ColorF(0.62f, 0.64f, 0.68f);
-        }
-        const float dot_extra = is_aurelia || rating_dot ? std::round(height * 0.42f) : 0.0f;
-        const float text_w = std::ceil(textAdvance(label, font));
-        const float w = text_w + height + dot_extra;
-        if (x + w > right) break;
-        const auto box = D2D1::RectF(x, cy - radius, x + w, cy + radius);
-        const auto r = corners::rect(box, radius, radius);
-        // Subtle drop shadow for depth over bright artwork and dark sheets alike.
-        {
-            const OwnColours own(*this);
-            brush(D2D1::ColorF(0.0f, 0.0f, 0.0f, shadowAlpha(0.28f)));
-        }
-        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(box.left, box.top + 1.5f, box.right, box.bottom + 1.5f), radius, radius), solid_.Get());
-        D2D1_COLOR_F label_color = D2D1::ColorF(0.97f, 0.98f, 1.0f, 0.96f);
-        if (is_hdr) {
-            // Solid filled HDR badge regardless of whether auto-HDR switching is enabled.
-            const D2D1_COLOR_F hdr_top = D2D1::ColorF(std::lerp(accent.r, 1.0f, 0.16f), std::lerp(accent.g, 1.0f, 0.16f), std::lerp(accent.b, 1.0f, 0.16f), 0.98f);
-            const D2D1_COLOR_F hdr_bot = D2D1::ColorF(accent.r * 0.86f, accent.g * 0.86f, accent.b * 0.86f, 0.98f);
-            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> hdr_stops;
-            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> hdr_fill;
-            const D2D1_GRADIENT_STOP hdr_grad[] = {{0.0f, hdr_top}, {1.0f, hdr_bot}};
-            if (SUCCEEDED(createStops(hdr_grad, 2, hdr_stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
-                                                             hdr_stops.Get(), hdr_fill.GetAddressOf()))) {
-                target_->FillRoundedRectangle(r, hdr_fill.Get());
-            } else {
-                brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.96f));
-                target_->FillRoundedRectangle(r, solid_.Get());
-            }
-            brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.28f));
-            target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
-            label_color = inkOn(accent, 0.98f);
-        } else {
-            const bool paper = flipped(); // On a light page: a white pill with a fine edge, no sheen to turn grey.
-            // Frosted dark translucent base.
-            brush(ac_blocked ? D2D1::ColorF(0.28f, 0.05f, 0.06f, 0.72f) : paper ? gray(0.16f, 0.88f) : D2D1::ColorF(0.05f, 0.06f, 0.08f, 0.56f));
-            target_->FillRoundedRectangle(r, solid_.Get());
-            // Vertical glass sheen gradient.
-            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
-            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheen;
-            const D2D1_GRADIENT_STOP grad[] = {{0.0f, glass_top}, {0.52f, glass_mid}, {1.0f, glass_bot}};
-            if (!ac_blocked && !paper && SUCCEEDED(createStops(grad, 3, stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
-                                                             stops.Get(), sheen.GetAddressOf()))) {
-                target_->FillRoundedRectangle(r, sheen.Get());
-            }
-            // Subtle top inner glass specular highlight.
-            const auto inner = corners::rect(D2D1::RectF(box.left + 1.0f, box.top + 1.0f, box.right - 1.0f, box.bottom - 1.0f), std::max(1.0f, radius - 1.0f), std::max(1.0f, radius - 1.0f));
-            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> spec_stops;
-            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> spec;
-            const D2D1_GRADIENT_STOP spec_grad[] = {{0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.24f)}, {0.45f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.03f)}, {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)}};
-            if (!paper && SUCCEEDED(createStops(spec_grad, 3, spec_stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
-                                                             spec_stops.Get(), spec.GetAddressOf()))) {
-                target_->DrawRoundedRectangle(inner, spec.Get(), 1.0f);
-            }
-            // Crisp glass border.
-            brush(ac_blocked ? palette::danger(0.75f) : is_anticheat ? D2D1::ColorF(0.28f, 0.85f, 0.56f, 0.52f) : paper ? gray(1, 0.16f) : rim);
-            target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
-            if (is_aurelia) {
-                const float dot_r = std::max(2.6f, height * 0.115f);
-                const float dot_x = x + radius * 0.85f + dot_r * 0.5f;
-                brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.34f));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r * 1.85f, dot_r * 1.85f), solid_.Get());
-                brush(D2D1::ColorF(std::lerp(accent.r, 1.0f, 0.25f), std::lerp(accent.g, 1.0f, 0.25f), std::lerp(accent.b, 1.0f, 0.25f), 0.98f));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r, dot_r), solid_.Get());
-            }
-            if (rating_dot) {
-                const float dot_r = std::max(2.8f, height * 0.13f);
-                const float dot_x = x + radius * 0.85f + dot_r * 0.5f;
-                brush(D2D1::ColorF(rating_dot->r, rating_dot->g, rating_dot->b, 0.30f));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r * 1.8f, dot_r * 1.8f), solid_.Get());
-                brush(D2D1::ColorF(rating_dot->r, rating_dot->g, rating_dot->b, 0.98f));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r, dot_r), solid_.Get());
-            }
-        }
-        textLine(label, x + radius + dot_extra, cy, text_w + 2, font, label_color);
-        x += w + 8;
+ui::Chip Renderer::badgeChip(const GameBadge& badge, IDWriteTextFormat* font, float height, bool on_picture) const {
+    using Mark = GameBadge::Mark;
+    ui::Chip chip{.text = badge.text, .tone = on_picture ? ui::Tone::plate : ui::Tone::neutral, .height = height, .font = font};
+    switch (badge.mark) {
+    case Mark::hdr: chip.tone = ui::Tone::accent; chip.solid = true; break;
+    case Mark::aurelia: chip.dot = uiAccent(); break;
+    case Mark::allowed: case Mark::verified: chip.dot = D2D1::ColorF(0.36f, 0.82f, 0.45f); break;
+    case Mark::blocked: case Mark::borked: chip.dot = D2D1::ColorF(0.92f, 0.26f, 0.26f); break;
+    case Mark::platinum: chip.dot = D2D1::ColorF(0.62f, 0.74f, 0.88f); break;
+    case Mark::gold: chip.dot = D2D1::ColorF(0.85f, 0.71f, 0.23f); break;
+    case Mark::silver: case Mark::unsupported: chip.dot = D2D1::ColorF(0.62f, 0.64f, 0.68f); break;
+    case Mark::bronze: chip.dot = D2D1::ColorF(0.80f, 0.50f, 0.20f); break;
+    case Mark::playable: chip.dot = D2D1::ColorF(0.95f, 0.78f, 0.25f); break;
+    case Mark::plain: break;
+    }
+    return chip;
+}
+
+float Renderer::drawModBadges(const std::vector<GameBadge>& badges, float x, float cy, float right, IDWriteTextFormat* font, float height, bool on_picture) {
+    for (const auto& badge : badges) {
+        auto chip = badgeChip(badge, font, height, on_picture);
+        if (x + chipWidth(chip) > right) break;
+        chip.left = x; chip.y = cy;
+        x += draw(chip) + 8;
     }
     return x;
 }

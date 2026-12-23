@@ -135,12 +135,6 @@ void Renderer::drawSettings() {
             line(cx + std::cos(a) * 12, cy + std::sin(a) * 12, cx + std::cos(a) * 16, cy + std::sin(a) * 16, ink, 2.4f);
         }
     };
-    const auto arrow = [&](Rect r, bool down, D2D1_COLOR_F ink) {
-        const float x = (r.left + r.right) * 0.5f, y = middle(r), d = down ? 1.0f : -1.0f;
-        line(x, y - 7 * d, x, y + 7 * d, ink, 1.8f);
-        line(x - 5, y + 2 * d, x, y + 7 * d, ink, 1.8f);
-        line(x + 5, y + 2 * d, x, y + 7 * d, ink, 1.8f);
-    };
 
     const auto heading = settings_heading_font_.Get(), body = settings_body_font_.Get();
     // "Włączone"/"Wyłączone" right-aligned to `label_right`, the same width and ink for every switch.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.22 LANGUAGES C CXX)
+project(launchme VERSION 0.9.23 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -453,7 +453,7 @@ if(BUILD_TESTING)
             src/platform/helper_process.cpp ${LAUNCHME_WEB_SOURCES}
         LIBS winhttp xaudio2 shell32 ole32)
     launchme_executable(protondb_tests TEST protondb_and_steam_deck_ratings
-        SOURCES tests/protondb_tests.cpp src/net/protondb.cpp ${LAUNCHME_WEB_SOURCES}
+        SOURCES tests/protondb_tests.cpp src/net/protondb.cpp ${LAUNCHME_I18N_SOURCES} ${LAUNCHME_WEB_SOURCES}
         LIBS winhttp shell32 ole32)
     launchme_executable(metadata_sources_tests TEST metadata_sources SOURCES tests/metadata_sources_tests.cpp)
     launchme_executable(emulator_saves_tests TEST emulator_save_folders SOURCES tests/emulator_saves_tests.cpp)

@@ -2300,6 +2300,7 @@ int LauncherUiTest::language(HWND window) {
 #include "screen_transitions_ui_cases.hpp"
 #include "tour_ui_cases.hpp"
 #include "launch_animation_ui_cases.hpp"
+#include "artwork_fit_ui_cases.hpp"
 #include "organization_ui_cases.hpp"
 #include "excluded_games_ui_cases.hpp"
 #include "uninstall_ui_cases.hpp"

@@ -316,6 +316,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "screen_transitions=" << settings.screen_transitions << '\n';
     output << "glass=" << std::clamp(settings.glass, 0.0f, 1.0f) << '\n';
     output << "wallpaper_upscale=" << settings.wallpaper_upscale << '\n';
+    output << "artwork_whole=" << settings.artwork_whole << '\n';
+    output << "artwork_clarity=" << std::clamp(settings.artwork_clarity, 0.0f, 1.0f) << '\n';
     output << "backgrounds_4k=" << settings.backgrounds_4k << '\n';
     output << "crt=" << settings.crt << "\ncrt_mask=" << std::clamp(settings.crt_mask, 0, 4)
            << "\ncrt_warp_x=" << settings.crt_warp_x << "\ncrt_warp_y=" << settings.crt_warp_y

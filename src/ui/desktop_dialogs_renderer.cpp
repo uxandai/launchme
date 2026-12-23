@@ -813,7 +813,6 @@ void Renderer::drawDesktopIdentify() {
     const auto p = desktopDialogFrame(view, 660, std::min(640.0f, view.height - 80), tr(L"Zidentyfikuj grę"), false);
     // The provider, in the manual view: Wszyscy dostawcy → RAWG → ScreenScraper (emulated games).
     if (state.manual) {
-        using Source = identify_ui::State::Source;
         const auto* provider = identify_ui::sourceName(state.source);
         const std::wstring label = (provider ? std::wstring(provider) : std::wstring(tr(L"Wszyscy dostawcy"))) + L" ⇄";
         const float w = textAdvance(label, desktop_button_font_.Get()) + 28;

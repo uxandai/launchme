@@ -295,6 +295,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
+    renderer_.setArtworkFit(settings_.artwork_whole, settings_.artwork_clarity);
     setBackgrounds4k(settings_.backgrounds_4k);
     renderer_.setTileShape(settings_.tile_shape);
     renderer_.setPanelBorders(settings_.panel_borders);

@@ -252,7 +252,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         y += 12;
         float bx = left;
         for (const auto& badge : pane.mod_badges) { // A line each when narrow.
-            const float w = std::ceil(textAdvance(badge, desktop_small_font_.Get())) + 24.0f + (badge == L"Aurelia" ? 10.0f : 0.0f);
+            const float w = chipWidth(badgeChip(badge, desktop_small_font_.Get(), 24, false));
             if (bx + w > left + width && bx > left) { bx = left; y += 30; }
             drawModBadges({badge}, bx, y + 12, left + width + 2.0f, desktop_small_font_.Get(), 24);
             bx += w + 8;

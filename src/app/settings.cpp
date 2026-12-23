@@ -193,6 +193,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
+    renderer_.setArtworkFit(settings_.artwork_whole, settings_.artwork_clarity);
     setBackgrounds4k(settings_.backgrounds_4k);
     renderer_.setTileShape(settings_.tile_shape);
     renderer_.setPanelBorders(settings_.panel_borders);
@@ -269,6 +270,7 @@ void Launcher::settingsSetLevel(float level) {
     case Id::companion_reply_length: settings_.companion_reply_length = static_cast<companion::ReplyLength>(static_cast<int>(std::round(level * 2))); break;
     case Id::hud_size: settings_.hud_size = 50 + 10 * static_cast<int>(std::round(level * 5)); break; // 50..100 %, in tens.
     case Id::glow_level: settings_.glow_level = std::round(level * 20) / 10.0f; settingsChanged(); return; // Visual only.
+    case Id::artwork_clarity: settings_.artwork_clarity = std::round(level * 20) / 20.0f; settingsChanged(); return;
     case Id::background_grid: settings_.background_grid = std::round(level * 20) / 20.0f; settingsChanged(); return;
     case Id::trailer_volume: {
         settings_.trailer_volume = std::round(level * 20) / 20.0f;
@@ -376,7 +378,7 @@ void Launcher::settingsAdjust(int amount) {
         const int steps = sizeSteps(row.id);
         const float range = steps ? steps - 1.0f : row.id == Id::music ? 40.0f : row.id == Id::opacity ? 98.0f : row.id == Id::ui_volume ? 20.0f :
                             row.id == Id::system_volume ? 50.0f :
-                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::glass || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume || row.id == Id::music_player_volume ? 20.0f : 69.0f;
+                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::artwork_clarity || row.id == Id::glass || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume || row.id == Id::music_player_volume ? 20.0f : 69.0f;
         settingsSetLevel(row.level + amount / range);
     } else if (amount < 0) settings_state_.options = false;
     else if (!settings_rows_.empty() && (settings_rows_[settings_state_.row()].control == Control::platform ||

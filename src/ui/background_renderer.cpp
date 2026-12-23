@@ -10,6 +10,7 @@
 #include <d2d1effects.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -32,6 +33,77 @@ void Renderer::drawWallpaper(ID2D1Bitmap* image, float opacity, float offset, Cr
     else target_->DrawBitmap(image, dest, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 }
 
+bool Renderer::drawWholeArtwork(ID2D1Bitmap* image, float opacity, float zoom, int upscale_slot, bool added) {
+    if (!image) return false;
+    const auto pixels = image->GetSize();
+    if (pixels.width <= 0 || pixels.height <= 0 || pixels.width < pixels.height * 1.3f) return false; // A poster or a square cover stands in.
+    const float scale = std::min(viewport_.width / pixels.width, viewport_.height / pixels.height);
+    const bool below = viewport_.height - pixels.height * scale > viewport_.height * 0.03f; // The free place is under it…
+    const bool beside = viewport_.width - pixels.width * scale > viewport_.width * 0.03f;   // …or at its left.
+    if (!below && !beside) return false;
+    if (opacity <= 0.001f) return true;
+    const float closer = std::clamp(context_->wallpaper_zoom, 1.0f, 1.01f) * zoom * depth_zoom_;
+    const float width = pixels.width * scale * closer, height = pixels.height * scale * closer;
+    const float x = below ? (viewport_.width - width) * 0.5f : viewport_.width - width, y = below ? 0.0f : (viewport_.height - height) * 0.5f;
+    const auto dest = D2D1::RectF(x, y, x + width, y + height);
+    const auto paint = [&](float alpha) {
+        if (upscale_slot >= 0) drawUpscaledBitmap(image, dest, alpha, upscale_slot);
+        else target_->DrawBitmap(image, dest, alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    };
+    const float reach = (below ? height : width) * 0.42f; // How far the edge fades.
+    const auto fall = [](float t) { return 1.0f - t * t * (3.0f - 2.0f * t); };
+    if (!added) {
+        std::array<D2D1_GRADIENT_STOP, 13> stops{};
+        for (size_t i = 0; i < stops.size(); ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(stops.size() - 1);
+            stops[i] = {t, D2D1::ColorF(0, 0, 0, fall(t))};
+        }
+        ComPtr<ID2D1GradientStopCollection> collection;
+        ComPtr<ID2D1LinearGradientBrush> mask;
+        const auto from = below ? D2D1::Point2F(0, height - reach) : D2D1::Point2F(x + reach, 0);
+        const auto to = below ? D2D1::Point2F(0, height) : D2D1::Point2F(x, 0);
+        if (SUCCEEDED(target_->CreateGradientStopCollection(stops.data(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(from, to), collection.Get(), mask.GetAddressOf()))) {
+            target_->PushLayer(D2D1::LayerParameters(D2D1::RectF(0, 0, viewport_.width, viewport_.height), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                                     D2D1::IdentityMatrix(), 1.0f, mask.Get()), nullptr);
+            paint(opacity);
+            target_->PopLayer();
+            return true;
+        }
+    }
+    const auto band = [&](float from, float to, float alpha) {
+        const auto clip = below ? D2D1::RectF(0, from, viewport_.width, to) : D2D1::RectF(from, 0, to, viewport_.height);
+        target_->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
+        paint(alpha);
+        target_->PopAxisAlignedClip();
+    };
+    // Two pictures cross-fading are added together, which a layer with a mask would not do: for that
+    // moment the edge fades in thin bands. They end on the screen's own pixels, so no seams show.
+    D2D1_MATRIX_3X2_F world{};
+    target_->GetTransform(&world);
+    const float dots = std::max(0.25f, below ? world._22 : world._11), origin = below ? world._32 : world._31;
+    const auto snapped = [&](float at) { return (std::round(at * dots + origin) - origin) / dots; };
+    constexpr int bands = 40;
+    const float edge = snapped(below ? height : x), solid = snapped(below ? height - reach : x + reach);
+    if (below) band(0, solid, opacity);
+    else band(solid, viewport_.width, opacity);
+    float from = solid;
+    for (int i = 0; i < bands; ++i) {
+        const float to = snapped(std::lerp(solid, edge, static_cast<float>(i + 1) / bands));
+        if (to == from) continue;
+        const float t = (static_cast<float>(i) + 0.5f) / bands;
+        band(std::min(from, to), std::max(from, to), opacity * fall(t));
+        from = to;
+    }
+    return true;
+}
+
+float Renderer::artworkOpacity(float usual) const {
+    return artwork_clarity_ >= 0.5f ? std::lerp(usual, 1.0f, artwork_clarity_ * 2 - 1) : usual * std::lerp(0.3f, 1.0f, artwork_clarity_ * 2);
+}
+
+float Renderer::artworkShade() const { return artwork_clarity_ > 0.5f ? std::lerp(1.0f, 0.42f, artwork_clarity_ * 2 - 1) : 1.0f; }
+
 void Renderer::lightVeil(float brightness, float opacity, float floor) {
     if (!flipped() || opacity <= 0.003f) return;
     constexpr float page = 0.95f;
@@ -44,18 +116,21 @@ void Renderer::lightVeil(float brightness, float opacity, float floor) {
 
 void Renderer::drawWallpapers(const Wallpaper& under, const Wallpaper& over) {
     const bool lower = under.image && under.opacity > 0.001f, upper = over.image && over.opacity > 0.001f;
+    const auto draw = [&](const Wallpaper& one, int slot) {
+        if (!artwork_whole_ || !drawWholeArtwork(one.image, one.opacity, one.zoom, slot, lower && upper)) drawWallpaper(one.image, one.opacity, 0, one.focus, one.zoom, slot);
+    };
     ComPtr<ID2D1DeviceContext> context;
     if (lower && upper) target_.As(&context);
     if (!context) {
-        if (lower) drawWallpaper(under.image, under.opacity, 0, under.focus, under.zoom, 1);
-        if (upper) drawWallpaper(over.image, over.opacity, 0, over.focus, over.zoom, 0);
+        if (lower) draw(under, 1);
+        if (upper) draw(over, 0);
         return;
     }
     // In a layer of their own, added together: (1 - f)·A + f·B, then laid over the screen once.
     target_->PushLayer(D2D1::LayerParameters(), nullptr);
     context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
-    drawWallpaper(under.image, under.opacity, 0, under.focus, under.zoom, 1);
-    drawWallpaper(over.image, over.opacity, 0, over.focus, over.zoom, 0);
+    draw(under, 1);
+    draw(over, 0);
     context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
     target_->PopLayer();
 }
@@ -224,8 +299,9 @@ void Renderer::drawBackground() {
         const float fade = stepCinematicFade(candidate);
         // Kinowy plays the video in its focused tile (drawRectangularCard): the wallpaper stays.
         const CropFocus focus = candidate == cinematic_hero_.Get() && selected_ < heroes_.size() ? heroes_[selected_].focus : CropFocus{};
-        drawWallpapers({cinematic_previous_hero_.Get(), 0.85f * (1 - fade)}, {cinematic_hero_.Get(), 0.85f * fade, focus});
-        lightVeil(selected_ < heroes_.size() ? heroes_[selected_].brightness : 0.35f, candidate ? 0.85f : 0.0f, 0.66f);
+        const float level = artworkOpacity(0.85f);
+        drawWallpapers({cinematic_previous_hero_.Get(), level * (1 - fade)}, {cinematic_hero_.Get(), level * fade, focus});
+        lightVeil(selected_ < heroes_.size() ? heroes_[selected_].brightness : 0.35f, candidate ? level : 0.0f, 0.66f * std::lerp(0.8f, 1.0f, artworkShade()));
     } else if (cards_ && !cards_->empty()) {
         const Cover* slot = tile_backdrop_.bitmap ? &tile_backdrop_ : selected_ < heroes_.size() ? &heroes_[selected_] : nullptr;
         stepHeroFade(slot, slot && slot->loaded() ? slot->pixels : nullptr);
@@ -237,7 +313,7 @@ void Renderer::drawBackground() {
         const auto alpha = [&](const HeroLayer& layer) {
             if (layer.tone == HeroTone::logo) return 0.13f;
             if (grid || search) return 0.5f;
-            return layer.tone == HeroTone::dimmed ? 0.60f : std::lerp(0.75f, 0.96f, full_screen_mix_);
+            return artworkOpacity(layer.tone == HeroTone::dimmed ? 0.60f : std::lerp(0.75f, 0.96f, full_screen_mix_));
         };
         // PSfive: the new picture comes in a little larger and settles (an ease-out over hero_zoom_seconds).
         float arriving = 1;
@@ -254,9 +330,9 @@ void Renderer::drawBackground() {
         const float leaving = alpha(hero_leaving_) * hero_leaving_.level * picture_share, shown = alpha(hero_shown_) * hero_shown_.level * picture_share;
         if (leaving + shown > 0.003f)
             lightVeil((hero_leaving_.brightness * leaving + hero_shown_.brightness * shown) / (leaving + shown), leaving + shown,
-                      std::lerp(0.68f, 0.56f, full_screen_mix_));
+                      std::lerp(0.68f, 0.56f, full_screen_mix_) * std::lerp(0.8f, 1.0f, artworkShade()));
         if (!context_->glassy) {
-            drawVideo((search ? 0.5f : std::lerp(0.8f, 0.96f, full_screen_mix_)) * video);
+            drawVideo((search ? 0.5f : artworkOpacity(std::lerp(0.8f, 0.96f, full_screen_mix_))) * video);
             art = video_bitmap_ ? video : 0.0f;
             if (video_bitmap_) lightVeil(0.35f, 0.9f * video, std::lerp(0.62f, 0.52f, full_screen_mix_));
         }
@@ -271,7 +347,7 @@ void Renderer::drawBackground() {
     const float shelf_shade = 1.0f - full_screen_mix_;
     if (backdrop_fade_ && shelf_shade > 0.002f) {
         backdrop_fade_->SetEndPoint(D2D1::Point2F(0, height));
-        backdrop_fade_->SetOpacity(shelf_shade);
+        backdrop_fade_->SetOpacity(shelf_shade * (home ? artworkShade() : 1.0f));
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), backdrop_fade_.Get());
         backdrop_fade_->SetOpacity(1.0f);
     }

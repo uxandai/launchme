@@ -35,11 +35,14 @@ void Renderer::drawPsfiveBackdrop(float opened) {
                                                  {1, D2D1::ColorF(0.01f, 0.012f, 0.016f, 0)}};
         if (SUCCEEDED(createStops(side_stops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(width * 0.55f, 0)),
-                                                         stops.Get(), side.GetAddressOf())))
+                                                         stops.Get(), side.GetAddressOf()))) {
+            side->SetOpacity(artworkShade());
             target_->FillRectangle(D2D1::RectF(0, 0, width * 0.55f, height), side.Get());
+        }
     }
     if (psfive_shade_) {
         psfive_shade_->SetEndPoint(D2D1::Point2F(0, height));
+        psfive_shade_->SetOpacity(artworkShade());
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), psfive_shade_.Get());
     }
     if (context_->psfive_dim > 0.003f) { // Settings → PSfive → Przyciemnienie tła.

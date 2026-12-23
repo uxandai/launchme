@@ -248,6 +248,13 @@ void Launcher::settingsAppearanceRows() {
                 tr(L"Tapeta zostaje na miejscu grafiki i zwiastuna."), {}, settings_.hide_home_game_background});
             add({Id::hide_details_game_background, Control::toggle, tr(L"Ukrywaj tło gry w szczegółach gry"),
                 tr(L"Szczegóły gry na Twojej tapecie zamiast na grafice i zwiastunie."), {}, settings_.hide_details_game_background});
+            if (!settings_.hide_home_game_background || !settings_.hide_details_game_background) {
+                add({Id::artwork_whole, Control::toggle, tr(L"Cały obraz tła gry"),
+                    tr(L"Bez przycinania i powiększania. Brzeg obrazu łagodnie przechodzi w tło."), {}, settings_.artwork_whole});
+                add({Id::artwork_clarity, Control::slider, tr(L"Wyrazistość tła gry"),
+                    tr(L"Na ekranie głównym i w szczegółach gry. Wyżej: jaśniejszy obraz i lżejsze cienie."), percent(settings_.artwork_clarity), false,
+                    std::clamp(settings_.artwork_clarity, 0.0f, 1.0f)});
+            }
         }
         section(tr(L"Szkło i siatka"));
         if (!desktop_mode_)

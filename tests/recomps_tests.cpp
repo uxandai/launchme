@@ -414,6 +414,7 @@ void switchTests(const fs::path& root) {
 #ifndef _WIN32 // Links to the player's files need no rights there.
     int builds = 0; bool good = true; std::vector<std::wstring> linked; helper_process::Environment environment;
     Services services;
+    uint64_t room = 1ull << 40; services.free_space = [&](const fs::path&) { return std::optional<uint64_t>(room); }; // Not this computer's disk.
     services.now = [] { return int64_t{77}; };
     services.fetch = [](const std::wstring&) { const std::string body = R"({"tag_name":"gui-v1"})"; HttpResponse reply; reply.status = 200; reply.body.assign(body.begin(), body.end()); return reply; };
     services.download = [](const std::wstring&, const fs::path& file, const std::function<void(uint64_t)>&) { put(file, "tar"); return true; };
@@ -432,6 +433,9 @@ void switchTests(const fs::path& root) {
     request.app = *app; request.system = System::mac; request.root = root / "switch"; request.config = root / "switch-config";
     request.inputs = {{"game", files}, {"keys", keys}};
     CHECK(nxnative::build(request, services, {}).error == Error::needs && builds == 0);
+    room = 1ull << 30;
+    CHECK(nxnative::build(request, services, machine).error == Error::space && builds == 0); // Under 10 GB free: said before anything runs.
+    room = 1ull << 40;
     auto outcome = nxnative::build(request, services, machine);
     if (!outcome.ok()) std::cerr << "build error " << static_cast<int>(outcome.error) << ' ' << outcome.input << ' ' << text_encoding::utf8Lenient(outcome.detail) << '\n';
     CHECK(outcome.ok() && outcome.game.ready && outcome.game.tag == "gui-v1" && outcome.game.installed_at == 77 && outcome.game.program.filename() == "nxnative" && outcome.game.environment.size() == 1);

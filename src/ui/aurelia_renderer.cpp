@@ -23,7 +23,6 @@ void Renderer::drawAurelia() {
     auto& s = *context_->aurelia;
     const auto layout = aurelia_ui::layoutFor(s, viewport_.width, viewport_.height);
     const auto p = layout.panel();
-    const auto accent = uiAccent();
     // As Tryb TV's other dialogs (Opcje uruchamiania, Edytuj metadane): the dim, the panel and their entrance
     // and exit (ViewContext::aurelia_motion), cards for the rows, glass buttons and one white ring that springs
     // to the focused item (ViewContext::aurelia_glide).

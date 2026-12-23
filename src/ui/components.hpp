@@ -64,6 +64,7 @@ struct Chip {
     float max_width = 10000; // Words past it end with "…".
     IDWriteTextFormat* font = nullptr;
     std::optional<D2D1_COLOR_F> tint = {}; // A colour of its own (a source's, a character's) instead of the tone's.
+    std::optional<D2D1_COLOR_F> dot = {};  // A small lamp before the words: a state, a rating.
 };
 
 // One of several to choose from: a filter, a tab, a switch in a row of them. The chosen one is filled with the

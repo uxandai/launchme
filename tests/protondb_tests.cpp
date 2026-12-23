@@ -1,5 +1,6 @@
 #include "../src/net/protondb.hpp"
 #include "../src/net/http.hpp"
+#include "../src/i18n/i18n.hpp"
 
 #include <filesystem>
 #include <iostream>
@@ -29,11 +30,20 @@ int main() {
     check(protondb::steamAppOf("umu-397540") == 397540 && !protondb::steamAppOf("umu-default") && !protondb::steamAppOf("397540"), "umu IDs");
 
     // Labels.
+    i18n::setLanguage(i18n::Language::en);
     protondb::Summary both{"gold", "platinum", 10, 2};
-    check(protondb::label(both, true) == L"ProtonDB: Gold (now Platinum) · Steam Deck: Playable", "English label");
-    check(protondb::label(both, false) == L"ProtonDB: Złoto (ostatnio Platyna) · Steam Deck: Grywalna", "Polish label");
-    check(protondb::label({}, true).empty() && protondb::label({"pending", "", 0, 0}, true).empty(), "nothing known");
-    check(protondb::label({"", "", 0, 3}, true) == L"Steam Deck: Verified", "Deck only");
+    check(protondb::label(both) == L"ProtonDB: Gold (now Platinum) · Steam Deck: Playable", "English label");
+    i18n::setLanguage(i18n::Language::pl);
+    check(protondb::label(both) == L"ProtonDB: Złoto (ostatnio Platyna) · Steam Deck: Grywalna", "Polish label");
+    // The colour comes with the badge: the same in every language.
+    for (const auto language : {i18n::Language::de, i18n::Language::es, i18n::Language::fr, i18n::Language::pl}) {
+        i18n::setLanguage(language);
+        const auto marks = protondb::badges(both);
+        check(marks.size() == 2 && marks[0].mark == GameBadge::Mark::gold && marks[1].mark == GameBadge::Mark::playable, "marks");
+    }
+    i18n::setLanguage(i18n::Language::en);
+    check(protondb::label({}).empty() && protondb::label({"pending", "", 0, 0}).empty(), "nothing known");
+    check(protondb::label({"", "", 0, 3}) == L"Steam Deck: Verified", "Deck only");
 
     // Fetching: both sources through the getter; a 404 summary is no reports, not offline.
     std::map<std::wstring, HttpResponse> answers{

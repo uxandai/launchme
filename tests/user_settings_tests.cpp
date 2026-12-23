@@ -577,6 +577,9 @@ int main() {
         parseAppSettings("glow_level=-1\n").glow_level != 0.0f || parseAppSettings("glow_level=x\n").glow_level != 1.0f ||
         parseAppSettings("glow_pulse=0\n").glow_pulse || !parseAppSettings("glow_pulse=off\n").glow_pulse) return 54;
     // Background dot grid: 50% by default, clamped to 0-100%.
+    if (AppSettings{}.artwork_whole || !parseAppSettings("artwork_whole=1\n").artwork_whole || std::abs(AppSettings{}.artwork_clarity - 0.5f) > 0.001f ||
+        std::abs(parseAppSettings("artwork_clarity=0.8\n").artwork_clarity - 0.8f) > 0.001f || parseAppSettings("artwork_clarity=7\n").artwork_clarity != 1.0f ||
+        std::abs(parseAppSettings("artwork_clarity=x\n").artwork_clarity - 0.5f) > 0.001f) return 58;
     if (std::abs(AppSettings{}.background_grid - 0.5f) > 0.001f ||
         std::abs(parseAppSettings("background_grid=0.25\n").background_grid - 0.25f) > 0.001f ||
         parseAppSettings("background_grid=3\n").background_grid != 1.0f || parseAppSettings("background_grid=-1\n").background_grid != 0.0f ||

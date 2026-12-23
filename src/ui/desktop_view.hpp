@@ -5,6 +5,7 @@
 // lists the library's sections, platforms, consoles and collections; the middle shows the section's
 // games as 2:3 posters; the right pane is the selected game's card. The TV layouts (Domyślny, XMB,
 // Flix, Metro, PSfive) are "Tryb TV". Geometry here is shared by drawing and hit tests.
+#include "../model/game_badge.hpp"
 #include "settings_view.hpp"
 #include "downloads_view.hpp"
 #include "meta_find_view.hpp"
@@ -264,7 +265,7 @@ struct Pane {
     std::wstring playtime, last_played, achievements, rating;
     Hardware hardware;
     std::wstring protondb; // Linux: "ProtonDB: Gold · Steam Deck: Verified"; empty: unknown or not asked.
-    std::vector<std::wstring> mod_badges; // Its mods (Opcje uruchamiania → Mody): a chip each under the rating.
+    std::vector<GameBadge> mod_badges; // Its mods (Opcje uruchamiania → Mody): a chip each under the rating.
     std::wstring steam_cloud; // Zapisy: "Steam Cloud" when the account keeps this game's saves there; empty: unknown.
     std::wstring ludusavi;    // Zapisy: Ludusavi's backup (a click makes one) or this session's last; empty: no Ludusavi.
     bool description_folded = false, info_folded = false; // AppSettings::desktop_pane_*_folded.

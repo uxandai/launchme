@@ -170,6 +170,7 @@ int LauncherUiTest::screenTransitions(HWND window) {
             for (int x = int(1000 * scale); x < int(1450 * scale); ++x)
                 peak = std::max(peak, int(image.pixels[(size_t(y) * image.width + x) * 4 + 1]));
         if (peak < 20) return 5228;
+        if (GetEnvironmentVariableW(L"LAUNCHME_UI_LIGHT", nullptr, 0)) continue; // The light page is as bright as the picture: its edges cannot be measured.
         int left = int(image.width), top = int(image.height), right = 0, bottom = 0;
         for (int y = int(90 * scale); y < int(390 * scale); ++y)
             for (int x = int(1000 * scale); x < int(1450 * scale); ++x)

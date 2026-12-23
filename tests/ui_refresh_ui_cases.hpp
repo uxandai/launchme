@@ -147,11 +147,13 @@ int LauncherUiTest::uiRefresh(HWND window) {
     if (!capture(L"refresh-details.png")) return 7750;
     app.settings_.button_rgb = 0x0070D1; app.settings_.button_idle = AppSettings::ButtonIdle::tinted;
     app.settingsChanged(); settle();
-    if (app.renderer_.buttonInkForTest(1).r < 0.9f || app.renderer_.buttonInkForTest(0).r < 0.9f) return 7751; // Light ink on blue.
+    // In light mode the inks are turned over as they are drawn: a dark one here is light on the screen.
+    const bool light = GetEnvironmentVariableW(L"LAUNCHME_UI_LIGHT", nullptr, 0) != 0;
+    if ((light ? 1 - app.renderer_.buttonInkForTest(1).r : app.renderer_.buttonInkForTest(1).r) < 0.9f || app.renderer_.buttonInkForTest(0).r < 0.9f) return 7751; // Light ink on blue.
     if (!capture(L"refresh-details-blue.png")) return 7752;
     app.settings_.button_rgb = 0xF5F5F5; app.settings_.button_idle = AppSettings::ButtonIdle::gray;
     app.settingsChanged();
-    if (app.renderer_.buttonInkForTest(1).r > 0.1f || app.renderer_.buttonInkForTest(0).r < 0.9f) return 7753; // Dark on white, light on grey.
+    if ((!light && app.renderer_.buttonInkForTest(1).r > 0.1f) || app.renderer_.buttonInkForTest(0).r < 0.9f) return 7753; // Dark on white, light on grey.
     app.back(); settle();
 
     // The focus gap: the outline an empty ring away from its tile (a visual-only switch).

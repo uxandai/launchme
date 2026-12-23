@@ -249,7 +249,12 @@ recomp::Outcome build(const recomp::Request& request, const recomp::Services& se
     const auto game = request.inputs.at("game");
     const auto work = folder / L"build", source = folder / L"source";
     const auto parts = [&](const char* id) { const auto given = request.inputs.find(id); return given == request.inputs.end() || given->second.empty() ? uint64_t{0} : bytesOf(given->second); };
-    if (const auto space = fs::space(folder, ec); !ec && !fs::exists(work, ec) && space.available < (parts("game") + parts("update") + parts("dlc")) * 2 + 10 * gigabyte) return fail(Error::space);
+    const auto left = [&]() -> std::optional<uint64_t> {
+        if (services.free_space) return services.free_space(folder);
+        const auto space = fs::space(folder, ec);
+        return ec ? std::nullopt : std::optional<uint64_t>(space.available);
+    }();
+    if (left && !fs::exists(work, ec) && *left < (parts("game") + parts("update") + parts("dlc")) * 2 + 10 * gigabyte) return fail(Error::space);
     ec.clear();
 
     // nxnative itself: the newest release's sources; without a network the one at hand.

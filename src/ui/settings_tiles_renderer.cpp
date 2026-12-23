@@ -48,9 +48,6 @@ void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settin
     const auto fill = [&](Rect r, D2D1_COLOR_F ink, float radius) {
         brush(ink); target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
-    const auto outline = [&](Rect r, D2D1_COLOR_F ink, float thickness, float radius) {
-        brush(ink); target_->DrawRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get(), thickness);
-    };
     const auto chevron = [&](float x, float y, int direction, D2D1_COLOR_F ink) {
         line(x - 4 * direction, y - 6, x + 2 * direction, y, ink, 1.8f);
         line(x + 2 * direction, y, x - 4 * direction, y + 6, ink, 1.8f);

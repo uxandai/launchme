@@ -242,6 +242,7 @@ public:
     static int tour(HWND window);
     static int systemScreens(HWND window); // system_screens_ui_cases.hpp
     static int launchAnimation(HWND window);
+    static int artworkFit(HWND window);
     static int organization(HWND window);
     static int excludedGames(HWND window);
     static int uninstallGames(HWND window);

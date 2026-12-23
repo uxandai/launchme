@@ -569,6 +569,10 @@ struct AppSettings {
     // Interfejs → Tło i szkło: spatial upscaler for non-4K backgrounds and wallpapers in Tryb TV
     // (AMD FSR 1.0 EASU + RCAS on Windows, 5-tap Catmull-Rom + CAS on Linux).
     bool wallpaper_upscale = true;
+    // Interfejs → Tło i szkło → Tła gier: the whole picture (its edge fades into the page) instead of one
+    // cropped to fill the screen; and how clear it is, 0..1 (0.5: the pictures and shades as they are made).
+    bool artwork_whole = false;
+    float artwork_clarity = 0.5f;
     // Media i dane → Okładki → Tła gier w 4K: keeps up to 3840×2160 in the disk cache and prefers 4K
     // Steam / SteamGridDB heroes over local 1920×620 copies.
     bool backgrounds_4k = false;

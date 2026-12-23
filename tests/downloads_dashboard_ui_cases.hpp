@@ -220,7 +220,7 @@ int LauncherUiTest::downloadsDashboard(HWND window) {
         for (const auto& b : badges) if (b == L"HDR") ++hdr_count;
         for (const auto& b : tech) {
             if (b == L"Ultrawide") has_uw = true;
-            if (b.starts_with(L"Anti-Cheat:")) has_ac = true;
+            if (b.text.starts_with(L"Anti-Cheat:") && b.mark == GameBadge::Mark::allowed) has_ac = true;
         }
         if (hdr_count != 1 || !has_uw || !has_ac) return 9417;
         app.settings_.pcgw_badges = false;

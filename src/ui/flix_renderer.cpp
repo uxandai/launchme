@@ -24,7 +24,7 @@ void Renderer::drawFlix() {
     const float first_top = rows.empty() || rows[0].begin >= cards.size() ? 0.0f : cards[rows[0].begin].y - flix_layout::header;
     const float scale = context_->flix_scale;
     const float lift = flix_layout::lift(first_top, height, scale);
-    brush(D2D1::ColorF(0.008f, 0.011f, 0.015f, 0.18f + 0.55f * smoothFade(lift)));
+    brush(D2D1::ColorF(0.008f, 0.011f, 0.015f, 0.18f * artworkShade() + 0.55f * smoothFade(lift)));
     target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     beginScreenForeground();
     // The focused game's logo (or title) above the resting first row.

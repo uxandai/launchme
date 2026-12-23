@@ -85,5 +85,6 @@ std::optional<KnownFixesDb> loadKnownFixes(const std::filesystem::path& cache_fi
 std::optional<AntiCheatDb> loadAntiCheatDb(const std::filesystem::path& cache_file, bool allow_network, Transport transport = nullptr);
 
 std::wstring statusBadgeLabel(const AntiCheatInfo& info);
+inline bool blocked(const AntiCheatInfo& info) { return info.status == AntiCheatStatus::broken || info.status == AntiCheatStatus::denied; }
 
 } // namespace compat_intel

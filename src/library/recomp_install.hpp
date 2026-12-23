@@ -8,6 +8,7 @@
 #include "../net/http.hpp"
 #include "../platform/helper_process.hpp"
 
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -57,6 +58,7 @@ struct Services {
     std::function<void(const Progress&)> progress;
     std::function<bool()> cancelled;
     std::function<int64_t()> now;
+    std::function<std::optional<uint64_t>(const std::filesystem::path& folder)> free_space; // Bytes; empty: the disk's own.
     std::function<Outcome(const Request&, const Services&)> engine; // Builds an App::engine game; empty: on this machine.
 };
 Services systemServices(std::function<bool()> cancelled, std::function<void(const Progress&)> progress);

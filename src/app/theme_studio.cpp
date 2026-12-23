@@ -218,6 +218,10 @@ void Launcher::themeBuildOptions() {
             toggle(Id::hide_home_game_background, L"Ukrywaj tło gry na ekranie głównym i w bibliotece", s.hide_home_game_background);
             options.back().section = tr(L"Tła gier");
             toggle(Id::hide_details_game_background, L"Ukrywaj tło gry w szczegółach gry", s.hide_details_game_background);
+            if (!s.hide_home_game_background || !s.hide_details_game_background) {
+                toggle(Id::artwork_whole, L"Cały obraz tła gry", s.artwork_whole);
+                slider(Id::artwork_clarity, L"Wyrazistość tła gry", s.artwork_clarity, percent(s.artwork_clarity));
+            }
             if (s.wallpaper != AppSettings::WallpaperKind::none) {
                 toggle(Id::wallpaper_tiles, L"Pod kategoriami i kaflami bez grafiki", s.wallpaper_tiles);
                 options.back().section = tr(L"Gdzie wyświetlać tapetę");
@@ -446,6 +450,7 @@ void Launcher::themeSetLevel(int option, float level) {
     case Id::glass: settings_.glass = std::round(level * 20) / 20.0f; break;
     case Id::psfive_dim: settings_.psfive_dim = std::round(level * 20) / 20.0f; break;
     case Id::glassy_dim: settings_.glassy_dim = std::round(level * 20) / 20.0f; break;
+    case Id::artwork_clarity: settings_.artwork_clarity = std::round(level * 20) / 20.0f; break;
     case Id::background_grid: settings_.background_grid = std::round(level * 20) / 20.0f; break;
     case Id::glow_level: settings_.glow_level = std::round(level * 20) / 10.0f; break;
     case Id::opacity: settings_.drawer.opacity = std::round(level * 98) / 100.0f; break;

@@ -51,7 +51,6 @@ void Renderer::drawIdentify() {
     if (state.manual) {
         // The provider: a glass pill that cycles Wszyscy dostawcy → RAWG → ScreenScraper (click, ←/→, F2).
         const auto source = layout.source();
-        using Source = identify_ui::State::Source;
         const auto* provider = identify_ui::sourceName(state.source);
         const std::wstring source_label = (provider ? std::wstring(provider) : std::wstring(tr(L"Wszyscy dostawcy"))) + L" ⇄";
         const auto source_ink = drawButton(box(source), 0, 1, false);

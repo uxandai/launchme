@@ -350,7 +350,7 @@ void Renderer::drawExitPreview(D2D1_RECT_F box) {
     }
     if (exit_line_) {
         exit_line_->SetStartPoint({x, top}); exit_line_->SetEndPoint({x, bottom});
-        for (const auto [width, strength] : {std::pair{22.0f, 0.012f}, {11.0f, 0.030f}, {5.5f, 0.065f}, {1.5f, 0.28f}}) {
+        for (const auto& [width, strength] : {std::pair{22.0f, 0.012f}, {11.0f, 0.030f}, {5.5f, 0.065f}, {1.5f, 0.28f}}) {
             exit_line_->SetOpacity(alpha * strength);
             target_->DrawLine({x, top}, {x, bottom}, exit_line_.Get(), width * scale);
         }

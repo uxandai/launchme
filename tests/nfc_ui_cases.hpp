@@ -94,7 +94,7 @@ int LauncherUiTest::nfcCartridges(HWND window) {
     const auto badges = app.modBadges(first);
     if (!app.modBadgesShown(first) || std::find(badges.begin(), badges.end(), L"NFC") == badges.end()) return 24125;
     app.settings_.mod_badges = false;
-    if (!app.modBadgesShown(first) || app.modBadges(first) != std::vector<std::wstring>{L"NFC"}) return 24126;
+    if (!app.modBadgesShown(first) || app.modBadges(first) != std::vector<GameBadge>{L"NFC"}) return 24126;
     app.settings_.mod_badges = true;
     app.openDetails(first);
     settle();

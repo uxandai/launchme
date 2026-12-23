@@ -27,7 +27,7 @@ constexpr std::string_view computer_keys[] = {
 };
 // Each person's own: how Launchme looks and sounds, what stands on its screens, the assistant.
 constexpr std::string_view personal_keys[] = {
-    "accent_color", "add_game_tile", "background_grid", "background_grid_style", "button_color", "button_idle", "collection_order", "companion",
+    "accent_color", "add_game_tile", "artwork_clarity", "artwork_whole", "background_grid", "background_grid_style", "button_color", "button_idle", "collection_order", "companion",
     "companion_city", "companion_claude_model", "companion_debug", "companion_feed_folder", "companion_gamification", "companion_guests",
     "companion_import_folder", "companion_look", "companion_memory", "companion_model", "companion_model_info", "companion_notes",
     "companion_ollama_model", "companion_photo_folder", "companion_photos", "companion_provider", "companion_reply_length", "companion_semantic_memory",

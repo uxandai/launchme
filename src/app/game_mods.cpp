@@ -131,13 +131,15 @@ void Launcher::forgetModScans(const std::string& key) {
 
 // The line of badges on a game's page: its mods (Windows, once its folder was scanned), what its
 // launches switch on (Opcje uruchamiania: HDR, Logi), and NFC when a cartridge is bound.
-std::vector<std::wstring> Launcher::modBadges(const Game& game) {
+std::vector<GameBadge> Launcher::modBadges(const Game& game) {
     const auto key = gameKey(game);
     if (key.empty()) return {};
-    std::vector<std::wstring> badges;
+    std::vector<GameBadge> badges;
     bool has_hdr = false;
     if (settings_.mod_badges) {
-        if (const auto found = mods_.scanned.find(key); found != mods_.scanned.end()) badges = game_mods::badges(found->second.state);
+        if (const auto found = mods_.scanned.find(key); found != mods_.scanned.end()) {
+            for (auto& mod : game_mods::badges(found->second.state)) badges.emplace_back(std::move(mod));
+        }
         else requestModScan(game);
         const unsigned flags = launchFlags(game);
         if (flags & launch_flag::hdr) has_hdr = true;
@@ -147,34 +149,29 @@ std::vector<std::wstring> Launcher::modBadges(const Game& game) {
         if (const auto* pcgw = pcgwFacts(game); pcgw && (pcgw->hdr == pcgamingwiki::Support::full || pcgw->hdr == pcgamingwiki::Support::limited))
             has_hdr = true;
     }
-    if (has_hdr) badges.push_back(L"HDR");
+    if (has_hdr) badges.emplace_back(L"HDR", GameBadge::Mark::hdr);
     if (!nfcTagForGame(key).empty()) badges.push_back(L"NFC");
-    if (aureliaManaged(game)) badges.push_back(L"Aurelia");
+    if (aureliaManaged(game)) badges.emplace_back(L"Aurelia", GameBadge::Mark::aurelia);
     return badges;
 }
 
-std::vector<std::wstring> Launcher::techBadges(const Game& game) {
+std::vector<GameBadge> Launcher::techBadges(const Game& game) {
     if (!isGame(game)) return {};
-    std::vector<std::wstring> badges;
+    std::vector<GameBadge> badges;
     if (auto build = macBuildLabel(macBuildFor(game)); !build.empty()) badges.push_back(std::move(build)); // macOS.
     // Linux: ProtonDB's tier and Steam Deck's rating first, a badge each (Media i dane → ProtonDB).
-    if (const auto proton = protonDbLabel(game); !proton.empty()) {
-        for (size_t start = 0; start < proton.size();) {
-            const auto dot = proton.find(L" \u00B7 ", start);
-            badges.push_back(proton.substr(start, dot == std::wstring::npos ? std::wstring::npos : dot - start));
-            start = dot == std::wstring::npos ? proton.size() : dot + 3;
-        }
-    }
+    for (auto& rating : protonDbBadges(game)) badges.push_back(std::move(rating));
     if (!settings_.pcgw_badges) return badges;
     if (settings_.pcgw_enabled) {
         if (const auto* pcgw = pcgwFacts(game)) {
             for (auto& chip : pcgamingwiki::factChips(*pcgw)) {
                 if (chip.starts_with(L"HDR")) continue; // Shown as the single solid HDR badge.
-                if (std::find(badges.begin(), badges.end(), chip) == badges.end()) badges.push_back(std::move(chip));
+                if (std::none_of(badges.begin(), badges.end(), [&](const auto& badge) { return badge.text == chip; })) badges.emplace_back(std::move(chip));
             }
         }
     }
-    if (auto ac = antiCheatBadge(game); !ac.empty()) badges.push_back(std::move(ac));
+    if (auto ac = antiCheatBadge(game); !ac.text.empty()) // One that keeps the game from running is said first: a narrow card has room for two.
+        badges.insert(ac.mark == GameBadge::Mark::blocked ? badges.begin() : badges.end(), std::move(ac));
     return badges;
 }
 

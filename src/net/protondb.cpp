@@ -1,6 +1,7 @@
 #include "protondb.hpp"
 #include "http.hpp"
 #include "json.hpp"
+#include "../i18n/i18n.hpp"
 #include "../platform/atomic_file.hpp"
 
 #include <charconv>
@@ -16,15 +17,20 @@ bool knownTier(std::string_view tier) {
     return false;
 }
 
-const wchar_t* tierName(std::string_view tier, bool english) {
-    if (tier == "platinum") return english ? L"Platinum" : L"Platyna";
-    if (tier == "gold") return english ? L"Gold" : L"Złoto";
-    if (tier == "silver") return english ? L"Silver" : L"Srebro";
-    if (tier == "bronze") return english ? L"Bronze" : L"Brąz";
-    if (tier == "borked") return english ? L"Borked" : L"Nie działa";
-    if (tier == "native") return english ? L"Native" : L"Natywna";
-    if (tier == "pending") return english ? L"Pending" : L"W toku";
+const wchar_t* tierName(std::string_view tier) {
+    if (tier == "platinum") return tr(L"Platyna");
+    if (tier == "gold") return tr(L"Złoto");
+    if (tier == "silver") return tr(L"Srebro");
+    if (tier == "bronze") return tr(L"Brąz");
+    if (tier == "borked") return tr(L"Nie działa");
+    if (tier == "native") return tr(L"Natywna");
     return L"";
+}
+
+GameBadge::Mark tierMark(std::string_view tier) {
+    using Mark = GameBadge::Mark;
+    return tier == "platinum" || tier == "native" ? Mark::platinum : tier == "gold" ? Mark::gold : tier == "silver" ? Mark::silver :
+           tier == "bronze" ? Mark::bronze : tier == "borked" ? Mark::borked : Mark::plain;
 }
 } // namespace
 
@@ -99,18 +105,24 @@ std::optional<Summary> fetch(uint32_t app, const Get& get) {
     return answered ? std::optional<Summary>(result) : std::nullopt;
 }
 
-std::wstring label(const Summary& summary, bool english) {
-    std::wstring result;
+std::vector<GameBadge> badges(const Summary& summary) {
+    std::vector<GameBadge> result;
     if (!summary.tier.empty() && summary.tier != "pending") {
-        result = std::wstring(L"ProtonDB: ") + tierName(summary.tier, english);
+        auto text = std::wstring(L"ProtonDB: ") + tierName(summary.tier);
         if (!summary.trending.empty() && summary.trending != summary.tier && summary.trending != "pending")
-            result += std::wstring(english ? L" (now " : L" (ostatnio ") + tierName(summary.trending, english) + L")";
+            text += std::wstring(L" (") + tr(L"ostatnio") + L" " + tierName(summary.trending) + L")";
+        result.emplace_back(std::move(text), tierMark(summary.tier));
     }
-    if (summary.deck >= 1 && summary.deck <= 3) {
-        static constexpr const wchar_t* deck_en[] = {L"", L"Unsupported", L"Playable", L"Verified"};
-        static constexpr const wchar_t* deck_pl[] = {L"", L"Nieobsługiwana", L"Grywalna", L"Zweryfikowana"};
-        result += (result.empty() ? L"" : L" · ") + std::wstring(L"Steam Deck: ") + (english ? deck_en : deck_pl)[summary.deck];
-    }
+    using Mark = GameBadge::Mark;
+    if (summary.deck == 1) result.emplace_back(std::wstring(L"Steam Deck: ") + tr(L"Nieobsługiwana"), Mark::unsupported);
+    if (summary.deck == 2) result.emplace_back(std::wstring(L"Steam Deck: ") + tr(L"Grywalna"), Mark::playable);
+    if (summary.deck == 3) result.emplace_back(std::wstring(L"Steam Deck: ") + tr(L"Zweryfikowana"), Mark::verified);
+    return result;
+}
+
+std::wstring label(const Summary& summary) {
+    std::wstring result;
+    for (const auto& badge : badges(summary)) result += (result.empty() ? L"" : L" · ") + badge.text;
     return result;
 }
 

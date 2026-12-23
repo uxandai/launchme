@@ -16,10 +16,10 @@
 #endif
 
 #ifdef _WIN32
-std::wstring Launcher::protonDbLabel(const Game&) { return {}; }
+std::vector<GameBadge> Launcher::protonDbBadges(const Game&) { return {}; }
 void Launcher::openProtonDb(const Game&) {}
 #else
-std::wstring Launcher::protonDbLabel(const Game& game) {
+std::vector<GameBadge> Launcher::protonDbBadges(const Game& game) {
 #ifdef __APPLE__ // They rate Proton on Linux: "Platinum" there says nothing of Apple's toolkit.
     (void)game;
     return {};
@@ -27,7 +27,7 @@ std::wstring Launcher::protonDbLabel(const Game& game) {
     if (!settings_.protondb) return {}; // Media i dane → ProtonDB off: neither asked nor shown.
     const auto key = gameKey(game);
     if (key.empty() || !isGame(game)) return {};
-    if (const auto found = protondb_.find(key); found != protondb_.end()) return protondb::label(found->second.summary, i18n::english());
+    if (const auto found = protondb_.find(key); found != protondb_.end()) return protondb::badges(found->second.summary);
     if (!protondb_requested_.insert(key).second) return {};
     // Which Steam app it is: its own, else the one umu-database names for the store's game.
     const uint32_t steam = game.source == GameSource::steam ? game.app_id : 0;
@@ -97,7 +97,13 @@ const pcgamingwiki::Facts* Launcher::pcgwFacts(const Game& game) {
     return nullptr;
 }
 
-std::wstring Launcher::antiCheatBadge(const Game& game) {
+std::wstring Launcher::protonDbLabel(const Game& game) {
+    std::wstring result;
+    for (const auto& badge : protonDbBadges(game)) result += (result.empty() ? L"" : L" · ") + badge.text;
+    return result;
+}
+
+GameBadge Launcher::antiCheatBadge(const Game& game) {
     if (!isGame(game)) return {};
     if (!anticheat_db_) {
         if (!runtime_started_ || anticheat_requested_) return {};
@@ -121,5 +127,6 @@ std::wstring Launcher::antiCheatBadge(const Game& game) {
         game.name,
     };
     const auto info = anticheat_db_->resolve(q);
-    return info ? compat_intel::statusBadgeLabel(*info) : std::wstring{};
+    if (!info) return {};
+    return {compat_intel::statusBadgeLabel(*info), compat_intel::blocked(*info) ? GameBadge::Mark::blocked : GameBadge::Mark::allowed};
 }

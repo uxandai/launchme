@@ -4768,6 +4768,18 @@ constexpr Entry entries[] = {
     {L"Postęp ładowania gry", L"Ladefortschritt"},
     {L"Kółko i napis pod spodem.", L"Ein Ring und ein paar Worte darunter."},
     {L"Film przy starcie, ekran ładowania gry i animacja wyjścia", L"Video beim Start, Ladebildschirm und Animation beim Beenden"},
+    {L"Cały obraz tła gry", L"Hintergrundbild ganz zeigen"},
+    {L"Bez przycinania i powiększania. Brzeg obrazu łagodnie przechodzi w tło.", L"Ohne Zuschnitt und Vergrößerung. Der Rand geht sanft in den Hintergrund über."},
+    {L"Wyrazistość tła gry", L"Klarheit des Hintergrunds"},
+    {L"Na ekranie głównym i w szczegółach gry. Wyżej: jaśniejszy obraz i lżejsze cienie.", L"Auf dem Startbildschirm und in den Spieldetails. Höher: helleres Bild und schwächere Schatten."},
+    {L"Platyna", L"Platin"},
+    {L"Złoto", L"Gold"},
+    {L"Srebro", L"Silber"},
+    {L"Brąz", L"Bronze"},
+    {L"ostatnio", L"zuletzt"},
+    {L"Nieobsługiwana", L"Nicht unterstützt"},
+    {L"Grywalna", L"Spielbar"},
+    {L"Zweryfikowana", L"Verifiziert"},
 };
 } // namespace
 

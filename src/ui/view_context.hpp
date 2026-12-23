@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../model/game_badge.hpp"
 #include "../model/notification.hpp"
 #include <string>
 #include <unordered_set>
@@ -471,9 +472,9 @@ struct ViewContext {
     int detail_cloud_action = -2;
     // The details page's game: its mods found in its folder (Opcje uruchamiania → Mody), a badge each on a
     // line of their own under the facts; empty: none, not scanned yet, or the badges are off.
-    std::vector<std::wstring> mod_badges;
+    std::vector<GameBadge> mod_badges;
     std::wstring mod_tip;
-    std::vector<std::wstring> tech_badges; // PCGamingWiki + Anti-Cheat chips drawn at the top of Information.
+    std::vector<GameBadge> tech_badges; // PCGamingWiki + Anti-Cheat chips drawn at the top of Information.
     int detail_close_action = -2; // "Zamknij grę" beside Wróć while the game runs; -2 = none.
     bool menu_beside = false;  // The game menu opens beside the card (XMB, Flix, list view).
     std::optional<settings_ui::Rect> menu_anchor;

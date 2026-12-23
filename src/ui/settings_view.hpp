@@ -193,7 +193,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    emulation_launch_intro, emulation_intros_folder,
                    exit_animation, exit_color, launch_centre, launch_status,
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
-                   wallpaper_upscale, backgrounds_4k,
+                   wallpaper_upscale, backgrounds_4k, artwork_whole, artwork_clarity,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
                    ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_packs,
                    sound_themes, sound_theme, sound_themes_more, sound_themes_retry,

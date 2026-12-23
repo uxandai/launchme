@@ -3,12 +3,15 @@
 // (protondb.com/api/v1/reports/summaries/<id>.json) and Valve's Steam Deck compatibility
 // (store.steampowered.com/saleaction/ajaxgetdeckappcompatibilityreport). Both cached for three days in
 // <cache>/protondb/<id>.json; the network goes through an injectable getter. Portable.
+#include "../model/game_badge.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct HttpResponse;
 
@@ -35,7 +38,8 @@ using Get = std::function<HttpResponse(const std::wstring& url)>;
 // Both sources; nullopt when neither answered (offline: nothing is cached).
 std::optional<Summary> fetch(uint32_t app, const Get& get);
 
-// "ProtonDB: Gold · Steam Deck: Verified" (English or Polish); empty when nothing is known.
-std::wstring label(const Summary& summary, bool english);
+// "ProtonDB: Gold" and "Steam Deck: Verified" in the interface's language; empty when nothing is known.
+std::vector<GameBadge> badges(const Summary& summary);
+std::wstring label(const Summary& summary); // Both in one line, " · " between them.
 std::wstring page(uint32_t app); // https://www.protondb.com/app/<id>
 }

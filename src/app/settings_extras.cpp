@@ -184,10 +184,11 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context(); // Visual only.
         return true;
     }
-    if (row.id == Id::boot_video_random || row.id == Id::emulation_launch_intro || row.id == Id::exit_animation || row.id == Id::launch_status || row.id == Id::wallpaper_upscale) {
+    if (row.id == Id::boot_video_random || row.id == Id::emulation_launch_intro || row.id == Id::exit_animation || row.id == Id::launch_status || row.id == Id::wallpaper_upscale || row.id == Id::artwork_whole) {
         auto& flag = row.id == Id::boot_video_random ? settings_.boot_video_random :
                      row.id == Id::emulation_launch_intro ? settings_.emulation_launch_intro :
                      row.id == Id::launch_status ? settings_.launch_status :
+                     row.id == Id::artwork_whole ? settings_.artwork_whole :
                      row.id == Id::wallpaper_upscale ? settings_.wallpaper_upscale : settings_.exit_animation;
         flag = !flag;
         settingsChanged(); audio_.context();

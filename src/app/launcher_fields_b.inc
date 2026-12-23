@@ -185,7 +185,7 @@
     std::wstring modTip(const Game& game) const;
     void forgetModScans(const std::string& key);  // Empty key: every game's.
     void modsScanArrived(const std::string& key);
-    std::vector<std::wstring> modBadges(const Game& game); // Empty: none, off, or not scanned yet (asks).
+    std::vector<GameBadge> modBadges(const Game& game); // Empty: none, off, or not scanned yet (asks).
     bool modBadgesShown(const Game& game) const;           // Scanned with a badge, and the badges on.
     std::vector<settings_ui::Row> gameModsSettingsRows() const;
     bool gameModsSettingsToggle(const settings_ui::Row& row);

@@ -175,6 +175,12 @@ private:
                     D2D1_COLOR_F body_ink, int max_lines = 2, bool top_aligned = false, float gap = text_group_gap);
     void drawBackground();
     void drawWallpaper(ID2D1Bitmap* image, float opacity, float offset = 0, CropFocus focus = {}, float zoom = 1, int upscale_slot = 0);
+    // The whole picture at the top (a wide one) or at the right (a narrow one), its free edge fading out.
+    // False: it fills the screen as it is, or it is no landscape picture; drawWallpaper then crops it.
+    // `added`: one of two pictures cross-fading, blended by adding.
+    bool drawWholeArtwork(ID2D1Bitmap* image, float opacity, float zoom, int upscale_slot, bool added);
+    float artworkOpacity(float usual) const; // A game background's opacity at the chosen clarity…
+    float artworkShade() const;              // …and the strength of the shades over it (1: as made).
     void drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, float opacity, int slot_index = 0);
     bool drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, const D2D1_RECT_F& box, float radius,
                            ID2D1Geometry* clip, float opacity);
@@ -471,7 +477,9 @@ private:
                          IDWriteTextFormat* body, IDWriteTextFormat* fine);
     void drawDetails();
     // A game's mods as accent badges from x on the centre line cy, until `right`; returns where they end.
-    float drawModBadges(const std::vector<std::wstring>& badges, float x, float cy, float right, IDWriteTextFormat* font, float height);
+    // A game's badges as chips, in a row: dark ones `on_picture`; a lamp or a colour says what each means.
+    float drawModBadges(const std::vector<GameBadge>& badges, float x, float cy, float right, IDWriteTextFormat* font, float height, bool on_picture = false);
+    ui::Chip badgeChip(const GameBadge& badge, IDWriteTextFormat* font, float height, bool on_picture) const;
     void drawLibraryManager();
     void drawIdentify();
     void drawSpinner(float cx, float cy, float radius, D2D1_COLOR_F color); // Ten dots chasing each other; keeps frames coming.

@@ -149,6 +149,8 @@
     ID2D1Factory* crt_registered_ = nullptr; // The factory the effect is registered with.
 #endif
     bool wallpaper_upscale_ = AppSettings{}.wallpaper_upscale;
+    bool artwork_whole_ = AppSettings{}.artwork_whole;
+    float artwork_clarity_ = AppSettings{}.artwork_clarity;
     bool cover_upscale_off_ = false; // Screens whose images are not cover art (Zrzuty ekranu) draw them plainly.
 #ifdef _WIN32
     struct UpscaleSlot {
