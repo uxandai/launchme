@@ -206,6 +206,13 @@ int LauncherUiTest::themeStudio(HWND window) {
     key(VK_LEFT);
     if (app.settings_.tv_square) return 8109;
     key(VK_DOWN);
+    // The top line: cards as well, and it applies at once.
+    if (app.theme_.options[static_cast<size_t>(app.theme_.row)].id != Id::home_top) return 8349;
+    key(VK_RIGHT);
+    if (app.settings_.home_top != AppSettings::HomeTop::tabs || !capture(L"theme-studio-top.png")) return 8349;
+    key(VK_LEFT);
+    if (app.settings_.home_top != AppSettings::HomeTop::categories) return 8349;
+    key(VK_DOWN);
     if (app.theme_.options[static_cast<size_t>(app.theme_.row)].kind != theme_ui::Kind::toggle) return 8109;
     const auto toggled = app.theme_.options[static_cast<size_t>(app.theme_.row)].id;
     const bool before = toggled == Id::show_categories ? app.settings_.show_categories : false;
