@@ -201,8 +201,9 @@ function speak(code) {
   $("tabs").replaceChildren(...tabs.map(name => { const b = button("", "", () => { history.replaceState({ name }, ""); show(name); }); b.append(icon(name), el("span", "", t[name])); if (name === tab) b.setAttribute("aria-current", "page"); return b; }));
   $("keys").replaceChildren(...["back", "up", "menu", "left", "ok", "right", null, "down", null].map(name => {
     if (!name) return el("span");
-    const b = button(name === "ok" ? "ok" : "glass", icons[name] ? undefined : t[name], () => press(name));
-    if (icons[name]) { b.append(icon(name)); b.setAttribute("aria-label", t[name]); }
+    const drawn = icons[name] && name !== "back"; // A word: its arrow looks just like "left".
+    const b = button(name === "ok" ? "ok" : "glass", drawn ? undefined : t[name], () => press(name));
+    if (drawn) { b.append(icon(name)); b.setAttribute("aria-label", t[name]); }
     return b;
   }));
   $("volume").replaceChildren(...["quieter", "louder"].map(name => { const b = button("glass", undefined, () => act("/api/volume", { step: name === "louder" ? 1 : -1 })); b.append(icon(name)); b.setAttribute("aria-label", t[name]); return b; }));
