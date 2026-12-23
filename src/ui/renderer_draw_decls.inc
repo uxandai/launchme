@@ -403,7 +403,8 @@ private:
                   DWRITE_TEXT_ALIGNMENT alignment = DWRITE_TEXT_ALIGNMENT_LEADING);
     void drawCompanionPreviews(const settings_ui::Layout& layout, const settings_ui::Row& row, int index, float scroll, bool focused);
     void drawCompanionCardGlow(D2D1_RECT_F rect, companion::Look look, float alpha = 1);
-    void drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha = 1);
+    // `corner`: the card's own rounding, where it does not follow the interface's tile shape (half its height: a circle).
+    void drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha = 1, float corner = 0);
     Microsoft::WRL::ComPtr<ID2D1Geometry> companionCardShape(D2D1_RECT_F rect);
     struct CompanionText {
         Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;

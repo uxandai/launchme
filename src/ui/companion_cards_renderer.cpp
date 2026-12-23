@@ -41,7 +41,7 @@ ComPtr<ID2D1Geometry> Renderer::companionCardShape(D2D1_RECT_F rect) {
     return shape;
 }
 
-void Renderer::drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha) {
+void Renderer::drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha, float corner) {
     auto& frame = companion_card_focus_[static_cast<size_t>(surface)];
     auto& previous = companion_card_frame_[static_cast<size_t>(surface)];
     const float dt = elapsed_ - previous;
@@ -55,14 +55,16 @@ void Renderer::drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha
     // the two stay concentric; the focus gap moves it further out.
     const float out = 3 + focusOutset(1.8f);
     const auto current = D2D1::RectF(frame.left.value - out, frame.top.value - out, frame.right.value + out, frame.bottom.value + out);
-    const float corner = squircle_corner_, reference = corner_reference_;
+    const float squircle = squircle_corner_, reference = corner_reference_;
     squircle_corner_ = 0.4f; corner_reference_ = 64 + out / 0.4f;
     ComPtr<ID2D1Geometry> shape = tileShape(current, widgetShape());
-    squircle_corner_ = corner; corner_reference_ = reference;
-    if (surface == 1) {
-        // The desktop window's cards keep its own 10 px corners: the frame follows them.
+    squircle_corner_ = squircle; corner_reference_ = reference;
+    if (surface == 1) corner = 10; // The desktop window's cards keep their own corners: the frame follows them.
+    if (corner > 0) {
         ComPtr<ID2D1RoundedRectangleGeometry> rounded;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(current, 10 + out, 10 + out), rounded.GetAddressOf()))) shape = rounded;
+        const bool circle = corner * 2 >= rect.bottom - rect.top - 0.5f; // Round with square corners chosen too, as what it goes around.
+        const auto frame_shape = circle ? D2D1::RoundedRect(current, corner + out, corner + out) : corners::rect(current, corner + out, corner + out);
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(frame_shape, rounded.GetAddressOf()))) shape = rounded;
     }
     if (!shape) return;
     // As a focused cover's (Interfejs → Animacja poświaty): the travelling highlight on one thin

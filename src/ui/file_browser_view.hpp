@@ -111,10 +111,10 @@ struct State {
 struct Layout {
     float width, height;
     bool preview = false; // State::request.images: the list leaves room for the preview pane.
-    static constexpr float row_height = 62, row_step = 68, button_width = 236;
+    static constexpr float row_height = 62, row_step = 68, button_gap = 16, button_lift = 14;
     settings_ui::Layout base() const { return {width, height}; }
     float listTop() const { return settings_ui::Layout::described_top; }
-    float listBottom() const { return height - 138; }
+    float listBottom() const { return height - 138 - button_lift; }
     float listLeft() const { return base().contentLeft(); }
     float listRight() const { return preview ? base().contentRight() - previewWidth() - 32 : base().contentRight(); }
     float previewWidth() const { return std::clamp((base().contentRight() - base().contentLeft()) * 0.36f, 260.0f, 520.0f); }
@@ -150,11 +150,14 @@ struct Layout {
         return -1;
     }
     settings_ui::Rect back() const { return base().backButton(); }
-    // Bottom bar, right-aligned: the last button sits at the content's right edge.
+    // Bottom bar, right-aligned: the last button sits at the content's right edge, clear of the key hints under it.
+    float buttonWidth(int count) const {
+        return std::min(300.0f, (base().contentRight() - base().contentLeft() - button_gap * static_cast<float>(count - 1)) / static_cast<float>(std::max(1, count)));
+    }
     settings_ui::Rect button(int index, int count) const {
         const auto bar = base().backBar();
-        const float right = base().contentRight() - (count - 1 - index) * (button_width + 16);
-        return {right - button_width, bar.top, right, bar.bottom};
+        const float width_ = buttonWidth(count), right = base().contentRight() - static_cast<float>(count - 1 - index) * (width_ + button_gap);
+        return {right - width_, bar.top - button_lift, right, bar.bottom - button_lift};
     }
     int hitButton(float x, float y, int count) const {
         for (int i = 0; i < count; ++i) if (button(i, count).contains(x, y)) return i;

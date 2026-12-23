@@ -861,13 +861,16 @@ struct Layout {
     }
     Rect field(int index, float scroll) const { const auto r = row(index, scroll); const float y = middle(r); return {r.right - 324, y - 22, r.right - 24, y + 22}; }
     Rect actionButton(int index, float scroll) const { auto r = field(index, scroll); r.left = r.right - 176; return r; }
+    static float actionWidth(const Row& item) { return std::clamp(46.0f + 9.2f * static_cast<float>(item.value.size()), 176.0f, 300.0f); }
     Rect actionButton(int index, float scroll, const Row& item) const {
         if (hasDangerBadge(item)) {
             const auto b = badge(index, scroll, item);
             const float right = b.left - 12.0f;
             return {right - 156.0f, b.top, right, b.bottom};
         }
-        return actionButton(index, scroll);
+        auto r = actionButton(index, scroll);
+        r.left = r.right - actionWidth(item); // A longer value gets a wider button, as far as a choice's field.
+        return r;
     }
     Rect pluginCog(int index, float scroll) const { const auto r = row(index, scroll); const float y = middle(r); return {r.right - 72, y - 22, r.right - 24, y + 22}; }
     // Left edge of a row's right-hand controls; the row's title and description end before it.

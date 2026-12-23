@@ -23,7 +23,7 @@ int LauncherUiTest::profiles(HWND window) {
     app.update_restart_ = [&](const std::filesystem::path&) { ++restarts; return false; }; // Refused: the test goes on.
     if (!app.renderer_.initialize(window)) return 9900;
     const auto capture = [&](const std::wstring& name) {
-        for (int i = 0; i < 40; ++i) app.tick();
+        for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(16); app.tick(); } // The home screen has come in by then.
         for (int i = 0; i < 200 && app.profiles_.sign_in.alpha > 0 && app.profiles_.sign_in.alpha < 1; ++i) { Sleep(5); app.tick(); }
         wchar_t folder[32768]{};
         if (!GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, static_cast<DWORD>(std::size(folder)))) return true;

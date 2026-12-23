@@ -64,6 +64,11 @@ void Renderer::drawLibraryManager() {
                 textLine(game.installed ? tr(L"Graj") : primaryActionLabel(game), r.left + 24, r.bottom - 28, r.right - r.left - 48,
                     settings_body_font_.Get(), muted, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
+        // Its outline over the card: a fill alone is hard to tell from the couch.
+        if (ui.focus >= ui.scroll && ui.focus < ui.scroll + layout.versionCapacity()) {
+            brush(uiAccent(0.85f));
+            target_->DrawRoundedRectangle(corners::rect(glide(layout.version(ui.focus - ui.scroll)), 16, 16), solid_.Get(), 1.8f);
+        }
         return;
     }
     if (ui.textField()) {

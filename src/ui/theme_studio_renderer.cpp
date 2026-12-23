@@ -260,7 +260,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
             line(x - 5, y, x - 1.5f, y + 3.5f, gray(0.96f), 1.8f); line(x - 1.5f, y + 3.5f, x + 5, y - 4.5f, gray(0.96f), 1.8f);
         }
     }
-    if (focused) drawCompanionCardFocus(D2D1::RectF(left, top, right, bottom), 4);
+    if (focused) drawCompanionCardFocus(D2D1::RectF(left, top, right, bottom), 4, 1, swatch ? (bottom - top) * 0.5f : 16.0f);
 }
 
 // The look as it is now, in miniature: the layout in motion, tiles in their shape with the focus outline and
@@ -500,7 +500,7 @@ void Renderer::drawThemeStudio() {
                 line(tx + 3, ty - 6, tx + 3, ty - 9.5f, glyph, 1.8f); line(tx - 3, ty - 9.5f, tx + 3, ty - 9.5f, glyph, 1.8f);
                 brush(glyph); target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(tx - 6, ty - 3, tx + 6, ty + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
                 line(tx - 2, ty - 0.5f, tx - 2, ty + 6, glyph, 1.4f); line(tx + 2, ty - 0.5f, tx + 2, ty + 6, glyph, 1.4f);
-                if (bin_focus) drawCompanionCardFocus(box(t), 4);
+                if (bin_focus) drawCompanionCardFocus(box(t), 4, 1, (t.bottom - t.top) * 0.5f);
             }
             break;
         }
@@ -552,7 +552,7 @@ void Renderer::drawThemeStudio() {
                 brush(over || (state.delete_armed && focused) ? D2D1::ColorF(0.9f, 0.3f, 0.3f, 0.9f) : gray(1, 0.14f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 13, 13), solid_.Get());
                 line(dx - 4, dy - 4, dx + 4, dy + 4, gray(1, 0.95f), 1.6f); line(dx + 4, dy - 4, dx - 4, dy + 4, gray(1, 0.95f), 1.6f);
             }
-            if (focused) drawCompanionCardFocus(box(r), 4);
+            if (focused) drawCompanionCardFocus(box(r), 4, 1, 16);
         }
     }
     target_->PopLayer();
