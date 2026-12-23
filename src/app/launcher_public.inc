@@ -54,6 +54,7 @@
     void closeTrailerFullscreen();
     // Tryb TV: the mouse pointer hides after a few seconds without moving (a pad in hand); it comes back with the mouse.
     bool pointerIdle() const;
+    void bindLaunchArt();
     bool launchAnimationActive() const { return launch_animation_started_.has_value(); }
     bool screensaverInput(UINT message, WPARAM wparam, LPARAM lparam);
     // User-added games: Settings → Library editor panel (src/app/my_games.cpp).
@@ -118,6 +119,7 @@
     void glanceMove(int dx, int dy);
     void glanceSection(int section);
     void glanceStepSection(int amount);
+    void glanceChip(int index); // One outlet, one month: the chips over the cards.
     std::vector<glance::OwnedGame> glanceGames() const;
     void syncGlanceLibrary();
     bool tickGlance(float dt);
@@ -128,17 +130,6 @@
     // Co nowego (src/app/updates.cpp): the new version's changes once after an update (Modal::whats_new).
     bool whatsNewOpen() const { return whats_new_.open; }
     void whatsNewScroll(float amount); // Logical pixels; the mouse wheel.
-    // Tarot (src/app/tarot.cpp): a card reading over the home that ends with up to three games.
-    // A modal layer while open (Modal::tarot); T, the pad's View button or the desktop top bar.
-    bool tarotOpen() const { return tarot_.open; }
-    bool tarotAvailable() const;
-    void openTarot();
-    void closeTarot();
-    void tarotKey(WPARAM key, bool repeated);
-    void tarotClick(float x, float y);   // Logical coordinates, as the renderer's viewport.
-    void tarotPointer(float x, float y); // Hover.
-    bool tarotPointerOver(float x, float y) const;
-    bool tickTarot(float dt);
     // Big Box (src/app/big_box.cpp, src/ui/big_box_view.hpp): the library's view with the focused game's box in 3D,
     // leaning to the pointer, turned by a drag or the right stick; a click, R3 or F2 shows its back.
     bool libraryBigBox() const;
@@ -597,7 +588,7 @@
     void requestCompanionPremieres();
     void onCompanionEvent(std::unique_ptr<CompanionEventMessage> message);
     void pumpCompanionEvents();
-    static std::vector<std::wstring> glancePremieres(bool english, int today_yyyymmdd); // Once a day, from Glance's calendar.
+    static std::vector<std::wstring> glancePremieres(int today_yyyymmdd); // Once a day, from Glance's calendar.
     // Her voice (src/app/companion_voice.cpp): ElevenLabs reads her line in the interface's
     // language while her text appears; in a duet each companion speaks with her own voice.
     bool companionVoiceFor(bool chat) const; // Voice on for the chat, or for her home remarks too.
@@ -1029,7 +1020,7 @@
     // exit prompt over the power menu over the walkthrough … the GOG/Epic installer lowest. The
     // topmost open one takes keys, pad buttons, the wheel and clicks before any screen, drawer or
     // menu. The on-screen keyboard is not a layer: it types into the field of the layer beneath.
-    enum class Modal { none, exit_prompt, power_menu, sign_in, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, recomp, companion_picker, tarot,
+    enum class Modal { none, exit_prompt, power_menu, sign_in, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, recomp, companion_picker,
                        whats_new, profile, notifications, metadata, aurelia, theme_studio, game_manual };
     Modal topModal() const;
     // The topmost of the dialogs under the walkthrough (file picker … installer): Back and typed

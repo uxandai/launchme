@@ -67,7 +67,9 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
             const std::string empty=R"({"success":1,"start":0,"total_count":0,"results_html":""})";
             return HttpResponse{200,{empty.begin(),empty.end()}};
         }
-        if (glance::imageUrl(url)) return HttpResponse{200,fixture};
+        // Some outlets keep their feed and their pictures at one address.
+        const bool rss_feed = url.find(L"/rss") != url.npos || url.find(L"/feed") != url.npos;
+        if (!rss_feed && glance::imageUrl(url)) return HttpResponse{200,fixture};
         Sleep(25);
         if (const auto at = url.find(L"appid="); at != url.npos) {
             const auto id = std::stoul(url.substr(at+6));
@@ -77,7 +79,13 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
             return HttpResponse{200,{json.begin(),json.end()}};
         }
         if (url.find(L"/api/") != url.npos) return HttpResponse{200,{feed.begin(),feed.end()}};
-        const std::string rss = R"(<rss><channel><item><title>Jak powstają światy gier: rozmowa z twórcami</title><link>https://www.eurogamer.pl/fixture</link><pubDate>Tue, 13 Oct 2026 08:59:39 +0000</pubDate></item></channel></rss>)";
+        const bool gry = url.find(L"gry-online") != url.npos, features = url.find(L"/features") != url.npos, action = url.find(L"cdaction") != url.npos;
+        const std::string site = gry ? "https://www.gry-online.pl/" : action ? "https://cdaction.pl/" : "https://www.eurogamer.pl/", picture = gry ? "https://www.gry-online.pl/a.jpg" : action ? "https://cdaction.pl/a.jpg" : "https://assetsio.gnwcdn.com/a.jpg";
+        std::string rss = R"(<rss xmlns:media="http://search.yahoo.com/mrss/"><channel>)";
+        for (int i = 0; i < (features ? 2 : 4); ++i)
+            rss += "<item><title>" + std::string(features ? "Jak powstają światy gier: rozmowa z twórcami" : i % 2 ? "Wielka aktualizacja dodaje tryb współpracy" : "Zapowiedziano nową część, znamy datę premiery i pierwsze szczegóły") + "</title><link>" + site + (features ? "f" : "n") + std::to_string(i) +
+                "</link><description>Twórcy opowiadają, co się zmieni, kiedy zagramy i czego nauczyła ich poprzednia odsłona serii.</description><pubDate>Tue, 22 Dec 2026 " + std::to_string(10 + i + (gry ? 4 : 0)) + ":15:00 +0000</pubDate><media:content url=\"" + picture + "\"/></item>";
+        rss += "</channel></rss>";
         return HttpResponse{200,{rss.begin(),rss.end()}};
     };
     const auto wait = [&] {
@@ -103,19 +111,23 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
             if (!wait() || app.glance_.feed.unavailable || app.glance_.feed.items.empty()) return 6050+section;
             app.glance_.focus = 0;
             if (!capture((L"glance-live-"+std::to_wstring(section)+L".png").c_str())) return 6060+section;
-            if (section==static_cast<int>(glance::Section::upcoming)) {
-                const auto recent=std::find_if(app.glance_.feed.items.begin(),app.glance_.feed.items.end(),[](const auto& item) { return item.release.recent; });
-                if (recent!=app.glance_.feed.items.end()) {
-                    app.glance_.focus=static_cast<int>(recent-app.glance_.feed.items.begin());
-                    app.glance_.scroll=glance_ui::Layout{view.width,view.height}.reveal(app.glance_.focus,static_cast<int>(app.glance_.feed.items.size()),app.glance_.scroll,&app.glance_);
-                    if (!capture(L"glance-live-recent.png")) return 6065;
-                }
+            const auto chips = app.glance_.feed.chips;
+            for (size_t chip = 1; chip < chips.size(); ++chip) {
+                app.glanceChip(static_cast<int>(chip));
+                if (!wait() || app.glance_.feed.items.empty()) return 6070+section;
+                if (!capture((L"glance-live-"+std::to_wstring(section)+L"-"+std::to_wstring(chip)+L".png").c_str())) return 6080+section;
             }
         }
-        app.back(); return 0;
+        app.back();
+        app.desktop_mode_ = true; app.screen_ = ScreenMode::shelves; app.buildDesktopSidebar(); app.rebuildCards(true);
+        app.desktopPickEntry(app.desktop_entries_[static_cast<size_t>(app.desktopEntryIndex("glance"))]);
+        for (const auto section : {glance::Section::news, glance::Section::upcoming}) {
+            app.glanceSection(static_cast<int>(section));
+            if (!wait() || !capture((L"glance-live-desktop-"+std::to_wstring(static_cast<int>(section))+L".png").c_str())) return 6090;
+        }
+        app.desktop_mode_ = false; return 0;
     }
     if (app.glance_.feed.games_total!=8 || app.glance_.feed.games_checked!=8 || app.glance_.feed.items[0].app_id!=100) return 6104;
-    if (app.glance_.card_heights[0] >= glance_ui::Layout::card_height || app.glance_.card_heights[0] < 240) return 6114;
     app.glance_hover_ = true;
     app.tickGlance(0.025f); // A hub does not animate the hidden shortcut.
     if (app.glance_hover_motion_.value != 0) return 6115;
@@ -126,7 +138,7 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
     app.installed_library_.push_back(external); app.installed_library_.push_back(hidden);
     if (app.glanceGames().size()!=8) return 6105;
     app.installed_library_.pop_back(); app.installed_library_.pop_back();
-    app.glanceStepSection(1); // Personalized tab is first, then the original Steam releases.
+    app.glanceSection(0); // New on Steam.
     if (!wait() || app.glance_.section!=0) return 6106;
     if (app.glance_.content_age!=0 || !app.tickGlance(0.08f) || app.glance_.appearance(0)<=0 || app.glance_.appearance(0)>=1) return 6107;
     if (!capture(L"glance-enter-mid.png",false)) return 6108;
@@ -135,10 +147,14 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
     if (app.glance_.focus!=0 || !capture(L"glance-hub.png")) return 6011;
     app.navigate(1); app.accept();
     if (dispatched.empty() || dispatched.back()!=L"https://store.steampowered.com/app/701/" || app.pending_launch_) return 6012;
-    app.changeCategory(1); app.changeCategory(1);
-    if (app.glance_.focus!=7 || app.glance_.scroll<=0) return 6013;
-    if (!app.tickGlance(0.016f) || app.glance_.drawScroll()>=app.glance_.scroll || app.glance_.drawScroll()<=0) return 6109;
+    // The large card takes two columns and two rows: right of it the small ones, below it the third row.
     const glance_ui::Layout layout{view.width,view.height};
+    const auto grid = layout.grid(app.glance_);
+    if (!grid.large || app.glance_.focus!=1 || grid.move(0,0,1,9)!=grid.at(0,2) || grid.move(1,-1,0,9)!=0 || grid.move(1,0,-1,9)!=-1 || grid.move(8,0,1,9)!=8) return 6142;
+    for (int i = 0; i < 9; ++i) if (grid.at(grid.cell(i).first,grid.cell(i).second)!=i) return 6143;
+    app.changeCategory(1); app.changeCategory(1);
+    if (app.glance_.focus<5 || app.glance_.scroll<=0) return 6013;
+    if (!app.tickGlance(0.016f) || app.glance_.drawScroll()>=app.glance_.scroll || app.glance_.drawScroll()<=0) return 6109;
     const auto moving_card = layout.visualCard(3,app.glance_);
     if (layout.hit((moving_card.left+moving_card.right)/2,(moving_card.top+moving_card.bottom)/2,app.glance_)!=3) return 6110;
     if (!capture(L"glance-scroll-mid.png",false)) return 6111;
@@ -146,32 +162,57 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
     if (app.glance_.drawScroll()!=app.glance_.scroll || app.glance_.appearance(0)!=1) return 6112;
     app.settings_.screen_transitions = true;
     const auto generation = app.glance_generation_;
-    app.glanceSection(1); app.glanceSection(2); app.glanceSection(3); // Only the newest pending tab matters.
-    if (!wait() || app.glance_.section!=3 || app.glance_.feed.items.size()!=1 || app.glance_.feed.items[0].source!=L"Eurogamer.pl") return 6014;
-    auto late = std::make_unique<GlanceMessage>(); late->generation = generation; late->feed.items.push_back({L"Old",L"https://www.eurogamer.pl/old"});
+    app.glanceSection(1); app.glanceSection(3); app.glanceSection(2); // Only the newest pending tab matters.
+    if (!wait() || app.glance_.section!=2 || app.glance_.feed.items.size()!=14 || app.glance_.feed.items[0].source!=L"GRYOnline.pl") return 6014;
+    auto late = std::make_unique<GlanceMessage>(); late->generation = generation; late->feed.items.resize(1); late->feed.items[0].title = L"Old";
     app.onGlance(std::move(late));
-    if (app.glance_.feed.items[0].title == L"Old" || !capture(L"glance-news.png")) return 6015;
+    if (app.glance_.feed.items[0].title == L"Old") return 6015;
+    const auto pictures = [&] { for (size_t i=0;i<app.glance_.feed.items.size();++i) app.renderer_.setGlanceThumbnail(i,shareImage(pngFixture(static_cast<uint8_t>(40+i*13),320,180))); };
+    pictures();
+    if (!capture(L"glance-news.png")) return 6015;
+    // The chips: under the tabs, an arrow changes the outlet at once, the cards are the ones already read.
+    if (app.glance_.feed.chips.size()!=5 || app.glance_.chip_widths.size()!=5 || app.glance_.chip()!=0) return 6144;
+    app.glance_.focus = -1; app.changeCategory(1);
+    if (app.glance_.focus!=-4) return 6145;
+    app.navigate(1); app.navigate(1);
+    if (!wait() || app.glance_.focus!=-4 || app.glance_.feed.chip!="gryonline" || app.glance_.feed.items.size()!=4 || app.glance_.feed.chips.size()!=5 || app.glance_.feed.partial) return 6146;
+    pictures();
+    if (!capture(L"glance-news-outlet.png")) return 6147;
+    const auto first_chip = layout.chip(0,app.glance_);
+    app.click((first_chip.left+6)*view.scale,(first_chip.top+6)*view.scale,false);
+    if (!wait() || app.glance_.feed.items.size()!=14 || !app.glance_.feed.chip.empty()) return 6148;
+    // The calendar: its months as chips, each game with the leaf of its day.
     app.glanceSection(1); if (!wait()) return 6130;
-    auto timeline=std::make_unique<GlanceMessage>(); timeline->generation=app.glance_generation_; timeline->section=1;
-    SYSTEMTIME calendar_now{}; GetLocalTime(&calendar_now);
-    const auto calendar_today=std::chrono::sys_days(std::chrono::year(calendar_now.wYear)/calendar_now.wMonth/calendar_now.wDay);
-    const int days[]={1,7,29,0,-3,-6};
-    for (int i=0;i<6;++i) {
-        glance::Item item; item.title=L"Premiera gry "+std::to_wstring(i+1); item.url=L"https://store.steampowered.com/app/"+std::to_wstring(800+i)+L"/";
-        const std::chrono::year_month_day day{calendar_today+std::chrono::days(days[i])};
-        item.release.precision=glance::ReleasePrecision::day; item.release.year=int(day.year()); item.release.month=unsigned(day.month()); item.release.day=unsigned(day.day());
-        item.release.available=true; item.release.recent=i>=3; timeline->feed.items.push_back(std::move(item));
-    }
-    app.onGlance(std::move(timeline));
-    for (size_t i=0;i<6;++i) app.renderer_.setGlanceThumbnail(i,shareImage(fixture));
-    if (!app.glance_.timeline() || glance_ui::Layout{view.width,view.height}.columns(&app.glance_)!=1 || !capture(L"glance-release-timeline.png")) return 6131;
-    app.renderer_.resetGlanceThumbnails(6);
+    const auto show = [&](const char* chip) {
+        SYSTEMTIME now{}; GetLocalTime(&now);
+        const auto today = std::chrono::sys_days(std::chrono::year(now.wYear)/now.wMonth/now.wDay);
+        std::vector<glance::Item> found;
+        const auto add = [&](const wchar_t* title, glance::ReleasePrecision precision, int days, int rank, bool recent = false) {
+            glance::Item item; item.title = title; item.app_id = static_cast<uint32_t>(800+found.size()); item.url = L"https://store.steampowered.com/app/"+std::to_wstring(item.app_id)+L"/";
+            const std::chrono::year_month_day day{today+std::chrono::days(days)};
+            item.release.precision = precision; item.release.year = int(day.year()); item.release.month = precision==glance::ReleasePrecision::quarter ? (unsigned(day.month())-1)/3*3+1 : unsigned(day.month()); item.release.day = unsigned(day.day());
+            item.release.available = true; item.release.recent = recent; item.rank = rank; if (recent) item.review_percent = 91;
+            found.push_back(std::move(item));
+        };
+        using P = glance::ReleasePrecision;
+        add(L"Kroniki Północy",P::day,1,0); add(L"Ostatni sygnał z orbity: wydanie rozszerzone",P::day,7,14); add(L"Miasto pod lodem",P::day,29,3); add(L"Turniej mistrzów",P::day,12,0);
+        add(L"Dolina mgieł",P::month,45,8); add(L"Żelazny szlak",P::day,48,21); add(L"Imperium piasku",P::quarter,200,5); add(L"Nowy świat",P::year,400,1); add(L"Projekt Aurora",P::unknown,0,2);
+        add(L"Pierwsza warta",P::day,0,0,true); add(L"Cienie Karpat",P::day,-3,0,true);
+        auto message = std::make_unique<GlanceMessage>(); message->generation = app.glance_generation_; message->section = 1;
+        message->feed = glance::calendar(std::move(found),now.wYear*10000+now.wMonth*100+now.wDay,chip);
+        app.onGlance(std::move(message)); pictures();
+    };
+    show("near");
+    if (!app.glance_.calendar() || layout.grid(app.glance_).large || app.glance_.feed.items.size()!=4 || app.glance_.feed.items[0].app_id!=800 || !capture(L"glance-release-timeline.png")) return 6131;
+    show("wanted");
+    if (app.glance_.feed.items.size()!=7 || !capture(L"glance-release-wanted.png")) return 6132;
+    app.renderer_.resetGlanceThumbnails(7);
     if (!capture(L"glance-timeline-stars.png")) return 6140;
-    app.changeCategory(1); app.changeCategory(1);
-    if (app.glance_.focus!=1) return 6132;
-    app.accept(); if (dispatched.back()!=L"https://store.steampowered.com/app/801/") return 6133;
-    for (int i=0;i<4;++i) app.changeCategory(1);
-    if (app.glance_.focus!=5 || app.glance_.scroll<=0 || !capture(L"glance-release-recent.png")) return 6134;
+    app.glance_.focus = -1; app.changeCategory(1); app.changeCategory(1);
+    if (app.glance_.focus!=0) return 6133;
+    app.accept(); if (dispatched.back()!=L"https://store.steampowered.com/app/807/") return 6134;
+    show("recent");
+    if (app.glance_.feed.items.size()!=2 || app.glance_.chip()!=static_cast<int>(app.glance_.feed.chips.size())-1 || !capture(L"glance-release-recent.png")) return 6141;
     app.back(); if (app.glanceOpen() || app.selected_!=selected) return 6016;
 
     // R2 fires once, never on a held reconnection or after returning while still held.

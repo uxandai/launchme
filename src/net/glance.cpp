@@ -82,24 +82,6 @@ bool steamNewsUrl(std::wstring_view url) {
     return h == L"store.steampowered.com" || h == L"steamcommunity.com" ||
         (h == L"steamstore-a.akamaihd.net" && url.starts_with(L"https://steamstore-a.akamaihd.net/news/externalpost/"));
 }
-std::wstring newsDate(uint64_t timestamp) {
-#ifdef _WIN32
-    const uint64_t ticks = (timestamp + 11644473600ULL) * 10000000ULL;
-    FILETIME time{static_cast<DWORD>(ticks),static_cast<DWORD>(ticks >> 32)};
-    SYSTEMTIME date{};
-    if (!FileTimeToSystemTime(&time,&date)) return {};
-    wchar_t result[16]{};
-    swprintf_s(result,L"%02u.%02u.%04u",date.wDay,date.wMonth,date.wYear);
-    return result;
-#else
-    const std::time_t time = static_cast<std::time_t>(timestamp);
-    std::tm date{};
-    if (timestamp > 253402300799ULL || gmtime_s(&date,&time)) return {};
-    wchar_t result[16]{};
-    swprintf_s(result,L"%02d.%02d.%04d",date.tm_mday,date.tm_mon+1,date.tm_year+1900);
-    return result;
-#endif
-}
 std::wstring attribute(std::wstring_view tag, std::wstring_view key) {
     size_t at = 0;
     while ((at = tag.find(key,at)) != tag.npos) {
@@ -166,19 +148,120 @@ std::string metadata(const std::filesystem::path& file, const std::wstring& url,
     return saved;
 }
 }
-bool articleUrl(std::wstring_view url) {
-    const auto h = host(url);
-    return steamNewsUrl(url) || h == L"www.eurogamer.pl" || h == L"www.eurogamer.net";
+namespace {
+constexpr auto eurogamer_images = L"assetsio.gnwcdn.com";
+constexpr Outlet polish[] = {
+    {"eurogamer", L"Eurogamer.pl", L"https://www.eurogamer.pl/feed/news", L"www.eurogamer.pl", eurogamer_images},
+    {"gryonline", L"GRYOnline.pl", L"https://www.gry-online.pl/rss/news.xml", L"www.gry-online.pl", L"www.gry-online.pl"},
+    {"cdaction", L"CD-Action", L"https://cdaction.pl/feed", L"cdaction.pl", L"cdaction.pl"},
+    {articles.data(), L"Eurogamer.pl", L"https://www.eurogamer.pl/feed/features", L"www.eurogamer.pl", eurogamer_images},
+};
+constexpr Outlet english_ones[] = {
+    {"eurogamer", L"Eurogamer", L"https://www.eurogamer.net/feed/news", L"www.eurogamer.net", eurogamer_images},
+    {"pcgamer", L"PC Gamer", L"https://www.pcgamer.com/rss/", L"www.pcgamer.com", L"cdn.mos.cms.futurecdn.net"},
+    {"rps", L"Rock Paper Shotgun", L"https://www.rockpapershotgun.com/feed/news", L"www.rockpapershotgun.com", eurogamer_images},
+    {"ign", L"IGN", L"https://feeds.feedburner.com/ign/games-all", L"www.ign.com", L"assets-prd.ignimgs.com"},
+#ifdef __linux__
+    {"gol", L"GamingOnLinux", L"https://www.gamingonlinux.com/article_rss.php", L"www.gamingonlinux.com", L"www.gamingonlinux.com"},
+#endif
+    {articles.data(), L"Eurogamer", L"https://www.eurogamer.net/feed/features", L"www.eurogamer.net", eurogamer_images},
+};
+constexpr Outlet german[] = {
+    {"eurogamer", L"Eurogamer.de", L"https://www.eurogamer.de/feed/news", L"www.eurogamer.de", eurogamer_images},
+    {"4p", L"4P", L"https://www.4p.de/feed", L"www.4p.de", L"www.4p.de"},
+    {"pcgames", L"PC Games", L"https://www.pcgames.de/feed.cfm?menu_alias=home", L"www.pcgames.de", L"www.pcgames.de"},
+    {articles.data(), L"Eurogamer.de", L"https://www.eurogamer.de/feed/features", L"www.eurogamer.de", eurogamer_images},
+};
+constexpr Outlet french[] = {
+    {"jeuxvideo", L"jeuxvideo.com", L"https://www.jeuxvideo.com/rss/rss.xml", L"www.jeuxvideo.com", L"image.jeuxvideo.com"},
+    {"gamekult", L"Gamekult", L"https://www.gamekult.com/feed.xml", L"www.gamekult.com", L"cdn.gamekult.com"},
+    {"actugaming", L"ActuGaming", L"https://www.actugaming.net/feed/", L"www.actugaming.net", L"static.actugaming.net"},
+    {"gameblog", L"Gameblog", L"https://www.gameblog.fr/rssmap/rss_all.xml", L"www.gameblog.fr", L"cdn-uploads.gameblog.fr"},
+};
+constexpr Outlet spanish[] = {
+    {"eurogamer", L"Eurogamer.es", L"https://www.eurogamer.es/feed/news", L"www.eurogamer.es", eurogamer_images},
+    {"3djuegos", L"3DJuegos", L"https://www.3djuegos.com/feedburner.xml", L"www.3djuegos.com", L"i.blogs.es"},
+    {"vidaextra", L"VidaExtra", L"https://www.vidaextra.com/feedburner.xml", L"www.vidaextra.com", L"i.blogs.es"},
+    {"ign", L"IGN España", L"https://es.ign.com/feed.xml", L"es.ign.com", L"sm.ign.com"},
+    {articles.data(), L"Eurogamer.es", L"https://www.eurogamer.es/feed/features", L"www.eurogamer.es", eurogamer_images},
+};
+constexpr Outlet brazilian[] = {
+    {"ign", L"IGN Brasil", L"https://br.ign.com/feed.xml", L"br.ign.com", L"sm.ign.com"},
+    {"adrenaline", L"Adrenaline", L"https://www.adrenaline.com.br/feed/", L"www.adrenaline.com.br", L"www.adrenaline.com.br"},
+    {"eurogamer", L"Eurogamer.pt", L"https://www.eurogamer.pt/feed/news", L"www.eurogamer.pt", eurogamer_images},
+    {articles.data(), L"Eurogamer.pt", L"https://www.eurogamer.pt/feed/features", L"www.eurogamer.pt", eurogamer_images},
+};
+constexpr i18n::Language languages[] = {i18n::Language::pl, i18n::Language::en, i18n::Language::pt_br, i18n::Language::es, i18n::Language::de, i18n::Language::fr};
+// The part of the cache's file names that says the language.
+const wchar_t* tag(i18n::Language language) {
+    switch (language) {
+    case i18n::Language::pl: return L"pl-";
+    case i18n::Language::pt_br: return L"pt-";
+    case i18n::Language::es: return L"es-";
+    case i18n::Language::de: return L"de-";
+    case i18n::Language::fr: return L"fr-";
+    default: return L"en-";
+    }
 }
+const wchar_t* steamName(i18n::Language language) {
+    switch (language) {
+    case i18n::Language::pl: return L"polish";
+    case i18n::Language::pt_br: return L"brazilian";
+    case i18n::Language::es: return L"spanish";
+    case i18n::Language::de: return L"german";
+    case i18n::Language::fr: return L"french";
+    default: return L"english";
+    }
+}
+bool outletHost(std::wstring_view wanted, const wchar_t* Outlet::*field) {
+    if (wanted.empty()) return false;
+    for (const auto language : languages) for (const auto& outlet : outlets(language)) if (wanted == outlet.*field) return true;
+    return false;
+}
+}
+std::span<const Outlet> outlets(i18n::Language language) {
+    switch (language) {
+    case i18n::Language::pl: return polish;
+    case i18n::Language::pt_br: return brazilian;
+    case i18n::Language::es: return spanish;
+    case i18n::Language::de: return german;
+    case i18n::Language::fr: return french;
+    default: return english_ones;
+    }
+}
+bool articleUrl(std::wstring_view url) { return steamNewsUrl(url) || outletHost(host(url), &Outlet::site); }
 bool imageUrl(std::wstring_view url) {
     const auto h = host(url);
-    return h == L"assetsio.gnwcdn.com" || h.ends_with(L".steamstatic.com") ||
-        h == L"steamcdn-a.akamaihd.net" || h == L"steamuserimages-a.akamaihd.net";
+    return h.ends_with(L".steamstatic.com") || h == L"steamcdn-a.akamaihd.net" || h == L"steamuserimages-a.akamaihd.net" || outletHost(h, &Outlet::images);
 }
-std::optional<std::vector<Item>> parseSteam(std::string_view bytes, Section section) {
-    if (section != Section::steam && section != Section::upcoming) return std::nullopt;
+uint64_t parsePublished(std::wstring_view date) {
+    std::wistringstream stream{std::wstring(date)};
+    std::vector<std::wstring> words;
+    for (std::wstring word; stream >> word && words.size() < 7;) words.push_back(word);
+    if (!words.empty() && words[0].ends_with(L",")) words.erase(words.begin());
+    if (words.size() < 4) return 0;
+    const auto digits = [](std::wstring_view text) { return !text.empty() && text.size() <= 4 && text.find_first_not_of(L"0123456789") == text.npos ? std::stoi(std::wstring(text)) : -1; };
+    static constexpr std::wstring_view names = L"janfebmaraprmayjunjulaugsepoctnovdec";
+    auto name = words[1].substr(0, 3);
+    for (auto& c : name) c = static_cast<wchar_t>(towlower(c));
+    const auto at = name.size() == 3 ? names.find(name) : names.npos;
+    const auto& clock = words[3];
+    const int year = digits(words[2]), day = digits(words[0]), hour = clock.size() >= 5 ? digits(clock.substr(0, 2)) : -1, minute = clock.size() >= 5 ? digits(clock.substr(3, 2)) : -1;
+    const int second = clock.size() == 8 ? digits(clock.substr(6, 2)) : 0;
+    if (at == names.npos || at % 3 || year < 1990 || year > 2200 || hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 60) return 0;
+    const std::chrono::year_month_day when{std::chrono::year(year), std::chrono::month(static_cast<unsigned>(at / 3 + 1)), std::chrono::day(static_cast<unsigned>(std::max(day, 0)))};
+    if (!when.ok()) return 0;
+    int64_t seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::sys_days(when).time_since_epoch()).count() + hour * 3600 + minute * 60 + second;
+    if (words.size() > 4 && words[4].size() == 5 && (words[4][0] == L'+' || words[4][0] == L'-')) {
+        const int hours = digits(std::wstring_view(words[4]).substr(1, 2)), minutes = digits(std::wstring_view(words[4]).substr(3, 2));
+        if (hours < 0 || minutes < 0) return 0;
+        seconds -= (words[4][0] == L'+' ? 1 : -1) * (hours * 3600 + minutes * 60);
+    }
+    return static_cast<uint64_t>(std::max<int64_t>(0, seconds));
+}
+std::optional<std::vector<Item>> parseSteam(std::string_view bytes) {
     const auto root = json::parse(bytes, max_feed);
-    const auto* group = root ? root->get(section == Section::steam ? "new_releases" : "coming_soon") : nullptr;
+    const auto* group = root ? root->get("new_releases") : nullptr;
     const auto* items = group ? group->get("items") : nullptr;
     if (!items || items->type != json::Value::Type::array) return std::nullopt;
     std::vector<Item> result;
@@ -191,32 +274,80 @@ std::optional<std::vector<Item>> parseSteam(std::string_view bytes, Section sect
         auto image = field(value, "large_capsule_image");
         if (!imageUrl(image)) image = field(value, "header_image");
         if (!imageUrl(image)) image.clear();
-        result.push_back({std::move(title), L"https://store.steampowered.com/app/" + std::to_wstring(id) + L"/", std::move(image), L"Steam", {}});
-        auto& item = result.back();
+        Item item;
+        item.title = std::move(title); item.url = L"https://store.steampowered.com/app/" + std::to_wstring(id) + L"/"; item.image = std::move(image); item.source = L"Steam";
         const auto* type = value.get("type");
         if (!type || type->intOr(-1) == 0) item.app_id = static_cast<uint32_t>(id);
         for (const auto* key : {"header_image","small_capsule_image"})
             if (auto alternate = field(value,key); imageUrl(alternate) && alternate != item.image) item.fallback_images.push_back(std::move(alternate));
+        result.push_back(std::move(item));
         if (result.size() == item_limit) break;
     }
     return result;
 }
 namespace {
-// A finished <item>: Eurogamer articles only, each link once.
-void addRssItem(Item item, std::vector<Item>& result, std::unordered_set<std::wstring>& urls) {
-    item.title = clean(std::move(item.title)); item.url = clean(std::move(item.url), 4096);
-    const auto h = host(item.url);
-    if (item.title.empty() || (h != L"www.eurogamer.pl" && h != L"www.eurogamer.net") || !urls.insert(item.url).second) return;
-    item.source = h == L"www.eurogamer.pl" ? L"Eurogamer.pl" : L"Eurogamer";
-    item.date = clean(std::move(item.date), 40);
-    if (item.date.size() >= 16 && item.date[3] == L',') item.date = item.date.substr(5, 11);
-    if (!imageUrl(item.image)) item.image.clear();
-    if (const auto at = item.image.find(L"&auto=webp"); at != item.image.npos) item.image.erase(at, 10); // WIC: request JPEG.
-    if (result.size() < item_limit) result.push_back(std::move(item));
-}
+constexpr auto media = L"http://search.yahoo.com/mrss/";
+// What both readers below gather: the <item>s of the outlet, each link once.
+struct RssItems {
+    const Outlet& outlet;
+    std::vector<Item> result = {};
+    std::unordered_set<std::wstring> urls = {};
+    Item item = {};
+    std::wstring date = {}, body = {}, field = {};
+    void open() { item = {}; date.clear(); body.clear(); }
+    // A child of <item>. Pictures come as an attribute: the large ones first, a small one only when alone.
+    void child(std::wstring_view tag, std::wstring_view space, std::wstring_view url) {
+        field = space.empty() ? tag : L"";
+        if (url.empty() || url.size() > 4096) return;
+        if ((tag == L"content" && space == media) || (tag == L"enclosure" && space.empty())) { if (imageUrl(url)) { if (item.image.empty()) item.image = url; else if (item.image != url) item.fallback_images.emplace_back(url); } }
+        else if (tag == L"thumbnail" && space == media && imageUrl(url)) item.fallback_images.emplace_back(url);
+    }
+    void text(std::wstring_view value) {
+        constexpr size_t body_limit = 6000; // Its first words and picture are enough.
+        if (field == L"description") { body.append(value.substr(0, body_limit - std::min(body_limit, body.size()))); return; }
+        auto* target = field == L"title" ? &item.title : field == L"link" ? &item.url : field == L"pubDate" ? &date : nullptr;
+        if (target && target->size() + value.size() <= 4096) target->append(value);
+    }
+    void close() {
+        item.title = clean(plainText(item.title)); item.url = clean(std::move(item.url), 4096);
+        if (item.title.empty() || host(item.url) != outlet.site || !urls.insert(item.url).second || result.size() >= outlet_limit) return;
+        item.source = outlet.name; item.outlet = outlet.id;
+        item.published = parsePublished(date);
+        if (item.image.empty()) item.image = picture();
+        if (item.image.empty() && !item.fallback_images.empty()) { item.image = item.fallback_images.front(); item.fallback_images.erase(item.fallback_images.begin()); }
+        smaller(item.image);
+        item.summary = clean(plainText(body), 260);
+        if (item.summary.size() == 260) { // Cut between words.
+            const auto space = item.summary.find_last_of(L' ');
+            item.summary.resize(space == item.summary.npos ? 259 : space);
+            item.summary += L'…';
+        }
+        result.push_back(std::move(item));
+    }
+private:
+    // The article's picture in its description, for outlets that send it only there.
+    std::wstring picture() const {
+        for (size_t at = 0; (at = body.find(L"<img", at)) != body.npos;) {
+            const auto end = body.find(L'>', at);
+            if (end == body.npos) break;
+            auto url = attribute(std::wstring_view(body).substr(at + 4, end - at - 4), L"src");
+            for (size_t p = 0; (p = url.find(L"&amp;", p)) != url.npos;) url.replace(p, 5, L"&");
+            if (imageUrl(url)) return url;
+            at = end;
+        }
+        return {};
+    }
+    // The size a card needs, where the outlet's server makes one.
+    static void smaller(std::wstring& url) {
+        if (const auto at = url.find(L"&auto=webp"); at != url.npos) url.erase(at, 10); // WIC: request JPEG.
+        const auto h = host(url);
+        if (h == L"assets-prd.ignimgs.com" && url.find(L'?') == url.npos) url += L"?width=640&format=jpg&quality=80";
+        else if (h == L"cdn.mos.cms.futurecdn.net") if (const auto at = url.find(L"-1920-80."); at != url.npos) url.replace(at, 9, L"-650-80.");
+    }
+};
 }
 #ifdef _WIN32
-std::optional<std::vector<Item>> parseRss(std::string_view bytes) {
+std::optional<std::vector<Item>> parseRss(std::string_view bytes, const Outlet& outlet) {
     if (bytes.empty() || bytes.size() > max_feed) return std::nullopt;
     using Microsoft::WRL::ComPtr;
     ComPtr<IStream> stream;
@@ -225,12 +356,9 @@ std::optional<std::vector<Item>> parseRss(std::string_view bytes) {
     if (!stream || FAILED(CreateXmlReader(__uuidof(IXmlReader), reinterpret_cast<void**>(reader.GetAddressOf()), nullptr)) ||
         FAILED(reader->SetProperty(XmlReaderProperty_DtdProcessing, DtdProcessing_Prohibit)) ||
         FAILED(reader->SetProperty(XmlReaderProperty_MaxElementDepth, 32)) || FAILED(reader->SetInput(stream.Get()))) return std::nullopt;
-    std::vector<Item> result;
-    std::unordered_set<std::wstring> urls;
+    RssItems items{outlet};
     bool rss = false, channel = false, in_item = false;
     UINT item_depth = 0;
-    Item item;
-    std::wstring field_name;
     XmlNodeType type{};
     HRESULT status;
     while ((status = reader->Read(&type)) == S_OK) {
@@ -240,45 +368,45 @@ std::optional<std::vector<Item>> parseRss(std::string_view bytes) {
         if (type == XmlNodeType_Element) {
             if (depth == 0 && tag == L"rss") rss = true;
             if (rss && depth == 1 && tag == L"channel") channel = true;
-            if (channel && depth == 2 && tag == L"item") { in_item = !reader->IsEmptyElement(); item_depth = depth; item = {}; }
+            if (channel && depth == 2 && tag == L"item") { in_item = !reader->IsEmptyElement(); item_depth = depth; items.open(); }
             if (in_item && depth == item_depth + 1) {
-                field_name = tag;
+                const std::wstring child(tag); // The attribute's name takes the reader's place below.
                 const wchar_t* ns = nullptr; reader->GetNamespaceUri(&ns, nullptr);
-                if (tag == L"content" && ns && std::wstring_view(ns) == L"http://search.yahoo.com/mrss/" &&
-                    SUCCEEDED(reader->MoveToAttributeByName(L"url", nullptr))) {
+                const std::wstring space = ns ? ns : L"";
+                std::wstring url;
+                if (reader->MoveToAttributeByName(L"url", nullptr) == S_OK) {
                     const wchar_t* value = nullptr; reader->GetValue(&value, nullptr);
-                    if (value) item.image = value;
+                    if (value) url = value;
                     reader->MoveToElement();
                 }
+                items.child(child, space, url);
             }
         } else if (in_item && (type == XmlNodeType_Text || type == XmlNodeType_CDATA) && depth == item_depth + 2) {
             const wchar_t* value = nullptr; UINT length = 0; reader->GetValue(&value, &length);
-            if (!value) continue;
-            auto* target = field_name == L"title" ? &item.title : field_name == L"link" ? &item.url : field_name == L"pubDate" ? &item.date : nullptr;
-            if (target && target->size() + length <= 4096) target->append(value, length);
+            if (value) items.text({value, length});
         } else if (type == XmlNodeType_EndElement && in_item && depth == item_depth + 1 && tag == L"item") {
             // XmlLite reports end elements at the depth inside the element being closed.
             in_item = false;
-            addRssItem(std::move(item), result, urls);
+            items.close();
         }
     }
     if (FAILED(status) || !rss || !channel || in_item) return std::nullopt;
-    return result;
+    return std::move(items.result);
 }
 #else
 // Expat in place of XmlLite, with its settings: no DTD at all, at most 32 levels of elements.
 // Elements are matched by local name (namespace URI and name are split by '\x01'); depth
 // counts the open elements, so an <item> sits at 2 inside <rss><channel>.
-std::optional<std::vector<Item>> parseRss(std::string_view bytes) {
+std::optional<std::vector<Item>> parseRss(std::string_view bytes, const Outlet& outlet) {
     if (bytes.empty() || bytes.size() > max_feed) return std::nullopt;
     struct State {
+        RssItems items;
         XML_Parser parser = XML_ParserCreateNS(nullptr, '\x01');
-        std::vector<Item> result;
-        std::unordered_set<std::wstring> urls;
         bool rss = false, channel = false, in_item = false;
         unsigned depth = 0, item_depth = 0;
-        Item item;
-        std::wstring field_name;
+        explicit State(const Outlet& from) : items{from} {}
+        State(const State&) = delete;
+        State& operator=(const State&) = delete;
         ~State() { if (parser) XML_ParserFree(parser); }
         static std::string_view local(const XML_Char* name, std::string_view* ns = nullptr) {
             const std::string_view full(name);
@@ -286,7 +414,7 @@ std::optional<std::vector<Item>> parseRss(std::string_view bytes) {
             if (ns) *ns = split == full.npos ? std::string_view{} : full.substr(0, split);
             return split == full.npos ? full : full.substr(split + 1);
         }
-    } state;
+    } state(outlet);
     if (!state.parser) return std::nullopt;
     XML_SetUserData(state.parser, &state);
     XML_SetStartDoctypeDeclHandler(state.parser, [](void* data, const XML_Char*, const XML_Char*, const XML_Char*, int) {
@@ -300,53 +428,80 @@ std::optional<std::vector<Item>> parseRss(std::string_view bytes) {
         if (s.depth > 32) { XML_StopParser(s.parser, XML_FALSE); return; }
         if (depth == 0 && tag == "rss") s.rss = true;
         if (s.rss && depth == 1 && tag == "channel") s.channel = true;
-        if (s.channel && depth == 2 && tag == "item") { s.in_item = true; s.item_depth = depth; s.item = {}; }
+        if (s.channel && depth == 2 && tag == "item") { s.in_item = true; s.item_depth = depth; s.items.open(); }
         if (s.in_item && depth == s.item_depth + 1) {
-            s.field_name = text_encoding::wideLenient(tag);
-            if (tag == "content" && ns == "http://search.yahoo.com/mrss/")
-                for (auto* at = attributes; at[0] && at[1]; at += 2)
-                    if (State::local(at[0]) == "url") s.item.image = text_encoding::wideLenient(at[1]);
+            std::wstring url;
+            for (auto* at = attributes; at[0] && at[1]; at += 2) if (State::local(at[0]) == "url") url = text_encoding::wideLenient(at[1]);
+            s.items.child(text_encoding::wideLenient(tag), text_encoding::wideLenient(ns), url);
         }
     }, [](void* data, const XML_Char* name) {
         auto& s = *static_cast<State*>(data);
         if (s.in_item && s.depth == s.item_depth + 1 && State::local(name) == "item") {
             s.in_item = false;
-            addRssItem(std::move(s.item), s.result, s.urls);
+            s.items.close();
         }
         --s.depth;
     });
     XML_SetCharacterDataHandler(state.parser, [](void* data, const XML_Char* text, int length) {
         auto& s = *static_cast<State*>(data);
-        if (!s.in_item || s.depth != s.item_depth + 2 || length <= 0) return;
-        auto* target = s.field_name == L"title" ? &s.item.title : s.field_name == L"link" ? &s.item.url : s.field_name == L"pubDate" ? &s.item.date : nullptr;
-        if (!target) return;
-        const auto value = text_encoding::wideLenient(std::string_view(text, static_cast<size_t>(length)));
-        if (target->size() + value.size() <= 4096) target->append(value);
+        if (s.in_item && s.depth == s.item_depth + 2 && length > 0) s.items.text(text_encoding::wideLenient(std::string_view(text, static_cast<size_t>(length))));
     });
     if (XML_Parse(state.parser, bytes.data(), static_cast<int>(bytes.size()), XML_TRUE) != XML_STATUS_OK ||
         !state.rss || !state.channel || state.in_item) return std::nullopt;
-    return std::move(state.result);
+    return std::move(state.items.result);
 }
 #endif
-Feed load(Section section, bool english, const std::filesystem::path& cache, bool refresh, const Get& get) {
-    if (section == Section::owned) return {}; // Requires an explicit current-library snapshot.
-    const bool steam = section == Section::steam || section == Section::upcoming;
-    const auto file = cache / ((english ? L"en-" : L"pl-") + std::to_wstring(static_cast<int>(section)) + L".feed");
-    const auto parse = [&](std::string_view bytes) { return steam ? parseSteam(bytes, section) : parseRss(bytes); };
+namespace {
+struct Page { std::optional<std::vector<Item>> items; bool answered = true; };
+// A public address with its last good answer kept: read again after half an hour.
+template <class Parse> Page keptPage(const std::filesystem::path& file, const std::wstring& url, bool refresh, const Get& get, uint32_t milliseconds, const Parse& parse) {
     auto saved = parse(read(file, max_feed));
-    if (saved && !refresh && fresh(file)) return {std::move(*saved)};
-    const std::wstring url = steam ? L"https://store.steampowered.com/api/featuredcategories/?cc=pl&l=" + std::wstring(english ? L"english" : L"polish") :
-        std::wstring(english ? L"https://www.eurogamer.net/feed/" : L"https://www.eurogamer.pl/feed/") + (section == Section::news ? L"news" : L"features");
-    HttpBudget budget(12000);
+    if (saved && !refresh && fresh(file)) return {std::move(saved)};
+    HttpBudget budget(milliseconds);
     const auto response = get(url, L"", max_feed);
     if (response.status == 200) {
         const std::string text(response.body.begin(), response.body.end());
         if (auto items = parse(text)) {
             if (!httpCancelled()) atomic_file::write(file, text);
-            return {std::move(*items)};
+            return {std::move(items)};
         }
     }
-    return saved ? Feed{std::move(*saved), true, true} : Feed{{}, true, false};
+    return {std::move(saved), false};
+}
+}
+Feed loadSteam(i18n::Language language, const std::filesystem::path& cache, bool refresh, const Get& get) {
+    auto page = keptPage(cache / (std::wstring(tag(language)) + L"0.feed"), std::wstring(L"https://store.steampowered.com/api/featuredcategories/?cc=pl&l=") + steamName(language),
+                         refresh, get, 12000, [](std::string_view bytes) { return parseSteam(bytes); });
+    Feed feed;
+    feed.unavailable = !page.answered; feed.stale = !page.answered && page.items;
+    if (page.items) feed.items = std::move(*page.items);
+    return feed;
+}
+
+Feed loadNews(i18n::Language language, const std::filesystem::path& cache, bool refresh, const Get& get, std::string_view chip) {
+    Feed feed;
+    std::unordered_set<std::wstring> urls;
+    size_t answered = 0, readable = 0;
+    HttpBudget budget(20000);
+    for (const auto& outlet : outlets(language)) {
+        if (httpCancelled()) return {};
+        auto page = keptPage(cache / L"news" / (std::wstring(tag(language)) + text_encoding::wide(outlet.id) + L".feed"), outlet.feed, refresh, get, 6000,
+                             [&](std::string_view bytes) { return parseRss(bytes, outlet); });
+        answered += page.answered; readable += page.items.has_value();
+        if (!page.items) continue;
+        if (!page.items->empty()) feed.chips.push_back({outlet.id, page.items->size()});
+        // Long reads repeat what the outlet's news has: the page of everything shows it once.
+        for (auto& item : *page.items) if (chip.empty() ? urls.insert(item.url).second : chip == outlet.id) feed.items.push_back(std::move(item));
+    }
+    const auto all = outlets(language).size();
+    feed.partial = answered < all && readable;
+    feed.unavailable = !answered; feed.stale = !answered && readable;
+    if (!chip.empty() && feed.items.empty() && readable) return loadNews(language, cache, false, [](const auto&, const auto&, size_t) { return HttpResponse{}; }); // It is gone: everything.
+    std::stable_sort(feed.items.begin(), feed.items.end(), [](const auto& a, const auto& b) { return a.published > b.published; });
+    if (feed.items.size() > feed_limit) feed.items.resize(feed_limit);
+    if (feed.chips.size() > 1) { feed.chips.insert(feed.chips.begin(), Chip{{}, feed.items.size()}); feed.chip = chip; }
+    else feed.chips.clear();
+    return feed;
 }
 
 ReleaseDate parseReleaseDate(std::wstring date) {
@@ -407,7 +562,6 @@ std::optional<std::vector<Item>> parseNews(std::string_view bytes, const OwnedGa
         item.id = gid; item.published = static_cast<uint64_t>(date->numeric); item.app_id = game.app_id;
         item.source = clean(game.name);
         if (item.source.empty()) item.source = L"Steam " + std::to_wstring(game.app_id);
-        item.date = newsDate(item.published);
         item.image = articleImage(field(value,"contents"));
         item.fallback_images.push_back(L"https://cdn.akamai.steamstatic.com/steam/apps/" + std::to_wstring(game.app_id) + L"/header.jpg");
         result.push_back(std::move(item));
@@ -508,7 +662,9 @@ std::vector<uint8_t> thumbnail(const Item& item, const std::filesystem::path& sl
             [](const auto& root) { const auto* events = root.get("events"); return events && events->type == json::Value::Type::array; });
         add(steamEventImage(events,item,english));
     }
-    add(item.image);
+    // The store's list has only the small, wider capsule: the header fits a card whole.
+    const bool capsule = item.app_id && (item.image.find(L"capsule_231x87") != item.image.npos || item.image.find(L"capsule_sm_") != item.image.npos);
+    if (!capsule) add(item.image);
     for (const auto& url : item.fallback_images) add(url);
     if (item.app_id) add(L"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/"+std::to_wstring(item.app_id)+L"/header.jpg");
     const auto key_file = slot.wstring() + L".url";
@@ -543,6 +699,7 @@ std::vector<uint8_t> thumbnail(const Item& item, const std::filesystem::path& sl
         const auto* data = app ? app->get("data") : nullptr;
         if (data) if (auto bytes = tryImage(field(*data,"header_image")); !bytes.empty()) return bytes;
     }
+    if (capsule) return tryImage(item.image);
     return {};
 }
 }

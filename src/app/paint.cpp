@@ -1095,6 +1095,8 @@ void Launcher::paint(bool overlay) {
         context.launch_animation_seconds = std::chrono::duration<float>(now - *launch_animation_started_).count();
         if (launch_animation_ending_) context.launch_animation_ending = std::chrono::duration<float>(now - *launch_animation_ending_).count();
         context.launch_animation_title = launch_animation_title_;
+        context.launch_platform = launch_platform_;
+        context.launch_centre = settings_.launch_centre; context.launch_status = settings_.launch_status;
         context.sessions = &game_sessions_;
         // The focused card first: its background and logo are the ones bound in the renderer.
         if (selected_ < cards_.size() && gameKey(cards_[selected_].game) == launch_artwork_key_) context.launch_artwork_index = selected_;
@@ -1108,7 +1110,6 @@ void Launcher::paint(bool overlay) {
         if (!art || !art->cover) art = art_.find(gameKey(gog_install_ui_.game));
         renderer_.setInstallArt(art ? art->cover : nullptr);
     }
-    if (tarot_.open || tarot_.alpha > 0.003f) { context.tarot = &tarot_; context.hint_device = hintDevice(); } // Its own line of hints.
     if (screen_ == ScreenMode::library && libraryBigBox()) context.big_box = &big_box_;
     if (manual_.open || manual_.alpha > 0.003f) { context.manual = &manual_; context.hint_device = hintDevice(); }
     if (profile_.open || profile_.alpha > 0.003f) { context.profile = &profile_; context.hint_device = hintDevice(); }

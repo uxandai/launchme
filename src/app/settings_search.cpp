@@ -84,7 +84,7 @@ void Launcher::buildSettingsSearchIndex() {
             {L"Kafelki i kształt okładek", L"Rozmiar kafli, kształt narożników, poświata okładek, poświata z okładki, odstęp focusu, pojawianie się kafli", L"Kafelki"},
             {L"Kolory akcentu i przycisków", L"Kolor akcentu interfejsu, kolor przycisków, styl podpowiedzi przycisków", L"Kolory"},
             {L"Czcionka interfejsu", L"Wybór kroju czcionki trybu TV", L"Czcionki"},
-            {L"Wideo startowe i animacja uruchomienia", L"Film przy starcie, animacja otwierania gry i wyjścia", L"Rozruch"},
+            {L"Wideo startowe i animacja uruchomienia", L"Film przy starcie, ekran ładowania gry i animacja wyjścia", L"Rozruch"},
             {L"Widoki bibliotek i opcje układu TV", L"Mist, XMB, Flix, Metro, PSFive, Snitch, pasek kategorii", L"Układ"},
         };
         for (const auto& entry : studio_entries) {

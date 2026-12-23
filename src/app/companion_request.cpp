@@ -77,14 +77,14 @@ json::Value companionNews(const std::filesystem::path& config, const std::vector
     std::vector<companion::tools::Headline> owned, premieres, headlines;
     if (!games.empty())
         for (const auto& item : glance::loadOwned(games, english, cache, false, offline).items) owned.push_back({item.title, item.source, 0, item.published});
-    for (const auto& item : glance::loadUpcoming(english, cache, false, offline).items) {
+    for (const auto& item : glance::loadUpcoming(cache, false, offline).items) {
         const auto& release = item.release;
         if (release.precision != glance::ReleasePrecision::day) continue;
         const int day = release.year * 10000 + release.month * 100 + release.day;
         if (day >= today) premieres.push_back({item.title, {}, day, 0});
     }
     std::stable_sort(premieres.begin(), premieres.end(), [](const auto& a, const auto& b) { return a.day < b.day; });
-    for (const auto& item : glance::load(glance::Section::news, english, cache, false, offline).items) headlines.push_back({item.title, item.source, 0, item.published});
+    for (const auto& item : glance::loadNews(i18n::language(), cache, false, offline).items) headlines.push_back({item.title, item.source, 0, item.published});
     return companion::tools::newsAnswer(owned, premieres, headlines, today, now);
 }
 // Her weekly small talk (on her worker, memory on): a week since the last snapshot of the

@@ -377,8 +377,6 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                      !app->companionOpen() && app->trailerFullscreenSupported()) {
                 if (app->trailerFullscreenReady()) app->openTrailerFullscreen();
             }
-            else if (wparam == 'T' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
-                     !(GetKeyState(VK_MENU) & 0x8000) && app->tarotAvailable()) app->openTarot();
             else if (wparam == 'N' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
                      !(GetKeyState(VK_MENU) & 0x8000) && !app->desktopMode() && app->topModal() == Launcher::Modal::none &&
                      !app->searching() && !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen())
@@ -534,7 +532,6 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (app->screenshotsOpen() && !app->friendsOpen() && !app->desktopMode() && modal == Launcher::Modal::none) app->screenshotsWheel(raw > 0 ? -1 : 1);
             else if (app->musicPlayerOpen() && !app->friendsOpen() && !app->desktopMode() && modal == Launcher::Modal::none) app->musicWheel(static_cast<float>(point.x), static_cast<float>(point.y), raw);
             else if (modal == Launcher::Modal::custom_editor && app->customEditorDropdownOpen()) app->customEditorDropdownWheel(raw > 0 ? -1 : 1);
-            else if (modal == Launcher::Modal::tarot) {} // Nothing to scroll.
             else if (modal == Launcher::Modal::notifications) app->notificationsScroll(-static_cast<float>(raw) / WHEEL_DELTA * 84.0f);
             else if (modal == Launcher::Modal::profile) app->profileScroll(-static_cast<float>(raw) / WHEEL_DELTA * 96.0f); // Smooth, as a page.
             else if (modal == Launcher::Modal::aurelia) app->aureliaScroll(raw > 0 ? -2 : 2);

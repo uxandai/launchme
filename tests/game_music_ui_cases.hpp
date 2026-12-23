@@ -102,7 +102,7 @@ int LauncherUiTest::gameMusic(HWND window) {
     app.desktop_mode_ = false;
 
     // With a foreground window, Launchme's menu theme plays on non-game tiles (e.g. Library),
-    // inside Settings, and in full-screen overlays (Tarot/Profile), while staying suppressed on a
+    // inside Settings, and in full-screen overlays (Profile), while staying suppressed on a
     // focused game until confirmed missing.
     {
         const auto saved_fg = app.overlay_backend_.foreground;
@@ -112,7 +112,6 @@ int LauncherUiTest::gameMusic(HWND window) {
         app.desktop_mode_ = false;
         app.screen_ = ScreenMode::shelves;
         app.menu_open_ = false;
-        app.tarot_.open = false;
         app.profile_.open = false;
 
         // 1. Non-game Library tile on startup (game_music_since_ is epoch): theme plays immediately.
@@ -148,15 +147,15 @@ int LauncherUiTest::gameMusic(HWND window) {
         if (app.audio_.musicSuppressed() || !app.audio_.gameMusicPaused()) return 9130;
         app.screen_ = ScreenMode::shelves;
 
-        // 4. Tarot / Profile over shelves suppress game music candidate and play Launchme's theme once settled.
+        // 4. Profile over shelves suppress game music candidate and play Launchme's theme once settled.
         app.screen_ = ScreenMode::shelves;
-        app.tarot_.open = true;
+        app.profile_.open = true;
         if (app.gameMusicCandidate() != nullptr) return 9131;
         app.tickGameMusic();
         app.game_music_since_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(500);
         app.tickGameMusic();
         if (app.audio_.musicSuppressed()) return 9132;
-        app.tarot_.open = false;
+        app.profile_.open = false;
 
         // 5. Moving back from a game to the Library tile fades Launchme's theme in after 350 ms.
         app.cards_.clear();

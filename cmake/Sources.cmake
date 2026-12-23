@@ -122,7 +122,6 @@ set(LAUNCHME_APP_SOURCES
     src/app/home_rows.cpp
     src/app/tile_options.cpp
     src/app/tile_artwork.cpp
-    src/app/tarot.cpp
     src/app/transfer.cpp
     src/app/storage.cpp
     src/app/profiles.cpp
@@ -191,7 +190,6 @@ set(LAUNCHME_APP_SOURCES
     src/ui/browser_window.cpp
     src/ui/glance_renderer.cpp
     src/ui/screenshots_renderer.cpp
-    src/ui/tarot_renderer.cpp
     src/ui/profile_renderer.cpp
     src/ui/companion_renderer.cpp
     src/ui/components_renderer.cpp
@@ -417,7 +415,6 @@ set(LAUNCHME_APP_SOURCES
     src/library/mac_build.cpp
     src/library/game_mods_sources.cpp
     src/library/pe_version.cpp
-    src/library/tarot.cpp
     src/library/game_index_sources.cpp
     src/library/game_index_service.cpp
     src/library/steam_tags_builtin.cpp

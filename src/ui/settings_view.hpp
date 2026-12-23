@@ -76,8 +76,6 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    theme_studio, ready_look,
                    // Opcje układu: the default home's facts under the logo.
                    shelves_hero_facts, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
-                   // System → Funkcje: Tarot, the card reading (src/app/tarot.cpp).
-                   tarot,
                    // System → Funkcje: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
                    store_hub,
                    // Towarzyszka → Gdzie mieszkają: one city for all of them, and the chosen one's own.
@@ -193,7 +191,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs → Start: startup video (SteamDeckRepo / disk), emulation console intro and exit animation.
                    boot_video_pick, boot_video_clear, boot_video_random, boot_video_fill, boot_video_preview,
                    emulation_launch_intro, emulation_intros_folder,
-                   exit_animation, exit_color,
+                   exit_animation, exit_color, launch_centre, launch_status,
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
                    wallpaper_upscale, backgrounds_4k,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
@@ -385,6 +383,8 @@ inline constexpr std::array<const wchar_t*, 3> button_idles{trKey(L"Szare szkło
 // Indexed like AppSettings::TileEntrance.
 inline constexpr std::array<const wchar_t*, 2> corner_shapes{trKey(L"Zaokrąglone"), trKey(L"Kwadratowe")}; // AppSettings::tv_square, desktop_square.
 inline constexpr std::array<const wchar_t*, 3> schemes{trKey(L"Jak w systemie"), trKey(L"Ciemne"), trKey(L"Jasne")}; // AppSettings::Scheme.
+inline constexpr std::array<const wchar_t*, 6> launch_centres{trKey(L"Logo"), trKey(L"Plakat"), trKey(L"Kwadratowa okładka"),
+    trKey(L"Płyta lub kartridż"), trKey(L"Nazwa"), trKey(L"Samo tło")}; // AppSettings::LaunchCentre.
 inline constexpr std::array<const wchar_t*, 2> hint_styles{trKey(L"Szklane"), trKey(L"Białe")}; // AppSettings::HintStyle.
 inline constexpr std::array<const wchar_t*, 3> tile_entrances{trKey(L"Powiększanie po kolei"), trKey(L"Wysuwanie z dołu"), trKey(L"Bez animacji")};
 // Indexed like AppSettings::FocusGap.

@@ -1198,9 +1198,6 @@ void Launcher::buildSettingsRows() {
         section(tr(L"Funkcje"));
         add({Id::glance, Control::toggle, L"Glance",
             tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
-        add({Id::tarot, Control::toggle, L"Tarot",
-            tr(L"Karty podpowiadające w co zagrać (T lub View/Select)."),
-            {}, settings_.tarot});
         add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
             tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
             {}, settings_.store_hub});

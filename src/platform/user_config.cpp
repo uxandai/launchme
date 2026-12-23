@@ -161,7 +161,7 @@ namespace {
 struct FlagSetting { std::string_view key; bool AppSettings::* field; };
 constexpr FlagSetting flag_settings[] = {
     {"show_emulation", &AppSettings::show_emulation}, {"home_rows_migrated", &AppSettings::home_rows_migrated},
-    {"tarot", &AppSettings::tarot}, {"store_hub", &AppSettings::store_hub}, {"compat_auto_update", &AppSettings::compat_auto_update}, {"show_launchers", &AppSettings::show_launchers},
+    {"store_hub", &AppSettings::store_hub}, {"compat_auto_update", &AppSettings::compat_auto_update}, {"show_launchers", &AppSettings::show_launchers},
     {"hide_while_playing", &AppSettings::hide_while_playing},
     {"notifications_dnd", &AppSettings::notifications_dnd},
     {"close_to_tray", &AppSettings::close_to_tray}, {"close_to_tray_told", &AppSettings::close_to_tray_told},
@@ -190,7 +190,7 @@ constexpr FlagSetting flag_settings[] = {
     {"boot_video_random", &AppSettings::boot_video_random},
     {"boot_video_fill", &AppSettings::boot_video_fill},
     {"emulation_launch_intro", &AppSettings::emulation_launch_intro},
-    {"exit_animation", &AppSettings::exit_animation},
+    {"exit_animation", &AppSettings::exit_animation}, {"launch_status", &AppSettings::launch_status},
     {"add_game_tile", &AppSettings::add_game_tile},
     {"screenshots_steam", &AppSettings::screenshots_steam},
     {"screenshots_tile", &AppSettings::screenshots_tile},
@@ -543,6 +543,11 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         if (value == "system") scheme = AppSettings::Scheme::system;
         else if (value == "dark") scheme = AppSettings::Scheme::dark;
         else if (value == "light") scheme = AppSettings::Scheme::light;
+        return true;
+    }
+    if (key == "launch_centre") {
+        for (size_t i = 0; i < launch_centre_names.size(); ++i)
+            if (value == launch_centre_names[i]) settings.launch_centre = static_cast<AppSettings::LaunchCentre>(i);
         return true;
     }
     if (key == "hint_style") {

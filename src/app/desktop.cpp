@@ -105,11 +105,10 @@ std::vector<desktop_ui::Tool> Launcher::desktopTools() const {
     return tools;
 }
 
-// What the "…" menu lists: Widżety (the drawer: the profile, friends, sensors, plugins), Tarot.
+// What the "…" menu lists: Widżety (the drawer: the profile, friends, sensors, plugins).
 // Znajomi, Profil, Pobierania, Ustawienia, Sklep and Glance are the sidebar's, under Ulubione.
 std::vector<desktop_ui::Tool> Launcher::desktopMoreTools() const {
     std::vector<Tool> tools{Tool::friends};
-    if (settings_.tarot) tools.push_back(Tool::tarot);
     tools.push_back(Tool::power);
     return tools;
 }

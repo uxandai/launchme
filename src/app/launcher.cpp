@@ -499,7 +499,7 @@ void Launcher::snapCardsForTransition() {
     const bool rail = categoryRailActive();
     const float shelf_inset = rail ? category_rail::Layout{view.width, view.height}.right() : 0;
     // Ostatnio grane fits on one line while its tiles keep their size (8 games and Wszystkie); with more
-    // (Glance, Tarot, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
+    // (Glance, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
     const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset);
     const bool xmb = xmbActive(), flix = flixActive(), metro = metroActive(), psfive = psfiveActive(), list = libraryList();
     const bool psfive_buttons = psfive && (psfiveActions() || psfiveTopFocused() || psfiveDetailsShown());
@@ -715,17 +715,16 @@ void Launcher::tick() {
     const bool rail = categoryRailActive();
     const float shelf_inset = rail ? category_rail::Layout{view.width, view.height}.right() : 0;
     // Ostatnio grane fits on one line while its tiles keep their size (8 games and Wszystkie); with more
-    // (Glance, Tarot, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
+    // (Glance, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
     const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset);
     const bool glance_motion = tickGlance(dt);
     const bool screenshots_motion = tickScreenshots(dt);
     const bool companion_motion = tickCompanion(dt);
-    const bool tarot_motion = tickTarot(dt);
     const bool profile_motion = tickProfile(dt);
     const bool case_motion = tickBigBox(dt), manual_motion = tickGameManual(dt);
     tickGameIndex();
     tickUpdates();
-    bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || tarot_motion || profile_motion || case_motion || manual_motion ||
+    bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || profile_motion || case_motion || manual_motion ||
                        dashboardEditing() || (friends_open_ && !friends_list_ && media_.playing) ||
                        launch_progress_ > 0.003f || pending_launch_ || launchAnimationMoving(now) ||
                         (friends_progress_ > 0.003f && friends_progress_ < 0.997f) ||

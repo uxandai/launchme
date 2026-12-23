@@ -19,7 +19,6 @@ int LauncherUiTest::modalLayers(HWND window) {
     const std::vector<std::pair<Modal, std::function<void(bool)>>> layers{
         {Modal::game_manual, [&](bool on) { app.manual_.open = on; }}, // Instrukcja.
         {Modal::profile, [&](bool on) { app.profile_.open = on; }},
-        {Modal::tarot, [&](bool on) { app.tarot_.open = on; }},
         {Modal::recomp, [&](bool on) { app.recomps_.ui.open = on; }}, // Recompy's game screen.
         {Modal::gog_install, [&](bool on) { app.gog_install_ui_.open = on; }},
         {Modal::dualsense_setup, [&](bool on) { app.dualsense_.setup.open = on; }}, // Obsługa DualSense przez Bluetooth.
@@ -39,9 +38,9 @@ int LauncherUiTest::modalLayers(HWND window) {
         open(true);
         if (app.topModal() != modal || app.homeOverlayAvailable()) return 6902;
         ViewContext context; app.inputHints(context);
-        // Modals with their own chrome (tour, tarot, profile, theme studio, companion picker) show no bottom hints;
+        // Modals with their own chrome (tour, profile, theme studio, companion picker) show no bottom hints;
         // standard TV dialogs and game case show contextual button hints (unless tour_.open is also active below).
-        const bool quiet = app.tour_.open || modal == Modal::tour || modal == Modal::tarot || modal == Modal::profile ||
+        const bool quiet = app.tour_.open || modal == Modal::tour || modal == Modal::profile ||
                            modal == Modal::theme_studio || modal == Modal::companion_picker;
         if (quiet ? !context.hints.empty() : context.hints.empty()) return 6903;
         app.openAudioShortcut(); // Start held.

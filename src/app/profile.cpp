@@ -1,6 +1,6 @@
 // Profil (src/ui/profile_view.hpp, drawn by src/ui/profile_renderer.cpp): the player's page, opened
 // from its widget in the drawer's dashboard (the desktop window: the widgets icon, first in the top
-// bar). A modal layer like Tarot. It shows this week from the play journal (play_journal.hpp: what
+// bar). A modal layer. It shows this week from the play journal (play_journal.hpp: what
 // every followed session added per day), the latest achievements and their monthly history from
 // the achievement history (achievement_history.hpp), the games closest to 100 % from the game
 // index's counts, and the library per platform. Opening it reads in the background what Steam's

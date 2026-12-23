@@ -119,7 +119,6 @@ set(LAUNCHME_CORE_SOURCES
     src/library/steam_tags_builtin.cpp
     src/library/store_adapter.cpp
     src/library/studios.cpp
-    src/library/tarot.cpp
     src/library/ubisoft.cpp
     src/library/ubisoft_vdat.cpp
     src/library/ubisoft_prefix.cpp

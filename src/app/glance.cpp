@@ -1,5 +1,6 @@
 #include "launcher.hpp"
 #include "../library/steam.hpp"
+#include "../platform/text_encoding.hpp"
 
 #include <climits>
 
@@ -36,9 +37,9 @@ bool Launcher::tickGlance(float dt) {
     bool moving = hover_moving || glance_shortcut_progress_ != before;
     if (glanceOpen()) {
         const auto v = renderer_.viewport();
-        if (glance_.measured_width != v.width) {
+        if (glance_.measured_width != v.width || glance_.chip_widths.size() != glance_.feed.chips.size()) {
             renderer_.measureGlance(glance_);
-            glance_.scroll = glance_ui::Layout{v.width,v.height}.reveal(glance_.focus,static_cast<int>(glance_.feed.items.size()),glance_.scroll,&glance_);
+            glance_.scroll = glance_ui::Layout{v.width,v.height}.reveal(glance_.focus,glance_.scroll,glance_);
             glance_.focus_valid = false;
         }
         moving = glance_.step(dt,v.width,v.height,settings_.screen_transitions) || moving;
@@ -51,7 +52,7 @@ bool Launcher::glanceAvailable(bool allow_closing) const { return settings_.glan
 void Launcher::openGlance() {
     if (!glanceAvailable()) return;
     desktopLeaveLibrary(); rememberPlace(); cancelEnterHold();
-    glance_ = {}; glance_hover_ = false; glance_hover_motion_.snap(0);
+    glance_ = {}; glance_chip_.clear(); glance_hover_ = false; glance_hover_motion_.snap(0);
     screen_ = ScreenMode::glance;
     renderer_.resetGlanceThumbnails(0);
     requestGlance();
@@ -82,23 +83,28 @@ void Launcher::requestGlance(bool refresh) {
     const int section = glance_.section;
     const bool owned = section == static_cast<int>(glance::Section::owned);
     glance_roster_ = owned ? glanceGames() : std::vector<glance::OwnedGame>{};
-    const bool english = i18n::english();
+    const auto language = i18n::language();
+    const bool english = i18n::english(); // Steam's announcements come in Polish and English.
     const auto cache = userConfigDirectory() / L"glance";
+    // A chip of a page just read narrows down what is kept: no new question to a site that did not answer.
+    const bool kept = !refresh && glance_chip_only_;
+    glance_chip_only_ = false;
     const auto post = [hwnd = hwnd_, alive = alive_, generation, section](std::unique_ptr<GlanceMessage> message) {
         message->generation = generation; message->section = section;
         if (alive->load() && PostMessageW(hwnd, glance_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     };
-    work_.start([post, cancel, image_focus, section, owned, games = glance_roster_, english, cache, refresh, get = glance_get_] {
+    work_.start([post, cancel, image_focus, section, owned, games = glance_roster_, english, language, cache, refresh, kept, chip = glance_chip_, get = glance_get_] {
         HttpCancellation cancellation(*cancel);
-        auto result = owned ? glance::loadOwned(games,english,cache,refresh,get) :
-                              section==static_cast<int>(glance::Section::upcoming) ? glance::loadUpcoming(english,cache,refresh,get) :
-                              glance::load(static_cast<glance::Section>(section), english, cache, refresh, get);
+        const glance::Get source = kept ? glance::Get([](const std::wstring&, const std::wstring&, size_t) { return HttpResponse{}; }) : get;
+        auto result = owned ? glance::loadOwned(games,english,cache,refresh,source) :
+            section == static_cast<int>(glance::Section::upcoming) ? glance::loadUpcoming(cache,refresh,source,chip) :
+            section == static_cast<int>(glance::Section::news) ? glance::loadNews(language,cache,refresh,source,chip) : glance::loadSteam(language,cache,refresh,source);
         auto message = std::make_unique<GlanceMessage>(); message->feed = result;
         if (!cancel->load()) post(std::move(message));
         glance::ImageSession images;
         const auto deliverImage = [&](size_t i) {
             auto image = std::make_unique<GlanceMessage>(); image->kind = GlanceMessage::Kind::image; image->index = i;
-            image->bytes = glance::thumbnail(result.items[i], cache / ((english ? L"en-" : L"pl-") + std::to_wstring(section) + L"-" + std::to_wstring(i) + L".img"), get,english,&images);
+            image->bytes = glance::thumbnail(result.items[i], cache / (L"card-" + std::to_wstring(section) + (result.chip.empty() ? L"" : L"-" + text_encoding::wide(result.chip)) + L"-" + std::to_wstring(i) + L".img"), get,english,&images);
             if (image->bytes.empty()) return false;
             if (!cancel->load()) post(std::move(image));
             return true;
@@ -145,7 +151,7 @@ void Launcher::onGlance(std::unique_ptr<GlanceMessage> message) {
         }
         glance_image_focus_->store(std::max(0,glance_.focus));
         const auto view = renderer_.viewport();
-        glance_.scroll = glance_ui::Layout{view.width,view.height}.reveal(glance_.focus, static_cast<int>(glance_.feed.items.size()), glance_.scroll,&glance_);
+        glance_.scroll = glance_ui::Layout{view.width,view.height}.reveal(glance_.focus,glance_.scroll,glance_);
         renderer_.resetGlanceThumbnails(glance_.feed.items.size());
     } else if (message->index < glance_.feed.items.size()) renderer_.setGlanceThumbnail(message->index, shareImage(std::move(message->bytes)));
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -155,7 +161,7 @@ void Launcher::glanceSection(int section) {
     section = std::clamp(section, 0, glance::section_count - 1);
     if (!glanceOpen() || section == glance_.section) return;
     glance_.direction = glance_ui::tabIndex(section) > glance_ui::tabIndex(glance_.section) ? 1 : -1;
-    glance_.section = section; glance_.focus = -1; glance_.hover = -100; glance_.scroll = 0; glance_.scroll_motion.snap(0); glance_.feed = {};
+    glance_.section = section; glance_.focus = -1; glance_.hover = -100; glance_.scroll = 0; glance_.scroll_motion.snap(0); glance_.feed = {}; glance_.chip_widths.clear(); glance_chip_.clear(); glance_chip_only_ = false;
     glance_.revealContent();
     renderer_.resetGlanceThumbnails(0); requestGlance(); audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -167,35 +173,62 @@ void Launcher::glanceStepSection(int amount) {
     if (section == glance_.section) navigationBoundary(); else glanceSection(section);
 }
 
+void Launcher::glanceChip(int index) {
+    const auto& chips = glance_.feed.chips;
+    if (index < 0 || index >= static_cast<int>(chips.size()) || index == glance_.chip()) return;
+    glance_.direction = index > glance_.chip() ? 1 : -1;
+    glance_chip_ = glance_.feed.chip = chips[static_cast<size_t>(index)].key;
+    glance_chip_only_ = true;
+    glance_.scroll = 0; glance_.scroll_motion.snap(0); glance_.hover = -100;
+    glance_.feed.items.clear(); glance_.revealContent(); // The chips stay while the cards change.
+    if (glance_.focus >= 0) glance_.focus = -4;
+    renderer_.resetGlanceThumbnails(0); requestGlance(); audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 void Launcher::glanceMove(int dx, int dy) {
     glance_.hover = -100;
     const auto view = renderer_.viewport(); const glance_ui::Layout layout{view.width,view.height};
-    const int count = static_cast<int>(glance_.feed.items.size()), old = glance_.focus;
+    const auto grid = desktop_mode_ ? renderer_.glanceGrid() : layout.grid(glance_);
+    const int count = glance_.count(), old = glance_.focus;
+    const bool chips = !glance_.feed.chips.empty();
     if (old == -1) {
         if (dx) { glanceStepSection(dx); return; }
         if (dy < 0) glance_.focus = -2;
+        else if (dy > 0 && chips) glance_.focus = -4;
+        else if (dy > 0 && count) glance_.focus = 0;
+    } else if (old == -4) {
+        if (dx) { const int next = glance_.chip()+dx; if (next < 0 || next >= static_cast<int>(glance_.feed.chips.size())) navigationBoundary(); else glanceChip(next); return; }
+        if (dy < 0) glance_.focus = -1;
         else if (dy > 0 && count) glance_.focus = 0;
     } else if (old < -1) {
         if (dx) glance_.focus = dx > 0 ? -3 : -2;
         if (dy > 0) glance_.focus = -1;
     } else {
-        if (dy < 0 && old < layout.columns(&glance_)) glance_.focus = -1;
-        else if (dy) glance_.focus = std::clamp(old + dy * layout.columns(&glance_), 0, std::max(0, count - 1));
-        else if (glance_.timeline() && dx<0) glance_.focus=-1;
-        else if (dx && old / layout.columns(&glance_) == (old + dx) / layout.columns(&glance_) && old + dx >= 0 && old + dx < count) glance_.focus += dx;
+        const int next = grid.move(old,dx,dy,count);
+        glance_.focus = next == -1 ? (chips ? -4 : -1) : next;
     }
     if (old == glance_.focus) navigationBoundary(); else audio_.navigate();
     glance_image_focus_->store(std::max(0,glance_.focus));
-    glance_.scroll = layout.reveal(glance_.focus, count, glance_.scroll,&glance_);
+    glance_.scroll = layout.reveal(glance_.focus,glance_.scroll,glance_);
+    if (desktop_mode_) { // The sheet scrolls by itself; keep the card in it.
+        if (glance_.focus < 0) desktop_sheet_scroll_target_ = 0;
+        else {
+            const auto first = grid.rect(0), card = grid.rect(glance_.focus);
+            const float above = card.top-first.top, room = desktopSheetViewHeight();
+            const float lead = std::max(0.0f,renderer_.desktopSheetHeight()-grid.content(count)); // The chips over the cards.
+            desktop_sheet_scroll_target_ = std::min(above,std::max(desktop_sheet_scroll_target_,above+lead+(card.bottom-card.top)-room));
+        }
+    }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::glanceAccept() {
     if (glance_.focus == -2) { back(); return; }
     if (glance_.focus == -3) { requestGlance(true); return; }
-    if (glance_.focus == -1) { glanceMove(0,1); return; }
-    if (glance_.focus < 0 || glance_.focus >= static_cast<int>(glance_.feed.items.size())) return;
-    const auto& item = glance_.feed.items[glance_.focus];
+    if (glance_.focus == -1 || glance_.focus == -4) { glanceMove(0,1); return; }
+    if (glance_.focus < 0 || glance_.focus >= glance_.count()) return;
+    const auto& item = glance_.feed.items[static_cast<size_t>(glance_.focus)];
     if (glance::articleUrl(item.url)) openGlanceBrowser(item.url);
 }
 
@@ -225,7 +258,8 @@ void Launcher::openGlanceBrowser(const std::wstring& url, bool embedded) {
 void Launcher::glanceClick(float x, float y) {
     const auto view = renderer_.viewport(); const int hit = glance_ui::Layout{view.width,view.height}.hit(x,y,glance_);
     if (hit == -100) return;
-    if (hit <= -10) { glanceSection(-10-hit); glance_.focus = -1; }
+    if (hit <= -20) { glanceChip(-20-hit); glance_.focus = -4; }
+    else if (hit <= -10) { glanceSection(-10-hit); glance_.focus = -1; }
     else { glance_.focus = hit; glance_image_focus_->store(std::max(0,hit)); glanceAccept(); }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

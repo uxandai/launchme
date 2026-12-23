@@ -241,8 +241,8 @@ struct Hit {
     int index = -1;
     bool operator==(const Hit&) const = default;
 };
-// more: "…", the menu of the rest (Widżety, Glance, Tarot, Sklep).
-enum class Tool { glance, companion, store, friends, downloads, notifications, tv, settings, tarot, power, update, more }; // update: a newer Launchme waits.
+// more: "…", the menu of the rest (Widżety, Glance, Sklep).
+enum class Tool { glance, companion, store, friends, downloads, notifications, tv, settings, power, update, more }; // update: a newer Launchme waits.
 
 // ---- What the renderer draws -------------------------------------------------------------------
 

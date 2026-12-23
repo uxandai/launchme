@@ -143,7 +143,6 @@ void Renderer::drawMetroGlyph(metro_layout::Role role, float cx, float cy, float
         break;
     }
     case Role::glance: drawGlanceGlyph(cx, cy, size * 0.95f, ink); break;
-    case Role::tarot: drawTarotGlyph(cx, cy, size * 1.1f, ink); break;
     case Role::screenshots: drawScreenshotGlyph(cx, cy, size * 1.05f, ink); break;
     case Role::music: desktopGlyph(0xE8D6, cx, cy, size * 0.85f, ink); break;
     case Role::add: { // Dodaj grę: a plus in a ring.
@@ -220,7 +219,7 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
         // Shortcut tiles: a diagonal gradient of their own colour, lighter at the top-left corner,
         // with a soft sheen while focused.
         const size_t gradient = role == Role::library ? 0 : role == Role::pc_platforms ? 1 : role == Role::emulation ? 2 :
-                                role == Role::glance ? 4 : role == Role::companion ? 5 : role == Role::tarot ? 2 : 3;
+                                role == Role::glance ? 4 : role == Role::companion ? 5 : 3;
         if (auto* fill = metro_gradients_[gradient].Get()) {
             fill->SetStartPoint(D2D1::Point2F(x, y));
             fill->SetEndPoint(D2D1::Point2F(x + tile_w, y + tile_h));

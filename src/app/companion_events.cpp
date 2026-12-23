@@ -118,14 +118,14 @@ void Launcher::companionLibraryChanged(std::vector<std::string> added_keys) {
     companion_.added_keys.clear();
 }
 
-std::vector<std::wstring> Launcher::glancePremieres(bool english, int today) {
+std::vector<std::wstring> Launcher::glancePremieres(int today) {
     // companion_premieres.txt: the day she last announced them (once a day, across restarts).
     const auto announced = profileDirectory() / L"companion_premieres.txt";
     const auto day = std::to_string(today);
     std::string last;
     std::getline(std::ifstream(announced), last);
     if (last == day) return {};
-    const auto feed = glance::loadUpcoming(english, userConfigDirectory() / L"glance", false);
+    const auto feed = glance::loadUpcoming(userConfigDirectory() / L"glance", false);
     auto titles = companion::premieresToday(feed.items, today);
     if (!titles.empty()) atomic_file::write(announced, day + "\n");
     return titles;
@@ -137,10 +137,10 @@ void Launcher::requestCompanionPremieres() {
     const auto post = [hwnd = hwnd_, alive = alive_](std::unique_ptr<CompanionEventMessage> message) {
         if (alive->load() && PostMessageW(hwnd, companion_event_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     };
-    work_.start([post, premieres = companion_premieres_, en = english(), today = dateKey(companion_.clock())] {
+    work_.start([post, premieres = companion_premieres_, today = dateKey(companion_.clock())] {
         auto message = std::make_unique<CompanionEventMessage>();
         message->kind = CompanionEventMessage::Kind::premieres;
-        message->titles = premieres(en, today);
+        message->titles = premieres(today);
         if (!message->titles.empty()) post(std::move(message));
     });
 }

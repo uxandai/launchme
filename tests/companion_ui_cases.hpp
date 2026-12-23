@@ -1070,7 +1070,7 @@ int LauncherUiTest::companionChat(HWND window) {
     app.onLibrary(std::move(more));
     app.scanning_ = false; app.recordLibraryGames(); // The scan done: compare the whole library.
     if (remark() != L"O, Game 8!" || seen->last.find("nowa gra: [[Game 8]]") == std::string::npos) return 7094;
-    app.companion_premieres_ = [](bool, int today) { return today == 20261014 ? std::vector<std::wstring>{L"Big Game"} : std::vector<std::wstring>{}; };
+    app.companion_premieres_ = [](int today) { return today == 20261014 ? std::vector<std::wstring>{L"Big Game"} : std::vector<std::wstring>{}; };
     app.companion_.premieres_requested = false; app.requestCompanionPremieres();
     for (const auto end = GetTickCount64() + 5000; !app.companion_.events.size() && GetTickCount64() < end; Sleep(5)) { // The calendar is read on a worker.
         MSG message{};

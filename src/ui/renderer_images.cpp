@@ -202,7 +202,7 @@ void Renderer::wantEdge(Cover& cover, float magnify) {
 void Renderer::releaseGraphics() {
     discardTarget();
     const auto empty = [&](Cover& cover) { if (cover.loaded()) art_lost_ = true; cover = {}; };
-    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) for (auto& cover : *list) empty(cover);
+    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &launch_art_}) for (auto& cover : *list) empty(cover);
     for (auto& tile : tile_thumbnails_) for (auto& thumbnail : tile) empty(thumbnail);
     kept_hero_ = {};
     for (auto& [id, image] : companion_feed_images_) image.decoding.reset();
@@ -212,7 +212,7 @@ void Renderer::releaseGraphics() {
     // styles go too, and createTarget makes a new factory and the shapes again.
     capped_shapes_.clear(); compact_shapes_.clear(); brand_icons_.clear(); phosphor_geometries_.clear(); controller_art_.clear(); poster_shapes_.clear();
     squircle_.Reset(); squircle_compact_.Reset(); controller_glyph_.Reset(); play_glyph_.Reset();
-    controller_art_stroke_.Reset(); round_stroke_.Reset(); companion_stroke_.Reset(); tarot_stroke_.Reset();
+    controller_art_stroke_.Reset(); round_stroke_.Reset(); companion_stroke_.Reset();
     factory_.Reset();
 #ifdef _WIN32
     crt_registered_ = nullptr;
@@ -227,6 +227,19 @@ void Renderer::setDisc(size_t index, ImageBytes pixels) {
     if (disc.same(pixels)) { rebindPicture(disc, pixels); createBitmap(disc); return; }
     disc = {}; bindPicture(disc, std::move(pixels)); disc.short_edge = coverEdge();
     createBitmap(disc);
+}
+
+void Renderer::setLaunchArt(ImageBytes picture, CropFocus focus, ImageBytes disc) {
+    const auto put = [&](Cover& image, ImageBytes pixels) {
+        if (!pixels) { image = {}; return; }
+        pixels = shared(std::move(pixels));
+        if (image.same(pixels)) return;
+        image = {}; bindPicture(image, std::move(pixels));
+        image.short_edge = static_cast<uint32_t>(std::max(static_cast<float>(coverEdge()), viewport_.height * viewport_.scale * 0.5f)); // Far larger than a tile.
+        createBitmap(image);
+    };
+    put(launch_art_[0], std::move(picture)); put(launch_art_[1], std::move(disc));
+    launch_art_[0].focus = focus;
 }
 
 void Renderer::setPlatformCover(size_t index, ImageBytes pixels) {
@@ -458,7 +471,7 @@ Renderer::TextureStats Renderer::textureStats() const {
             ++stats.bitmaps; stats.bytes += static_cast<size_t>(relief.width) * relief.height * 4;
         }
     };
-    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
+    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &launch_art_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
                              &psfive_shots_, &psfive_similar_, &desktop_recent_, &find_thumbs_, &band_covers_, &switcher_covers_})
         for (const auto& cover : *list) count(cover);
     count(wallpaper_);

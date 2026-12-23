@@ -118,13 +118,7 @@ void Launcher::rebuildMetro(bool preserve_background) {
             tile.name = L"Glance";
             middle.emplace_back(std::move(tile), Role::glance);
         }
-        // Kafle Wszystkie, Glance…: Tarot joins them; Dodaj grę's "+" while it is on. Up to four share the two cells as halves.
-        if (settings_.home_tiles != AppSettings::HomeTiles::layout && settings_.tarot) {
-            Game tile;
-            tile.kind = GameKind::tarot;
-            tile.name = L"Tarot";
-            middle.emplace_back(std::move(tile), Role::tarot);
-        }
+        // Dodaj grę's "+" while it is on. Up to four share the two cells as halves.
         if (settings_.add_game_tile) {
             Game tile;
             tile.kind = GameKind::add;
@@ -394,7 +388,6 @@ bool Launcher::metroActivate() {
     case Role::all: openCategoryLibrary(game.source_id); return true;
     case Role::glance: openGlance(); return true;
     case Role::companion: openCompanion(); return true;
-    case Role::tarot: openTarot(); return true;
     case Role::add: openCustomEditor({}); return true;
     case Role::screenshots: openScreenshots(); return true;
     default: return false;

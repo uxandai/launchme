@@ -38,6 +38,8 @@ private:
     std::vector<glance::OwnedGame> glance_roster_;
     uint32_t glance_generation_ = 0;
     ULONGLONG glance_requested_ = 0;
+    std::string glance_chip_;              // Asked for; Feed::chip is what came.
+    bool glance_chip_only_ = false;        // A chip of the page just read: nothing to download but pictures.
     std::shared_ptr<std::atomic_bool> glance_cancel_ = std::make_shared<std::atomic_bool>(false);
     // Injectable transport; the UI and parser tests never contact real providers.
     glance::Get glance_get_ = httpGet;
@@ -50,25 +52,6 @@ private:
     std::set<int> manual_pending_;  // Pages asked of the worker.
     // Tests: pages drawn at once, without the system's PDF engine.
     std::function<pdf_pages::Page(const std::filesystem::path&, int, uint32_t)> manual_render_;
-    // Tarot (src/app/tarot.cpp): the reading on screen, its seed, the store search in flight.
-    tarot_ui::State tarot_;
-    uint32_t tarot_seed_ = 0, tarot_generation_ = 0;
-    std::shared_ptr<std::atomic_bool> tarot_cancel_ = std::make_shared<std::atomic_bool>(false);
-    std::vector<tarot::Pick> tarot_pending_; // Picks waiting for the shuffle to end.
-    glance::Get tarot_get_ = httpGet;        // Steam's search; UI tests answer it themselves.
-    void tarotAgain();
-    void tarotMove(int dx, int dy);
-    void tarotAccept();
-    void tarotChoose(int card);
-    void tarotBack();
-    void tarotDivine();
-    void tarotStoreFinished(uint32_t generation, std::vector<tarot::Pick> picks, bool failed);
-    void tarotReveal();
-    void tarotOpenResult(int index);
-    std::vector<tarot::Pick> tarotLibraryPicks(const tarot::Wish& wish) const;
-    void bindTarotArt();
-    // A poster or cover that arrived (onCover): bound to the result showing that game.
-    void tarotArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image);
     // Profil (src/app/profile.cpp): the page, its pictures (the player's, game covers, achievement
     // icons), the background read in flight, and the journal and achievement history it shows.
     profile_ui::State profile_;
@@ -236,9 +219,9 @@ private:
     void profileTile(DrawerDashboard& tile);
     // Her premiere remarks from Glance's calendar (companion_events.cpp); UI tests read no calendar.
 #ifdef LAUNCHME_UI_TEST
-    std::function<std::vector<std::wstring>(bool, int)> companion_premieres_ = [](bool, int) { return std::vector<std::wstring>{}; };
+    std::function<std::vector<std::wstring>(int)> companion_premieres_ = [](int) { return std::vector<std::wstring>{}; };
 #else
-    std::function<std::vector<std::wstring>(bool, int)> companion_premieres_ = &Launcher::glancePremieres;
+    std::function<std::vector<std::wstring>(int)> companion_premieres_ = &Launcher::glancePremieres;
 #endif
     bool controller_left_trigger_ = false; // L2/LT held: its press opens and closes her chat.
     // The game index (src/app/game_index.cpp).

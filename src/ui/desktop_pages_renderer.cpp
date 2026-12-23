@@ -195,50 +195,48 @@ void Renderer::drawDesktopGlance() {
         if (view.keyboard && state->focus == -1 && active) desktopFocusRing(r, 17);
         desktopHot(hit, r);
     }
-    const float list_top = ty + 48, list_bottom = p.bottom - 12, left = p.left + 20, right = p.right - 20, s = view.scroll;
-    target_->PushAxisAlignedClip(D2D1::RectF(left - 6, list_top, right + 6, list_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    const auto notice = glanceNotice();
     const auto& items = state->feed.items;
-    const float gap = 16, width = right - left;
-    const int columns = std::max(1, static_cast<int>((width + gap) / (250 + gap)));
-    const float cell_w = (width - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns), image_h = std::round(cell_w * 9 / 16);
-    const float step = image_h + 92;
-    const size_t shown = items.empty() && state->loading ? static_cast<size_t>(columns) * 2 : items.size();
-    for (size_t i = 0; i < shown; ++i) {
-        const float x = left + static_cast<float>(i % static_cast<size_t>(columns)) * (cell_w + gap);
-        const float y = list_top + 8 + static_cast<float>(i / static_cast<size_t>(columns)) * step - s;
-        const Rect card{x, y, x + cell_w, y + step - gap};
-        if (card.bottom < list_top || card.top > list_bottom) continue;
-        const Rect image{card.left, card.top, card.right, card.top + image_h};
-        if (items.empty()) { // Loading: shimmering card placeholders.
-            drawSkeletonRect(box(image), 10, 1.0f);
-            drawSkeletonRect(D2D1::RectF(card.left, image.bottom + 12, card.left + cell_w * 0.85f, image.bottom + 24), 4, 0.9f);
-            drawSkeletonRect(D2D1::RectF(card.left, image.bottom + 32, card.left + cell_w * 0.48f, image.bottom + 42), 4, 0.7f);
-            continue;
-        }
-        const auto& item = items[i];
-        const SheetHit hit{Kind::tile, -1, static_cast<int>(i)};
-        const float hv = hover(hit);
-        desktopShadow(image, 10, 0.4f + 0.6f * hv);
-        desktopFill(image, 10, rgb(0.11f, 0.12f, 0.14f));
-        if (i < glance_thumbnails_.size() && glance_thumbnails_[i].bitmap) {
-            ComPtr<ID2D1RoundedRectangleGeometry> clip;
-            factory_->CreateRoundedRectangleGeometry(corners::rect(box(image), 10, 10), clip.GetAddressOf());
-            fillImage(glance_thumbnails_[i], box(image), 10, reveal(glance_thumbnails_[i]), false, clip.Get());
-        } else desktopGlyph(glyph::picture, (image.left + image.right) * 0.5f, middle(image), 22, gray(0.3f));
-        desktopStroke(image, 10, gray(1, 0.06f + 0.14f * hv));
-        if (state->focus == static_cast<int>(i)) desktopFocusRing(image, 10);
-        paragraph(item.title, card.left + 2, image.bottom + 10, cell_w - 4, desktop_strong_font_.Get(), palette::text(), 2);
-        std::wstring meta = item.source;
-        if (!item.date.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + item.date;
-        textLine(meta, card.left + 2, card.bottom - 10, cell_w - 4, desktop_small_font_.Get(), palette::muted());
-        desktopHot(hit, card);
+    const bool chips = !state->chip_widths.empty() && state->chip_widths.size() == state->feed.chips.size();
+    const float left = p.left + 20, right = p.right - 20, s = view.scroll;
+    const float list_top = ty + 48, list_bottom = p.bottom - 12; // desktopSheetViewHeight counts on it: the chips scroll with the cards.
+    if (!notice.empty() && !items.empty()) textLine(notice, tx + 12, ty + 17, right - tx - 12, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    target_->PushAxisAlignedClip(D2D1::RectF(left - 6, list_top, right + 6, list_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    if (chips) for (int i = 0; i < static_cast<int>(state->feed.chips.size()); ++i) {
+        const auto r = glance_ui::chipRect(*state, i, left, right, list_top + 6 - s, 28);
+        if (r.right < left || r.left > right) continue;
+        const SheetHit hit{Kind::action, 100 + i};
+        draw(ui::Pick{.r = r, .text = glance_ui::chipLabel(state->feed.chips[static_cast<size_t>(i)]), .selected = i == state->chip(), .focused = view.keyboard && state->focus == -4 && i == state->chip(), .hover = hover(hit)});
+        if (r.bottom > list_top) desktopHot(hit, r);
     }
-    if (items.empty() && !state->loading)
-        textLine(tr(L"Brak danych"), left, list_top + 40, width, desktop_font_.Get(), palette::muted(),
-                 DWRITE_TEXT_ALIGNMENT_CENTER);
+    glance_grid_ = {.left = left, .top = list_top + (chips ? 48.0f : 8.0f), .width = right - left, .gap = 14};
+    glance_grid_.columns = std::max(1, static_cast<int>((glance_grid_.width + 14) / (248 + 14)));
+    glance_grid_.height = std::round(glance_grid_.cardWidth() * 0.47f) + 82;
+    glance_grid_.large = !state->calendar() && glance_grid_.columns > 2 && state->count() > (glance_grid_.columns - 2) * 2;
+    const auto& grid = glance_grid_;
+    if (items.empty() && state->loading) for (int i = 0; i < grid.columns * 2; ++i) { // Shimmering placeholders.
+        const auto r = grid.rect(i);
+        draw(ui::Card{.r = r, .radius = 12});
+        drawSkeletonRect(D2D1::RectF(r.left + 6, r.top + 6, r.right - 6, r.bottom - 76), 8, 1.0f);
+        drawSkeletonRect(D2D1::RectF(r.left + 12, r.bottom - 62, r.right - 50, r.bottom - 50), 4, 0.9f);
+        drawSkeletonRect(D2D1::RectF(r.left + 12, r.bottom - 22, r.left + 110, r.bottom - 12), 4, 0.7f);
+    }
+    for (int i = 0; i < state->count(); ++i) {
+        const auto r = grid.rect(i, s);
+        if (r.bottom < list_top || r.top > list_bottom) continue;
+        const SheetHit hit{Kind::tile, -1, i};
+        const float hv = hover(hit);
+        drawGlanceCard(items[static_cast<size_t>(i)], static_cast<size_t>(i), r, grid.large && i == 0, 1, hv * 0.6f);
+        if (state->focus == i && view.keyboard) desktopFocusRing(r, 12);
+        desktopHot(hit, r);
+    }
+    if (items.empty() && !notice.empty()) {
+        const float y = (list_top + list_bottom) * 0.5f;
+        drawGlanceGlyph((left + right) * 0.5f, y - 30, 32, gray(0.6f, 0.7f));
+        textLine(notice, left, y + 8, right - left, desktop_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
     target_->PopAxisAlignedClip();
-    const size_t rows = (shown + static_cast<size_t>(columns) - 1) / static_cast<size_t>(columns);
-    desktop_sheet_height_ = 16 + static_cast<float>(rows) * step;
+    desktop_sheet_height_ = grid.top - list_top + grid.content(items.empty() && state->loading ? grid.columns * 2 : state->count()) + 12;
     const float view_h = list_bottom - list_top;
     if (desktop_sheet_height_ > view_h + 1) {
         draw(ui::Scrollbar{.x = p.right - 9, .top = list_top, .bottom = list_bottom, .offset = s, .range = desktop_sheet_height_ - view_h});

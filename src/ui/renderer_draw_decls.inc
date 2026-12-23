@@ -281,6 +281,7 @@ private:
     void drawDashboardTile(int index, float drawer_left, bool focus_frame = true);
     void drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink);
     void drawPerformanceTile(const friends_layout::Rect& r, bool wide, bool focused);
+    float drawLaunchPicture(float cx, float cy, float age, float scale, float alpha); // Its lower edge; 0: no such picture.
     void drawMediaTile(const friends_layout::Rect& r, bool wide, bool focused);
     void drawMediaWave(float x, float center_y, float height, bool playing, float alpha);
     void drawTileAvatars(float right, float center_y);
@@ -323,7 +324,9 @@ private:
     void drawMusicCoverRounded(int slot, D2D1_RECT_F rect, float radius, float alpha = 1.0f);
     void drawMusicBackdrop(int slot, D2D1_RECT_F rect, float alpha = 1.0f);
     void drawScreenshotGlyph(float x, float y, float size, D2D1_COLOR_F ink);
-    void drawGlanceTimelineCard(size_t index, settings_ui::Rect rect, float alpha, float weight);
+    void drawGlanceCard(const glance::Item& item, size_t index, settings_ui::Rect r, bool large, float alpha, float weight);
+    void drawGlanceLeaf(const glance::ReleaseDate& date, float x, float y, float alpha);
+    std::wstring glanceNotice() const;
     // Glance's free-standing home tile, or its Flix pill (home_widgets.hpp).
     void drawGlanceShortcut();
     // Towarzyszka (src/ui/companion_renderer.cpp): her free-standing tile or Flix pill.
@@ -407,20 +410,6 @@ private:
     D2D1_RECT_F drawSpeechBubble(const std::wstring& value, bool typing, float anchor, float center_y, float max_width,
                                  float tip_x, float tip_y, float alpha, float min_top, bool left_of_anchor = true);
     void drawGlanceGlyph(float x, float y, float size, D2D1_COLOR_F ink);
-    float drawGlanceText(const std::wstring& value, D2D1_RECT_F rect, IDWriteTextFormat* font, D2D1_COLOR_F ink);
-    // Tarot (src/ui/tarot_renderer.cpp): the overlay, one card (face, back or a result's poster)
-    // turned by `turn` (0 back … 1 face), its symbols, and a small card glyph for the top bar.
-    void drawTarot();
-    void drawTarotBackdrop(float alpha, float center_y, float radius);
-    struct TarotCardLook {
-        float cx = 0, cy = 0, width = 0, height = 0;
-        float rotation = 0, turn = 1, lift = 0, glow = 0, alpha = 1;
-    };
-    void drawTarotCard(const TarotCardLook& look, const tarot::Card* face, Cover* poster, const std::wstring& numeral);
-    void drawTarotCardBack(D2D1_RECT_F r, float alpha);
-    void drawTarotSymbol(tarot::Symbol symbol, float cx, float cy, float size, D2D1_COLOR_F ink, float stroke);
-    void drawTarotGlyph(float x, float y, float size, D2D1_COLOR_F ink);
-    bool createTarotFonts();
     // Profil (src/ui/profile_renderer.cpp): the page, its cards and charts.
     void drawProfile();
     void drawNotificationCenter();

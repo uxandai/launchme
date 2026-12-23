@@ -58,7 +58,6 @@ Launcher::Modal Launcher::topDialog() const {
     if (dualSenseSetupOpen()) return Modal::dualsense_setup;
     if (gogInstallOpen()) return Modal::gog_install;
     if (recompOpen()) return Modal::recomp; // Recompy's game screen, over the Stores.
-    if (tarot_.open) return Modal::tarot; // Opened only from the bare home.
     if (notification_center_.open) return Modal::notifications; // Centrum powiadomień.
     if (profile_.open) return Modal::profile; // Over any screen, from the drawer.
     if (manual_.open) return Modal::game_manual;
@@ -114,7 +113,6 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
     case Modal::recomp: recompKey(key, repeated); break;
     case Modal::companion_picker: companionPickerKey(key, repeated); break;
     case Modal::theme_studio: themeStudioKey(key, repeated); break;
-    case Modal::tarot: tarotKey(key, repeated); break;
     case Modal::notifications: notificationsKey(key, repeated); break;
     case Modal::profile: profileKey(key, repeated); break;
     case Modal::game_manual: manualKey(key, repeated); break;
@@ -574,7 +572,7 @@ void Launcher::controllerInput(const PadReading& state) {
         controller_buttons_ = buttons; controller_direction_ = 0; return;
     }
     // Guide/PS and Start/Options: short press vs hold, above every screen but the exit prompt.
-    if (bulkCoversOpen() || dualSenseSetupOpen() || identifyOpen() || profiles_.sign_in.open || tour_.open || libraryDialogOpen() || keyboard_.open || companion_.picker.open || tarot_.open || whats_new_.open ||
+    if (bulkCoversOpen() || dualSenseSetupOpen() || identifyOpen() || profiles_.sign_in.open || tour_.open || libraryDialogOpen() || keyboard_.open || companion_.picker.open || whats_new_.open ||
         profile_.open || aurelia_ui_.open) { // The keyboard: Start = "Gotowe".
         pad_guide_.swallow(buttons & pad_guide); pad_start_.swallow(buttons & XINPUT_GAMEPAD_START);
     } else if (!exit_prompt_) {
@@ -594,10 +592,7 @@ void Launcher::controllerInput(const PadReading& state) {
         if (trailerFullscreenReady()) { noteUserInput(); openTrailerFullscreen(); }
         controller_buttons_ = buttons; controller_direction_ = 0; return;
     }
-    if (pressed(XINPUT_GAMEPAD_BACK) && tarotAvailable()) { // View / Select / Share: Tarot.
-        noteUserInput(); openTarot(); controller_buttons_ = buttons; controller_direction_ = 0; return;
-    }
-    if (pressed(XINPUT_GAMEPAD_BACK) && screen_ == ScreenMode::shelves && homeOverlayAvailable()) { // Without Tarot: the focused row's library.
+    if (pressed(XINPUT_GAMEPAD_BACK) && screen_ == ScreenMode::shelves && homeOverlayAvailable()) { // View / Select / Share: the focused row's library.
         noteUserInput(); viewButton(); controller_buttons_ = buttons; controller_direction_ = 0; return;
     }
     if (pressed(pad_right_trigger) && glanceAvailable()) {
@@ -822,18 +817,6 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         }
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); acceptWhatsNew(); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); closeWhatsNew(); }
-        break;
-    case Modal::tarot:
-        // The reading: D-pad/stick move between the cards (and the buttons under the games), A picks,
-        // B takes the last card back (on the first, and over the games, it closes), View closes.
-        controllerNavigate(0);
-        if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
-            noteUserInput(); tarotKey(direction, false);
-            controller_repeat_ = now + (direction != controller_direction_ ? 280 : 200);
-        }
-        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); tarotKey(VK_RETURN, false); }
-        else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); tarotKey(VK_BACK, false); }
-        else if (pressed(XINPUT_GAMEPAD_BACK)) { noteUserInput(); tarotKey(VK_ESCAPE, false); }
         break;
     case Modal::notifications:
         controllerNavigate(0);

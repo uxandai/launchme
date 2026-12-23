@@ -61,6 +61,40 @@ int LauncherUiTest::launchAnimation(HWND window) {
     if (!app.renderer_.captureForTest(captures / L"cover-launch-enter.png", [&] { app.paint(); })) return 2520;
     app.launch_animation_started_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(4000);
     if (!app.renderer_.captureForTest(captures / L"cover-launch.png", [&] { app.paint(); })) return 2512;
+    // What stands in its middle: the game's logo, poster, square cover, disc or cartridge, name, or nothing.
+    {
+        using Centre = AppSettings::LaunchCentre;
+        // LAUNCHME_UI_ART: a folder with one game's real pictures, for screenshots.
+        const auto real = [](const wchar_t* file, std::vector<uint8_t> otherwise) {
+            wchar_t from[4096]{};
+            if (const auto count = GetEnvironmentVariableW(L"LAUNCHME_UI_ART", from, 4096); !count || count >= 4096) return otherwise;
+            std::ifstream input(std::filesystem::path(from) / file, std::ios::binary);
+            std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(input), {}};
+            return bytes.empty() ? otherwise : bytes;
+        };
+        auto& art = app.art_.at(app.launch_artwork_key_);
+        art.poster = shareImage(real(L"library_600x900.jpg", pngFixture(140, 200, 300))); art.cover = shareImage(real(L"cover.jpg", pngFixture(60, 240, 240)));
+        app.renderer_.setHero(0, real(L"library_hero.jpg", pngFixture(90, 320, 180)));
+        if (GetEnvironmentVariableW(L"LAUNCHME_UI_ART", nullptr, 0)) app.renderer_.setLogo(0, real(L"logo.png", pngFixture(200, 200, 60)));
+        const auto platform = app.launch_platform_;
+        for (const auto& [centre, console, name] : {std::tuple{Centre::logo, L"", L"launch-centre-logo.png"}, {Centre::poster, L"", L"launch-centre-poster.png"},
+                 {Centre::square, L"", L"launch-centre-square.png"}, {Centre::medium, L"", L"launch-centre-disc.png"}, {Centre::medium, L"SNES", L"launch-centre-cartridge.png"},
+                 {Centre::medium, L"Switch", L"launch-centre-card.png"}, {Centre::name, L"", L"launch-centre-name.png"}, {Centre::none, L"", L"launch-centre-none.png"}}) {
+            app.settings_.launch_centre = centre;
+            app.launch_platform_ = *console ? std::wstring(console) : platform;
+            app.bindLaunchArt();
+            app.launch_animation_started_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(4000);
+            const bool pictured = centre == Centre::poster || centre == Centre::square || centre == Centre::medium;
+            if (!app.renderer_.captureForTest(captures / name, [&] { app.paint(); }) || (pictured && !app.renderer_.launchArtForTest())) return 2541;
+        }
+        app.settings_.launch_status = false; // The picture alone.
+        if (!app.renderer_.captureForTest(captures / L"launch-centre-no-status.png", [&] { app.paint(); })) return 2542;
+        app.settings_.launch_centre = Centre::medium;
+        saveAppSettings(app.settings_);
+        if (const auto saved = loadAppSettings(); saved.launch_centre != Centre::medium || saved.launch_status) return 2543;
+        app.settings_.launch_centre = Centre::logo; app.settings_.launch_status = true; app.launch_platform_ = platform;
+        saveAppSettings(app.settings_);
+    }
     app.launch_animation_started_ = started;
     // Back hides it early, but not the press that started the game.
     if (app.dismissLaunchAnimation(started + std::chrono::milliseconds(300)) || !app.launchAnimationActive()) return 2521;

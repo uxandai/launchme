@@ -2,7 +2,7 @@
 // Every LaunchOptions field as data, so the settings UI ("Wine / Proton" accordion) and the JSON
 // store iterate one table instead of knowing the fields: id (the JSON key), section, type, Polish
 // and English text, the exact variables or flags it sets, choices and limits, and a typed get/set
-// through canonical text. Texts exist in Polish and English only (as Tarot's): text() picks by
+// through canonical text. Texts exist in Polish and English only: text() picks by
 // i18n::english(); they are not tr() keys. Portable.
 #include "launch_options.hpp"
 

@@ -19,6 +19,8 @@ struct DrawerStyle {
 
 DrawerStyle parseDrawerStyle(std::string_view text);
 
+inline constexpr std::array<std::string_view, 6> launch_centre_names{"logo", "poster", "square", "medium", "name", "none"}; // AppSettings::LaunchCentre.
+
 struct AppSettings {
     DrawerStyle drawer;
     bool windowed = false; // Tryb TV in a window (F11) instead of full screen.
@@ -142,9 +144,6 @@ struct AppSettings {
     enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy };
     HomeLayout home_layout = HomeLayout::shelves;
     bool glance = true; // Default home's shortcut-only gaming hub (G / right trigger).
-    // Tarot (src/app/tarot.cpp): a short card reading that recommends up to three games, from the
-    // library or to buy on Steam (T / View, the desktop window's top bar). Off by default.
-    bool tarot = false;
     // The Stores' built-in tabs (src/app/store_hub.cpp): Launchery (install a store client or a front
     // end with one click) and Promocje (free games and discounts), before the store plugins' own.
     bool store_hub = true;
@@ -305,9 +304,13 @@ struct AppSettings {
     // Their key caps (and the small ones beside the category strips): light glass, or white with dark ink.
     enum class HintStyle { glass, white };
     HintStyle hint_style = HintStyle::glass;
-    // The starting game's background and logo for a few seconds (src/ui/launch_animation.hpp). Always
+    // The starting game's background and picture for a few seconds (src/ui/launch_animation.hpp). Always
     // on and no longer saved or shown in Ustawienia; tests switch it off to launch without it.
     bool launch_animation = true;
+    // What stands in the middle of it, and whether the ring and the words under it say how far the start is.
+    enum class LaunchCentre { logo, poster, square, medium, name, none };
+    LaunchCentre launch_centre = LaunchCentre::logo;
+    bool launch_status = true;
     // Steam games start through steam.exe -silent (a Steam started for them stays in the tray) and
     // Steam gets no foreground permission; Launchme hands focus to the game window itself.
     bool steam_silent_launch = true;
@@ -582,7 +585,7 @@ struct AppSettings {
     // Interfejs → Start: the CRT bow + vertical light trail when closing (src/ui/exit_renderer.cpp).
     bool exit_animation = true;
     uint32_t exit_color_rgb = 0x57D1F0; // 0 = interface accent (ui_accent_rgb / desktop_accent_rgb).
-    // Tryb TV: Wszystkie, Glance, Tarot and Towarzyszka (with Dodaj grę) as tiles of the first row in
+    // Tryb TV: Wszystkie, Glance and Towarzyszka (with Dodaj grę) as tiles of the first row in
     // every layout, leading or closing it; layout: each layout's own way (floating widgets).
     enum class HomeTiles { layout, first, last };
     HomeTiles home_tiles = HomeTiles::layout;

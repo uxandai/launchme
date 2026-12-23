@@ -1,7 +1,12 @@
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "components.hpp"
+#include "desktop_view.hpp"
 #include "quick_menu.hpp"
+#include "../platform/unix_time.hpp"
+#include <chrono>
 #include <cmath>
+#include <cwctype>
 
 namespace {
 using palette::gray;
@@ -15,80 +20,164 @@ void Renderer::setGlanceThumbnail(size_t index, ImageBytes pixels) {
     if (image.pixels) createBitmap(image);
 }
 
+namespace {
+std::wstring dateWords(int year, int month, int day, const wchar_t* format, DWORD flags = 0) {
+    SYSTEMTIME time{}; time.wYear = static_cast<WORD>(year); time.wMonth = static_cast<WORD>(month); time.wDay = static_cast<WORD>(std::max(day, 1));
+    const std::chrono::year_month_day date{std::chrono::year(year), std::chrono::month(static_cast<unsigned>(month)), std::chrono::day(static_cast<unsigned>(std::max(day, 1)))};
+    time.wDayOfWeek = static_cast<WORD>(std::chrono::weekday(std::chrono::sys_days(date)).c_encoding());
+    wchar_t buffer[128]{};
+    return GetDateFormatEx(i18n::localeName(), flags, &time, format, buffer, 128, nullptr) ? std::wstring(buffer) : std::wstring{};
+}
+std::wstring capital(std::wstring text) { if (!text.empty()) text[0] = static_cast<wchar_t>(std::towupper(text[0])); return text; }
+}
+
+std::wstring glance_ui::chipLabel(const glance::Chip& chip) {
+    if (chip.key.empty()) return tr(L"Wszystkie");
+    if (chip.key == glance::articles) return tr(L"Publicystyka");
+    if (chip.key == "near") return tr(L"Najbliższe 30 dni");
+    if (chip.key == "wanted") return tr(L"Najbardziej wyczekiwane");
+    if (chip.key == "later") return tr(L"Później");
+    if (chip.key == "undated") return tr(L"Bez daty");
+    if (chip.key == "recent") return tr(L"Już wydane");
+    if (chip.key.size() == 7 && chip.key[4] == '-') return capital(dateWords(std::stoi(chip.key.substr(0, 4)), std::stoi(chip.key.substr(5)), 1, nullptr, DATE_YEARMONTH));
+    for (const auto& outlet : glance::outlets(i18n::language())) if (chip.key == outlet.id) return outlet.name;
+    return {};
+}
+
+std::wstring glance_ui::ago(uint64_t published, uint64_t now) {
+    if (!published) return {};
+    const uint64_t age = now > published ? now - published : 0;
+    if (age < 3600) return std::to_wstring(std::max<uint64_t>(1, age / 60)) + tr(L" min temu");
+    if (age < 24 * 3600) return std::to_wstring(age / 3600) + tr(L" godz. temu");
+    if (age < 48 * 3600) return tr(L"wczoraj");
+    if (age < 7 * 24 * 3600) return std::to_wstring(age / (24 * 3600)) + tr(L" dni temu");
+    const std::chrono::year_month_day day{std::chrono::floor<std::chrono::days>(std::chrono::sys_seconds(std::chrono::seconds(published)))};
+    return dateWords(int(day.year()), static_cast<int>(unsigned(day.month())), static_cast<int>(unsigned(day.day())), L"d MMM yyyy");
+}
+
+std::wstring glance_ui::releaseText(const glance::ReleaseDate& date) {
+    switch (date.precision) {
+    case glance::ReleasePrecision::day: return dateWords(date.year, date.month, date.day, L"d MMMM yyyy");
+    case glance::ReleasePrecision::month: return capital(dateWords(date.year, date.month, 1, nullptr, DATE_YEARMONTH));
+    case glance::ReleasePrecision::quarter: {
+        static constexpr const wchar_t* quarters[] = {L"I", L"II", L"III", L"IV"};
+        return std::wstring(quarters[(date.month - 1) / 3]) + tr(L" kwartał") + L" " + std::to_wstring(date.year);
+    }
+    case glance::ReleasePrecision::year: return std::to_wstring(date.year);
+    default: return tr(L"Bez daty");
+    }
+}
+
+std::wstring glance_ui::caption(const glance::Item& item, Section section, uint64_t now) {
+    if (section != Section::upcoming) {
+        const auto when = ago(item.published, now);
+        return item.source + (when.empty() ? L"" : L"  ·  " + when);
+    }
+    auto text = releaseText(item.release);
+    if (item.release.recent) { if (item.review_percent) text += L"  ·  " + std::to_wstring(*item.review_percent) + tr(L"% pozytywnych"); }
+    else if (item.rank) text += L"  ·  " + std::wstring(tr(L"Życzenia: nr ")) + std::to_wstring(item.rank);
+    return text;
+}
+
+// The chips' widths, in the letters this mode draws them with.
 void Renderer::measureGlance(glance_ui::State& state) {
     state.measured_width = viewport_.width;
-    if (state.timeline()) { state.card_heights.fill(116); return; }
-    state.card_heights.fill(glance_ui::Layout::card_height);
-    if (!dwrite_ || !menu_font_) return;
-    const float width = glance_ui::Layout{viewport_.width,viewport_.height}.cardWidth()-36;
-    for (size_t i = 0; i < state.feed.items.size() && i < state.card_heights.size(); ++i) {
-        const auto& title = state.feed.items[i].title;
-        Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
-        if (FAILED(dwrite_->CreateTextLayout(title.c_str(),static_cast<UINT32>(title.size()),menu_font_.Get(),width,52,layout.GetAddressOf()))) continue;
-        layout->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
-        DWRITE_TEXT_METRICS metrics{};
-        if (SUCCEEDED(layout->GetMetrics(&metrics))) state.card_heights[i] = 194 + std::min(52.0f,metrics.height) + 34;
-    }
+    state.chip_widths.clear();
+    auto* const font = desktop_style_ ? desktop_small_font_.Get() : settings_body_font_.Get();
+    for (const auto& chip : state.feed.chips) state.chip_widths.push_back(std::ceil(textAdvance(glance_ui::chipLabel(chip), font)) + (desktop_style_ ? 26.0f : 36.0f));
 }
 
-void Renderer::drawGlanceTimelineCard(size_t index,settings_ui::Rect r,float alpha,float weight) {
-    const auto& state=*context_->glance; const auto& item=state.feed.items[index]; const auto& date=item.release;
-    const glance_ui::Layout layout{viewport_.width,viewport_.height};
-    if (layout.groupStart(static_cast<int>(index),state)) {
-        const auto* heading=date.recent ? tr(L"Ostatnie 7 dni - wydane") : date.group()==0 ? tr(L"Najbliższe 30 dni") : date.group()==1 ? tr(L"Przybliżone terminy") : tr(L"Bez ustalonej daty");
-        textLine(heading,layout.left,r.top-18,viewport_.width-2*layout.left,settings_body_font_.Get(),gray(0.78f,alpha));
-    }
-    std::wstring primary,secondary;
-    const auto month=[&](const wchar_t* format) {
-        SYSTEMTIME time{}; time.wYear=static_cast<WORD>(date.year); time.wMonth=static_cast<WORD>(date.month); time.wDay=1;
-        wchar_t buffer[128]{};
-        if (!GetDateFormatEx(i18n::localeName(),0,&time,format,buffer,128,nullptr)) return std::wstring{};
-        return std::wstring(buffer);
-    };
-    switch (date.precision) {
-    case glance::ReleasePrecision::day: primary=std::to_wstring(date.day); secondary=month(L"MMMM yyyy"); break;
-    case glance::ReleasePrecision::month: primary=month(L"MMMM"); secondary=std::to_wstring(date.year); break;
-    case glance::ReleasePrecision::quarter: {
-        static constexpr const wchar_t* quarters[]={L"I",L"II",L"III",L"IV"};
-        primary=std::wstring(quarters[(date.month-1)/3])+tr(L" kwartał"); secondary=std::to_wstring(date.year); break;
-    }
-    case glance::ReleasePrecision::year: primary=std::to_wstring(date.year); secondary=tr(L"Termin przybliżony"); break;
-    default:
-        primary=date.available ? tr(L"Bez daty") : tr(L"Brak danych");
-        secondary=!date.available ? tr(L"Spróbuj odświeżyć") : date.raw.empty() || date.raw==L"Coming soon" || date.raw==L"To be announced" ? tr(L"Do ogłoszenia") : date.raw;
-        break;
-    }
-    const float center=(r.top+r.bottom)*0.5f, rail=layout.left+192;
-    textLine(primary,layout.left,center-12,174,category_font_.Get(),gray(0.96f,alpha));
-    textLine(secondary,layout.left,center+18,174,friend_status_font_.Get(),gray(0.63f,alpha));
-    line(rail,r.top,rail,r.bottom+12,gray(0.7f,alpha*0.25f),1);
-    brush(gray(0.82f,alpha));
-    const auto dot=D2D1::Ellipse(D2D1::Point2F(rail,center),4+weight,4+weight);
-    if (date.precision==glance::ReleasePrecision::day) target_->FillEllipse(dot,solid_.Get()); else target_->DrawEllipse(dot,solid_.Get(),1.4f);
-    const auto shape=tileShape(box(r),widgetShape());
-    if (!shape) return;
-    brush(gray(0.16f+0.09f*weight,(0.44f+0.12f*weight)*alpha)); target_->FillGeometry(shape.Get(),solid_.Get());
-    const auto picture=D2D1::RectF(r.left+8,r.top+8,r.left+188,r.bottom-8);
-    brush(D2D1::ColorF(0.095f,0.125f,0.17f,alpha)); target_->FillRoundedRectangle(corners::rect(picture,12,12),solid_.Get());
-    if (index<glance_thumbnails_.size() && glance_thumbnails_[index].bitmap) fillImage(glance_thumbnails_[index],picture,12,alpha*reveal(glance_thumbnails_[index]));
-    else drawGlanceGlyph(r.left+98,center,30,gray(0.6f,alpha*0.6f));
-    drawGlanceText(item.title,D2D1::RectF(r.left+212,r.top+18,r.right-44,r.top+72),menu_font_.Get(),gray(0.97f,alpha));
-    textLine(L"Steam",r.left+212,r.bottom-23,r.right-r.left-256,friend_status_font_.Get(),gray(0.66f,alpha));
-    const float x=r.right-26;
-    line(x-4,center+4,x+4,center-4,gray(0.85f,alpha),1.5f);
-    line(x-3,center-4,x+4,center-4,gray(0.85f,alpha),1.5f); line(x+4,center-4,x+4,center+3,gray(0.85f,alpha),1.5f);
+// The leaf of a calendar on a game's picture: its day, or as much as is known.
+void Renderer::drawGlanceLeaf(const glance::ReleaseDate& date, float x, float y, float alpha) {
+    using P = glance::ReleasePrecision;
+    if (date.precision == P::unknown) return;
+    const OwnColours own(*this);
+    const float w = desktop_style_ ? 42.0f : 54.0f, h = desktop_style_ ? 44.0f : 58.0f, band = desktop_style_ ? 16.0f : 20.0f;
+    const ui::Rect leaf{x, y, x + w, y + h};
+    desktopFill(leaf, 9, D2D1::ColorF(0.97f, 0.97f, 0.98f, alpha));
+    std::wstring head, body;
+    static constexpr const wchar_t* quarters[] = {L"I", L"II", L"III", L"IV"};
+    if (date.precision == P::day) { head = dateWords(date.year, date.month, date.day, L"MMM"); body = std::to_wstring(date.day); }
+    else if (date.precision == P::month) { head = std::to_wstring(date.year); body = dateWords(date.year, date.month, 1, L"MMM"); }
+    else if (date.precision == P::quarter) { head = std::to_wstring(date.year); body = quarters[(date.month - 1) / 3]; }
+    else body = std::to_wstring(date.year);
+    while (!head.empty() && head.back() == L'.') head.pop_back();
+    while (!body.empty() && body.back() == L'.') body.pop_back();
+    auto* const large = date.precision == P::day || date.precision == P::quarter ? (desktop_style_ ? desktop_title_font_.Get() : category_font_.Get())
+                                                                                : (desktop_style_ ? desktop_strong_font_.Get() : menu_font_.Get());
+    if (!head.empty()) textLine(head, x + 2, y + band * 0.5f + 3, w - 4, desktop_style_ ? desktop_small_font_.Get() : friend_status_font_.Get(), D2D1::ColorF(0.80f, 0.16f, 0.16f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+    textLine(body, x + 1, head.empty() ? y + h * 0.5f : y + band + (h - band) * 0.5f - 1, w - 2, large, D2D1::ColorF(0.08f, 0.09f, 0.10f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
-float Renderer::drawGlanceText(const std::wstring& value, D2D1_RECT_F rect, IDWriteTextFormat* font, D2D1_COLOR_F ink) {
-    Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
-    if (FAILED(dwrite_->CreateTextLayout(value.c_str(),static_cast<UINT32>(value.size()),font,
-        rect.right-rect.left,rect.bottom-rect.top,layout.GetAddressOf()))) return 0;
-    layout->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
-    layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
-    brush(ink);
-    target_->DrawTextLayout(D2D1::Point2F(rect.left,rect.top),layout.Get(),solid_.Get(),D2D1_DRAW_TEXT_OPTIONS_CLIP);
-    DWRITE_TEXT_METRICS metrics{}; layout->GetMetrics(&metrics);
-    return std::min(metrics.height,rect.bottom-rect.top);
+// One card of Glance, the same in both modes: a picture, up to two lines of title and where it is from. The large
+// one is all picture, with the first words of the article on it.
+void Renderer::drawGlanceCard(const glance::Item& item, size_t index, settings_ui::Rect r, bool large, float alpha, float weight) {
+    const auto section = static_cast<glance::Section>(context_->glance->section);
+    const float radius = desktop_style_ ? 12.0f : 18.0f, inset = desktop_style_ ? 6.0f : 8.0f, pad = desktop_style_ ? 12.0f : 18.0f;
+    const uint64_t now = context_->glance_now ? context_->glance_now : unix_time::now();
+    const auto caption = glance_ui::caption(item, section, now);
+    draw(ui::Card{.r = r, .radius = radius, .lit = weight, .alpha = alpha});
+    const ui::Rect picture{r.left + inset, r.top + inset, r.right - inset, large ? r.bottom - inset : r.top + inset + std::round((r.right - r.left - 2 * inset) * 0.47f)};
+    const float inner = std::max(4.0f, radius - inset + 2);
+    desktopFill(picture, inner, gray(1, 0.05f * alpha));
+    if (index < glance_thumbnails_.size() && glance_thumbnails_[index].bitmap) {
+        auto& image = glance_thumbnails_[index];
+        const auto pixels = image.bitmap->GetPixelSize();
+        const float shape = static_cast<float>(pixels.width) / static_cast<float>(std::max(1u, pixels.height)), frame = (picture.right - picture.left) / std::max(1.0f, picture.bottom - picture.top);
+        // A strip with the game's name in it is shown whole, over a blur of itself.
+        const bool whole = item.app_id && !large && shape > frame * 1.12f;
+        const float shown = alpha * reveal(image);
+        if (auto* const blur = whole ? blurredArt(image) : nullptr) {
+            Microsoft::WRL::ComPtr<ID2D1BitmapBrush> fill;
+            const auto size = blur->GetSize();
+            if (SUCCEEDED(target_->CreateBitmapBrush(blur, fill.GetAddressOf()))) {
+                const float zoom = std::max((picture.right - picture.left) / size.width, (picture.bottom - picture.top) / size.height);
+                fill->SetTransform(D2D1::Matrix3x2F::Scale(zoom, zoom) * D2D1::Matrix3x2F::Translation((picture.left + picture.right - size.width * zoom) * 0.5f, (picture.top + picture.bottom - size.height * zoom) * 0.5f));
+                fill->SetOpacity(shown);
+                target_->FillRoundedRectangle(corners::rect(box(picture), inner, inner), fill.Get());
+            }
+        }
+        fillImage(image, box(picture), whole ? 0 : inner, shown, false, nullptr, whole);
+    } else drawGlanceGlyph((picture.left + picture.right) * 0.5f, (picture.top + picture.bottom) * 0.5f, large ? 54.0f : 34.0f, gray(0.6f, 0.5f * alpha));
+    if (section == glance::Section::upcoming) drawGlanceLeaf(item.release, picture.left + 10, picture.top + 10, alpha);
+    auto* const meta = desktop_style_ ? desktop_small_font_.Get() : friend_status_font_.Get();
+    const float line = desktop_style_ ? 18.0f : 24.0f;
+    if (!large) {
+        auto* const title = desktop_style_ ? desktop_strong_font_.Get() : menu_font_.Get();
+        paragraph(item.title, r.left + pad, picture.bottom + (desktop_style_ ? 9.0f : 11.0f), r.right - r.left - 2 * pad, title, gray(0.97f, alpha), 2);
+        textLine(caption, r.left + pad, r.bottom - (desktop_style_ ? 15.0f : 19.0f), r.right - r.left - 2 * pad, meta, gray(0.68f, alpha));
+        return;
+    }
+    const OwnColours own(*this);
+    const D2D1_GRADIENT_STOP shade[] = {{0, D2D1::ColorF(0, 0.0f)}, {0.45f, D2D1::ColorF(0, 0.55f * alpha)}, {1, D2D1::ColorF(0, 0.90f * alpha)}};
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> fill;
+    const float from = picture.top + (picture.bottom - picture.top) * 0.36f;
+    if (SUCCEEDED(createStops(shade, 3, stops.GetAddressOf())) &&
+        SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, from), D2D1::Point2F(0, picture.bottom)), stops.Get(), fill.GetAddressOf()))) {
+        target_->PushAxisAlignedClip(D2D1::RectF(picture.left, from, picture.right, picture.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        target_->FillRoundedRectangle(corners::rect(box(picture), inner, inner), fill.Get());
+        target_->PopAxisAlignedClip();
+    }
+    auto* const title = desktop_style_ ? desktop_title_font_.Get() : category_font_.Get();
+    auto* const body = desktop_style_ ? desktop_font_.Get() : settings_body_font_.Get();
+    const float x = picture.left + pad, width = picture.right - picture.left - 2 * pad;
+    const float words = item.summary.empty() ? 0 : paragraph(item.summary, x, 0, width, body, gray(0.86f), 2, false) + 8;
+    float y = picture.bottom - pad - line - words - paragraph(item.title, x, 0, width, title, gray(1), 2, false);
+    y += paragraph(item.title, x, y, width, title, gray(0.99f, alpha), 2) + 4;
+    if (words > 0) paragraph(item.summary, x, y, width, body, gray(0.86f, alpha), 2);
+    textLine(caption, x, picture.bottom - pad - 4, width, meta, gray(0.80f, alpha));
+}
+
+// What a page says instead of cards, or why it has fewer of them.
+std::wstring Renderer::glanceNotice() const {
+    const auto& state = *context_->glance;
+    if (state.loading) return {};
+    if (state.section == static_cast<int>(glance::Section::owned) && !state.feed.games_total) return tr(L"Brak gier Steam w bibliotece launchera.");
+    if (state.feed.unavailable && state.feed.items.empty()) return tr(L"Nie udało się pobrać treści. Spróbuj odświeżyć.");
+    if (state.feed.unavailable) return tr(L"Brak połączenia, ostatnio zapisane treści");
+    if (state.feed.items.empty()) return state.section == static_cast<int>(glance::Section::owned) ? tr(L"Brak ogłoszeń twórców dla wybranych gier.") : tr(L"Brak nowych treści w tym źródle.");
+    return state.feed.partial || state.feed.stale ? tr(L"Część źródeł nie odpowiada") : std::wstring{};
 }
 
 void Renderer::drawGlanceGlyph(float x, float y, float size, D2D1_COLOR_F ink) {
@@ -166,8 +255,12 @@ void Renderer::drawGlance() {
     textLine(L"Glance",back.right+26,cy,250,settings_heading_font_.Get(),gray(0.97f));
     drawButtonGlass(box(refresh),1,false,state.hover == -3);
     drawButtonFocus(box(refresh),refresh_focus);
-    textLine(tr(L"Odśwież"),refresh.left,65,refresh.right-refresh.left,settings_body_font_.Get(),
-        buttonInk(refresh_focus),DWRITE_TEXT_ALIGNMENT_CENTER);
+    const float refresh_x = (refresh.left+refresh.right)*0.5f;
+    if (state.loading) desktopArc(refresh_x,cy,10,elapsed_*5.0f,4.2f,buttonInk(refresh_focus),2);
+    else desktopGlyph(desktop_ui::glyph::refresh,refresh_x,cy,20,buttonInk(refresh_focus));
+    const auto notice = glanceNotice();
+    if (!notice.empty() && !state.feed.items.empty())
+        textLine(notice,back.right+280,cy,refresh.left-20-(back.right+280),friend_status_font_.Get(),palette::muted(),DWRITE_TEXT_ALIGNMENT_TRAILING);
     for (int i = 0; i < glance::section_count; ++i) drawButtonGlass(box(layout.tab(i)),1,false,state.hover == -10-i);
     const auto selected_tab = layout.tabPosition(state.motion_valid ? state.tab_motion.value : static_cast<float>(glance_ui::tabIndex(state.section)));
     drawButtonFocus(box(selected_tab),tab_focus);
@@ -181,76 +274,42 @@ void Renderer::drawGlance() {
         const float cx = (selected_tab.left+selected_tab.right)*0.5f;
         line(cx-14,selected_tab.bottom+7,cx+14,selected_tab.bottom+7,gray(0.85f,1-tab_focus),2);
     }
-    std::wstring status;
-    if (state.loading) status = tr(L"Wczytywanie…");
-    else if (state.section == static_cast<int>(glance::Section::owned)) {
-        if (!state.feed.games_total) status = tr(L"Brak gier Steam w bibliotece launchera.");
-        else if (state.feed.unavailable) status = tr(L"Nie udało się pobrać treści. Spróbuj odświeżyć.");
-        else if (state.feed.items.empty()) status = tr(L"Brak ogłoszeń twórców dla wybranych gier.");
-        else status = tr(L"Ogłoszenia twórców · ") + std::to_wstring(state.feed.games_checked) + L" / " + std::to_wstring(state.feed.games_total) +
-            tr(L" gier Steam · priorytet: ostatnio grane") + (state.feed.stale ? tr(L" · część źródeł niedostępna") : L"");
+    if (!state.chip_widths.empty() && state.chip_widths.size() == state.feed.chips.size()) {
+        target_->PushAxisAlignedClip(D2D1::RectF(layout.left-4,170,viewport_.width-layout.left+4,224),D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        for (int i = 0; i < static_cast<int>(state.feed.chips.size()); ++i)
+            draw(ui::Pick{.r = layout.chip(i,state), .text = glance_ui::chipLabel(state.feed.chips[static_cast<size_t>(i)]), .selected = i == state.chip(),
+                          .focused = state.focus == -4 && i == state.chip(), .hover = state.hover == -20-i ? 1.0f : 0.0f});
+        target_->PopAxisAlignedClip();
     }
-    else if (state.feed.stale) status = tr(L"Źródło niedostępne - ostatnio zapisane treści");
-    else if (state.feed.unavailable) status = tr(L"Nie udało się pobrać treści. Spróbuj odświeżyć.");
-    else if (state.feed.items.empty()) status = tr(L"Brak nowych treści w tym źródle.");
-    else if (state.timeline()) status = state.feed.dates_partial ? tr(L"Wybrane premiery · część katalogu Steam jest niedostępna") : tr(L"Wybrane premiery Steam · 30 dni wprzód · ostatnie 7 dni: do 12 gier");
-    else status = state.section < 2 ? tr(L"Źródło: Steam · gry i dodatki") :
-        (i18n::english() ? L"Eurogamer · RSS" : L"Eurogamer.pl · RSS");
-    textLine(status,layout.left,187,viewport_.width-2*layout.left,friend_status_font_.Get(),palette::muted());
-    target_->PushAxisAlignedClip(D2D1::RectF(layout.left-5,layout.top-5,viewport_.width-layout.left+5,layout.bottom()+4),D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    // Large editorial cards keep the shortcut's compact corners; never stretch a unit squircle.
-    const float previous_corner = squircle_corner_, previous_reference = corner_reference_;
-    squircle_corner_ = 0.4f; corner_reference_ = 80;
-    for (size_t i = 0; i < state.feed.items.size(); ++i) {
-        const auto r = layout.visualCard(static_cast<int>(i),state);
-        if (r.bottom < layout.top || r.top > layout.bottom()) continue;
-        const float alpha = state.appearance(i);
-        const float weight = state.motion_valid ? state.emphasis[i].value : state.focus == static_cast<int>(i) ? 1.0f : 0.0f;
-        if (state.timeline()) { drawGlanceTimelineCard(i,r,alpha,weight); continue; }
-        const auto shape = tileShape(box(r), widgetShape());
-        if (!shape) continue;
-        brush(gray(0.16f+0.09f*weight,(0.44f+0.12f*weight)*alpha)); target_->FillGeometry(shape.Get(),solid_.Get());
-        const auto picture = D2D1::RectF(r.left+8,r.top+8,r.right-8,r.top+182);
-        brush(D2D1::ColorF(0.095f,0.125f,0.17f,alpha));
-        target_->FillRoundedRectangle(corners::rect(picture,14,14),solid_.Get());
-        if (i < glance_thumbnails_.size() && glance_thumbnails_[i].bitmap)
-            fillImage(glance_thumbnails_[i],picture,14,alpha*reveal(glance_thumbnails_[i]),false);
-        else drawGlanceGlyph((picture.left+picture.right)*0.5f,(picture.top+picture.bottom)*0.5f,42,gray(0.6f,0.6f*alpha));
-        const auto& item = state.feed.items[i];
-        const float text_top = r.top+194;
-        const float title_height = drawGlanceText(item.title,D2D1::RectF(r.left+18,text_top,r.right-18,r.top+246),menu_font_.Get(),gray(0.97f,alpha));
-        const float source_y = std::min(r.bottom-17,text_top+title_height+13);
-        const auto source = item.source + (item.date.empty() ? L"" : L" · " + item.date);
-        textLine(source,r.left+18,source_y,r.right-r.left-60,friend_status_font_.Get(),gray(0.72f,alpha));
-        const float x = r.right-25, y = source_y;
-        line(x-4,y+4,x+4,y-4,gray(0.85f,alpha),1.5f);
-        line(x-3,y-4,x+4,y-4,gray(0.85f,alpha),1.5f); line(x+4,y-4,x+4,y+3,gray(0.85f,alpha),1.5f);
+    const auto grid = layout.grid(state);
+    target_->PushAxisAlignedClip(D2D1::RectF(layout.left-6,grid.top-6,viewport_.width-layout.left+6,layout.bottom()+4),D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    for (int i = 0; i < state.count(); ++i) {
+        const auto r = layout.visualCard(i,state);
+        if (r.bottom < grid.top-6 || r.top > layout.bottom()+4) continue;
+        drawGlanceCard(state.feed.items[static_cast<size_t>(i)],static_cast<size_t>(i),r,grid.large && i == 0,state.appearance(static_cast<size_t>(i)),state.weight(static_cast<size_t>(i)));
     }
-    if (state.focus >= 0 && state.focus < static_cast<int>(state.feed.items.size())) {
+    if (state.focus >= 0 && state.focus < state.count()) {
         auto r = layout.visualCard(state.focus,state);
         if (state.focus_valid) {
             const auto& f = state.focus_box;
-            const float dx = r.left-layout.card(state.focus,state.drawScroll(),&state).left;
-            const float dy = r.top-layout.card(state.focus,state.drawScroll(),&state).top;
+            const auto rest = layout.card(state.focus,state.drawScroll(),state);
+            const float dx = r.left-rest.left, dy = r.top-rest.top;
             r = {f.left.value+dx,f.top.value-state.drawScroll()+dy,f.right.value+dx,f.bottom.value-state.drawScroll()+dy};
         }
-        if (const auto shape = tileShape(box(r),widgetShape())) {
-            brush(gray(1,0.85f*state.appearance(static_cast<size_t>(state.focus)))); target_->DrawGeometry(shape.Get(),solid_.Get(),1.6f);
-        }
+        desktopStroke(r,18,gray(1,0.92f*state.appearance(static_cast<size_t>(state.focus))),2.4f);
     }
-    if (state.loading && state.feed.items.empty()) {
-        for (int i = 0; i < layout.columns(&state); ++i) {
-            const auto r = layout.card(i,0,&state);
-            brush(gray(1,0.04f + 0.018f*(1+std::sin(elapsed_*3+i))));
-            target_->FillRoundedRectangle(corners::rect(box(r),24,24),solid_.Get());
-            const auto picture=state.timeline() ? D2D1::RectF(r.left+8,r.top+8,r.left+188,r.bottom-8) :
-                D2D1::RectF(r.left+8,r.top+8,r.right-8,r.top+182);
-            brush(gray(1,0.035f)); target_->FillRoundedRectangle(corners::rect(picture,14,14),solid_.Get());
-            drawGlanceGlyph((picture.left+picture.right)*0.5f,(picture.top+picture.bottom)*0.5f,38,gray(0.65f,0.4f));
+    if (state.loading && state.feed.items.empty())
+        for (int i = 0; i < grid.columns*2; ++i) {
+            const auto r = grid.rect(i);
+            draw(ui::Card{.r = r, .radius = 18});
+            drawSkeletonRect(D2D1::RectF(r.left+8,r.top+8,r.right-8,r.bottom-94),12,1.0f);
+            drawSkeletonRect(D2D1::RectF(r.left+18,r.bottom-78,r.right-60,r.bottom-62),5,0.9f);
+            drawSkeletonRect(D2D1::RectF(r.left+18,r.bottom-28,r.left+140,r.bottom-16),4,0.7f);
         }
-    }
-    squircle_corner_ = previous_corner; corner_reference_ = previous_reference;
     target_->PopAxisAlignedClip();
-    textLine(tr(L"Artykuły i gry otwierają się w oknie przeglądarki launchera."),layout.left,viewport_.height-60,
-        viewport_.width-2*layout.left,friend_status_font_.Get(),gray(0.54f));
+    if (state.feed.items.empty() && !notice.empty()) {
+        const float middle = (grid.top+layout.bottom())*0.5f;
+        drawGlanceGlyph(viewport_.width*0.5f,middle-44,46,gray(0.6f,0.7f));
+        textLine(notice,layout.left,middle+10,viewport_.width-2*layout.left,menu_font_.Get(),gray(0.80f),DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
 }

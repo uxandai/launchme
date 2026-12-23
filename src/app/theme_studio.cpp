@@ -176,7 +176,7 @@ void Launcher::themeBuildOptions() {
         if (options.size() > layout_start) options[layout_start].section = tr(L"Opcje układu");
         action(Id::layout_reset, L"Przywróć ustawienia tego układu", tr(L"Przywróć"));
         if (s.home_layout != HomeLayout::glassy) {
-            cards(Id::home_tiles, Look::place, L"Kafle Wszystkie, Glance, Tarot i Towarzyszka", static_cast<int>(s.home_tiles),
+            cards(Id::home_tiles, Look::place, L"Kafle Wszystkie, Glance i Towarzyszka", static_cast<int>(s.home_tiles),
                   {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
             toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
             options.back().section = tr(L"Dodatkowe kafelki");
@@ -284,8 +284,10 @@ void Launcher::themeBuildOptions() {
                 action(Id::boot_video_preview, L"Podgląd wideo", tr(L"Odtwórz"));
             }
         }
-        toggle(Id::emulation_launch_intro, L"Intro startowe emulacji", s.emulation_launch_intro);
+        cards(Id::launch_centre, Look::text, L"Ekran ładowania gry", static_cast<int>(s.launch_centre), names(launch_centres, launch_centres.size()));
         options.back().section = tr(L"Animacje");
+        toggle(Id::launch_status, L"Postęp ładowania gry", s.launch_status);
+        toggle(Id::emulation_launch_intro, L"Intro startowe emulacji", s.emulation_launch_intro);
         toggle(Id::exit_animation, L"Animacja wyłączenia", s.exit_animation);
         if (s.exit_animation) colors(Id::exit_color, L"Kolor animacji wyłączenia", s.exit_color_rgb, exit_colors, exit_color_names);
         break;

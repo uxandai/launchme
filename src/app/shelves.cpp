@@ -335,7 +335,7 @@ void Launcher::buildShelves() {
                           [](const auto& a, const auto& b) { return a.first > b.first; });
         for (size_t i = 0; i < count; ++i) pick(*added[i].second);
     }
-    // Wszystkie gry last; with Kafle Wszystkie, Glance… also Glance, Tarot and Towarzyszka, first or
+    // Wszystkie gry last; with Kafle Wszystkie, Glance… also Glance and Towarzyszka, first or
     // last (homeSpecialTiles); Dodaj grę's "+" with them when it is on.
     if (!glassy) {
         auto specials = homeSpecialTiles();
@@ -805,7 +805,7 @@ void Launcher::steamTarget(size_t index, const Viewport& view, float inset, floa
 }
 
 // The tiles that open the launcher's own screens, for the first row: Wszystkie gry (with a
-// library); with Kafle Wszystkie, Glance… (AppSettings::home_tiles) also Glance, Tarot and
+// library); with Kafle Wszystkie, Glance… (AppSettings::home_tiles) also Glance and
 // Towarzyszka while they are on, their floating shortcuts giving way (homeWidgets); and Dodaj
 // grę's "+" while add_game_tile is on. buildShelves puts them first or last.
 std::vector<Game> Launcher::homeSpecialTiles() const {
@@ -815,7 +815,6 @@ std::vector<Game> Launcher::homeSpecialTiles() const {
     if (!public_library_.empty()) tile(GameKind::all, snitch ? tr(L"Wszystkie") : tr(L"Wszystkie gry"));
     if (settings_.home_tiles != AppSettings::HomeTiles::layout && !desktop_mode_) {
         if (settings_.glance) tile(GameKind::glance, L"Glance");
-        if (settings_.tarot) tile(GameKind::tarot, L"Tarot");
         if (settings_.companion) tile(GameKind::companion, companion::name(companionLook()));
     }
     if (settings_.add_game_tile && !desktop_mode_) tile(GameKind::add, tr(L"Dodaj grę"));

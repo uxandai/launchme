@@ -183,8 +183,7 @@ void Launcher::launch() {
     // Metro and XMB: Glance and Towarzyszka are tiles of the layout.
     if (active.kind == GameKind::glance) { openGlance(); return; }
     if (active.kind == GameKind::companion) { openCompanion(); return; }
-    // Kafle Wszystkie, Glance…: Tarot and Dodaj grę as tiles of the first row.
-    if (active.kind == GameKind::tarot) { openTarot(); return; }
+    // Kafle Wszystkie, Glance…: Dodaj grę as a tile of the first row.
     if (active.kind == GameKind::add) { openCustomEditor({}); return; }
     if (active.kind == GameKind::screenshots) { openScreenshots(); return; }
     if (active.kind == GameKind::music) { openMusicPlayer(); return; }
@@ -448,6 +447,7 @@ void Launcher::finishLaunch() {
 void Launcher::startLaunchAnimation(const Game& game) {
     if (!settings_.launch_animation) return;
     launch_animation_title_ = game.name;
+    launch_platform_ = activePlatformName(game);
     launch_artwork_key_ = gameKey(game);
     launch_animation_started_ = std::chrono::steady_clock::now();
     launch_animation_ending_.reset();
@@ -464,13 +464,32 @@ void Launcher::startLaunchAnimation(const Game& game) {
         requestArt(game, CoverMessage::Kind::hero);
         requestArt(game, CoverMessage::Kind::logo);
     }
+    if (const auto centre = settings_.launch_centre; centre != AppSettings::LaunchCentre::logo && centre != AppSettings::LaunchCentre::name && centre != AppSettings::LaunchCentre::none) {
+        if (centre != AppSettings::LaunchCentre::square) requestArt(game, CoverMessage::Kind::poster);
+        if (centre == AppSettings::LaunchCentre::medium) requestArt(game, CoverMessage::Kind::disc);
+        requestArt(game, CoverMessage::Kind::cover);
+        bindLaunchArt();
+    }
     POINT cursor{};
     if (GetCursorPos(&cursor) && WindowFromPoint(cursor) == hwnd_) SetCursor(nullptr);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// The picture in its middle, as soon as it is there: the kind chosen, else the other shape of the same game.
+void Launcher::bindLaunchArt() {
+    using Centre = AppSettings::LaunchCentre;
+    const auto centre = settings_.launch_centre;
+    if (centre != Centre::poster && centre != Centre::square && centre != Centre::medium) return;
+    const auto* art = art_.find(launch_artwork_key_);
+    if (!art) return;
+    const bool square = art->cover && (centre == Centre::square || !art->poster);
+    if (const auto& picture = square ? art->cover : art->poster)
+        renderer_.setLaunchArt(picture, square ? art->focus : CropFocus{}, centre == Centre::medium ? art->disc : ImageBytes{});
+}
+
 void Launcher::stopLaunchAnimation() {
     if (!launchAnimationActive()) return;
+    renderer_.setLaunchArt({}, {}, {});
     launch_animation_started_.reset();
     launch_animation_ending_.reset();
     launch_animation_rested_ = false;
@@ -493,6 +512,7 @@ void Launcher::stopLaunchAnimation() {
 // - the game's session ending (or failing to start) ends it at once (onGameActivity).
 void Launcher::tickLaunchAnimation(std::chrono::steady_clock::time_point now) {
     if (!launchAnimationActive()) return;
+    bindLaunchArt();
     if (launch_animation_ending_) {
         if (now - *launch_animation_ending_ >= std::chrono::duration<float>(launch_animation::fade_out)) endLaunchAnimation();
         return;

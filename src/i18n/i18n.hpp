@@ -17,7 +17,7 @@ Language systemLanguage();
 // Process-wide; Polish until the launcher applies the user's setting.
 void setLanguage(Language language);
 Language language();
-// Content written in the code in Polish and English only (the companion's lines, Tarot, plugin
+// Content written in the code in Polish and English only (the companion's lines, plugin
 // manifests, Steam's English data): true for every language but Polish.
 inline bool english() { return language() != Language::pl; }
 // BCP-47 name for GetDateFormatEx/GetTimeFormatEx: "pl-PL", "en-US", "pt-BR" or "es-ES".

@@ -72,7 +72,6 @@ const Case cases[] = {
     {"music-player", LauncherUiTest::musicPlayer},
     {"game-music", LauncherUiTest::gameMusic},
     {"screenshots", LauncherUiTest::screenshots},
-    {"tarot", LauncherUiTest::tarotReading},
     {"game-index", LauncherUiTest::gameKnowledge},
     {"companion", LauncherUiTest::companionChat},
     {"companion-social", LauncherUiTest::companionSocialDynamics},
@@ -122,7 +121,7 @@ const Case cases[] = {
     {"wallpaper-engine", LauncherUiTest::wallpaperEngine},
     {"dualsense-bt", LauncherUiTest::dualSenseBluetooth},
     {"main", LauncherUiTest::run},
-    {"glance", [](HWND window) { return LauncherUiTest::glanceHub(window, false); }},
+    {"glance", [](HWND window) { return LauncherUiTest::glanceHub(window, GetEnvironmentVariableW(L"LAUNCHME_UI_LIVE", nullptr, 0) > 0); }}, // By hand: the real feeds.
     {"web-imports", [](HWND window) { return LauncherUiTest::webImports(window, false); }},
 #ifdef __APPLE__
     {"switch", LauncherUiTest::switchTab},

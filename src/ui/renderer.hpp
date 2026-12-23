@@ -236,6 +236,7 @@ public:
     CropFocus desktopRecentFocus(size_t slot) const { return slot < desktop_recent_.size() ? desktop_recent_[slot].focus : CropFocus{}; }
     void releasePoster(size_t index) { if (index < posters_.size()) posters_[index] = {}; }
     void setDisc(size_t index, ImageBytes pixels);
+    void setLaunchArt(ImageBytes picture, CropFocus focus, ImageBytes disc); // The launch screen's own copies: a card's may be of another shape.
     // Big Box (big_box_renderer.cpp): the back of its box, by game; the manual's
     // pages (a few kept, the farthest from the newest let go).
     void setCaseBack(const std::string& key, ImageBytes pixels);
@@ -304,15 +305,11 @@ public:
     void setScreenshotFull(ImageBytes pixels);
     void clearScreenshotFull() { screenshot_full_ = {}; }
     void measureGlance(glance_ui::State& state);
+    const glance_ui::Grid& glanceGrid() const { return glance_grid_; } // The desktop window's.
     // Tryb TV's rows with tags (Pluginy): Row::lines from the description's wrapped length at the
     // row's text width, so the row grows to hold it above its tags. The desktop window and thin
     // rows keep the default (their descriptions end with an ellipsis).
     void fitSettingsDescriptions(std::vector<settings_ui::Row>& rows, const settings_ui::State& state, bool desktop);
-    // Tarot's result cards (src/ui/tarot_renderer.cpp): a poster each, or a cover until it comes.
-    void resetTarotImages(size_t count) { tarot_images_.clear(); tarot_images_.resize(count); tarot_posters_.assign(count, false); }
-    void setTarotImage(size_t index, ImageBytes pixels, bool poster);
-    bool tarotPoster(size_t index) const { return index < tarot_posters_.size() && tarot_posters_[index]; }
-    bool tarotImage(size_t index) const { return index < tarot_images_.size() && tarot_images_[index].loaded(); }
     // Profil's pictures (src/ui/profile_renderer.cpp): the player's, game covers, achievement icons.
     void resetProfileImages(size_t count) { profile_images_.clear(); profile_images_.resize(count); }
     // Desktop mode's recent games (Launcher::desktopBindRecentArt): 0-2 square covers, 3-5 landscape pictures.
@@ -461,6 +458,7 @@ public:
     bool fileBrowserPreviewForTest() const { return file_browser_preview_.loaded(); }
     bool flat_boxes_for_test = false; // Draw game boxes through the fallback even when perspective works.
     bool glance_frosted_for_test = false;
+    bool launchArtForTest() const { return launch_art_[0].loaded(); }
     bool steelbook_for_test = true; // Comparison captures of the original print and its subtle finish.
     bool posterReadyForTest(size_t index) const { return index < posters_.size() && posters_[index].bitmap; }
     bool coverReadyForTest(size_t index) const { return index < covers_.size() && covers_[index].bitmap; }

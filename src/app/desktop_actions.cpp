@@ -220,7 +220,6 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
 void Launcher::desktopToolPick(desktop_ui::Tool tool) {
     switch (tool) {
     case Tool::glance: openGlance(); return;
-    case Tool::tarot: openTarot(); return;
     case Tool::companion: openCompanion(); return;
     case Tool::store:
         openStores();

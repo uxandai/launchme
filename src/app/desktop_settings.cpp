@@ -225,6 +225,7 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
     if (screen_ == ScreenMode::glance) {
         if (hit.kind == K::close) { back(); return; }
         if (hit.kind == K::nav) { glanceSection(hit.index); desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0; return; }
+        if (hit.kind == K::action && hit.index >= 100) { glanceChip(hit.index - 100); glance_.focus = -4; return; }
         if (hit.kind == K::action) { glance_.focus = -3; glanceAccept(); return; } // Refresh.
         if (hit.kind == K::tile && hit.sub >= 0 && static_cast<size_t>(hit.sub) < glance_.feed.items.size()) {
             glance_.focus = hit.sub;
@@ -773,7 +774,7 @@ bool Launcher::tickDesktopSheet(float dt) {
         const auto page = screen_ == ScreenMode::details ? std::string("details/") + (achievementsOpen() ? "a/" : "") + (cards_.empty() ? std::string{} : gameKey(cards_[0].game)) :
                           screen_ == ScreenMode::downloads ? std::string("downloads") :
                           screen_ == ScreenMode::screenshots ? std::string("screenshots/") + screenshots_.ui.game_filter :
-                          screen_ == ScreenMode::glance ? "glance/" + std::to_string(glance_.section) :
+                          screen_ == ScreenMode::glance ? "glance/" + std::to_string(glance_.section) + '/' + glance_.feed.chip :
                           screen_ == ScreenMode::store ? "store/" + std::to_string(store_jobs_->generation.load()) : // Each search starts at the top.
                           screen_ == ScreenMode::plugin_page ? "plugin/" + plugin_page_.plugin + '/' + text_encoding::utf8(plugin_page_.title) :
                           "artwork/" + std::to_string(artwork_state_.category) + '/' + std::to_string(artwork_state_.page) + (artwork_state_.results_mode ? "/r" : "");

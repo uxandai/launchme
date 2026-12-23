@@ -236,6 +236,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "boot_video_fill=" << settings.boot_video_fill << '\n';
     output << "emulation_launch_intro=" << settings.emulation_launch_intro << '\n';
     output << "exit_animation=" << settings.exit_animation << '\n';
+    output << "launch_centre=" << launch_centre_names[static_cast<size_t>(settings.launch_centre)] << '\n';
+    output << "launch_status=" << settings.launch_status << '\n';
     output << "exit_color=";
     if (settings.exit_color_rgb) hex_color(settings.exit_color_rgb); else output << "accent\n";
     output << "home_tiles=" << (settings.home_tiles == AppSettings::HomeTiles::first ? "first" :
@@ -321,7 +323,6 @@ std::string settingsText(const AppSettings& settings) {
            << "\ncrt_glow=" << settings.crt_glow << "\ncrt_phosphor=" << settings.crt_phosphor << '\n';
     output << "input_hints=" << settings.input_hints << '\n';
     output << "glance=" << settings.glance << '\n';
-    output << "tarot=" << settings.tarot << '\n';
     output << "store_hub=" << settings.store_hub << '\n';
     output << "compat_auto_update=" << settings.compat_auto_update << '\n';
     output << "show_launchers=" << settings.show_launchers << '\n';

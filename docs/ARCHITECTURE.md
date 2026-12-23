@@ -25,7 +25,7 @@ workers and comes back as posted messages.
 | `src/main.cpp` | Window class, message loop, single instance, command line. |
 | `src/app/` | `Launcher` (one class, declared in `launcher.hpp`) split by feature into many `.cpp` files, plus feature state headers (`companion_state.hpp`, `screensaver_state.hpp`, `update_state.hpp`, `tour_state.hpp`, `compat_state.hpp`, `launcher_queues.hpp`, `launcher_backends.hpp`) and private helper headers (`launcher_internal.hpp`, `companion_app_internal.hpp`, `compat_internal.hpp`). |
 | `src/ui/` | `Renderer` (declared in `renderer.hpp`, one `*_renderer.cpp` per screen or part) and pure geometry and state: `*_view.hpp`, `*_layout.hpp`, `view_context.hpp`. |
-| `src/library/` | Libraries and stores on disk (Steam, GOG, Epic via Heroic/Legendary, Battle.net, EA, Ubisoft, DRM-free folders, MultiMC/Prism, Lutris), collections, view options, the game index, Tarot's model, launch options, Ludusavi. |
+| `src/library/` | Libraries and stores on disk (Steam, GOG, Epic via Heroic/Legendary, Battle.net, EA, Ubisoft, DRM-free folders, MultiMC/Prism, Lutris), collections, view options, the game index, launch options, Ludusavi. |
 | `src/store/` | Store backends that talk to services or helpers: GOG and Epic APIs and installers, GOG's Galaxy service for games through comet (`gog_comet.*`), EA/Battle.net imports, Amazon (Nile), Xbox, Aurelia. |
 | `src/net/` | HTTP (`http.hpp` with a WinHTTP and a curl transport), JSON, Glance, ProtonDB, web search, and the AI companion (`companion*.cpp`: prompts, replies, transport, memory, mind, social model). |
 | `src/artwork/` | The cover cache, SteamGridDB, store art, image codecs and compaction. |
@@ -56,8 +56,8 @@ workers and comes back as posted messages.
   job with `runOnWorker(work, done)`, whose `done` also runs (with nullopt) when the job throws or
   cannot start, so a busy flag set before it is always cleared.
 - A result that can be overtaken by a newer request carries a generation number and is dropped when
-  it no longer matches (see `src/app/tarot.cpp` and `steam_install.cpp`).
-- Injectable transports (`glance_get_`, `tarot_get_`, `game_index_configure_`, the backends in
+  it no longer matches (see `src/app/steam_install.cpp`).
+- Injectable transports (`glance_get_`, `game_index_configure_`, the backends in
   `launcher_backends.hpp`) let tests run every path without real services, processes or windows.
 
 ## Rendering

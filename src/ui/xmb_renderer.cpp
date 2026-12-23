@@ -171,14 +171,6 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
         drawGlanceGlyph(cx, cy, size * 0.36f, ink);
         return;
     }
-    if (card.game.kind == GameKind::tarot) {
-        // Tarot: its card glyph over a violet tint.
-        if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {
-            brush(D2D1::ColorF(0.55f, 0.36f, 0.86f, 0.24f * transparency)); target_->FillGeometry(shape.Get(), solid_.Get());
-        }
-        drawTarotGlyph(cx, cy, size * 0.40f, ink);
-        return;
-    }
     if (card.game.kind == GameKind::screenshots) {
         // Zrzuty ekranu: Switch Album-style gallery icon on the same dark tile as Dodaj grę.
         if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {

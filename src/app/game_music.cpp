@@ -47,7 +47,7 @@ bool Launcher::gameMusicScreen(ScreenMode screen) const {
 const Game* Launcher::gameMusicCandidate() const {
     // TV mode only (like Launchme's own menu music): silent in the desktop window.
     if (!settings_.game_music || desktop_mode_ || !runtime_started_) return nullptr;
-    if (tarotOpen() || profileOpen() || bulkCoversOpen()) return nullptr;
+    if (profileOpen() || bulkCoversOpen()) return nullptr;
     // Game artwork browser and crop editor inherit the music context of the screen that opened
     // them: from a game screen (Details, Shelves, Search, Cinematic/List+ Library, or Game
     // Properties over one) the game's soundtrack keeps playing; from Settings, Devices, Library
@@ -191,7 +191,7 @@ bool Launcher::videoHasAudibleSound() const {
 void Launcher::tickGameMusic() {
     // Launchme's own background music stays silenced while a game soundtrack is active or being
     // looked up, and plays smoothly everywhere game music doesn't apply: Settings / device panels,
-    // non-game tiles and screens (Library, Store, consoles, Downloads, Profile, Glance, Tarot…),
+    // non-game tiles and screens (Library, Store, consoles, Downloads, Profile, Glance…),
     // or a game confirmed to have no soundtrack of its own (neither cached nor remote).
     // Visualizer screensaver drives cached game soundtracks directly (even if downloading is off);
     // keep Launchme's menu music quiet and never trigger remote lookups while it runs.
@@ -269,7 +269,7 @@ void Launcher::tickGameMusic() {
         game_music_missing_ = false;
     }
     if (key.empty()) {
-        // Non-game tile or screen (Library, Store, consoles, Downloads, Profile, Glance, Tarot…):
+        // Non-game tile or screen (Library, Store, consoles, Downloads, Profile, Glance…):
         // fade in Launchme's theme once focus settles so quick scrolling past a tile stays smooth.
         const bool settled = now - game_music_since_ >= std::chrono::milliseconds(350);
         audio_.suppressMusic(!settled);

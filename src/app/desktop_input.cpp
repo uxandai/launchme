@@ -543,7 +543,6 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
         if (hit.index < 0 || hit.index >= static_cast<int>(tools.size())) return {};
         switch (tools[static_cast<size_t>(hit.index)]) {
         case Tool::glance: return tr(L"Glance - nowości i premiery");
-        case Tool::tarot: return tr(L"Tarot - wróżba z kart");
         case Tool::companion: return companion::name(companionLook());
         case Tool::store: return tr(L"Sklep");
         case Tool::friends: return tr(L"Widżety · profil i znajomi");
@@ -555,7 +554,7 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
         case Tool::tv: return tr(L"Tryb TV");
         case Tool::settings: return tr(L"Ustawienia");
         case Tool::power: return tr(L"Zasilanie");
-        case Tool::more: return settings_.tarot ? tr(L"Więcej · Widżety, Tarot, Zasilanie") : tr(L"Więcej · Widżety, Zasilanie");
+        case Tool::more: return tr(L"Więcej · Widżety, Zasilanie");
         case Tool::update: return std::get<0>(updateRow()) + L" · " + std::get<2>(updateRow());
         }
         return {};

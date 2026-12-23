@@ -227,7 +227,7 @@ void Launcher::psfiveClickCard(size_t index, bool double_click) {
     if (!moved && psfiveHubWanted()) { psfiveCloseDetails(false); psfiveFocusAction(-1); audio_.navigate(); return; }
     const auto game = cards_[index].game;
     if (game.kind == GameKind::all) { openLibrary(); return; }
-    if (specialTile(game)) { launch(); return; } // Glance, Tarot, Towarzyszka, Dodaj grę as tiles: one click.
+    if (specialTile(game)) { launch(); return; } // Glance, Towarzyszka, Dodaj grę as tiles: one click.
     if (game.kind == GameKind::category) { openCategoryLibrary(game.source_id); return; }
     if (game.kind == GameKind::platform || game.kind == GameKind::pc_platform) {
         categories_[category_].selected = index;

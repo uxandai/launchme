@@ -272,12 +272,11 @@
     std::map<std::string, Cover> companion_feed_images_; // Only the phone's visible neighbourhood.
     Microsoft::WRL::ComPtr<IDWriteTextFormat> feed_body_font_, feed_small_font_, feed_title_font_;
     std::vector<Cover> plugin_thumbnails_; // Drawer images, independent of underlying library cards.
+    glance_ui::Grid glance_grid_; // The desktop window's cards of Glance, as last drawn.
     std::vector<Cover> glance_thumbnails_;
     std::vector<Cover> screenshot_thumbs_;
     std::vector<Cover> screenshot_group_covers_;
     Cover screenshot_full_;
-    std::vector<Cover> tarot_images_; // Tarot's result cards.
-    std::vector<bool> tarot_posters_; // Per result: the image is its poster (else a cover standing in).
     std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).
     std::vector<Cover> recomp_images_;  // Recompy's open game: cover, key art, logo.
     Cover install_art_;                 // The stores' install dialog: its game's cover.
@@ -295,13 +294,10 @@
     std::vector<Cover> desktop_recent_ = std::vector<Cover>(6); // setDesktopRecent's slots.
     Microsoft::WRL::ComPtr<IDWriteTextFormat> profile_name_font_, profile_value_font_, profile_big_font_, profile_title_font_, profile_body_font_, profile_small_font_;
     std::wstring profile_fonts_family_;
-    // Tarot's type: a calligraphic title, serif card names and numerals, an italic question.
-    Microsoft::WRL::ComPtr<IDWriteTextFormat> tarot_title_font_, tarot_name_font_, tarot_numeral_font_;
-    Microsoft::WRL::ComPtr<IDWriteTextFormat> tarot_question_font_, tarot_body_font_, tarot_small_font_, tarot_result_font_;
-    Microsoft::WRL::ComPtr<ID2D1StrokeStyle> tarot_stroke_; // Round caps and joins for the card symbols.
     std::unordered_map<std::string, Cover> widget_icons_;
     std::vector<std::array<Cover, 4>> tile_thumbnails_; // Indexed like covers_.
     std::vector<Cover> posters_;                        // Flix posters/capsules, indexed like covers_.
+    std::vector<Cover> launch_art_{2};                  // The starting game: its poster or cover, and its disc's print.
     std::vector<Cover> discs_;                          // Coverflow: selected, retracting, and one look-ahead.
     settings_ui::Rect details_achievements_{};           // Set by drawDetails().
     settings_ui::Rect details_comparison_{};

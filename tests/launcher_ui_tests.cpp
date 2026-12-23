@@ -1515,7 +1515,6 @@ int LauncherUiTest::run(HWND window) {
 #include "snitch_ui_cases.hpp"
 #include "glance_ui_cases.hpp"
 #include "pad_cursor_ui_cases.hpp"
-#include "tarot_ui_cases.hpp"
 #include "store_hub_ui_cases.hpp"
 #include "recomps_ui_cases.hpp"
 #include "live_ui_cases.hpp"
@@ -2417,15 +2416,6 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Store hub regression failed at checkpoint " << code << '\n';
         else std::cout << "Store hub: Launchery tiles, open, winget install, handed-over installer, Promocje feed and pages, desktop sheet, setting, Linux question and prefixes passed\n";
-        return code;
-    }
-    if (argc == 2 && std::string_view(argv[1]) == "--tarot") {
-        std::filesystem::create_directories(root);
-        const auto code = window ? LauncherUiTest::tarotReading(window) : 99;
-        if (window) DestroyWindow(window);
-        CoUninitialize();
-        if (code) std::cerr << "Tarot regression failed at checkpoint " << code << '\n';
-        else std::cout << "Tarot: setting, T and View, deal, back, library and store readings, results, pad and mouse passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--low-memory") {

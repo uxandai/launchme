@@ -90,7 +90,7 @@ int main() {
         system != i18n::Language::es && system != i18n::Language::de && system != i18n::Language::fr) return 7;
 
     // (d) Portuguese (Brazil), Spanish, German and French: every key also in the English table, one text per key, the
-    // English's spacing, line breaks and placeholders kept; a key without one falls back to English.
+    // English's spacing, line breaks and placeholders kept. No key may be left out: a new text comes in every language.
     for (const auto& [name, entries, language] : {std::tuple{"pt-BR", i18n::portugueseEntries(), i18n::Language::pt_br},
                                                   std::tuple{"es", i18n::spanishEntries(), i18n::Language::es},
                                                   std::tuple{"de", i18n::germanEntries(), i18n::Language::de},
@@ -111,11 +111,10 @@ int main() {
                 return 23;
             }
         }
+        for (const auto& entry : table)
+            if (!own.contains(entry.first)) { std::cerr << name << ": \"" << utf8(entry.first) << "\" is not translated\n"; return 19; }
         i18n::setLanguage(language);
         if (own.contains(L"Graj") && std::wstring(tr(L"Graj")) != own.at(L"Graj")) return 24;
-        for (const auto& entry : table) // The rest falls back to English (a line with another system's wording: below).
-            if (!own.contains(entry.first) && std::wstring(tr(entry.first.c_str())) != entry.second &&
-                std::none_of(std::begin(i18n::wordings), std::end(i18n::wordings), [&](const auto& line) { return entry.first == line.polish; })) return 25;
         if (tr(unknown) != unknown || !i18n::matches(own.begin()->second, own.begin()->first.c_str())) return 26;
         std::cout << name << ": " << own.size() << " of " << table.size() << " entries translated\n";
     }

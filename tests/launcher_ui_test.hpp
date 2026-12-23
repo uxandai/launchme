@@ -190,7 +190,6 @@ public:
     static int snitch(HWND window);
     static int glanceHub(HWND window, bool live = false);
     static int padCursor(HWND window);
-    static int tarotReading(HWND window);
     static int storeHub(HWND window);
     static int storeHubLive(HWND window);
     static int friendNetworksList(HWND window); // friends_ui_cases.hpp.

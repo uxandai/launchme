@@ -260,6 +260,7 @@
     std::optional<std::chrono::steady_clock::time_point> launch_animation_ending_; // Its fade-out began.
     bool launch_animation_rested_ = false; // Another window (the game) was in front: it rests behind it.
     std::wstring launch_animation_title_;
+    std::wstring launch_platform_;
     RECT previous_rect_{};
     std::chrono::steady_clock::time_point enter_started_{};
     std::chrono::steady_clock::time_point last_frame_ = std::chrono::steady_clock::now();

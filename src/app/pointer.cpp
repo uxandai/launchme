@@ -56,7 +56,6 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     case Modal::none: break;
     case Modal::companion_picker: if (!double_click) companionPickerClick(x, y); return;
     case Modal::theme_studio: if (!double_click) { themeStudioClick(x, y); if (theme_.dragging) SetCapture(hwnd_); } return;
-    case Modal::tarot: if (!double_click) tarotClick(x, y); return;
     case Modal::notifications: if (!double_click) notificationsClick(x, y); return;
     case Modal::profile: if (!double_click) { const auto [px, py] = profilePoint(mouse_x, mouse_y); profileClick(px, py); } return;
     case Modal::game_manual: if (!double_click) manualClick(x, y); return;
@@ -318,7 +317,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
             if (psfiveActive()) { psfiveClickCard(i, double_click); return; }
             if (screen_ == ScreenMode::store) { selected_ = i; openDetails(card.game); return; }
             if (card.game.kind == GameKind::all) { openLibrary(); return; }
-            if (specialTile(card.game)) { focusCard(i, false); launch(); return; } // Glance, Tarot, Towarzyszka, Dodaj grę: one click.
+            if (specialTile(card.game)) { focusCard(i, false); launch(); return; } // Glance, Towarzyszka, Dodaj grę: one click.
             if (card.game.kind == GameKind::category && shelfAllTile()) { // The default layout's "Wszystkie".
                 categories_[category_].selected = i;
                 openCategoryLibrary(card.game.source_id);
@@ -399,7 +398,6 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::gog_install: return install_card::hit(gog_install_ui_, view.width, view.height, x, y) >= 0;
     case Modal::companion_picker: return companion_ui::PickerLayout{view.width, view.height}.hit(companion_.picker, x, y) != companion_ui::no_hit;
     case Modal::theme_studio: return themeStudioHot(x, y);
-    case Modal::tarot: return tarotPointerOver(x, y);
     case Modal::notifications: {
         const auto layout = notificationsLayout();
         return layout.hitButton(x, y) >= 0 || layout.hitRow(x, y, notification_center_.items.size(), notification_center_.scroll) >= 0;
@@ -639,11 +637,6 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         const auto view = renderer_.viewport();
         const int hit = companion_ui::PickerLayout{view.width, view.height}.hit(companion_.picker, mouse_x / view.scale, mouse_y / view.scale);
         if (companion_.picker.hover != hit) { companion_.picker.hover = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
-        return;
-    }
-    if (topModal() == Modal::tarot) {
-        const auto view = renderer_.viewport();
-        tarotPointer(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
     if (topModal() == Modal::game_manual) return;

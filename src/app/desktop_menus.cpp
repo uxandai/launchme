@@ -330,7 +330,6 @@ void Launcher::desktopOpenToolsMenu() {
         switch (tool) {
         case Tool::friends: item.label = tr(L"Widżety"); item.icon = glyph::people; break;
         case Tool::glance: item.label = L"Glance"; item.icon = glyph::info; break;
-        case Tool::tarot: item.label = L"Tarot"; item.icon = glyph::star; break;
         case Tool::power: item.label = tr(L"Zasilanie…"); item.icon = glyph::power; break;
         default: item.label = tr(L"Sklep"); item.icon = glyph::shop; break;
         }

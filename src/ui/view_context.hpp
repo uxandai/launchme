@@ -42,7 +42,6 @@
 #include "screenshots_view.hpp"
 #include "music_player_view.hpp"
 #include "glance_view.hpp"
-#include "tarot_view.hpp"
 #include "big_box_view.hpp"
 #include "game_manual_view.hpp"
 #include "profile_view.hpp"
@@ -245,6 +244,7 @@ struct ViewContext {
     float glance_alpha = 1;
     std::wstring glance_key = L"G";
     const glance_ui::State* glance = nullptr;
+    uint64_t glance_now = 0; // Tests: what "2 h ago" counts from.
     const screenshots_ui::State* screenshots = nullptr;
     const music_ui::View* music = nullptr;
     const music_ui::PopupView* music_popup = nullptr;
@@ -387,7 +387,6 @@ struct ViewContext {
     float scroll_letter_alpha = 0;
     const recomps_ui::State* recomp = nullptr; // Recompy's screen of one game, while open.
     const gog_install_ui::State* gog_install = nullptr;
-    const tarot_ui::State* tarot = nullptr; // Tarot's reading, while open or fading out.
     const big_box::State* big_box = nullptr; // How Big Box's box is turned.
     const manual_ui::State* manual = nullptr; // Instrukcja, while open or fading out.
     const profile_ui::State* profile = nullptr; // Profil, while open or fading out.
@@ -438,6 +437,9 @@ struct ViewContext {
     float launch_animation_seconds = -1; // -1 inactive; a brief zoom of the launched game's cover.
     float launch_animation_ending = -1;  // Seconds into its fade-out; -1 while it stays.
     std::wstring launch_animation_title;
+    std::wstring launch_platform;                                   // What its disc or cartridge looks like.
+    AppSettings::LaunchCentre launch_centre = AppSettings::LaunchCentre::logo;
+    bool launch_status = true;
     size_t launch_artwork_index = static_cast<size_t>(-1);
     int menu_selected = 0;
     std::vector<std::wstring> menu_plugins;

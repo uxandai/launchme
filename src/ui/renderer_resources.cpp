@@ -348,13 +348,13 @@ bool Renderer::createTargetResources() {
     for (auto& hero : heroes_) createBitmap(hero);
     for (auto& poster : posters_) createBitmap(poster);
     for (auto& disc : discs_) createBitmap(disc);
+    for (auto& picture : launch_art_) createBitmap(picture);
     for (auto& thumbnail : artwork_thumbnails_) createBitmap(thumbnail);
     for (auto& thumbnail : plugin_thumbnails_) createBitmap(thumbnail);
     for (auto& thumbnail : glance_thumbnails_) createBitmap(thumbnail);
     for (auto& thumbnail : screenshot_thumbs_) createBitmap(thumbnail);
     for (auto& cover : screenshot_group_covers_) createBitmap(cover);
     createBitmap(screenshot_full_);
-    for (auto& image : tarot_images_) createBitmap(image);
     for (auto& image : profile_images_) createBitmap(image);
     for (auto& image : recomp_images_) createBitmap(image);
     createBitmap(install_art_);
@@ -415,6 +415,7 @@ void Renderer::discardTarget() {
     tile_backdrop_.bitmap.Reset(); tile_backdrop_.brush.Reset(); tile_backdrop_.glow.Reset(); tile_backdrop_.glow_source.Reset();
     for (auto& hero : heroes_) { hero.bitmap.Reset(); hero.brush.Reset(); hero.blurred.Reset(); hero.blurred_source.Reset(); hero.desaturated.Reset(); hero.desaturated_source.Reset(); hero.glow.Reset(); hero.glow_source.Reset(); }
     for (auto& poster : posters_) { poster.bitmap.Reset(); poster.brush.Reset(); poster.gray_bitmap.Reset(); poster.gray_brush.Reset(); poster.gray_failed = false; poster.blurred.Reset(); poster.blurred_source.Reset(); poster.desaturated.Reset(); poster.desaturated_source.Reset(); poster.glow.Reset(); poster.glow_source.Reset(); }
+    for (auto& picture : launch_art_) { picture.bitmap.Reset(); picture.brush.Reset(); picture.blurred.Reset(); picture.blurred_source.Reset(); }
     for (auto& disc : discs_) { disc.bitmap.Reset(); disc.brush.Reset(); disc.gray_bitmap.Reset(); disc.gray_brush.Reset(); disc.gray_failed = false; }
     for (auto* image : {&case_back_, &case_side_}) { image->bitmap.Reset(); image->brush.Reset(); image->gray_bitmap.Reset(); image->gray_brush.Reset(); image->gray_failed = false; }
     for (auto& page : manual_pages_) { page.bitmap.Reset(); page.brush.Reset(); }
@@ -438,11 +439,10 @@ void Renderer::discardTarget() {
     companion_photo_large_.bitmap.Reset(); companion_photo_large_.brush.Reset();
     for (auto& [id, image] : companion_feed_images_) { image.bitmap.Reset(); image.brush.Reset(); image.decoding.reset(); }
     for (auto& thumbnail : plugin_thumbnails_) { thumbnail.bitmap.Reset(); thumbnail.brush.Reset(); }
-    for (auto& thumbnail : glance_thumbnails_) { thumbnail.bitmap.Reset(); thumbnail.brush.Reset(); }
+    for (auto& thumbnail : glance_thumbnails_) { thumbnail.bitmap.Reset(); thumbnail.brush.Reset(); thumbnail.blurred.Reset(); thumbnail.blurred_source.Reset(); }
     for (auto& thumbnail : screenshot_thumbs_) { thumbnail.bitmap.Reset(); thumbnail.brush.Reset(); }
     for (auto& cover : screenshot_group_covers_) { cover.bitmap.Reset(); cover.brush.Reset(); }
     screenshot_full_.bitmap.Reset(); screenshot_full_.brush.Reset();
-    for (auto& image : tarot_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : profile_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : recomp_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     install_art_.bitmap.Reset(); install_art_.brush.Reset();
@@ -615,7 +615,7 @@ void Renderer::uploadDecoded() {
             ready.emplace_back(cover.decoding->priority.load(std::memory_order_relaxed), &cover);
         uploadSteelbook(cover);
     };
-    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
+    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &launch_art_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
                        &desktop_recent_})
         for (auto& cover : *list) collect(cover);
     collect(screenshot_full_);

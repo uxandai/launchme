@@ -150,6 +150,8 @@ void Launcher::settingsChoose(const Row& row) {
             static_cast<AppSettings::Scheme>(std::clamp(settings_state_.choice, 0, static_cast<int>(schemes.size()) - 1));
     else if (row.id == Id::tv_corners) settings_.tv_square = settings_state_.choice == 1;
     else if (row.id == Id::desktop_corners) settings_.desktop_square = settings_state_.choice == 1;
+    else if (row.id == Id::launch_centre)
+        settings_.launch_centre = static_cast<AppSettings::LaunchCentre>(std::clamp(settings_state_.choice, 0, static_cast<int>(launch_centres.size()) - 1));
     else if (row.id == Id::hint_style)
         settings_.hint_style = static_cast<AppSettings::HintStyle>(std::clamp(settings_state_.choice, 0, static_cast<int>(hint_styles.size()) - 1));
     else if (row.id == Id::tile_entrance)
@@ -435,11 +437,6 @@ void Launcher::settingsToggle(const Row& row) {
         settings_.glance = !settings_.glance;
         if (!settings_.glance) { glance_cancel_->store(true); glance_pending_ = false; }
         settingsChanged(homeWidgets() == home_widgets::Placement::tiles); audio_.context(); return;
-    }
-    else if (row.id == Id::tarot) {
-        settings_.tarot = !settings_.tarot;
-        if (!settings_.tarot) closeTarot();
-        settingsChanged(); audio_.context(); return; // The desktop top bar reads it on its next frame.
     }
     else if (row.id == Id::store_hub) {
         settings_.store_hub = !settings_.store_hub;

@@ -336,7 +336,11 @@ void Launcher::settingsAppearanceRows() {
         add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
             L"",
             {}, settings_.details_media});
-        add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
+        choiceRow(Id::launch_centre, tr(L"Ekran ładowania gry"), tr(L"Co widać na środku, zanim gra się pokaże."),
+              launch_centres, static_cast<int>(settings_.launch_centre));
+    add({Id::launch_status, Control::toggle, tr(L"Postęp ładowania gry"),
+         tr(L"Kółko i napis pod spodem."), {}, settings_.launch_status});
+    add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
             tr(L"Wideo startowe konsoli przed grą z emulatora. Pominiesz je dowolnym przyciskiem."),
             {}, settings_.emulation_launch_intro});
         if (settings_.emulation_launch_intro)
@@ -399,7 +403,7 @@ void Launcher::settingsAppearanceRows() {
     choiceRow(Id::search_art, tr(L"Grafiki w wyszukiwarce"),
               L"",
               search_arts, static_cast<int>(settings_.search_art));
-    choiceRow(Id::home_tiles, tr(L"Kafle Wszystkie, Glance, Tarot i Towarzyszka"),
+    choiceRow(Id::home_tiles, tr(L"Kafle Wszystkie, Glance i Towarzyszka"),
               tr(L"Kafle na początku albo końcu pierwszego rzędu. Jak w układzie: pływające skróty."),
               home_tile_places, static_cast<int>(settings_.home_tiles));
     add({Id::add_game_tile, Control::toggle, tr(L"Kafel „Dodaj grę”"),
@@ -490,6 +494,10 @@ void Launcher::settingsAppearanceRows() {
                  L"", tr(L"Odtwórz")});
         }
     }
+    choiceRow(Id::launch_centre, tr(L"Ekran ładowania gry"), tr(L"Co widać na środku, zanim gra się pokaże."),
+              launch_centres, static_cast<int>(settings_.launch_centre));
+    add({Id::launch_status, Control::toggle, tr(L"Postęp ładowania gry"),
+         tr(L"Kółko i napis pod spodem."), {}, settings_.launch_status});
     add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
          tr(L"Wideo startowe konsoli przed grą z emulatora. Pominiesz je dowolnym przyciskiem."),
          {}, settings_.emulation_launch_intro});

@@ -1,5 +1,6 @@
 #include "renderer.hpp"
 #include "launch_animation.hpp"
+#include "big_box_view.hpp"
 #include "renderer_internal.hpp"
 
 #include <algorithm>
@@ -36,8 +37,44 @@ D2D1_COLOR_F harmonicAccent(D2D1_COLOR_F c) {
 
 } // namespace
 
+// The game as a thing: its poster, its square cover, or what it came on (a disc turns, a cartridge sways under the lamp).
+float Renderer::drawLaunchPicture(float cx, float cy, float age, float scale, float alpha) {
+    using Centre = AppSettings::LaunchCentre;
+    auto* const art = launch_art_[0].bitmap ? &launch_art_[0] : nullptr;
+    if (!art) return 0;
+    alpha *= reveal(*art);
+    const float room = viewport_.height;
+    if (context_->launch_centre == Centre::medium) {
+        const auto kind = big_box::kindOf(context_->launch_platform);
+        const float sway = std::sin(age * 0.7f) * 0.55f;
+        if (game_case::bareDisc(kind)) {
+            const float radius = room * 0.225f * scale;
+            drawGameDisc(cx, cy, radius, alpha, std::fmod(age * 38.0f, 360.0f), art, launch_art_[1].bitmap ? &launch_art_[1] : nullptr, false, context_->launch_animation_title);
+            return cy + radius;
+        }
+        const float aspect = media_relief::aspect(kind.shape), w = std::min(room * 0.42f * std::sqrt(aspect), room * 0.40f * aspect) * scale, h = w / aspect;
+        drawGameCartridge(D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f), alpha, kind, context_->launch_platform, art, false,
+                          context_->launch_animation_title, sway, std::cos(age * 0.5f) * 0.25f);
+        return cy + h * 0.5f;
+    }
+    const auto pixels = art->bitmap->GetPixelSize();
+    // The poster in its own proportions (some are nearly square); the cover always square.
+    const float ratio = context_->launch_centre == Centre::square || !pixels.height ? 1.0f : std::clamp(static_cast<float>(pixels.width) / static_cast<float>(pixels.height), 0.5f, 1.0f);
+    const float h = room * (ratio > 0.9f ? 0.40f : 0.48f) * scale, w = h * ratio, radius = 18.0f * scale;
+    const auto r = D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f);
+    for (int layer = 4; layer >= 1; --layer) { // Its shadow: soft, a little below.
+        const float spread = 5.0f * static_cast<float>(layer);
+        brush(D2D1::ColorF(0, 0, 0, 0.10f * alpha));
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(r.left - spread, r.top - spread + 12, r.right + spread, r.bottom + spread + 12), radius + spread, radius + spread), solid_.Get());
+    }
+    fillImage(*art, r, radius, alpha);
+    brush(D2D1::ColorF(1, 1, 1, 0.14f * alpha));
+    target_->DrawRoundedRectangle(corners::rect(r, radius, radius), solid_.Get(), 1.0f);
+    return r.bottom;
+}
+
 // Cinematic game launch screen: Ken Burns backdrop, radial vignette, subtle volumetric aurora
-// glow in the game's colour, backlit logo, clean orbital loader, and a frosted status pill.
+// glow in the game's colour, the backlit logo (or what the user chose), a ring and what is being waited for.
 void Renderer::drawLaunchAnimation() {
     const OwnColours own(*this);
     const float age = context_->launch_animation_seconds;
@@ -131,8 +168,13 @@ void Renderer::drawLaunchAnimation() {
     // Soft elliptical backlight directly behind the logo for instant legibility.
     drawGlowOrb(cx, logo_cy, std::min(width * 0.30f, 440.0f), std::min(height * 0.16f, 180.0f), accent, 0.20f * shown);
 
+    using Centre = AppSettings::LaunchCentre;
+    const auto centre = context_->launch_centre;
+    const bool pictured = centre == Centre::poster || centre == Centre::square || centre == Centre::medium;
     float loader_top = logo_cy + 54.0f;
-    if (auto* logo = slot(logos_)) {
+    if (const float foot = pictured ? drawLaunchPicture(cx, logo_cy, age, scale, shown) : 0; foot > 0) loader_top = foot + 38.0f;
+    else if (centre == Centre::none) loader_top = cy;
+    else if (auto* logo = centre == Centre::name ? nullptr : slot(logos_)) {
         const auto pixels = logo->bitmap->GetPixelSize();
         const auto source = logo->has_ink_bounds ? logo->ink_bounds
                                                  : D2D1::RectF(0, 0, static_cast<float>(pixels.width), static_cast<float>(pixels.height));
@@ -164,7 +206,7 @@ void Renderer::drawLaunchAnimation() {
     const float radius = std::clamp(height * 0.025f, 20.0f, 30.0f);
     const float ring_y = std::min(height - 96.0f, loader_top + radius);
     const float pi = std::numbers::pi_v<float>;
-    const float loader_alpha = shown * launch_animation::ease((age - 0.25f) / 0.5f);
+    const float loader_alpha = context_->launch_status ? shown * launch_animation::ease((age - 0.25f) / 0.5f) : 0;
 
     if (loader_alpha > 0.005f) {
         const auto ellipse = D2D1::Ellipse(D2D1::Point2F(cx, ring_y), radius, radius);
@@ -191,28 +233,15 @@ void Renderer::drawLaunchAnimation() {
             target_->DrawEllipse(ellipse, solid_.Get(), 2.4f);
         }
 
-        // 7. Frosted status pill underneath the loader.
-        if (desktop_label_font_) {
-            auto label = tr(L"Uruchamianie");
-            if (age >= 3.0f && context_->sessions && cards_ && index < cards_->size()) {
-                const auto session = context_->sessions->find(gameKey((*cards_)[index].game));
-                if (session != context_->sessions->end())
-                    label = session->second.running() ? tr(L"Oczekiwanie na okno gry") : tr(L"Oczekiwanie na start gry");
-            }
-            const std::wstring status = render_detail::upper(label);
-            const float text_w = textAdvance(status, desktop_label_font_.Get());
-            const float pill_w = text_w + 36.0f, pill_h = 26.0f;
-            const float pill_top = ring_y + radius + 18.0f;
-            if (pill_top + pill_h < height - 16.0f) {
-                const D2D1_RECT_F pill_rect = D2D1::RectF(cx - pill_w * 0.5f, pill_top, cx + pill_w * 0.5f, pill_top + pill_h);
-                const auto pill_rr = corners::rect(pill_rect, pill_h * 0.5f, pill_h * 0.5f);
-                brush(D2D1::ColorF(0.06f, 0.07f, 0.10f, 0.44f * loader_alpha));
-                target_->FillRoundedRectangle(pill_rr, solid_.Get());
-                brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.14f * loader_alpha));
-                target_->DrawRoundedRectangle(pill_rr, solid_.Get(), 1.0f);
-                textLine(status, pill_rect.left, (pill_rect.top + pill_rect.bottom) * 0.5f, pill_w,
-                         desktop_label_font_.Get(), D2D1::ColorF(0.95f, 0.96f, 0.98f, 0.88f * loader_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
-            }
+        // 7. What is being waited for, in the pill every screen uses.
+        auto label = tr(L"Uruchamianie");
+        if (age >= 3.0f && context_->sessions && cards_ && index < cards_->size()) {
+            const auto session = context_->sessions->find(gameKey((*cards_)[index].game));
+            if (session != context_->sessions->end())
+                label = session->second.running() ? tr(L"Oczekiwanie na okno gry") : tr(L"Oczekiwanie na start gry");
         }
+        ui::Chip status{.text = label, .y = ring_y + radius + 34.0f, .tone = ui::Tone::plate, .alpha = loader_alpha, .height = 32, .font = settings_body_font_.Get()};
+        status.left = cx - chipWidth(status) * 0.5f;
+        if (status.y + 16.0f < height - 16.0f) draw(status);
     }
 }

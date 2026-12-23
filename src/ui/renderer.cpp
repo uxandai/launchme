@@ -349,7 +349,6 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawGameManual(); // Instrukcja, below every dialog.
             drawProfile(); // Over any screen, from the drawer: the lowest dialog.
             drawNotificationCenter(); // Notification Center (Centrum powiadomień).
-            drawTarot(); // Over the home it opens from; the walkthrough, prompts and toasts above it.
             dialog_motion_ = context.aurelia_motion;
             drawAurelia();
             dialog_motion_ = 1;

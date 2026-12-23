@@ -77,7 +77,6 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
         auto& asset = art_.at(cover->key);
         (cover->kind == CoverMessage::Kind::poster ? asset.poster : asset.landscape) = shareImage(std::move(cover->bytes));
         art_.resize(cover->key);
-        if (cover->kind == CoverMessage::Kind::poster) tarotArtArrived(cover->key, cover->kind, asset.poster);
         if (flixActive()) for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindFlixArt(i, true);
         metroArtArrived(cover->key, cover->kind);
         if (cover->kind == CoverMessage::Kind::landscape) desktopRecentArtArrived(cover->key, cover->kind, asset.landscape); // Kontynuuj grę.
@@ -130,7 +129,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
     if (cover->kind == CoverMessage::Kind::cover) {
         if (game_switcher_ && std::any_of(switcher_games_.begin(), switcher_games_.end(), [&](const Game& game) { return gameKey(game) == cover->key; }))
             invalidateGameOverlay(); // Przełącz grę: the row's cover replaces its initial.
-        tarotArtArrived(cover->key, cover->kind, asset.cover); profileArtArrived(cover->key, cover->kind, asset.cover); screenshotsArtArrived(cover->key, cover->kind, asset.cover);
+        profileArtArrived(cover->key, cover->kind, asset.cover); screenshotsArtArrived(cover->key, cover->kind, asset.cover);
         desktopRecentArtArrived(cover->key, cover->kind, asset.cover, asset.focus); // Ostatnio grane.
     }
     if (friends_open_ && plugin_drawer_active_ && cover->kind == CoverMessage::Kind::cover) requestPluginPageArt();

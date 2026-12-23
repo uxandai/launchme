@@ -681,7 +681,7 @@ private:
     bool settingsExtraToggle(const settings_ui::Row& row);
     bool settingsExtraChoose(const settings_ui::Row& row);
     bool settingsExtraActivate(const settings_ui::Row& row);
-    // Wszystkie gry, and with Kafle Wszystkie, Glance… Glance, Tarot, Towarzyszka (and Dodaj grę) for the first row.
+    // Wszystkie gry, and with Kafle Wszystkie, Glance… Glance, Towarzyszka (and Dodaj grę) for the first row.
     std::vector<Game> homeSpecialTiles() const;
     // PSfive → Szczegóły pod rzędem (src/app/psfive_details.cpp): -1 hidden; else the focused
     // section (0 information, 1 screenshots, 2 similar games).
