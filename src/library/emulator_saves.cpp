@@ -109,12 +109,26 @@ struct Places {
     bool saves_by_rom = false, states_by_rom = false; // Beside the ROM (RetroArch's content folder, melonDS's default).
 };
 
+// "switch2", the profile a Switch 2 emulator is set up in by hand, and "switch", a Switch program Launchme does not know
+// by name: such programs keep their data as the yuzu family does, or as Ryujinx.
+bool anySwitch(std::wstring_view id) { return id == L"switch" || id == L"switch2"; }
+std::wstring_view switchLayout(std::wstring_view id, const fs::path& program, const Environment& env) {
+    if (!anySwitch(id)) return id;
+    const auto chosen = env.folders.find(std::wstring(id));
+    const auto stem = lower(program.stem().wstring());
+    const bool ryujinx = stem.starts_with(L"ryujinx") || stem.starts_with(L"ryubing") || (!program.empty() && isFolder(program.parent_path() / L"portable" / L"bis")) ||
+                         (chosen != env.folders.end() && isFolder(chosen->second / L"bis"));
+    return ryujinx ? L"ryujinx" : L"yuzu";
+}
+
 // A yuzu-family emulator's user folder: portable (user\ or nand\ beside the program), else the per-user folder named after
 // the program or its folder (forks: lichii.exe → %APPDATA%\lichii), the emulator, then the forks Launchme knows.
 fs::path yuzuFamilyFolder(std::wstring_view id, const fs::path& program, const Environment& env) {
     const auto exe = program.empty() ? fs::path{} : program.parent_path();
     if (!exe.empty() && isFolder(exe / L"nand") && !isFolder(exe / L"user" / L"nand")) return exe; // Right beside the program.
     if (!exe.empty() && isFolder(exe / L"user")) return exe / L"user";
+    if (!exe.empty() && anySwitch(id)) // A folder of another name beside it: data\nand\user\save.
+        for (const auto& child : children(exe, true)) if (isFolder(child / L"nand" / L"user" / L"save")) return child;
     std::vector<std::wstring> names;
     const auto add = [&](std::wstring name) {
         name = lower(name);
@@ -134,8 +148,9 @@ fs::path yuzuFamilyFolder(std::wstring_view id, const fs::path& program, const E
         }
         add(stem);
     }
-    add(std::wstring(id));
-    for (const auto* fork : {L"eden", L"lichii", L"citron", L"suyu", L"sudachi", L"torzu", L"yuzu"}) add(fork);
+    // A program that is none of them: its own folder or none, never another emulator's saves.
+    if (!anySwitch(id) || program.empty()) add(std::wstring(id));
+    if (!anySwitch(id) || program.empty()) for (const auto* fork : {L"eden", L"lichii", L"citron", L"suyu", L"sudachi", L"torzu", L"yuzu"}) add(fork);
     // A folder of this family: its config or NAND, so an unrelated folder named like the program is not taken.
     const auto family = [](const fs::path& folder) {
         return isFile(folder / L"config" / L"qt-config.ini") || isFolder(folder / L"nand") || isFolder(folder / L"keys");
@@ -223,13 +238,13 @@ Places places(std::wstring_view id, const fs::path& program, const Environment& 
             if (const auto close = xml.find("</mlc_path>", tag); close != std::string::npos) mlc = pathValue(xml.substr(tag + 10, close - tag - 10), p.base);
         if (mlc.empty() && !p.base.empty()) mlc = p.base / L"mlc01";
         if (!mlc.empty()) p.saves = mlc / L"usr" / L"save";
-    } else if (id == L"eden" || id == L"citron" || id == L"yuzu") {
+    } else if (id == L"eden" || id == L"citron" || id == L"yuzu" || (anySwitch(id) && switchLayout(id, program, env) == L"yuzu")) {
         p.base = pick(yuzuFamilyFolder(id, program, env));
         const auto ini = readConfig(p.base / L"config" / L"qt-config.ini");
         auto nand = pathValue(configValue(ini, "nand_directory"), p.base);
         if (nand.empty() && !p.base.empty()) nand = p.base / L"nand";
         if (!nand.empty()) p.saves = nand / L"user" / L"save";
-    } else if (id == L"ryujinx") {
+    } else if (id == L"ryujinx" || anySwitch(id)) {
         p.base = pick(isFolder(exe / L"portable" / L"bis") ? exe / L"portable" :
                  firstFolder({env.app_data / L"Ryujinx", flatpak(L"org.ryujinx.Ryujinx", L"config", L"Ryujinx")}));
         if (!p.base.empty()) {
@@ -276,7 +291,7 @@ Places places(std::wstring_view id, const fs::path& program, const Environment& 
 
 bool knownEmulator(std::wstring_view id) {
     static constexpr std::wstring_view known[] = {L"retroarch", L"dolphin", L"primehack", L"pcsx2", L"duckstation", L"rpcs3", L"shadps4", L"vita3k",
-                                                  L"ppsspp", L"cemu", L"eden", L"citron", L"yuzu", L"ryujinx", L"azahar", L"melonds", L"scummvm", L"xemu", L"xenia"};
+                                                  L"ppsspp", L"cemu", L"eden", L"citron", L"yuzu", L"ryujinx", L"switch", L"switch2", L"azahar", L"melonds", L"scummvm", L"xemu", L"xenia"};
     return std::find(std::begin(known), std::end(known), id) != std::end(known);
 }
 
@@ -346,6 +361,12 @@ std::wstring yuzuFamilyTitle(const fs::path& base, const Environment& env, std::
     }
     if (ids.size() > 1) std::erase_if(ids, [&](const auto& id) { return !saved(id); });
     return ids.size() == 1 ? ids.front() : std::wstring{};
+}
+
+// An unpacked game's folder: "Mario Kart World\base\exefs\main".
+std::wstring unpackedName(const fs::path& rom) {
+    if (lower(rom.filename().wstring()) != L"main" || lower(rom.parent_path().filename().wstring()) != L"exefs") return {};
+    return rom.parent_path().parent_path().parent_path().filename().wstring();
 }
 
 std::wstring hexLower(uint64_t value) {
@@ -453,14 +474,14 @@ std::vector<fs::path> emulatorFolders(std::wstring_view emulator, const fs::path
 
 GameSaves locate(const GameQuery& query, const Environment& environment) {
     GameSaves found;
-    const auto& id = query.emulator;
+    const std::wstring id(switchLayout(query.emulator, query.program, environment));
     if (id == L"nxnative") { // A Switch game built for this Mac: its own folder, named by the caller.
         if (std::error_code ec; isFolder(query.rom) && !fs::is_empty(query.rom, ec)) found.items.push_back(query.rom);
         found.id = query.rom.parent_path().filename().wstring();
         return found;
     }
     if (!knownEmulator(id)) { found.known = false; return found; }
-    const auto p = places(id, query.program, environment);
+    const auto p = places(query.emulator, query.program, environment);
     const auto stem = query.rom.stem().wstring();
     auto& items = found.items;
     if (id == L"retroarch" || id == L"melonds") {
@@ -538,7 +559,7 @@ GameSaves locate(const GameQuery& query, const Environment& environment) {
             return folders;
         };
         auto title = game_serials::switchTitleId(query.rom);
-        if (title.empty() && id != L"ryujinx") title = yuzuFamilyTitle(p.base, environment, {query.title, stem}, [&](const auto& one) { return !saved(one).empty(); });
+        if (title.empty() && id != L"ryujinx") title = yuzuFamilyTitle(p.base, environment, {query.title, stem, unpackedName(query.rom)}, [&](const auto& one) { return !saved(one).empty(); });
         found.id = title;
         if (title.empty()) return found;
         if (id == L"ryujinx") {

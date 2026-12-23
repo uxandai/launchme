@@ -339,6 +339,7 @@ set(LAUNCHME_LINUX_SERVICE_SOURCES
     src/platform/power_linux.cpp
     src/platform/power_plan.cpp
     src/platform/power_plan_linux.cpp
+    src/platform/achievement_card_linux.cpp
     src/platform/radios_linux.cpp
     src/platform/wifi.cpp
     src/platform/sensors.cpp

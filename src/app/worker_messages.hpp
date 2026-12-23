@@ -16,6 +16,8 @@
 #include "../model/devices.hpp"
 #include "../platform/audio.hpp"
 #include "../platform/game_activity.hpp"
+#include "../platform/power_plan.hpp"
+#include "../platform/radios.hpp"
 #include "../platform/sensors.hpp"
 #include "../platform/media_session.hpp"
 #include "../platform/steam_library_sync.hpp"

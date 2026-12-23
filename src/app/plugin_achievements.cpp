@@ -59,7 +59,7 @@ void Launcher::requestFocusedAchievements(const Game& game) {
     requestPluginAchievements(game, false, true);
 }
 
-void Launcher::requestPluginAchievements(const Game& game, bool force, bool background) {
+void Launcher::requestPluginAchievements(const Game& game, bool force, bool background, bool refresh) {
     if (!runtime_started_) return;
     if (xboxAchievements(game)) { requestXboxAchievements(game, force); return; }
     const auto provider = pluginAchievementsProvider(game);
@@ -91,7 +91,7 @@ void Launcher::requestPluginAchievements(const Game& game, bool force, bool back
     job.value = object();
     job.value.properties["game"] = *json::parse(plugins::achievementGameJson(game));
     job.value.properties["command"] = string(provider->item.command);
-    job.value.properties["refresh"] = plugins::wire::boolean(force);
+    job.value.properties["refresh"] = plugins::wire::boolean(refresh);
     // The accounts the host can ask with: the plugin never sees who they are or their tokens.
     auto accounts = object();
     accounts.properties["gog"] = plugins::wire::boolean(gog_service_ && !gog_state_.account.empty());
@@ -136,6 +136,7 @@ void Launcher::achievementsArrived(const std::string& key) {
     const auto found = plugin_achievements_.find(key);
     if (found == plugin_achievements_.end()) return;
     const auto& cache = found->second;
+    if (cache.answered && cache.message.empty()) achievementListSeen(key, cache.list); // The game runs: what is new in it.
     const bool shown = screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key;
     if (shown && cache.answered) {
         details_.achievements_unlocked = cache.list.unlocked; details_.achievements_total = cache.list.total;

@@ -72,13 +72,14 @@ int main() {
             return true;
         };
         if (!theme(L"Deck", R"({"name":"Deck","author":"Somebody","manifest_version":2,"mappings":{"deck_ui_launch_game.wav":["gone.wav","sub/go.wav"],"deck_ui_toast.wav":["../Retro/start.flac"]},"ignore":["deck_ui_show_modal.wav"]})",
-                   {L"deck_ui_navigation.wav", L"deck_ui_show_modal.wav", L"deck_ui_side_menu_fly_in.wav", L"deck_ui_hide_modal.wav", L"sub/go.wav"}) ||
+                   {L"deck_ui_navigation.wav", L"deck_ui_achievement_toast.wav", L"deck_ui_show_modal.wav", L"deck_ui_side_menu_fly_in.wav", L"deck_ui_hide_modal.wav", L"sub/go.wav"}) ||
             !theme(L"Tunes", R"({"name":"Tunes","music":true})", {L"menu_music.mp3", L"deck_ui_navigation.wav"}) ||
             !theme(L"Silent", R"({"name":"Silent"})", {L"deck_ui_toast.wav"})) return 13;
         const auto deck = sound_packs::find(sounds, L"Deck");
         if (!deck || deck->author != L"Somebody" || deck->file(Cue::focus).filename() != L"deck_ui_navigation.wav" ||
             deck->file(Cue::open).filename() != L"deck_ui_side_menu_fly_in.wav" || deck->file(Cue::back).filename() != L"deck_ui_hide_modal.wav" ||
-            deck->file(Cue::start).filename() != L"go.wav" || !deck->file(Cue::notification).empty()) return 14;
+            deck->file(Cue::start).filename() != L"go.wav" || !deck->file(Cue::notification).empty() ||
+            deck->file(Cue::achievement).filename() != L"deck_ui_achievement_toast.wav") return 14;
         if (sound_packs::find(sounds, L"Tunes") || sound_packs::find(sounds, L"Silent")) return 15;
     }
     // The list and the download: only interface sounds, the page after it, and an archive that brings more than sounds.

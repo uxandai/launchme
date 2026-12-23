@@ -112,6 +112,9 @@ struct Layout {
     static constexpr float grid_top = 112.0f;
     static constexpr float gap = 22.0f;
     static constexpr float caption_h = 56.0f;
+    // A tile's picture has the screen's own shape, as what was taken on it: 16:10 on a handheld, 21:9 on a wide one.
+    static constexpr float narrowest = 1.6f, widest = 2.4f;
+    float shape() const { return std::clamp(width / std::max(1.0f, height), narrowest, widest); }
 
     // Dropdown geometry.
     static constexpr float dropdown_width = 392.0f;
@@ -119,12 +122,12 @@ struct Layout {
     static constexpr float dropdown_row_h = 56.0f;
     static constexpr float dropdown_divider_h = 12.0f;
 
-    int columns() const { return width < 1100 ? 3 : 4; }
+    int columns() const { return width < 1100 ? 3 : width >= 2800 ? 6 : 4; }
     float tileWidth() const {
         const int cols = columns();
         return (width - margin * 2.0f - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
     }
-    float imageHeight() const { return std::round(tileWidth() * 9.0f / 16.0f); }
+    float imageHeight() const { return std::round(tileWidth() / shape()); }
     float tileHeight() const { return imageHeight() + caption_h; }
     float rowStride() const { return tileHeight() + gap; }
 

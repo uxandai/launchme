@@ -259,8 +259,11 @@ void Launcher::settingsAppearanceRows() {
             add({Id::hide_details_game_background, Control::toggle, tr(L"Ukrywaj tło gry w szczegółach gry"),
                 tr(L"Szczegóły gry na Twojej tapecie zamiast na grafice i zwiastunie."), {}, settings_.hide_details_game_background});
             if (!settings_.hide_home_game_background || !settings_.hide_details_game_background) {
-                add({Id::artwork_whole, Control::toggle, tr(L"Cały obraz tła gry"),
-                    tr(L"Bez przycinania i powiększania. Brzeg obrazu łagodnie przechodzi w tło."), {}, settings_.artwork_whole});
+                choiceRow(Id::artwork_fit, tr(L"Dopasowanie tła gry"),
+                          settings_.artwork_fit == AppSettings::ArtworkFit::whole ? tr(L"Nic nie ucina. Brzeg obrazu wygasza się w tło.") :
+                          settings_.artwork_fit == AppSettings::ArtworkFit::fill ? tr(L"Bez wygaszania. Boki obrazu mogą wyjść poza ekran.") :
+                          tr(L"Wypełnia ekran, gdy ucina niewiele. Inaczej cały obraz z wygaszonym brzegiem."),
+                          artwork_fits, static_cast<int>(settings_.artwork_fit));
                 add({Id::artwork_clarity, Control::slider, tr(L"Wyrazistość tła gry"),
                     tr(L"Na ekranie głównym i w szczegółach gry. Wyżej: jaśniejszy obraz i lżejsze cienie."), percent(settings_.artwork_clarity), false,
                     std::clamp(settings_.artwork_clarity, 0.0f, 1.0f)});

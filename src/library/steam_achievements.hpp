@@ -68,3 +68,5 @@ void sortAchievements(std::vector<SteamAchievement>& items);
 // Icon file name inside the achievements cache folder, taken from the URL's last segment
 // (Steam uses hex hashes); empty when the URL does not look like a Steam image.
 std::wstring achievementIconFile(const std::wstring& url);
+// A cache name for any https icon: Steam's own file name, else a hash of the address.
+std::wstring achievementIconCacheName(const std::wstring& url);

@@ -4,6 +4,7 @@ list(REMOVE_ITEM LAUNCHME_CORE_SOURCES
     src/platform/memory_usage_linux.cpp
     src/platform/power_linux.cpp
     src/platform/power_plan_linux.cpp
+    src/platform/achievement_card_linux.cpp
     src/platform/radios_linux.cpp
     src/platform/sensors_linux.cpp
     src/platform/system_audio_pulse.cpp
@@ -20,6 +21,7 @@ list(APPEND LAUNCHME_CORE_SOURCES
     src/mac/memory_usage_mac.cpp
     src/mac/power_mac.cpp
     src/mac/power_plan_mac.mm
+    src/mac/achievement_card_mac.mm
     src/mac/radios_mac.mm
     src/mac/wifi_mac.mm
     src/mac/proc_fs_mac.cpp

@@ -106,9 +106,8 @@ std::vector<Row> Launcher::saveCenterRows() {
             std::wstring help;
             if (emulated) {
                 const auto query = saveQuery(*game);
-                const auto* info = query ? emulators::find(query->emulator) : nullptr;
                 help = query && query->emulator == L"nxnative" ? std::wstring(tr(L"Launchme kopiuje zapisy tej gry Switch z folderu nxnative."))
-                     : info ? tr(L"Launchme kopiuje pliki zapisów z emulatora ") + std::wstring(info->name) + L"."
+                     : query ? tr(L"Launchme kopiuje pliki zapisów z emulatora ") + save_center::emulatorName(query->emulator, query->program) + L"."
                      : std::wstring(tr(L"Nie wiadomo, który emulator uruchamia tę grę."));
             } else if (ludusaviProgram().empty()) help = tr(L"Gry PC kopiuje Ludusavi: pobierz go niżej w Zapisy.");
             else help = status.ludusavi_title.empty() ? std::wstring(tr(L"Ludusavi szuka gry po ID Steam lub GOG, a potem po nazwie."))

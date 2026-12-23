@@ -132,7 +132,7 @@ int LauncherUiTest::pluginAchievements(HWND window) {
     if (state.total != 3 || state.unlocked != 2) return 4138; // No list at all any more: the counts stay.
     // Switched off in the settings: what the store says.
     app.closeAchievements();
-    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media)); app.buildSettingsRows();
+    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.openSettingsPage(settings_ui::Page::achievements);
     {
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::keep_achievements; });
         if (row == app.settings_rows_.end() || !row->checked) return 4139;

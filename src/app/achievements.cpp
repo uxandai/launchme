@@ -27,13 +27,6 @@ std::wstring localDate(uint64_t unix_time) {
         !GetDateFormatEx(i18n::localeName(), DATE_SHORTDATE, &local, nullptr, text, static_cast<int>(std::size(text)), nullptr)) return {};
     return text;
 }
-std::wstring percent(float value) {
-    wchar_t text[16]{};
-    swprintf_s(text, value < 10 ? L"%.1f" : L"%.0f", value);
-    std::wstring result = text;
-    if (i18n::language() != i18n::Language::en) std::replace(result.begin(), result.end(), L'.', L',');
-    return result + tr(L"% graczy");
-}
 bool looksLikeImage(const std::vector<uint8_t>& bytes) {
     return bytes.size() >= 64 && ((bytes[0] == 0xff && bytes[1] == 0xd8) || (bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G'));
 }
@@ -46,15 +39,6 @@ std::vector<uint8_t> readImage(const std::filesystem::path& file) {
         if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) bytes.clear();
     }
     return looksLikeImage(bytes) ? bytes : std::vector<uint8_t>{};
-}
-// A cache name for any https icon: Steam's own file name, else a hash of the URL.
-std::wstring iconFile(const std::wstring& url) {
-    if (auto steam = achievementIconFile(url); !steam.empty()) return steam;
-    uint64_t hash = 1469598103934665603ULL;
-    for (const wchar_t c : url) { hash ^= static_cast<uint16_t>(c); hash *= 1099511628211ULL; }
-    wchar_t name[32]{};
-    swprintf_s(name, L"%016llx.img", static_cast<unsigned long long>(hash));
-    return name;
 }
 }
 
@@ -175,7 +159,7 @@ void Launcher::initializeAchievements() {
                 if (!message->bytes.empty()) post(std::move(message));
                 continue;
             }
-            const auto name = iconFile(job.url);
+            const auto name = achievementIconCacheName(job.url);
             if (name.empty() || job.folder.empty()) continue;
             const auto file = icons / job.folder / name;
             message->bytes = readImage(file);
@@ -318,11 +302,11 @@ void Launcher::showAchievementList(const SteamAchievements& list, bool final) {
             state.all_items.push_back({secret || item.name.empty() ? std::wstring(tr(L"Ukryte osiągnięcie")) : item.name,
                                        secret ? std::wstring{} : item.description,
                                        item.achieved ? (item.unlocked_at ? tr(L"Zdobyte ") + localDate(item.unlocked_at) : std::wstring(tr(L"Zdobyte"))) :
-                                       item.global_percent >= 0 ? percent(item.global_percent) : std::wstring{},
+                                       item.global_percent >= 0 ? achievements_ui::players(item.global_percent) : std::wstring{},
                                        item.achieved,
                                        item.achieved && item.unlocked_at ? localDate(item.unlocked_at) : std::wstring{},
                                        item.global_percent,
-                                       item.global_percent >= 0 ? percent(item.global_percent) : std::wstring{}, item.kept});
+                                       item.global_percent >= 0 ? achievements_ui::players(item.global_percent) : std::wstring{}, item.kept});
             state.all_icons.push_back(item.icon);
         }
         applyAchievementFilter();

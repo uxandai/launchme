@@ -90,6 +90,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::soundtracks: return tr(L"Odtwarzacz soundtracków");
     case Page::performance: return tr(L"Wydajność");
     case Page::phone: return tr(L"Telefon");
+    case Page::achievements: return tr(L"Osiągnięcia");
     case Page::sunshine: return L"Sunshine / Apollo";
     case Page::romm: return tr(L"Serwer RomM");
     case Page::service_keys: return tr(L"Klucze usług");
@@ -623,10 +624,6 @@ void Launcher::buildSettingsRows() {
             language.value = language.choices[static_cast<size_t>(language.choice)].label;
             add(std::move(language));
         }
-        section(tr(L"Osiągnięcia"));
-        add({Id::keep_achievements, Control::toggle, tr(L"Pamiętaj zdobyte osiągnięcia"),
-            tr(L"Zostają zdobyte, nawet gdy sklep je zapomni, na przykład po ponownej instalacji gry. Do sklepu nic nie jest wysyłane."),
-            {}, settings_.keep_achievements});
         section(tr(L"Okładki"));
         add({Id::bulk_covers, Control::action, tr(L"Pobierz brakujące okładki"),
             tr(L"Kwadratowe, pionowe i poziome."), tr(L"Otwórz")});
@@ -1192,6 +1189,7 @@ void Launcher::buildSettingsRows() {
             break;
         }
         if (settings_state_.at(Page::phone)) { phoneSettingsRows(); break; }
+        if (settings_state_.at(Page::achievements)) { achievementSettingsRows(); break; }
         if (settings_state_.at(Page::sunshine)) {
             add({Id::sunshine_enabled, Control::toggle, tr(L"Integracja Sunshine / Apollo"),
                 sunshine_syncing_ ? std::wstring(tr(L"Synchronizacja z hostem…"))
@@ -1256,9 +1254,8 @@ void Launcher::buildSettingsRows() {
         add({Id::notifications_dnd, Control::toggle, tr(L"Nie przeszkadzać podczas gry"),
             tr(L"W trakcie gry powiadomienia trafiają po cichu do Centrum powiadomień."),
             {}, settings_.notifications_dnd});
-        add({Id::steam_achievement_toasts, Control::toggle, tr(L"Osiągnięcia Steam w stylu Launchme"),
-            tr(L"Własna karta osiągnięcia także w grach Steam. Kartę Steam wyłączysz w jego ustawieniach powiadomień."),
-            {}, settings_.steam_achievement_toasts});
+        pageRow(Page::achievements, tr(L"Osiągnięcia"), tr(L"Karta nad grą, jej miejsce i dźwięk, źródła oraz trwała kopia zdobytych."),
+                settings_.achievement_cards ? tr(L"Włączone") : tr(L"Wyłączone"));
         section(tr(L"Komputer"));
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
                 tr(L"Ustawienia, biblioteka i grafiki; także import z Playnite."),

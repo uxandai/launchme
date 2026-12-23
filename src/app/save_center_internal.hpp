@@ -3,6 +3,7 @@
 #include "../model/counts.hpp"
 #include "../i18n/size_text.hpp"
 #include "../model/game.hpp"
+#include "../library/emulators.hpp"
 #include "../library/save_snapshots.hpp"
 #include "../platform/unix_time.hpp"
 #include "../platform/user_config.hpp"
@@ -11,8 +12,10 @@
 #include <algorithm>
 #include <ctime>
 #include <cwchar>
+#include <cwctype>
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace save_center {
 // Launchme's own backups: <data>\save-backups\games\<key> and …\emulators\<id>.
@@ -29,6 +32,15 @@ inline constexpr std::wstring_view undo_backup = L"\x1F" L"before-restore";
 // Launchme copies the emulator's save files of it itself.
 inline bool emulatorGame(const Game& game) { return game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC" && !game.rom.empty(); }
 
+
+// An emulator as the player knows it: a profile set up by hand ("Switch 2") by its program, "Lichii".
+inline std::wstring emulatorName(std::wstring_view id, const std::filesystem::path& program) {
+    const auto* info = emulators::find(id);
+    if (info && !info->manual_only) return std::wstring(info->name);
+    auto name = program.stem().wstring();
+    if (!name.empty()) { name.front() = static_cast<wchar_t>(std::towupper(name.front())); return name; }
+    return info ? std::wstring(info->name) : std::wstring(id);
+}
 
 // "Dziś, 14:32", "Wczoraj, 09:05", "18.12.2026, 14:32"; empty for 0.
 inline std::wstring whenLabel(uint64_t seconds) {

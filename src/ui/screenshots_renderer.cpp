@@ -91,6 +91,16 @@ struct NoCoverUpscale {
 };
 }
 
+// A screenshot in a tile: filling it when the shapes are nearly the same, else whole on the tile's own dark ground
+// (21:9 among 16:9 and the other way round), never cut.
+void Renderer::fillScreenshot(Cover& shot, D2D1_RECT_F r, float radius, float alpha) {
+    if (!shot.bitmap) return;
+    const auto pixels = shot.bitmap->GetPixelSize();
+    const float frame = (r.right - r.left) / std::max(1.0f, r.bottom - r.top);
+    const float shape = static_cast<float>(pixels.width) / static_cast<float>(std::max(1u, pixels.height));
+    fillImage(shot, r, radius, alpha, false, nullptr, std::abs(shape / frame - 1) > 0.08f);
+}
+
 void Renderer::drawScreenshots() {
     drawBackground();
     const auto* state = context_->screenshots;
@@ -258,10 +268,10 @@ void Renderer::drawScreenshots() {
             brush(color(0.08f, 0.09f, 0.11f, (focused ? 0.94f : hovered ? 0.86f : 0.78f) * alpha));
             target_->FillRoundedRectangle(card_rr, solid_.Get());
 
-            // Thumbnail image (16:9 top area).
+            // The picture, over the caption.
             const auto pic = D2D1::RectF(card.left, card.top, card.right, card.top + scaled_img_h);
             if (static_cast<size_t>(i) < screenshot_thumbs_.size() && screenshot_thumbs_[static_cast<size_t>(i)].bitmap) {
-                fillImage(screenshot_thumbs_[static_cast<size_t>(i)], pic, radius, alpha * reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
+                fillScreenshot(screenshot_thumbs_[static_cast<size_t>(i)], pic, radius, alpha * reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
             } else {
                 brush(color(0.05f, 0.06f, 0.08f, alpha));
                 target_->FillRoundedRectangle(corners::rect(pic, radius, radius), solid_.Get());
@@ -694,7 +704,13 @@ void Renderer::drawDesktopScreenshots() {
         const float gap = 14.0f;
         const int cols = std::clamp(static_cast<int>((avail + gap) / 280.0f), 2, 4);
         const float tile_w = (avail - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
-        const float img_h = std::round(tile_w * 9.0f / 16.0f);
+        // The shape of the screen the window is on, as the pictures taken there (screenshots_ui::Layout::shape).
+        MONITORINFO monitor{sizeof(monitor)};
+        float shape = 16.0f / 9.0f;
+        if (GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor) && monitor.rcMonitor.bottom > monitor.rcMonitor.top)
+            shape = std::clamp(static_cast<float>(monitor.rcMonitor.right - monitor.rcMonitor.left) / static_cast<float>(monitor.rcMonitor.bottom - monitor.rcMonitor.top),
+                               screenshots_ui::Layout::narrowest, screenshots_ui::Layout::widest);
+        const float img_h = std::round(tile_w / shape);
         const float cap_h = 52.0f;
         const float tile_h = img_h + cap_h;
         const float s = view.scroll;
@@ -723,9 +739,14 @@ void Renderer::drawDesktopScreenshots() {
                 const Rect tall{pic.left, pic.top, pic.right, pic.bottom + 12};
                 target_->PushAxisAlignedClip(D2D1::RectF(pic.left - 1, pic.top - 1, pic.right + 1, pic.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
                 desktopFill(tall, 10, color(0.08f, 0.09f, 0.11f));
-                if (static_cast<size_t>(i) < screenshot_thumbs_.size() && screenshot_thumbs_[static_cast<size_t>(i)].bitmap)
-                    fillImage(screenshot_thumbs_[static_cast<size_t>(i)], box(tall), 10, reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
                 target_->PopAxisAlignedClip();
+                if (static_cast<size_t>(i) < screenshot_thumbs_.size() && screenshot_thumbs_[static_cast<size_t>(i)].bitmap)
+                    for (const bool rounded : {true, false}) { // One picture in two parts: only its upper corners are the card's.
+                        const float seam = std::round(pic.bottom - 12);
+                        target_->PushAxisAlignedClip(D2D1::RectF(pic.left - 1, rounded ? pic.top - 1 : seam, pic.right + 1, rounded ? seam : pic.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+                        fillScreenshot(screenshot_thumbs_[static_cast<size_t>(i)], box(pic), rounded ? 10.0f : 0.0f, reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
+                        target_->PopAxisAlignedClip();
+                    }
             }
             if (static_cast<size_t>(i) >= screenshot_thumbs_.size() || !screenshot_thumbs_[static_cast<size_t>(i)].bitmap) {
                 drawScreenshotGlyph((pic.left + pic.right) * 0.5f, (pic.top + pic.bottom) * 0.5f, 34.0f, gray(0.45f));

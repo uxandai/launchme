@@ -21,8 +21,8 @@
 namespace audio_output { class Engine; class Voice; }
 
 // open, back, start: UI SFX's cues beside its focus one (navigation), played whole; empty with the
-// synthesized sound.
-enum class SoundCue { navigation, toast, boot, music, achievement, open, back, start };
+// synthesized sound. set_achievement: the chosen set's own achievement sound, when it has one.
+enum class SoundCue { navigation, toast, boot, music, achievement, open, back, start, set_achievement };
 
 inline int soundCueSlot(SoundCue cue) {
     switch (cue) {
@@ -53,7 +53,9 @@ public:
     void key(key_sound::Key key); // A key of the on-screen keyboard.
     void jingle(jingles::Tune tune); // The start, the exit; the logo's with the logo itself.
     void toast();
-    void achievement(); // An achievement unlocked over a game (assets/achievement.mp3), at half volume.
+    void achievement(); // An achievement unlocked over a game: the older sound (assets/achievement.mp3), at half volume.
+    bool setAchievement(); // The chosen sound set's; false: it has none.
+    void achievement(jingles::Tune tune); // Launchme's own; both have a choice of their own, whatever the interface's sounds.
     void prepareBoot() { boot_pending_ = true; }
     void boot();
     void skipBoot() { boot_pending_ = false; } // The desktop window starts silently: music is not left waiting.
@@ -160,7 +162,7 @@ private:
     UiSounds ui_;
     uint64_t last_back_ = 0;
     AudioClip boot_clip_;
-    AudioClip achievement_clip_;
+    AudioClip achievement_clip_, set_achievement_clip_;
     AudioClip music_clip_;
     AudioClip pending_music_;
     std::unique_ptr<audio_output::Voice> music_voice_;

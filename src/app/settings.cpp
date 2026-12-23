@@ -203,7 +203,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
-    renderer_.setArtworkFit(settings_.artwork_whole, settings_.artwork_clarity);
+    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity);
     setBackgrounds4k(settings_.backgrounds_4k);
     renderer_.setTileShape(settings_.tile_shape);
     renderer_.setPanelBorders(settings_.panel_borders);
@@ -594,6 +594,7 @@ void Launcher::settingsActivate() {
         openBulkCovers(std::move(games), true); // Starts at once: the row asked for exactly this.
         return;
     }
+    if (row.id == Id::achievement_try) { achievement_try_rare_ = !achievement_try_rare_; testAchievementToast(achievement_try_rare_ ? L"achievement-test" : L"achievement-test:rare"); return; }
     if (row.id == Id::screensaver_start) { startScreensaver(); return; } // Also while it is switched off: a preview.
     if (transferSetting(row)) return; // Kopia i przenoszenie (transfer.cpp).
     if (storageSettingsActivate(row)) return; // Pamięć masowa (storage.cpp).

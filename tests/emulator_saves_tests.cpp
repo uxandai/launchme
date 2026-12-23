@@ -97,6 +97,43 @@ int main() {
         touch(beside / "save.dat");
         const auto near_program = locate({L"eden", root / "emu" / "beside" / "lichii.exe", root / "roms" / "Kart [0400C3F00006E000].nsp", L"Game"}, env);
         if (near_program.items.size() != 1 || !same(near_program.items[0], beside)) return 40;
+
+        // The same with Lichii set up as the "Switch 2" emulator, as a Switch 2 game's usually is: beside the program, in
+        // AppData, in a folder of another name; by the file's ID, by the emulator's own list, or by the unpacked game's.
+        const auto second = [&](const fs::path& program, const fs::path& rom, std::wstring title = L"Game") { return locate({L"switch2", program, rom, std::move(title)}, env); };
+        const auto direct = second(root / "emu" / "beside" / "lichii.exe", root / "roms" / "Kart [0400C3F00006E000].nsp");
+        if (!direct.known || direct.items.size() != 1 || !same(direct.items[0], beside)) return 41;
+        const auto roaming = second(root / "emu" / "Lichii" / "lichii.exe", root / "roms" / "game.xci", L"Mario Kart World");
+        if (!roaming.known || roaming.id != L"0400C3F00006E000" || roaming.items.size() != 1 || !same(roaming.items[0], older)) return 42;
+        const auto unpacked = root / "roms" / "Ocarina of Time" / "base" / "exefs";
+        touch(unpacked / "main");
+        const auto listed_name = second(root / "emu" / "Lichii" / "lichii.exe", unpacked / "main");
+        if (listed_name.id != L"0400486024DEC000" || listed_name.items.size() != 1 || !same(listed_name.items[0], newer)) return 43;
+        {   // main.npdm beside it says the title by itself.
+            std::string meta(0x100, '\0');
+            meta.replace(0, 4, "META"); meta[0x70] = '\x80'; meta.replace(0x80, 4, "ACI0");
+            const unsigned char id[8] = {0x00, 0xE0, 0x06, 0x00, 0xF0, 0xC3, 0x00, 0x04};
+            for (int i = 0; i < 8; ++i) meta[0x90 + i] = static_cast<char>(id[i]);
+            const auto folder = root / "roms" / "dump" / "base" / "exefs";
+            touch(folder / "main");
+            std::ofstream(folder / "main.npdm", std::ios::binary) << meta;
+            if (second(root / "emu" / "Lichii" / "lichii.exe", folder / "main").id != L"0400C3F00006E000") return 44;
+        }
+        const auto elsewhere = root / "emu" / "other" / "data" / "nand" / "user" / "save" / "0000000000000000" / "00000000000000010000000000000003" / "0400C3F00006E000";
+        touch(elsewhere / "save.dat");
+        const auto unknown = second(root / "emu" / "other" / "second.exe", root / "roms" / "Kart [0400C3F00006E000].nsp");
+        if (unknown.items.size() != 1 || !same(unknown.items[0], elsewhere)) return 45;
+        // A program with no data found is not given another emulator's saves; a chosen folder is used.
+        fs::create_directories(root / "emu" / "empty");
+        const auto strange = second(root / "emu" / "empty" / "second.exe", root / "roms" / "Kart [0400C3F00006E000].nsp");
+        if (!strange.known || !strange.items.empty() || !dataFolder(L"switch2", root / "emu" / "empty" / "second.exe", env).empty()) return 46;
+        env.folders[L"switch2"] = root / "emu" / "beside";
+        if (second(root / "emu" / "empty" / "second.exe", root / "roms" / "Kart [0400C3F00006E000].nsp").items.size() != 1) return 47;
+        env.folders.clear();
+        // Ryujinx set up there: its own layout.
+        fs::create_directories(root / "emu" / "ryu" / "portable" / "bis" / "user" / "save");
+        if (!same(dataFolder(L"switch2", root / "emu" / "ryu" / "Ryujinx.exe", env), root / "emu" / "ryu" / "portable")) return 48;
+        if (!knows(L"switch2") || !knows(L"switch") || knows(L"ps5")) return 49;
     }
 
     // A Switch game built for the Mac (nxnative): the folder the launcher names, once something is saved in it.

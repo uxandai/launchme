@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "../ui/artwork_fit.hpp"
 #include "../artwork/local_artwork.hpp"
 #include "../artwork/artwork_sources.hpp"
 #include "../artwork/cover_cache.hpp"
@@ -308,7 +309,10 @@ void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> i
     artwork_state_ = {};
     artwork_pages_.clear(); artwork_page_key_.clear();
     artwork_state_.game = game;
-    artwork_state_.whole_backgrounds = settings_.artwork_whole && !desktop_mode_; // The desktop's banner still crops them.
+    // Nothing to crop where backgrounds are shown whole; the desktop's banner still crops them.
+    const auto view = renderer_.viewport();
+    artwork_state_.whole_backgrounds = !desktop_mode_ && (settings_.artwork_fit == AppSettings::ArtworkFit::whole ||
+        (settings_.artwork_fit == AppSettings::ArtworkFit::automatic && !artwork_fit::fills(artwork_fit::store_picture, view.width / std::max(1.0f, view.height))));
     artwork_state_.source = artwork_state_.override_source = selectedArtworkSource(game, coverCacheDirectory());
     artwork_state_.query = game.name;
     artwork_state_.tile_key = std::move(tile_key);

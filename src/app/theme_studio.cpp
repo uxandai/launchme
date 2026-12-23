@@ -223,7 +223,7 @@ void Launcher::themeBuildOptions() {
             options.back().section = tr(L"Tła gier");
             toggle(Id::hide_details_game_background, L"Ukrywaj tło gry w szczegółach gry", s.hide_details_game_background);
             if (!s.hide_home_game_background || !s.hide_details_game_background) {
-                toggle(Id::artwork_whole, L"Cały obraz tła gry", s.artwork_whole);
+                cards(Id::artwork_fit, Look::backdrop, L"Dopasowanie tła gry", static_cast<int>(s.artwork_fit), names(artwork_fits, artwork_fits.size()));
                 slider(Id::artwork_clarity, L"Wyrazistość tła gry", s.artwork_clarity, percent(s.artwork_clarity));
             }
             if (s.wallpaper != AppSettings::WallpaperKind::none) {

@@ -33,7 +33,7 @@ int LauncherUiTest::artworkFit(HWND window) {
     std::filesystem::path shot;
     const auto capture = [&](const wchar_t* name) {
         app.snapCardsForTransition(); app.detail_ = 1; app.screen_transition_ = 1; app.arrived_ = 5;
-        app.renderer_.setArtworkFit(app.settings_.artwork_whole, app.settings_.artwork_clarity);
+        app.renderer_.setArtworkFit(app.settings_.artwork_fit, app.settings_.artwork_clarity);
         app.paint(); app.paint();
         shot = captures / name;
         return app.renderer_.captureForTest(shot, [&] { app.paint(); });
@@ -59,11 +59,11 @@ int LauncherUiTest::artworkFit(HWND window) {
     // The game's page: cropped to fill, then whole.
     app.screen_ = ScreenMode::details;
     const Part top{0.80f, 0.10f, 0.95f, 0.22f}, low{0.965f, 0.60f, 0.99f, 0.66f};
-    app.settings_.artwork_whole = false;
+    app.settings_.artwork_fit = AppSettings::ArtworkFit::fill;
     wide();
     if (!capture(L"artwork-details-fill.png")) return 25002;
     const double filled_top = light(top), filled_low = light(low);
-    app.settings_.artwork_whole = true;
+    app.settings_.artwork_fit = AppSettings::ArtworkFit::whole;
     if (!capture(L"artwork-details-whole.png")) return 25003;
     const double whole_top = light(top), whole_low = light(low);
     if (filled_top < 0 || whole_low < 0) return 25004;
@@ -83,17 +83,28 @@ int LauncherUiTest::artworkFit(HWND window) {
         place(pngFixture(230, 320, 180));
         if (!capture(L"artwork-same-shape.png")) return 25009;
         const double same = light(low);
-        app.settings_.artwork_whole = false;
+        app.settings_.artwork_fit = AppSettings::ArtworkFit::fill;
         if (!capture(L"artwork-same-shape-fill.png") || std::abs(light(low) - same) > 1.5) return 25010;
-        app.settings_.artwork_whole = true;
+        app.settings_.artwork_fit = AppSettings::ArtworkFit::whole;
         place(pngFixture(230, 280, 210));
         if (!capture(L"artwork-narrow.png")) return 25011;
         if (dark && light({0.01f, 0.03f, 0.05f, 0.05f}) > light({0.90f, 0.03f, 0.95f, 0.05f}) * 0.5) return 25012;
+        // By itself: the wide picture whole on this screen, one nearly of its shape filling it.
+        app.settings_.artwork_fit = AppSettings::ArtworkFit::automatic;
+        if (!capture(L"artwork-narrow-automatic.png")) return 25022;
+        const Part corner{0.01f, 0.03f, 0.05f, 0.05f};
+        const double by_itself = light(corner);
+        app.settings_.artwork_fit = AppSettings::ArtworkFit::fill;
+        if (!capture(L"artwork-narrow-fill.png") || std::abs(light(corner) - by_itself) > 1.5) return 25023;
+        app.settings_.artwork_fit = AppSettings::ArtworkFit::automatic;
+        wide();
+        if (!capture(L"artwork-details-automatic.png") || (dark && std::abs(light(low) - whole_low) > 1.5)) return 25024;
+        app.settings_.artwork_fit = AppSettings::ArtworkFit::whole;
         // A poster standing in for a background is cropped as before: whole, it would be a strip.
         place(pngFixture(230, 200, 300));
         if (!capture(L"artwork-poster.png")) return 25013;
         const double poster = light(low);
-        app.settings_.artwork_whole = false;
+        app.settings_.artwork_fit = AppSettings::ArtworkFit::fill;
         if (!capture(L"artwork-poster-fill.png") || std::abs(light(low) - poster) > 1.5) return 25014;
     }
 
@@ -106,28 +117,40 @@ int LauncherUiTest::artworkFit(HWND window) {
         app.focusCard(static_cast<size_t>(card - app.cards_.begin()));
         wide(); if (real) app.renderer_.setLogo(app.selected_, file(L"logo.png"));
         for (const bool whole : {false, true}) {
-            app.settings_.artwork_whole = whole;
+            app.settings_.artwork_fit = whole ? AppSettings::ArtworkFit::whole : AppSettings::ArtworkFit::fill;
             app.settings_.artwork_clarity = whole ? 0.75f : 0.5f;
             if (!capture((std::wstring(L"artwork-home-") + name + (whole ? L"-whole.png" : L"-fill.png")).c_str())) return 25016;
         }
     }
 
     // Ustawienia and the studio change them; without any game background there is nothing to set.
-    app.settings_.artwork_whole = false; app.settings_.artwork_clarity = 0.5f;
+    app.settings_.artwork_fit = AppSettings::ArtworkFit::fill; app.settings_.artwork_clarity = 0.5f;
     app.openSettings();
     app.settings_state_.open(settings_ui::Page::backdrop); app.buildSettingsRows();
     const auto row = [&](Id id) {
         const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& one) { return one.id == id; });
         return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());
     };
-    if (row(Id::artwork_whole) < 0 || row(Id::artwork_clarity) < 0) return 25017;
-    app.settingsToggle(app.settings_rows_[static_cast<size_t>(row(Id::artwork_whole))]);
-    if (!app.settings_.artwork_whole) return 25018;
+    if (row(Id::artwork_fit) < 0 || row(Id::artwork_clarity) < 0) return 25017;
+    app.settings_state_.choice = static_cast<int>(AppSettings::ArtworkFit::whole);
+    app.settingsChoose(app.settings_rows_[static_cast<size_t>(row(Id::artwork_fit))]);
+    if (app.settings_.artwork_fit != AppSettings::ArtworkFit::whole) return 25018;
     app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
     app.settings_state_.selected[static_cast<size_t>(app.settings_state_.category)] = row(Id::artwork_clarity); app.settingsSetLevel(0.8f);
     if (std::abs(app.settings_.artwork_clarity - 0.8f) > 0.001f) return 25019;
     if (!capture(L"artwork-settings.png")) return 25020;
+    app.settings_.artwork_fit = AppSettings::ArtworkFit::automatic; app.buildSettingsRows();
+    app.settings_state_.selected[static_cast<size_t>(app.settings_state_.category)] = row(Id::artwork_fit); app.ensureSettingVisible();
+    for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
+    if (!capture(L"artwork-settings-fit.png")) return 25025;
+    app.themeStudio(true); app.themeSetTab(static_cast<int>(theme_ui::Tab::wallpaper));
+    const auto option = std::find_if(app.theme_.options.begin(), app.theme_.options.end(), [](const auto& one) { return one.id == Id::artwork_fit; });
+    if (option == app.theme_.options.end() || option->cards.size() != 3) return 25026;
+    app.theme_.row = static_cast<int>(option - app.theme_.options.begin());
+    for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
+    if (!capture(L"artwork-studio-fit.png")) return 25027;
+    app.themeStudio(false);
     app.settings_.hide_home_game_background = app.settings_.hide_details_game_background = true; app.buildSettingsRows();
-    if (row(Id::artwork_whole) >= 0 || row(Id::artwork_clarity) >= 0) return 25021;
+    if (row(Id::artwork_fit) >= 0 || row(Id::artwork_clarity) >= 0) return 25021;
     return 0;
 }

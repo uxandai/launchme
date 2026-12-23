@@ -41,6 +41,10 @@ std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) cons
 #endif
         std::wstring id(found ? std::wstring_view(found->id) : emulators::forProgram(program));
         if (id.empty() && rule->system == L"switch") id = L"switch"; // Unknown build. Check its portable folder on the worker.
+        if (id == L"switch2") { // A profile set up by hand: the emulator its program is; an unknown one, by its portable folder.
+            id = emulators::forProgram(program);
+            if (id.empty() || id == L"switch2") id = L"switch";
+        }
         const auto* info = emulators::find(id);
         result.emulator = true;
         result.query = {id, program, game.rom, game.name};

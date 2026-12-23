@@ -166,6 +166,8 @@ public:
     static int trayAndBackgroundCrop(HWND window); // tray_ui_cases.hpp
     static int recentSessions(HWND window);
     static int drawerPages(HWND window); // drawer_page_ui_cases.hpp
+    static int achievementCards(HWND window); // achievement_cards_ui_cases.hpp
+    static int wideScreen(HWND window);  // wide_screen_ui_cases.hpp
     static int onscreenKeyboard(HWND window);
     static int battlenet(HWND window);
     static int ubisoft(HWND window);

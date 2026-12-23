@@ -200,7 +200,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    emulation_launch_intro, emulation_intros_folder,
                    exit_animation, exit_color, boot_logo, tv_text, less_motion, quick_bar_fold, launch_centre, launch_status,
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
-                   wallpaper_upscale, backgrounds_4k, artwork_whole, artwork_clarity,
+                   wallpaper_upscale, backgrounds_4k, artwork_fit, artwork_clarity,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
                    ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_keys, ui_sound_jingles, ui_sound_packs,
                    sound_themes, sound_theme, sound_themes_more, sound_themes_retry,
@@ -212,7 +212,10 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    storage_refresh, storage_drive, storage_duplicate, storage_clear_cache, storage_game,
                    storage_sort, storage_drive_filter,
                    // Powiadomienia (src/app/notifications.cpp): Do Not Disturb while playing + open Notification Center.
-                   notifications_dnd, notifications_open, steam_achievement_toasts, keep_achievements,
+                   notifications_dnd, notifications_open,
+                   // System → Osiągnięcia (src/app/achievement_settings.cpp): the card over a game and whose achievements get it.
+                   achievement_cards, achievement_place, achievement_sound, achievement_try, achievement_local, steam_achievement_toasts, achievement_aurelia,
+                   achievement_gog, achievement_epic, achievement_xbox, achievement_retro, achievement_trophies, keep_achievements,
                    // Emulacja: BIOS verifier rescan.
                    emulation_bios_rescan,
                    // System → Streaming: Sunshine / Apollo integration (src/net/sunshine.hpp).
@@ -255,6 +258,7 @@ enum class Page {
     // Biblioteka → Emulacja: the ROM folder, the emulators and the console row; one system (key: its folder).
     emulation, emulation_system,
     phone, // System → Telefon: launchme in the phone's browser.
+    achievements, // System → Osiągnięcia: the card over a game, by where they are earned, and the lasting copy.
     romm, // Emulacja → Serwer RomM: the player's own ROM server.
     fps_limiter, // Funkcje -> FPS i limiter: the widget, its graph, the frame limiter and the limits of single games.
     dualsense, // Granie i kontrolery -> DualSense: Bluetooth BT+ bridge, speaker/haptics/mic, drivers and DSX UDP 6969.
@@ -406,6 +410,12 @@ inline constexpr std::array<const wchar_t*, 3> tile_entrances{trKey(L"Powiększa
 // Indexed like AppSettings::FocusGap.
 inline constexpr std::array<const wchar_t*, 3> focus_gaps{trKey(L"Brak"), trKey(L"Obrys odsunięty na zewnątrz"), trKey(L"Grafika odsunięta do środka")};
 // Indexed like AppSettings::SearchArt.
+// Indexed like AppSettings::AchievementPlace.
+inline constexpr std::array<const wchar_t*, 4> achievement_sound_names{trKey(L"Z zestawu dźwięków"), trKey(L"Dzwonki"), trKey(L"Klasyczny"), trKey(L"Brak")}; // AppSettings::AchievementSound.
+inline constexpr std::array<const wchar_t*, 6> achievement_place_names{trKey(L"Prawy dolny róg"), trKey(L"Na dole pośrodku"), trKey(L"Lewy dolny róg"),
+                                                                       trKey(L"Prawy górny róg"), trKey(L"Na górze pośrodku"), trKey(L"Lewy górny róg")};
+// Indexed like AppSettings::ArtworkFit.
+inline constexpr std::array<const wchar_t*, 3> artwork_fits{trKey(L"Automatycznie"), trKey(L"Cały obraz"), trKey(L"Wypełnij ekran")};
 inline constexpr std::array<const wchar_t*, 3> search_arts{trKey(L"Kwadratowe okładki"), trKey(L"Pionowe plakaty"), trKey(L"Poziome kafle")};
 // Indexed like AppSettings::OverlayKey and AppSettings::OverlayPad.
 inline constexpr std::array<const wchar_t*, 5> overlay_keys{L"Shift+Tab", L"Ctrl+Tab", L"Shift+F1", L"Ctrl+Shift+O", trKey(L"Wyłączony")};

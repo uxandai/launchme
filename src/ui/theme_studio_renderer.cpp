@@ -252,6 +252,42 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         for (int tile = 0; tile < 4; ++tile) target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + tile * w * 0.26f, art_cy, x + tile * w * 0.26f + w * 0.22f, art_cy + w * 0.22f), 4, 4), solid_.Get());
         break;
     }
+    case Look::backdrop: { // Small screens with a wide picture: fading out below, filled past the sides; "automatic" is a usual screen with the first beside a wide one filled.
+        const auto screen = [&](D2D1_RECT_F r, bool filled) {
+            const float w = r.right - r.left, h = r.bottom - r.top, low = filled ? r.bottom : r.top + h * 0.72f;
+            brush(gray(0, 0.55f)); target_->FillRectangle(r, solid_.Get());
+            const auto picture = [&](D2D1_RECT_F p, float strength) { // A sky, a sun and two hills.
+                target_->PushAxisAlignedClip(p, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                const float pw = p.right - p.left, ph = p.bottom - p.top, base = p.bottom;
+                brush(uiAccent(0.34f * strength)); target_->FillRectangle(p, solid_.Get());
+                brush(gray(1, 0.75f * strength)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(p.left + pw * 0.7f, p.top + ph * 0.3f), ph * 0.13f, ph * 0.13f), solid_.Get());
+                brush(uiAccent(0.55f * strength)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(p.left + pw * 0.74f, base + ph * 0.12f), pw * 0.34f, ph * 0.52f), solid_.Get());
+                brush(uiAccent(0.85f * strength)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(p.left + pw * 0.28f, base + ph * 0.14f), pw * 0.36f, ph * 0.62f), solid_.Get());
+                target_->PopAxisAlignedClip();
+            };
+            const float past = filled && index == 2 ? w * 0.2f : 0;
+            if (past) picture(D2D1::RectF(r.left - past, r.top, r.right + past, low), 0.35f); // What the screen's sides cut off.
+            if (past) { target_->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); brush(gray(0, 1)); target_->FillRectangle(r, solid_.Get()); }
+            picture(D2D1::RectF(r.left - past, r.top, r.right + past, low), 1);
+            if (past) target_->PopAxisAlignedClip();
+            if (!filled) { // The faded edge.
+                constexpr int steps = 10;
+                const float from = r.top + h * 0.34f, step = (low - from) / steps;
+                for (int i = 0; i < steps; ++i) {
+                    brush(gray(0.03f, static_cast<float>(i + 1) / steps));
+                    target_->FillRectangle(D2D1::RectF(r.left, from + step * i, r.right, i + 1 == steps ? low + 0.5f : from + step * (i + 1)), solid_.Get());
+                }
+            }
+            brush(ink); target_->DrawRoundedRectangle(corners::rect(r, 2, 2), solid_.Get(), 1.5f);
+        };
+        const float h = std::min(art_h, 38.0f), top_edge = art_cy - h * 0.5f, usual = h * 16 / 9;
+        if (index == 0) {
+            const float a = h * 0.72f, w1 = a * 16 / 9, w2 = a * 21 / 9, x = cx - (w1 + 8 + w2) * 0.5f, y = art_cy - a * 0.5f;
+            screen(D2D1::RectF(x, y, x + w1, y + a), false);
+            screen(D2D1::RectF(x + w1 + 8, y, x + w1 + 8 + w2, y + a), true);
+        } else screen(D2D1::RectF(cx - usual * 0.5f, top_edge, cx + usual * 0.5f, top_edge + h), index == 2);
+        break;
+    }
     case Look::corners: { // A button and a list row, in either shape whatever is chosen now.
         const float w = std::min(art_w * 0.8f, 96.0f), x = cx - w * 0.5f, radius = index == 0 ? 1.0f : 0.0f;
         const auto part = [&](float y, float height, float corner) {

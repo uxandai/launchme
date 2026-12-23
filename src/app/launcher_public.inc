@@ -908,6 +908,10 @@
     void phoneShowPin();
     void pollPhone();
     void phoneSettingsRows();
+    // System → Osiągnięcia (src/app/achievement_settings.cpp).
+    void achievementSettingsRows();
+    bool achievementSettingsToggle(const settings_ui::Row& row); // False: not one of its switches.
+    bool achievementSourceHere(settings_ui::Id id) const;
     bool phoneSettingsActivate(const settings_ui::Row& row);
     void rommSettingsRows();
     bool rommSettingsActivate(const settings_ui::Row& row);

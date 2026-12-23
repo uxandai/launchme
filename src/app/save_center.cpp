@@ -27,11 +27,11 @@ void Launcher::saveCenterLoad(bool force) {
         for (const auto& found : emulation_setup_->detected) {
             if (!found.found()) continue;
             const auto* info = emulators::find(found.id);
-            if (!info || info->manual_only) continue;
+            if (!info || (info->manual_only && !emulator_saves::knows(found.id))) continue;
             launcher_state::SaveEmulator emulator;
             emulator.id = found.id;
-            emulator.name = std::wstring(info->name);
             emulator.program = found.target.empty() ? found.program : found.target;
+            emulator.name = save_center::emulatorName(found.id, emulator.program);
             emulators.push_back(std::move(emulator));
         }
     const auto generation = ++saves_.generation;
@@ -122,6 +122,7 @@ std::optional<emulator_saves::GameQuery> Launcher::saveQuery(const Game& game) c
             else if (!chosen->second.program.empty()) {
                 own.program = own.target = std::filesystem::path(chosen->second.program);
                 own.id = std::wstring(emulators::forProgram(own.target));
+                if (own.id.empty() && game.platform.starts_with(L"Switch")) own.id = game.platform == L"Switch 2" ? L"switch2" : L"switch";
                 if (!own.id.empty()) found = &own;
             }
         }
@@ -133,6 +134,7 @@ std::optional<emulator_saves::GameQuery> Launcher::saveQuery(const Game& game) c
         own = {};
         own.id = std::wstring(emulators::forProgram(game.play_action.target));
         own.program = own.target = game.play_action.target;
+        if (own.id.empty() && !own.program.empty() && game.platform.starts_with(L"Switch")) own.id = game.platform == L"Switch 2" ? L"switch2" : L"switch"; // Told by its data.
         if (own.id.empty()) return std::nullopt;
         found = &own;
     }

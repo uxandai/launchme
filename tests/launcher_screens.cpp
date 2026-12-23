@@ -6,6 +6,7 @@
 // Without a name every case runs. With LAUNCHME_UI_CAPTURE_DIR each writes what its screens look like as PNGs.
 // The settings are a temporary folder's; Steam's own folder is never read.
 #include "launcher_ui_test.hpp"
+#include <cstdio>
 #include "../src/platform/unicode_text.hpp"
 
 namespace {
@@ -127,6 +128,8 @@ const Case cases[] = {
     {"running-candidates", LauncherUiTest::runningCandidates},
     {"recent-sessions", LauncherUiTest::recentSessions},
     {"drawer-pages", LauncherUiTest::drawerPages},
+    {"wide-screen", LauncherUiTest::wideScreen},
+    {"achievement-cards", LauncherUiTest::achievementCards},
     {"quick-resume", LauncherUiTest::quickResume},
     {"quick-resume-failures", LauncherUiTest::quickResumeFailures},
     {"tray", LauncherUiTest::trayAndBackgroundCrop},
@@ -159,7 +162,10 @@ int main(int argc, char** argv) {
     type.lpfnWndProc = DefWindowProcW;
     type.lpszClassName = L"LaunchmeUiRegression";
     RegisterClassW(&type);
-    const auto window = CreateWindowW(type.lpszClassName, L"Test", WS_POPUP, 0, 0, 1600, 900, nullptr, nullptr, type.hInstance, nullptr);
+    // LAUNCHME_UI_SIZE=2100x900: another screen, for pictures only (the checks expect 1600 × 900).
+    int width = 1600, height = 900;
+    if (const char* const size = std::getenv("LAUNCHME_UI_SIZE"); size && std::sscanf(size, "%dx%d", &width, &height) != 2) { width = 1600; height = 900; }
+    const auto window = CreateWindowW(type.lpszClassName, L"Test", WS_POPUP, 0, 0, width, height, nullptr, nullptr, type.hInstance, nullptr);
     if (!window) { std::cerr << "No window: launcher_screens needs a session with a screen\n"; return 99; }
     int failures = 0;
     for (const auto& item : cases) {

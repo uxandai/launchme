@@ -13,6 +13,7 @@
 //     RPCS3, PPSSPP, Vita3K, shadPS4   save folders of its serial;
 //     Eden, Citron, yuzu   nand\user\save\0…0\<user>\<title ID>, account\<user>\<title ID> (forks found by their program's name or folder:
 //                          Lichii, Suyu, Sudachi, Torzu…; the ID also by the game's name, from the emulator's list); Ryujinx through its save index (imkvdb.arc);
+//     Switch 2 (set up by hand) and a Switch program of another name: as the yuzu family, or as Ryujinx, whichever its data looks like;
 //     Azahar, Cemu         the title's save folder; ScummVM: <target>.* of its .scummvm file;
 //     xemu, Xenia          shared (an HDD image, profiles): only the emulator's whole backup.
 // Pure file reading: run on a worker.

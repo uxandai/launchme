@@ -2347,6 +2347,8 @@ int LauncherUiTest::language(HWND window) {
 #include "tray_ui_cases.hpp"
 #include "recent_sessions_ui_cases.hpp"
 #include "drawer_page_ui_cases.hpp"
+#include "wide_screen_ui_cases.hpp"
+#include "achievement_cards_ui_cases.hpp"
 #include "keyboard_ui_cases.hpp"
 #include "private_games_ui_cases.hpp"
 #include "steam_visibility_ui_cases.hpp"
@@ -3034,6 +3036,8 @@ int main(int argc, char** argv) {
     if (!code && !profiling) code = LauncherUiTest::gameFocus(window);
     if (!code && !profiling) code = LauncherUiTest::recentSessions(window);
     if (!code && !profiling) code = LauncherUiTest::drawerPages(window);
+    if (!code && !profiling) code = LauncherUiTest::wideScreen(window);
+    if (!code && !profiling) code = LauncherUiTest::achievementCards(window);
     if (!code && !profiling) code = LauncherUiTest::onscreenKeyboard(window);
     if (!code && !profiling) code = LauncherUiTest::battlenet(window);
     if (!code && !profiling) code = LauncherUiTest::ubisoft(window);

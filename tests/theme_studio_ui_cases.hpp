@@ -249,6 +249,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (app.settings_.font_family != fonts[2]) return 8119;
     if (!capture(L"theme-studio-fonts.png")) return 8120;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::wallpaper));
+    if (!capture(L"theme-studio-wallpaper.png")) return 8176;
     if (find(Id::glass) < 0 || find(Id::background_grid_style) < 0 || find(Id::wallpaper_pick) < 0) return 8121;
     if (find(Id::hide_home_game_background) < 0 || find(Id::hide_details_game_background) < 0) return 15727;
     app.themeToggle(find(Id::hide_home_game_background));

@@ -3,6 +3,7 @@
 // shelves' hero.
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "artwork_fit.hpp"
 #include "carousel.hpp"
 #include "category_rail.hpp"
 #include "../platform/user_config.hpp"
@@ -34,9 +35,10 @@ void Renderer::drawWallpaper(ID2D1Bitmap* image, float opacity, float offset, Cr
 }
 
 std::optional<Renderer::ArtworkPlace> Renderer::wholeArtwork(ID2D1Bitmap* image, float zoom) const {
-    if (!image || !artwork_whole_) return std::nullopt;
+    if (!image || artwork_fit_ == AppSettings::ArtworkFit::fill) return std::nullopt;
     const auto pixels = image->GetSize();
     if (pixels.width <= 0 || pixels.height <= 0 || pixels.width < pixels.height * 1.3f) return std::nullopt; // A poster or a square cover stands in.
+    if (artwork_fit_ == AppSettings::ArtworkFit::automatic && artwork_fit::fills(pixels.width / pixels.height, viewport_.width / viewport_.height)) return std::nullopt;
     const float scale = std::min(viewport_.width / pixels.width, viewport_.height / pixels.height);
     ArtworkPlace place;
     place.below = viewport_.height - pixels.height * scale > viewport_.height * 0.03f; // The free place is under it…

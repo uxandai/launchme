@@ -21,6 +21,8 @@ DrawerStyle parseDrawerStyle(std::string_view text);
 
 inline constexpr std::array<std::string_view, 4> exit_style_names{"trail", "smear", "tv", "tiles"}; // AppSettings::ExitStyle.
 inline constexpr std::array<std::string_view, 6> launch_centre_names{"logo", "poster", "square", "medium", "name", "none"}; // AppSettings::LaunchCentre.
+inline constexpr std::array<std::string_view, 4> achievement_sounds{"set", "bells", "classic", "none"}; // AppSettings::AchievementSound.
+inline constexpr std::array<std::string_view, 6> achievement_places{"bottom_right", "bottom", "bottom_left", "top_right", "top", "top_left"}; // AppSettings::AchievementPlace.
 
 struct AppSettings {
     DrawerStyle drawer;
@@ -333,7 +335,15 @@ struct AppSettings {
     // icon in the notification area stands in for it; it comes back when the game closes.
     bool hide_while_playing = false;
     bool keep_achievements = true; // Earned ones stay earned when a store forgets them (earned_achievements.hpp).
-    bool steam_achievement_toasts = false; // Launchme's own card for Steam games too (Steam shows one of its own).
+    // System → Osiągnięcia: a card over the game for what is earned in it (app/achievement_sources.cpp). A source is on
+    // where nothing else shows it, off where the store or the emulator has a card of its own.
+    bool achievement_cards = true;
+    enum class AchievementSound { set, bells, classic, none }; // The chosen sound set's (none in it: the bells), Launchme's own tune (longer for a rare one), res/achievement.mp3, silence.
+    AchievementSound achievement_sound = AchievementSound::set;
+    enum class AchievementPlace { bottom_right, bottom, bottom_left, top_right, top, top_left };
+    AchievementPlace achievement_place = AchievementPlace::bottom_right;
+    bool achievement_local = true, achievement_gog = true, achievement_epic = true, achievement_aurelia = true;
+    bool steam_achievement_toasts = false, achievement_xbox = false, achievement_retro = false, achievement_trophies = false;
     bool notifications_dnd = false; // Do Not Disturb during gameplay: archive toasts/achievements quietly.
     // The window's ✕, Alt+F4 and the taskbar hide the launcher in the notification area, whose icon
     // stays while it runs (src/app/tray.cpp); close_to_tray_told: the balloon saying so was shown.
@@ -585,10 +595,12 @@ struct AppSettings {
     // Interfejs → Tło i szkło: spatial upscaler for non-4K backgrounds and wallpapers in Tryb TV
     // (AMD FSR 1.0 EASU + RCAS on Windows, 5-tap Catmull-Rom + CAS on Linux).
     bool wallpaper_upscale = true;
-    // Interfejs → Tło i szkło → Tła gier: the whole picture (its edge fades into the page) instead of one
-    // cropped to fill the screen; and how clear it is, 0..1 (0.5: the pictures and shades as they are made).
-    // Saved as artwork_full: 0.9.23 kept every untouched "off" as artwork_whole=0.
-    bool artwork_whole = true;
+    // Interfejs → Tło i szkło → Tła gier: a picture of another shape than the screen shown whole (its edge fades into
+    // the page), cropped to fill the screen, or filling it only when little is lost (artwork_fit.hpp: 21:9 screens);
+    // and how clear it is, 0..1 (0.5: the pictures and shades as they are made).
+    // Until 1.0.2 a switch saved as artwork_full: off is `fill`, on (its default) `automatic`.
+    enum class ArtworkFit { automatic, whole, fill };
+    ArtworkFit artwork_fit = ArtworkFit::automatic;
     float artwork_clarity = 0.5f;
     // Media i dane → Okładki → Tła gier w 4K: keeps up to 3840×2160 in the disk cache and prefers 4K
     // Steam / SteamGridDB heroes over local 1920×620 copies.

@@ -123,6 +123,42 @@ esac
     app.click((chip.left + chip.right) / 2, (chip.top + chip.bottom) / 2, false); app.desktopPointerUp((chip.left + chip.right) / 2, (chip.top + chip.bottom) / 2); app.pointerUp();
     if (!app.saveAutomatic(farm, false) || !capture(L"saves-desktop-on.png")) return 32021;
     app.settings_.save_backup_games.clear();
+    app.setDesktopMode(false);
+
+    // A Switch 2 game in Lichii, which the player set up by hand as that system's emulator: its saves beside the program.
+    const auto lichii = root / "emu" / "lichii" / "lichii.exe", rom = root / "roms" / "switch2" / "Mario Kart World [0400C3F00006E000].nsp";
+    const auto saved = lichii.parent_path() / "nand" / "user" / "save" / "0000000000000000" / "A8F316A488F705DEA7045D3DCE943AA9" / "0400C3F00006E000";
+    for (const auto& path : {rom.parent_path(), saved}) std::filesystem::create_directories(path, ec);
+    write(lichii, "x"); write(rom, "x"); write(saved / "save.dat", "laps");
+    auto setup = std::make_shared<emulation_scan::Setup>();
+    setup->rules.push_back({L"switch2", L"Switch 2", L".nsp|.xci", {}, rom.parent_path(), {L"switch2"}, true});
+    setup->choices.systems["switch2"] = "switch2";
+    setup->detected.push_back({L"switch2", emulators::Via::manual, lichii, {}, {}, {}});
+    app.emulation_setup_ = setup;
+    Game kart; kart.name = L"Mario Kart World"; kart.kind = GameKind::nonsteam; kart.platform = L"Switch 2"; kart.rom = rom; kart.installed = true;
+    app.rom_library_ = {kart};
+    const auto query = app.saveQuery(kart);
+    if (!query || query->emulator != L"switch2" || query->program != lichii) return 32030;
+    const auto kart_key = gameKey(kart);
+    app.openSaveCenter(&kart);
+    if (!waitUntil([&] { return app.saves_.located_key == kart_key && app.saves_.located_done; }) || !app.saves_.located.known || app.saves_.located.items.size() != 1) return 32031;
+    app.gameSaves(kart, false, false);
+    if (!waitUntil([&] { return app.saves_.games.contains(kart_key) && !app.saves_.games[kart_key].empty(); })) {
+        std::cerr << (app.notifications_.empty() ? std::string{} : text_encoding::utf8Lenient(app.notifications_.back().subtitle)) << '\n';
+        return 32032;
+    }
+    app.notifications_.clear();
+    if (!waitUntil([&] { return !app.saves_.busy.contains(kart_key) && !app.saves_.loading && row(Id::save_backup_now) && !row(Id::save_backup_now)->locked; }) ||
+        row(Id::save_backup_now)->description.find(L"Lichii") == std::wstring::npos || !capture(L"saves-switch2-tv.png")) return 32033;
+    // Damaged, then put back.
+    write(saved / "save.dat", "gone");
+    app.gameSaves(kart, true, false, app.saves_.games[kart_key].front().name);
+    if (!waitUntil([&] { return file_io::readText(saved / "save.dat", 64) == "laps"; })) return 32034;
+    if (!waitUntil([&] { return !app.saves_.busy.contains(kart_key); })) return 32035;
+    while (app.settingsOpen()) app.back();
+    // The emulator is in the list with its data folder, though it was set up by hand.
+    app.saveCenterLoad(true);
+    if (!waitUntil([&] { return std::any_of(app.saves_.found.begin(), app.saves_.found.end(), [](const auto& emulator) { return emulator.id == L"switch2" && emulator.name == L"Lichii" && !emulator.folders.empty(); }); })) return 32036;
     return 0;
 #endif
 }

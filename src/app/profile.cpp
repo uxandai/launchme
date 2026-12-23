@@ -77,13 +77,6 @@ std::wstring when(uint64_t unix_time, int today) {
         if (date == play_journal::addDays(today, -days)) return std::to_wstring(days) + tr(L" dni temu");
     return dateText(date, L"d MMM yyyy");
 }
-std::wstring percent(float value) {
-    wchar_t text[16]{};
-    swprintf_s(text, value < 10 ? L"%.1f" : L"%.0f", value);
-    std::wstring result = text;
-    if (i18n::language() != i18n::Language::en) std::replace(result.begin(), result.end(), L'.', L',');
-    return result;
-}
 std::wstring initialsOf(const std::wstring& name) {
     std::wstring result;
     bool start = true;
@@ -429,7 +422,7 @@ void Launcher::rebuildProfile() {
         unlock.image = iconSlot(item.icon);
         unlock.icon = unlock.image != profile_ui::no_image;
         if (!unlock.icon) unlock.image = coverSlot(item.game);
-        if (item.rarity >= 0) { unlock.rare = item.rarity < 10; unlock.rarity = percent(item.rarity) + tr(L"% graczy"); }
+        if (item.rarity >= 0) { unlock.rare = item.rarity < 10; unlock.rarity = achievements_ui::players(item.rarity); }
         p.recent.push_back(std::move(unlock));
     }
     p.recent_first = std::clamp(p.recent_first, 0, std::max(0, static_cast<int>(p.recent.size()) - 1));

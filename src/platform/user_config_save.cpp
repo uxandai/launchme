@@ -328,7 +328,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "screen_transitions=" << settings.screen_transitions << '\n';
     output << "glass=" << std::clamp(settings.glass, 0.0f, 1.0f) << '\n';
     output << "wallpaper_upscale=" << settings.wallpaper_upscale << '\n';
-    output << "artwork_full=" << settings.artwork_whole << '\n';
+    output << "artwork_fit=" << (settings.artwork_fit == AppSettings::ArtworkFit::whole ? "whole" :
+                                 settings.artwork_fit == AppSettings::ArtworkFit::fill ? "fill" : "auto") << '\n';
     output << "artwork_clarity=" << std::clamp(settings.artwork_clarity, 0.0f, 1.0f) << '\n';
     output << "backgrounds_4k=" << settings.backgrounds_4k << '\n';
     output << "crt=" << settings.crt << "\ncrt_mask=" << std::clamp(settings.crt_mask, 0, 4)
@@ -396,6 +397,16 @@ std::string settingsText(const AppSettings& settings) {
     output << "hide_while_playing=" << settings.hide_while_playing << '\n';
     output << "notifications_dnd=" << settings.notifications_dnd << '\n';
     output << "steam_achievement_toasts=" << settings.steam_achievement_toasts << '\n';
+    output << "achievement_cards=" << settings.achievement_cards << '\n';
+    output << "achievement_sound=" << achievement_sounds[static_cast<size_t>(settings.achievement_sound)] << '\n';
+    output << "achievement_local=" << settings.achievement_local << '\n';
+    output << "achievement_gog=" << settings.achievement_gog << '\n';
+    output << "achievement_epic=" << settings.achievement_epic << '\n';
+    output << "achievement_aurelia=" << settings.achievement_aurelia << '\n';
+    output << "achievement_xbox=" << settings.achievement_xbox << '\n';
+    output << "achievement_retro=" << settings.achievement_retro << '\n';
+    output << "achievement_trophies=" << settings.achievement_trophies << '\n';
+    output << "achievement_place=" << achievement_places[static_cast<size_t>(settings.achievement_place)] << '\n';
     output << "keep_achievements=" << settings.keep_achievements << '\n';
     output << "sunshine_enabled=" << settings.sunshine_enabled << '\n';
     if (!settings.sunshine_url.empty()) output << "sunshine_url=" << text_encoding::utf8Lenient(settings.sunshine_url) << '\n';

@@ -1,7 +1,8 @@
 // Achievements unlocked while a game runs: a DRM-free one's local saves (local_achievements.hpp) or,
-// when asked for, the Steam client's own file (achievement_watch.hpp) are looked at every few seconds on a worker; the unlocks that are new since the game started slide in,
-// one after another, as a card at the bottom right of the game's screen (achievement_toast_view.hpp,
-// achievement_toast_renderer.cpp). The card's window is passive: no focus, clicks go through.
+// when asked for, the Steam client's own file (achievement_watch.hpp) are looked at every few seconds on a worker, other
+// games' lists as achievement_sources.cpp says; the unlocks that are new since the game started slide in, one after
+// another, as a card at the chosen edge of the game's screen (achievement_toast_view.hpp, achievement_toast_renderer.cpp;
+// outside Windows achievement_card.hpp). The card's window is passive: no focus, clicks go through.
 // `launchme.exe --jump=achievement-test[:name]` shows a test card over whatever is in front.
 #include "launcher.hpp"
 #include "../library/achievement_watch.hpp"
@@ -20,7 +21,10 @@ namespace {
 constexpr uint64_t watch_ms = 2000;          // How often a running game's saves are looked at.
 constexpr uint64_t search_ms = 10000;        // The folder walked again while no saves were found…
 constexpr uint64_t search_none_ms = 60000;   // …and while it shows no local achievements at all.
+constexpr uint64_t last_look_ms = 60000;     // How long an ended game's last list is waited for.
+#ifdef _WIN32
 constexpr UINT_PTR toast_timer = 1;
+#endif
 constexpr size_t icon_limit = 2 * 1024 * 1024;
 
 std::filesystem::file_time_type writtenAt(const std::filesystem::path& file) {
@@ -56,6 +60,7 @@ std::shared_ptr<const std::vector<uint8_t>> steamIcon(const std::wstring& icon, 
     return std::make_shared<const std::vector<uint8_t>>(std::move(reply.body));
 }
 
+#ifdef _WIN32
 // Frosted glass over a game: the layered card has nothing behind it to blur, so the screen under
 // it is copied (GDI), shrunk by `shrink` and box-blurred three times (close to a Gaussian); drawn
 // stretched back, the shrink adds its own softness. Small: a few hundred thousand pixels at most.
@@ -91,10 +96,8 @@ void boxBlur(std::vector<uint8_t>& image, int width, int height, int radius, boo
     }
 }
 
-// Linux has no screen copy here: the card goes without glass.
 Frost frostScreen(const RECT& area) {
     Frost frost;
-#ifdef _WIN32
     const int width = area.right - area.left, height = area.bottom - area.top;
     if (width <= 0 || height <= 0) return frost;
     const HDC screen = GetDC(nullptr);
@@ -140,13 +143,12 @@ Frost frostScreen(const RECT& area) {
     if (memory) DeleteDC(memory);
     ReleaseDC(nullptr, screen);
     if (!copied) frost = {};
-#else
-    (void)area;
-#endif
     return frost;
 }
+#endif
 } // namespace
 
+#ifdef _WIN32
 void Launcher::captureToastBackdrop() {
     auto frost = frostScreen(toast_backdrop_rect_);
     toast_captured_at_ = GetTickCount64();
@@ -155,6 +157,7 @@ void Launcher::captureToastBackdrop() {
     toast_backdrop_height_ = static_cast<uint32_t>(frost.height);
     toast_backdrop_ = std::make_shared<const std::vector<uint8_t>>(std::move(frost.pixels));
 }
+#endif
 
 void Launcher::watchLocalAchievements() {
     if (!runtime_started_) return;
@@ -166,20 +169,30 @@ void Launcher::watchLocalAchievements() {
             if (session != game_sessions_.end() && session->second.running()) running.emplace_back(key, tracked.game);
         }
     }
-    std::erase_if(achievement_watch_, [&](const auto& entry) {
-        return std::none_of(running.begin(), running.end(), [&](const auto& game) { return game.first == entry.first; });
-    });
     const auto now = GetTickCount64();
+    for (auto entry = achievement_watch_.begin(); entry != achievement_watch_.end();) {
+        auto& watch = entry->second;
+        const bool plays = std::any_of(running.begin(), running.end(), [&](const auto& game) { return game.first == entry->first; });
+        if (plays && !watch.ended_at) { ++entry; continue; }
+        const bool lists = achievement_watch::every(watch.source) != 0;
+        if (!plays && lists && !watch.ended_at) { lastAchievementLook(entry->first, watch); ++entry; continue; }
+        if (!plays && lists && now - watch.ended_at < last_look_ms) { ++entry; continue; } // Its last answer is on the way.
+        entry = achievement_watch_.erase(entry);
+    }
     for (const auto& [key, game] : running) {
         auto [found, added] = achievement_watch_.try_emplace(key);
         auto& watch = found->second;
         if (added) {
-            watch.folder = localAchievementsFolder(game);
+            watch.game = game;
             watch.since = unix_time::now();
             watch.generation = ++achievement_watch_generation_;
         }
-        // The Steam client shows its own card, so these are asked for (Ustawienia → System → Powiadomienia).
-        const bool steam = game.source == GameSource::steam && game.app_id && account_ && settings_.steam_achievement_toasts;
+        // Ustawienia → System → Osiągnięcia: a source may be off, by itself (Steam shows its own card) or with all of them.
+        const auto source = achievementSource(game);
+        watch.source = achievementCardsFor(source) ? source : achievement_watch::Source::none;
+        if (achievement_watch::byList(watch.source)) { watchAchievementList(key, watch); continue; }
+        const bool steam = watch.source == achievement_watch::Source::steam;
+        watch.folder = watch.source == achievement_watch::Source::local ? localAchievementsFolder(game) : std::filesystem::path{};
         watch.steam_app = steam ? game.app_id : 0;
         if ((watch.folder.empty() && !steam) || watch.pending || now < watch.next_at) continue;
         watch.pending = true;
@@ -212,10 +225,8 @@ void Launcher::watchLocalAchievements() {
                     const auto list = readLocalAchievements(root, account, app, language);
                     for (const auto& item : list.items) if (item.achieved) answer.unlocked.insert(item.id);
                     if (baseline)
-                        for (const auto* item : achievement_watch::fresh(list, unlocked, since, !state.empty())) {
-                            const bool rare = item->global_percent >= 0 && item->global_percent < 10.0f;
-                            answer.toasts.push_back({item->name, item->description, steamIcon(item->icon, cache), rare});
-                        }
+                        for (const auto* item : achievement_watch::fresh(list, unlocked, since, !state.empty()))
+                            answer.toasts.push_back({item->name, item->description, steamIcon(item->icon, cache), item->global_percent, list.unlocked, list.total});
                 }
             } else if (!search && !state.empty() && writtenAt(state) == written) {
                 // Answered below.
@@ -230,10 +241,8 @@ void Launcher::watchLocalAchievements() {
                     for (const auto& item : local.list.items) {
                         if (!item.achieved) continue;
                         answer.unlocked.insert(item.id);
-                        if (baseline && !unlocked.contains(item.id)) {
-                            const bool rare = item.global_percent >= 0 && item.global_percent < 10.0f;
-                            answer.toasts.push_back({item.name, item.description, toastIcon(item.icon, cache), rare});
-                        }
+                        if (baseline && !unlocked.contains(item.id))
+                            answer.toasts.push_back({item.name, item.description, toastIcon(item.icon, cache), item.global_percent, local.list.unlocked, local.list.total});
                     }
                 }
             }
@@ -267,9 +276,9 @@ void Launcher::achievementWatchAnswered(AchievementWatchAnswer answer) {
     // The achievements screen and the Details card read the saves again when next shown.
     if (const auto cached = local_achievements_.find(answer.key); cached != local_achievements_.end()) {
         for (auto& toast : answer.toasts) {
-            if (toast.rare) continue;
+            if (toast.percent >= 0) continue;
             for (const auto& item : cached->second.list.items)
-                if (item.name == toast.name && item.global_percent >= 0 && item.global_percent < 10.0f) { toast.rare = true; break; }
+                if (item.name == toast.name) { toast.percent = item.global_percent; break; }
         }
         if (!cached->second.pending) cached->second.checked_at = 0;
     }
@@ -278,15 +287,45 @@ void Launcher::achievementWatchAnswered(AchievementWatchAnswer answer) {
 
 void Launcher::queueAchievementToast(AchievementToast toast) {
     const bool dnd = settings_.notifications_dnd;
-    recordAchievementNotification(toast.name, toast.description, toast.rare, dnd);
+    recordAchievementNotification(toast.name, toast.description, toast.rare(), dnd);
     if (dnd) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
     achievement_toasts_.push_back(std::move(toast));
     if (!toast_visible_) showNextAchievementToast();
 }
 
+std::wstring Launcher::toastHeading(const AchievementToast& toast) { return toast.rare() ? tr(L"Rzadkie osiągnięcie") : tr(L"Osiągnięcie zdobyte"); }
+// Beside the heading: how few have a rare one, else how far the game is.
+std::wstring Launcher::toastNote(const AchievementToast& toast) {
+    if (toast.rare()) return achievements_ui::players(toast.percent);
+    return toast.total && toast.unlocked ? std::to_wstring(toast.unlocked) + L" / " + std::to_wstring(toast.total) : std::wstring{};
+}
+void Launcher::achievementSound(bool rare) {
+    using Sound = AppSettings::AchievementSound;
+    const auto chosen = settings_.achievement_sound;
+    if (chosen == Sound::classic) audio_.achievement();
+    else if (chosen == Sound::bells || (chosen == Sound::set && !audio_.setAchievement())) audio_.achievement(rare ? jingles::Tune::rare_achievement : jingles::Tune::achievement);
+}
+
 void Launcher::showNextAchievementToast() {
     using namespace achievement_toast;
     if (achievement_toasts_.empty()) return;
+#ifndef _WIN32 // No overlay window of Launchme's: the system's panel or notification, which wait for each other themselves.
+    for (auto& toast : achievement_toasts_) {
+        if (!achievement_card_) break;
+        achievement_card::Card card{toastHeading(toast), toast.name, toast.description, toastNote(toast), toast.icon, toast.rare(), static_cast<int>(settings_.achievement_place),
+                                    settings_.ui_accent_rgb, settings_.less_motion != 0, corners::square};
+#ifdef __APPLE__
+        card.shown = [this, rare = toast.rare()] { achievementSound(rare); }; // With its card, not with the first one waiting.
+        achievement_card_(card);
+#else
+        work_.start([show = achievement_card_, card = std::move(card)] { show(card); });
+#endif
+    }
+#ifndef __APPLE__
+    achievementSound(std::any_of(achievement_toasts_.begin(), achievement_toasts_.end(), [](const auto& toast) { return toast.rare(); }));
+#endif
+    achievement_toasts_.clear();
+#else
     if (!toast_window_) {
         auto window = std::make_unique<OverlayWindow>();
         if (!window->create(true, [this](HWND w, UINT m, WPARAM p, LPARAM l) { return toastMessage(w, m, p, l); })) {
@@ -296,11 +335,7 @@ void Launcher::showNextAchievementToast() {
         toast_window_ = std::move(window);
         toast_window_->appearance(settings_);
         // Kept out of screen copies (Windows 10 2004+): the glass may copy what is under it while shown.
-#ifdef _WIN32
         toast_live_backdrop_ = SetWindowDisplayAffinity(toast_window_->handle(), 0x11 /* WDA_EXCLUDEFROMCAPTURE */) != FALSE;
-#else
-        toast_live_backdrop_ = false;
-#endif
     }
     toast_current_ = std::move(achievement_toasts_.front());
     achievement_toasts_.pop_front();
@@ -312,9 +347,10 @@ void Launcher::showNextAchievementToast() {
     const RECT screen = monitor.rcMonitor;
     const float height = static_cast<float>(screen.bottom - screen.top);
     toast_scale_ = std::clamp(height / 1080.0f, 1.0f, 3.0f);
-    const int width_px = static_cast<int>((card_width + margin) * toast_scale_ + 0.5f);
-    const int height_px = static_cast<int>((card_height + margin) * toast_scale_ + 0.5f);
-    const RECT rect{screen.right - width_px, screen.bottom - height_px, screen.right, screen.bottom};
+    toast_place_ = static_cast<Place>(settings_.achievement_place);
+    const auto at = windowAt(toast_place_, static_cast<float>(screen.right - screen.left), height, toast_scale_);
+    const int left_px = screen.left + static_cast<int>(at.x), top_px = screen.top + static_cast<int>(at.y);
+    const RECT rect{left_px, top_px, left_px + static_cast<int>(window_width * toast_scale_ + 0.5f), top_px + static_cast<int>(window_height * toast_scale_ + 0.5f)};
     ++toast_id_;
     // The glass: the screen under the window and a blur's reach around it, before the card comes.
     const int reach = blur_radius * shrink * 3;
@@ -326,21 +362,26 @@ void Launcher::showNextAchievementToast() {
     toast_visible_ = toast_window_->show(rect, false);
     if (!toast_visible_) { achievement_toasts_.clear(); return; }
     SetTimer(toast_window_->handle(), toast_timer, 15, nullptr);
-    audio_.achievement();
+    achievementSound(toast_current_.rare());
+#endif
 }
 
+#ifdef _WIN32
 LRESULT Launcher::toastMessage(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     using namespace achievement_toast;
     if (message == WM_PAINT && toast_window_) {
         View view;
         view.id = toast_id_;
-        view.rare = toast_current_.rare;
-        view.heading = toast_current_.rare ? tr(L"Rzadkie osiągnięcie") : tr(L"Osiągnięcie zdobyte");
+        view.rare = toast_current_.rare();
+        view.place = toast_place_;
+        view.heading = toastHeading(toast_current_);
+        view.note = toastNote(toast_current_);
         view.name = toast_current_.name;
         view.description = toast_current_.description;
         view.icon = toast_current_.icon;
         view.scale = toast_scale_;
-        view.slide = std::max(0.0f, slideAt(GetTickCount64() - toast_shown_at_));
+        const auto pose = poseAt(GetTickCount64() - toast_shown_at_, view.rare, settings_.less_motion != 0);
+        view.pose = pose.value_or(Pose{.seen = 0});
         if (toast_backdrop_) {
             view.backdrop = toast_backdrop_;
             view.backdrop_width = toast_backdrop_width_; view.backdrop_height = toast_backdrop_height_;
@@ -354,7 +395,7 @@ LRESULT Launcher::toastMessage(HWND window, UINT message, WPARAM wparam, LPARAM 
     }
     if (message == WM_TIMER && wparam == toast_timer) {
         const uint64_t elapsed = GetTickCount64() - toast_shown_at_;
-        if (slideAt(elapsed) < 0) {
+        if (elapsed >= whole_ms) {
             KillTimer(window, toast_timer);
             toast_window_->hide();
             toast_visible_ = false;
@@ -364,12 +405,15 @@ LRESULT Launcher::toastMessage(HWND window, UINT message, WPARAM wparam, LPARAM 
             // window stays out of the copy).
             const bool fresh = toast_live_backdrop_ && GetTickCount64() - toast_captured_at_ >= capture_ms;
             if (fresh) captureToastBackdrop();
-            if (fresh || elapsed < slide_in_ms + 40 || elapsed > slide_in_ms + shown_ms) toast_window_->invalidate();
+            if (fresh || moving(elapsed, toast_current_.rare(), settings_.less_motion != 0)) toast_window_->invalidate();
         }
         return 0;
     }
     return DefWindowProcW(window, message, wparam, lparam);
 }
+#else
+LRESULT Launcher::toastMessage(HWND window, UINT message, WPARAM wparam, LPARAM lparam) { return DefWindowProcW(window, message, wparam, lparam); }
+#endif
 
 // --jump=achievement-test[:rare][:name]: a card as a game's unlock would show, with an icon from a
 // local achievement already read when there is one, so it can be tried over a game.
@@ -377,8 +421,9 @@ void Launcher::testAchievementToast(const std::wstring& command) {
     AchievementToast toast;
     const auto colon = command.find(L':');
     std::wstring arg = colon == std::wstring::npos || colon + 1 >= command.size() ? std::wstring{} : command.substr(colon + 1);
-    if (arg == L"rare") { toast.rare = true; arg.clear(); }
-    else if (arg.starts_with(L"rare:")) { toast.rare = true; arg.erase(0, 5); }
+    toast.unlocked = 12; toast.total = 40;
+    if (arg == L"rare") { toast.percent = 2.1f; arg.clear(); }
+    else if (arg.starts_with(L"rare:")) { toast.percent = 2.1f; arg.erase(0, 5); }
     toast.name = arg.empty() ? std::wstring(tr(L"Osiągnięcie testowe")) : arg;
     toast.description = tr(L"Tak wygląda powiadomienie o osiągnięciu w grze.");
     for (const auto& [key, cached] : local_achievements_) {
@@ -387,5 +432,7 @@ void Launcher::testAchievementToast(const std::wstring& command) {
                 if ((toast.icon = toastIcon(item.icon, {}))) break;
         if (toast.icon) break;
     }
-    queueAchievementToast(std::move(toast));
+    // Shown whatever the settings say, and not kept in the notification centre: nothing was earned.
+    achievement_toasts_.push_back(std::move(toast));
+    if (!toast_visible_) showNextAchievementToast();
 }

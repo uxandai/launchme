@@ -64,7 +64,7 @@ void Launcher::requestSound(SoundCue cue, int index, bool preview) {
     if (custom && cue == SoundCue::navigation) file = custom->file(sound_packs::Cue::focus).wstring();
     if (custom && cue == SoundCue::toast && index != 0) file = custom->file(sound_packs::Cue::notification).wstring();
     if (cue == SoundCue::navigation) // UI SFX's other cues come with its focus one; another choice drops them.
-        for (const auto extra : {SoundCue::open, SoundCue::back, SoundCue::start}) audio_.setCue(extra, {});
+        for (const auto extra : {SoundCue::open, SoundCue::back, SoundCue::start, SoundCue::set_achievement}) audio_.setCue(extra, {});
     if (file.empty() && (!option || !option->file)) {
         audio_.setCue(cue, {});
         if (cue == SoundCue::boot) {
@@ -79,7 +79,7 @@ void Launcher::requestSound(SoundCue cue, int index, bool preview) {
     std::lock_guard lock(music_jobs_->mutex);
     const bool pack = cue == SoundCue::navigation && !custom && uiSoundPack(option);
     std::erase_if(music_jobs_->cues, [&](const MusicQueue::CueRequest& item) {
-        return item.cue == cue || (cue == SoundCue::navigation && (item.cue == SoundCue::open || item.cue == SoundCue::back || item.cue == SoundCue::start));
+        return item.cue == cue || (cue == SoundCue::navigation && (item.cue == SoundCue::open || item.cue == SoundCue::back || item.cue == SoundCue::start || item.cue == SoundCue::set_achievement));
     });
     music_jobs_->cues.push_back(request);
     if (pack) {
@@ -89,9 +89,9 @@ void Launcher::requestSound(SoundCue cue, int index, bool preview) {
             for (const auto& [extra, name] : {std::pair{SoundCue::open, L"open.mp3"}, std::pair{SoundCue::back, L"back.mp3"}, std::pair{SoundCue::start, L"start.mp3"}})
                 music_jobs_->cues.push_back({extra, index, false, generation, (folder / name).wstring()});
     }
-    if (custom && cue == SoundCue::navigation) // The set's own open, back and start; a missing one plays focus.
+    if (custom && cue == SoundCue::navigation) // The set's own open, back, start and achievement; a missing one plays focus (an achievement: the bells).
         for (const auto& [extra, which] : {std::pair{SoundCue::open, sound_packs::Cue::open}, std::pair{SoundCue::back, sound_packs::Cue::back},
-                                           std::pair{SoundCue::start, sound_packs::Cue::start}})
+                                           std::pair{SoundCue::start, sound_packs::Cue::start}, std::pair{SoundCue::set_achievement, sound_packs::Cue::achievement}})
             if (const auto& path = custom->file(which); !path.empty())
                 music_jobs_->cues.push_back({extra, index, false, generation, path.wstring()});
     music_jobs_->wake.notify_one();

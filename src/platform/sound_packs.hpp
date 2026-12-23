@@ -11,6 +11,7 @@
 //       back.wav           Back (Esc, B)
 //       start.wav          starting a game
 //       notification.mp3   notifications
+//       achievement.mp3    an achievement earned (Ustawienia → System → Osiągnięcia → Z zestawu dźwięków)
 //
 // .wav, .mp3 and .flac are read (Media Foundation on Windows, FFmpeg elsewhere), names in any case.
 //
@@ -35,8 +36,8 @@
 
 namespace sound_packs {
 
-enum class Cue { focus, open, back, start, notification };
-inline constexpr std::array<std::wstring_view, 5> stems{L"focus", L"open", L"back", L"start", L"notification"};
+enum class Cue { focus, open, back, start, notification, achievement };
+inline constexpr std::array<std::wstring_view, 6> stems{L"focus", L"open", L"back", L"start", L"notification", L"achievement"};
 inline constexpr std::array<std::wstring_view, 3> extensions{L".wav", L".mp3", L".flac"}; // First found wins.
 inline constexpr size_t max_packs = 64;
 inline constexpr std::wstring_view guide_name = L"README.txt";
@@ -62,12 +63,13 @@ inline size_t formatOf(const std::filesystem::path& file) {
 } // namespace detail
 
 // Steam's sounds that say the same as each of our cues, the best first.
-inline constexpr std::array<std::array<std::string_view, 5>, 5> steam_sounds{{
+inline constexpr std::array<std::array<std::string_view, 5>, stems.size()> steam_sounds{{
     {"deck_ui_navigation.wav"},
     {"deck_ui_show_modal.wav", "deck_ui_side_menu_fly_in.wav", "deck_ui_into_game_detail.wav", "deck_ui_default_activation.wav", "deck_ui_misc_10.wav"},
     {"deck_ui_hide_modal.wav", "deck_ui_side_menu_fly_out.wav", "deck_ui_out_of_game_detail.wav"},
     {"deck_ui_launch_game.wav"},
     {"deck_ui_toast.wav"},
+    {"deck_ui_achievement_toast.wav"},
 }};
 
 // AudioLoader's pack.json: "ignore" names sounds left as they are, "mappings" gives a sound one or more other
@@ -167,7 +169,8 @@ inline std::wstring tree() {
            L"        open.wav  —  " + tr(L"otwarcie menu i szuflady") + L"\n" +
            L"        back.wav  —  " + tr(L"Wstecz (Esc, B)") + L"\n" +
            L"        start.wav  —  " + tr(L"uruchomienie gry") + L"\n" +
-           L"        notification.wav  —  " + tr(L"powiadomienia");
+           L"        notification.wav  —  " + tr(L"powiadomienia") + L"\n" +
+           L"        achievement.wav  —  " + tr(L"zdobyte osiągnięcie");
 }
 
 inline std::wstring guide(const std::filesystem::path& sounds) {

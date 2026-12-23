@@ -605,9 +605,20 @@ int main() {
         parseAppSettings("glow_level=-1\n").glow_level != 0.0f || parseAppSettings("glow_level=x\n").glow_level != 1.0f ||
         parseAppSettings("glow_pulse=0\n").glow_pulse || !parseAppSettings("glow_pulse=off\n").glow_pulse) return 54;
     // Background dot grid: 50% by default, clamped to 0-100%.
+    {   // The cards: on where nothing else shows them, off where the store or the emulator does; the place by name.
+        const AppSettings usual;
+        const auto read = parseAppSettings("achievement_place=top_left\nachievement_xbox=1\nachievement_epic=0\nachievement_sound=classic\n");
+        if (!usual.achievement_cards || !usual.achievement_local || !usual.achievement_gog || !usual.achievement_epic || !usual.achievement_aurelia || usual.achievement_xbox ||
+            usual.achievement_retro || usual.achievement_trophies || usual.achievement_place != AppSettings::AchievementPlace::bottom_right ||
+            read.achievement_place != AppSettings::AchievementPlace::top_left || !read.achievement_xbox || read.achievement_epic || usual.achievement_sound != AppSettings::AchievementSound::set ||
+            read.achievement_sound != AppSettings::AchievementSound::classic ||
+            parseAppSettings("achievement_place=middle\n").achievement_place != usual.achievement_place) return 59;
+    }
     if (AppSettings{}.steam_achievement_toasts || !parseAppSettings("steam_achievement_toasts=1\n").steam_achievement_toasts) return 59;
     if (!AppSettings{}.keep_achievements || parseAppSettings("keep_achievements=0\n").keep_achievements || !parseAppSettings("keep_achievements=no\n").keep_achievements) return 59;
-    if (!AppSettings{}.artwork_whole || parseAppSettings("artwork_full=0\n").artwork_whole || !parseAppSettings("artwork_whole=0\n").artwork_whole || std::abs(AppSettings{}.artwork_clarity - 0.5f) > 0.001f ||
+    if (AppSettings{}.artwork_fit != AppSettings::ArtworkFit::automatic || parseAppSettings("artwork_full=0\n").artwork_fit != AppSettings::ArtworkFit::fill ||
+        parseAppSettings("artwork_full=1\n").artwork_fit != AppSettings::ArtworkFit::automatic || parseAppSettings("artwork_fit=whole\n").artwork_fit != AppSettings::ArtworkFit::whole ||
+        parseAppSettings("artwork_whole=0\n").artwork_fit != AppSettings::ArtworkFit::automatic || parseAppSettings("artwork_fit=stretch\n").artwork_fit != AppSettings::ArtworkFit::automatic || std::abs(AppSettings{}.artwork_clarity - 0.5f) > 0.001f ||
         std::abs(parseAppSettings("artwork_clarity=0.8\n").artwork_clarity - 0.8f) > 0.001f || parseAppSettings("artwork_clarity=7\n").artwork_clarity != 1.0f ||
         std::abs(parseAppSettings("artwork_clarity=x\n").artwork_clarity - 0.5f) > 0.001f) return 58;
     if (std::abs(AppSettings{}.background_grid - 0.5f) > 0.001f ||

@@ -97,7 +97,7 @@ public:
     }
     void setWallpaperUpscale(bool enabled) { wallpaper_upscale_ = enabled; }
     // Tła gier: the whole picture instead of a cropped one, and how clear it is (AppSettings::artwork_clarity).
-    void setArtworkFit(bool whole, float clarity) { artwork_whole_ = whole; artwork_clarity_ = std::clamp(clarity, 0.0f, 1.0f); }
+    void setArtworkFit(AppSettings::ArtworkFit fit, float clarity) { artwork_fit_ = fit; artwork_clarity_ = std::clamp(clarity, 0.0f, 1.0f); }
     void companionPicturesChanged(); // Her pictures were downloaded or updated: looked up again.
     void setTileShape(AppSettings::TileShape shape) { tile_shape_ = shape; }
     // Dostosuj wygląd → Inne → Filtr CRT (Tryb TV only): the whole frame through crt_filter.cpp.

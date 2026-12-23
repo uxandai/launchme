@@ -63,20 +63,33 @@ void Audio::key(key_sound::Key key) {
     clip.samples.assign(reinterpret_cast<const uint8_t*>(pcm.data()), reinterpret_cast<const uint8_t*>(pcm.data() + pcm.size()));
     playClip(clip, ui_.volume);
 }
-void Audio::jingle(jingles::Tune tune) {
-    if (!engine_ || desktop_ || !ui_.on || (!ui_.jingles && tune != jingles::Tune::logo)) return;
+namespace {
+AudioClip tuneClip(jingles::Tune tune) {
     const auto pcm = jingles::samples(tune);
     AudioClip clip;
     const WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, jingles::rate, jingles::rate * 2, 2, 16, 0};
     clip.format.assign(reinterpret_cast<const uint8_t*>(&format), reinterpret_cast<const uint8_t*>(&format) + sizeof(format));
     clip.samples.assign(reinterpret_cast<const uint8_t*>(pcm.data()), reinterpret_cast<const uint8_t*>(pcm.data() + pcm.size()));
-    playClip(clip, 0.85f * ui_.volume);
+    return clip;
+}
+}
+void Audio::jingle(jingles::Tune tune) {
+    if (!engine_ || desktop_ || !ui_.on || (!ui_.jingles && tune != jingles::Tune::logo)) return;
+    playClip(tuneClip(tune), 0.85f * ui_.volume);
 }
 void Audio::toast() {
     if (ui_.on && !ui_video_muted_ && !toast_clip_.samples.empty()) playClip(toast_clip_, toast_volume_ * ui_.volume);
 }
 void Audio::achievement() {
     if (!achievement_clip_.samples.empty()) playClip(achievement_clip_, 0.5f);
+}
+bool Audio::setAchievement() {
+    if (set_achievement_clip_.samples.empty()) return false;
+    playClip(set_achievement_clip_, 0.5f);
+    return true;
+}
+void Audio::achievement(jingles::Tune tune) {
+    if (engine_) playClip(tuneClip(tune), 0.85f);
 }
 void Audio::boot() {
     if (auto* sound = playClip(boot_clip_, 0.5f)) sound->startup_boot = boot_pending_;
@@ -107,8 +120,8 @@ void Audio::back() {
 
 void Audio::setCue(SoundCue cue, AudioClip clip) {
     if (cue == SoundCue::music) { setMusic(std::move(clip)); return; }
-    if (cue == SoundCue::achievement) { // Played whole, as it is.
-        achievement_clip_ = clip.samples.empty() || clip.format.size() < sizeof(WAVEFORMATEX) ? AudioClip{} : std::move(clip);
+    if (cue == SoundCue::achievement || cue == SoundCue::set_achievement) { // Played whole, as it is.
+        (cue == SoundCue::achievement ? achievement_clip_ : set_achievement_clip_) = clip.samples.empty() || clip.format.size() < sizeof(WAVEFORMATEX) ? AudioClip{} : std::move(clip);
         return;
     }
     if (cue == SoundCue::boot) {

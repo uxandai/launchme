@@ -226,6 +226,15 @@ std::wstring switchTitleId(const std::filesystem::path& rom) {
     auto folder = rom.parent_path();
     for (int up = 0; up < 4 && folder.has_filename(); ++up, folder = folder.parent_path())
         if (const auto id = findHex16(folder.filename().wstring()); id.starts_with(L"01") || id.starts_with(L"04")) return switchBase(id);
+    // An unpacked game says it itself: exefs\main.npdm, "META", at 0x70 where its "ACI0" is, and there at 0x10 the title.
+    if (const auto meta = readAt(rom.parent_path() / L"main.npdm", 0, 0x80); meta.size() == 0x80 && std::memcmp(meta.data(), "META", 4) == 0) {
+        const auto access = readAt(rom.parent_path() / L"main.npdm", le32(meta.data() + 0x70), 0x18);
+        if (access.size() == 0x18 && std::memcmp(access.data(), "ACI0", 4) == 0) {
+            wchar_t id[17]{};
+            swprintf(id, 17, L"%08X%08X", le32(access.data() + 0x14), le32(access.data() + 0x10));
+            if (id[0] == L'0' && (id[1] == L'1' || id[1] == L'4')) return switchBase(id);
+        }
+    }
     const auto extension = lowerExtension(rom);
     if (extension != L".nsp" && extension != L".nsz") return {};
     // PFS0: "PFS0", files, string table size, reserved; 24-byte entries; then the names. A ticket's

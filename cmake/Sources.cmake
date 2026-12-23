@@ -293,6 +293,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/drm_free.cpp
     src/app/local_achievements.cpp
     src/app/achievement_toasts.cpp
+    src/app/achievement_sources.cpp
+    src/app/achievement_settings.cpp
     src/app/emulation_library.cpp
     src/app/emulation_settings.cpp
     src/app/installations.cpp

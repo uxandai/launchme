@@ -418,6 +418,8 @@ int main(int argc, char** argv) {
         if (fresh(local, {}, 150, true).size() != 1 || fresh(local, {}, 150, true)[0]->id != "AchC" || !fresh(local, {"AchC"}, 150, true).empty() || fresh(local, {}, 50, false).size() != 2) return 30;
         SteamAchievements timeless; timeless.items.push_back({"X", L"X", {}, {}, true});
         if (fresh(timeless, {}, 150, true).size() != 1 || !fresh(timeless, {}, 150, false).empty()) return 31;
+        timeless.items[0].kept = true; // Launchme remembers it, the store forgot: not earned now.
+        if (!fresh(timeless, {}, 150, true).empty()) return 33;
         // The exact counts win over the game page cache (2 / 50 there).
         const auto counted = readSteamStats(stats_root, steam_id, 1145350);
         if (counted.achievements_unlocked != 2 || counted.achievements_total != 3) return 26;

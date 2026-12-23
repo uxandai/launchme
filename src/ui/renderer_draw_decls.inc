@@ -339,6 +339,7 @@ private:
     void drawDownloadProgressBar(float left, float right, float cy, float height, std::optional<float> fraction, bool moving, int row_index, float alpha = 1.0f);
     void drawGlance();
     void drawScreenshots();
+    void fillScreenshot(Cover& shot, D2D1_RECT_F r, float radius, float alpha); // Whole when its shape is not the tile's.
     void drawMusicPlayer();
     void drawDesktopMusicPlayer();
     void drawDesktopMusicBar();

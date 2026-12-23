@@ -51,7 +51,7 @@ void Launcher::gogCometPrepared(uint64_t generation, const std::filesystem::path
         if (!alive->load()) return;
         auto message = std::make_unique<RemoteMessage>();
         message->run = [name = std::move(name)](Launcher& app) {
-            if (app.settings_.gog_comet) app.queueAchievementToast({name, L"GOG", {}});
+            app.gogAchievementEarned(name);
         };
         if (PostMessageW(window, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     };

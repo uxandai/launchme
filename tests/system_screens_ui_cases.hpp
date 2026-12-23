@@ -106,6 +106,15 @@ int LauncherUiTest::systemScreens(HWND window) {
         app.settings_rows_[static_cast<size_t>(find(Id::sound_theme, "a1"))].value != tr(L"W użyciu")) return 16107;
     settle();
     if (!capture(L"system-sound-themes.png")) return 16108;
+    if (wchar_t listed[4096]{}; GetEnvironmentVariableW(L"LAUNCHME_UI_SOUND_THEMES", listed, 4096)) { // For pictures: deckthemes.com's own answer, from a file.
+        const auto answer = file_io::readText(std::filesystem::path(listed), 4 << 20);
+        app.sound_themes_ = {};
+        app.sound_themes_get_ = [answer](const std::wstring&, size_t) { HttpResponse reply; reply.status = 200; reply.body.assign(answer.begin(), answer.end()); return reply; };
+        app.buildSettingsRows();
+        if (!pumpFor([&] { return app.sound_themes_.list.size() > 4; })) return 16112;
+        select(1); settle();
+        if (!capture(L"system-sound-themes-listed.png")) return 16113;
+    }
 
     // ---- System ends with the walkthrough and its reset.
     open(settings_ui::Category::system);

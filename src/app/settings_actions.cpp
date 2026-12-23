@@ -167,6 +167,14 @@ void Launcher::settingsChoose(const Row& row) {
         settings_.tile_entrance = static_cast<AppSettings::TileEntrance>(std::clamp(settings_state_.choice, 0, static_cast<int>(tile_entrances.size()) - 1));
     else if (row.id == Id::focus_gap)
         settings_.focus_gap = static_cast<AppSettings::FocusGap>(std::clamp(settings_state_.choice, 0, static_cast<int>(focus_gaps.size()) - 1));
+    else if (row.id == Id::achievement_place)
+        settings_.achievement_place = static_cast<AppSettings::AchievementPlace>(std::clamp(settings_state_.choice, 0, static_cast<int>(achievement_place_names.size()) - 1));
+    else if (row.id == Id::achievement_sound) {
+        settings_.achievement_sound = static_cast<AppSettings::AchievementSound>(std::clamp(settings_state_.choice, 0, static_cast<int>(achievement_sound_names.size()) - 1));
+        achievementSound(false); // Heard at once.
+    }
+    else if (row.id == Id::artwork_fit)
+        settings_.artwork_fit = static_cast<AppSettings::ArtworkFit>(std::clamp(settings_state_.choice, 0, static_cast<int>(artwork_fits.size()) - 1));
     else if (row.id == Id::search_art)
         settings_.search_art = static_cast<AppSettings::SearchArt>(std::clamp(settings_state_.choice, 0, static_cast<int>(search_arts.size()) - 1));
     else if (row.id == Id::overlay_key)
@@ -202,7 +210,7 @@ void Launcher::settingsToggle(const Row& row) {
         return;
     }
     if (row.id == Id::save_backups) { settings_.save_backup_after_game = !settings_.save_backup_after_game; settingsChanged(); audio_.context(); return; }
-    if (row.id == Id::steam_achievement_toasts) { settings_.steam_achievement_toasts = !settings_.steam_achievement_toasts; settingsChanged(); audio_.context(); return; }
+    if (achievementSettingsToggle(row)) return;
     if (row.id == Id::keep_achievements) { showKeptAchievements(!settings_.keep_achievements); settingsChanged(); audio_.context(); return; }
     if (row.id == Id::notifications_dnd) { settings_.notifications_dnd = !settings_.notifications_dnd; notification_center_.dnd = settings_.notifications_dnd; settingsChanged(); audio_.context(); return; }
     if (tileSettingsActivate(row)) return;

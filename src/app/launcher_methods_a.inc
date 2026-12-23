@@ -332,7 +332,9 @@ public:
     struct AchievementToast {
         std::wstring name, description;
         std::shared_ptr<const std::vector<uint8_t>> icon;
-        bool rare = false;
+        float percent = -1;                // Players who have it; < 0 unknown.
+        uint32_t unlocked = 0, total = 0;  // The game's count with this one; 0 unknown.
+        bool rare() const { return percent >= 0 && percent < 10.0f; }
     };
     struct AchievementWatchAnswer {
         std::string key;
@@ -358,7 +360,24 @@ private:
         bool baseline = false, pending = false;
         uint32_t generation = 0;
         uint64_t next_at = 0, searched_at = 0;
+        // What is asked for as a list (achievement_sources.cpp).
+        achievement_watch::Source source = achievement_watch::Source::none;
+        Game game;
+        uint64_t ended_at = 0;          // The game is over: one more list is waited for.
+        bool asked_last = false;
     };
+    achievement_watch::Source achievementSource(const Game& game) const;
+    bool achievementCardsFor(achievement_watch::Source source) const; // As chosen in Ustawienia → System → Osiągnięcia.
+    void askAchievementList(const std::string& key, const Game& game, achievement_watch::Source source);
+    void watchAchievementList(const std::string& key, AchievementWatch& watch);
+    void lastAchievementLook(const std::string& key, AchievementWatch& watch);
+    void achievementListSeen(const std::string& key, const SteamAchievements& list);
+    void showEarnedAchievements(const Game& game, std::vector<SteamAchievement> earned, uint32_t unlocked, uint32_t total); // Their pictures first, on a worker.
+    void gogAchievementEarned(const std::wstring& name);
+    static std::wstring toastHeading(const AchievementToast& toast);
+    static std::wstring toastNote(const AchievementToast& toast);
+    void achievementSound(bool rare); // The chosen one.
+    bool achievement_try_rare_ = false; // The trial card: a usual one, then a rare one.
     std::map<std::string, AchievementWatch> achievement_watch_;
     uint32_t achievement_watch_generation_ = 0;
     std::deque<AchievementToast> achievement_toasts_;
@@ -367,6 +386,14 @@ private:
     uint64_t toast_id_ = 0, toast_shown_at_ = 0;
     float toast_scale_ = 1;
     bool toast_visible_ = false;
+    achievement_toast::Place toast_place_ = achievement_toast::Place::bottom_right;
+#ifndef _WIN32
+#ifdef LAUNCHME_UI_TEST
+    std::function<bool(const achievement_card::Card&)> achievement_card_; // Tests put their own: nothing over the tester's screen.
+#else
+    std::function<bool(const achievement_card::Card&)> achievement_card_ = achievement_card::show;
+#endif
+#endif
     // The screen under the card, blurred (frosted glass); taken again while shown when the card's
     // window is kept out of screen captures, else once before it comes.
     std::shared_ptr<const std::vector<uint8_t>> toast_backdrop_;
@@ -423,7 +450,8 @@ private:
     void whatsNewKey(WPARAM key);
     void whatsNewClick(float x, float y);
     // background: the desktop pane's selected game; a newer selection drops it from the queue.
-    void requestPluginAchievements(const Game& game, bool force = false, bool background = false);
+    void requestPluginAchievements(const Game& game, bool force = false, bool background = false) { requestPluginAchievements(game, force, background, force); }
+    void requestPluginAchievements(const Game& game, bool force, bool background, bool refresh); // refresh: the game is looked up anew too.
     std::string plugin_achievements_focus_; // The pane's game last asked about (once per selection).
     void requestFocusedAchievements(const Game& game);
     bool receivePluginAchievements(const plugins::Result& message);

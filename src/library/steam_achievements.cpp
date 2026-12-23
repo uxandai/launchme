@@ -325,3 +325,12 @@ std::wstring achievementIconFile(const std::wstring& url) {
     if (name.find(L"..") != std::wstring::npos) return {};
     return name;
 }
+
+std::wstring achievementIconCacheName(const std::wstring& url) {
+    if (auto steam = achievementIconFile(url); !steam.empty()) return steam;
+    uint64_t hash = 1469598103934665603ULL;
+    for (const wchar_t c : url) { hash ^= static_cast<uint16_t>(c); hash *= 1099511628211ULL; }
+    wchar_t name[32]{};
+    swprintf_s(name, L"%016llx.img", static_cast<unsigned long long>(hash));
+    return name;
+}

@@ -165,6 +165,14 @@ constexpr FlagSetting flag_settings[] = {
     {"hide_while_playing", &AppSettings::hide_while_playing},
     {"notifications_dnd", &AppSettings::notifications_dnd},
     {"steam_achievement_toasts", &AppSettings::steam_achievement_toasts},
+    {"achievement_cards", &AppSettings::achievement_cards},
+    {"achievement_local", &AppSettings::achievement_local},
+    {"achievement_gog", &AppSettings::achievement_gog},
+    {"achievement_epic", &AppSettings::achievement_epic},
+    {"achievement_aurelia", &AppSettings::achievement_aurelia},
+    {"achievement_xbox", &AppSettings::achievement_xbox},
+    {"achievement_retro", &AppSettings::achievement_retro},
+    {"achievement_trophies", &AppSettings::achievement_trophies},
     {"keep_achievements", &AppSettings::keep_achievements},
     {"close_to_tray", &AppSettings::close_to_tray}, {"close_to_tray_told", &AppSettings::close_to_tray_told},
     {"mod_badges", &AppSettings::mod_badges},
@@ -191,7 +199,6 @@ constexpr FlagSetting flag_settings[] = {
     {"hide_home_game_background", &AppSettings::hide_home_game_background},
     {"hide_details_game_background", &AppSettings::hide_details_game_background},
     {"wallpaper_upscale", &AppSettings::wallpaper_upscale},
-    {"artwork_full", &AppSettings::artwork_whole},
     {"backgrounds_4k", &AppSettings::backgrounds_4k},
     {"boot_video_random", &AppSettings::boot_video_random},
     {"boot_video_fill", &AppSettings::boot_video_fill},
@@ -412,6 +419,26 @@ bool parseLookSetting(AppSettings& settings, std::string_view key, std::string_v
         if (value == "grow") settings.tile_entrance = AppSettings::TileEntrance::grow;
         if (value == "rise") settings.tile_entrance = AppSettings::TileEntrance::rise;
         if (value == "none") settings.tile_entrance = AppSettings::TileEntrance::none;
+        return true;
+    }
+    if (key == "artwork_full") { // Until 1.0.2.
+        if (value == "0") settings.artwork_fit = AppSettings::ArtworkFit::fill;
+        return true;
+    }
+    if (key == "artwork_fit") {
+        if (value == "auto") settings.artwork_fit = AppSettings::ArtworkFit::automatic;
+        if (value == "whole") settings.artwork_fit = AppSettings::ArtworkFit::whole;
+        if (value == "fill") settings.artwork_fit = AppSettings::ArtworkFit::fill;
+        return true;
+    }
+    if (key == "achievement_sound") {
+        for (size_t i = 0; i < achievement_sounds.size(); ++i)
+            if (value == achievement_sounds[i]) settings.achievement_sound = static_cast<AppSettings::AchievementSound>(i);
+        return true;
+    }
+    if (key == "achievement_place") {
+        for (size_t i = 0; i < achievement_places.size(); ++i)
+            if (value == achievement_places[i]) settings.achievement_place = static_cast<AppSettings::AchievementPlace>(i);
         return true;
     }
     if (key == "button_idle") {

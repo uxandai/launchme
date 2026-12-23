@@ -24,6 +24,14 @@ struct Item {
     bool kept = false;  // The store forgot it; Launchme's copy did not (earned_achievements.hpp).
 };
 // A share of players as a word: Steam's "rare" is under 10%.
+// "4,2% graczy".
+inline std::wstring players(float percent) {
+    wchar_t text[16]{};
+    swprintf_s(text, percent < 10 ? L"%.1f" : L"%.0f", percent);
+    std::wstring result = text;
+    if (i18n::language() != i18n::Language::en) std::replace(result.begin(), result.end(), L'.', L',');
+    return result + tr(L"% graczy");
+}
 inline const wchar_t* rarity(float percent) {
     if (percent < 0) return L"";
     if (percent < 5) return tr(L"Bardzo rzadkie");

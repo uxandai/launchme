@@ -207,8 +207,7 @@ void Launcher::emulatorGameSaves(const Game& game, bool restore, bool quiet, con
     const int keep = save_center::keepCount(settings_);
     const auto limit = save_center::limitBytes(settings_);
     const auto name = game.name;
-    const auto* info = emulators::find(query->emulator);
-    const std::wstring emulator_name = info ? std::wstring(info->name) : query->emulator;
+    const std::wstring emulator_name = save_center::emulatorName(query->emulator, query->program);
     const auto alive = alive_; const auto hwnd = hwnd_;
     work_.start([alive, hwnd, query = *query, own_folders, bucket, keep, limit, key, name, emulator_name, restore, quiet, backup] {
         save_snapshots::Result result, whole;
@@ -244,7 +243,7 @@ void Launcher::emulatorGameSaves(const Game& game, bool restore, bool quiet, con
             if (!result.ok) {
                 if (!quiet) {
                     std::wstring reason = restore ? (result.error == L"none" ? std::wstring(tr(L"Brak kopii zapisów tej gry.")) : result.error)
-                                        : !saves.known ? std::wstring(tr(L"Launchme nie zna zapisów tego emulatora."))
+                                        : !saves.known ? std::wstring(tr(L"Launchme nie zna zapisów tego emulatora. Wskaż ich folder: Ustawienia → Zapisy → ta gra."))
                                         : saves.items.empty() && saves.shared ? std::wstring(tr(L"Zapisy tej gry są we wspólnym pliku emulatora: zrób kopię całego emulatora w Ustawienia → Zapisy → Emulatory."))
                                         : saves.items.empty() ? std::wstring(tr(L"Nie znaleziono zapisów tej gry."))
                                         : result.error;
