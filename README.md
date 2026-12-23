@@ -21,6 +21,7 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 | ![Game details](docs/screenshots/game-details.jpg) **Game details** | ![TV mode layouts](docs/screenshots/layouts.jpg) **TV mode layouts** |
 | ![List+ library view](docs/screenshots/list-plus.jpg) **List+** | ![Coverflow library view](docs/screenshots/coverflow.jpg) **Coverflow** |
 | ![Search anywhere](docs/screenshots/search.jpg) **Search** | ![Widgets drawer](docs/screenshots/widgets.jpg) **Widgets** |
+| ![launchme on a phone](docs/screenshots/phone.jpg) **On your phone** | ![Tabs at the top of the home screen](docs/screenshots/tabs.jpg) **Tabs at the top** |
 | ![Glance news hub](docs/screenshots/glance.jpg) **Glance** | ![AI companion](docs/screenshots/companion.jpg) **AI companion** |
 
 ## Features

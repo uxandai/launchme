@@ -5266,7 +5266,7 @@ constexpr Entry entries[] = {
     {L"Pasek u góry", L"Barra superior"},
     {L"Nic", L"Nada"},
     {L"Zakładki: Start, Biblioteka, Ustawienia i Więcej. Kategorie są wtedy obok nich, a dolny pasek w Więcej.", L"Pestañas: Inicio, Biblioteca, Ajustes y Más. Las categorías quedan al lado y la barra inferior pasa a Más."},
-    {L"Podstawowe", L"Básicos"},
+    {L"Podstawowe", L"Básico"},
     {L"Podstawowe ustawienia", L"Ajustes básicos"},
     {L"Bez opcji technicznych i rzadko zmienianych. Wyszukiwarka nadal znajduje wszystkie.", L"Sin las opciones técnicas ni las que se cambian poco. La búsqueda las sigue encontrando todas."},
     {L"Ustawienia zaawansowane", L"Ajustes avanzados"},
