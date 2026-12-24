@@ -125,6 +125,7 @@ std::string settingsText(const AppSettings& settings) {
            << "start_hidden=" << settings.start_hidden << '\n'
            << "start_done=" << settings.start_done << '\n'
            << "update_check=" << settings.update_check << '\n'
+           << "update_channel=" << (settings.update_channel == AppSettings::UpdateChannel::beta ? "beta" : settings.update_channel == AppSettings::UpdateChannel::stable ? "stable" : "auto") << '\n'
            << "update_skipped=" << text_encoding::utf8Lenient(settings.update_skipped) << '\n'
            << "screensaver_style=" << (settings.screensaver_style == AppSettings::ScreensaverStyle::visualizer ? "visualizer" : "backgrounds") << '\n'
            << "qe_categories=" << settings.qe_categories << '\n'

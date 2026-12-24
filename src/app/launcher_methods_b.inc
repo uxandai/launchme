@@ -64,6 +64,7 @@ private:
     void panelShots();
     void panelRows(std::vector<drawer_page::Row>& rows);
     bool panelAdjust(const drawer_page::Row& row, int by);
+    std::vector<int> panelLimits() const; // The steps, with the game's own value among them.
     void panelLimit(int step);
     bool panelPageAccept(const drawer_page::Row& row);
     bool tickPanel(float dt);
@@ -328,8 +329,6 @@ private:
         std::filesystem::path picked; // "Inny program…", once picked.
         std::vector<uint64_t> accounts;
         int account = -1;
-        std::vector<int> fps_limits;  // -1 = global, 0 = unlimited, >0 = cap.
-        int fps_index = 0;
         std::array<int, 2> gpu{};     // The graphics card's profile during the game and after it: 0 = no change, else gpu_choices_[n - 1].
         bool aurelia = false, aurelia_shown = false;
         std::string launch_provider; // A plugin launch provider offered for the game (empty: none).
@@ -341,6 +340,12 @@ private:
     void customEditorOption(int index); // Focus on that option.
     void customEditorOptionStep(int step);
     void customEditorOptionAccept();
+    // The frame limit's circles (custom_game_ui::limitRing) and one's own value.
+    void customEditorLimitChoose(int ring);
+    void customEditorLimitSaved();
+    void customEditorLimitStep(int by);
+    void customEditorLimitClose(bool set);
+    void customEditorLimitKey(WPARAM key, bool repeated);
     // The list a choice or a mod's method opens (custom_game_ui::Dropdown): its items, a step, a pick.
     void customEditorDropdown(custom_game_ui::Item owner, int index);
     void customEditorDropdownMove(int step);

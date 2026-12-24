@@ -6,6 +6,7 @@
 #include "launcher.hpp"
 #include "../library/game_log.hpp"
 #include "../library/openbnet.hpp"
+#include "../platform/display_mode.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/unicode_text.hpp"
 #include <shellapi.h>
@@ -142,15 +143,12 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
 #endif
     // Per-game FPS limit right in Launch properties (instead of digging into System → FPS i limiter).
     {
-        static constexpr int presets[] = {-1, 0, 30, 40, 45, 60, 72, 90, 120, 144, 165, 240};
-        choices.fps_limits.assign(std::begin(presets), std::end(presets));
-        choices.fps_index = 0;
-        if (const auto own = settings_.fps_game_limits.find(key); own != settings_.fps_game_limits.end()) {
-            const auto at = std::find(choices.fps_limits.begin() + 1, choices.fps_limits.end(), own->second);
-            if (at != choices.fps_limits.end()) choices.fps_index = static_cast<int>(at - choices.fps_limits.begin());
-            else { choices.fps_limits.push_back(own->second); choices.fps_index = static_cast<int>(choices.fps_limits.size()) - 1; }
-        }
-        ui.options.push_back({Kind::fps_limit, tr(L"Limit FPS")});
+        Option limit{Kind::fps_limit, tr(L"Limit FPS")};
+        if (const auto own = settings_.fps_game_limits.find(key); own != settings_.fps_game_limits.end()) limit.limit = own->second;
+        ui.ring = custom_game_ui::ringOf(limit.limit);
+        if (ui.ring == custom_game_ui::own_ring) limit.own = limit.limit;
+        if (settings_.fps_limiter && settings_.fps_limit) limit.value = std::wstring(tr(L"Limit globalny")) + L": " + std::to_wstring(settings_.fps_limit) + L" FPS";
+        ui.options.push_back(std::move(limit));
     }
     ui.options.push_back({Kind::log, tr(L"Zapisuj logi"), {}, (bits & launch_flag::log) != 0});
     // Aurelia's own output (-vv) of its launches and saves' syncs, where Aurelia can run the game.
@@ -213,10 +211,6 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
             option.value = choice.pick && !choices.picked.empty() ? fileName(choices.picked) : choice.label;
         } else if (option.kind == Kind::steam_account && choices.account >= 0 && choices.account < static_cast<int>(choices.accounts.size())) {
             option.value = accountName(rememberedSteamAccounts(), choices.accounts[static_cast<size_t>(choices.account)]);
-        } else if (option.kind == Kind::fps_limit && choices.fps_index >= 0 && choices.fps_index < static_cast<int>(choices.fps_limits.size())) {
-            const int lim = choices.fps_limits[static_cast<size_t>(choices.fps_index)];
-            option.value = lim < 0 ? (settings_.fps_limit ? std::wstring(tr(L"Jak globalny")) + L" (" + std::to_wstring(settings_.fps_limit) + L" FPS)" : std::wstring(tr(L"Jak globalny")))
-                         : lim == 0 ? std::wstring(tr(L"Bez limitu")) : std::to_wstring(lim) + L" FPS";
         } else if (option.kind == Kind::gpu_profile || option.kind == Kind::gpu_profile_after)
             option.value = gpuProfileLabel(choices.gpu[option.kind == Kind::gpu_profile_after]);
     }
@@ -255,6 +249,7 @@ void Launcher::customEditorOption(int index) {
     if (!ui.open || !ui.optionOn(index)) return;
     if (ui.focus == custom_game_ui::Item::option && ui.option == index) return;
     ui.option = index;
+    if (index == ui.limitRow()) ui.ring = custom_game_ui::ringOf(ui.options[static_cast<size_t>(index)].limit);
     ui.focus = custom_game_ui::Item::option;
     ui.selected = ui.confirm_remove = false;
     audio_.navigate();
@@ -285,7 +280,7 @@ void Launcher::customEditorOptionStep(int step) {
         choices.display_platform = next;
     } else if (option.kind == Kind::emulator) { if (!walk(choices.emulator, static_cast<int>(choices.emulators.size()))) return; }
     else if (option.kind == Kind::steam_account) { if (!walk(choices.account, static_cast<int>(choices.accounts.size()))) return; }
-    else if (option.kind == Kind::fps_limit) { if (!walk(choices.fps_index, static_cast<int>(choices.fps_limits.size()))) return; }
+    else if (option.kind == Kind::fps_limit) { customEditorLimitChoose(std::clamp(ui.ring + step, 0, custom_game_ui::own_ring)); return; }
     else if (option.kind == Kind::gpu_profile || option.kind == Kind::gpu_profile_after) {
         if (!walk(choices.gpu[option.kind == Kind::gpu_profile_after], static_cast<int>(gpu_choices_.size()) + 1)) return;
     }
@@ -312,8 +307,98 @@ void Launcher::customEditorOptionAccept() {
         if (!folder.is_absolute() || !file_io::isFolder(folder) ||
             execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
             showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
-    } else if (option.choice()) customEditorDropdown(Item::option, ui.option);
+    } else if (option.kind == Kind::fps_limit) customEditorLimitChoose(ui.ring);
+    else if (option.choice()) customEditorDropdown(Item::option, ui.option);
     else customEditorOptionStep(1);
+}
+
+// A circle of the frame limit: saved at once; the last one asks for the value first.
+void Launcher::customEditorLimitChoose(int ring) {
+    auto& ui = custom_editor_;
+    const int row = ui.limitRow();
+    if (!ui.open || row < 0) return;
+    ui.option = row;
+    ui.focus = Item::option;
+    ui.ring = std::clamp(ring, 0, custom_game_ui::own_ring);
+    auto& option = ui.options[static_cast<size_t>(row)];
+    if (ui.ring == custom_game_ui::own_ring) {
+        const auto display = display_mode::query(hwnd_);
+        ui.limit_hz = display && display->hz ? display->hz : refresh_hz_;
+        // Just under the display's rate, where variable refresh works: 59 on 60 Hz, 143 on 144 Hz.
+        ui.limit_value = option.own ? option.own : ui.limit_hz > custom_game_ui::min_limit ? ui.limit_hz - 1 : 59;
+        ui.limit_typing = false;
+        ui.limit_open = true;
+        audio_.context();
+    } else {
+        option.limit = ui.ring ? custom_game_ui::limit_presets[static_cast<size_t>(ui.ring - 1)] : -1;
+        customEditorLimitSaved();
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::customEditorLimitSaved() {
+    auto& ui = custom_editor_;
+    if (!ui.flags_key.empty()) {
+        launchChoicesSave(ui.flags_key);
+        ui.note = tr(L"Zapisano");
+        ui.note_failed = false;
+    }
+    audio_.navigate();
+}
+
+void Launcher::customEditorLimitStep(int by) {
+    auto& ui = custom_editor_;
+    if (!ui.limit_open) return;
+    const int next = std::clamp(ui.limit_value + by, custom_game_ui::min_limit, custom_game_ui::max_limit);
+    ui.limit_typing = false;
+    if (next == ui.limit_value) { navigationBoundary(); return; }
+    ui.limit_value = next;
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// The value goes into its circle (set), or everything stays as it was.
+void Launcher::customEditorLimitClose(bool set) {
+    auto& ui = custom_editor_;
+    if (!ui.limit_open) return;
+    ui.limit_open = ui.limit_typing = false;
+    if (const int row = ui.limitRow(); set && row >= 0) {
+        auto& option = ui.options[static_cast<size_t>(row)];
+        const int value = std::clamp(ui.limit_value, custom_game_ui::min_limit, custom_game_ui::max_limit);
+        option.limit = value;
+        ui.ring = custom_game_ui::ringOf(value); // 60 typed is the circle "60".
+        if (ui.ring == custom_game_ui::own_ring) option.own = value;
+        customEditorLimitSaved();
+    } else audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// Its keys: left and right by one, up and down by ten, or the digits.
+void Launcher::customEditorLimitKey(WPARAM key, bool repeated) {
+    auto& ui = custom_editor_;
+    const int digit = key >= '0' && key <= '9' ? static_cast<int>(key - '0') : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ? static_cast<int>(key - VK_NUMPAD0) : -1;
+    if (digit >= 0) {
+        const int next = ui.limit_typing ? ui.limit_value * 10 + digit : digit;
+        if (next > custom_game_ui::max_limit || (!next && !ui.limit_typing)) { navigationBoundary(); return; }
+        ui.limit_value = next;
+        ui.limit_typing = true;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    switch (key) {
+    case VK_LEFT: customEditorLimitStep(-1); break;
+    case VK_RIGHT: customEditorLimitStep(1); break;
+    case VK_UP: customEditorLimitStep(10); break;
+    case VK_DOWN: customEditorLimitStep(-10); break;
+    case VK_BACK:
+        ui.limit_value /= 10;
+        ui.limit_typing = true;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        break;
+    case VK_RETURN: if (!repeated) customEditorLimitClose(true); break;
+    case VK_ESCAPE: customEditorLimitClose(false); break;
+    default: break;
+    }
 }
 
 void Launcher::customEditorDropdown(Item owner, int index) {
@@ -343,11 +428,6 @@ void Launcher::customEditorDropdown(Item owner, int index) {
         } else if (kind == Kind::steam_account) {
             for (const auto id : choices.accounts) list.items.push_back(accountName(rememberedSteamAccounts(), id));
             list.chosen = choices.account;
-        } else if (kind == Kind::fps_limit) {
-            for (const int lim : choices.fps_limits)
-                list.items.push_back(lim < 0 ? (settings_.fps_limit ? std::wstring(tr(L"Jak globalny")) + L" (" + std::to_wstring(settings_.fps_limit) + L" FPS)" : std::wstring(tr(L"Jak globalny")))
-                                   : lim == 0 ? std::wstring(tr(L"Bez limitu")) : std::to_wstring(lim) + L" FPS");
-            list.chosen = choices.fps_index;
         } else if (kind == Kind::gpu_profile || kind == Kind::gpu_profile_after) {
             for (int i = 0; i <= static_cast<int>(gpu_choices_.size()); ++i) list.items.push_back(gpuProfileLabel(i));
             list.chosen = choices.gpu[kind == Kind::gpu_profile_after];
@@ -432,7 +512,6 @@ void Launcher::customEditorDropdownChoose(int item) {
         !choices.display_platforms[static_cast<size_t>(item)].divider) {
         choices.display_platform = item;
     } else if (kind == Kind::steam_account) choices.account = item;
-    else if (kind == Kind::fps_limit && item < static_cast<int>(choices.fps_limits.size())) choices.fps_index = item;
     else if (kind == Kind::gpu_profile || kind == Kind::gpu_profile_after) choices.gpu[kind == Kind::gpu_profile_after] = item;
     else if (kind == Kind::emulator && item < static_cast<int>(choices.emulators.size())) {
         choices.emulator = item;
@@ -586,8 +665,9 @@ void Launcher::launchChoicesSave(const std::string& key) {
             found->second = choices.launch_provider; settings_changed = true;
         }
     }
-    if (choices.fps_index >= 0 && choices.fps_index < static_cast<int>(choices.fps_limits.size())) {
-        const int wanted = choices.fps_limits[static_cast<size_t>(choices.fps_index)];
+    if (const auto option = std::find_if(custom_editor_.options.begin(), custom_editor_.options.end(), [](const auto& o) { return o.kind == Kind::fps_limit; });
+        option != custom_editor_.options.end()) {
+        const int wanted = option->limit;
         const auto found = settings_.fps_game_limits.find(key);
         const bool had = found != settings_.fps_game_limits.end();
         if (wanted < 0) {

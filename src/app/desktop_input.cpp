@@ -416,6 +416,7 @@ void Launcher::desktopContextClick(float mouse_x, float mouse_y) {
 }
 
 bool Launcher::desktopWheel(float mouse_x, float mouse_y, int delta, bool control) {
+    if (topModal() == Modal::custom_editor && custom_editor_.limit_open) { customEditorLimitStep(delta > 0 ? 1 : -1); return true; }
     if (topModal() == Modal::custom_editor && custom_editor_.dropdown.open) {
         customEditorDropdownWheel(delta > 0 ? -1 : 1);
         return true;

@@ -21,7 +21,7 @@ BEGIN
             VALUE "InternalName", "launchme"
             VALUE "OriginalFilename", "launchme.exe"
             VALUE "ProductName", "Launchme"
-            VALUE "ProductVersion", "@PROJECT_VERSION@"
+            VALUE "ProductVersion", "@LAUNCHME_VERSION@"
         END
     END
     BLOCK "VarFileInfo"

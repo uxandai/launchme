@@ -49,7 +49,7 @@ void Renderer::drawSettingsPictures(const settings_ui::Layout& layout, int row, 
         const bool chosen = item.choice == i;
         const float picture_h = (r.right - r.left) * 9.0f / 16.0f;
         const auto picture = D2D1::RectF(r.left, r.top, r.right, r.top + picture_h);
-        if (item.id == settings_ui::Id::details_mode) drawDetailsScene(i, picture);
+        if (item.id == settings_ui::Id::details_mode) drawDetailsScene(i, picture, chosen ? 1.0f : 0.0f);
         else if (item.id == settings_ui::Id::menu_dialog) drawMenuScene(i, picture, chosen && focused ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
         else if (item.id == settings_ui::Id::panel_mode) drawPanelScene(i, picture, chosen && focused ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
         const auto shape = corners::rect(picture, 14, 14);

@@ -483,6 +483,52 @@ int LauncherUiTest::customGames(HWND window) {
         app.customEditorSave();
         if (app.customEditorOpen() || app.library_state_.launch_arguments.contains(gameKey(steam_game))) return 658;
     }
+    // The frame limit's circles: along the row, one's own value by the arrows and the digits, the same in the window.
+    {
+        Game gog; gog.source = GameSource::gog; gog.kind = GameKind::store; gog.source_id = "78"; gog.name = L"Celeste"; gog.installed = true;
+        const auto key = gameKey(gog);
+        app.settings_.fps_game_limits.erase(key);
+        app.openLaunchEditor(gog, ui::Tab::launch);
+        const int row = editor.limitRow();
+        if (row < 0) return 6530;
+        app.customEditorSpot(Item::option, row);
+        if (!editor.onLimit() || editor.ring != 0) return 6531;
+        for (int i = 0; i < 4; ++i) app.customEditorKey(VK_RIGHT, false);
+        if (editor.ring != 4 || app.settings_.fps_game_limits.contains(key)) return 6532; // Moving chooses nothing yet.
+        app.customEditorKey(VK_RETURN, false);
+        if (app.settings_.fps_game_limits[key] != 60) return 6533;
+        app.customEditorKey(VK_RIGHT, false); app.customEditorKey(VK_RETURN, false);
+        if (!editor.limit_open || app.settings_.fps_game_limits[key] != 60) return 6534;
+        for (const char digit : {'1', '4', '1'}) app.customEditorKey(static_cast<WPARAM>(digit), false);
+        app.customEditorKey(VK_RIGHT, false); app.customEditorKey(VK_RIGHT, false); app.customEditorKey(VK_UP, false); app.customEditorKey(VK_DOWN, false);
+        if (editor.limit_value != 143) return 6535;
+        editor.limit_hz = 144;
+        if (!capture(L"launch-limit-own.png")) return 6536;
+        app.customEditorKey(VK_RETURN, false);
+        if (editor.limit_open || app.settings_.fps_game_limits[key] != 143) return 6537;
+        if (!capture(L"launch-limit.png")) return 6538;
+        app.customEditorKey(VK_RETURN, false); app.customEditorKey(VK_LEFT, false); app.customEditorKey(VK_ESCAPE, false);
+        if (!app.customEditorOpen() || editor.limit_open || app.settings_.fps_game_limits[key] != 143) return 6539; // Back leaves it.
+        app.desktop_mode_ = true; editor.desktop = true;
+        bool window = capture(L"launch-limit-window.png");
+        const auto press = [&](int ring) {
+            app.paint();
+            const desktop_ui::SheetHit wanted{desktop_ui::SheetHit::Kind::action, static_cast<int>(Item::limit_ring), ring};
+            const auto& spots = app.renderer_.desktopModalHotspots();
+            const auto spot = std::find_if(spots.begin(), spots.end(), [&](const auto& s) { return s.hit == wanted; });
+            if (spot == spots.end()) return false;
+            const float scale = app.renderer_.desktopViewport().scale;
+            app.desktopModalClick((spot->rect.left + spot->rect.right) * 0.5f * scale, (spot->rect.top + spot->rect.bottom) * 0.5f * scale, false);
+            return true;
+        };
+        window = window && press(ui::own_ring) && editor.limit_open && capture(L"launch-limit-window-own.png");
+        app.customEditorKey('5', false); app.customEditorKey('9', false);
+        window = window && press(2) && !editor.limit_open && app.settings_.fps_game_limits[key] == 30 && editor.options[static_cast<size_t>(row)].own == 59;
+        window = window && press(0) && !app.settings_.fps_game_limits.contains(key);
+        app.desktop_mode_ = false; editor.desktop = false;
+        if (!window) return 6540;
+        app.closeCustomEditor();
+    }
     // A DRM-free game: its file, options and working directory; the choice survives scans.
     {
         drm_free::Entry entry;

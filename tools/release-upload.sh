@@ -7,13 +7,16 @@ set -euo pipefail
 for asset in "$@"; do [ -f "$asset" ] || { echo "missing $asset"; exit 1; }; done
 notes=(--generate-notes)
 title="launchme $VERSION"
+# The channel: a version with a suffix is a pre-release, never the "latest" one that stable launchers and the website read.
+channel=(--latest)
+case "$VERSION" in *-*) channel=(--prerelease --latest=false) ;; esac
 if [ -f "changelog/$VERSION.md" ]; then
   notes=(--notes-file "changelog/$VERSION.md")
   heading=$(head -n 1 "changelog/$VERSION.md") # "# launchme 0.9.23 · Panorama": the release's name too.
   case "$heading" in "# launchme $VERSION"*) title="${heading#\# }" ;; esac
 fi
 if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-  gh release create "$GITHUB_REF_NAME" "$@" --repo "$GITHUB_REPOSITORY" --title "$title" --verify-tag "${notes[@]}" && exit 0
+  gh release create "$GITHUB_REF_NAME" "$@" --repo "$GITHUB_REPOSITORY" --title "$title" --verify-tag "${channel[@]}" "${notes[@]}" && exit 0
   # Created by the other job in the meantime: upload below.
 fi
 gh release upload "$GITHUB_REF_NAME" "$@" --repo "$GITHUB_REPOSITORY" --clobber

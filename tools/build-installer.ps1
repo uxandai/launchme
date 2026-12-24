@@ -19,6 +19,9 @@ if (!(Test-Path -LiteralPath (Join-Path $runtime 'launchme.exe'))) { throw "No b
 $match = Select-String -LiteralPath (Join-Path $root 'CMakeLists.txt') -Pattern 'project\(launchme VERSION (\d+\.\d+\.\d+)'
 if (!$match) { throw 'No version in CMakeLists.txt project()' }
 $version = $match.Matches[0].Groups[1].Value
+$numbers = $version
+$suffix = Select-String -LiteralPath (Join-Path $root 'CMakeLists.txt') -Pattern '^set\(LAUNCHME_PRERELEASE "([a-z0-9.]+)"\)'
+if ($suffix) { $version += '-' + $suffix.Matches[0].Groups[1].Value } # A pre-release: 1.3.0-beta.
 
 $candidates = @($env:ISCC)
 foreach ($folder in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:LOCALAPPDATA 'Programs'))) {
@@ -28,7 +31,7 @@ $iscc = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Sel
 if (!$iscc) { $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
 if (!$iscc) { throw 'Inno Setup 6.6+ not found (winget install JRSoftware.InnoSetup, or set $env:ISCC)' }
 
-$arguments = @("/DAppVersion=$version", "/DSourceDir=$runtime", "/DOutputDir=$output")
+$arguments = @("/DAppVersion=$version", "/DAppNumbers=$numbers", "/DSourceDir=$runtime", "/DOutputDir=$output")
 if ($Sign) {
     $command = if ($env:LAUNCHME_SIGN_COMMAND) { $env:LAUNCHME_SIGN_COMMAND } else { 'signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f' }
     $arguments += @('/DSign', "/Slaunchme=$command")

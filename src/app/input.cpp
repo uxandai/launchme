@@ -100,7 +100,7 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
     case Modal::file_browser: fileBrowserKey(key, repeated); break;
     case Modal::library_dialog: libraryDialogKey(key, repeated); break;
     case Modal::custom_editor:
-        if (desktop_mode_ && !custom_editor_.dropdown.open && desktopTextKey(key)) return true;
+        if (desktop_mode_ && !custom_editor_.dropdown.open && !custom_editor_.limit_open && desktopTextKey(key)) return true;
         customEditorKey(key, repeated);
         break;
     case Modal::metadata:
@@ -989,7 +989,7 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         }
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); customEditorKey(VK_RETURN, false); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); customEditorKey(VK_ESCAPE, false); }
-        else if (custom_editor_.dropdown.open) break; // An open list: the D-pad, A and B alone.
+        else if (custom_editor_.dropdown.open || custom_editor_.limit_open) break; // An open list, one's own frame limit: the D-pad, A and B alone.
         else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); openKeyboard(); } // The focused field, else the name.
         // LB / RB: the tabs "Uruchamianie", "Skrypty" (and "Mody").
         else if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) && custom_editor_.tabs()) { noteUserInput(); customEditorTabStep(-1); }

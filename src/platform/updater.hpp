@@ -18,12 +18,15 @@
 
 namespace updater {
 inline constexpr wchar_t latest_url[] = L"https://api.github.com/repos/uxandai/launchme/releases/latest";
+// The beta channel looks through the newest ones, pre-releases too: the first answer leaves them out.
+inline constexpr wchar_t all_url[] = L"https://api.github.com/repos/uxandai/launchme/releases?per_page=20";
 inline constexpr wchar_t releases_page[] = L"https://github.com/uxandai/launchme/releases";
 // Downloads only from the repository's releases and GitHub's asset storage it redirects to.
 bool allowedDownload(std::wstring_view url);
 
 struct Release {
-    std::wstring version;     // "0.1.8" (the tag without its "v").
+    std::wstring version;     // "0.1.8", a pre-release "1.3.0-beta" or "1.3.0-beta.2" (the tag without its "v").
+    bool beta = false;        // A pre-release.
     std::wstring page;        // The release's page on GitHub.
     std::wstring package_url; // launchme-<version>-win64.zip (Linux: launchme-<version>-x86_64.AppImage)
     uint64_t package_size = 0;
@@ -37,12 +40,14 @@ struct Release {
 };
 // GitHub's releases/latest answer. nullopt: not a release with the Windows package and its hash
 // (Linux: the AppImage and its hash, or this launcher is not running as an AppImage).
-std::optional<Release> parseRelease(std::string_view json);
+std::optional<Release> parseRelease(std::string_view json); // The stable channel: a pre-release is none.
+std::optional<Release> parseReleases(std::string_view json); // The beta channel: the newest of all_url's list, stable or not.
 #ifndef _WIN32
 // The running AppImage ($APPIMAGE, an absolute path to a file); nullopt: not run as one, no self-update.
 std::optional<std::filesystem::path> appImage();
 #endif
-// "0.1.10" > "0.1.9"; anything that is not x.y.z is never newer.
+// "0.1.10" > "0.1.9", "1.3.1" > "1.3.0-beta.2" > "1.3.0-beta"; anything else than x.y.z[-beta[.n]] is never newer.
+bool isBeta(std::wstring_view version);
 bool newer(std::wstring_view candidate, std::wstring_view current);
 
 // SHA-256 of a file in lower-case hex; empty when it cannot be read.

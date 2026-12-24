@@ -352,7 +352,7 @@ void protonSwitches() {
         {"PROTON_USE_NTSYNC", "1"}, {"PROTON_USE_WINED3D", "1"}, {"PROTON_ENABLE_WAYLAND", "1"}, {"PROTON_ENABLE_HDR", "1"}, {"DXVK_HDR", "1"},
         {"WINE_FULLSCREEN_FSR", "1"}, {"WINE_FULLSCREEN_FSR_STRENGTH", "4"}, {"WINE_FULLSCREEN_FSR_CUSTOM_MODE", "1280x720"},
         {"PROTON_FSR4_UPGRADE", "1"}, {"PROTON_XESS_UPGRADE", "1"}, {"PROTON_FORCE_LARGE_ADDRESS_AWARE", "1"}, {"PROTON_USE_WOW64", "1"},
-        {"DXVK_HUD", "fps,gpuload"}, {"DXVK_FRAME_RATE", "60"}, {"VKD3D_FRAME_RATE", "60"},
+        {"DXVK_HUD", "fps,gpuload"}, {"DXVK_FRAME_RATE", "60"}, {"DXVK_CONFIG", "dxvk.maxFrameRate=60"}, {"VKD3D_FRAME_RATE", "60"},
         {"PROTON_EAC_RUNTIME", "/steam/steamapps/common/Proton EasyAntiCheat Runtime"}, {"WINEDLLOVERRIDES", "xinput1_3=n"},
         {"HOST_LC_ALL", "ja_JP.UTF-8"}, {"PROTON_LOG", "1"}, {"PROTON_LOG_DIR", "/cfg/logs/wine/epic-catnip"}, {"UMU_LOG", "1"},
         {"PROTON_ENABLE_NVAPI", "1"}, {"DXVK_ENABLE_NVAPI", "1"}, {"PROTON_DLSS_UPGRADE", "1"}, {"PROTON_DLSS_INDICATOR", "1"},

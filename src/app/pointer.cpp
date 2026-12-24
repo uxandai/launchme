@@ -389,6 +389,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::library_dialog:
         return library_manager_ui::Layout::of(view.width, view.height, library_dialog_).hit(library_dialog_, x, y) != -3;
     case Modal::custom_editor: {
+        if (custom_editor_.limit_open) return custom_game_ui::Layout::of(custom_editor_, view.width, view.height).limitBox().contains(x, y);
         if (custom_editor_.dropdown.open) return custom_game_ui::Layout::of(custom_editor_, view.width, view.height).dropdownAt(x, y) >= 0;
         const auto hit = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(x, y);
         return hit && custom_game_ui::field(*hit) < 0;
@@ -795,7 +796,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         if (detail_hover_ != next_detail_hover) { detail_hover_ = next_detail_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
 
         const auto next_editor_hover =
-            (topModal() == Modal::custom_editor && !desktop_mode_ && !custom_editor_.dropdown.open)
+            (topModal() == Modal::custom_editor && !desktop_mode_ && !custom_editor_.dropdown.open && !custom_editor_.limit_open)
                 ? custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(vx, vy)
                 : std::nullopt;
         if (custom_editor_hover_ != next_editor_hover) { custom_editor_hover_ = next_editor_hover; InvalidateRect(hwnd_, nullptr, FALSE); }

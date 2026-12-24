@@ -75,7 +75,11 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
     case Modal::custom_editor: {
         using custom_game_ui::Item;
         auto& ui = custom_editor_;
-        if (hit.kind == K::close) { customEditorCancel(); return true; }
+        if (hit.kind == K::close) { customEditorLimitClose(true); customEditorCancel(); return true; }
+        if (ui.limit_open) { // A click beside the field sets what is in it, then does its own.
+            if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::limit_ring && hit.sub == custom_game_ui::own_ring) return true;
+            customEditorLimitClose(true);
+        }
         if (ui.dropdown.open) { // An open list: a row picks, anywhere else closes it.
             if (hit.kind == K::dropdown_item) customEditorDropdownChoose(hit.index);
             else if (hit.kind != K::dialog) customEditorDropdownClose();
@@ -101,6 +105,8 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
             customEditorAccept();
             return true;
         }
+        if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::limit_ring) { customEditorLimitChoose(hit.sub); return true; }
+        if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::option && hit.sub == ui.limitRow()) { customEditorOption(hit.sub); return true; }
         if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::option) { // A switch flips, a choice opens its list.
             customEditorOption(hit.sub);
             customEditorOptionAccept();

@@ -30,6 +30,29 @@ void Renderer::bindCustomPoster() {
     }
 }
 
+void Renderer::drawLimitRing(D2D1_RECT_F r, int which, const custom_game_ui::Option& option, bool open, bool hovered, IDWriteTextFormat* font) {
+    using palette::gray;
+    using namespace custom_game_ui;
+    const bool own = which == own_ring, chosen = !open && ringOf(option.limit) == which;
+    const auto accent = uiAccent();
+    const float light = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
+    const auto ink = chosen ? (light > 0.45f ? D2D1::ColorF(0x101014) : D2D1::ColorF(0xffffff)) : gray(hovered ? 0.95f : 0.72f);
+    const float x = (r.left + r.right) * 0.5f, y = (r.top + r.bottom) * 0.5f, size = r.bottom - r.top;
+    brush(chosen ? accent : gray(1, hovered ? 0.14f : 0.08f));
+    target_->FillRoundedRectangle(D2D1::RoundedRect(r, size * 0.5f, size * 0.5f), solid_.Get());
+    if (which == 1) { // No limit: ∞, drawn (not every interface font has the sign).
+        D2D1_POINT_2F last{};
+        for (int i = 0; i <= 40; ++i) {
+            const float t = static_cast<float>(i) * 6.2831853f / 40.0f, by = 1 + std::sin(t) * std::sin(t), reach = size * 0.27f;
+            const auto at = D2D1::Point2F(x + reach * std::cos(t) / by, y + reach * 1.25f * std::sin(t) * std::cos(t) / by);
+            if (i) line(last.x, last.y, at.x, at.y, ink, std::max(1.8f, size * 0.05f));
+            last = at;
+        }
+    } else if (own && !option.own) desktopGlyph(0xE70F, x, y, size * 0.36f, ink);
+    else labelLine(which == 0 ? std::wstring(tr(L"Jak globalny")) : std::to_wstring(own ? option.own : limit_presets[static_cast<size_t>(which - 1)]),
+                   r.left + 4, y, r.right - r.left - 8, font, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+}
+
 // The game's picture across the top of its properties: whole at the right, thinning out to the left (the title stands
 // there) and downwards, so it goes into the panel whatever its glass.
 void Renderer::drawPropsBand(D2D1_RECT_F band, float radius) {
@@ -332,6 +355,11 @@ void Renderer::drawCustomGameEditor() {
             button(open, layout.extras ? tr(L"Otwórz") : tr(L"Otwórz folder"));
             continue;
         }
+        if (option.kind == Option::Kind::fps_limit) {
+            for (int which = 0; which < limit_rings; ++which) drawLimitRing(rect(layout.ring(which)), which, option, false, false, body);
+            textGroup(option.label, option.value, r.left + 24, y, layout.ring(0).left - r.left - 40, title_font, gray(0.93f), body, gray(0.55f), 1);
+            continue;
+        }
         if (option.choice()) {
             const auto value = layout.optionValue(index);
             picker(value, option.value);
@@ -486,9 +514,8 @@ void Renderer::drawCustomGameEditor() {
         }
     }
 
-    const auto sectionLine = [&](Rect r, const std::wstring& title) { // A section: its name and a line.
-        textLine(title, r.left + 4, middle(r), r.right - r.left, body, gray(0.62f));
-        fill({r.left + 4 + textAdvance(title, body) + 16, middle(r), r.right, middle(r) + 1}, gray(1, 0.10f), 0);
+    const auto sectionLine = [&](Rect r, const std::wstring& title) { // A section: its name.
+        textLine(title, r.left + 4, middle(r), r.right - r.left, body, gray(0.72f));
     };
     if (layout.picture_from >= 0) {
         sectionLine(layout.launchHeading(0), tr(L"Obraz i wydajność"));
@@ -604,6 +631,30 @@ void Renderer::drawCustomGameEditor() {
         draw(ui::Scrollbar{.x = box.right - 7, .top = box.top + 10, .bottom = box.bottom - 10, .offset = static_cast<float>(first), .range = static_cast<float>(count - shown), .page = static_cast<float>(shown)});
     }
 
+    // One's own frame limit: the number large, a step to each side.
+    if (ui.limit_open && layout.limit_row >= 0) {
+        const auto box = layout.limitBox();
+        const float x = (box.left + box.right) * 0.5f, y = box.top + 128, width = box.right - box.left;
+        for (int ring = 3; ring >= 1; --ring) { // A soft shadow.
+            const float spread = 5.0f * static_cast<float>(ring);
+            fill({box.left - spread, box.top - spread + 8, box.right + spread, box.bottom + spread + 8}, gray(0, 0.12f), 24 + spread);
+        }
+        fill(box, gray(0.12f), 24);
+        outline(box, gray(1, 0.10f), 1.0f, 24);
+        textLine(tr(L"Własny limit"), box.left + 28, box.top + 36, 260, title_font, gray(0.96f));
+        if (ui.limit_hz) textLine(std::wstring(tr(L"Ten ekran")) + L": " + std::to_wstring(ui.limit_hz) + L" Hz", box.right - 28 - 220, box.top + 36, 220, body, gray(0.60f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        labelLine(ui.limit_value ? std::to_wstring(ui.limit_value) : std::wstring(L"0"), x - 110, y, 220, clock_font_.Get(), accent, DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (ui.limit_value > min_limit) labelLine(std::to_wstring(ui.limit_value - 1), box.left + 56, y, 110, title_font, gray(0.42f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (ui.limit_value < max_limit) labelLine(std::to_wstring(ui.limit_value + 1), box.right - 166, y, 110, title_font, gray(0.42f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        for (const float side : {-1.0f, 1.0f}) {
+            const float tip = x + side * (width * 0.5f - 28);
+            line(tip - side * 7, y - 9, tip, y, gray(0.75f), 2.2f);
+            line(tip, y, tip - side * 7, y + 9, gray(0.75f), 2.2f);
+        }
+        labelLine(tr(L"klatek na sekundę, od 10 do 1000"), box.left + 24, box.top + 192, width - 48, body, gray(0.66f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        labelLine(tr(L"Lewo i prawo o 1, góra i dół o 10"), box.left + 24, box.top + 226, width - 48, body, gray(0.50f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
     // The focus: one outline that springs from item to item (no fill, so nothing behind it flickers).
     std::optional<Rect> ring;
     if (const auto& glide = context_->editor_glide) ring = Rect{glide->left, glide->top, glide->right, glide->bottom};
@@ -611,7 +662,7 @@ void Renderer::drawCustomGameEditor() {
     if (ring) {
         // Round by focused control kind (never by oscillating spring height) so the corner radius never flickers.
         const bool card_focus = !ui.dropdown.open && (
-            ui.focus == Item::option || ui.focus == Item::extra_row || ui.focus == Item::music_row ||
+            (ui.focus == Item::option && !ui.onLimit()) || ui.focus == Item::extra_row || ui.focus == Item::music_row ||
             ui.focus == Item::nfc_suspend || ui.focus == Item::page_link || metaField(field(ui.focus)) || custom_game_ui::artSlotItem(ui.focus));
         const bool text_focus = !ui.dropdown.open && ui.fieldEditable();
         const float h = ring->bottom - ring->top;

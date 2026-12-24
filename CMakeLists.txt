@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.2.7 LANGUAGES C CXX)
+project(launchme VERSION 1.2.8 LANGUAGES C CXX)
+# Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
+set(LAUNCHME_PRERELEASE "")
+set(LAUNCHME_VERSION "${PROJECT_VERSION}")
+if(LAUNCHME_PRERELEASE)
+    string(APPEND LAUNCHME_VERSION "-${LAUNCHME_PRERELEASE}")
+endif()
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.

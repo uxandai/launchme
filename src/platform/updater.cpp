@@ -32,18 +32,35 @@ std::string lowered(std::string text) {
     for (auto& c : text) if (c >= 'A' && c <= 'F') c = static_cast<char>(c - 'A' + 'a');
     return text;
 }
-std::optional<std::array<uint32_t, 3>> parts(std::wstring_view version) {
-    std::array<uint32_t, 3> out{};
+// x.y.z and where it stands among that version's: "-beta" 1, "-beta.2" 2…, the finished one above them all.
+std::optional<std::array<uint32_t, 4>> parts(std::wstring_view version) {
+    std::array<uint32_t, 4> out{0, 0, 0, UINT32_MAX};
     size_t at = 0;
-    for (int i = 0; i < 3; ++i) {
+    const auto number = [&]() -> std::optional<uint32_t> {
         if (at >= version.size() || !std::iswdigit(version[at])) return std::nullopt;
         uint64_t value = 0;
         while (at < version.size() && std::iswdigit(version[at])) {
             value = value * 10 + static_cast<uint64_t>(version[at++] - L'0');
             if (value > 100000) return std::nullopt;
         }
-        out[static_cast<size_t>(i)] = static_cast<uint32_t>(value);
+        return static_cast<uint32_t>(value);
+    };
+    for (size_t i = 0; i < 3; ++i) {
+        const auto value = number();
+        if (!value) return std::nullopt;
+        out[i] = *value;
         if (i < 2) { if (at >= version.size() || version[at] != L'.') return std::nullopt; ++at; }
+    }
+    constexpr std::wstring_view beta = L"-beta";
+    if (version.substr(at).starts_with(beta)) {
+        at += beta.size();
+        out[3] = 1;
+        if (at < version.size() && version[at] == L'.') {
+            ++at;
+            const auto value = number();
+            if (!value || !*value) return std::nullopt;
+            out[3] = *value;
+        }
     }
     return at == version.size() ? std::optional(out) : std::nullopt;
 }
@@ -114,19 +131,18 @@ std::optional<std::filesystem::path> appImage() {
 }
 #endif
 
-std::optional<Release> parseRelease(std::string_view text) {
-#if !defined(_WIN32) && !defined(__APPLE__)
-    if (!appImage()) return std::nullopt; // Not an AppImage: nothing it could replace.
-#endif
-    const auto root = json::parse(text, 4 * 1024 * 1024);
+namespace {
+std::optional<Release> readRelease(const json::Value* root, bool betas) {
     if (!root || root->type != json::Value::Type::object) return std::nullopt;
     if (const auto* draft = root->get("draft"); draft && draft->flag) return std::nullopt;
-    if (const auto* pre = root->get("prerelease"); pre && pre->flag) return std::nullopt;
+    if (const auto* pre = root->get("prerelease"); !betas && pre && pre->flag) return std::nullopt;
     auto tag = root->get("tag_name") ? root->get("tag_name")->stringOr() : std::string{};
     if (tag.starts_with('v')) tag.erase(0, 1);
     Release out;
     out.version = text_encoding::wideLenient(tag);
     if (!parts(out.version)) return std::nullopt;
+    out.beta = isBeta(out.version);
+    if (out.beta && !betas) return std::nullopt;
     const auto page = root->get("html_url") ? root->get("html_url")->stringOr() : std::string{};
     out.page = page.starts_with("https://github.com/uxandai/launchme/") ? text_encoding::wideLenient(page) : std::wstring(releases_page);
     const auto body = root->get("body") ? root->get("body")->stringOr() : std::string{};
@@ -170,6 +186,32 @@ std::optional<Release> parseRelease(std::string_view text) {
     if (out.sha256.empty()) out.sha256 = bodyHash(body);
     if (out.package_url.empty() || out.sha256.empty()) return std::nullopt;
     return out;
+}
+}
+
+std::optional<Release> parseRelease(std::string_view text) {
+#if !defined(_WIN32) && !defined(__APPLE__)
+    if (!appImage()) return std::nullopt; // Not an AppImage: nothing it could replace.
+#endif
+    const auto root = json::parse(text, 4 * 1024 * 1024);
+    return readRelease(root ? &*root : nullptr, false);
+}
+
+std::optional<Release> parseReleases(std::string_view text) {
+#if !defined(_WIN32) && !defined(__APPLE__)
+    if (!appImage()) return std::nullopt;
+#endif
+    const auto root = json::parse(text, 4 * 1024 * 1024);
+    if (!root || root->type != json::Value::Type::array) return std::nullopt;
+    std::optional<Release> best;
+    for (const auto& element : root->elements)
+        if (auto release = readRelease(&element, true); release && (!best || newer(release->version, best->version))) best = std::move(release);
+    return best;
+}
+
+bool isBeta(std::wstring_view version) {
+    const auto value = parts(version);
+    return value && (*value)[3] != UINT32_MAX;
 }
 
 bool newer(std::wstring_view candidate, std::wstring_view current) {

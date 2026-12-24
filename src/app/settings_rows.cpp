@@ -1230,6 +1230,14 @@ void Launcher::buildSettingsRows() {
         }
         add({Id::update_check, Control::toggle, tr(L"Sprawdzaj aktualizacje"),
             tr(L"Powiadamia o nowych wydaniach na GitHubie."), {}, settings_.update_check});
+        {
+            Row channel{Id::update_channel, Control::choice, tr(L"Kanał aktualizacji"),
+                betaChannel() ? tr(L"Beta: nowości wcześniej, czasem z błędami. Na stabilny wrócisz z kolejnym stabilnym wydaniem.") : tr(L"Stabilny: sprawdzone wydania. Beta dostaje nowości wcześniej.")};
+            channel.choices = {{tr(L"Stabilny")}, {tr(L"Beta")}};
+            channel.choice = betaChannel();
+            channel.value = channel.choices[static_cast<size_t>(channel.choice)].label;
+            add(std::move(channel));
+        }
         section(tr(L"Okno i język"));
         {
             Row language{Id::language, Control::choice, tr(L"Język"), tr(L"Systemowy: zgodnie z językiem Windows.")};

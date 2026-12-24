@@ -5057,7 +5057,7 @@ constexpr Entry entries[] = {
     {L"Opóźnione zwalnianie pamięci", L"Delayed memory release"},
     {L"Obejście błędów gier, które używają zwolnionej pamięci (losowe awarie).", L"A workaround for games that use freed memory (random crashes)."},
     {L"Ray tracing w DirectX 12", L"Ray tracing in DirectX 12"},
-    {L"Włącza DXR 1.1 w VKD3D-Proton dla gier, które same go nie wybierają.", L"Enables DXR 1.1 in VKD3D-Proton for games that do not pick it themselves."},
+    {L"VKD3D-Proton włącza go sam; to wymusza go także na kartach, które uważa za niepewne.", L"VKD3D-Proton turns it on by itself; this forces it on cards it considers unsafe too."},
     {L"Bez ramek okien (Proton)", L"No window decorations (Proton)"},
     {L"Wine rysuje ramki sam: naprawia pełny ekran bez ramki i kliknięcia przechodzące przez okno.", L"Wine draws the frames itself: fixes borderless full screen and clicks passing through the window."},
     {L"Bez ramek okien (Wine)", L"No window decorations (Wine)"},
@@ -5801,6 +5801,17 @@ constexpr Entry entries[] = {
     {L"Lepsza polszczyzna, nadal szybki. Na karty z 8 GB.", L"Writes better and is still fast. For cards with 8 GB."},
     {L"Większy i bystrzejszy. Na karty z 12 GB.", L"Bigger and brighter. For cards with 12 GB."},
     {L"Największy na liście, na karty z 24 GB.", L"The biggest on the list, for cards with 24 GB."},
+    {L"Ustaw", L"Set"},
+    {L"Własny limit", L"Own limit"},
+    {L"Ten ekran", L"This screen"},
+    {L"klatek na sekundę, od 10 do 1000", L"frames per second, from 10 to 1000"},
+    {L"Lewo i prawo o 1, góra i dół o 10", L"Left and right by 1, up and down by 10"},
+    {L"Od 10 do 1000, Enter ustawia", L"From 10 to 1000, Enter sets it"},
+    {L"Kanał aktualizacji", L"Update channel"},
+    {L"Beta: nowości wcześniej, czasem z błędami. Na stabilny wrócisz z kolejnym stabilnym wydaniem.", L"Beta: new things earlier, sometimes with bugs. You return to stable with the next stable release."},
+    {L"Stabilny: sprawdzone wydania. Beta dostaje nowości wcześniej.", L"Stable: tested releases. Beta gets new things earlier."},
+    {L"Stabilny", L"Stable"},
+    {L"Beta", L"Beta"},
 };
 } // namespace
 

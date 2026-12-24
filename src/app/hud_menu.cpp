@@ -96,7 +96,7 @@ void Launcher::buildHudMenu() {
     add(HudAction::limiter, limiter, 0xE916, true, {}, settings_.fps_limiter);
     if (settings_.fps_limiter) {
         const int limit = target ? gameFpsLimit(target->key) : settings_.fps_limit;
-        add(HudAction::limit, target ? tr(L"Limit FPS tej gry") : tr(L"Limit FPS"), 0xE916, false, {}, -1, limitText(limits[limitIndex(limit)]));
+        add(HudAction::limit, target ? tr(L"Limit FPS tej gry") : tr(L"Limit FPS"), 0xE916, false, {}, -1, limitText(limit));
         add(HudAction::mode, tr(L"Tryb limitera"), 0xE9D9, false, {}, -1,
             settings_.fps_limit_mode == 1 ? tr(L"Niskie opóźnienie (adaptacyjny)") : tr(L"Równe klatki (smooth)"));
     }
@@ -179,9 +179,12 @@ void Launcher::hudMenuApply(int direction) {
         changed = next != current; settings_.hud_size = next; break;
     }
     case HudAction::limit: {
-        const int current = limitIndex(target ? gameFpsLimit(target->key) : settings_.fps_limit);
-        const int next = direction == 0 ? (current + 1) % limit_count : std::clamp(current + direction, 0, limit_count - 1);
-        changed = next != current;
+        // From a value of one's own (143) to the entries on its sides.
+        const int limit = target ? gameFpsLimit(target->key) : settings_.fps_limit, current = limitIndex(limit);
+        const int back = limits[current] > limit ? current : current + 1; // Stepping back lands on the entry under it.
+        const int from = limits[current] == limit || direction == 0 ? current : direction > 0 ? back - 1 : back;
+        const int next = direction == 0 ? (current + 1) % limit_count : std::clamp(from + direction, 0, limit_count - 1);
+        changed = limits[next] != limit;
         if (target) settings_.fps_game_limits[target->key] = limits[next]; // This game's own limit (0: none for it).
         else settings_.fps_limit = limits[next];
         break;

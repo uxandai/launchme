@@ -100,7 +100,17 @@ int releases() {
     CHECK(allowedDownload(L"https://github.com/uxandai/launchme/releases/download/v1/a.zip") && allowedDownload(L"https://release-assets.githubusercontent.com/x"));
     CHECK(!allowedDownload(L"https://github.com/other/launchme/releases/download/v1/a.zip") && !allowedDownload(L"http://github.com/uxandai/launchme/releases/download/"));
     CHECK(newer(L"0.1.10", L"0.1.9") && newer(L"1.0.0", L"0.9.9") && !newer(L"0.1.7", L"0.1.7") && !newer(L"0.1.6", L"0.1.7"));
-    CHECK(!newer(L"0.1.8", L"") && !newer(L"0.1", L"0.0.1") && !newer(L"0.1.8-beta", L"0.1.7"));
+    CHECK(!newer(L"0.1.8", L"") && !newer(L"0.1", L"0.0.1") && !newer(L"0.1.8-rc", L"0.1.7") && !newer(L"0.1.8-beta.", L"0.1.7") && !newer(L"0.1.8-beta.0", L"0.1.7"));
+    // The channels: a beta comes before its version and after the one before.
+    CHECK(newer(L"1.3.0-beta", L"1.2.8") && newer(L"1.3.1", L"1.3.0-beta.2") && newer(L"1.3.0-beta.2", L"1.3.0-beta") && newer(L"1.3.0-beta.10", L"1.3.0-beta.9"));
+    CHECK(!newer(L"1.3.0-beta", L"1.3.1") && !newer(L"1.3.0-beta", L"1.3.0-beta.1") && newer(L"1.3.0", L"1.3.0-beta") && isBeta(L"1.3.0-beta") && !isBeta(L"1.3.1") && !isBeta(L"beta"));
+    const auto one = [&](const std::string& version, bool beta) { return release("v" + version, "launchme-" + version + suffix, "sha256:" + hash, notes, beta); };
+    const auto helper = release("xbox-helper-v1.4.0", "launchme-xbox-1.4.0.exe", "sha256:" + hash, notes);
+    const auto mixed = parseReleases("[" + helper + "," + one("1.2.8", false) + "," + one("1.3.0-beta.2", true) + "," + one("1.3.0-beta", true) + "]");
+    CHECK(mixed && mixed->version == L"1.3.0-beta.2" && mixed->beta && mixed->package_url.ends_with(std::wstring(suffix.begin(), suffix.end())));
+    const auto finished = parseReleases("[" + one("1.3.1", false) + "," + one("1.3.0-beta.2", true) + "]");
+    CHECK(finished && finished->version == L"1.3.1" && !finished->beta); // The finished version ends its betas.
+    CHECK(!parseReleases("[]") && !parseReleases("{}") && !parseRelease(one("1.3.0-beta", false))); // Stable never takes one, marked or not.
     return 0;
 }
 

@@ -4888,7 +4888,7 @@ constexpr Entry entries[] = {
     {L"Opóźnione zwalnianie pamięci", L"Libération différée de la mémoire"},
     {L"Obejście błędów gier, które używają zwolnionej pamięci (losowe awarie).", L"Contourne les erreurs des jeux qui utilisent de la mémoire libérée (plantages aléatoires)."},
     {L"Ray tracing w DirectX 12", L"Ray tracing dans DirectX 12"},
-    {L"Włącza DXR 1.1 w VKD3D-Proton dla gier, które same go nie wybierają.", L"Active DXR 1.1 dans VKD3D-Proton pour les jeux qui ne le choisissent pas d’eux-mêmes."},
+    {L"VKD3D-Proton włącza go sam; to wymusza go także na kartach, które uważa za niepewne.", L"VKD3D-Proton l’active tout seul ; ceci le force aussi sur les cartes qu’il juge peu sûres."},
     {L"Bez ramek okien (Proton)", L"Sans cadres de fenêtre (Proton)"},
     {L"Wine rysuje ramki sam: naprawia pełny ekran bez ramki i kliknięcia przechodzące przez okno.", L"Wine dessine les cadres lui-même : corrige le plein écran sans bordure et les clics qui traversent la fenêtre."},
     {L"Bez ramek okien (Wine)", L"Sans cadres de fenêtre (Wine)"},
@@ -5632,6 +5632,17 @@ constexpr Entry entries[] = {
     {L"Lepsza polszczyzna, nadal szybki. Na karty z 8 GB.", L"Écrit mieux et reste rapide. Pour les cartes de 8 Go."},
     {L"Większy i bystrzejszy. Na karty z 12 GB.", L"Plus gros et plus malin. Pour les cartes de 12 Go."},
     {L"Największy na liście, na karty z 24 GB.", L"Le plus gros de la liste, pour les cartes de 24 Go."},
+    {L"Ustaw", L"Définir"},
+    {L"Własny limit", L"Limite personnelle"},
+    {L"Ten ekran", L"Cet écran"},
+    {L"klatek na sekundę, od 10 do 1000", L"images par seconde, de 10 à 1000"},
+    {L"Lewo i prawo o 1, góra i dół o 10", L"Gauche et droite par 1, haut et bas par 10"},
+    {L"Od 10 do 1000, Enter ustawia", L"De 10 à 1000, Entrée valide"},
+    {L"Kanał aktualizacji", L"Canal de mise à jour"},
+    {L"Beta: nowości wcześniej, czasem z błędami. Na stabilny wrócisz z kolejnym stabilnym wydaniem.", L"Bêta : les nouveautés plus tôt, parfois avec des bugs. Retour au canal stable avec la prochaine version stable."},
+    {L"Stabilny: sprawdzone wydania. Beta dostaje nowości wcześniej.", L"Stable : versions éprouvées. La bêta reçoit les nouveautés plus tôt."},
+    {L"Stabilny", L"Stable"},
+    {L"Beta", L"Bêta"},
 };
 } // namespace
 

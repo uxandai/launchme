@@ -171,8 +171,11 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
     case Look::art: { // The shape of the search result's picture.
         const float h = std::min(art_h, 44.0f), w = index == 0 ? h : index == 1 ? h * 2.0f / 3.0f : h * 1.78f;
         const auto shape = corners::rect(D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f), 5, 5);
-        sceneColours();
-        scenePicture(index, shape.rect.left, shape.rect.top, w, h, 5, chosen ? 1.0f : 0.75f);
+        {
+            const OwnColours own(*this);
+            sceneColours(chosen ? 1.0f : 0.0f, light_);
+            sceneSlab(shape.rect.left, shape.rect.top, w, h, 5, 1);
+        }
         brush(gray(1, chosen ? 0.8f : 0.25f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f);
         break;
     }
@@ -249,8 +252,9 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
             brush(soft); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + w * 0.14f, art_cy - 24, x + w * 0.86f, art_cy - 11), 6, 6), solid_.Get());
             brush(ink); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + w * 0.16f, art_cy - 22, x + w * 0.36f, art_cy - 13), 4, 4), solid_.Get());
         }
-        sceneColours();
-        for (int tile = 0; tile < 4; ++tile) scenePicture(tile, x + static_cast<float>(tile) * w * 0.26f, art_cy, w * 0.22f, w * 0.22f, 4, chosen ? 1.0f : 0.75f);
+        const OwnColours own(*this);
+        sceneColours(chosen ? 1.0f : 0.0f, light_);
+        for (int tile = 0; tile < 4; ++tile) sceneSlab(x + static_cast<float>(tile) * w * 0.26f, art_cy, w * 0.22f, w * 0.22f, 4, tile ? 0.0f : 1.0f);
         break;
     }
     case Look::backdrop: { // Small screens with a wide picture: fading out below, filled past the sides; "automatic" is a usual screen with the first beside a wide one filled.

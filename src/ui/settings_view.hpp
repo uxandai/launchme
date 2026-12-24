@@ -86,7 +86,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // Towarzyszka → Gdzie mieszkają: one city for all of them, and the chosen one's own.
                    companion_city, companion_city_own,
                    // System → Aktualizacje: Launchme's own update (src/app/updates.cpp) and whether to look for one.
-                   update, update_check,
+                   update, update_check, update_channel,
                    // Platformy PC → MultiMC / Prism: the launcher picked by hand (portable MultiMC).
                    multimc_path, studio_publishers, studio_developers, studio_companies, studio_min_games, two_pads_category, two_pads_library, studio_hidden, studio_hidden_entry, studio_show_all,
                    updated_row, discovery_row, home_section, library_tab, home_row, home_row_new, home_row_games, home_row_rename, home_row_move,

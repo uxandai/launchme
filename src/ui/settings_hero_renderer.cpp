@@ -22,7 +22,7 @@ float Renderer::sceneTextWidth(const std::wstring& words, float size, IDWriteTex
 }
 
 // launchme on a phone, as wide as `width`, its top left corner at x, y before it is tilted.
-void Renderer::drawPhonePicture(int game, float x, float y, float width, float tilt) {
+void Renderer::drawPhonePicture(float x, float y, float width, float tilt) {
     namespace glyph = desktop_ui::glyph;
     D2D1_MATRIX_3X2_F previous{};
     target_->GetTransform(&previous);
@@ -33,13 +33,12 @@ void Renderer::drawPhonePicture(int game, float x, float y, float width, float t
     sceneBox(0, 0, phone_w, phone_h, 34, D2D1::ColorF(0.03f, 0.032f, 0.04f));
     brush(sceneTone(0.62f, 0.75f));
     target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(1, 1, phone_w - 1, phone_h - 1), 33, 33), solid_.Get(), 2.5f);
-    scenePicture(game, 8, 8, phone_w - 16, phone_h - 16, 27);
-    sceneShade(D2D1::RectF(8, 150, phone_w - 8, phone_h - 40), sceneTone(0.02f, 0.0f), sceneTone(0.02f, 0.92f), false);
-    sceneBox(8, phone_h - 70, phone_w - 16, 62, 27, sceneTone(0.02f, 0.92f));
+    sceneBox(8, 8, phone_w - 16, phone_h - 16, 27, sceneTone(0.10f));
+    sceneSlab(20, 42, phone_w - 40, 148, 16, 1);
     sceneBox(72, 16, 56, 13, 6.5f, D2D1::ColorF(0.02f, 0.02f, 0.03f));
-    sceneName(game, 20, 214, 24, 1, false);
-    scenePlay(20, 236, 72, 26, 0);
-    for (int i = 0; i < 3; ++i) scenePicture((game + 1 + i) % 8, 20.0f + static_cast<float>(i) * 55, 284, 50, 68, 7);
+    sceneBar(20, 204, 118, 0.94f, 16);
+    scenePlay(20, 236, 72, 26);
+    for (int i = 0; i < 3; ++i) sceneSlab(20.0f + static_cast<float>(i) * 55, 284, 50, 68, 7);
     sceneGlass(20, 368, phone_w - 40, 32, 16, 0.75f);
     static constexpr wchar_t tabs[]{glyph::play, glyph::library, glyph::phone, glyph::people};
     for (int i = 0; i < 4; ++i) sceneGlyph(tabs[i], 44.0f + static_cast<float>(i) * 37.5f, 384, 14, i ? 0.55f : 1.0f);
@@ -67,8 +66,8 @@ void Renderer::drawSettingsHero(const settings_ui::Hero& hero, D2D1_RECT_F r, bo
         sceneBox(r.left, r.top, r.right - r.left, height, 0, sceneTone(0.05f));
         sceneShade(r, sceneTone(0.34f), sceneTone(0.08f), true);
         const float width = hero.qr ? height * 0.50f : height * 0.62f;
-        drawPhonePicture(0, right - width * 1.72f, r.top + height * 0.10f, width, 8);
-        drawPhonePicture(5, right - width * 1.08f, r.top + height * 0.24f, width, -6);
+        drawPhonePicture(right - width * 1.72f, r.top + height * 0.10f, width, 8);
+        drawPhonePicture(right - width * 1.08f, r.top + height * 0.24f, width, -6);
         target_->PopLayer();
         text_right = right - width * 1.95f;
     } else {

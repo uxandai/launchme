@@ -199,7 +199,7 @@ switches, lsfg-vk, NVIDIA and wrapper options), is `launch_options_catalog::opti
 | `large_address_aware` | proton | `PROTON_FORCE_LARGE_ADDRESS_AWARE=1`; Wine: `WINE_LARGE_ADDRESS_AWARE=1` |
 | `wow64` | proton | `PROTON_USE_WOW64=1`; Wine: `WINEARCH=wow64` |
 | `dxvk_hud` | proton | `DXVK_HUD=<value>` |
-| `dxvk_frame_rate` | proton | `DXVK_FRAME_RATE=<fps>` and `VKD3D_FRAME_RATE=<fps>` |
+| `dxvk_frame_rate` | proton | `DXVK_CONFIG="dxvk.maxFrameRate=<fps>"` (DXVK 3), `DXVK_FRAME_RATE=<fps>` (before it) and `VKD3D_FRAME_RATE=<fps>` |
 | `install_dxvk` | proton (Wine) | DXVK's DLLs in the prefix, `WINEDLLOVERRIDES=…;d3d8,d3d9,d3d10core,d3d11,dxgi=n,b` |
 | `install_vkd3d` | proton (Wine) | VKD3D-Proton's DLLs, `WINEDLLOVERRIDES=…;d3d12,d3d12core=n,b` |
 | `eac_runtime` | proton | `PROTON_EAC_RUNTIME=<library>/steamapps/common/Proton EasyAntiCheat Runtime`, else `<config>/compatibilitytools/runtimes/eac_runtime` |

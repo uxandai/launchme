@@ -156,7 +156,9 @@ Environment switches(const Options& o, Runner runner, const Context& context, co
         add(env, "WINE_FULLSCREEN_FSR_STRENGTH", std::to_string(std::min<uint32_t>(o.fsr_strength, 5)));
         if (resolution(o.fsr_resolution)) add(env, "WINE_FULLSCREEN_FSR_CUSTOM_MODE", o.fsr_resolution);
     }
-    if (proton && o.fsr4_upgrade) add(env, "PROTON_FSR4_UPGRADE", "1");
+    // PROTON_FSR4_RDNA3_UPGRADE, set in the options before 1.2.8, has no effect any more: the one variable is for RDNA 3 too.
+    const bool old_fsr4 = std::any_of(o.environment.begin(), o.environment.end(), [](const auto& variable) { return variable.name == "PROTON_FSR4_RDNA3_UPGRADE" && variable.value == "1"; });
+    if (proton && (o.fsr4_upgrade || old_fsr4)) add(env, "PROTON_FSR4_UPGRADE", "1");
     if (proton && o.xess_upgrade) add(env, "PROTON_XESS_UPGRADE", "1");
     if (o.large_address_aware) add(env, proton ? "PROTON_FORCE_LARGE_ADDRESS_AWARE" : "WINE_LARGE_ADDRESS_AWARE", "1");
     if (o.wow64) {
@@ -165,6 +167,8 @@ Environment switches(const Options& o, Runner runner, const Context& context, co
     }
     if (!o.dxvk_hud.empty()) add(env, "DXVK_HUD", o.dxvk_hud);
     if (o.dxvk_frame_rate) {
+        // DXVK 3 (GE-Proton11-19) reads its configuration only; the ones before it the variable.
+        add(env, "DXVK_CONFIG", "dxvk.maxFrameRate=" + std::to_string(o.dxvk_frame_rate));
         add(env, "DXVK_FRAME_RATE", std::to_string(o.dxvk_frame_rate));
         add(env, "VKD3D_FRAME_RATE", std::to_string(o.dxvk_frame_rate));
     }

@@ -16,7 +16,7 @@ int main() {
     for (const auto& option : catalog::options()) CHECK(!missing(option, {}));
     Machine radeon; radeon.gpus = {{amd, 0x744C}};
     CHECK(left_out("nvapi", radeon) && left_out("smooth_motion", radeon) && left_out("dlss_upgrade", radeon) && left_out("dri_prime", radeon));
-    CHECK(!left_out("radv_sam", radeon) && !left_out("fsr4_rdna3", radeon) && !left_out("fsr4_upgrade", radeon) && !left_out("sync", radeon) && !left_out("wayland", radeon));
+    CHECK(!left_out("radv_sam", radeon) && !left_out("fsr4_upgrade", radeon) && !left_out("sync", radeon) && !left_out("wayland", radeon));
     Machine geforce; geforce.gpus = {{nvidia, 0x2684}};
     CHECK(!left_out("nvapi", geforce) && !left_out("smooth_motion", geforce) && left_out("radv_sam", geforce) && left_out("fsr4_upgrade", geforce));
     CHECK(left_out("mesa_glthread", geforce) && left_out("prime_offload", geforce));

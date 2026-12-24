@@ -604,7 +604,7 @@ void Renderer::drawDesktopSettings() {
                 const bool chosen = item.choice == option;
                 const float h = hovered(Kind::layout, option);
                 const auto& words = item.choices[static_cast<size_t>(option)];
-                if (item.id == settings_ui::Id::details_mode) drawDetailsScene(option, box(t));
+                if (item.id == settings_ui::Id::details_mode) drawDetailsScene(option, box(t), chosen || h > 0 ? 1.0f : 0.0f);
                 else if (item.id == settings_ui::Id::menu_dialog) drawMenuScene(option, box(t), 0, chosen || h > 0 ? 1.0f : 0.0f);
                 else if (item.id == settings_ui::Id::panel_mode) drawPanelScene(option, box(t), 0, chosen || h > 0 ? 1.0f : 0.0f);
                 desktopStroke(t, 8, chosen ? uiAccent() : gray(1, 0.1f + 0.1f * h), chosen ? 2.0f : 1.0f);

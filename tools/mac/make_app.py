@@ -131,7 +131,10 @@ def main():
     output = Path(folders[1] if len(folders) > 1 else build / "app").resolve()
     if not (build / "launchme").is_file():
         raise SystemExit(f"no launchme in {build}")
-    version = re.search(r"^project\(launchme VERSION ([0-9.]+)", (SOURCE / "CMakeLists.txt").read_text(), re.M).group(1)
+    cmake = (SOURCE / "CMakeLists.txt").read_text()
+    numbers = version = re.search(r"^project\(launchme VERSION ([0-9.]+)", cmake, re.M).group(1)
+    if suffix := re.search(r'^set\(LAUNCHME_PRERELEASE "([a-z0-9.]+)"\)', cmake, re.M):
+        version += "-" + suffix.group(1)  # A pre-release: 1.3.0-beta.
     app = output / "Launchme.app"
     if app.exists():
         shutil.rmtree(app)
@@ -153,7 +156,7 @@ def main():
         plistlib.dump({
             "CFBundleIdentifier": "app.launchme.launcher", "CFBundleName": "Launchme", "CFBundleDisplayName": "Launchme",
             "CFBundleExecutable": "launchme", "CFBundleIconFile": "launchme", "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": version, "CFBundleVersion": version, "CFBundleInfoDictionaryVersion": "6.0",
+            "CFBundleShortVersionString": numbers, "CFBundleVersion": numbers, "CFBundleInfoDictionaryVersion": "6.0",
             "LSMinimumSystemVersion": "14.0", "LSApplicationCategoryType": "public.app-category.games",
             "NSHighResolutionCapable": True, "NSSupportsAutomaticGraphicsSwitching": True,
             "NSMicrophoneUsageDescription": "Launchme uses the microphone when you talk to the companion.",

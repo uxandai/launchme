@@ -89,13 +89,18 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
     const float w = picture.right - picture.left, h = picture.bottom - picture.top;
     if (w < 8 || h < 8) return;
     const auto& theme = desktop_theme::current();
-    const auto accent = uiAccent();
+    // The chosen one in colour, the other in greys, as the pictures of layouts.
+    const auto toned = [&](D2D1_COLOR_F c) {
+        const float grey = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+        return D2D1::ColorF(std::lerp(grey, c.r, emphasis), std::lerp(grey, c.g, emphasis), std::lerp(grey, c.b, emphasis), c.a);
+    };
+    const auto accent = toned(uiAccent());
     const auto rgb = [](float r, float g, float b, float a = 1.0f) { return D2D1::ColorF(r, g, b, a); };
     const auto rrect = [](float l, float t, float r, float b, float rad) {
         return corners::rect(D2D1::RectF(l, t, r, b), rad, rad);
     };
 
-    sceneColours();
+    sceneColours(emphasis, light_);
     target_->PushAxisAlignedClip(picture, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
     // Base app surface.
@@ -113,7 +118,7 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
         // Theme-tinted ambient corner glow in top-left (sidebar & titlebar) and main area.
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
         Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> radial;
-        const auto& g = theme.glow;
+        const auto g = toned(D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b));
         const float boost = 0.85f + 0.25f * emphasis;
         const D2D1_GRADIENT_STOP gs[] = {
             {0.0f, rgb(g.r, g.g, g.b, 0.34f * boost)},
@@ -169,7 +174,7 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
         const D2D1_RECT_F cr = D2D1::RectF(cx0, content_t, cx0 + card_w, content_t + card_h);
         brush(rgb(theme.card.r, theme.card.g, theme.card.b, glass ? 0.86f : 1.0f));
         target_->FillRoundedRectangle(corners::rect(cr, 5.0f, 5.0f), solid_.Get());
-        scenePicture(c == 0 ? 4 : c == 1 ? 2 : 5, cr.left, cr.top, card_w, card_h - 15.0f, 5.0f, glass ? 0.92f : 1.0f);
+        sceneSlab(cr.left, cr.top, card_w, card_h - 15.0f, 5.0f, c == 0 ? 1.0f : 0.0f);
         brush(rgb(1, 1, 1, 0.22f));
         target_->FillRoundedRectangle(rrect(cr.left + 4.0f, cr.bottom - 11.0f, cr.left + card_w * 0.68f, cr.bottom - 8.0f, 1.5f), solid_.Get());
         brush(glass ? rgb(theme.border.r, theme.border.g, theme.border.b, 0.26f) : rgb(1, 1, 1, 0.09f));

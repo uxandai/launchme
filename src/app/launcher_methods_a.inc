@@ -429,6 +429,8 @@ private:
     void initializeUpdates();       // At start: the previous update's files away, its changes shown once.
     void tickUpdates();             // The periodic look (never while a game runs).
     void checkForUpdate(bool manual);
+    bool betaChannel() const;
+    void setBetaChannel(bool beta);
     void updateFound(uint32_t generation, std::optional<updater::Release> release, bool failed);
     void updateAction(bool agreed = false); // The row's or the icon's click: what it brings, then the update.
     void runUpdate(bool agreed);

@@ -37,7 +37,7 @@
 #endif
 
 namespace diagnostics {
-// CMake's project version, from VERSIONINFO on Windows and version_linux.cpp on Linux.
+// CMake's LAUNCHME_VERSION ("1.2.8", a pre-release "1.3.0-beta"), from VERSIONINFO on Windows and version_linux.cpp on Linux.
 #ifndef _WIN32
 std::wstring version();
 #else
@@ -49,6 +49,9 @@ inline std::wstring version() {
     if (!size) return {};
     std::wstring buffer(size / sizeof(wchar_t) + 1, L'\0');
     if (!GetFileVersionInfoW(path, 0, size, buffer.data())) return {};
+    wchar_t* text = nullptr; UINT letters = 0; // res/launchme.rc.in: with a pre-release's "-beta", which the numbers do not have.
+    if (VerQueryValueW(buffer.data(), L"\\StringFileInfo\\041504B0\\ProductVersion", reinterpret_cast<void**>(&text), &letters) && text && letters > 1)
+        return text;
     VS_FIXEDFILEINFO* info = nullptr; UINT length = 0;
     if (!VerQueryValueW(buffer.data(), L"\\", reinterpret_cast<void**>(&info), &length) || !info) return {};
     return std::to_wstring(HIWORD(info->dwProductVersionMS)) + L'.' + std::to_wstring(LOWORD(info->dwProductVersionMS)) + L'.' +

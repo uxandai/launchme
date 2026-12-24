@@ -35,7 +35,7 @@ namespace custom_game_ui {
 // its "…" (the Aurelia row's: Zarządzaj · Aurelia).
 // tab_launch, tab_scripts: the tabs above the fields; before…exited: the scripts' fields, test_*: their "Testuj".
 enum class Item { name, file, file_browse, arguments, directory, directory_browse, dll, wine, wine_page, platform, identify, remove, cancel, save,
-                  pick_file, pick_folder, pick_installer, option, option_more,
+                  pick_file, pick_folder, pick_installer, option, option_more, limit_ring,
                   tab_general, tab_artwork, tab_launch, tab_scripts, tab_mods, tab_extras,
                   before, test_before, started, test_started, exited, test_exited,
                   mods_folder, mod_method, mod_action, mod_remove,
@@ -45,6 +45,7 @@ enum class Item { name, file, file_browse, arguments, directory, directory_brows
                   extra_row,
                   tab_music, music_current, music_forget, music_query, music_search, music_row, music_use,
                   chip, page_link, page_back };
+// limit_ring: a circle of the frame limit's row, for the window's clicks (the focus stays on its option, State::ring).
 // chip (State::chip): a common launch option switched on or off in the options' text. page_link (State::link): a page of its own
 // behind the tab's (Link); page_back: from there back to the tab.
 // The Muzyka tab: music_current, the track the game has (listen to it), music_forget its "Usuń"; music_query, YouTube's search or a pasted
@@ -173,10 +174,27 @@ struct Option {
     std::wstring value; // A choice's current value or a read-only absolute path.
     bool on = false;    // A switch's state.
     bool more = false;  // "…" at the row's end.
+    int limit = -1, own = 0; // fps_limit: the cap (-1 like the global one, 0 none), the own value its last circle keeps (0: none yet).
     bool location() const { return kind == Kind::folder || kind == Kind::game_file || kind == Kind::rom_file || kind == Kind::detected_file; }
-    bool choice() const { return kind == Kind::display_platform || kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::fps_limit || kind == Kind::gpu_profile ||
+    bool choice() const { return kind == Kind::display_platform || kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::gpu_profile ||
                                  kind == Kind::gpu_profile_after; }
 };
+// The frame limit's row: "Jak globalny", then circles: none (∞), the usual ones and one's own value.
+inline constexpr std::array<int, 4> limit_presets{0, 30, 40, 60};
+inline constexpr int limit_rings = 2 + static_cast<int>(limit_presets.size()), own_ring = limit_rings - 1, min_limit = 10, max_limit = 1000;
+inline int ringOf(int limit) {
+    if (limit < 0) return 0;
+    const auto at = std::find(limit_presets.begin(), limit_presets.end(), limit);
+    return at == limit_presets.end() ? own_ring : 1 + static_cast<int>(at - limit_presets.begin());
+}
+// Circle `which` of a row ending at `right`, its middle at `y`: circles `size` across, the pill before them `pill` wide,
+// the last one `own` wide while a value is typed into it (as a circle: `size`).
+inline settings_ui::Rect limitRing(int which, float right, float y, float size, float gap, float pill, float own) {
+    if (which == own_ring) return {right - own, y - size * 0.5f, right, y + size * 0.5f};
+    const float end = right - own - gap - static_cast<float>(own_ring - 1 - which) * (size + gap);
+    if (which) return {end - size, y - size * 0.5f, end, y + size * 0.5f};
+    return {end - gap - pill, y - size * 0.4f, end - gap, y + size * 0.4f};
+}
 // The page an option stands on (every kind has one: tests/custom_games_ui_cases.hpp goes through them).
 inline Tab pageOf(Option::Kind kind) {
     switch (kind) {
@@ -237,6 +255,10 @@ struct State {
     std::string flags_key;
     std::vector<Option> options; // Of every page (pageOf); `option` counts them all.
     int option = 0;
+    int ring = 0;            // The frame limit's circle in focus (limitRing).
+    bool limit_open = false; // One's own value being set: a panel under the row in Tryb TV, a field in the circle in the window.
+    int limit_value = 0, limit_hz = 0;
+    bool limit_typing = false; // Digits typed so far: the next one goes after them.
     int chip = 0, link = 0;
     std::wstring collections; // The game's collections, for their row.
     std::wstring managed;
@@ -402,6 +424,13 @@ struct State {
         }
         return -1;
     }
+    // The frame limit's row on the page shown (-1: none); whether the focus stands on it.
+    int limitRow() const {
+        for (int index = 0; index < static_cast<int>(options.size()); ++index)
+            if (optionOn(index) && options[static_cast<size_t>(index)].kind == Option::Kind::fps_limit) return index;
+        return -1;
+    }
+    bool onLimit() const { return focus == Item::option && option >= 0 && option == limitRow(); }
     bool chipsShown() const { return flags && tab == Tab::launch && shows(arguments_field) && !emulated(); }
     bool chipOn(int index) const { return findOption(fields[arguments_field], chips[static_cast<size_t>(index)].option) != std::wstring::npos; }
     int extraCount() const { return extras() ? static_cast<int>(extra_rows.size()) : 0; }
@@ -611,6 +640,7 @@ struct Layout {
     float page_step = 76;  // This page's own: a page with fewer rows has room for higher ones.
     std::array<float, max_tabs> tab_widths{};
     Dropdown dropdown;
+    int limit_row = -1;
     static constexpr float pad = 44, gap = 10, row_gap = 10, band_height = 212, plain_height = 164, tab_height = 48,
                            cover_width = 108, cover_height = 144,
                            poster_width = 200, poster_gap = 24, button_width = 170, tabbed_label_width = 270, value_width = 360,
@@ -661,6 +691,7 @@ struct Layout {
         }
         for (const auto& option : state.options) layout.more.push_back(option.more);
         layout.dropdown = state.dropdown;
+        layout.limit_row = state.limitRow();
         layout.rows = rowsOf(state);
         std::array<Tab, max_tabs> all{};
         for (int i = 0, count = state.pages(all); i < count; ++i) {
@@ -797,6 +828,23 @@ struct Layout {
     }
     settings_ui::Rect optionMore(int index) const { return control(option(index), 0, more_width); }
     settings_ui::Rect optionValue(int index) const { return control(option(index), 0, general ? 280.0f : value_width); }
+    // The frame limit's circles in its row, and the panel under it that sets one's own value: a step back, the number, a step on.
+    settings_ui::Rect ring(int which) const {
+        const auto row = option(limit_row);
+        const float size = std::min(54.0f, row.bottom - row.top - 8);
+        return limitRing(which, row.right - 14, (row.top + row.bottom) * 0.5f, size, 10, 180, size);
+    }
+    int ringAt(float x, float y) const {
+        if (limit_row >= 0) for (int which = 0; which < limit_rings; ++which) if (ring(which).contains(x, y)) return which;
+        return -1;
+    }
+    settings_ui::Rect limitBox() const {
+        const auto row = option(limit_row);
+        constexpr float w = 540, h = 268;
+        const float top = row.bottom + 14 + h > height - 16 ? row.top - 14 - h : row.bottom + 14;
+        return {row.right - w, top, row.right, top + h};
+    }
+    int limitStepAt(float x) const { const auto box = limitBox(); return x < box.left + 180 ? -1 : x > box.right - 180 ? 1 : 0; }
     int optionAt(float x, float y) const {
         for (const int index : options) if (option(index).contains(x, y)) return index;
         return -1;
@@ -1015,6 +1063,7 @@ struct Layout {
     // The focused item's place (the focus outline springs to it in Tryb TV); none while it is not drawn.
     std::optional<settings_ui::Rect> focusRect(const State& state) const {
         if (state.dropdown.open) return dropdownRow(state.dropdown.focus);
+        if (state.onLimit()) return ring(state.limit_open ? own_ring : state.ring);
         const int sub = subOf(state, state.focus);
         for (const auto& spot : spots()) if (spot.item == state.focus && spot.sub == sub) return spot.r;
         return std::nullopt;

@@ -12,6 +12,9 @@
 #ifndef AppVersion
   #error Pass /DAppVersion=<x.y.z> (the version in CMakeLists.txt's project()).
 #endif
+#ifndef AppNumbers
+  #define AppNumbers AppVersion ; Without a pre-release's "-beta": a file version has only numbers.
+#endif
 #ifndef SourceDir
   #error Pass /DSourceDir=<folder> (cmake --install ... --component Runtime --prefix <folder>).
 #endif
@@ -34,8 +37,9 @@ AppPublisherURL=https://uxandai.github.io/launchme-website/
 AppSupportURL=https://github.com/uxandai/launchme/issues
 AppUpdatesURL=https://github.com/uxandai/launchme/releases
 AppCopyright=GPL-3.0-or-later
-VersionInfoVersion={#AppVersion}.0
-VersionInfoProductVersion={#AppVersion}
+VersionInfoVersion={#AppNumbers}.0
+VersionInfoProductVersion={#AppNumbers}
+VersionInfoProductTextVersion={#AppVersion}
 VersionInfoDescription={#AppName} Setup
 ; Windows 10/11, 64-bit (also x64 emulation on Arm64).
 MinVersion=10.0

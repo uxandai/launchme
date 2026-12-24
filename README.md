@@ -13,6 +13,9 @@ quick window. Free, open source, and native C++20: there is no web page inside.
 
 ## Download
 
+Two channels: **stable** ([latest release](../../releases/latest)) and **beta** ([pre-releases](../../releases), built from the
+`beta` branch, new things earlier and sometimes rough). Switch in Settings → System and memory → Updates.
+
 | System | File | Good to know |
 | --- | --- | --- |
 | **Windows 10/11** | [`win64-setup.exe`](../../releases/latest), or [`win64.zip`](../../releases/latest) to unpack anywhere | Installs for your account, without an admin prompt (`/ALLUSERS` for Program Files, `/VERYSILENT` for silent) |

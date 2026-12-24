@@ -122,6 +122,26 @@ void Launcher::tickUpdates() {
     checkForUpdate(false);
 }
 
+// Betas are offered to whoever chose them, or runs one and chose nothing.
+bool Launcher::betaChannel() const {
+    using Channel = AppSettings::UpdateChannel;
+    return settings_.update_channel == Channel::beta || (settings_.update_channel == Channel::automatic && updater::isBeta(app_version_.empty() ? diagnostics::version() : app_version_));
+}
+
+void Launcher::setBetaChannel(bool beta) {
+    if (beta == betaChannel()) return;
+    settings_.update_channel = beta ? AppSettings::UpdateChannel::beta : AppSettings::UpdateChannel::stable;
+    settings_.update_skipped.clear();
+    // What the other channel found goes, unless it is being put in.
+    if (update_.phase != UpdateState::Phase::downloading && update_.phase != UpdateState::Phase::installing) {
+        update_.phase = UpdateState::Phase::idle;
+        update_.available.reset();
+        update_.files.clear();
+        update_.announced.clear();
+        checkForUpdate(false);
+    }
+}
+
 bool Launcher::updateAvailable() const { return update_.available && updater::newer(update_.available->version, app_version_); }
 
 float Launcher::updateFraction() const {
@@ -143,12 +163,13 @@ void Launcher::checkForUpdate(bool manual) {
     };
     const auto alive = alive_;
     const auto window = hwnd_;
-    work_.start([generation, get = std::move(get), alive, window] {
-        const auto reply = get(updater::latest_url);
+    work_.start([generation, get = std::move(get), alive, window, beta = betaChannel()] {
+        const auto reply = get(beta ? updater::all_url : updater::latest_url);
         // No release yet (404) is an answer; no network, a limit (403/429) or a server error is not.
         const bool failed = reply.status == 0 || reply.status == 403 || reply.status == 429 || reply.status >= 500;
         std::optional<updater::Release> release;
-        if (reply.status == 200) release = updater::parseRelease(std::string_view(reinterpret_cast<const char*>(reply.body.data()), reply.body.size()));
+        const std::string_view answer(reinterpret_cast<const char*>(reply.body.data()), reply.body.size());
+        if (reply.status == 200) release = beta ? updater::parseReleases(answer) : updater::parseRelease(answer);
         if (!alive->load()) return;
         auto message = std::make_unique<RemoteMessage>();
         message->run = [generation, release = std::move(release), failed](Launcher& app) mutable { app.updateFound(generation, std::move(release), failed); };

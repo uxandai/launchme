@@ -16,7 +16,7 @@ BUILD="${1:-$HOME/lm/build}"
 OUT="${2:-$HOME/lm/release}"
 SRC="${LM_SRC:-$HOME/lm/src}"
 TOOLS="${LM_APPIMAGE_TOOLS:-$HOME/lm/appimage-tools}"
-VERSION=$(sed -n 's/^project(launchme VERSION \([0-9.]*\).*/\1/p' "$SRC/CMakeLists.txt")
+VERSION=$(bash "$SRC/tools/version.sh" "$SRC")
 [ -n "$VERSION" ] || { echo "no version in $SRC/CMakeLists.txt"; exit 1; }
 for tool in linuxdeploy-x86_64.AppImage linuxdeploy-plugin-appimage-x86_64.AppImage; do
   [ -x "$TOOLS/$tool" ] || { echo "missing $TOOLS/$tool"; exit 1; }

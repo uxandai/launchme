@@ -69,6 +69,8 @@
     bool customEditorOpen() const { return custom_editor_.open && !desktop_meta_.open; }
     bool customEditorDropdownOpen() const { return custom_editor_.open && custom_editor_.dropdown.open; }
     void customEditorDropdownWheel(int step);
+    bool customEditorLimitOpen() const { return custom_editor_.open && custom_editor_.limit_open; }
+    void customEditorLimitWheel(int step) { customEditorLimitStep(step); }
     // Tryb TV's Edytuj metadane (the game's menu): the desktop window's dialog as a layer.
     bool metadataOpen() const { return desktop_meta_.open && !desktop_mode_; }
     bool libraryDialogOpen() const { return library_dialog_.open; }

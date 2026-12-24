@@ -162,6 +162,8 @@ private:
                   D2D1_COLOR_F ink, std::optional<DWRITE_TEXT_ALIGNMENT> alignment = {});
     // textLine for the interface's own short words in a place of a fixed width (a button, a caption): in a language
     // where they are longer they get smaller, to 80 % at most, before an ellipsis. Not for games' titles.
+    // A circle of the frame limit (custom_game_ui::limitRing): the chosen one in the accent, the others grey.
+    void drawLimitRing(D2D1_RECT_F r, int which, const custom_game_ui::Option& option, bool open, bool hovered, IDWriteTextFormat* font);
     void labelLine(const std::wstring& value, float x, float center_y, float width, IDWriteTextFormat* format,
                    D2D1_COLOR_F ink, std::optional<DWRITE_TEXT_ALIGNMENT> alignment = {});
     // textLine for a name that may not fit: instead of an ellipsis it fades out on the right and, while
@@ -472,28 +474,27 @@ private:
     // settings_top_renderer.cpp: the categories along the top, and a row of pictures to choose from.
     void drawSettingsTopRail(const settings_ui::Layout& layout, float solid);
     void drawSettingsPictures(const settings_ui::Layout& layout, int row, float scroll, bool focused);
-    // picture_scenes_renderer.cpp: the invented games and the parts the pictures of layouts are made of (480 x 270).
-    void sceneColours();
+    // picture_scenes_renderer.cpp: the flat shapes the pictures of layouts are made of (480 x 270).
+    void sceneColours(float colour = 1, bool light = false);
     D2D1_COLOR_F sceneTone(float light, float alpha = 1) const;
-    ID2D1BitmapBrush* sceneArt(int game, bool soft);
-    void scenePicture(int game, float x, float y, float w, float h, float radius, float alpha = 1, ID2D1Geometry* clip = nullptr, bool soft = false);
-    void sceneBackdrop(int game, int next, float moved, float dark, bool soft = false);
-    void sceneCover(int game, float x, float y, float w, float h, float radius, float focus, bool named, float alpha = 1);
+    D2D1_COLOR_F sceneInk(float alpha) const;
+    void sceneSlab(float x, float y, float w, float h, float radius, float lit = 0, float alpha = 1, ID2D1Geometry* clip = nullptr);
+    void sceneGround(bool glow, float radius = 0);
+    void scenePanel(float x, float y, float w, float h, float radius);
+    void sceneDot(float x, float y, float radius, float lit, float alpha);
     void sceneText(const std::wstring& words, float x, float y, float size, IDWriteTextFormat* format, D2D1_COLOR_F ink, bool centred = false, float width = 300);
     float sceneTextWidth(const std::wstring& words, float size, IDWriteTextFormat* format); // settings_hero_renderer.cpp
-    void drawPhonePicture(int game, float x, float y, float width, float tilt);
+    void drawPhonePicture(float x, float y, float width, float tilt);
     void drawSettingsHero(const settings_ui::Hero& hero, D2D1_RECT_F r, bool tv);
-    void sceneName(int game, float x, float y, float size, float alpha = 1, bool centred = false);
     void sceneBox(float x, float y, float w, float h, float radius, D2D1_COLOR_F ink);
-    void sceneRing(float x, float y, float w, float h, float radius, float alpha);
     void sceneBar(float x, float y, float w, float alpha, float h = 5);
     void sceneGlass(float x, float y, float w, float h, float radius, float alpha);
-    void scenePlay(float x, float y, float w, float h, float focus = 0);
+    void scenePlay(float x, float y, float w, float h);
     void sceneGlyph(wchar_t glyph, float x, float y, float size, float alpha);
     void sceneShade(D2D1_RECT_F r, D2D1_COLOR_F from, D2D1_COLOR_F to, bool across = false);
-    void sceneIn(D2D1_RECT_F box, float radius, const std::function<void()>& paint);
-    void sceneHome(int option, float moved, float ring);
-    void drawDetailsScene(int option, D2D1_RECT_F picture);
+    void sceneIn(D2D1_RECT_F box, float radius, float colour, const std::function<void()>& paint);
+    void sceneHome(int option, float moved);
+    void drawDetailsScene(int option, D2D1_RECT_F picture, float emphasis);
     void drawMenuScene(int option, D2D1_RECT_F picture, float time, float emphasis);
     void drawPanelScene(int option, D2D1_RECT_F picture, float time, float emphasis);
     void drawSettingsLayouts(const settings_ui::Layout& layout, int row, float scroll, bool focused);

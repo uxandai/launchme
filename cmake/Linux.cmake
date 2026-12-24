@@ -44,7 +44,7 @@ function(launchme_target_defaults name)
 endfunction()
 
 # Keep version bumps local to diagnostics instead of rebuilding every object and test.
-set_property(SOURCE src/platform/version_linux.cpp APPEND PROPERTY COMPILE_DEFINITIONS LAUNCHME_VERSION="${PROJECT_VERSION}")
+set_property(SOURCE src/platform/version_linux.cpp APPEND PROPERTY COMPILE_DEFINITIONS LAUNCHME_VERSION="${LAUNCHME_VERSION}")
 
 # The core sources ported so far; each moves here once it builds and its tests pass on Linux.
 set(LAUNCHME_CORE_SOURCES

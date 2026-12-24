@@ -61,6 +61,12 @@ int LauncherUiTest::updates(HWND window) {
     int asked = 0;
     app.update_get_ = [&](const std::wstring& url) {
         ++asked;
+        if (url == updater::all_url) { // The beta channel's list: a beta before the stable one.
+            auto beta = release("0.2.0-beta");
+            beta.insert(1, R"("prerelease":true,)");
+            const auto body = "[" + beta + "," + release(latest) + "]";
+            return HttpResponse{200, std::vector<uint8_t>(body.begin(), body.end())};
+        }
         if (url != updater::latest_url) return HttpResponse{404};
         const auto body = release(latest);
         return HttpResponse{200, std::vector<uint8_t>(body.begin(), body.end())};
@@ -130,6 +136,26 @@ int LauncherUiTest::updates(HWND window) {
     const auto tools = app.desktopTools();
     if (tools.empty() || tools.front() != desktop_ui::Tool::update) return 9208;
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
+    { // The channels: beta finds the pre-release, stable takes it back; a running beta stays on its channel by itself.
+        const auto channel = [&]() -> const settings_ui::Row* {
+            const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::update_channel; });
+            return found == app.settings_rows_.end() ? nullptr : &*found;
+        };
+        const auto notices = app.notifications_.size();
+        if (!channel() || channel()->choice != 0 || app.betaChannel()) return 9250;
+        app.settings_state_.choice = 1; app.settingsChoose(*channel());
+        if (!app.betaChannel() || !pump(settled) || !app.updateAvailable() || app.update_.available->version != L"0.2.0-beta" || !app.update_.available->beta) return 9251;
+        app.buildSettingsRows();
+        if (!channel() || channel()->choice != 1 || !capture(L"updates-channel-beta.png")) return 9252;
+        app.settings_state_.choice = 0; app.settingsChoose(*channel());
+        if (app.betaChannel() || !pump(settled) || !app.updateAvailable() || app.update_.available->version != L"0.1.8") return 9253;
+        app.settings_.update_channel = AppSettings::UpdateChannel::automatic;
+        app.app_version_ = L"0.2.0-beta";
+        if (!app.betaChannel()) return 9254;
+        app.app_version_ = L"0.1.7";
+        if (app.betaChannel()) return 9255;
+        app.notifications_.resize(notices); app.buildSettingsRows();
+    }
 #ifdef __APPLE__ // Announced; the player replaces the application from the release's page.
     if (!row() || row()->title.find(L"0.1.8") == std::wstring::npos || row()->value != tr(L"Otwórz stronę")) return 9209;
     if (!capture(L"updates-settings.png")) return 9210;

@@ -96,6 +96,16 @@ int LauncherUiTest::themeStudio(HWND window) {
     };
     if (!has(Id::theme_studio) || !has(Id::ready_look) || !has(Id::home_layout) || !has(Id::launch_tv_mode) || has(Id::font) || has(Id::tile_shape)) return 8101;
     if (!capture(L"settings-interface-short.png")) return 8102;
+    // The pictures of layouts stand in the theme's colours: the chosen one, the others in greys.
+    {
+        const auto kept = app.settings_;
+        app.settings_.ui_accent_rgb = 0xC23A55; app.settings_.glass_rgb = 0x8E2138; app.settingsChanged(); app.buildSettingsRows();
+        const bool wine = capture(L"settings-layouts-wine.png");
+        app.settings_.ui_accent_rgb = 0x2F9E6E; app.settings_.glass_rgb = 0; app.settings_.home_layout = AppSettings::HomeLayout::blades; app.settingsChanged(); app.buildSettingsRows();
+        const bool green = capture(L"settings-layouts-green.png");
+        app.settings_ = kept; app.settingsChanged(); app.buildSettingsRows();
+        if (!wine || !green) return 8102;
+    }
     app.revealSetting(Id::theme_studio);
     app.settingsActivate();
     if (!app.themeStudioOpen() || app.topModal() != Launcher::Modal::theme_studio) return 8103;

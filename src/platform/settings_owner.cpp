@@ -23,7 +23,7 @@ constexpr std::string_view computer_keys[] = {
     "screenshots_outside_games", "screenshots_steam", "shortcuts_direct", "sound_folder", "start_done", "start_hidden", "steam_account",
     "steam_account_switch", "steam_controller", "steam_controller_prompt_dismissed", "steam_enabled", "steam_hide_launch_window", "steam_install_dialog",
     "steam_silent_launch", "steam_windows_mode", "store_hub", "sunshine_enabled", "sunshine_game", "sunshine_url", "sunshine_user", "texture_compression",
-    "tour_done", "trailer_space_mb", "tv_monitor", "update_check", "update_skipped", "video_folder", "wallpaper_upscale", "windowed", "xbox_own_install",
+    "tour_done", "trailer_space_mb", "tv_monitor", "update_channel", "update_check", "update_skipped", "video_folder", "wallpaper_upscale", "windowed", "xbox_own_install",
 };
 // Each person's own: how Launchme looks and sounds, what stands on its screens, the assistant.
 constexpr std::string_view personal_keys[] = {

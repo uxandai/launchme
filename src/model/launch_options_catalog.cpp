@@ -337,7 +337,7 @@ constexpr Option option_table[] = {
     number<&O::dxvk_frame_rate>("dxvk_frame_rate", Section::proton, {L"Limit klatek DXVK", L"DXVK frame limit"},
         {L"Najwyżej tyle klatek na sekundę (DXVK i VKD3D-Proton). 0: bez limitu.",
          L"At most this many frames per second (DXVK and VKD3D-Proton). 0: no limit."},
-        "DXVK_FRAME_RATE=<fps>", 0, 1000),
+        "DXVK_CONFIG=\"dxvk.maxFrameRate=<fps>\"; DXVK 2: DXVK_FRAME_RATE=<fps>", 0, 1000),
     toggle<&O::install_dxvk>("install_dxvk", Section::proton, {L"DXVK w prefiksie", L"DXVK in the prefix"},
         {L"Kopiuje DXVK do prefiksu: Direct3D 8–11 przez Vulkana (Proton ma go wbudowanego).",
          L"Copies DXVK into the prefix: Direct3D 8–11 through Vulkan (Proton has it built in)."},
@@ -434,9 +434,6 @@ constexpr Option option_table[] = {
         {L"Wstrzykuje OptiScaler: zamiana DLSS, FSR i XeSS gry na inne skalowanie, z menu w grze (Insert). Proton-CachyOS.",
          L"Injects OptiScaler: swaps the game's DLSS, FSR or XeSS for another upscaler, with an in-game menu (Insert). Proton-CachyOS."},
         "PROTON_USE_OPTISCALER=1", proton),
-    flag("fsr4_rdna3", Section::extras, "PROTON_FSR4_RDNA3_UPGRADE", "1", {L"FSR 4 na kartach RDNA 3", L"FSR 4 on RDNA 3 cards"},
-        {L"Gry z FSR 3.1 dostają FSR 4 na Radeonach serii RX 7000 (GE-Proton, Proton-CachyOS).",
-         L"Games with FSR 3.1 get FSR 4 on Radeon RX 7000 cards (GE-Proton, Proton-CachyOS)."}, "PROTON_FSR4_RDNA3_UPGRADE=1", proton),
     flag("fsr4_indicator", Section::extras, "PROTON_FSR4_INDICATOR", "1", {L"Znak wodny FSR 4", L"FSR 4 watermark"},
         {L"Napis FSR 4 w rogu ekranu: widać, czy ulepszenie działa.", L"The FSR 4 text in the screen's corner: shows whether the upgrade works."},
         "PROTON_FSR4_INDICATOR=1", proton, "fsr4_upgrade"),
@@ -474,9 +471,9 @@ constexpr Option option_table[] = {
     flag("heap_delay_free", Section::extras, "PROTON_HEAP_DELAY_FREE", "1", {L"Opóźnione zwalnianie pamięci", L"Delayed memory release"},
         {L"Obejście błędów gier, które używają zwolnionej pamięci (losowe awarie).", L"A workaround for games that use freed memory (random crashes)."},
         "PROTON_HEAP_DELAY_FREE=1", proton),
-    flag("dx12_ray_tracing", Section::extras, "VKD3D_CONFIG", "dxr11", {L"Ray tracing w DirectX 12", L"Ray tracing in DirectX 12"},
-        {L"Włącza DXR 1.1 w VKD3D-Proton dla gier, które same go nie wybierają.", L"Enables DXR 1.1 in VKD3D-Proton for games that do not pick it themselves."},
-        "VKD3D_CONFIG=dxr11"),
+    flag("dx12_ray_tracing", Section::extras, "VKD3D_CONFIG", "dxr", {L"Ray tracing w DirectX 12", L"Ray tracing in DirectX 12"},
+        {L"VKD3D-Proton włącza go sam; to wymusza go także na kartach, które uważa za niepewne.", L"VKD3D-Proton turns it on by itself; this forces it on cards it considers unsafe too."},
+        "VKD3D_CONFIG=dxr"),
     flag("no_wm_decoration", Section::extras, "PROTON_NO_WM_DECORATION", "1", {L"Bez ramek okien (Proton)", L"No window decorations (Proton)"},
         {L"Wine rysuje ramki sam: naprawia pełny ekran bez ramki i kliknięcia przechodzące przez okno.",
          L"Wine draws the frames itself: fixes borderless full screen and clicks passing through the window."},
@@ -729,7 +726,7 @@ constexpr DllPreset dll_table[] = {
 
 // Variables often found on ProtonDB and the PCGamingWiki, beyond the switches above.
 constexpr VariablePreset variable_table[] = {
-    // (PROTON_NO_D3D11, PROTON_HEAP_DELAY_FREE, VKD3D_CONFIG=dxr11 and SteamDeck are switches in Dodatki i obejścia.)
+    // (PROTON_NO_D3D11, PROTON_HEAP_DELAY_FREE, VKD3D_CONFIG=dxr and SteamDeck are switches in Dodatki i obejścia.)
     {"WINE_CPU_TOPOLOGY", "4:0,1,2,3", {L"Najwyżej 4 rdzenie procesora (stare gry)", L"At most 4 CPU cores (old games)"}},
     {"WINEALSA_CHANNELS", "2", {L"Dźwięk stereo zamiast przestrzennego", L"Stereo instead of surround sound"}},
     {"vblank_mode", "0", {L"Bez synchronizacji pionowej OpenGL (Mesa)", L"No OpenGL vertical sync (Mesa)"}},
@@ -822,7 +819,7 @@ Purpose purpose(const Option& option) {
         "hdr", "anisotropy", "mac_engine", "mac_ray_tracing", "mac_metal4", "mac_retina", "dx12_ray_tracing",
         "radv_emulate_rt", "wayland", "integer_scaling"};
     static constexpr std::string_view upscaling[] = {
-        "fsr", "fsr_strength", "fsr_resolution", "fsr4_upgrade", "fsr4_rdna3", "fsr4_indicator", "mlfg", "xess_upgrade",
+        "fsr", "fsr_strength", "fsr_resolution", "fsr4_upgrade", "fsr4_indicator", "mlfg", "xess_upgrade",
         "optiscaler", "nvapi", "install_dxvk_nvapi", "dlss_upgrade", "dlss_indicator", "dlss_swapper", "mac_dlss",
         "mac_upscale"};
     static constexpr std::string_view frames[] = {

@@ -4888,7 +4888,7 @@ constexpr Entry entries[] = {
     {L"Opóźnione zwalnianie pamięci", L"Liberación diferida de memoria"},
     {L"Obejście błędów gier, które używają zwolnionej pamięci (losowe awarie).", L"Evita errores de juegos que usan memoria ya liberada (cierres aleatorios)."},
     {L"Ray tracing w DirectX 12", L"Trazado de rayos en DirectX 12"},
-    {L"Włącza DXR 1.1 w VKD3D-Proton dla gier, które same go nie wybierają.", L"Activa DXR 1.1 en VKD3D-Proton para juegos que no lo eligen solos."},
+    {L"VKD3D-Proton włącza go sam; to wymusza go także na kartach, które uważa za niepewne.", L"VKD3D-Proton lo activa solo; esto lo fuerza también en tarjetas que considera poco seguras."},
     {L"Bez ramek okien (Proton)", L"Sin marcos de ventana (Proton)"},
     {L"Wine rysuje ramki sam: naprawia pełny ekran bez ramki i kliknięcia przechodzące przez okno.", L"Wine dibuja los marcos: corrige la pantalla completa sin bordes y los clics que atraviesan la ventana."},
     {L"Bez ramek okien (Wine)", L"Sin marcos de ventana (Wine)"},
@@ -5632,6 +5632,17 @@ constexpr Entry entries[] = {
     {L"Lepsza polszczyzna, nadal szybki. Na karty z 8 GB.", L"Escribe mejor y sigue siendo rápido. Para tarjetas de 8 GB."},
     {L"Większy i bystrzejszy. Na karty z 12 GB.", L"Más grande y más listo. Para tarjetas de 12 GB."},
     {L"Największy na liście, na karty z 24 GB.", L"El mayor de la lista, para tarjetas de 24 GB."},
+    {L"Ustaw", L"Fijar"},
+    {L"Własny limit", L"Límite propio"},
+    {L"Ten ekran", L"Esta pantalla"},
+    {L"klatek na sekundę, od 10 do 1000", L"fotogramas por segundo, de 10 a 1000"},
+    {L"Lewo i prawo o 1, góra i dół o 10", L"Izquierda y derecha de 1 en 1, arriba y abajo de 10 en 10"},
+    {L"Od 10 do 1000, Enter ustawia", L"De 10 a 1000, Intro lo fija"},
+    {L"Kanał aktualizacji", L"Canal de actualizaciones"},
+    {L"Beta: nowości wcześniej, czasem z błędami. Na stabilny wrócisz z kolejnym stabilnym wydaniem.", L"Beta: novedades antes, a veces con errores. Vuelves al estable con la próxima versión estable."},
+    {L"Stabilny: sprawdzone wydania. Beta dostaje nowości wcześniej.", L"Estable: versiones probadas. Beta recibe antes las novedades."},
+    {L"Stabilny", L"Estable"},
+    {L"Beta", L"Beta"},
 };
 } // namespace
 

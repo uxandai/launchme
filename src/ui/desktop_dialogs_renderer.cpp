@@ -242,7 +242,7 @@ void Renderer::drawDesktopCustomEditor() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
     const float field_step = 74;
     // The fields and switches of a tab; with tabs the taller one sizes the sheet, so switching keeps it.
-    const float mod_step = 54, option_step = 48;
+    const float mod_step = 54, option_step = 48, limit_extra = 18; // The frame limit's circles want a higher row.
     // A list's control (a choice, a mod's method): its value, a chevron pointing down; the open list hangs under it.
     std::optional<Rect> drop_anchor;
     const auto picker = [&](Rect r, const std::wstring& value, float hv, bool enabled) {
@@ -257,7 +257,7 @@ void Renderer::drawDesktopCustomEditor() {
         if (state.music()) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
         int fields = 0;
         for (int index = 0; index < custom_game_ui::field_count; ++index) fields += state.shows(index);
-        return static_cast<float>(fields) * field_step + static_cast<float>(state.optionCount()) * option_step + (state.optionCount() ? 8.0f : 0.0f) +
+        return static_cast<float>(fields) * field_step + static_cast<float>(state.optionCount()) * option_step + (state.optionCount() ? 8.0f : 0.0f) + (state.limitRow() >= 0 ? limit_extra : 0.0f) +
                (state.pictureFrom() >= 0 ? 60.0f : 0.0f) + (state.pills() ? 52.0f : 0.0f) + (state.chipsShown() ? 40.0f : 0.0f) + link_rows;
     };
     float content = body(ui);
@@ -607,7 +607,6 @@ void Renderer::drawDesktopCustomEditor() {
             const D2D1_COLOR_F detected = D2D1::ColorF(0x7fe0c3);
             const auto& mod = ui.mod_rows[static_cast<size_t>(row)];
             const bool current = row == ui.mod_row;
-            if (row) { const Rect rule{content_left, y, fields_right, y + 1}; desktopFill(rule, 0, gray(1, 0.06f)); }
             // The method, "Usuń" for Launchme's own, install at the row's end.
             const float remove_w = 104, action_w = 140, method_w = 220;
             const Rect action{fields_right - action_w, y + 10, fields_right, y + 44};
@@ -650,9 +649,8 @@ void Renderer::drawDesktopCustomEditor() {
             y += mod_step;
         }
     }
-    const auto heading = [&](float cy, const std::wstring& title) { // A section: its name and a line.
-        textLine(title, content_left + 2, cy, half_w, desktop_label_font_.Get(), gray(0.62f));
-        desktopFill({content_left + 2 + textAdvance(title, desktop_label_font_.Get()) + 12, cy, fields_right, cy + 1}, 0, gray(1, 0.09f));
+    const auto heading = [&](float cy, const std::wstring& title) { // A section: its name.
+        textLine(title, content_left + 2, cy, half_w, desktop_strong_font_.Get(), gray(0.78f));
     };
     if (ui.extras()) {
         // Pliki i dodatki: the game's folder and file, its saves, the shortcuts, the NFC cards.
@@ -754,12 +752,41 @@ void Renderer::drawDesktopCustomEditor() {
             if (!ui.optionOn(index)) continue;
             const auto& option = ui.options[static_cast<size_t>(index)];
             if (line == ui.pictureFrom()) { y += 30; heading(y - 6 + static_cast<float>(line) * option_step, tr(L"Obraz i wydajność")); }
-            const Rect r{content_left, y + 8 + static_cast<float>(line) * option_step, fields_right, y + 8 + static_cast<float>(line) * option_step + 40};
+            const bool limit = option.kind == custom_game_ui::Option::Kind::fps_limit;
+            const Rect r{content_left, y + 8 + static_cast<float>(line) * option_step, fields_right, y + 8 + static_cast<float>(line) * option_step + (limit ? 40 + limit_extra : 40.0f)};
             ++line;
             const SheetHit hit{Kind::action, static_cast<int>(Item::option), index};
             const float hv = hover == hit ? 1.0f : 0.0f;
             const bool focused = ui.focus == Item::option && ui.option == index;
-            draw(ui::Plate{.r = r, .hover = hv});
+            draw(ui::Plate{.r = r, .hover = limit ? 0.0f : hv});
+            if (limit) { // "Jak globalny" and the circles; one's own value is typed in the last one.
+                desktopModalHot(hit, r);
+                constexpr float size = 44;
+                const float own = ui.limit_open ? 124.0f : size;
+                for (int which = 0; which < custom_game_ui::limit_rings; ++which) {
+                    const auto ring = custom_game_ui::limitRing(which, r.right - 10, middle(r), size, 8, 132, own);
+                    const SheetHit ring_hit{Kind::action, static_cast<int>(Item::limit_ring), which};
+                    if (which == custom_game_ui::own_ring && ui.limit_open) {
+                        desktopFill(ring, size * 0.5f, gray(1, 0.06f));
+                        desktopStroke(ring, size * 0.5f, uiAccent(0.95f));
+                        const auto text = ui.limit_value ? std::to_wstring(ui.limit_value) : std::wstring{};
+                        const float advance = text.empty() ? 0.0f : textAdvance(text, desktop_strong_font_.Get());
+                        textLine(text, ring.left + 18, middle(ring), 60, desktop_strong_font_.Get(), palette::text());
+                        desktopFill({ring.left + 20 + advance, middle(ring) - 9, ring.left + 21.5f + advance, middle(ring) + 9}, 0, palette::text());
+                        textLine(L"FPS", ring.right - 46, middle(ring), 34, desktop_small_font_.Get(), palette::muted());
+                    } else {
+                        drawLimitRing(D2D1::RectF(ring.left, ring.top, ring.right, ring.bottom), which, option, ui.limit_open, hover == ring_hit, desktop_strong_font_.Get());
+                        if (focused && !ui.limit_open && ui.ring == which) desktopFocusRing(ring, (ring.bottom - ring.top) * 0.5f);
+                    }
+                    desktopModalHot(ring_hit, ring);
+                }
+                const float left = custom_game_ui::limitRing(0, r.right - 10, middle(r), size, 8, 132, own).left;
+                const auto detail = !ui.limit_open ? option.value : ui.limit_hz ? std::wstring(tr(L"Ten ekran")) + L": " + std::to_wstring(ui.limit_hz) + L" Hz" : std::wstring(tr(L"Od 10 do 1000, Enter ustawia"));
+                textLine(option.label, r.left + 12, middle(r) - (detail.empty() ? 0.0f : 9.0f), left - r.left - 24, desktop_font_.Get(), palette::text());
+                if (!detail.empty()) textLine(detail, r.left + 12, middle(r) + 10, left - r.left - 24, desktop_small_font_.Get(), palette::muted());
+                y += limit_extra;
+                continue;
+            }
             float right = r.right - 6;
             if (option.location()) {
                 const Rect open{right - 150, r.top + 4, right, r.bottom - 4};
@@ -806,10 +833,6 @@ void Renderer::drawDesktopCustomEditor() {
     }
     const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
     const float by = p.bottom - 20 - 36;
-    if (tabbed) {
-        brush(gray(1, 0.06f));
-        target_->FillRectangle(D2D1::RectF(p.left + 1, by - 14, p.right - 1, by - 13), solid_.Get());
-    }
     const auto button = [&](Item item, Rect r, int style, wchar_t icon, const std::wstring& label) {
         desktopButton(r, style, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true, icon, label);
         if (kb && ui.focus == item) desktopFocusRing(r, 8);

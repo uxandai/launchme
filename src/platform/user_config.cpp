@@ -1139,7 +1139,9 @@ AppSettings parseAppSettings(std::string_view text) {
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.background_grid = std::clamp(level, 0.0f, 1.0f);
         }
-        else if (key == "update_skipped" && value.size() <= 32 && value.find_first_not_of("0123456789.") == std::string_view::npos)
+        else if (key == "update_channel")
+            settings.update_channel = value == "beta" ? AppSettings::UpdateChannel::beta : value == "stable" ? AppSettings::UpdateChannel::stable : AppSettings::UpdateChannel::automatic;
+        else if (key == "update_skipped" && value.size() <= 32 && value.find_first_not_of("0123456789.-abet") == std::string_view::npos)
             settings.update_skipped = text_encoding::wideLenient(value);
         else if (key == "screensaver_style") {
             if (value == "backgrounds") settings.screensaver_style = AppSettings::ScreensaverStyle::backgrounds;

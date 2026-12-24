@@ -122,9 +122,9 @@
     uint32_t cover_accent_ = 0; // 0 = dominant poster colour.
     uint32_t ui_accent_ = AppSettings{}.ui_accent_rgb;
     uint32_t button_rgb_ = AppSettings{}.button_rgb;
-    struct SceneArt { Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap; Microsoft::WRL::ComPtr<ID2D1BitmapBrush> brush; };
-    std::array<SceneArt, 16> scene_art_;           // The pictures of layouts: eight invented games, whole and soft; emptied with the target.
-    std::array<D2D1_COLOR_F, 3> scene_tones_{};    // Dark, middle, light.
+    struct SceneTones { D2D1_COLOR_F ground, glow, lit, high, edge, edge_far; };
+    SceneTones scene_{};                           // The pictures of layouts (picture_scenes_renderer.cpp): their colours now.
+    bool scene_light_ = false;
     uint32_t glass_colour_ = 0; float glass_colour_level_ = AppSettings{}.glass_rgb_level; // Odcień szkła.
     AppSettings::ButtonIdle button_idle_ = AppSettings{}.button_idle;
     AppSettings::FocusGap focus_gap_ = AppSettings{}.focus_gap;

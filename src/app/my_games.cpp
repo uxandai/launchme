@@ -372,7 +372,7 @@ void Launcher::closeCustomEditor() {
     const auto& ui = custom_editor_;
     if (ui.open) { // Drawn while it fades away (editor_motion_).
         editor_closing_ = ui;
-        editor_closing_.dropdown.open = false;
+        editor_closing_.dropdown.open = editor_closing_.limit_open = false;
         editor_closing_poster_ = custom_poster_;
     }
     if (ui.identified_new && !ui.pending_id.empty()) {

@@ -89,6 +89,11 @@ void Launcher::buttonHints(ViewContext& context) const {
         } else add(HintButton::back, tr(L"Zamknij"));
         return;
     }
+    if (modal == Modal::custom_editor && custom_editor_.limit_open) {
+        add(HintButton::accept, tr(L"Ustaw"));
+        add(HintButton::back, tr(L"Wstecz"));
+        return;
+    }
     if (modal == Modal::custom_editor || modal == Modal::metadata) {
         add(HintButton::accept, tr(L"Wybierz"));
         if (modal == Modal::custom_editor && custom_editor_.tabs()) {

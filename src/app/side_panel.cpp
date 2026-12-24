@@ -485,7 +485,7 @@ void Launcher::panelRows(std::vector<Row>& rows) {
         if (here && profileAllows(profiles::Action::settings)) {
             auto& limit = add(Id::fps_limit, Kind::choice, tr(L"Limit klatek"));
             const int now_limit = gameFpsLimit(key);
-            for (const int step : fps_steps) {
+            for (const int step : panelLimits()) {
                 limit.options.push_back(step ? std::to_wstring(step) : std::wstring(tr(L"Brak")));
                 if (step == now_limit) limit.chosen = static_cast<int>(limit.options.size()) - 1;
             }
@@ -544,10 +544,18 @@ bool Launcher::panelAdjust(const Row& row, int by) {
     }
     return false;
 }
+std::vector<int> Launcher::panelLimits() const {
+    std::vector<int> steps(std::begin(fps_steps), std::end(fps_steps));
+    const int own = overlay_target_ ? gameFpsLimit(overlay_target_->key) : 0;
+    if (const auto at = std::lower_bound(steps.begin(), steps.end(), own); at == steps.end() || *at != own) steps.insert(at, own);
+    return steps;
+}
 void Launcher::panelLimit(int step) {
-    if (!overlay_target_ || step < 0 || step >= static_cast<int>(std::size(fps_steps))) { navigationBoundary(); return; }
-    if (fps_steps[step]) limiterForOneGame();
-    settings_.fps_game_limits[overlay_target_->key] = fps_steps[step];
+    const auto steps = panelLimits();
+    if (!overlay_target_ || step < 0 || step >= static_cast<int>(steps.size())) { navigationBoundary(); return; }
+    const int limit = steps[static_cast<size_t>(step)];
+    if (limit) limiterForOneGame();
+    settings_.fps_game_limits[overlay_target_->key] = limit;
     settingsChanged(); updateLimiter();
     audio_.navigate(); drawerPageRepaint();
 }
@@ -572,7 +580,7 @@ bool Launcher::panelPageAccept(const Row& row) {
         if (overlay_target_) closeOverlayGame();
         else { closeGame(trackedGame(key)); if (panelGameKey().empty() && !panelCombined()) closeDrawerPage(); else if (panelGameKey().empty()) panelShow(Section::widgets); else { panelGames(); drawerPageRepaint(); } }
         return true;
-    case Id::fps_limit: panelLimit((row.chosen + 1) % static_cast<int>(std::size(fps_steps))); return true;
+    case Id::fps_limit: panelLimit((row.chosen + 1) % static_cast<int>(row.options.size())); return true;
     case Id::fps: {
         auto& pins = settings_.hud_pins;
         if (row.on) std::erase(pins, "fps");

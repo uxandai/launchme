@@ -550,6 +550,7 @@ struct AppSettings {
     // Launchme's own updates (src/app/updates.cpp): look for a newer release on GitHub; a version
     // the user chose to skip gets no notification (Ustawienia → System still offers it).
     bool update_check = true;
+    enum class UpdateChannel { automatic, stable, beta } update_channel = UpdateChannel::automatic; // automatic: the running version's own.
     std::wstring update_skipped;
     // Not stored: settings.ini exists but could not be read (locked, damaged). These are the
     // defaults; saveAppSettings() keeps the unreadable file as settings.unreadable.ini first.

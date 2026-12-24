@@ -84,6 +84,7 @@ void Launcher::customEditorSpot(Item item, int sub) {
     const bool other = custom_game_ui::Layout::subOf(ui, item) != sub;
     const bool mod = custom_game_ui::modItem(item);
     if (mod && other) mods_.remove_row = mods_.anticheat_row = -1;
+    if (item == Item::option && sub == ui.limitRow() && (other || ui.focus != item)) ui.ring = custom_game_ui::ringOf(ui.options[static_cast<size_t>(sub)].limit); // Onto the chosen circle.
     if (item == Item::option || item == Item::option_more) ui.option = sub;
     else if (item == Item::extra_row) ui.extra_row = sub;
     else if (mod) ui.mod_row = sub;
@@ -107,6 +108,14 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
     const bool on_tab = custom_game_ui::tabItem(ui.focus);
     if (on_tab && horizontal) { customEditorTabStep(horizontal); return; }
     if (at == spots.end()) { customEditorFocus(Item::save); return; }
+    if (horizontal && ui.onLimit()) { // Along the frame limit's circles.
+        const int next = ui.ring + (horizontal > 0 ? 1 : -1);
+        if (next < 0 || next >= custom_game_ui::limit_rings) { navigationBoundary(); return; }
+        ui.ring = next;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     // An option's "…" lies within its own row.
     if (horizontal && (ui.focus == Item::option || ui.focus == Item::option_more)) {
         const auto other = horizontal > 0 ? Item::option_more : Item::option;
@@ -195,6 +204,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
     auto& ui = custom_editor_;
     if (key == VK_F8 && !repeated) { togglePerformance(); return; }
     if (key == VK_F11 && !repeated) { toggleFullscreen(); return; }
+    if (ui.limit_open) { customEditorLimitKey(key, repeated); return; }
     if (ui.dropdown.open) { // An open list keeps the keys: Up/Down through it, A picks, B closes it.
         switch (key) {
         case VK_UP: customEditorDropdownMove(-1); break;
@@ -394,6 +404,13 @@ void Launcher::customEditorAccept() {
 
 void Launcher::customEditorClick(float x, float y) {
     const auto view = renderer_.viewport();
+    if (custom_editor_.limit_open) { // One's own frame limit: the sides step it, the number sets it, beside the panel closes it.
+        const auto layout = custom_game_ui::Layout::of(custom_editor_, view.width, view.height);
+        if (!layout.limitBox().contains(x, y)) customEditorLimitClose(false);
+        else if (const int step = layout.limitStepAt(x)) customEditorLimitStep(step);
+        else customEditorLimitClose(true);
+        return;
+    }
     if (custom_editor_.dropdown.open) { // An open list: a row picks, anywhere else closes it.
         const int item = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).dropdownAt(x, y);
         if (item >= 0) customEditorDropdownChoose(item); else customEditorDropdownClose();
@@ -438,9 +455,14 @@ void Launcher::customEditorClick(float x, float y) {
         return;
     }
     if (*hit == custom_game_ui::Item::option || *hit == custom_game_ui::Item::option_more) { // An option: a switch flips, a choice opens its list.
-        const int index = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).optionAt(x, y);
+        const auto layout = custom_game_ui::Layout::of(custom_editor_, view.width, view.height);
+        const int index = layout.optionAt(x, y);
         if (index < 0) return;
         customEditorOption(index);
+        if (index == custom_editor_.limitRow()) { // Only its circles take a click.
+            if (const int ring = layout.ringAt(x, y); ring >= 0) customEditorLimitChoose(ring);
+            return;
+        }
         if (*hit == custom_game_ui::Item::option_more) { customEditorFocus(*hit); customEditorOptionMore(); }
         else customEditorOptionAccept();
         return;

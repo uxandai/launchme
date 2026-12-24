@@ -5,7 +5,9 @@
 #   launchme-<version>-x86_64.AppImage   Linux (tools/linux/make-appimage.sh), the Linux updater's package
 #   SHA256SUMS (+ .sigstore.json)        every asset's SHA-256, signed keylessly with Sigstore cosign
 #
-# A pushed v<version> tag builds and publishes (the tag must match project() in CMakeLists.txt);
+# A pushed v<version> tag builds and publishes (the tag must match tools/version.sh: project() in CMakeLists.txt
+# and its LAUNCHME_PRERELEASE). Two channels: v1.2.8 from main is a stable release, the "latest" one;
+# v1.3.0-beta from the beta branch is a GitHub pre-release, offered to launchers on the beta channel only.
 # workflow_dispatch only builds and keeps the files as workflow artifacts.
 # The release notes are changelog/<version>.md when it exists, else GitHub's generated notes.
 
@@ -38,14 +40,22 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Version
         id: version
         shell: bash
         run: |
-          version=$(sed -n 's/^project(launchme VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          version=$(bash tools/version.sh)
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match project() version $version"; exit 1
+            echo "::error::Tag $GITHUB_REF_NAME does not match CMakeLists.txt's version $version"; exit 1
+          fi
+          # Each channel from its own branch.
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            branch=main; [[ "$version" == *-* ]] && branch=beta
+            git fetch -q --no-tags origin "$branch"
+            git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::$GITHUB_REF_NAME is not on the $branch branch"; exit 1; }
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -151,13 +161,21 @@ jobs:
       LINUXDEPLOY_APPIMAGE_SHA256: 992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Version
         id: version
         run: |
-          version=$(sed -n 's/^project(launchme VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          version=$(bash tools/version.sh)
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match project() version $version"; exit 1
+            echo "::error::Tag $GITHUB_REF_NAME does not match CMakeLists.txt's version $version"; exit 1
+          fi
+          # Each channel from its own branch.
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            branch=main; [[ "$version" == *-* ]] && branch=beta
+            git fetch -q --no-tags origin "$branch"
+            git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "::error::$GITHUB_REF_NAME is not on the $branch branch"; exit 1; }
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 

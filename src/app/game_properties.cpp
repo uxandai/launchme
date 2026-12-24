@@ -74,7 +74,10 @@ void Launcher::propsPanelOpen(const Game& game, Tab initial_tab) {
         const auto spots = custom_game_ui::Layout::of(ui, 1600, 900).spots();
         const auto first = std::find_if(spots.begin(), spots.end(), [](const auto& spot) { return !custom_game_ui::tabItem(spot.item); });
         ui.focus = first->item;
-        if (first->item == Item::option) ui.option = first->sub;
+        if (first->item == Item::option) {
+            ui.option = first->sub;
+            ui.ring = custom_game_ui::ringOf(ui.options[static_cast<size_t>(ui.option)].limit);
+        }
         if (const int index = custom_game_ui::field(ui.focus); index >= 0) ui.caret = ui.fields[static_cast<size_t>(index)].size();
     }
 }
