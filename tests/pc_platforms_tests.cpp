@@ -79,8 +79,8 @@ int main() {
     auto chosen_paths = input.gacha;
     chosen_paths.pins = {pin, pin, root / "absent.exe"};
     const auto games = gacha::scan(chosen_paths);
-    if (games.size() != 2 || games[0].executable != title || games[0].play_action.target != (vendor / "launcher.exe").wstring() ||
-        games[1].play_action.target != pin.wstring() || games[1].source != GameSource::gacha) return 91;
+    if (games.size() != 2 || games[0].executable != title || games[0].play_action->target != (vendor / "launcher.exe").wstring() ||
+        games[1].play_action->target != pin.wstring() || games[1].source != GameSource::gacha) return 91;
     const auto wuwa = root / "Wuthering Waves";
     fs::create_directories(wuwa / "Wuthering Waves Game");
     std::ofstream(wuwa / "Wuthering Waves Game/Wuthering Waves.exe") << "game";
@@ -91,8 +91,8 @@ int main() {
     const auto catalog = gacha::scan(empty_store);
     if (catalog.size() != std::size(gacha::titles)) return 93;
     for (const auto& game : catalog)
-        if (game.installed || !game.install_action.target.starts_with(L"https://") ||
-            game.install_action.kind != ActionKind::open_client || game.play_action) return 94;
+        if (game.installed || !game.install_action->target.starts_with(L"https://") ||
+            game.install_action->kind != ActionKind::open_client || game.play_action) return 94;
     // Every title once (its Steam app too); a coming one has no client to look for.
     for (const auto& title : gacha::titles) {
         if (gacha::find(title.id) != &title || (title.coming && title.binaries[0])) return 97;
@@ -109,7 +109,7 @@ int main() {
     if (full_store.size() != std::size(gacha::titles) + 1 || !entry("genshin") || !entry("genshin")->installed ||
         !entry("starrail") || entry("starrail")->installed || !entry("wuwa") || !entry("wuwa")->installed) return 95;
 #ifdef _WIN32
-    if (entry("starrail")->install_action.target != (vendor / "launcher.exe").wstring()) return 96;
+    if (entry("starrail")->install_action->target != (vendor / "launcher.exe").wstring()) return 96;
 #endif
     // A client found by its installed program's name; its game a few folders down under any name.
     {
@@ -121,10 +121,10 @@ int main() {
         installed.programs = {{L"NIKKE", nikke}, {L"Something else", root}};
         const auto found = gacha::scan(installed);
         if (found.size() != 1 || found[0].source_id != "nikke" || found[0].executable != nikke / "game" / "Win64" / "nikke.exe" ||
-            found[0].play_action.target != (nikke / "nikke_launcher.exe").wstring()) return 98;
+            found[0].play_action->target != (nikke / "nikke_launcher.exe").wstring()) return 98;
     }
     const auto both = gacha::scan(chosen_paths);
-    if (both.size() != 3 || both[1].play_action.target != chosen_paths.kuro.wstring() || gameKey(both[0]) != gameKey(games[0])) return 92;
+    if (both.size() != 3 || both[1].play_action->target != chosen_paths.kuro.wstring() || gameKey(both[0]) != gameKey(games[0])) return 92;
     auto result = scanNativePcLibraries(input);
     // Every store but Amazon Games (Nile, tests/amazon_tests.cpp) and itch.io (API, tests/itch_tests.cpp).
     const auto native_sources = pc_sources.size() - 2;
@@ -137,15 +137,15 @@ int main() {
         if (connection.kind != ActionKind::open_client || !connection.arguments.empty() || connection.target.starts_with(L"http")) return 3;
         if (source == GameSource::epic && game->executable != epic / "game.exe") return 51;
         if (source == GameSource::xbox && game->executable != root / "xbox" / "Game.exe") return 52;
-        if (source == GameSource::gog && (game->executable != gog / "Play.exe" || game->play_action.target == game->executable.wstring())) return 53;
-        if (source == GameSource::epic && game->play_action.target != L"com.epicgames.launcher://apps/space%3Aitem%3AEpicFixture?action=launch&silent=true") return 4;
-        if (source == GameSource::ea && game->play_action.target != L"origin2://game/launch?offerIds=OFB-EAST%3A55") return 5;
-        if (source == GameSource::battlenet && game->play_action.arguments != L"--exec=\"launch Fen\"") return 6;
-        if (source == GameSource::xbox && (game->play_action.target != L"shell:AppsFolder\\Fixture.Game_8wekyb3d8bbwe!Game" ||
+        if (source == GameSource::gog && (game->executable != gog / "Play.exe" || game->play_action->target == game->executable.wstring())) return 53;
+        if (source == GameSource::epic && game->play_action->target != L"com.epicgames.launcher://apps/space%3Aitem%3AEpicFixture?action=launch&silent=true") return 4;
+        if (source == GameSource::ea && game->play_action->target != L"origin2://game/launch?offerIds=OFB-EAST%3A55") return 5;
+        if (source == GameSource::battlenet && game->play_action->arguments != L"--exec=\"launch Fen\"") return 6;
+        if (source == GameSource::xbox && (game->play_action->target != L"shell:AppsFolder\\Fixture.Game_8wekyb3d8bbwe!Game" ||
             game->name != L"Xbox Fixture" || game->install_directory != root / "xbox" ||
             connection.target != L"shell:AppsFolder\\Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App")) return 13;
-        if (source == GameSource::multimc && (game->play_action.target != prism.wstring() || game->play_action.arguments != L"--launch \"Fabric 1.20\"" ||
-            game->play_action.working_directory != prism.parent_path() || game->name != L"Fabric, \"modded\" 1.20" || game->install_directory != instance ||
+        if (source == GameSource::multimc && (game->play_action->target != prism.wstring() || game->play_action->arguments != L"--launch \"Fabric 1.20\"" ||
+            game->play_action->working_directory != prism.parent_path() || game->name != L"Fabric, \"modded\" 1.20" || game->install_directory != instance ||
             !game->executable.empty() || game->last_played != 1700000000 || game->store_playtime_minutes != 121 ||
             game->source_id != multimc::instanceId(instance) || gameKey(*game) != "multimc:" + multimc::instanceId(instance))) return 23;
     }
@@ -187,8 +187,8 @@ int main() {
     std::ofstream(gog / "goggame-123.info", std::ios::trunc) << R"({"gameId":"123","name":"Offline game","playTasks":[{"isPrimary":true,"type":"FileTask","path":"bin/game.exe","workingDir":"bin","arguments":"--windowed"}]})";
     const auto offline = scanNativePcLibraries(input);
     const auto game = std::find_if(offline.visible.begin(), offline.visible.end(), [](const Game& g) { return g.source == GameSource::gog; });
-    if (game == offline.visible.end() || fs::path(game->play_action.target).lexically_normal() != (gog / "bin" / "game.exe").lexically_normal() ||
-        game->play_action.working_directory != gog / "bin" || game->play_action.arguments != L"--windowed") return 9;
+    if (game == offline.visible.end() || fs::path(game->play_action->target).lexically_normal() != (gog / "bin" / "game.exe").lexically_normal() ||
+        game->play_action->working_directory != gog / "bin" || game->play_action->arguments != L"--windowed") return 9;
     if (!connectPcClient(GameSource::epic, {}).target.starts_with(L"https://store.epicgames.com/")) return 10;
     if (connectPcClient(GameSource::gog, {}).target != L"https://www.gog.com/account") return 11;
     // Epic applications that are not games (the Twinmotion trial) never reach the library.

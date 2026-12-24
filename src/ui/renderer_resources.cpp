@@ -12,7 +12,6 @@ using Microsoft::WRL::ComPtr;
 namespace {
 D2D1_COLOR_F color(float r, float g, float b, float a = 1.0f) { return D2D1::ColorF(r, g, b, a); }
 // Bitmap uploads per frame (uploadDecoded); a 600×900 poster takes about 0.3–1 ms at 4K.
-constexpr auto upload_budget = std::chrono::microseconds(3000);
 }
 
 // After releaseGraphics: a new factory (and with it a new device) and its shapes.
@@ -620,11 +619,19 @@ void Renderer::upload(Cover& cover, bool reveal) {
     if (profiling_) { pending_upload_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(); ++pending_uploads_; }
 }
 
+// A share of the frame at the screen's rate: a fifth while things move (3 ms at 60 Hz, 0.9 ms at 240), more once they stand.
+void Renderer::setUploadBudget(int hz, bool moving) {
+    const double frame = 1e6 / std::clamp(hz, 30, 360);
+    upload_budget_ = std::chrono::microseconds(static_cast<int64_t>(moving ? std::min(3000.0, frame * 0.2) : std::min(8000.0, frame * 0.5)));
+}
+
 void Renderer::uploadDecoded() {
+    pruneSlots(); // Before anything of this frame holds one.
     const auto completed = decoder_.completed();
     if ((completed == decoded_seen_ && !uploads_left_) || !target_) return;
     decoded_seen_ = completed;
     uploads_left_ = false;
+    const auto started = std::chrono::steady_clock::now(); // Looking for them counts too.
     // Finished decodes are uploaded most wanted first (DecodeTicket::priority) within a per-frame
     // budget: forty posters arriving together no longer cost one 15–20 ms frame at 4K. At least
     // one upload per frame; the rest waits for the next (animating() keeps frames coming).
@@ -634,7 +641,8 @@ void Renderer::uploadDecoded() {
             ready.emplace_back(cover.decoding->priority.load(std::memory_order_relaxed), &cover);
         uploadSteelbook(cover);
     };
-    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &launch_art_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
+    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) for (auto& cover : *list) collect(cover);
+    for (auto* list : {&launch_art_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
                        &desktop_recent_})
         for (auto& cover : *list) collect(cover);
     collect(screenshot_full_);
@@ -664,9 +672,8 @@ void Renderer::uploadDecoded() {
     collect(companion_photo_large_);
     for (auto& [id, image] : companion_feed_images_) collect(image);
     std::stable_sort(ready.begin(), ready.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    const auto started = std::chrono::steady_clock::now();
     for (size_t i = 0; i < ready.size(); ++i) {
-        if (i && std::chrono::steady_clock::now() - started >= upload_budget) { uploads_left_ = true; break; }
+        if (i && std::chrono::steady_clock::now() - started >= upload_budget_) { uploads_left_ = true; break; }
         upload(*ready[i].second, true);
     }
 }

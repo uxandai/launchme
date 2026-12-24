@@ -169,7 +169,7 @@ void Launcher::pollTray() {
 
 std::wstring Launcher::trayTip() const {
     const auto game = trayPlayingGame();
-    const auto name = game ? game->name : in_tray_ ? tray_game_ : std::wstring{};
+    const auto name = game ? game->name.get() : in_tray_ ? tray_game_ : std::wstring{};
     return name.empty() ? std::wstring(L"launchme") : L"launchme · " + name;
 }
 

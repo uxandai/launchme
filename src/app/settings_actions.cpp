@@ -638,9 +638,9 @@ void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
     if (add) {
         std::wstring cmd;
         if (!game.executable.empty()) cmd = L"\"" + game.executable.wstring() + L"\"";
-        else if (!game.play_action.target.empty()) cmd = game.play_action.target;
+        else if (!game.play_action->target.empty()) cmd = game.play_action->target;
         if (cmd.empty()) return;
-        if (!game.play_action.arguments.empty()) cmd += L" " + game.play_action.arguments;
+        if (!game.play_action->arguments.empty()) cmd += L" " + game.play_action->arguments;
         sunshine::AppEntry entry;
         entry.id = gameKey(game);
         entry.name = game.name;

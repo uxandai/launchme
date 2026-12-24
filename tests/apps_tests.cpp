@@ -72,7 +72,7 @@ int main() {
         const auto found = apps::detect(probe);
         if (found.size() != 2 || find(found, "spotify")->program != L"flatpak" || find(found, "spotify")->arguments != L"run com.spotify.Client" || find(found, "vlc")->program != "/usr/bin/vlc") return 15;
         const auto game = apps::makeGame(*find(found, "spotify"));
-        if (gameKey(game) != "app:spotify" || !appEntry(game) || !isGame(game) || !game.installed || game.play_action.arguments != L"run com.spotify.Client" || !game.play_action.working_directory.empty()) return 16;
+        if (gameKey(game) != "app:spotify" || !appEntry(game) || !isGame(game) || !game.installed || game.play_action->arguments != L"run com.spotify.Client" || !game.play_action->working_directory.empty()) return 16;
     }
 #ifdef _WIN32
     {

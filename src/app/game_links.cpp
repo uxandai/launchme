@@ -228,7 +228,7 @@ GameAction Launcher::directShortcut(const Game& game) const {
     // GOG's games need no client: the program itself, when it is known.
     if (game.source == GameSource::gog && game.executable.is_absolute() && std::filesystem::is_regular_file(game.executable, ec) &&
         std::filesystem::path(action.target) != game.executable)
-        action = {game.executable.wstring(), {}, game.install_directory.empty() ? game.executable.parent_path() : game.install_directory, ActionKind::play};
+        action = {game.executable.wstring(), {}, game.install_directory.empty() ? game.executable.parent_path() : game.install_directory.get(), ActionKind::play};
     if (!action || action.kind != ActionKind::play || !action.environment.empty() || action.compat || !action.wrapper.empty() || action.hidden) return {};
     if (const auto options = launchArguments(game); !options.empty()) // A Steam game's own options go with its address.
         action = steamOptionsAction(std::move(action), steam_executable_(), game.app_id, options, true);

@@ -8,6 +8,7 @@
 #include <optional>
 #include <utility>
 #include <vector>
+#include "shared_value.hpp"
 #include "key_codec.hpp"
 #include "installation.hpp"
 #include "../i18n/i18n.hpp"
@@ -59,7 +60,7 @@ enum class MacBuild : uint8_t { unknown, apple_silicon, intel, windows, intel32 
 
 struct Game {
     uint32_t app_id = 0; // Steam only; never put another store's numeric ID here.
-    std::wstring name;
+    SharedWideText name;
     uint64_t last_played = 0;
     uint64_t last_updated = 0;
     bool installed = true;
@@ -69,17 +70,17 @@ struct Game {
     GameSource source = GameSource::steam;
     std::string source_id;
     GameVisibility visibility = GameVisibility::public_game;
-    GameAction play_action;
-    GameAction install_action;
+    Shared<GameAction> play_action; // Shared: a game stands on several lists at once (shared_value.hpp).
+    Shared<GameAction> install_action;
     bool catalog_available = false;
-    std::filesystem::path install_directory;
-    std::filesystem::path executable;
+    SharedPath install_directory;
+    SharedPath executable;
     // Emulated Steam shortcut: the ROM/ISO named in its exe/launch options. Identifies the
     // game in ES-DE's gamelist.xml the way ES-DE itself does (by file, not by title).
-    std::filesystem::path rom;
-    std::string account_id; // Online-only membership; local installations are independent.
+    SharedPath rom;
+    SharedText account_id; // Online-only membership; local installations are independent.
     Installation installation;
-    std::filesystem::path manifest_path;
+    SharedPath manifest_path;
     // Installed Steam game: the account it belongs to (its manifest's LastOwner, SteamID64); 0 when
     // unknown or when the signed-in account can play it (src/library/steam_accounts.hpp).
     uint64_t steam_owner = 0;
@@ -96,26 +97,26 @@ struct Game {
     // owned/shared list: stays playable and always launches through the Steam client.
     bool steam_client_only = false;
     // EGS account metadata and installations managed by Launchme/Legendary.
-    std::string epic_namespace, epic_catalog, epic_partner;
+    SharedText epic_namespace, epic_catalog, epic_partner;
     // The store's own art (https on its CDN): the tall box art, the wide one and the logo; empty when
     // the store has none (artworkForGame). Epic: its catalog's keyImages (src/store/epic_api.cpp);
     // Ubisoft: the client's configurations (library/ubisoft.hpp); GOG: its public product API
     // (store/gog_art.hpp); EA: the account import's offers (store/ea_account.cpp); Battle.net: the
     // client's catalog (library/battlenet_art.hpp).
-    std::string store_tall_art, store_wide_art, store_logo_art;
+    SharedText store_tall_art, store_wide_art, store_logo_art;
     bool epic_managed = false;
     bool extras = false; // Installed by Launchme from Epic or GOG, and it may have optional parts (Dodatki).
     bool openbnet_managed = false; // Native Windows installer, including resumable games.
     // Xbox account games (store/xbox_account.hpp): the Store product ID (BigId) and whether its PC
     // package is a GDK MSIXVC one the helper can install itself (Instalacja przez Launchme).
-    std::string xbox_product;
+    SharedText xbox_product;
     bool xbox_own_install = false;
     // Xbox: the title's Xbox Live id (achievements, play history; 0 unknown), and whether the account
     // plays it only through its Game Pass subscription (not bought: the "Game Pass" badge and filter).
     uint32_t xbox_title_id = 0;
     bool xbox_game_pass = false;
-    std::string catalog_plugin; // Catalog owner; retained when resolving to a local Steam game.
-    std::string version_group; // Display-only aggregate; raw library entries retain their store identity.
+    SharedText catalog_plugin; // Catalog owner; retained when resolving to a local Steam game.
+    SharedText version_group; // Display-only aggregate; raw library entries retain their store identity.
     bool version_chosen = false; // The player's copy (Zmień wersję): the tile shows its platform.
     // Play time the store or launcher counted itself (MultiMC/Prism instances, a store account),
     // in minutes; 0 when unknown. Launchme's own count for the game is kept apart (library_state).
@@ -129,7 +130,7 @@ struct Game {
     // Per-game "Pokazuj jako" override (LibraryState::display_platform, e.g. "Switch", "N64",
     // "PS2", "PC") for DRM-free, custom PC games and Steam non-Steam shortcuts. Leaves platform,
     // kind, source and gameKey() untouched so launching, art cache and origin badge stay intact.
-    std::wstring display_platform;
+    SharedWideText display_platform;
     bool past = false; // Profil → Dawniej grane: a page of a game that left the library (src/library/past_games.hpp).
     MacBuild mac_build = MacBuild::unknown; // Display only (Launcher::macBuildFor): never saved.
 };
@@ -175,7 +176,7 @@ inline const wchar_t* sourceName(GameSource source) {
 // The title artwork and metadata are looked up by: a Minecraft instance's own name ("1.20 Fabric")
 // names no game, so its pictures are Minecraft's.
 inline std::wstring artworkTitle(const Game& game) {
-    return game.source == GameSource::multimc ? std::wstring(L"Minecraft: Java Edition") : game.name;
+    return game.source == GameSource::multimc ? std::wstring(L"Minecraft: Java Edition") : game.name.get();
 }
 
 // Games launched straight from a file on disk (user-added or found in DRM-free folders):
@@ -193,7 +194,7 @@ inline bool logoTile(const Game& game) { return game.kind == GameKind::platform 
 inline GameSource platformSource(GameSource source) { return source == GameSource::custom ? GameSource::drmfree : source; }
 // A game added by hand without its file yet (one to play next, or one played elsewhere): its action
 // asks for the file ("Wskaż plik") instead of reporting it missing.
-inline bool fileNotChosen(const Game& game) { return game.source == GameSource::custom && !game.source_id.empty() && game.play_action.target.empty(); }
+inline bool fileNotChosen(const Game& game) { return game.source == GameSource::custom && !game.source_id.empty() && game.play_action->target.empty(); }
 // Left the library and nothing here can bring it back; Steam still installs its own.
 inline bool goneGame(const Game& game) { return game.past && !(game.source == GameSource::steam && game.kind == GameKind::steam); }
 inline const wchar_t* missingFileLabel(const Game& game) { return fileNotChosen(game) ? tr(L"Wskaż plik") : tr(L"Brak pliku"); }
@@ -263,8 +264,8 @@ inline const wchar_t* primaryActionLabel(const Game& game) {
     if (game.installed) return tr(L"Uruchom");
     if (localFileGame(game.source)) return missingFileLabel(game);
     if (game.source == GameSource::gog && !game.account_id.empty()) return tr(L"Instaluj");
-    if (game.source == GameSource::gog && game.install_action.target.starts_with(L"https://")) return tr(L"Otwórz GOG");
-    return game.source != GameSource::steam && game.install_action.kind == ActionKind::open_client ?
+    if (game.source == GameSource::gog && game.install_action->target.starts_with(L"https://")) return tr(L"Otwórz GOG");
+    return game.source != GameSource::steam && game.install_action->kind == ActionKind::open_client ?
            tr(L"Otwórz klienta") : tr(L"Instaluj");
 }
 
@@ -297,7 +298,7 @@ inline std::wstring originalPlatformName(const Game& game) {
 inline std::wstring effectiveConsolePlatform(const Game& game) {
     if (!isGame(game) || launcherTile(game)) return {};
     if (hasDisplayPlatform(game))
-        return game.display_platform == L"PC" ? std::wstring{} : game.display_platform;
+        return game.display_platform == L"PC" ? std::wstring{} : game.display_platform.get();
     if (game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC")
         return game.platform;
     return {};

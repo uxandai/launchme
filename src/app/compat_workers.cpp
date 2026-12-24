@@ -620,7 +620,7 @@ bool Launcher::askUninstallPrefix(const Game& game, const GameAction& silent) {
     for (const auto& other : store::gamesUsingPrefix(*prefix)) {
         if (other == key) continue;
         const auto found = std::find_if(grouped_library_.begin(), grouped_library_.end(), [&](const Game& item) { return gameKey(item) == other; });
-        uninstall_prefix_users_.push_back(found != grouped_library_.end() ? found->name : wide(other));
+        uninstall_prefix_users_.push_back(found != grouped_library_.end() ? found->name.get() : wide(other));
     }
     prompt_kind_ = PromptKind::uninstall_prefix;
     exit_prompt_ = 1; // "Zostaw prefiks": deleting it is a deliberate step.

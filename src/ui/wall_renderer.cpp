@@ -33,7 +33,7 @@ D2D1_COLOR_F pageTone(D2D1_COLOR_F accent, float light) {
 }
 
 D2D1_COLOR_F Renderer::pictureTone(size_t index, float light) const {
-    const auto from = [&](const std::vector<Cover>& images) { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
+    const auto from = [&](const CoverSlots& images) { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
     const Cover* image = from(posters_); // A background has no colour of its own (createBitmap): the poster's.
     if (!image) image = from(covers_);
     return render_detail::pageTone(image ? image->accent : D2D1::ColorF(0.3f, 0.34f, 0.4f), light);
@@ -154,7 +154,7 @@ void Renderer::drawWallCard(const GameCard& card, size_t index, float alpha, flo
     }
     squircle_corner_ = previous_corner;
     if (!shape) return;
-    const auto imageOf = [&](std::vector<Cover>& images) -> Cover* { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
+    const auto imageOf = [&](CoverSlots& images) -> Cover* { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
     Cover* hero = imageOf(heroes_);
     Cover* still = imageOf(posters_);
     if (!still) still = imageOf(covers_);

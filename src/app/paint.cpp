@@ -250,11 +250,13 @@ void Launcher::paint(bool overlay) {
     if (libraryView() == library_view::View::list || libraryListPlus()) {
         const auto view = renderer_.viewport();
         const auto [first, end] = list_layout::visibleRange(cards_.size(), view.height, grid_scroll_);
+        context.library_rows_from = first;
+        context.library_rows.resize(end > first ? end - first : 0);
         for (size_t i = first; i < end; ++i) {
             const auto& game = cards_[i].game;
             const auto* info = preview_.find(game);
             if (!info) info = localDetails(game);
-            auto& row = context.library_rows[i];
+            auto& row = context.library_rows[i - first];
             if (info) {
                 row.year = gameReleaseYear(info->release_date);
                 row.rating = info->score;
@@ -1318,6 +1320,7 @@ void Launcher::paint(bool overlay) {
 #endif
     // Store games still arriving: "loading" rather than "no games" while nothing is shown yet.
     // Start-up (startupHold): the cards wait behind the loading state until the libraries are in.
+    renderer_.setUploadBudget(target_hz_ ? target_hz_ : 60, std::chrono::steady_clock::now() - last_input_ < std::chrono::milliseconds(250));
     renderer_.paint(cards_, selected_, scanning_ || (cards_.empty() && libraryLoading()) || startup_hold_, ambient_time_, detail_, context);
     if (screenshotsOpen()) pumpScreenshotThumbnails(); // The tiles just drawn come first.
     if (closing_ && exit_progress_ >= 1) exit_black_painted_ = true;

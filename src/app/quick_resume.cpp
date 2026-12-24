@@ -39,7 +39,7 @@ std::vector<Launcher::BlockingGame> Launcher::blockingGames(bool steam_only) con
         if (!session.running() && !session.frozen()) continue;
         if (steam_only && !key.starts_with("steam:") && !key.starts_with("shortcut:")) continue;
         auto game = trackedGame(key);
-        auto name = game.name.empty() ? std::wstring(L"?") : game.name;
+        auto name = game.name.empty() ? std::wstring(L"?") : game.name.get();
         list.push_back({key, std::move(game), std::move(name), session.frozen()});
     }
     std::sort(list.begin(), list.end(), [](const BlockingGame& a, const BlockingGame& b) { return a.name < b.name; });

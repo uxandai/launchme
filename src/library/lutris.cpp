@@ -106,7 +106,7 @@ std::optional<Game> makeGame(const Row& row, const std::filesystem::path& lutris
     // Battle.net: Lutris keeps the Agent's product code ("pro"); the model the launch code ("Pro").
     game.source_id = *source == GameSource::battlenet ? battlenet::familyOfCode(row.service_id) : row.service_id;
     game.name = text_encoding::wideLenient(row.name).substr(0, 512);
-    std::erase_if(game.name, [](wchar_t ch) { return ch < 0x20; });
+    std::erase_if(game.name.edit(), [](wchar_t ch) { return ch < 0x20; });
     if (!validStoreGameId(game.source, game.source_id) || game.name.empty()) return std::nullopt;
     configureStoreActions(game, {}, isFolder(row.directory) ? row.directory.wstring() : std::wstring{});
     game.play_action = launchAction(lutris, row.id);

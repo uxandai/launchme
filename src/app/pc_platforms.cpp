@@ -395,7 +395,7 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
         return true;
     });
     if (catalog.size() != gacha_catalog_.size() || !std::equal(catalog.begin(), catalog.end(), gacha_catalog_.begin(),
-        [](const Game& a, const Game& b) { return a.source_id == b.source_id && a.install_action.target == b.install_action.target; })) {
+        [](const Game& a, const Game& b) { return a.source_id == b.source_id && a.install_action->target == b.install_action->target; })) {
         structure = true;
         // The tile may already have requested its logo before the first catalog scan finished.
         Game tile;

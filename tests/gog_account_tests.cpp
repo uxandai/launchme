@@ -453,7 +453,7 @@ void persistenceAndMerge(const std::filesystem::path& root) {
     installed.play_action = {L"C:\\fixture\\game.exe"}; local.visible.push_back(installed);
     auto merged = mergePcLibraries(mergeGogLibrary(local, {original.games[0], game("456")}, "1"), root / L"libraries");
     check(merged.visible.size() == 2 && merged.visible[0].installed && !merged.visible[1].installed &&
-        merged.visible[0].account_id.empty() && merged.visible[1].account_id == "1" && merged.visible[0].play_action.target == installed.play_action.target, "local offline merge and online-only membership");
+        merged.visible[0].account_id.empty() && merged.visible[1].account_id == "1" && merged.visible[0].play_action->target == installed.play_action->target, "local offline merge and online-only membership");
     check(merged.visible[0].added_at == 1600000000, "installed GOG copy inherits the account acquisition date");
     check(atomic_file::write(root / L"libraries" / L"gog.json", R"({"version":1,"games":[{"id":"456","name":"Private","installed":false,"visibility":"private"}]})"), "privacy fixture");
     merged = mergePcLibraries(mergeGogLibrary(local, {game("123"), game("456")}, "1"), root / L"libraries");

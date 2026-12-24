@@ -192,9 +192,12 @@
     mutable std::unordered_map<std::string, StatusFade> status_fades_;
     mutable bool status_fading_ = false; // A fade ran this frame: another frame follows (animating()).
     float detail_ = 0;
-    std::vector<Cover> covers_;
-    std::vector<Cover> logos_;
-    std::vector<Cover> heroes_;
+    // One slot a card, made for those whose pictures are used (sparse_slots.hpp).
+    using CoverSlots = SparseSlots<Cover>;
+    CoverSlots covers_;
+    CoverSlots logos_;
+    CoverSlots heroes_;
+    int prune_wait_ = 0; // Frames to the next look for slots to give back (pruneSlots).
     std::vector<Cover> artwork_thumbnails_;
     // Moving tiles of Zmień grafikę, indexed like artwork_thumbnails_: one bitmap each, the loop's
     // frame of the moment copied in (stepArtworkAnimations, every paint).
@@ -211,7 +214,7 @@
     bool drawArtworkPreview(uint32_t id, D2D1_RECT_F r);
     // A card slot showing an animation's frame: the slot, and its still to put back.
     struct ArtFrame {
-        std::vector<Cover>* slots = nullptr;
+        CoverSlots* slots = nullptr;
         size_t index = 0;
         ImageBytes still_pixels;
         Microsoft::WRL::ComPtr<ID2D1Bitmap> still_bitmap;
@@ -222,7 +225,7 @@
     std::vector<ArtFrame> art_frames_;
     // A bitmap animated artwork's frames are copied into (in place): drawn without the upscaler.
     bool liveBitmap(ID2D1Bitmap* bitmap) const;
-    static const Cover* artHolding(const std::vector<Cover>& slots, size_t index, const ImageBytes& still) {
+    static const Cover* artHolding(const CoverSlots& slots, size_t index, const ImageBytes& still) {
         return index < slots.size() && slots[index].bitmap && slots[index].same(still) ? &slots[index] : nullptr;
     }
     Cover file_browser_preview_;
@@ -305,10 +308,10 @@
     Microsoft::WRL::ComPtr<IDWriteTextFormat> profile_name_font_, profile_value_font_, profile_big_font_, profile_title_font_, profile_body_font_, profile_small_font_;
     std::wstring profile_fonts_family_;
     std::unordered_map<std::string, Cover> widget_icons_;
-    std::vector<std::array<Cover, 4>> tile_thumbnails_; // Indexed like covers_.
-    std::vector<Cover> posters_;                        // Flix posters/capsules, indexed like covers_.
+    SparseSlots<std::array<Cover, 4>> tile_thumbnails_; // Indexed like covers_.
+    CoverSlots posters_;                        // Flix posters/capsules, indexed like covers_.
     std::vector<Cover> launch_art_{2};                  // The starting game: its poster or cover, and its disc's print.
-    std::vector<Cover> discs_;                          // Coverflow: selected, retracting, and one look-ahead.
+    CoverSlots discs_;                          // Coverflow: selected, retracting, and one look-ahead.
     settings_ui::Rect details_achievements_{};           // Set by drawDetails().
     settings_ui::Rect details_comparison_{};
     std::unordered_map<uint64_t, Cover> avatars_;

@@ -17,7 +17,7 @@ public:
     void start(BackgroundWork& work);
     void stop();
     void configure(bool enabled, bool fps, HWND retained = nullptr);
-    void candidates(const std::vector<Game>& games);
+    void candidates(std::vector<Game> games);
     Snapshot snapshot() const;
 private:
     struct State;

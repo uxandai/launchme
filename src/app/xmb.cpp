@@ -408,7 +408,8 @@ void Launcher::xmbRequestArt() {
     const int begin = xmb_layout::firstVisibleRow(xmb_row_);
     const int end = std::min(rows, xmb_layout::lastVisibleRow(xmb_row_, view.height, column_art, scale));
     for (int row = begin; row < end; ++row) bindXmbArt(top + static_cast<size_t>(row));
-    for (size_t i = 0; i < cards_.size(); ++i) {
+    renderer_.usedCards(used_cards_);
+    for (const size_t i : used_cards_) {
         const bool nearby = i < top ? i >= first && i < last : i >= top + begin && i < top + end;
         if (!nearby && i != selected_) renderer_.releasePoster(i);
     }

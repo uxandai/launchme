@@ -206,7 +206,7 @@ int main() {
         // Game Pass: only the subscription's games (a bundle's or a bought one is the account's own).
         CHECK(!games[0].xbox_game_pass && games[1].xbox_game_pass && games[0].xbox_title_id == 1717113201 && games[1].xbox_title_id == 0);
 #ifdef _WIN32
-        CHECK(games[0].install_action.target == L"ms-windows-store://pdp/?ProductId=9NBLGGH4R315");
+        CHECK(games[0].install_action->target == L"ms-windows-store://pdp/?ProductId=9NBLGGH4R315");
         CHECK(xboxAppInstall(owned, true).target == L"msxbox://game/?productId=9NBLGGH4R315" && !xboxAppInstall("<x>", true));
 #else
         // No Xbox app or Microsoft Store on Linux: nothing to hand the install to.
@@ -249,11 +249,11 @@ int main() {
         CHECK(merged.visible.size() == 2);
         CHECK(merged.visible[0].installed && merged.visible[0].name == L"Moonlit (local)" && merged.visible[0].account_id == "0123ABCD" &&
               merged.visible[0].xbox_product == owned && merged.visible[0].store_tall_art == "https://store-images.s-microsoft.com/poster.png" &&
-              merged.visible[0].play_action.target.starts_with(L"shell:AppsFolder\\"));
-        CHECK(merged.visible[1].install_action.target == L"msxbox://game/?productId=9PGAMEPASS01" && merged.visible[1].install_action.kind == ActionKind::install);
+              merged.visible[0].play_action->target.starts_with(L"shell:AppsFolder\\"));
+        CHECK(merged.visible[1].install_action->target == L"msxbox://game/?productId=9PGAMEPASS01" && merged.visible[1].install_action->kind == ActionKind::install);
         native.clients.clear(); native.visible.clear();
         const auto without_app = mergeXboxLibrary(native, parseLibrary(library(), {}, "0123ABCD", config));
-        CHECK(without_app.visible.size() == 2 && without_app.visible[1].install_action.target == L"ms-windows-store://pdp/?ProductId=9PGAMEPASS01");
+        CHECK(without_app.visible.size() == 2 && without_app.visible[1].install_action->target == L"ms-windows-store://pdp/?ProductId=9PGAMEPASS01");
     }
 
     // The service with a fake helper: sign-in, sync, install with progress, uninstall and sign-out.
@@ -364,12 +364,12 @@ int main() {
             CHECK(profile.account && profile.games.size() == 2 && profile.games[0].installed && profile.games[0].install_directory == request.install_directory);
 #ifdef _WIN32
             CHECK(profile.games[0].executable == request.install_directory / L"Bin" / L"Game.exe" &&
-                  profile.games[0].play_action.target == helperPath(config).native());
+                  profile.games[0].play_action->target == helperPath(config).native());
 #else
             const auto& play = profile.games[0].play_action;
             CHECK(profile.games[0].executable == request.install_directory / L"Bin" / L"Game.exe" &&
-                  (wrapperOf(play).empty() ? play.target == helperPath(config).wstring() :
-                   play.target == profile.games[0].executable.wstring() && wrapperOf(play).front() == helperPath(config).wstring()));
+                  (wrapperOf(play.get()).empty() ? play->target == helperPath(config).wstring() :
+                   play->target == profile.games[0].executable.wstring() && wrapperOf(play.get()).front() == helperPath(config).wstring()));
 #endif
             Game copy = profile.games[0];
             CHECK(ownInstall(copy));

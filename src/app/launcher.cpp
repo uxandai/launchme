@@ -854,8 +854,35 @@ void Launcher::tick() {
         settings_toggles_.clear();
         settings_toggles_page_.clear();
     }
-    for (size_t i = 0; i < cards_.size() && !desktop && screen_ != ScreenMode::plugin_page && screen_ != ScreenMode::downloads && !glanceOpen() && !screenshotsOpen() && !companionOpen(); ++i) {
+    // A library already in place steps only the rows near the screen, however many games there are: those around
+    // where the scroll is now, around where it goes, and between. The others wait out of sight (GameCard::parked).
+    grid_lag_ = (grid_lag_ + grid_scroll_ - grid_lag_scroll_) * (1 - ease_y); // What the cards still have to go.
+    grid_lag_scroll_ = grid_scroll_;
+    if (std::abs(grid_lag_) < 0.1f) grid_lag_ = 0;
+    const bool step_cards = !desktop && screen_ != ScreenMode::plugin_page && screen_ != ScreenMode::downloads && !glanceOpen() && !screenshotsOpen() && !companionOpen();
+    const bool near_only = step_cards && grid && !finder_cards && !libraryCarousel() && arrived_ > 3.5f && cards_.size() > 400;
+    size_t near_first = 0, near_end = cards_.size(), walk_first = 0, walk_end = step_cards ? cards_.size() : 0;
+    if (near_only) {
+        const auto [first, end] = gridCards();
+        const auto [now_first, now_end] = library_layout::visibleRange(libraryView(), cards_.size(), view.width, view.height,
+                                                                       std::max(0.0f, grid_scroll_ - grid_lag_), libraryPresentation());
+        const size_t span = std::max<size_t>(end > first ? end - first : 0, 24);
+        near_first = std::min(first, now_first);
+        near_first = near_first > span ? near_first - span : 0;
+        near_end = std::min(cards_.size(), std::max(end, now_end) + span);
+        walk_first = std::min(near_first, grid_near_.first);
+        walk_end = std::min(cards_.size(), std::max(near_end, grid_near_.second));
+    }
+    if (step_cards) grid_near_ = near_only ? std::pair{near_first, near_end} : std::pair{size_t{0}, SIZE_MAX};
+    const size_t walked = walk_end - walk_first;
+    const bool focus_apart = near_only && selected_ < cards_.size() && (selected_ < walk_first || selected_ >= walk_end);
+    for (size_t step = 0; step < walked + (focus_apart ? 1 : 0); ++step) {
+        const size_t i = step < walked ? walk_first + step : selected_;
         auto& card = cards_[i];
+        if (i != selected_ && (i < near_first || i >= near_end)) {
+            card.parked = true; card.y = -100000; card.opacity = 1;
+            continue;
+        }
         float target_size = 0, target_x = 0, target_y = 0, delay = 0, aspect = 1;
         if (xmb) xmbTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (flix) flixTarget(i, target_x, target_y, target_size, aspect, delay);
@@ -1000,6 +1027,10 @@ void Launcher::tick() {
                 continue;
             }
         }
+        if (card.parked) { // Near the screen again: where it would be by now.
+            card.parked = false;
+            card.x = target_x; card.y = target_y + (grid ? grid_lag_ : 0); card.size = target_size; card.emphasis = emphasis;
+        }
         card.x += (target_x - card.x) * ease_x;
         card.y += (target_y - card.y) * ease_y;
         card.size += (target_size - card.size) * ease_size;
@@ -1064,7 +1095,7 @@ void Launcher::tick() {
     // a game runs or the screen idles. Static panels always repaint on change only.
     const bool visible_activity = searching() || scanning_ || (gogInstallOpen() && gog_install_ui_.snapshot.busy()) ||
         (recompOpen() && recomps_.ui.stage == recomps_ui::Stage::running) || (emuSetupOpen() && (emu_setup_.plan || emu_setup_.searching || emu_setup_.looking)) ||
-        std::any_of(cards_.begin(), cards_.end(), [](const GameCard& card) { return card.game.installation.moving(); });
+        cardsInstalling().moving;
     const bool watched = windowWatched();
     const bool ambient = watched && (now - last_input_ < std::chrono::seconds(60) || visible_activity);
     if (ambient) ambient_time_ += dt;

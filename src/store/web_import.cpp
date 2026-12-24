@@ -30,8 +30,8 @@ std::string serialize(GameSource source, const Snapshot& snapshot) {
     data.imbue(std::locale::classic());
     data << header << ' ' << sourceSlug(source) << ' ' << std::quoted(snapshot.account) << ' ' << snapshot.synced_at << ' ' << snapshot.games.size() << '\n';
     for (const auto& game : snapshot.games)
-        data << std::quoted(game.source_id) << ' ' << std::quoted(text_encoding::utf8(game.name)) << ' ' << std::quoted(game.store_tall_art) << ' '
-             << std::quoted(game.store_wide_art) << ' ' << std::quoted(game.store_logo_art) << '\n';
+        data << std::quoted(game.source_id) << ' ' << std::quoted(text_encoding::utf8(game.name)) << ' ' << std::quoted(game.store_tall_art.get()) << ' '
+             << std::quoted(game.store_wide_art.get()) << ' ' << std::quoted(game.store_logo_art.get()) << '\n';
     return data.str();
 }
 
@@ -48,7 +48,7 @@ std::optional<Snapshot> deserialize(GameSource source, std::string_view text) {
         Game game;
         std::string name;
         if (!(data >> std::quoted(game.source_id) >> std::quoted(name))) return {};
-        if (art && !(data >> std::quoted(game.store_tall_art) >> std::quoted(game.store_wide_art) >> std::quoted(game.store_logo_art))) return {};
+        if (art && !(data >> std::quoted(game.store_tall_art.edit()) >> std::quoted(game.store_wide_art.edit()) >> std::quoted(game.store_logo_art.edit()))) return {};
         game.source = source; game.kind = GameKind::store; game.installed = false;
         game.name = text_encoding::wide(name);
         game.account_id = snapshot.account;

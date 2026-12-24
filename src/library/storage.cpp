@@ -139,12 +139,12 @@ std::filesystem::path gamePath(const Game& game) {
         if (game.executable.has_parent_path()) return game.executable.parent_path();
         return game.executable;
     }
-    if (!game.play_action.working_directory.empty()) {
+    if (!game.play_action->working_directory.empty()) {
         std::error_code ec;
-        if (std::filesystem::is_directory(game.play_action.working_directory, ec)) return game.play_action.working_directory;
+        if (std::filesystem::is_directory(game.play_action->working_directory, ec)) return game.play_action->working_directory;
     }
-    if (!game.play_action.target.empty()) {
-        std::filesystem::path target(game.play_action.target);
+    if (!game.play_action->target.empty()) {
+        std::filesystem::path target(game.play_action->target);
         std::error_code ec;
         if (target.is_absolute() && std::filesystem::exists(target, ec)) {
             if (std::filesystem::is_directory(target, ec)) return target;
@@ -158,7 +158,7 @@ std::filesystem::path gameFile(const Game& game) {
     if (!game.rom.empty()) return game.rom;
     if (!game.executable.empty()) return game.executable;
     if (!game.install_directory.empty()) return game.install_directory;
-    const std::filesystem::path target(game.play_action.target);
+    const std::filesystem::path target(game.play_action->target);
     std::error_code ec;
     return target.is_absolute() && std::filesystem::exists(target, ec) ? target : std::filesystem::path{};
 }
@@ -208,7 +208,7 @@ std::filesystem::path trashTarget(const Game& game, const std::filesystem::path&
         if (name == L"eboot.bin" && parent.filename() == L"USRDIR" && parent.parent_path().filename() == L"PS3_GAME" && own(parent.parent_path().parent_path())) return parent.parent_path().parent_path();
         return game.rom;
     }
-    auto file = game.executable.is_absolute() ? game.executable : std::filesystem::path{};
+    auto file = game.executable.is_absolute() ? game.executable.get() : std::filesystem::path{};
     // A Mac application goes whole.
     for (auto part = file; part.has_relative_path(); part = part.parent_path()) if (folded(part.extension()) == L".app") file = part;
     if (folded(file.extension()) == L".app") return own(file) ? file : std::filesystem::path{};

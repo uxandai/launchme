@@ -101,7 +101,7 @@ std::vector<companion::RosterEntry> Launcher::companionRoster() const {
         if (!isGame(game) || game.visibility != GameVisibility::public_game || locallyHidden(game)) return;
         auto key = gameKey(game);
         if (key.empty()) return;
-        roster.push_back({std::move(key), placeholderGameName(game.name) ? std::wstring{} : game.name, game.installed});
+        roster.push_back({std::move(key), placeholderGameName(game.name) ? std::wstring{} : game.name.get(), game.installed});
     };
     for (const auto& game : installed_library_) add(game);
     for (const auto& game : store_library_)

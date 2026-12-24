@@ -119,8 +119,8 @@ void GameOverlayMonitor::configure(bool enabled, bool fps, HWND) {
     { std::lock_guard lock(state_->mutex); state_->enabled = enabled; state_->fps = fps; }
     state_->wake.notify_one();
 }
-void GameOverlayMonitor::candidates(const std::vector<Game>& games) {
-    { std::lock_guard lock(state_->mutex); state_->candidates = std::make_shared<const std::vector<Game>>(games); }
+void GameOverlayMonitor::candidates(std::vector<Game> games) {
+    { std::lock_guard lock(state_->mutex); state_->candidates = std::make_shared<const std::vector<Game>>(std::move(games)); }
     state_->wake.notify_one();
 }
 GameOverlayMonitor::Snapshot GameOverlayMonitor::snapshot() const { std::lock_guard lock(state_->mutex); return state_->value; }

@@ -102,6 +102,8 @@ private:
     void wantEdge(Cover& cover, float magnify);
     void upload(Cover& cover, bool reveal);
     void uploadDecoded();
+    std::chrono::microseconds upload_budget_{3000}; // setUploadBudget.
+    void pruneSlots(); // Gives back the slots whose picture went.
     float reveal(const Cover& cover) const;
     ID2D1BitmapBrush* grayBrush(Cover& cover);
     void updateViewport();

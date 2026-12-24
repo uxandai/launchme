@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.2.8 LANGUAGES C CXX)
+project(launchme VERSION 1.3.0 LANGUAGES C CXX)
 # Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
-set(LAUNCHME_PRERELEASE "")
+set(LAUNCHME_PRERELEASE "beta")
 set(LAUNCHME_VERSION "${PROJECT_VERSION}")
 if(LAUNCHME_PRERELEASE)
     string(APPEND LAUNCHME_VERSION "-${LAUNCHME_PRERELEASE}")
@@ -729,6 +729,8 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
         SOURCES tests/retry_policy_tests.cpp)
     launchme_executable(lru_cache_tests TEST artwork_memory_lru
         SOURCES tests/lru_cache_tests.cpp)
+    launchme_executable(sparse_slots_tests TEST picture_slots_of_a_long_library
+        SOURCES tests/sparse_slots_tests.cpp)
     launchme_executable(background_work_tests TEST owned_background_workers
         SOURCES tests/background_work_tests.cpp)
     launchme_executable(screensaver_tests TEST screensaver_idle_playlist_and_input

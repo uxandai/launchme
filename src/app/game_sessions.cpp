@@ -173,9 +173,11 @@ void Launcher::updateRunningCandidates() {
     const bool roms_changed = rom_ids != overlay_rom_ids_;
     if (roms_changed) overlay_rom_ids_ = std::move(rom_ids);
     const auto updateOverlay = [&] {
-        auto all = candidates;
+        std::vector<Game> all;
+        all.reserve(candidates.size() + roms.size());
+        all.assign(candidates.begin(), candidates.end());
         all.insert(all.end(), std::make_move_iterator(roms.begin()), std::make_move_iterator(roms.end()));
-        overlay_monitor_.candidates(all);
+        overlay_monitor_.candidates(std::move(all));
     };
     std::lock_guard lock(running_scan_->mutex);
     // An unchanged ID can point to a moved/edited installation. The snapshot

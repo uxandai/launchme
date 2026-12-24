@@ -362,7 +362,12 @@ struct ViewContext {
     const GameDetails* preview = nullptr;                          // List view: focused game's description.
     bool preview_waiting = false;                                  // ...still on its way (a Steam game's store details).
     struct LibraryRow { std::wstring year, playtime, rating; };
-    std::map<size_t, LibraryRow> library_rows; // Visible rows only, assembled from memory before rendering.
+    // The rows in view only, assembled from memory before rendering: library_rows[0] is card library_rows_from's.
+    std::vector<LibraryRow> library_rows;
+    size_t library_rows_from = 0;
+    const LibraryRow* libraryRow(size_t index) const {
+        return index >= library_rows_from && index - library_rows_from < library_rows.size() ? &library_rows[index - library_rows_from] : nullptr;
+    }
     // Library category tabs (title, games), the shown one and its gliding position.
     struct LibraryTab { std::wstring title; size_t count = 0; std::wstring mark; bool uncounted = false; }; // mark: a studio's logo in place of the title.
     std::vector<LibraryTab> library_tabs;

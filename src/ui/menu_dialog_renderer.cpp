@@ -176,7 +176,7 @@ void Renderer::drawContextMenuDialog() {
         }
         title_left = box.right + 24;
     }
-    textLine(context_->tile_menu ? context_->tile_title : active.game.name, title_left, panel.top + 64, panel.right - title_left - 30, psfive_name_font_.Get(), color(0.97f, 0.97f, 0.97f, alpha));
+    textLine(context_->tile_menu ? context_->tile_title : active.game.name.get(), title_left, panel.top + 64, panel.right - title_left - 30, psfive_name_font_.Get(), color(0.97f, 0.97f, 0.97f, alpha));
     textLine(context_->tile_menu ? tr(L"Opcje") : rows.open == 0 ? tr(L"Dane i grafika") : rows.open == 1 ? tr(L"Opcje gry") : rows.open == 2 ? tr(L"Więcej") : tr(L"Menu gry"), title_left, panel.top + 93, panel.right - title_left - 30, settings_body_font_.Get(), color(0.6f, 0.6f, 0.6f, alpha));
     const std::wstring account_label = tr(L"Konto Steam: ") + context_->menu_steam_account;
     const auto label = [&](context_menu::Item item, int row) -> std::wstring {

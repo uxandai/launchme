@@ -140,8 +140,18 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
     if (desktop && cover->kind == CoverMessage::Kind::cover && desktopCellKind() == CoverMessage::Kind::cover) // Squares: the cover is the cell's art.
         for (size_t i = range.keep_first; i < range.keep_end && i < cards_.size(); ++i)
             if (desktopCardKind(i) == CoverMessage::Kind::cover && gameKey(cards_[i].game) == cover->key) renderer_.setPoster(i, asset.cover, edge, asset.focus);
-    for (size_t i = 0; i < cards_.size(); ++i) {
-        if (desktop && i != selected_ && (i < range.keep_first || i >= range.keep_end)) continue;
+    // A TV grid the same: the screens around the one in view, and the focused game. The others take the picture from
+    // art_ when they come near (requestVisibleArt).
+    size_t bind_first = desktop ? range.keep_first : 0, bind_end = desktop ? range.keep_end : cards_.size();
+    if (!desktop && !desktop_mode_ && gridScreen(screen_) && !finderShown() && !libraryCarousel() && !libraryListPlus()) {
+        const auto [first, end] = gridCards();
+        const size_t margin = 2 * (end > first ? end - first : 0);
+        bind_first = first > margin ? first - margin : 0; bind_end = end + margin;
+    }
+    bind_end = std::min(bind_end, cards_.size()); bind_first = std::min(bind_first, bind_end);
+    const bool focus_apart = selected_ < cards_.size() && (selected_ < bind_first || selected_ >= bind_end);
+    for (size_t step = bind_first; step < bind_end + (focus_apart ? 1 : 0); ++step) {
+        const size_t i = step < bind_end ? step : selected_;
         if (desktop && cover->kind == CoverMessage::Kind::cover && i != selected_ && renderer_.hasPoster(i)) continue;
         if (gameKey(cards_[i].game) != cover->key) continue;
         if (libraryListPlus() && (i != selected_ || cover->kind == CoverMessage::Kind::logo)) continue;
@@ -214,8 +224,11 @@ void Launcher::trimArt() {
     // screen or next to it); the renderer shares those buffers anyway. In low memory the renderer
     // lets bytes go once uploaded: only those still waiting for their decode are pinned.
     std::unordered_set<std::string> pinned;
-    for (size_t i = 0; i < cards_.size(); ++i)
-        if (i == selected_ || (settings_.low_memory ? renderer_.artPending(i) : renderer_.hasCover(i) || renderer_.hasPoster(i) || renderer_.hasDisc(i)))
+    std::vector<uint32_t> bound;
+    renderer_.usedCards(bound);
+    bound.push_back(static_cast<uint32_t>(selected_));
+    for (const size_t i : bound)
+        if (i < cards_.size() && (i == selected_ || (settings_.low_memory ? renderer_.artPending(i) : renderer_.hasCover(i) || renderer_.hasPoster(i) || renderer_.hasDisc(i))))
             pinned.insert(gameKey(cards_[i].game));
     forgetArtRequests(art_.trim([&](const std::string& key) { return pinned.contains(key); }));
 }
@@ -447,6 +460,34 @@ void Launcher::bindLibraryPoster(size_t index, bool replace) {
     } else if (replace || !renderer_.hasPoster(index)) requestArt(game, CoverMessage::Kind::poster);
 }
 
+// A library held through fast: the requests still queued for the screens already passed go (a card seen again asks
+// again). Also keeps which way the grid goes, and whether it goes fast, for the look-ahead.
+void Launcher::dropPassedArt(size_t first, size_t end) {
+    const auto now = std::chrono::steady_clock::now();
+    if (first != grid_first_) {
+        grid_back_ = first < grid_first_;
+        grid_fast_ = now - grid_moved_ < std::chrono::milliseconds(180);
+        grid_moved_ = now;
+        grid_first_ = first;
+    } else if (now - grid_moved_ > std::chrono::milliseconds(400)) grid_fast_ = false;
+    const size_t span = (end - first) * 3; // Behind and ahead: what is bound ahead below, and a screen just left.
+    const size_t low = first > span ? first - span : 0, high = std::min(cards_.size(), end + span);
+    std::unordered_set<std::string> wanted;
+    for (size_t i = low; i < high; ++i) wanted.insert(gameKey(cards_[i].game));
+    if (!grid_asked_.empty()) {
+        std::lock_guard lock(jobs_->mutex);
+        const auto passed = [&](const Job& job) {
+            if (job.prefetch || job.retry_count || (job.kind != CoverMessage::Kind::poster && job.kind != CoverMessage::Kind::cover && job.kind != CoverMessage::Kind::landscape)) return false;
+            const auto key = gameKey(job.game);
+            if (key == jobs_->focus || wanted.contains(key) || !grid_asked_.contains(key)) return false; // Only the grid's own.
+            jobs_->requested.erase(job.key);
+            return true;
+        };
+        for (auto* queue : {&jobs_->jobs, &jobs_->secondary}) std::erase_if(*queue, passed);
+    }
+    grid_asked_ = std::move(wanted);
+}
+
 void Launcher::requestVisibleArt() {
     if (friends_open_ && plugin_drawer_active_) requestPluginPageArt();
     if (screen_ == ScreenMode::plugin_page) { requestPluginPageArt(); return; }
@@ -490,7 +531,8 @@ void Launcher::requestVisibleArt() {
     // keep_end) gives its bitmap back (GPU memory no longer grows with every card ever
     // scrolled past) and is decoded again from RAM/disk when it returns.
     const auto release = [&](size_t keep_first, size_t keep_end) {
-        for (size_t i = 0; i < cards_.size(); ++i)
+        renderer_.usedCards(used_cards_);
+        for (const size_t i : used_cards_)
             if ((i < keep_first || i >= keep_end) && i != selected_) {
                 renderer_.releaseCover(i); renderer_.releasePoster(i);
                 if (libraryPreview()) renderer_.releasePreview(i);
@@ -513,11 +555,19 @@ void Launcher::requestVisibleArt() {
         for (size_t i = 0; i < cards_.size(); ++i) { cover(i); bindLibraryLandscape(i); }
     } else if (gridScreen(screen_)) {
         const auto [first, end] = gridCards();
-        for (size_t i = first; i < end; ++i) {
+        const auto bind = [&](size_t i) {
             if (libraryLandscape() || libraryGridLandscape()) bindLibraryLandscape(i);
             else cover(i);
             if (libraryGridLandscape()) cover(i); // A stand-in while the capsule downloads (shown whole).
             if (libraryGridPosters() || libraryWall()) bindLibraryPoster(i);
+        };
+        dropPassedArt(first, end); // Before the screen in view asks: what it shares with the last one stays queued.
+        for (size_t i = first; i < end; ++i) bind(i);
+        // Then where the grid is heading: a screen further, two while it scrolls fast.
+        if (!settings_.low_memory && end > first) {
+            const size_t ahead = (end - first) * (grid_fast_ ? 2 : 1);
+            if (grid_back_) for (size_t i = first, left = std::min(first, ahead); left; --left) bind(--i);
+            else for (size_t i = end; i < std::min(cards_.size(), end + ahead); ++i) bind(i);
         }
         if (libraryAlbum()) bindLibraryPoster(selected_);
         const size_t margin = (settings_.low_memory ? 1 : 2) * (end - first); // Two screens above and below (low memory: one).
@@ -577,8 +627,9 @@ void Launcher::requestVisibleArt() {
     }
     cover(selected_); // Promote current focus after enqueueing surrounding cards.
     if (settings_.low_memory) releaseFarHeroes();
-    for (size_t i = 0; i < cards_.size(); ++i)
-        if (!discArt() || ((i < selected_ || i > selected_ + 1) && cards_[i].disc < 0.003f)) renderer_.releaseDisc(i);
+    renderer_.usedCards(used_cards_);
+    for (const size_t i : used_cards_)
+        if (i >= cards_.size() || !discArt() || ((i < selected_ || i > selected_ + 1) && cards_[i].disc < 0.003f)) renderer_.releaseDisc(i);
     if (discArt()) for (size_t i = selected_; i < std::min(cards_.size(), selected_ + 2); ++i) {
         if (const auto* art = art_.find(gameKey(cards_[i].game)); art && art->disc) renderer_.setDisc(i, art->disc);
         else requestArt(cards_[i].game, CoverMessage::Kind::disc, false,

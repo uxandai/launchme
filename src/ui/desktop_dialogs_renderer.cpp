@@ -154,7 +154,7 @@ void Renderer::drawDesktopCollectionsDialog() {
             desktopFill(r, 10, gray(1, focused ? 0.085f : over ? 0.06f : 0.035f));
             desktopStroke(r, 10, focused ? uiAccent(0.8f) : gray(1, 0.07f), focused ? 1.5f : 1.0f);
             const auto platform = versions::emulatedCopy(game) ? effectiveConsolePlatform(game) :
-                                  hasDisplayPlatform(game) ? game.display_platform : sourceName(game.source);
+                                  hasDisplayPlatform(game) ? game.display_platform.get() : sourceName(game.source);
             if (hasPlatformMark(platform)) { // Its logo, as Tryb TV's picker shows it.
                 drawPlatformMark(platform, r.left + 16, r.top + 28, 22, std::min(160.0f, r.right - r.left - 32), 1.0f, desktop_strong_font_.Get());
             } else {

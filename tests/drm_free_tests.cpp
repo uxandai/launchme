@@ -167,7 +167,7 @@ int main() {
         gog->steam_app_id != 620 || hollow->title != L"Hollow Knight" || hollow->name != L"Hollow Knight" || scanned.scanned != 1000 ||
         last.done != last.total || last.total < 9) return 12;
     const auto game = makeGame(*gog);
-    if (game.source != GameSource::drmfree || gameKey(game) != "drmfree:" + gog->id || !game.installed || game.play_action.arguments != L"-windowed" ||
+    if (game.source != GameSource::drmfree || gameKey(game) != "drmfree:" + gog->id || !game.installed || game.play_action->arguments != L"-windowed" ||
         game.install_directory != gog->folder || game.executable != gog->executable || std::string(sourceSlug(GameSource::drmfree)) != "drmfree") return 13;
 
     // (2b) A root that is one game's own folder (its program at the top, beside an installed game's files):

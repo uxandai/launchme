@@ -352,7 +352,7 @@ void Launcher::compatSettingsRows() {
             std::wstring games;
             for (const auto& key : entry.games) {
                 const auto game = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& item) { return gameKey(item) == key; });
-                games += (games.empty() ? L"" : L", ") + (game != public_library_.end() ? game->name : wide(key));
+                games += (games.empty() ? L"" : L", ") + (game != public_library_.end() ? game->name.get() : wide(key));
             }
             Row row{Id::prefix_games, Control::action, tr(L"Gry"),
                 entry.shared ? std::wstring(tr(L"Programy uruchamiane bez gry.")) : games.empty() ? std::wstring(tr(L"Żadna gra go nie używa.")) : games, {}};

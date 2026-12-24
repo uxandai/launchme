@@ -48,7 +48,7 @@ void Launcher::openGogInstall(const Game& game) {
         auto& request = gog_install_ui_.request;
         request.product = game.source_id;
         request.download_root = knownFolder(FOLDERID_Downloads);
-        request.install_directory = game.installed && game.install_directory.is_absolute() ? game.install_directory : // Aktualizuj: where it is.
+        request.install_directory = game.installed && game.install_directory.is_absolute() ? game.install_directory.get() : // Aktualizuj: where it is.
             knownFolder(FOLDERID_Profile) / L"Games" / (L"GOG-" + text_encoding::wide(game.source_id));
         request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
         gog_install_ui_.snapshot.product = game.source_id;

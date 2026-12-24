@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sparse_slots.hpp"
 #include "../model/game_card.hpp"
 #include "../i18n/i18n.hpp"
 #include "../artwork/animated_image.hpp"
@@ -228,14 +229,18 @@ public:
     // and whose bitmap went with the device): the launcher binds them again from its cache or disk.
     bool takeArtLost() { const bool lost = art_lost_; art_lost_ = false; return lost; }
     // A card's background picture given back (low memory: only the focused card's neighbours keep one).
-    void releaseHero(size_t index) { if (index < heroes_.size()) heroes_[index] = {}; }
+    void releaseHero(size_t index) { heroes_.drop(index); }
     // A card's cover, poster or disc still holds its encoded bytes (waiting for its decode or upload).
     bool artPending(size_t index) const;
     // True once bytes were handed over; the bitmap itself may still be decoding.
     bool hasCover(size_t index) const { return index < covers_.size() && covers_[index].loaded(); }
     // Drops a card's cover bitmap and bytes (a grid card scrolled far away); set again to show it.
-    void releaseCover(size_t index) { if (index < covers_.size()) covers_[index] = {}; }
-    void releasePreview(size_t index) { if (index < heroes_.size()) heroes_[index] = {}; if (index < logos_.size()) logos_[index] = {}; }
+    void releaseCover(size_t index) { covers_.drop(index); }
+    void releasePreview(size_t index) { heroes_.drop(index); logos_.drop(index); }
+    // The cards with a picture of any kind, each once: what a long library lets go is looked for among these.
+    void usedCards(std::vector<uint32_t>& cards) const;
+    void setUploadBudget(int hz, bool moving); // Of the frames from now on.
+    size_t pictureSlots() const { return covers_.live() + logos_.live() + heroes_.live() + posters_.live() + discs_.live() + tile_thumbnails_.live() * 4; }
     // Flix artwork per card (src/ui/flix_renderer.cpp): the vertical poster, or in the first
     // row the landscape capsule (a background image stands in until it arrives).
     // `focus`: where a crop keeps its subject (the desktop grid's squares draw the cover here, cropped as Tryb TV does).
@@ -243,7 +248,7 @@ public:
     bool hasPoster(size_t index) const { return index < posters_.size() && posters_[index].loaded(); }
     CropFocus posterFocus(size_t index) const { return index < posters_.size() ? posters_[index].focus : CropFocus{}; }
     CropFocus desktopRecentFocus(size_t slot) const { return slot < desktop_recent_.size() ? desktop_recent_[slot].focus : CropFocus{}; }
-    void releasePoster(size_t index) { if (index < posters_.size()) posters_[index] = {}; }
+    void releasePoster(size_t index) { posters_.drop(index); }
     void setDisc(size_t index, ImageBytes pixels);
     void setLaunchArt(ImageBytes picture, CropFocus focus, ImageBytes disc); // The launch screen's own copies: a card's may be of another shape.
     // Big Box (big_box_renderer.cpp): the back of its box, by game; the manual's
@@ -254,7 +259,7 @@ public:
     void clearManualPages();
     bool hasManualPage(int page) const;
     bool hasDisc(size_t index) const { return index < discs_.size() && discs_[index].loaded(); }
-    void releaseDisc(size_t index) { if (index < discs_.size()) discs_[index] = {}; }
+    void releaseDisc(size_t index) { discs_.drop(index); }
     // Przegląd: the focused game's vertical poster in the panel; empty bytes clear it.
     void setPlatformCover(size_t index, ImageBytes pixels);
     void setPlatformCover(size_t index, std::vector<uint8_t> pixels) { setPlatformCover(index, shareImage(std::move(pixels))); }

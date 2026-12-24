@@ -136,8 +136,8 @@ std::optional<emulator_saves::GameQuery> Launcher::saveQuery(const Game& game) c
     // A typed command or a game added by hand: the emulator its program's name says.
     if (!found || found->id.empty()) {
         own = {};
-        own.id = std::wstring(emulators::forProgram(game.play_action.target));
-        own.program = own.target = game.play_action.target;
+        own.id = std::wstring(emulators::forProgram(game.play_action->target));
+        own.program = own.target = game.play_action->target;
         if (own.id.empty() && !own.program.empty() && game.platform.starts_with(L"Switch")) own.id = game.platform == L"Switch 2" ? L"switch2" : L"switch"; // Told by its data.
         if (own.id.empty()) return std::nullopt;
         found = &own;

@@ -85,7 +85,7 @@ void Renderer::drawLaunchAnimation() {
     const float width = viewport_.width, height = viewport_.height;
     const float cx = width * 0.5f, cy = height * 0.45f;
     const auto index = context_->launch_artwork_index;
-    const auto slot = [&](std::vector<Cover>& slots) -> Cover* {
+    const auto slot = [&](CoverSlots& slots) -> Cover* {
         return index < slots.size() && slots[index].bitmap ? &slots[index] : nullptr;
     };
 

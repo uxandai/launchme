@@ -168,13 +168,13 @@ int main() try {
     automatic.private_games[0].play_action = {client};
     automatic.private_games[0].installation.phase = InstallPhase::staging;
     openbnet::apply(automatic, {tools, {}, library_folder, true});
-    require(automatic.private_games[0].play_action.target == client, "do not replace active Agent install");
+    require(automatic.private_games[0].play_action->target == client, "do not replace active Agent install");
     const auto settings = root / "settings.json";
     const auto path = json::quote(text_encoding::utf8Lenient(diablo.wstring()));
     write(settings, "{\"installs\":{\"fenris\":" + path + ",\"wow\":" + path + ",\"wowt\":" + path + ",\"pro\":\"relative\"}}");
     StoreLibrary linux_games;
     openbnet::apply(linux_games, {tools, settings, {}, false});
-    require(linux_games.visible.size() == 1 && linux_games.visible[0].play_action.arguments == L"--play fenris",
+    require(linux_games.visible.size() == 1 && linux_games.visible[0].play_action->arguments == L"--play fenris",
             "Linux settings and product agree, hand off by exact code");
     write(catalogs / "battlenet.json", R"({"version":1,"games":[{"id":"Fen","name":"Secret","installed":true,"visibility":"hidden"}]})");
     const auto hidden = mergePcLibraries(linux_games, catalogs);

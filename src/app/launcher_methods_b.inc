@@ -1006,6 +1006,9 @@ private:
     void finderTarget(size_t card, float& x, float& y, float& size, float& aspect) const;
     void finderContext(ViewContext& context);
     std::pair<size_t, size_t> gridCards() const; // The cards a grid screen shows now.
+    std::pair<size_t, size_t> cardSpan() const;
+    struct CardsInstalling { ULONGLONG next = 0; size_t cards = 0; bool moving = false, waiting = false; } cards_installing_;
+    const CardsInstalling& cardsInstalling();
     std::wstring settings_search_query_;
     bool desktop_settings_search_focus_ = false;
     size_t desktop_settings_search_caret_ = 0;

@@ -66,7 +66,7 @@ int LauncherUiTest::organization(HWND window) {
     if (app.localPlaytime(gog) != 1 || app.localPlaytime(steam) != 0) return 3012;
     app.openDetails(gog); app.paint();
     app.game_sessions_.clear();
-    gog.name = L"Portal 2"; gog.play_action.target = L"gog-test://launch";
+    gog.name = L"Portal 2"; gog.play_action.edit().target = L"gog-test://launch";
     app.store_library_ = {gog}; app.buildShelves(); app.openLibrary();
     if (app.cards_.size() != 1 || app.cards_[0].game.version_group.empty() || !activePlatformName(app.cards_[0].game).empty()) return 3013;
     app.accept();

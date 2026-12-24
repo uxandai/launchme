@@ -386,6 +386,25 @@ std::pair<size_t, size_t> Launcher::gridCards() const {
     const auto view = renderer_.viewport();
     return library_layout::visibleRange(libraryView(), cards_.size(), view.width, view.height, grid_scroll_, libraryPresentation());
 }
+// The cards that can stand under the pointer: a long library steps those near the screen only (tick).
+std::pair<size_t, size_t> Launcher::cardSpan() const {
+    if (desktopActive()) return {0, cards_.size()};
+    const size_t end = std::min(grid_near_.second, cards_.size());
+    return {std::min(grid_near_.first, end), end};
+}
+// Whether a card's installation moves (its ring turns). Looked up four times a second: the walk is long in a large library.
+const Launcher::CardsInstalling& Launcher::cardsInstalling() {
+    const auto now = GetTickCount64();
+    if (now < cards_installing_.next && cards_installing_.cards == cards_.size()) return cards_installing_;
+    cards_installing_ = {now + 250, cards_.size()};
+    for (const auto& card : cards_) {
+        const auto& installation = card.game.installation;
+        if (!installation.active()) continue;
+        cards_installing_.moving |= installation.moving();
+        cards_installing_.waiting |= !installation.percent();
+    }
+    return cards_installing_;
+}
 // Where a card stands: its picture in the row (the game's menu and its launch start from it).
 void Launcher::finderTarget(size_t card, float& x, float& y, float& size, float& aspect) const {
     const auto layout = finderLayout();

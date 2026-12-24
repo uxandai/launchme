@@ -88,7 +88,7 @@ void Launcher::onRomScan(uint64_t generation, std::shared_ptr<const emulation_sc
         if (games.size() != rom_library_.size()) return false;
         for (size_t i = 0; i < games.size(); ++i)
             if (gameKey(games[i]) != gameKey(rom_library_[i]) || games[i].name != rom_library_[i].name || games[i].platform != rom_library_[i].platform ||
-                games[i].play_action.target != rom_library_[i].play_action.target || games[i].play_action.arguments != rom_library_[i].play_action.arguments)
+                games[i].play_action->target != rom_library_[i].play_action->target || games[i].play_action->arguments != rom_library_[i].play_action->arguments)
                 return false;
         return true;
     };

@@ -492,8 +492,9 @@ void Launcher::metroRequestArt() {
         const auto& page = metro_pages_[p];
         for (size_t i = page.begin; i < page.begin + page.count && i < cards_.size(); ++i) { nearby[i] = 1; bindMetroArt(i); }
     }
-    for (size_t i = 0; i < cards_.size(); ++i)
-        if (!nearby[i] && i != selected_) { renderer_.releaseCover(i); renderer_.releasePoster(i); }
+    renderer_.usedCards(used_cards_);
+    for (const size_t i : used_cards_)
+        if (i < nearby.size() && !nearby[i] && i != selected_) { renderer_.releaseCover(i); renderer_.releasePoster(i); }
 }
 
 void Launcher::metroArtArrived(const std::string& key, CoverMessage::Kind kind) {

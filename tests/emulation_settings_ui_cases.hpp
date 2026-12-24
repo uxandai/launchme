@@ -168,8 +168,8 @@ int LauncherUiTest::emulationSettings(HWND window) {
     if (!scanned() || !rowOf(Id::emulation_program_reset) || rowOf(Id::emulation_program)->description != manual.wstring() ||
         rowOf(Id::emulation_detected)->title.find(L"Wskazany ręcznie") == std::wstring::npos) return 9971;
     const auto ps2_game = std::find_if(app.rom_library_.begin(), app.rom_library_.end(), [](const Game& g) { return g.platform == L"PS2"; });
-    if (ps2_game == app.rom_library_.end() || ps2_game->play_action.target != manual.lexically_normal().wstring() ||
-        ps2_game->play_action.arguments.find(L"-batch -fullscreen") == std::wstring::npos) return 9972;
+    if (ps2_game == app.rom_library_.end() || ps2_game->play_action->target != manual.lexically_normal().wstring() ||
+        ps2_game->play_action->arguments.find(L"-batch -fullscreen") == std::wstring::npos) return 9972;
     if (!capture(L"emulation-system-manual.png")) return 9973;
     // Przywróć wykrywanie: EmuDeck's launcher again.
     if (!select(Id::emulation_program_reset)) return 9974;
@@ -346,7 +346,7 @@ int LauncherUiTest::emulationSettings(HWND window) {
         const auto okami = std::find_if(app.rom_library_.begin(), app.rom_library_.end(), [](const Game& g) { return g.platform == L"Switch 2"; });
         if (okami == app.rom_library_.end()) return 19970;
         const auto game = *okami;
-        const auto system_target = game.play_action.target;
+        const auto system_target = game.play_action->target;
         const auto choices = app.gameEmulatorChoices(game);
         if (choices.size() < 2 || !choices.back().pick || app.gameEmulatorIndex(game, choices) != 0 || !app.gameEmulatorEditable(game)) return 19971;
         const auto own = root / L"Separate drive" / L"switch2-nightly.exe";
@@ -358,14 +358,14 @@ int LauncherUiTest::emulationSettings(HWND window) {
             return found == app.rom_library_.end() ? nullptr : &*found;
         };
         if (!app.library_state_.game_emulators.contains(key) || app.library_state_.game_emulators[key].program != own.wstring() ||
-            !started() || started()->play_action.target != own.wstring()) return 19972;
+            !started() || started()->play_action->target != own.wstring()) return 19972;
         // A program named after an emulator starts with that emulator's arguments, not the system's
         // (Ryujinx.exe: --fullscreen; Eden's -f -g would take the game's path as the graphics backend).
         const auto ryujinx = root / L"Separate drive" / L"ryujinx-1.3.3-win_x64" / L"publish" / L"Ryujinx.exe";
         write(ryujinx, "exe");
         app.setGameEmulator(game, LibraryState::GameEmulator{{}, ryujinx.wstring()});
-        if (!started() || started()->play_action.target != ryujinx.wstring() ||
-            started()->play_action.arguments != L"--fullscreen \"" + game.rom.wstring() + L"\"") return 19987;
+        if (!started() || started()->play_action->target != ryujinx.wstring() ||
+            started()->play_action->arguments != L"--fullscreen \"" + game.rom.wstring() + L"\"") return 19987;
         app.setGameEmulator(game, LibraryState::GameEmulator{{}, own.wstring()});
         // Its details' "…" has no Emulator row (Opcje uruchamiania holds it).
         app.back(); app.openDetails(*started()); app.detail_action_ = 1; app.enterDown(false); app.enterUp();
@@ -376,7 +376,7 @@ int LauncherUiTest::emulationSettings(HWND window) {
         app.dismissMenu(); app.back();
         app.setGameEmulator(game, std::nullopt); // Automatycznie: the system's again.
         const auto back = std::find_if(app.rom_library_.begin(), app.rom_library_.end(), [&](const Game& g) { return gameKey(g) == key; });
-        if (app.library_state_.game_emulators.contains(key) || back == app.rom_library_.end() || back->play_action.target != system_target) return 19975;
+        if (app.library_state_.game_emulators.contains(key) || back == app.rom_library_.end() || back->play_action->target != system_target) return 19975;
         // Opcje uruchamiania of the same game: "Emulator" first among its options, kept until Zapisz; the line
         // under the title says what starts it.
         app.openLaunchEditor(*back, custom_game_ui::Tab::launch);

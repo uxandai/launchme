@@ -305,6 +305,7 @@ void Launcher::flixRequestArt() {
         }
     }
     // Far away cards give their bitmaps back; they are decoded again from RAM/disk on return.
-    for (size_t i = 0; i < cards_.size(); ++i)
-        if (!nearby[i] && i != selected_) { renderer_.releaseCover(i); renderer_.releasePoster(i); }
+    renderer_.usedCards(used_cards_);
+    for (const size_t i : used_cards_)
+        if (i < nearby.size() && !nearby[i] && i != selected_) { renderer_.releaseCover(i); renderer_.releasePoster(i); }
 }

@@ -104,7 +104,7 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
             folder = file.parent_path();
         if (folder.is_absolute()) ui.options.push_back({Kind::folder, tr(L"Folder gry"), folder.wstring()});
         // User-added and DRM-free games already have an editable file field.
-        if (file.is_absolute() && (!ui.shows(custom_game_ui::file_field) || file != ui.fields[custom_game_ui::file_field]))
+        if (file.is_absolute() && (!ui.shows(custom_game_ui::file_field) || file.wstring() != ui.fields[custom_game_ui::file_field]))
             ui.options.push_back({emulated ? Kind::rom_file : Kind::game_file,
                                   emulated ? tr(L"Plik ROM lub obraz płyty") : switcher ? tr(L"Plik startowy") : tr(L"Plik wykonywalny"), file.wstring()});
     }
@@ -234,9 +234,9 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
     else if (game.source == GameSource::drmfree) line = tr(L"Uruchamia plik gry wskazany niżej (DRM-free).");
     else if (game.source == GameSource::steam && game.kind == GameKind::nonsteam) line = tr(L"Uruchamia skrót Steam (bez opcji uruchamiania).");
     else if (game.source == GameSource::battlenet && (game.openbnet_managed ||
-             unicode_text::equalIgnoreCase(fileName(game.play_action.target), L"launchme-openbnet.exe") ||
-             fileName(game.play_action.target) == L"launchme-openbnet" || fileName(game.play_action.target) == L"openbattlenet")) line = tr(L"Uruchamia OpenBNet.");
-    else if (game.installed && game.executable.is_absolute() && game.play_action.target == game.executable.wstring())
+             unicode_text::equalIgnoreCase(fileName(game.play_action->target), L"launchme-openbnet.exe") ||
+             fileName(game.play_action->target) == L"launchme-openbnet" || fileName(game.play_action->target) == L"openbattlenet")) line = tr(L"Uruchamia OpenBNet.");
+    else if (game.installed && game.executable.is_absolute() && game.play_action->target == game.executable.wstring())
         line = tr(L"Uruchamia plik gry wskazany niżej.");
     else if (game.installed && game.source == GameSource::xbox && game.xbox_own_install)
         line = tr(L"Uruchamia Launchme.");

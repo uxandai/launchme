@@ -331,7 +331,7 @@ void Launcher::contextClick(float mouse_x, float mouse_y) {
     }
     const auto view = renderer_.viewport(); const float x = mouse_x / view.scale, y = mouse_y / view.scale;
     if (const int hit = libraryBandHit(x, y); hit >= 0) { libraryBandFocus(hit); openContextMenu(); return; }
-    for (size_t i = 0; i < cards_.size(); ++i) {
+    for (auto [i, end] = cardSpan(); i < end; ++i) {
         if (!cardHit(i, x, y) || (!isGame(cards_[i].game) && !studioMenuTile(cards_[i].game) && tileKey(cards_[i].game).empty())) continue;
         library_controls_.focus = -1; closeLibraryPanel();
         dismissMenu(); focusCard(i); openContextMenu(); return;

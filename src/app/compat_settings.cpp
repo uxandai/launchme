@@ -59,7 +59,7 @@ bool windowsProgram(const std::wstring& target) {
 
 bool Launcher::compatGame(const Game& game) const {
     if (!isGame(game) || game.kind == GameKind::nonsteam || game.source == GameSource::steam || game.source == GameSource::multimc) return false;
-    const auto& target = game.play_action.target;
+    const auto& target = game.play_action->target;
     // OpenBNet is a native ELF client and provisions its own Proton environment.
     if (game.source == GameSource::battlenet && std::filesystem::path(target).filename() == "openbattlenet") return false;
     if (localFileGame(game.source)) return fileNotChosen(game) || windowsProgram(target) || windowsProgram(game.executable.wstring());
@@ -247,7 +247,7 @@ std::wstring Launcher::compatPrefixName(const store::PrefixEntry& entry) const {
         std::wstring title;
         const auto& key = entry.games.front();
         const auto found = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& game) { return gameKey(game) == key; });
-        title = found != public_library_.end() ? found->name : wide(key);
+        title = found != public_library_.end() ? found->name.get() : wide(key);
         if (entry.games.size() > 1) title += L" +" + std::to_wstring(entry.games.size() - 1);
         return title;
     }

@@ -228,7 +228,7 @@ void Renderer::drawPlatformBadge() {
     if (found == platform_badges_.end() || !found->second.bitmap || wordOnlyBadge(name)) {
         // A studio's mark until its logo arrives: its name, never its key ("publisher:capcom").
         // Right-aligned and wide enough for "Gry dodane ręcznie" (110 px cut it).
-        textLine(render_detail::studioPlatform(name) ? (*cards_)[selected_].game.name : name, right - 240, top + 20, 240,
+        textLine(render_detail::studioPlatform(name) ? (*cards_)[selected_].game.name.get() : name, right - 240, top + 20, 240,
                  toast_font_.Get(), color(0.87f, 0.87f, 0.87f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         return;
     }

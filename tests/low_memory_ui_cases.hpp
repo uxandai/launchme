@@ -236,12 +236,22 @@ int LauncherUiTest::lowMemory(HWND window) {
     app.renderer_.setCover(app.selected_, shareImage(jpegFixture(600, 900, 4242)), {});
     app.paint();
     if (!app.renderer_.coverReadyForTest(app.selected_) || app.renderer_.coverCompressedForTest(app.selected_)) return 9643;
-    // Switched off: nothing is given back.
+    // Switched off: at first only what is far from the focus is given back, everything after minutes out of view.
     app.settings_.low_memory = false; app.applyLowMemory();
-    ShowWindow(window, SW_SHOWMINNOACTIVE);
+    ShowWindow(window, SW_SHOWMINNOACTIVE); minimized(true);
     app.memory_hidden_since_ = GetTickCount64() - Launcher::memory_release_delay_ms - 1;
     app.pollMemory(); app.pollMemory();
+    if (app.memory_released_ || !app.memory_warm_ || !app.renderer_.targetForTest() || !app.renderer_.hasCover(app.selected_)) return 9632;
     ShowWindow(window, SW_RESTORE); minimized(false); ShowWindow(window, SW_HIDE);
-    if (app.memory_released_) return 9632;
+    app.pollMemory();
+    if (app.memory_warm_ || app.memory_released_) return 9695;
+    ShowWindow(window, SW_SHOWMINNOACTIVE); minimized(true);
+    app.pollMemory();
+    app.memory_hidden_since_ = GetTickCount64() - Launcher::memory_cold_delay_ms - 1;
+    app.pollMemory();
+    if (!app.memory_released_ || app.memory_warm_ || app.renderer_.targetForTest() || app.renderer_.pictureSlots()) return 9696;
+    ShowWindow(window, SW_RESTORE); minimized(false); ShowWindow(window, SW_HIDE);
+    app.pollMemory();
+    if (app.memory_released_) return 9697;
     return 0;
 }

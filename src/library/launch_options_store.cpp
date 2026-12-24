@@ -540,10 +540,10 @@ std::shared_ptr<const CompatLaunch> compatLaunch(const Game& game) {
     auto document = loadUnlocked();
     result->options = resolvedOptions(document, result->game_key);
     if (!result->options.prefix.empty()) result->prefix = result->options.prefix;
-    else if ((game.source == GameSource::gacha || game.source == GameSource::ubisoft || localFileGame(game.source)) && !game.play_action.target.empty()) {
+    else if ((game.source == GameSource::gacha || game.source == GameSource::ubisoft || localFileGame(game.source)) && !game.play_action->target.empty()) {
         // A program already installed under Wine (a vendor's launcher, a game its installer put there) needs
         // that prefix's registry and drive mappings.
-        result->prefix = programPrefix(game.play_action.target);
+        result->prefix = programPrefix(game.play_action->target);
         if (result->prefix.empty()) {
             bool changed = false;
             result->prefix = assign(document, game, result->game_key, changed);

@@ -150,10 +150,10 @@ int main() {
         check(game.source == GameSource::ubisoft && game.kind == GameKind::store && !game.app_id, "Ubisoft store game");
         if (game.source_id == "1234") {
             check(game.installed && game.name == L"Owned Fixture" && game.account_id.empty(), "local install titled from the catalogue");
-            check(game.last_played == 1786093268 && game.play_action.target == L"uplay://launch/1234/0", "installed game plays via the client");
+            check(game.last_played == 1786093268 && game.play_action->target == L"uplay://launch/1234/0", "installed game plays via the client");
         } else {
             check(game.source_id == "5555" && !game.installed && game.name == L"Library Fixture" && game.account_id == account, "owned product");
-            check(game.install_action.target == L"uplay://install/5555" && game.install_action.kind == ActionKind::install, "install through Ubisoft Connect");
+            check(game.install_action->target == L"uplay://install/5555" && game.install_action->kind == ActionKind::install, "install through Ubisoft Connect");
             check(primaryGameAction(game).target == L"uplay://install/5555" && game.last_played == 1700000000, "primary action installs");
         }
     }

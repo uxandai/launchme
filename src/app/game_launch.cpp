@@ -297,7 +297,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     const auto action = primaryGameAction(active);
     if (!action) {
         if (localFileGame(active.source))
-            showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry"), active.play_action.target);
+            showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry"), active.play_action->target);
         else showNotification(NotificationKind::error, tr(L"Brak akcji dla tej gry"),
                               std::wstring(tr(L"Sprawdź konfigurację ")) + sourceName(active.source), 0, {NoticeTarget::Action::temporary});
         return;

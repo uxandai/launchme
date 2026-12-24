@@ -37,7 +37,7 @@ int LauncherUiTest::storeUpdates(HWND window) {
     std::error_code ec; std::filesystem::create_directories(root, ec);
     const auto store_game = [&](GameSource source, std::string id, std::wstring name) {
         Game g; g.source = source; g.kind = GameKind::store; g.source_id = std::move(id); g.name = std::move(name);
-        g.installed = true; g.install_directory = root / g.name; g.executable = g.install_directory / L"Game.exe";
+        g.installed = true; g.install_directory = root / g.name.get(); g.executable = g.install_directory / L"Game.exe";
         std::filesystem::create_directories(g.install_directory, ec);
         g.play_action = {g.executable.wstring(), {}, g.install_directory, ActionKind::play};
         return g;

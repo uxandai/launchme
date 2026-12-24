@@ -208,7 +208,7 @@ void Renderer::drawPsfiveLabel(const GameCard& card, const GameCard& placed) {
             x += (w + 14) * smoothFade(badge);
         }
     }
-    const std::wstring name = game.kind == GameKind::all ? std::wstring(tr(L"Biblioteka")) : game.name;
+    const std::wstring name = game.kind == GameKind::all ? std::wstring(tr(L"Biblioteka")) : game.name.get();
     // With every new focus the name slides in a little from the left as it fades in (as on the PS5).
     x -= 12.0f * (1.0f - smoothFade(detail_ * 2.5f)) * (1.0f - hub);
     // A soft dark copy under the light name keeps it legible over a bright full-screen picture.

@@ -658,8 +658,9 @@ void Launcher::desktopRequestArt() {
     const size_t middle = (range.first + range.end) / 2 / columns;
     std::vector<std::pair<size_t, size_t>> shown; // Rows from the middle, card.
     size_t bytes = 0;
-    for (size_t i = 0; i < count; ++i) {
-        if (i == selected_) continue;
+    renderer_.usedCards(used_cards_);
+    for (const size_t i : used_cards_) {
+        if (i == selected_ || i >= count) continue;
         const bool inside = i >= range.keep_first && i < range.keep_end;
         if (!inside) renderer_.releasePreview(i);
         if (!renderer_.hasPoster(i) && !renderer_.hasCover(i)) continue;
@@ -728,7 +729,7 @@ bool Launcher::tickDesktop(float dt) {
     if (ms - desktop_install_sync_ >= 400) { desktop_install_sync_ = ms; desktopSyncInstallations(); }
     if ((desktop_quick_.open || desktop_meta_.open) && ms / 530 != desktop_quick_blink_) { desktop_quick_blink_ = ms / 530; paint = true; } // Their caret.
     // An installation without a known share sweeps (its poster and the pane's button).
-    if (std::any_of(cards_.begin(), cards_.end(), [](const auto& card) { return card.game.installation.active() && !card.game.installation.percent(); })) paint = true;
+    if (cardsInstalling().waiting) paint = true;
     if (desktop_query_dirty_ && now - desktop_query_edited_ >= std::chrono::milliseconds(120)) desktopApplyQuery();
     const auto layout = desktopLayout();
     const size_t count = cards_.size();
@@ -776,9 +777,15 @@ bool Launcher::tickDesktop(float dt) {
     const auto [first, end] = layout.visibleRange(count, desktop_scroll_, 1);
     const int hovered = desktop_drag_.active ? -1 : desktop_hover_.target == Target::card || desktop_hover_.target == Target::card_play ||
                         desktop_hover_.target == Target::card_check ? desktop_hover_.index : -1;
-    for (size_t i = 0; i < count; ++i) {
+    // Only the rows in view are stepped, whatever the library's size. A card scrolled in is there at once; those of a
+    // list just built play its wave.
+    const auto [shown_first, shown_end] = desktop_shown_;
+    for (size_t i = shown_first; i < std::min(shown_end, count); ++i) if (i < first || i >= end) desktop_card_hover_[i] = 0;
+    const bool fresh = desktop_arrived_ < 0.6f;
+    desktop_shown_ = {first, end};
+    for (size_t i = first; i < end; ++i) {
         auto& card = cards_[i];
-        if (i < first || i >= end) { card.opacity = 1; card.cover_opacity = 1; desktop_card_hover_[i] = 0; continue; }
+        if (!fresh && (i < shown_first || i >= shown_end)) card.opacity = card.cover_opacity = 1;
         const float delay = static_cast<float>(std::min<size_t>(i - first, 16)) * 0.016f;
         if (desktop_arrived_ < delay) { card.opacity = 0; paint = true; continue; }
         if (card.opacity < 0.995f) { card.opacity += (1 - card.opacity) * ease(dt, 14.0f); paint = true; } else card.opacity = 1;

@@ -320,7 +320,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
             return;
         }
     }
-    for (size_t i = 0; i < cards_.size(); ++i) {
+    for (auto [i, end] = cardSpan(); i < end; ++i) {
         const auto& card = cards_[i];
         if (cardHit(i, x, y)) {
             if (categoryRailActive()) focusCategoryRail(false);
@@ -595,7 +595,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
             return true;
     }
     if (bladesActive() && (bladeLayout().hit(x, y) >= 0 || (category_ == 0 && places::hit(hubLayout().grid().cells(places_), x, y) >= 0))) return true;
-    for (size_t i = 0; i < cards_.size(); ++i) if (cardHit(i, x, y)) return true;
+    for (auto [i, end] = cardSpan(); i < end; ++i) if (cardHit(i, x, y)) return true;
     if (library_view::metadata(libraryPresentation()) && !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) return true;
     return false;
 }
@@ -623,7 +623,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
             art_pointer_card_ = SIZE_MAX;
             if ((screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || gridScreen(screen_)) && !menu_open_ && topModal() == Modal::none) {
                 const auto scale = renderer_.viewport().scale;
-                for (size_t i = 0; i < cards_.size(); ++i) {
+                for (auto [i, end] = cardSpan(); i < end; ++i) {
                     if (cards_[i].opacity < 0.05f || !cardHit(i, mouse_x / scale, mouse_y / scale)) continue;
                     art_pointer_card_ = i;
                     break;

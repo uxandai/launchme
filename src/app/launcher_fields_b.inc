@@ -301,6 +301,8 @@
     std::chrono::steady_clock::time_point last_input_ = std::chrono::steady_clock::now();
     bool input_seen_ = false; // Until the first key, click or pad press the home stays on its first tile, however Recent re-sorts.
     float arrived_ = 0;
+    std::pair<size_t, size_t> grid_near_{0, SIZE_MAX}; // The library's cards stepped last (tick).
+    float grid_lag_ = 0, grid_lag_scroll_ = 0;          // How far they still have to go after a scroll.
     size_t entrance_selected_ = 0; // The focus the tile entrance started with (a move ends the entrance).
     // The next tile wave opens a fresh Tryb TV screen (startup, from the desktop window, a new layout):
     // the PS5-like entrance waits a moment on the bare background first. Other rebuilds (another
@@ -477,6 +479,7 @@
     bool desktop_query_dirty_ = false, desktop_search_focus_ = false;
     std::chrono::steady_clock::time_point desktop_query_edited_{};
     float desktop_scroll_ = 0, desktop_scroll_target_ = 0, desktop_scrollbar_ = 0;
+    std::pair<size_t, size_t> desktop_shown_{}; // The cards tickDesktop stepped last.
     ULONGLONG desktop_scrolled_at_ = 0;
     float desktop_sidebar_scroll_ = 0, desktop_pane_scroll_ = 0;
     int desktop_zone_ = 1, desktop_sidebar_focus_ = -1, desktop_pane_focus_ = 0;

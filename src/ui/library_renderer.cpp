@@ -403,8 +403,8 @@ void Renderer::drawLibraryList() {
         const bool focused = i == selected_ && (!context_->library_controls || (context_->library_controls->focus < 0 &&
             context_->library_controls->action < 0 && !context_->library_controls->open()));
         if (plus) {
-            const auto found = context_->library_rows.find(i);
-            const std::wstring time = found != context_->library_rows.end() && !found->second.playtime.empty() ? found->second.playtime : L"-";
+            const auto* found = context_->libraryRow(i);
+            const std::wstring time = found && !found->playtime.empty() ? found->playtime : L"-";
             const auto ink = focused ? gray(0.06f, card.opacity) : palette::text(card.opacity * 0.82f);
             fadingLine(card.game.name, left + 18, top + list_layout::row_height * 0.5f, right - left - 138, menu_font_.Get(), ink, focused);
             textLine(time, right - 110, top + list_layout::row_height * 0.5f, 92, settings_body_font_.Get(),
@@ -442,8 +442,8 @@ void Renderer::drawLibraryList() {
         else textGroup(game.name, status, text_left, card.y + card.size * 0.5f, title_right - text_left, menu_font_.Get(),
                        gray(title_light, card.opacity), settings_body_font_.Get(), gray(focused ? 0.66f : 0.5f, card.opacity), 1);
         if (!detailed && !stage) {
-            const auto found = context_->library_rows.find(i);
-            const auto* facts = found == context_->library_rows.end() ? nullptr : &found->second;
+            const auto* found = context_->libraryRow(i);
+            const auto* facts = found;
             const auto value = [&](const std::wstring& text, settings_ui::Rect r, bool rating = false) {
                 textLine(text.empty() ? L"-" : text, r.left, top + list_layout::row_height * 0.5f, r.right - r.left,
                          settings_body_font_.Get(), text.empty() ? gray(0.35f, card.opacity) : rating ? uiAccent(card.opacity) : gray(focused ? 0.88f : 0.65f, card.opacity),
@@ -549,7 +549,7 @@ void Renderer::drawLibraryBanner(D2D1_RECT_F hero, settings_ui::Rect logo, float
     const auto tone = pictureTone(selected_, 0.06f);
     brush(D2D1::ColorF(tone.r, tone.g, tone.b));
     target_->FillGeometry(shape.Get(), solid_.Get());
-    const auto of = [&](std::vector<Cover>& images) { return selected_ < images.size() && images[selected_].bitmap ? &images[selected_] : nullptr; };
+    const auto of = [&](CoverSlots& images) { return selected_ < images.size() && images[selected_].bitmap ? &images[selected_] : nullptr; };
     if (auto* image = of(heroes_)) fillImage(*image, hero, 14, alpha * reveal(*image), false, shape.Get());
     else if (auto* still = of(posters_) ? of(posters_) : of(covers_)) { // No background: the cover whole, at the right.
         const auto pixels = still->bitmap->GetSize();

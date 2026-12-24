@@ -159,10 +159,10 @@ int main() {
     for (const auto& game : merged.visible) {
         if (game.source == GameSource::ea && game.source_id == "196102") check(game.installed && game.name == L"Mass Effect (local)" && game.store_tall_art == "https://app-images.ea.com/me/pack.jpg", "local installation kept, with the import's art");
         else if (game.source == GameSource::ea) {
-            check(!game.installed && game.install_action.target == L"origin2://game/launch?offerIds=1026480&autoDownload=1" &&
-                  game.install_action.kind == ActionKind::install && !game.play_action, "EA installs through the EA app");
+            check(!game.installed && game.install_action->target == L"origin2://game/launch?offerIds=1026480&autoDownload=1" &&
+                  game.install_action->kind == ActionKind::install && !game.play_action, "EA installs through the EA app");
             check(std::wstring(primaryActionLabel(game)) == L"Instaluj", "EA label");
-        } else check(game.source == GameSource::battlenet && !game.installed && game.install_action.target == battle_client.wstring() &&
+        } else check(game.source == GameSource::battlenet && !game.installed && game.install_action->target == battle_client.wstring() &&
                      primaryGameAction(game).target == battle_client.wstring(), "Battle.net opens the client");
     }
 

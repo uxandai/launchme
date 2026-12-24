@@ -1,3 +1,6 @@
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+#endif
 #include "launcher_ui_test.hpp"
 #include "../src/platform/file_io.hpp"
 #include "../src/ui/glassy_layout.hpp"
@@ -2189,7 +2192,7 @@ int LauncherUiTest::language(HWND window) {
     pending.installed = false;
     app.uninstalled_library_.push_back(pending);
     app.buildShelves(); app.showCategory(0);
-    const auto stand_in = [&] {
+    const auto stand_in = [&]() -> std::wstring {
         for (const auto& game : app.public_library_) if (game.app_id == 5100) return game.name;
         return std::wstring{};
     };

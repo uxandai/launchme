@@ -506,7 +506,7 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
         const auto c = *collection;
         desktopSetMember(games, c, !item.checked);
         showNotification(NotificationKind::launch, item.checked ? tr(L"Usunięto z kolekcji") : tr(L"Dodano do kolekcji"),
-                         c.name + L" · " + (games.size() == 1 ? games.front().name : gamesLabel(games.size())));
+                         c.name + L" · " + (games.size() == 1 ? games.front().name.get() : gamesLabel(games.size())));
         return;
     }
     case Action::collection_new: desktopNewCollection(games); return;
@@ -603,7 +603,7 @@ void Launcher::desktopDrop(const desktop_ui::Entry& entry, const std::vector<std
     const auto games = desktopGamesOf(keys);
     if (games.empty() || !entry.droppable) return;
     const std::string target_id = entry.id;
-    const auto subtitle = games.size() == 1 ? games.front().name : gamesLabel(games.size());
+    const auto subtitle = games.size() == 1 ? games.front().name.get() : gamesLabel(games.size());
     if (entry.kind == EntryKind::favorites) {
         desktopSetMember(games, desktopFavorites(), true);
         desktop_drop_flash_id_ = target_id;

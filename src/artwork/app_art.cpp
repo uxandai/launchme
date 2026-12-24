@@ -425,8 +425,8 @@ std::vector<uint8_t> tile(const Game& game, ArtworkKind kind) {
     if (!mark) mark = app_marks::named(game.name);
     if (mark && mark->path) return markTile(mark->path, mark->tone, mark->ink, size.first, size.second);
     // The program's own icon next: it is what the player knows it by; Simple Icons for one without any.
-    const auto run = game.play_action.arguments.starts_with(L"run ") ? text_encoding::utf8Lenient(game.play_action.arguments.substr(4)) : std::string{};
-    if (const auto icon = programIcon(game.play_action.target, run); icon && icon->width >= 64)
+    const auto run = game.play_action->arguments.starts_with(L"run ") ? text_encoding::utf8Lenient(game.play_action->arguments.substr(4)) : std::string{};
+    if (const auto icon = programIcon(game.play_action->target, run); icon && icon->width >= 64)
         if (auto bytes = iconTile(*icon, size.first, size.second); !bytes.empty()) return bytes;
     if (const auto slug = app_marks::slug(game.name); !slug.empty()) {
         const auto reply = httpGet(L"https://cdn.simpleicons.org/" + text_encoding::wide(slug), L"Accept: image/svg+xml\r\n", 64 * 1024);

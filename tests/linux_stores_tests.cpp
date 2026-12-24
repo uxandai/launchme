@@ -87,12 +87,12 @@ int main() try {
     require(heroic_games.size() == 3, "one game per installed Heroic title");
     const auto* epic = find(heroic_games, "epic:4ad17ed617f44a4dbf7e8a960484c619");
     require(epic && epic->name == L"Two Point Hospital" && epic->installed && epic->install_directory == hospital, "Epic via legendary");
-    require(epic->play_action.target == L"heroic://launch?appName=4ad17ed617f44a4dbf7e8a960484c619&runner=legendary" &&
-        epic->play_action.arguments.empty() && epic->play_action.kind == ActionKind::play, "Heroic launch link");
+    require(epic->play_action->target == L"heroic://launch?appName=4ad17ed617f44a4dbf7e8a960484c619&runner=legendary" &&
+        epic->play_action->arguments.empty() && epic->play_action->kind == ActionKind::play, "Heroic launch link");
     require(epic->epic_namespace == "0f4a572a3c1541319db70c3737d3a123" && epic->epic_catalog == "b8d3e844044f4770a8167990b3ac3427", "Epic catalog IDs");
-    require(primaryGameAction(*epic).target == epic->play_action.target, "store adapter plays the Heroic link");
+    require(primaryGameAction(*epic).target == epic->play_action->target, "store adapter plays the Heroic link");
     const auto* gog = find(heroic_games, "gog:1604903045");
-    require(gog && gog->name == L"Returning To Mia" && gog->play_action.target == L"heroic://launch?appName=1604903045&runner=gog" &&
+    require(gog && gog->name == L"Returning To Mia" && gog->play_action->target == L"heroic://launch?appName=1604903045&runner=gog" &&
         gog->last_played == 1788300505 && gog->store_playtime_minutes == 126, "GOG via Heroic, with play time");
     const auto* fallback = find(heroic_games, "gog:1958338581");
     require(fallback && fallback->name == L"Cat Quest II" && !fallback->last_played, "GOG title from goggame-<id>.info");
@@ -130,19 +130,19 @@ int main() try {
             "\" \"STEAM_COMPAT_DATA_PATH=" + pfx + "\" \"PROTONPATH=" + proton.parent_path().string() + "\" PROTON_NO_FSYNC=1 LEGENDARY_CONFIG_PATH=" + cfg +
             "/legendaryConfig/legendary " + alternative.string() + " launch 4ad17ed617f44a4dbf7e8a960484c619 --no-wine --wrapper \"'" + proton.string() +
             "' waitforexitandrun\" -windowed -lang en";
-        require(epic_action.target == L"/usr/bin/env" && epic_action.arguments == text_encoding::wide(expected_epic) && epic_action.working_directory == hospital,
+        require(epic_action->target == L"/usr/bin/env" && epic_action->arguments == text_encoding::wide(expected_epic) && epic_action->working_directory == hospital,
             "Epic Windows game: legendary with Proton");
         const auto mia_action = action("gog:1604903045");
         const auto expected_mia = "GOGDL_CONFIG_PATH=" + cfg + "/gogdlConfig " + (bin / "gogdl").string() + " --auth-config-path " + cfg +
             "/gog_store/auth.json launch \"" + mia.string() + "\" 1604903045 --platform linux";
-        require(mia_action.arguments == text_encoding::wide(expected_mia), "GOG Linux game: gogdl, no Wine");
+        require(mia_action->arguments == text_encoding::wide(expected_mia), "GOG Linux game: gogdl, no Wine");
         const auto cat_action = action("gog:1958338581");
         const auto expected_cat = "\"WINEPREFIX=" + catpfx + "\" WINEDLLOVERRIDES=winemenubuilder.exe=d WINEESYNC=1 WINEFSYNC=1 GOGDL_CONFIG_PATH=" + cfg +
             "/gogdlConfig " + (bin / "gogdl").string() + " --auth-config-path " + cfg + "/gog_store/auth.json launch \"" + cat.string() +
             "\" 1958338581 --wine " + wine.string() + " --wine-prefix \"" + catpfx + "\" --wrapper gamemoderun --platform windows";
-        require(cat_action.arguments == text_encoding::wide(expected_cat), "GOG Windows game: gogdl with Wine");
+        require(cat_action->arguments == text_encoding::wide(expected_cat), "GOG Windows game: gogdl with Wine");
         // As launch.cpp splits it: one argument per flag value, the wrapper whole.
-        const auto words = splitArguments(text_encoding::utf8(epic_action.arguments));
+        const auto words = splitArguments(text_encoding::utf8(epic_action->arguments));
         const auto wrapper = std::find(words.begin(), words.end(), "--wrapper");
         require(wrapper != words.end() && wrapper + 1 != words.end() && wrapper[1] == "'" + proton.string() + "' waitforexitandrun" &&
             std::find(words.begin(), words.end(), "WINEPREFIX=" + pfx) != words.end(), "arguments survive launch.cpp's splitting");
@@ -157,7 +157,7 @@ int main() try {
         require(!heroic::backendAction("legendary", windows_game, config, {}, {}, home), "no legendary");
         fs::remove(config / "GamesConfig" / "4ad17ed617f44a4dbf7e8a960484c619.json");
         const auto unset = heroic::scan(config, backends);
-        require(find(unset, "epic:4ad17ed617f44a4dbf7e8a960484c619")->play_action.target.starts_with(L"heroic://launch?"), "fallback to Heroic's link");
+        require(find(unset, "epic:4ad17ed617f44a4dbf7e8a960484c619")->play_action->target.starts_with(L"heroic://launch?"), "fallback to Heroic's link");
     }
 
     // Lutris: store games of pga.db, Battle.net in the prefix of its installer.
@@ -205,15 +205,15 @@ int main() try {
     const auto lutris_scan = lutris::scan(database, lutris_bin);
     require(lutris_scan.battlenet, "Battle.net prefix read");
     const auto* witcher = find(lutris_scan.games, "gog:1207664663");
-    require(witcher && witcher->name == L"The Witcher 3" && witcher->play_action.target == lutris_bin.wstring() &&
-        witcher->play_action.arguments == L"lutris:rungameid/3" && witcher->install_directory == games / "witcher" &&
+    require(witcher && witcher->name == L"The Witcher 3" && witcher->play_action->target == lutris_bin.wstring() &&
+        witcher->play_action->arguments == L"lutris:rungameid/3" && witcher->install_directory == games / "witcher" &&
         witcher->last_played == 1700000000 && witcher->store_playtime_minutes == 150, "GOG game in Lutris");
     require(find(lutris_scan.games, "epic:Fortnite") && find(lutris_scan.games, "ea:Origin.OFR.50.0001"), "Epic and EA rows");
     const auto* overwatch = find(lutris_scan.games, "battlenet:pro");
-    require(overwatch && overwatch->source_id == "Pro" && overwatch->play_action.arguments == L"lutris:rungameid/5", "Battle.net row: its own Lutris game first");
+    require(overwatch && overwatch->source_id == "Pro" && overwatch->play_action->arguments == L"lutris:rungameid/5", "Battle.net row: its own Lutris game first");
     const auto* diablo = find(lutris_scan.games, "battlenet:fen");
     require(diablo && diablo->installed && diablo->install_directory == prefix / "drive_c" / "Program Files (x86)" / "Diablo IV" &&
-        diablo->play_action.arguments == L"lutris:rungameid/1" && diablo->play_action.kind == ActionKind::open_client, "Battle.net in the prefix opens its client");
+        diablo->play_action->arguments == L"lutris:rungameid/1" && diablo->play_action->kind == ActionKind::open_client, "Battle.net in the prefix opens its client");
     require(lutris_scan.games.size() == 5, "Steam, storeless, uninstalled and invalid IDs are not listed");
 
     // Prism Launcher on Linux: Flatpak's wrapper keeps its data in the sandbox.
@@ -239,7 +239,7 @@ int main() try {
     const auto flatpak = std::find_if(found.begin(), found.end(), [&](const auto& installation) { return installation.executable == wrapper; });
     require(flatpak != found.end() && flatpak->data == sandbox, "Flatpak Prism Launcher found");
     const auto instances = multimc::scan({*flatpak});
-    require(instances.size() == 1 && instances[0].play_action.target == wrapper.wstring() && instances[0].play_action.arguments == L"--launch \"Vanilla\"", "instance launch");
+    require(instances.size() == 1 && instances[0].play_action->target == wrapper.wstring() && instances[0].play_action->arguments == L"--launch \"Vanilla\"", "instance launch");
 
     // The whole PC scan: Linux launchers' games next to the rest, Heroic as Epic's and GOG's client.
     PcDiscovery discovery;

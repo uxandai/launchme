@@ -47,7 +47,7 @@ bool Launcher::refreshPlaces(bool now) {
         const auto moving = std::find_if(rows.begin(), rows.end(), [](const auto& row) { return row.moving; });
         if (moving != rows.end()) {
             const auto at = static_cast<size_t>(moving - rows.begin());
-            tile.text = at < games.size() ? games[at].name : std::wstring{};
+            tile.text = at < games.size() ? games[at].name.get() : std::wstring{};
             if (moving->fraction) { tile.progress = *moving->fraction; tile.text += (tile.text.empty() ? L"" : L", ") + std::to_wstring(static_cast<int>(*moving->fraction * 100)) + L"%"; }
         } else if (!rows.empty()) tile.text = std::wstring(tr(L"W kolejce: ")) + std::to_wstring(rows.size());
     }

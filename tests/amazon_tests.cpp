@@ -101,7 +101,7 @@ int main() {
         CHECK(games.size() == 2 && games[0].installed && !games[1].installed && games[0].account_id == "amzn1.account.TEST");
         CHECK(games[0].name == L"Moonlit: Archive\u2122" && games[0].store_tall_art == "https://m.media-amazon.com/icon.png" &&
               games[0].store_wide_art == "https://m.media-amazon.com/bg.jpg" && games[0].store_logo_art == "https://m.media-amazon.com/logo.png");
-        const auto& environment = games[0].play_action.environment;
+        const auto& environment = games[0].play_action->environment;
         const auto value = [&](std::wstring_view name) {
             for (const auto& [key, text] : environment) if (key == name) return text;
             return std::wstring{};
@@ -109,7 +109,7 @@ int main() {
         CHECK(value(L"AMAZON_GAMES_FUEL_ENTITLEMENT_ID") == L"ent-1" && value(L"AMAZON_GAMES_FUEL_PRODUCT_SKU") == L"SKU-1" &&
               value(L"AMAZON_GAMES_FUEL_DISPLAY_NAME") == L"Pat" && value(L"FUEL_DIR").ends_with((std::filesystem::path(L"Amazon Games Services") / L"Legacy").wstring()));
         // A Windows program on both systems: on Linux the launcher's Wine/Proton runner starts it.
-        CHECK(games[0].play_action.target == (game_dir / L"bin" / L"Game.exe").wstring() && games[0].play_action.target.ends_with(L".exe"));
+        CHECK(games[0].play_action->target == (game_dir / L"bin" / L"Game.exe").wstring() && games[0].play_action->target.ends_with(L".exe"));
         const auto signed_out = parseLibrary(library(), installed, {}, {}, root / L"nile");
         CHECK(signed_out.size() == 1 && signed_out[0].installed && signed_out[0].account_id.empty());
         CHECK(parseLibrary("{}", installed, "a", {}, root).empty() && parseLibrary("[", "", "a", {}, root).empty());

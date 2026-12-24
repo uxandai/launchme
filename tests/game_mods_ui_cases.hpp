@@ -266,7 +266,7 @@ int LauncherUiTest::gameMods(HWND window) {
     bnet.source = GameSource::battlenet; bnet.source_id = "WoW"; bnet.name = L"World of Warcraft";
     bnet.kind = GameKind::store; bnet.openbnet_managed = true; bnet.installed = false;
     bnet.installation.phase = InstallPhase::downloading; bnet.installation.playable = true;
-    bnet.play_action.target = (root / "launchme-openbnet.exe").wstring();
+    bnet.play_action.edit().target = (root / "launchme-openbnet.exe").wstring();
     bnet.install_directory = root / "OpenBNet-wow";
     write(bnet.install_directory / ".launchme-owner", "wow");
     write(bnet.install_directory / ".launchme-executable", "_retail_/Wow.exe");

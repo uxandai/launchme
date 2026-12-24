@@ -47,10 +47,10 @@ void Launcher::rebuildCustomLibrary() {
         auto game = custom_games::makeGame(entry, found == custom_installed_.end() || found->second); // No file: never installed.
         if (game.kind == GameKind::nonsteam && game.installed) {
             // Its ROM as makeGame resolved it (a Switch 2 dump's exefs\main); its own emulator unless a command is typed.
-            game.play_action = emulationAction(entry.platform, game.rom.empty() ? entry.path : game.rom, entry.arguments);
+            game.play_action = emulationAction(entry.platform, game.rom.empty() ? entry.path : game.rom.get(), entry.arguments);
             if (entry.arguments.empty()) if (auto own = gameEmulatorAction(game); !own.target.empty()) game.play_action = std::move(own);
         }
-        recompEnvironment(entry.id, game.play_action); // Recompy: the variables its port asks for.
+        recompEnvironment(entry.id, game.play_action.edit()); // Recompy: the variables its port asks for.
         custom_library_.push_back(std::move(game));
     }
 }
@@ -527,7 +527,7 @@ void Launcher::customEditorSave() {
     if (!custom_games::save(next, customGamesFile())) { fail(tr(L"Nie udało się zapisać listy gier."), Item::save); return; }
     custom_games_ = std::move(next);
     // A new file is assumed present until the worker has checked it.
-    if (!previous || previous->play_action.target != entry.path.wstring()) custom_installed_.erase(entry.id);
+    if (!previous || previous->play_action->target != entry.path.wstring()) custom_installed_.erase(entry.id);
     // Artwork was matched by title (or identified as one): a new name is matched again (the user's picks stay).
     if (!ui.art_name.empty() && ui.art_name != entry.name) forgetCustomArtwork(previous ? *previous : custom_games::makeGame(entry, false), false);
     ui.identified_new = false; // Saved: its identification stays with it.
@@ -559,7 +559,7 @@ void Launcher::customEditorSave() {
     }
     refreshCustomGames();
     // A new game, or another file: identified now (a game identified in the editor keeps that).
-    if (!previous || previous->play_action.target != entry.path.wstring()) identifyCustomGames({entry});
+    if (!previous || previous->play_action->target != entry.path.wstring()) identifyCustomGames({entry});
     audio_.context();
 }
 

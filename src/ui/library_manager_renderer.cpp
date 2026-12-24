@@ -51,7 +51,7 @@ void Renderer::drawLibraryManager() {
             target_->FillRoundedRectangle(corners::rect(rect(r), 16, 16), solid_.Get());
             // The copy's store or, for a ROM, its console: the logo when there is one, else the name.
             const auto platform = versions::emulatedCopy(game) ? effectiveConsolePlatform(game) :
-                                  hasDisplayPlatform(game) ? game.display_platform : sourceName(game.source);
+                                  hasDisplayPlatform(game) ? game.display_platform.get() : sourceName(game.source);
             // Its logo (DRM-free: the Windows mark), centred; else its name.
             if (hasPlatformMark(platform)) {
                 const float max_w = r.right - r.left - 48, h = 44, w = platformMarkWidth(platform, h, max_w);

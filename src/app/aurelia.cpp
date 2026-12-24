@@ -384,7 +384,7 @@ void Launcher::aureliaPoll(uint64_t now) {
     for (auto it = aurelia_stopping_.begin(); it != aurelia_stopping_.end();) {
         if (!it->second || now < it->second) { ++it; continue; }
         const auto game = std::find_if(installed_library_.begin(), installed_library_.end(), [&](const Game& g) { return g.app_id == it->first; });
-        showNotification(NotificationKind::error, tr(L"Nie można zamknąć gry"), game == installed_library_.end() ? std::wstring{} : game->name);
+        showNotification(NotificationKind::error, tr(L"Nie można zamknąć gry"), game == installed_library_.end() ? std::wstring{} : game->name.get());
         it = aurelia_stopping_.erase(it);
     }
     if (!aurelia_active_ || !aurelia_transport_ || !aurelia_authenticated_) return;

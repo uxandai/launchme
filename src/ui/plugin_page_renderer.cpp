@@ -476,7 +476,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
     }
 
     target_->PushAxisAlignedClip(D2D1::RectF(origin + layout.left - 24, layout.top - (page.tiled ? 22.0f : 14.0f), origin + width - layout.left + 24, layout.bottom() + 18), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    auto& images = drawer ? plugin_thumbnails_ : covers_;
+    const auto picture = [&](size_t i) -> Cover* { return !drawer ? covers_.find(i) : i < plugin_thumbnails_.size() ? &plugin_thumbnails_[i] : nullptr; };
     int deferred_focused_tile = -1;
     bool has_focus_target = false;
     D2D1_RECT_F focus_target{};
@@ -539,7 +539,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
             const auto img_box = D2D1::RectF(x, top, x + size, top + size);
             const float radius = size * 0.1f;
             brush(D2D1::ColorF(0.12f, 0.15f, 0.18f)); target_->FillRoundedRectangle(corners::rect(img_box, radius, radius), solid_.Get());
-            if (i < images.size()) fillImage(images[i], img_box, radius, reveal(images[i]), false);
+            if (auto* image = picture(i)) fillImage(*image, img_box, radius, reveal(*image), false);
             x += size + 18;
         } else if (row.icon) {
             desktopGlyph(row.icon, x + 11, (box.top + box.bottom) * 0.5f, 21, focused ? white : D2D1::ColorF(0.74f, 0.77f, 0.81f));

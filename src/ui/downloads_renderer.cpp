@@ -131,7 +131,7 @@ void Renderer::drawDownloadHero(const downloads_ui::State& state, size_t index, 
         brush(gray(1, 0.10f * alpha)); target_->DrawRoundedRectangle(corners::rect(area, corner, corner), solid_.Get(), 1);
     } else desktopCard({area.left, area.top, area.right, area.bottom}, corner, 0, 0.55f * alpha);
     const std::optional<float> share = row.fraction ? std::optional<float>(state.bar(index, row)) : std::nullopt;
-    const auto name = cards_ && index < cards_->size() ? (*cards_)[index].game.name : row.store;
+    const auto name = cards_ && index < cards_->size() ? (*cards_)[index].game.name.get() : row.store;
     recomps_ui::Medal medal{cards_ && index < cards_->size() ? gameKey((*cards_)[index].game) : std::string{}, recomps_ui::Medium::disc, row.tone, true, true, row.moving, done, false,
                             share ? *share : row.moving ? -2.0f : -1.0f, {}};
     target_->PushAxisAlignedClip(area, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); // Its light stays on the card.

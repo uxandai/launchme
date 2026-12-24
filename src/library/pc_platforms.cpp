@@ -594,7 +594,7 @@ StoreLibrary mergeImportedLibrary(StoreLibrary native, const std::vector<Game>& 
         // Battle.net keeps "open the client": no external command starts a download there.
         if (entry.source == GameSource::ea) {
             Game planned = entry; configureStoreActions(planned, {}, {});
-            if (planned.play_action) entry.install_action = {planned.play_action.target + L"&autoDownload=1", {}, {}, ActionKind::install};
+            if (planned.play_action) entry.install_action = {planned.play_action->target + L"&autoDownload=1", {}, {}, ActionKind::install};
         }
         native.visible.push_back(std::move(entry));
     }

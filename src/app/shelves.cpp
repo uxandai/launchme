@@ -273,6 +273,7 @@ void Launcher::buildShelves() {
                 game.display_platform = found->second;
         }
     }
+    public_library_.shrink_to_fit(); // Grown game by game: up to half of its room would stay unused.
     const bool has_drm_pc_games = std::any_of(public_library_.begin(), public_library_.end(),
                                               [](const Game& g) { return effectivePcSource(g) == GameSource::drmfree; });
     recent_games::apply(public_library_, library_state_.last_played, account_, gog_state_.account, epic_state_.account);
@@ -610,6 +611,7 @@ void Launcher::onMetadata(std::unique_ptr<MetadataMessage> message) {
 }
 
 void Launcher::rebuildCards(bool preserve_background) {
+    grid_near_ = {0, SIZE_MAX}; // Another list: every card is placed once.
     if (desktopActive()) { rebuildDesktop(preserve_background); return; }
     if (snitchActive()) category_ = 0; // Restored places and couch collections cannot introduce a category row.
     if (xmbActive()) { rebuildXmb(false, preserve_background); return; }

@@ -289,7 +289,7 @@ void apply(StoreLibrary& library, const Locations& paths) {
             GameAction{} : play(paths.program, it->second, item.code);
         else game->play_action = {paths.program.wstring(), arguments, paths.program.parent_path(), ActionKind::play};
 #ifndef _WIN32
-        if (!paths.native_windows) game->play_action.environment.emplace_back(L"LD_LIBRARY_PATH", L"");
+        if (!paths.native_windows) game->play_action.edit().environment.emplace_back(L"LD_LIBRARY_PATH", L"");
 #endif
         library.battlenet_available = true;
     }

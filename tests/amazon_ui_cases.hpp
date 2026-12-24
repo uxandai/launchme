@@ -124,16 +124,16 @@ int LauncherUiTest::amazonGames(HWND window) {
     // An installed game: uninstalled by Nile after the question, started from its own executable.
     auto local = owned; local.installed = true; local.install_directory = fixturePath(L"C:\\Games\\Amazon-Moonlit Archive");
     local.play_action = {fixturePath(L"C:\\Games\\Amazon-Moonlit Archive\\Game.exe"), {}, local.install_directory, ActionKind::play};
-    local.play_action.environment = {{L"AMAZON_GAMES_FUEL_ENTITLEMENT_ID", L"ent-1"}};
+    local.play_action.edit().environment = {{L"AMAZON_GAMES_FUEL_ENTITLEMENT_ID", L"ent-1"}};
     if (!app.canUninstall(local)) return 9618;
     app.uninstallGame(local);
     if (app.prompt_kind_ != Launcher::PromptKind::uninstall || app.uninstall_game_.source_id != local.source_id) return 9622;
     app.exit_prompt_ = 0; app.prompt_kind_ = Launcher::PromptKind::exit; app.uninstall_game_ = {};
     const auto before = dispatched.size();
     app.launchGame(local); // The launch animation's start; the action follows it.
-    if (!app.pending_launch_ || app.pending_game_.play_action.environment.size() != 1) return 9619;
+    if (!app.pending_launch_ || app.pending_game_.play_action->environment.size() != 1) return 9619;
     app.finishLaunch();
-    if (dispatched.size() != before + 1 || dispatched.back() != local.play_action.target) return 9623;
+    if (dispatched.size() != before + 1 || dispatched.back() != local.play_action->target) return 9623;
     app.amazonCommand(amazon::Command::logout);
     if (fake->commands.back() != amazon::Command::logout) return 9620;
     return 0;

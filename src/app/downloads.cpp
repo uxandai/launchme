@@ -150,7 +150,8 @@ std::vector<Game> Launcher::collectDownloads(std::vector<downloads_ui::Row>& row
             if (transfer.eta) row.eta_seconds = *transfer.eta;
         }
     }
-    for (const auto& game : installed_library_) if (game.source == GameSource::steam && !locallyHidden(game)) add(game, game.installation);
+    for (const auto& game : installed_library_) // Asked every frame: whether a game is hidden only of the few with something going on.
+        if (game.installation.active() && game.source == GameSource::steam && !locallyHidden(game)) add(game, game.installation);
     if (private_shelf_) for (const auto& game : private_category_.games) if (game.source == GameSource::steam) add(game, game.installation);
     // GOG and Epic share Launchme's one installer slot.
     if (!gog_install_ui_.game.name.empty() && (gog_install_ui_.snapshot.busy())) {

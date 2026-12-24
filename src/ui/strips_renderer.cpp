@@ -58,7 +58,7 @@ void Renderer::drawStrip(const GameCard& card, size_t index) {
     const float narrow = layout.narrow(), wide = layout.wide(cards_->size());
     const float open = std::clamp((w - narrow) / std::max(1.0f, wide - narrow), 0.0f, 1.0f);
     const auto frame = D2D1::RectF(x - tilt * 0.5f, 0, x + w + tilt * 0.5f, h);
-    const auto imageOf = [&](std::vector<Cover>& images) -> Cover* { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
+    const auto imageOf = [&](CoverSlots& images) -> Cover* { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
     Cover* hero = imageOf(heroes_);
     Cover* poster = imageOf(posters_);
     Cover* cover = imageOf(covers_);

@@ -137,7 +137,7 @@ void Launcher::startDrmScan(bool manual, bool idle) {
     // Folders other sources already own are skipped (Steam libraries, store installs, "Moje gry").
     for (const auto* list : {&installed_library_, &private_category_.games, &store_library_, &store_private_library_, &custom_library_, &shortcut_library_})
         for (const auto& game : *list) {
-            auto folder = game.install_directory.is_absolute() ? game.install_directory :
+            auto folder = game.install_directory.is_absolute() ? game.install_directory.get() :
                           game.executable.is_absolute() ? game.executable.parent_path() : std::filesystem::path{};
             if (folder.empty() || folder == folder.root_path()) continue;
             const auto key = drm_free::folderKey(folder);

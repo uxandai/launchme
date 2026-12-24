@@ -62,7 +62,7 @@ int LauncherUiTest::libraryPerf(HWND window) {
             time(still_draw, [&] { app.paint(); });
         }
         std::cout << "perf " << label << ": cards=" << app.cards_.size() << std::fixed << std::setprecision(2) << " move=" << move.mean() << "/" << move.worst << " tick=" << step.mean() << "/"
-                  << step.worst << " paint=" << draw.mean() << "/" << draw.worst << " still tick=" << still.mean() << " paint=" << still_draw.mean() << " ms\n" << std::flush;
+                  << step.worst << " paint=" << draw.mean() << "/" << draw.worst << " still tick=" << still.mean() << " paint=" << still_draw.mean() << " ms, picture slots=" << app.renderer_.pictureSlots() << "\n" << std::flush;
         return step.mean() + draw.mean();
     };
     // Two backgrounds cross-fading go through the sharpening shader once each, whatever their shapes: once for every
@@ -110,6 +110,39 @@ int LauncherUiTest::libraryPerf(HWND window) {
         }
         const bool real = GetEnvironmentVariableW(L"LAUNCHME_UI_ART_LIBRARY", nullptr, 0) > 0; // Full-size pictures need no sharpening here.
         if (most != 2 && !real) { std::cout << "backgrounds sharpened in one frame: " << most << "\n"; return 31002; }
+    }
+    // LAUNCHME_PERF_ROMS: a ROM folder of that many games on top: what they take in memory, on the shelves and in the library.
+    if (const int roms = std::clamp(number(L"LAUNCHME_PERF_ROMS", 0), 0, 200000)) {
+        const auto heap = [] {
+#ifdef __APPLE__
+            malloc_statistics_t stats{}; malloc_zone_statistics(nullptr, &stats); return static_cast<double>(stats.size_in_use) / (1 << 20);
+#else
+            return 0.0;
+#endif
+        };
+        const double without = heap();
+        auto setup = std::make_shared<emulation_scan::Setup>(); setup->paths.roms = L"D:\\Emulation\\roms";
+        std::vector<Game> games; games.reserve(static_cast<size_t>(roms));
+        static constexpr const wchar_t* systems[] = {L"snes", L"psx", L"n64", L"gba", L"megadrive", L"ps2", L"nes", L"gc"};
+        for (int i = 0; i < roms; ++i) {
+            const std::wstring system = systems[i % 8], title = name(static_cast<uint32_t>(i)) + L" (Europe) (En,Fr,De)";
+            Game game; game.kind = GameKind::nonsteam; game.source = GameSource::custom; game.name = title; game.platform = system; game.installed = true;
+            game.app_id = 0x80000000u + static_cast<uint32_t>(i); game.shortcut_id = (static_cast<uint64_t>(game.app_id) << 32) | 0x02000000ULL;
+            game.rom = L"D:\\Emulation\\roms\\" + system + L"\\" + title + L".zip"; game.install_directory = L"D:\\Emulation\\roms\\" + system;
+            game.play_action.edit().target = L"D:\\Emulation\\RetroArch\\retroarch.exe"; game.play_action.edit().working_directory = L"D:\\Emulation\\RetroArch";
+            game.play_action.edit().arguments = L"-L \"D:\\Emulation\\RetroArch\\cores\\" + system + L"_libretro.dll\" \"" + std::wstring(game.rom.wstring()) + L"\"";
+            games.push_back(std::move(game));
+        }
+        const double made = heap();
+        app.settings_.emulation_source = AppSettings::EmulationSource::roms; app.settings_.show_emulation = true;
+        app.onRomScan(app.rom_scan_generation_, setup, std::move(games));
+        const double shelves = heap();
+        app.openLibrary(); app.paint();
+        std::cout << "roms " << roms << ": sizeof(Game)=" << sizeof(Game) << std::fixed << std::setprecision(1) << " one list=" << made - without
+                  << " MB, everywhere=" << shelves - without << " MB, library open=" << heap() - without << " MB, cards=" << app.cards_.size() << "\n" << std::flush;
+        measure("roms");
+        if (app.cards_.size() < static_cast<size_t>(roms)) return 31005;
+        return 0;
     }
     if (only == -2) return 0;
     for (const int mode : {0, 1, 2, 3, 5, 9, 10, 11, 12, 13, 14, 15}) {

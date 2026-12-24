@@ -59,9 +59,7 @@ void Renderer::resetCovers(size_t count, bool preserve_background) {
 void Renderer::remapCovers(const std::vector<size_t>& from, bool preserve_background) {
     if (!preserve_background) { hero_shown_ = {}; hero_leaving_ = {}; kept_hero_ = {}; hero_mix_ = 1; hero_detail_seen_ = 0; }
     const auto remap = [&](auto& list) {
-        std::remove_reference_t<decltype(list)> next(from.size());
-        for (size_t i = 0; i < from.size(); ++i) if (from[i] < list.size()) next[i] = std::move(list[from[i]]);
-        list = std::move(next);
+        list.remap(from);
     };
     remap(covers_); remap(logos_); remap(heroes_); remap(posters_); remap(discs_); remap(tile_thumbnails_);
     ++slot_generation_;
@@ -71,6 +69,23 @@ void Renderer::keepCovers(size_t keep, size_t count) {
     ++slot_generation_;
     for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) { list->resize(std::min(keep, list->size())); list->resize(count); }
     tile_thumbnails_.resize(std::min(keep, tile_thumbnails_.size())); tile_thumbnails_.resize(count);
+}
+
+void Renderer::usedCards(std::vector<uint32_t>& cards) const {
+    cards.clear();
+    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) cards.insert(cards.end(), list->used().begin(), list->used().end());
+    std::sort(cards.begin(), cards.end());
+    cards.erase(std::unique(cards.begin(), cards.end()), cards.end());
+}
+
+void Renderer::pruneSlots() {
+    if (--prune_wait_ > 0) return;
+    prune_wait_ = 60;
+    const auto unused = [](const Cover& cover) {
+        return !cover.loaded() && !cover.decoding && !cover.bitmap && !cover.steelbook && cover.focus.x == 0.5f && cover.focus.y == 0.5f;
+    };
+    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) list->prune(unused);
+    tile_thumbnails_.prune([&](const auto& tile) { return std::all_of(tile.begin(), tile.end(), unused); });
 }
 
 void Renderer::setTileThumbnail(size_t index, int slot, ImageBytes pixels, CropFocus focus) {
@@ -153,8 +168,8 @@ void Renderer::redecode(Cover& cover, uint32_t short_edge) {
 void Renderer::rankArt(size_t index, int rank) {
     // Pending decodes take it now; finished ones waiting for upload use it for their order.
     const auto set = [](Cover& cover, int priority) { if (cover.decoding) cover.decoding->priority.store(priority, std::memory_order_relaxed); };
-    if (index < posters_.size()) set(posters_[index], 1 + rank * 2);
-    if (index < covers_.size()) set(covers_[index], 2 + rank * 2);
+    if (auto* poster = posters_.find(index)) set(*poster, 1 + rank * 2);
+    if (auto* cover = covers_.find(index)) set(*cover, 2 + rank * 2);
 }
 
 size_t Renderer::artBytes(size_t index) const {
@@ -202,8 +217,11 @@ void Renderer::wantEdge(Cover& cover, float magnify) {
 void Renderer::releaseGraphics() {
     discardTarget();
     const auto empty = [&](Cover& cover) { if (cover.loaded()) art_lost_ = true; cover = {}; };
-    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &launch_art_}) for (auto& cover : *list) empty(cover);
+    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) for (auto& cover : *list) empty(cover);
+    for (auto& cover : launch_art_) empty(cover);
     for (auto& tile : tile_thumbnails_) for (auto& thumbnail : tile) empty(thumbnail);
+    prune_wait_ = 0;
+    pruneSlots();
     kept_hero_ = {};
     for (auto& [id, image] : companion_feed_images_) image.decoding.reset();
     text_layouts_.clear();
@@ -471,7 +489,8 @@ Renderer::TextureStats Renderer::textureStats() const {
             ++stats.bitmaps; stats.bytes += static_cast<size_t>(relief.width) * relief.height * 4;
         }
     };
-    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &launch_art_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
+    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) for (const auto& cover : *list) count(cover);
+    for (const auto* list : {&launch_art_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
                              &psfive_shots_, &psfive_similar_, &desktop_recent_, &find_thumbs_, &band_covers_, &switcher_covers_, &place_images_})
         for (const auto& cover : *list) count(cover);
     count(wallpaper_);

@@ -59,7 +59,7 @@ inline std::wstring gamePath(const Game& game) {
     if (!game.rom.empty()) return game.rom.wstring();
     if (!game.executable.empty()) return game.executable.wstring();
     if (!game.install_directory.empty()) return game.install_directory.wstring();
-    return game.play_action.target;
+    return game.play_action->target;
 }
 struct Layout {
     float width, height;

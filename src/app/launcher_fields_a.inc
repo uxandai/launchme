@@ -32,7 +32,11 @@
     // Every frame: the launcher behind a game (its window in front on this monitor, covering it) or
     // minimized for release_delay gives its graphics and artwork back (releaseMemory); in front
     // again, the next paint builds them anew (restoreMemory). Lost art slots are bound again.
-    static constexpr uint64_t memory_release_delay_ms = 8000;
+    static constexpr uint64_t memory_release_delay_ms = 8000, memory_cold_delay_ms = 120000; // The second one without the low memory mode.
+    static constexpr size_t warm_art_budget = size_t{12} << 20;
+    bool memory_warm_ = false; // Out of view: only the pictures around the focus are left (enterWarm).
+    void enterWarm();
+    void leaveWarm();
     void pollMemory();
     bool launcherHidden() const;
     void releaseMemory();
@@ -820,6 +824,13 @@
     std::vector<std::wstring> category_titles_;
     Category private_category_; // Title follows the language in buildShelves().
     LruCache<CachedArt, CachedArtBytes> art_{art_budget};
+    // The TV grid's look-ahead (dropPassedArt): the games of the screens around the last one, and how it moves.
+    std::unordered_set<std::string> grid_asked_;
+    size_t grid_first_ = 0;
+    std::chrono::steady_clock::time_point grid_moved_{};
+    bool grid_back_ = false, grid_fast_ = false;
+    void dropPassedArt(size_t first, size_t end);
+    std::vector<uint32_t> used_cards_; // Renderer::usedCards' answer, its room kept between looks.
     std::vector<GameCard> cards_;
     Audio audio_;
     VolumeMonitor volume_monitor_;

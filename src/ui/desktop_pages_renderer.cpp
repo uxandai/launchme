@@ -122,7 +122,7 @@ void Renderer::drawDesktopDownloadsPage() {
             }
             const float text_left = cover.right + 14, width = std::max(40.0f, text_right - text_left);
             const bool bar = row.moving && !row.finishing;
-            textLine(cards_ && i < cards_->size() ? (*cards_)[i].game.name : row.store, text_left, r.top + (bar ? 20.0f : 27.0f), width, desktop_strong_font_.Get(), palette::text(vis));
+            textLine(cards_ && i < cards_->size() ? (*cards_)[i].game.name.get() : row.store, text_left, r.top + (bar ? 20.0f : 27.0f), width, desktop_strong_font_.Get(), palette::text(vis));
             std::wstring meta = row.store;
             const auto add = [&](const std::wstring& part) { if (!part.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + part; };
             add(row.status); add(row.amount);

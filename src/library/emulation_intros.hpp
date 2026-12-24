@@ -50,7 +50,7 @@ inline std::wstring slugForGame(const Game& game) {
     if (console.empty()) return {};
     if (console == L"Wii / GameCube") {
         const auto rom = detail::lower(game.rom.wstring());
-        const auto args = detail::lower(game.play_action.arguments);
+        const auto args = detail::lower(game.play_action->arguments);
         const auto ext = detail::lower(game.rom.extension().wstring());
         if (ext == L".gcm" || ext == L".gcz" || ext == L".ciso" ||
             detail::containsAny(rom, {L"\\gc\\", L"/gc/", L"\\gamecube\\", L"/gamecube/", L"\\ngc\\", L"/ngc/"}) ||

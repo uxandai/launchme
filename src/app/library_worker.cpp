@@ -154,7 +154,7 @@ void Launcher::startLibraryWorker() {
             };
             for (const auto* list : {&message.games, &message.private_games}) { mix(list->size()); for (const auto& item : *list) game(item); }
             mix(message.shortcuts.size());
-            for (const auto& shortcut : message.shortcuts) { game(shortcut.game); mix(shortcut.hidden); text(shortcut.game.play_action.arguments); }
+            for (const auto& shortcut : message.shortcuts) { game(shortcut.game); mix(shortcut.hidden); text(shortcut.game.play_action->arguments); }
             mix(message.collections.size());
             for (const auto& collection : message.collections) {
                 text(collection.name); for (const char c : collection.id) mix(static_cast<uint8_t>(c));

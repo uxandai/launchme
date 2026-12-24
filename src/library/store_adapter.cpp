@@ -70,14 +70,14 @@ void planActions(Game& game, const std::wstring& client, const std::wstring& ins
                                 L" /command=runGame /path=" + command_line::quoteArgument(install_directory)};
         break;
     case GameSource::battlenet:
-        game.install_action.kind = ActionKind::open_client;
+        game.install_action.edit().kind = ActionKind::open_client;
         if (clientPath(client)) {
             game.play_action = {client, L"--exec=" + command_line::quoteArgument(L"launch " + id)};
             game.install_action = {client, {}, {}, ActionKind::open_client};
         }
         break;
     case GameSource::ea:
-        game.install_action.kind = ActionKind::open_client;
+        game.install_action.edit().kind = ActionKind::open_client;
         game.play_action = {L"origin2://game/launch?offerIds=" + id};
         if (clientPath(client)) game.install_action = {client, {}, {}, ActionKind::open_client};
         break;
@@ -87,8 +87,8 @@ void planActions(Game& game, const std::wstring& client, const std::wstring& ins
 #ifndef _WIN32
         if (clientPath(client)) { // Ubisoft Connect in a prefix: given the address itself, as Windows gives it.
             const auto folder = std::filesystem::path(client).parent_path();
-            game.play_action = {client, game.play_action.target, folder};
-            game.install_action = {client, game.install_action.target, folder, ActionKind::install};
+            game.play_action = {client, game.play_action->target, folder};
+            game.install_action = {client, game.install_action->target, folder, ActionKind::install};
         }
 #endif
         break;
@@ -226,7 +226,7 @@ GameAction primaryGameAction(const Game& game) {
         return {steamActionUrl(game), {}, {}, game.installation.active() || game.preloaded ? ActionKind::open_client :
                                               game.installed ? ActionKind::play : ActionKind::install};
     // User-added games (src/library/custom_games.cpp): a missing file has nothing to open.
-    if (localFileGame(game.source)) return game.installed ? game.play_action : GameAction{};
+    if (localFileGame(game.source)) return game.installed ? game.play_action.get() : GameAction{};
     const auto adapter = makeStoreAdapter(game.source);
     return adapter ? adapter->action(game) : GameAction{};
 }

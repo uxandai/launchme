@@ -21,8 +21,8 @@ int main(int argc, char** argv) {
         const auto result = scan(setup);
         out(L"games: " + std::to_wstring(result.games.size()) + L", hidden " + std::to_wstring(result.hidden) + L", excluded " + std::to_wstring(result.excluded) + L"\n");
         for (const auto& game : result.games)
-            out(game.platform + L" | " + game.name + L" | " + game.rom.wstring() + L"\n    " + game.play_action.target + L" " + game.play_action.arguments +
-                L"  [" + game.play_action.working_directory.wstring() + L"]\n");
+            out(game.platform + L" | " + game.name + L" | " + game.rom.wstring() + L"\n    " + game.play_action->target + L" " + game.play_action->arguments +
+                L"  [" + game.play_action->working_directory.wstring() + L"]\n");
         return 0;
     }
     // Globs as Steam ROM Manager reads them.
@@ -152,10 +152,10 @@ int main(int argc, char** argv) {
             if (!motorstorm || !demons || result.system_counts.at(L"ps3") != 2 || !bloodborne || !cusa || !vita || !monkey) return 48;
             const auto* halo = game(L"Xbox", L"Halo");
             if (!halo || !game(L"Xbox", L"Fable") || result.system_counts.at(L"xbox") != 2 ||
-                halo->play_action.target.find(L"xbased.exe") == std::wstring::npos ||
-                halo->play_action.arguments != L"\"" + (roms / L"xbox" / L"Halo (USA).chd").wstring() + L"\"") return 93;
-            if (motorstorm->play_action.target.find(L"rpcs3.exe") == std::wstring::npos ||
-                motorstorm->play_action.arguments != L"--no-gui \"" + (roms / L"ps3" / L"MotorStorm - Apocalypse (Europe) (En,Fr,Pl) (v02.00).iso").wstring() + L"\"")
+                halo->play_action->target.find(L"xbased.exe") == std::wstring::npos ||
+                halo->play_action->arguments != L"\"" + (roms / L"xbox" / L"Halo (USA).chd").wstring() + L"\"") return 93;
+            if (motorstorm->play_action->target.find(L"rpcs3.exe") == std::wstring::npos ||
+                motorstorm->play_action->arguments != L"--no-gui \"" + (roms / L"ps3" / L"MotorStorm - Apocalypse (Europe) (En,Fr,Pl) (v02.00).iso").wstring() + L"\"")
                 return 89;
             // Standalone PS3 Blu-ray .iso outside roms\ps3 (sector 1 header or PS3VOLUME PVD).
             {
@@ -170,12 +170,12 @@ int main(int argc, char** argv) {
                 if (guessPlatform(bd_iso) != L"PS3") return 91;
             }
             // No EmuDeck launcher for shadPS4: its shortcut starts itself; the game's folder goes to the program.
-            if (bloodborne->play_action.target != (roms / L"ps4" / L"shortcuts" / L"Bloodborne.lnk").wstring()) return 49;
-            if (cusa->play_action.target.find(L"shadPS4QtLauncher.exe") == std::wstring::npos ||
-                cusa->play_action.arguments.find(L"eboot.bin") == std::wstring::npos) return 50;
+            if (bloodborne->play_action->target != (roms / L"ps4" / L"shortcuts" / L"Bloodborne.lnk").wstring()) return 49;
+            if (cusa->play_action->target.find(L"shadPS4QtLauncher.exe") == std::wstring::npos ||
+                cusa->play_action->arguments.find(L"eboot.bin") == std::wstring::npos) return 50;
             // Vita3K by its title ID; ScummVM through EmuDeck's launcher with the file in its --path word.
-            if (vita->play_action.arguments != L"-F -r \"PCSE00000\"") return 51;
-            if (!monkey->play_action.hidden || monkey->play_action.arguments.find(L"'--path=" + (roms / L"scummvm" / L"Monkey Island" / L"monkey.scummvm").wstring() + L"'") ==
+            if (vita->play_action->arguments != L"-F -r \"PCSE00000\"") return 51;
+            if (!monkey->play_action->hidden || monkey->play_action->arguments.find(L"'--path=" + (roms / L"scummvm" / L"Monkey Island" / L"monkey.scummvm").wstring() + L"'") ==
                 std::wstring::npos) return 52;
             // RetroArch without the system's core: missing; with it: not.
             const auto retroarch = emulators / L"RetroArch" / L"retroarch.exe";
@@ -214,10 +214,10 @@ int main(int argc, char** argv) {
             result.system_counts[L"switch2"] != 2 || result.system_counts[L"switch"] != 2) return 71;
         for (const auto& game : result.games) {
             if (game.platform == L"PS2" && game.name != L"New Game") return 72;
-            if (game.platform == L"PS5" && (game.play_action.target != manual.wstring() ||
-                game.play_action.arguments != L"--game \"" + game.rom.wstring() + L"\" --custom")) return 73;
+            if (game.platform == L"PS5" && (game.play_action->target != manual.wstring() ||
+                game.play_action->arguments != L"--game \"" + game.rom.wstring() + L"\" --custom")) return 73;
             if (game.platform == L"PS5" && game.name != L"New Sony" && game.name != L"Another Sony") return 81;
-            if (game.platform == L"Switch 2" && game.play_action.target != pcsx2.wstring()) return 74;
+            if (game.platform == L"Switch 2" && game.play_action->target != pcsx2.wstring()) return 74;
         }
         // Missing override: no silent fallback to the old folder. Reset: defaults are scanned again.
         choices.roms["switch"] = root / L"Disconnected";

@@ -155,8 +155,30 @@ struct MaskKey {
     std::vector<uint64_t> parts;
     bool operator<(const MaskKey& other) const { return parts < other.parts; }
 };
-struct KeptMask { Mask mask; std::vector<std::shared_ptr<void>> alive; };
-std::map<MaskKey, KeptMask>& masks() { static std::map<MaskKey, KeptMask> value; return value; }
+std::map<MaskKey, Mask>& masks() { static std::map<MaskKey, Mask> value; return value; }
+size_t maskBytes(const Mask& mask) { return static_cast<size_t>(mask.texture.width) * mask.texture.height; }
+constexpr size_t mask_budget = size_t{48} << 20; // Of the kept ones; a frame that needs more has it.
+
+// A shape by what it looks like on the device's pixels, not by its object: the interface makes most of its paths
+// anew for every frame, and a row of tiles draws one outline at many places.
+void keyPath(MaskKey& key, const Path& path, const Matrix& m) {
+    uint64_t a = 0xcbf29ce484222325ull, b = 0x9e3779b97f4a7c15ull;
+    const auto mix = [&](uint64_t value) {
+        a = (a ^ value) * 0x100000001b3ull;
+        a ^= a >> 29;
+        b = (b + value) * 0xbf58476d1ce4e5b9ull;
+        b ^= b >> 31;
+    };
+    for (const Verb verb : path.verbs) mix(static_cast<uint64_t>(verb) + 1);
+    for (const Point& point : path.points) {
+        const Point at = m.map(point);
+        // Points closer than 1/16 pixel look the same.
+        mix(static_cast<uint64_t>(static_cast<uint32_t>(std::lround(at.x * 16))) << 32 | static_cast<uint32_t>(std::lround(at.y * 16)));
+    }
+    key.parts.push_back(a);
+    key.parts.push_back(b);
+    key.parts.push_back(static_cast<uint64_t>(path.points.size()) << 1 | path.even_odd);
+}
 
 CGPathRef cgPath(const Path& path, const Matrix& m) {
     CGMutablePathRef out = CGPathCreateMutable();
@@ -446,16 +468,13 @@ private:
         if (clip_.nothing) return;
         clip_.paths.push_back({path, matrix});
         MaskKey key{{1}};
-        std::vector<std::shared_ptr<void>> alive;
         for (const auto& [item, m] : clip_.paths) {
-            if (!item->native) item->native = std::make_shared<char>();
-            key.parts.push_back(reinterpret_cast<uintptr_t>(item->native.get()) << 1 | item->even_odd);
-            keyMatrix(key, m);
-            alive.push_back(item->native);
+            keyPath(key, *item, m);
+            if (m.hasPerspective()) keyMatrix(key, m); // Its curves bend between the points.
         }
         const Rect all = target_.layer ? Rect::XYWH(0, 0, static_cast<float>(width_), static_cast<float>(height_)) : target_.area;
         key.parts.push_back(bits(all.width(), all.height()));
-        clip_.mask = kept(key, std::move(alive), [&]() -> std::optional<Mask> {
+        clip_.mask = kept(key, [&]() -> std::optional<Mask> {
             std::vector<Filled> shapes;
             for (const auto& [item, m] : clip_.paths) shapes.push_back({cgPath(*item, m), item->even_odd});
             auto mask = rasterize(shapes, all);
@@ -465,16 +484,16 @@ private:
         if (!clip_.mask || !clip_.rect.intersect(clip_.mask->area)) clip_.nothing = true;
     }
 
-    template <class Make> std::optional<Mask> kept(const MaskKey& key, std::vector<std::shared_ptr<void>> alive, Make make) {
+    template <class Make> std::optional<Mask> kept(const MaskKey& key, Make make) {
         auto& all = masks();
         if (const auto it = all.find(key); it != all.end()) {
-            it->second.mask.used = device().frame;
-            return it->second.mask;
+            it->second.used = device().frame;
+            return it->second;
         }
         auto mask = make();
         if (!mask) return std::nullopt;
         mask->used = device().frame;
-        all[key] = {*mask, std::move(alive)};
+        all[key] = *mask;
         return mask;
     }
 
@@ -703,15 +722,24 @@ private:
         const float grow = c.paint.stroke ? c.paint.width * std::max(1.0f, c.paint.join == kImpellerStrokeJoinMiter ? c.paint.miter : 1.0f) : 0;
         if (blurred(c, mapped(c.matrix, c.path->bounds().outset(grow, grow), target_.area), [&](const Command& plain) { path(plain); })) return;
         if (clip_.nothing) return;
-        MaskKey key{{2, reinterpret_cast<uintptr_t>(c.path->native.get()) << 1 | c.path->even_odd}};
+        if (c.path->points.empty()) return;
+        MaskKey key{{2}};
         // Whole pixels moved: the same mask elsewhere.
         Matrix placed = c.matrix;
         float dx = 0, dy = 0;
         if (!placed.hasPerspective()) {
-            dx = std::floor(placed.v[2]); dy = std::floor(placed.v[5]);
-            placed.v[2] -= dx; placed.v[5] -= dy;
+            const Point corner = placed.map(c.path->points.front());
+            dx = std::floor(corner.x); dy = std::floor(corner.y);
+            // Quarters of a pixel, like the letters: a list gliding by draws from the same few masks.
+            placed.v[2] += std::round((corner.x - dx) * 4) / 4 - corner.x;
+            placed.v[5] += std::round((corner.y - dy) * 4) / 4 - corner.y;
         }
-        keyMatrix(key, placed);
+        keyPath(key, *c.path, placed);
+        if (c.paint.stroke || placed.hasPerspective()) { // The pen follows the transform.
+            Matrix turned = placed;
+            if (!placed.hasPerspective()) turned.v[2] = turned.v[5] = 0;
+            keyMatrix(key, turned);
+        }
         if (c.paint.stroke) {
             key.parts.push_back(bits(c.paint.width, c.paint.miter));
             key.parts.push_back(static_cast<uint64_t>(c.paint.cap) << 8 | c.paint.join);
@@ -725,7 +753,7 @@ private:
         const Rect screen = Rect::XYWH(0, 0, static_cast<float>(width_), static_cast<float>(height_)).offset(-dx, -dy);
         const Rect whole = mapped(placed, c.path->bounds().outset(grow, grow), screen);
         std::optional<Mask> mask;
-        if (whole.width() <= width_ * 1.5f && whole.height() <= height_ * 1.5f) mask = kept(key, {c.path->native}, [&] { return make(whole.outset(2, 2)); });
+        if (whole.width() <= width_ * 1.5f && whole.height() <= height_ * 1.5f) mask = kept(key, [&] { return make(whole.outset(2, 2)); });
         else mask = make(screen.outset(2, 2));
         if (outline) CGPathRelease(outline);
         if (!mask) return;
@@ -830,7 +858,7 @@ private:
             CGPathRelease(glyph);
             MaskKey key{{3, fontNumber(run.font), run.glyphs[i]}};
             keyMatrix(key, at);
-            const auto mask = kept(key, {}, [&] { return rasterize({{placed, false}}, Rect::XYWH(0, 0, static_cast<float>(width_), static_cast<float>(height_)).outset(2, 2)); });
+            const auto mask = kept(key, [&] { return rasterize({{placed, false}}, Rect::XYWH(0, 0, static_cast<float>(width_), static_cast<float>(height_)).outset(2, 2)); });
             CGPathRelease(placed);
             if (!mask) continue;
             Uniforms u = base(c.matrix, {});
@@ -959,7 +987,20 @@ bool render(id<MTLCommandBuffer> commands, id<MTLTexture> target, int width, int
 void rendererFrameEnded() {
     const uint64_t frame = device().frame;
     std::erase_if(pool(), [&](const Pooled& item) { return item.used + 90 < frame; });
-    if (frame % 60 == 0) std::erase_if(masks(), [&](const auto& item) { return item.second.mask.used + 180 < frame; });
+    if (frame % 15 == 0) std::erase_if(masks(), [&](const auto& item) { return item.second.used + 180 < frame; });
+    // Something grew or turned through many shapes: the oldest go first, those of the frame just drawn stay.
+    size_t bytes = 0;
+    for (const auto& [key, mask] : masks()) bytes += maskBytes(mask);
+    if (bytes > mask_budget) {
+        std::vector<std::map<MaskKey, Mask>::iterator> old;
+        for (auto it = masks().begin(); it != masks().end(); ++it) if (it->second.used + 1 < frame) old.push_back(it);
+        std::sort(old.begin(), old.end(), [](const auto& a, const auto& b) { return a->second.used < b->second.used; });
+        for (const auto& it : old) {
+            if (bytes <= mask_budget * 3 / 4) break;
+            bytes -= maskBytes(it->second);
+            masks().erase(it);
+        }
+    }
     if (auto& a = atlas(); a.pages.size() > 6) { a.pages.clear(); a.glyphs.clear(); }
 }
 

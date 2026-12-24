@@ -310,7 +310,7 @@ void Launcher::rebuildProfile() {
     std::unordered_map<std::string, const Game*> games;
     for (const auto& game : public_library_)
         if (isGame(game) && game.visibility == GameVisibility::public_game) games.emplace(gameKey(game), &game);
-    const auto nameOf = [&](const std::string& key) {
+    const auto nameOf = [&](const std::string& key) -> std::wstring {
         if (const auto found = games.find(key); found != games.end()) return found->second->name;
         if (const auto found = journal_.names.find(key); found != journal_.names.end()) return found->second;
         if (const auto found = history_.names.find(key); found != history_.names.end()) return found->second;

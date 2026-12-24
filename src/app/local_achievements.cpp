@@ -12,7 +12,7 @@ constexpr uint64_t fresh_ms = 10 * 60000, lost_ms = 60000;
 
 std::filesystem::path Launcher::localAchievementsFolder(const Game& game) const {
     if (!isGame(game) || appEntry(game) || !localFileGame(game.source)) return {};
-    std::filesystem::path folder = game.source == GameSource::drmfree && !game.install_directory.empty() ? game.install_directory :
+    std::filesystem::path folder = game.source == GameSource::drmfree && !game.install_directory.empty() ? game.install_directory.get() :
                                    game.executable.empty() ? std::filesystem::path{} : game.executable.parent_path();
     // A program straight on a drive ("Moje gry") is not a game folder worth walking.
     if (folder.empty() || !folder.is_absolute() || folder == folder.root_path()) return {};
