@@ -106,6 +106,9 @@ std::wstring Launcher::protonDbLabel(const Game& game) {
 
 GameBadge Launcher::antiCheatBadge(const Game& game) {
     if (!isGame(game)) return {};
+#if (defined(_WIN32) || defined(__APPLE__)) && !defined(LAUNCHME_UI_TEST)
+    return {}; // AreWeAntiCheatYet tells of Linux and Proton: elsewhere "does not work" would be wrong.
+#else
     if (!anticheat_db_) {
         if (!runtime_started_ || anticheat_requested_) return {};
         anticheat_requested_ = true;
@@ -130,4 +133,5 @@ GameBadge Launcher::antiCheatBadge(const Game& game) {
     const auto info = anticheat_db_->resolve(q);
     if (!info) return {};
     return {compat_intel::statusBadgeLabel(*info), compat_intel::blocked(*info) ? GameBadge::Mark::blocked : GameBadge::Mark::allowed};
+#endif
 }

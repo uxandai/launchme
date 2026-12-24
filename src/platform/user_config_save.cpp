@@ -204,6 +204,17 @@ std::string settingsText(const AppSettings& settings) {
     output << "xmb_compact=" << settings.xmb_compact << '\n';
     output << "xmb_hide_meta=" << settings.xmb_hide_meta << '\n';
     output << "blades_categories=" << settings.blades_categories << '\n';
+    output << "blades_library=" << settings.blades_library << '\n';
+    output << "blades_stores=" << settings.blades_stores << '\n';
+    output << "blades_downloads=" << settings.blades_downloads << '\n';
+    output << "blades_shots=" << settings.blades_shots << '\n';
+    output << "blades_glance=" << settings.blades_glance << '\n';
+    output << "blades_assistant=" << settings.blades_assistant << '\n';
+    output << "blades_music=" << settings.blades_music << '\n';
+    output << "blades_achievements=" << settings.blades_achievements << '\n';
+    output << "blades_longest=" << settings.blades_longest << '\n';
+    output << "blades_gallery=" << settings.blades_gallery << '\n';
+    output << "blades_phone=" << settings.blades_phone << '\n';
     output << "panel_combined=" << settings.panel_combined << '\n';
     output << "panel_icons_left=" << settings.panel_icons_left << '\n';
     output << "settings_icons_top=" << settings.settings_icons_top << '\n';
@@ -376,6 +387,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "companion_claude_model=" << settings.companion_claude_model << '\n';
     output << "companion_ollama_model=" << settings.companion_ollama_model << '\n';
     output << "companion_ollama_host=" << text_encoding::utf8Lenient(settings.companion_ollama_host) << '\n';
+    output << "companion_model_in_game=" << AppSettings::companion_model_in_game_keys[static_cast<size_t>(settings.companion_model_in_game)] << '\n';
+    output << "companion_brief=" << settings.companion_brief << '\n';
     output << "companion_model_info=" << settings.companion_model_info << '\n';
     output << "companion_typing=" << settings.companion_typing << '\n';
     output << "companion_weather=" << settings.companion_weather << '\n';

@@ -346,6 +346,7 @@ int LauncherUiTest::companionReplyLength(HWND window) {
     app.settings_.companion = true; app.settings_.companion_look = "hana"; app.settings_.companion_guests = false;
     app.settings_.companion_memory = app.settings_.companion_notes = false;
     app.settings_.companion_voice = AppSettings::CompanionVoice::off;
+    app.settings_.companion_brief = false; // The full prompt is what this one reads.
     app.settings_.companion_provider = AppSettings::CompanionProvider::ollama;
     app.settings_.companion_ollama_host = L"http://127.0.0.1:11434/"; app.settings_.companion_ollama_model = "fixture";
     app.settings_.screen_transitions = false;
@@ -413,7 +414,7 @@ int LauncherUiTest::companionReplyLength(HWND window) {
     auto request = body();
     const auto parsed = json::parse(request);
     if (request.find("17 słów") == request.npos || request.find("sila_uczucia") == request.npos || request.find("komunikatorze") != request.npos ||
-        !parsed || !parsed->get("options") || parsed->get("options")->get("num_predict")->intOr() < companion::replyStyle(Length::brief).tokens(420) + 300 + companion::thought_room) return 8110;
+        !parsed || !parsed->get("options") || parsed->get("options")->get("num_predict")->intOr() < companion::replyStyle(Length::brief).tokens(420) + 300) return 8110; // Local models do not think: no room for it.
     app.companionFlush(); app.companionSend(L"Jeszcze raz");
     if (!wait() || body().find("50 słów") == std::string::npos || app.companion_.reply_length != Length::full) return 8111;
     app.companionFlush();

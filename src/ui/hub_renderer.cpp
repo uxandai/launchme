@@ -111,7 +111,8 @@ void Renderer::drawHubPage() {
     if (layout.kind == hub_layout::Kind::games_and_places) {
         const float poster = 2.0f / 3.0f, wide = layout.wide() / layout.rowHeight();
         const auto unfolded = [&](const GameCard& card) { return std::clamp((card.aspect - poster) / std::max(0.01f, wide - poster), 0.0f, 1.0f); };
-        target_->PushAxisAlignedClip(D2D1::RectF(layout.left - 24, layout.top - 34, layout.width - layout.right + 24, layout.top + layout.rowHeight() + 38), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        // No edge of its own at the sides: the row goes on under the blades, whose curve cuts it (drawn after the page).
+        target_->PushAxisAlignedClip(D2D1::RectF(0, layout.top - 34, layout.width, layout.top + layout.rowHeight() + 38), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         const float previous_corner = squircle_corner_;
         squircle_corner_ = 0.4f;
         for (size_t i = 0; i < cards.size(); ++i) {

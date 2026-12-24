@@ -44,6 +44,8 @@ struct CompanionAccess {
     std::string model;
     std::filesystem::path config;
     std::function<companion::Probe()> probe;
+    bool brief = false;   // The short prompt, for a model on this computer or in the home network.
+    bool resting = false; // A game is on: a model on this computer is not woken by anything but the player's words.
     companion::Connection resolve() const;
 };
 // One item of her mind's screen (Launcher::companionMindItems).

@@ -35,6 +35,9 @@ struct Features {
     bool achievements = false, friends = false, collections = false, history = false, roulette = false;
 };
 std::string declarations(const Features& features);
+// For a small local model: a library search with its few most useful filters and the session plan. Every
+// declaration costs it reading time, and with fourteen of them it picks badly.
+std::string briefDeclarations();
 
 struct AchievementItem {
     std::wstring name, description;

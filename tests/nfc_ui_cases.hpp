@@ -52,7 +52,7 @@ int LauncherUiTest::nfcCartridges(HWND window) {
 
     // 1. Tryb TV: Właściwości gry shows Gra, Media, Uruchamianie, Pliki i dodatki.
     app.openLaunchEditor(first);
-    if (!app.customEditorOpen() || !editor.nfc_offered || !editor.music_offered || editor.tabCount() != 4) return 24101;
+    if (!app.customEditorOpen() || !editor.nfc_offered || !editor.music_offered || editor.tabCount() != 4 + (editor.mods_offered ? 1 : 0)) return 24101; // Mody: Windows.
     // Step to Pliki i dodatki (the last tab).
     app.customEditorTab(ui::Tab::extras);
     if (!editor.extras() || editor.nfc() || editor.nfcCount() || editor.focus != Item::tab_extras) return 24102; // No reader, no card: nothing about cards.

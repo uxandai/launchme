@@ -822,6 +822,19 @@
     void companionAssetsCheck(bool force = false);
     void companionAssetsDownload();
     settings_ui::Row companionAssetsRow() const;
+    // Her own Ollama server (companion_ollama.cpp): its models, their memory, and room for a game.
+    launcher_state::CompanionOllamaState companion_ollama_;
+    bool companionOllamaHere() const;
+    bool companionModelRests() const;
+    void companionModelRelease();
+    void companionModelUnload(bool for_game);
+    void companionModelReturn();
+    void companionOllamaLook(bool again = false);
+    void companionModelChoose(const std::string& name);
+    void companionModelPull(const std::string& name);
+    void companionModelPulled(const std::shared_ptr<std::atomic_bool>& stop, const std::string& name, uint32_t status, const companion::ollama::Progress& progress);
+    std::vector<settings_ui::Row> companionOllamaRows() const;
+    bool companionOllamaSetting(const settings_ui::Row& row);
     // The window (desktop_window.cpp).
     int desktop_strip_hover_ = -1; // Window button hovered over a TV screen in the desktop window.
     float windowDpi() const;

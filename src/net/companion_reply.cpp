@@ -73,6 +73,9 @@ std::wstring voiceText(std::wstring_view text) {
 Reply parseText(std::wstring_view input) {
     Reply reply;
     std::wstring text(input);
+    // A small model may write its tool call out as words (<tool_code>…): from there on nothing is hers.
+    for (const auto* call : {L"<tool_code>", L"<tool_call>", L"</tool_call>", L"<function="})
+        if (const auto at = text.find(call); at != std::wstring::npos) text.resize(at);
     reply.full = trim(input);
     // Her inner appraisal before her words (<ocena>{…}</ocena>, JSON), kept apart; unfinished, it goes to the end.
     for (const auto& [open_tag, close_tag] : {std::pair<std::wstring_view, std::wstring_view>{L"<ocena>", L"</ocena>"},
@@ -449,7 +452,8 @@ namespace {
 // `pending`: one of them is still arriving (or its tag has only begun), so nothing is said yet.
 size_t hiddenPrefixEnd(std::wstring_view text, bool& pending) {
     static constexpr std::pair<std::wstring_view, std::wstring_view> hidden[]{
-        {L"<ocena>", L"</ocena>"}, {L"<appraisal>", L"</appraisal>"}, {L"<mysl>", L"</mysl>"}, {L"<myśl>", L"</myśl>"}, {L"<thought>", L"</thought>"}};
+        {L"<ocena>", L"</ocena>"}, {L"<appraisal>", L"</appraisal>"}, {L"<mysl>", L"</mysl>"}, {L"<myśl>", L"</myśl>"}, {L"<thought>", L"</thought>"},
+        {L"<think>", L"</think>"}}; // The last: a reasoning model thinking aloud (Ollama).
     pending = false;
     size_t at = 0;
     for (;;) {
@@ -479,8 +483,10 @@ std::wstring completeSentences(std::wstring_view text) {
         return words.empty() ? std::wstring{} : trim(text.substr(0, start)) + L"\n" + words;
     }
     std::wstring_view kept = text;
-    // Her Japanese line, subconscious thought or contextual reply options come last: unfinished, they go, and the full reply before them stays.
+    // Her Japanese line, hidden notes or contextual reply options come last: unfinished, they go, and the full reply before them stays.
     for (const auto& [open_tag, close_tag] : {std::pair<std::wstring_view, std::wstring_view>{L"<ja>", L"</ja>"},
+                                              std::pair<std::wstring_view, std::wstring_view>{L"<ocena>", L"</ocena>"},
+                                              std::pair<std::wstring_view, std::wstring_view>{L"<appraisal>", L"</appraisal>"},
                                               std::pair<std::wstring_view, std::wstring_view>{L"<mysl>", L"</mysl>"},
                                               std::pair<std::wstring_view, std::wstring_view>{L"<myśl>", L"</myśl>"},
                                               std::pair<std::wstring_view, std::wstring_view>{L"<thought>", L"</thought>"},
@@ -489,7 +495,7 @@ std::wstring completeSentences(std::wstring_view text) {
         if (const auto open = kept.find(open_tag); open != std::wstring_view::npos && kept.find(close_tag, open) == std::wstring_view::npos)
             return completeSentences(trim(kept.substr(0, open)));
     }
-    if (kept.find(L"</ja>") != std::wstring_view::npos || kept.find(L"</mysl>") != std::wstring_view::npos ||
+    if (kept.find(L"</ja>") != std::wstring_view::npos || kept.find(L"</ocena>") != std::wstring_view::npos || kept.find(L"</appraisal>") != std::wstring_view::npos || kept.find(L"</mysl>") != std::wstring_view::npos ||
         kept.find(L"</myśl>") != std::wstring_view::npos || kept.find(L"</thought>") != std::wstring_view::npos ||
         kept.find(L"</opcje>") != std::wstring_view::npos || kept.find(L"</options>") != std::wstring_view::npos)
         return trim(kept); // Complete with its trailing tags.
@@ -524,16 +530,21 @@ size_t speakablePrefix(std::wstring_view whole) {
     }
     const auto text = whole;
     size_t end = text.size();
-    for (const auto* tag : {L"<ja>", L"<mysl>", L"<myśl>", L"<thought>", L"<opcje>", L"<options>", L"<ocena>"})
+    for (const auto* tag : {L"<ja>", L"<mysl>", L"<myśl>", L"<thought>", L"<opcje>", L"<options>", L"<ocena>", L"<appraisal>"})
         if (const auto open = text.find(tag); open != std::wstring_view::npos && open < end) end = open;
+    const bool said = end < text.size(); // Her hidden notes began: she has said it all, the last word too.
     if (const auto lt = text.substr(0, end).rfind(L'<'), gt = text.substr(0, end).rfind(L'>');
         lt != std::wstring_view::npos && (gt == std::wstring_view::npos || gt < lt) && end - lt <= 12) end = lt;
     // Never inside an unfinished [tag or [[Title.
     if (const auto open = text.substr(0, end).rfind(L"[["); open != std::wstring_view::npos && text.substr(0, end).find(L"]]", open) == std::wstring_view::npos) end = open;
     const auto shown = text.substr(0, end);
     if (const auto open = shown.rfind(L'['), close = shown.rfind(L']'); open != std::wstring_view::npos && (close == std::wstring_view::npos || close < open)) end = open;
-    // Whole words: up to the last space or line end before that.
     if (!end) return 0;
+    if (said) {
+        const auto last = text.substr(0, end).find_last_not_of(L" \n\r\t");
+        return last == std::wstring_view::npos ? 0 : last + 1;
+    }
+    // Whole words: up to the last space or line end before that.
     const auto space = text.substr(0, end).find_last_of(L" \n\t");
     return space == std::wstring_view::npos ? 0 : space;
 }

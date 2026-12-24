@@ -322,7 +322,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
         if (settings_.launch_animation && action.kind == ActionKind::play) startLaunchAnimation(active);
         audio_.launch();
     }
-    if (action.kind == ActionKind::play) audio_.stopMusic();
+    if (action.kind == ActionKind::play) { audio_.stopMusic(); companionModelRelease(); } // Her local model makes room first.
     pending_game_ = active;
     pending_launch_ = true;
     launch_age_ = 0;
@@ -434,7 +434,7 @@ void Launcher::finishLaunch() {
     if (result <= 32) {
         stopLaunchAnimation();
         stopEmulationIntro();
-        if (!anyActiveSession()) audio_.resumeMusic();
+        if (!anyActiveSession()) { audio_.resumeMusic(); companionModelReturn(); }
         if (result == launch_error::cancelled) return; // The user said no (UAC, the client's own dialog).
         const bool file = std::filesystem::path(action.target).has_root_path() && action.target.find(L"://") == std::wstring::npos;
         const auto title = action.kind == ActionKind::open_client ? tr(L"Nie udało się otworzyć klienta") :

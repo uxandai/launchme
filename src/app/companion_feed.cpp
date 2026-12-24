@@ -58,7 +58,7 @@ void Launcher::pollCompanionFeed(bool force) {
     if (!settings_.companion || !companion_.persist || feed.view.busy ||
         (!feed.view.configured && !companion_.chat.feed && !force) || (!force && companion_.age < 8)) return;
     const auto tick = GetTickCount64();
-    if (tick < feed.next_poll) return;
+    if (tick < feed.next_poll || companionModelRests()) return;
     feed.next_poll = tick + 5 * 60 * 1000; // Opening the phone repeatedly does not retry the model.
     feed.view.busy = true;
     const bool en = englishFeed();

@@ -617,7 +617,7 @@ void Launcher::companionMindEpisodes(std::string_view look_key, std::wstring_vie
 void Launcher::companionLifeFill() {
     // A long stretch since her last episode or talk: her diary fills in what she did (in the
     // background; her greeting does not wait for it).
-    if (!settings_.companion || !companion_.persist || !settings_.companion_memory || companion_.life_busy) return;
+    if (!settings_.companion || !companion_.persist || !settings_.companion_memory || companion_.life_busy || companionModelRests()) return;
     const auto look = companionLook();
     const auto context = companionMindContext(look);
     auto& self = companionMindState().of(context.look);

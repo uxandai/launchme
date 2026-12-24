@@ -80,6 +80,10 @@ void Launcher::companionAssetsStart() {
 void Launcher::companionAssetsCheck(bool force) {
     auto& state = companion_assets_;
     if (state.checking || state.busy || (state.manifest && !force)) return;
+    // No answer (offline): the page is built again with every news, but asks again only after a while.
+    const auto now = GetTickCount64();
+    if (!force && state.checked_at && now - state.checked_at < 10 * 60 * 1000) return;
+    state.checked_at = now;
     state.checking = true;
     const auto get = state.get; const auto alive = alive_; const auto hwnd = hwnd_; const auto generation = state.generation;
     if (!work_.start([=] {

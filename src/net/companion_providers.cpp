@@ -1,4 +1,5 @@
 #include "companion_providers.hpp"
+#include "ollama.hpp"
 #include "../platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -11,6 +12,10 @@ namespace {
 std::string utf8(std::wstring_view text) { return text_encoding::utf8Lenient(text); }
 std::optional<json::Value> parsed(const HttpResponse& response) {
     return json::parse(std::string_view(reinterpret_cast<const char*>(response.body.data()), response.body.size()), 8 * 1024 * 1024);
+}
+std::wstring withoutMark(std::wstring text) {
+    std::erase(text, changing_mark);
+    return text;
 }
 std::string number(double value) {
     char buffer[32];
@@ -33,9 +38,24 @@ std::wstring withoutThoughts(std::wstring text) {
     return text;
 }
 
+// Temperature: only Claude 4.6 and older take one other than 1.
+bool claudeTakesTemperature(std::string_view model) {
+    return model.find("-4-6") != std::string_view::npos || model.find("-4-5") != std::string_view::npos || model.find("-4-1") != std::string_view::npos;
+}
+// A text block Claude keeps in its cache up to here (tools and system come before the messages): the next
+// message of the conversation reads it back in a fraction of the time and price.
+constexpr const char* cached = ",\"cache_control\":{\"type\":\"ephemeral\"}}";
+
 std::string claudeBody(const Connection& connection, const Request& request) {
-    std::string out = "{\"model\":" + json::quote(connection.model) + ",\"max_tokens\":" + std::to_string(std::clamp(request.limit, 16, 8192)) +
-                      ",\"temperature\":" + number(std::clamp(request.temperature, 0.0f, 1.0f)) + ",\"system\":" + json::quote(utf8(request.system)) + ",\"messages\":[";
+    std::string out = "{\"model\":" + json::quote(connection.model) + ",\"max_tokens\":" + std::to_string(std::clamp(request.limit, 16, 8192));
+    if (claudeTakesTemperature(connection.model)) out += ",\"temperature\":" + number(std::clamp(request.temperature, 0.0f, 1.0f));
+    if (request.stream) out += ",\"stream\":true";
+    if (!request.plain && claudeThinks(connection.model)) out += ",\"output_config\":{\"effort\":\"low\"}"; // A chat line, not a proof.
+    const auto mark = request.system.find(changing_mark);
+    const std::wstring_view all = request.system, steady = all.substr(0, mark), changing = mark == all.npos ? std::wstring_view{} : all.substr(mark + 1);
+    out += ",\"system\":[{\"type\":\"text\",\"text\":" + json::quote(utf8(steady)) + (changing.empty() ? "}" : cached);
+    if (!changing.empty()) out += ",{\"type\":\"text\",\"text\":" + json::quote(utf8(changing)) + "}";
+    out += "],\"messages\":[";
     bool first = true;
     for (const auto& turn : alternate(request.turns)) {
         if (!first) out += ',';
@@ -50,22 +70,34 @@ std::string claudeBody(const Connection& connection, const Request& request) {
 }
 
 std::string ollamaBody(const Connection& connection, const Request& request) {
-    std::string out = "{\"model\":" + json::quote(connection.model) + ",\"stream\":false,\"messages\":[{\"role\":\"system\",\"content\":" + json::quote(utf8(request.system)) + "}";
-    for (const auto& turn : alternate(request.turns))
+    const auto system = utf8(withoutMark(request.system));
+    size_t characters = request.system.size();
+    std::string out = "{\"model\":" + json::quote(connection.model) + ",\"stream\":" + (request.stream ? "true" : "false") + ",\"messages\":[{\"role\":\"system\",\"content\":" + json::quote(system) + "}";
+    for (const auto& turn : alternate(request.turns)) {
         out += std::string(",{\"role\":\"") + (turn.user ? "user" : "assistant") + "\",\"content\":" + json::quote(utf8(turn.text)) + "}";
-    for (const auto& content : request.contents) out += "," + content;
-    // Thinking models spend part of the limit on thoughts too.
-    out += "],\"options\":{\"temperature\":" + number(std::clamp(request.temperature, 0.0f, 2.0f)) + ",\"num_predict\":" + std::to_string(std::clamp(request.limit + thought_room, 16, 16384)) + "}";
-    if (request.tools && !request.tools->declarations.empty() && !request.tools_off) out += ",\"tools\":" + ollamaTools(request.tools->declarations);
+        characters += turn.text.size();
+    }
+    for (const auto& content : request.contents) { out += "," + content; characters += content.size(); }
+    out += "]";
+    if (request.tools && !request.tools->declarations.empty() && !request.tools_off) {
+        const auto tools = ollamaTools(request.tools->declarations);
+        out += ",\"tools\":" + tools;
+        characters += tools.size();
+    }
+    // Thoughts are not part of a chat: a thinking model answers at once instead of after half a minute.
+    if (request.can_think && !request.plain) out += alwaysThinks(connection.model) ? ",\"think\":\"low\"" : ",\"think\":false";
+    if (!connection.keep_alive.empty()) out += ",\"keep_alive\":" + json::quote(connection.keep_alive);
+    out += ",\"options\":{\"temperature\":" + number(std::clamp(request.temperature, 0.0f, 2.0f)) + ",\"num_predict\":" + std::to_string(std::clamp(request.limit, 16, 16384)) +
+           ",\"num_ctx\":" + std::to_string(contextFor(connection.model, characters, request.limit)) + "}";
     return out + "}";
 }
 
 // The Responses API (Grok): instructions and turns as input items; reasoning cannot be switched off,
 // so it runs at its lowest effort (a chat line, not a proof) and nothing is stored server-side.
 std::string responsesBody(const Connection& connection, const Request& request) {
-    std::string out = "{\"model\":" + json::quote(connection.wireModel()) + ",\"store\":false,\"reasoning\":{\"effort\":\"low\"},\"max_output_tokens\":" +
+    std::string out = "{\"model\":" + json::quote(connection.wireModel()) + ",\"store\":false" + (request.stream ? ",\"stream\":true" : "") + ",\"reasoning\":{\"effort\":\"low\"},\"max_output_tokens\":" +
                       std::to_string(std::clamp(request.limit, 16, 16384)) + ",\"temperature\":" + number(std::clamp(request.temperature, 0.0f, 2.0f)) +
-                      ",\"input\":[{\"role\":\"system\",\"content\":" + json::quote(utf8(request.system)) + "}";
+                      ",\"input\":[{\"role\":\"system\",\"content\":" + json::quote(utf8(withoutMark(request.system))) + "}";
     for (const auto& turn : alternate(request.turns))
         out += std::string(",{\"role\":\"") + (turn.user ? "user" : "assistant") + "\",\"content\":" + json::quote(utf8(turn.text)) + "}";
     for (const auto& content : request.contents) out += "," + content;
@@ -131,7 +163,7 @@ std::string body(const Connection& connection, const Request& request) {
         options.tools = request.tools;
         options.tools_off = request.tools_off;
         options.thinking = request.thinking;
-        return requestBody(request.system, request.turns, request.limit, request.temperature, options);
+        return requestBody(withoutMark(request.system), request.turns, request.limit, request.temperature, options);
     }
     }
 }
@@ -298,19 +330,41 @@ Reply reply(Dialect dialect, const HttpResponse& response) {
     return finishReply(std::move(text), reason == "length", reason);
 }
 
-std::string chooseModel(const Connection& connection, const Post& transport) {
-    const bool claude_auto = connection.provider == Provider::claude && connection.model.starts_with("auto-");
-    const bool ollama_auto = connection.provider == Provider::ollama && connection.model.empty();
-    if (!claude_auto && !ollama_auto) return connection.model;
-    // One look per server, key and family while the launcher runs.
+bool claudeThinks(std::string_view model) {
+    return model.starts_with("claude-") && model.find("-4-") == std::string_view::npos && model.find("-3-") == std::string_view::npos && !model.ends_with("-4");
+}
+bool alwaysThinks(std::string_view model) { return model.find("gpt-oss") != std::string_view::npos; }
+
+int contextFor(std::string_view model, size_t characters, int answer) {
     static std::mutex mutex;
-    static std::map<std::wstring, std::string> chosen;
+    static std::map<std::string, int, std::less<>> given;
+    // Polish takes about three characters a token; a little less here, to be on the safe side.
+    const size_t tokens = characters * 10 / 26 + static_cast<size_t>(std::max(0, answer)) + 256;
+    int size = 4096;
+    while (size < 32768 && static_cast<size_t>(size) < tokens) size *= 2;
+    std::lock_guard lock(mutex);
+    auto& kept = given[std::string(model)];
+    return kept = std::max(kept, size);
+}
+
+namespace {
+std::mutex chosen_mutex;
+std::map<std::wstring, Chosen> chosen_models; // One look per server, key and name while the launcher runs.
+}
+void forgetModels() {
+    std::lock_guard lock(chosen_mutex);
+    chosen_models.clear();
+}
+
+Chosen chooseModel(const Connection& connection, const Post& transport) {
+    const bool claude_auto = connection.provider == Provider::claude && connection.model.starts_with("auto-");
+    if (!claude_auto && connection.provider != Provider::ollama) return {connection.model};
     const auto cache = connection.host + L"\n" + connection.token + L"\n" + text_encoding::wideLenient(connection.model);
     {
-        std::lock_guard lock(mutex);
-        if (const auto found = chosen.find(cache); found != chosen.end()) return found->second;
+        std::lock_guard lock(chosen_mutex);
+        if (const auto found = chosen_models.find(cache); found != chosen_models.end()) return found->second;
     }
-    std::string model;
+    Chosen chosen;
     if (claude_auto) {
         const auto family = connection.model.substr(5);
         const auto response = transport(L"https://api.anthropic.com/v1/models?limit=100", connection.headers(), {});
@@ -324,19 +378,18 @@ std::string chooseModel(const Connection& connection, const Post& transport) {
                 if (id.find(family) != std::string::npos) found.emplace_back(item.get("created_at") ? item.get("created_at")->stringOr() : std::string{}, id);
             }
         std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        if (!found.empty()) model = found.front().second;
+        if (!found.empty()) chosen.name = found.front().second;
     } else {
-        const auto response = transport(connection.host + L"api/tags", connection.headers(), {});
-        const auto root = response.status == 200 ? parsed(response) : std::nullopt;
-        const auto* installed = root ? root->get("models") : nullptr;
-        if (installed && installed->type == json::Value::Type::array)
-            for (const auto& item : installed->elements)
-                if (const auto* name = item.get("name"); name && !name->stringOr().empty()) { model = name->stringOr(); break; }
+        const auto installed = ollama::readModels(transport(connection.host + L"api/tags", connection.headers(), {}));
+        chosen.name = connection.model.empty() ? ollama::pick(installed) : connection.model;
+        const auto known = std::find_if(installed.begin(), installed.end(), [&](const auto& model) { return ollama::sameModel(model.name, chosen.name); });
+        if (known == installed.end()) return chosen; // Not there (yet): asked again next time.
+        chosen.tools = known->tools; chosen.thinks = known->thinks;
     }
-    if (!model.empty()) {
-        std::lock_guard lock(mutex);
-        chosen[cache] = model;
+    if (!chosen.name.empty()) {
+        std::lock_guard lock(chosen_mutex);
+        chosen_models[cache] = chosen;
     }
-    return model;
+    return chosen;
 }
 }

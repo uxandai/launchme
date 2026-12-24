@@ -255,7 +255,7 @@ void Launcher::catalogAction(const Game& original) {
     if (!(game.installed ? profileMayPlay(game) : profileMay(profiles::Action::install))) return;
     if (game.kind != GameKind::catalog) {
         audio_.launch();
-        if (game.installed) audio_.stopMusic();
+        if (game.installed) { audio_.stopMusic(); companionModelRelease(); }
         pending_game_ = game;
         pending_launch_ = true;
         launch_age_ = 0;

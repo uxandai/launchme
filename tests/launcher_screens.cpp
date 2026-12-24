@@ -95,6 +95,7 @@ const Case cases[] = {
     {"companion-links", LauncherUiTest::companionLinks},
     {"companion-remote", LauncherUiTest::companionRemote},
     {"companion-assets", LauncherUiTest::companionAssets},
+    {"companion-ollama", LauncherUiTest::companionOllama},
     {"settings", LauncherUiTest::settingsDesign},
     {"settings-pc", LauncherUiTest::pcSettings},
     {"settings-devices", LauncherUiTest::settingsDevices},

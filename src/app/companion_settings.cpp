@@ -264,8 +264,9 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
     rows.push_back(std::move(provider));
     // The model: Gemini's list, Claude's families, Grok's, or an Ollama model's name.
     if (access.provider == Provider::ollama) {
-        rows.push_back({Id::companion_ollama_model, Control::text, tr(L"Model"),
-            tr(L"Nazwa jak w „ollama list”, np. qwen3. Puste: pierwszy model serwera."),
+        for (auto& row : companionOllamaRows()) rows.push_back(std::move(row));
+        rows.push_back({Id::companion_ollama_model, Control::text, tr(L"Inny model (nazwa)"),
+            tr(L"Nazwa jak w „ollama list”, np. qwen3. Puste: launcher wybiera z tego, co ma serwer."),
             access.model.empty() ? std::wstring(tr(L"Automatycznie")) : text_encoding::wideLenient(access.model)});
     } else {
         const bool claude = access.provider == Provider::claude;
@@ -427,6 +428,7 @@ void Launcher::companionApplyHomes() {
 
 // Enter (A, a click) on one of her rows; false: not hers.
 bool Launcher::companionSetting(const Row& row) {
+    if (companionOllamaSetting(row)) return true;
     if (row.id == Id::companion_test) { companionTest(); audio_.context(); return true; }
     if (row.id == Id::companion_voice_test) { companionVoiceTest(); audio_.context(); return true; }
     if (row.id == Id::companion_forget) { companionForget(); audio_.context(); return true; }
@@ -474,6 +476,7 @@ bool Launcher::companionSetting(const Row& row) {
             }
             stored = host; // Empty: the environment (OLLAMA_HOST) or the default again.
             companion_.status.clear();
+            companionOllamaLook(true);
             return true;
         }, false);
         return true;
@@ -540,7 +543,7 @@ bool Launcher::companionSetting(const Row& row) {
     }
     const bool choice = row.control == Control::choice &&
         (row.id == Id::companion_model || row.id == Id::companion_photos || row.id == Id::companion_user_gender ||
-         row.id == Id::companion_provider || row.id == Id::companion_voice || row.id == Id::companion_voice_model || row.id == Id::companion_voice_style ||
+         row.id == Id::companion_provider || row.id == Id::companion_model_in_game || row.id == Id::companion_voice || row.id == Id::companion_voice_model || row.id == Id::companion_voice_style ||
          row.id == Id::companion_city || row.id == Id::companion_city_own);
     if (choice && !settings_state_.editing) { settings_state_.choice = row.choice; settings_state_.editing = true; }
     else if (choice) {
@@ -567,6 +570,10 @@ bool Launcher::companionSetting(const Row& row) {
             }
             companion_.model_label.clear();
         }
+        else if (row.id == Id::companion_model_in_game) {
+            settings_.companion_model_in_game = static_cast<AppSettings::CompanionModelInGame>(std::clamp(settings_state_.choice, 0, 2));
+            if (anyActiveSession()) companionModelRelease(); // Chosen with a game on: at once.
+        }
         else if (row.id == Id::companion_photos)
             settings_.companion_photos = static_cast<AppSettings::CompanionPhotos>(std::clamp(settings_state_.choice, 0, 1));
         else if (row.id == Id::companion_user_gender) {
@@ -576,6 +583,7 @@ bool Launcher::companionSetting(const Row& row) {
         else if (row.id == Id::companion_provider) {
             settings_.companion_provider = static_cast<AppSettings::CompanionProvider>(std::clamp(settings_state_.choice, 0, companion::provider_count - 1));
             companion_.status.clear(); companion_.model_label.clear(); // The next answer tells how the new one does.
+            companionOllamaLook();
         }
         else if (row.id == Id::companion_voice) {
             settings_.companion_voice = static_cast<AppSettings::CompanionVoice>(std::clamp(settings_state_.choice, 0, 2));

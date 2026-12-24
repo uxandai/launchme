@@ -40,6 +40,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                   companion, companion_assets, companion_look, companion_model, companion_token, companion_host, companion_test,
                   companion_voice, companion_voice_key, companion_voice_model, companion_voice_style, companion_voice_test,
                   companion_memory, companion_notes, companion_semantic_memory, companion_forget, companion_provider, companion_ollama_model, companion_model_info,
+                  companion_ollama, companion_offer, companion_unload, companion_model_in_game, companion_brief, // Her own Ollama server.
                   companion_photos, companion_photo_folder, companion_guests, companion_gamification,
                   // Interfejs → Tryb TV: start in it instead of the desktop window.
                   launch_tv_mode, handheld_mode, details_media,
@@ -77,7 +78,9 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
                    theme_studio, ready_look,
                    // Opcje układu: the default home's facts under the logo.
-                   shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, strips_slanted, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
+                   shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories,
+                   blades_library, blades_stores, blades_downloads, blades_shots, blades_glance, blades_assistant, blades_music, blades_achievements, blades_longest, blades_gallery, blades_phone,
+                   strips_slanted, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // System → Funkcje: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
                    store_hub,
                    // Towarzyszka → Gdzie mieszkają: one city for all of them, and the chosen one's own.

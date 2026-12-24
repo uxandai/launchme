@@ -167,7 +167,7 @@ int LauncherUiTest::gameMods(HWND window) {
     app.customEditorKey(VK_RETURN, false);
     if (editor.dropdown.open || editor.focus != Item::mod_action || app.mods_.methods[0] != "dxgi.dll") return 23016;
     app.customEditorAccept();
-    if (app.mods_.busy || editor.note_failed || editor.note.find(L"ReShade 6.8.0") == std::wstring::npos) return 23017;
+    if (app.mods_.busy || editor.note_failed || editor.note.find(L"ReShade 6.8.0") == std::wstring::npos) { std::cerr << "note: " << text_encoding::utf8Lenient(editor.note) << '\n'; return 23017; }
     if (file_io::readText(binaries / L"dxgi.dll", 1024) != "reshade 64" || !file_io::isFile(binaries / L"ReShade.ini") ||
         !file_io::isFile(binaries / L"reshade-shaders" / L"Shaders" / L"ReShade.fxh")) return 23018;
     if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[1].removable; })) return 23019;

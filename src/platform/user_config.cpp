@@ -186,6 +186,17 @@ constexpr FlagSetting flag_settings[] = {
     {"xmb_compact", &AppSettings::xmb_compact},
     {"xmb_hide_meta", &AppSettings::xmb_hide_meta},
     {"blades_categories", &AppSettings::blades_categories},
+    {"blades_library", &AppSettings::blades_library},
+    {"blades_stores", &AppSettings::blades_stores},
+    {"blades_downloads", &AppSettings::blades_downloads},
+    {"blades_shots", &AppSettings::blades_shots},
+    {"blades_glance", &AppSettings::blades_glance},
+    {"blades_assistant", &AppSettings::blades_assistant},
+    {"blades_music", &AppSettings::blades_music},
+    {"blades_achievements", &AppSettings::blades_achievements},
+    {"blades_longest", &AppSettings::blades_longest},
+    {"blades_gallery", &AppSettings::blades_gallery},
+    {"blades_phone", &AppSettings::blades_phone},
     {"panel_combined", &AppSettings::panel_combined},
     {"panel_icons_left", &AppSettings::panel_icons_left},
     {"settings_icons_top", &AppSettings::settings_icons_top},
@@ -329,6 +340,7 @@ constexpr FlagSetting flag_settings[] = {
     {"companion_model_info", &AppSettings::companion_model_info},
     {"companion_typing", &AppSettings::companion_typing},
     {"companion_weather", &AppSettings::companion_weather},
+    {"companion_brief", &AppSettings::companion_brief},
     {"phone", &AppSettings::phone},
     {"show_battery", &AppSettings::show_battery},
     {"show_wifi", &AppSettings::show_wifi},
@@ -984,6 +996,11 @@ AppSettings parseAppSettings(std::string_view text) {
                     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '.' || ch == '_' || ch == ':' || ch == '/'; }))
                 (key == "companion_claude_model" ? settings.companion_claude_model : settings.companion_ollama_model) = std::string(value);
             if (key == "companion_claude_model" && settings.companion_claude_model.empty()) settings.companion_claude_model = "auto-opus";
+        }
+        else if (key == "companion_model_in_game") {
+            const auto& keys = AppSettings::companion_model_in_game_keys;
+            const auto found = std::find(keys.begin(), keys.end(), value);
+            if (found != keys.end()) settings.companion_model_in_game = static_cast<AppSettings::CompanionModelInGame>(found - keys.begin());
         }
         else if (key == "companion_ollama_host") {
             const auto decoded = text_encoding::wide(value);

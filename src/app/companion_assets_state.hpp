@@ -14,6 +14,7 @@ namespace launcher_state {
 struct CompanionAssetsState {
     bool busy = false;          // Downloading or unpacking (one job at a time).
     bool checking = false;      // companion-assets.json is being read.
+    uint64_t checked_at = 0;    // When it was last asked for (a tick; 0: not yet).
     uint64_t received = 0, total = 0; // Bytes of this job, every pack in it together.
     std::wstring step;          // While busy: what is being fetched ("Model pamięci (ONNX)…").
     std::wstring status;        // The last outcome or failure, shown under the button.

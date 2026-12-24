@@ -1560,6 +1560,7 @@ int LauncherUiTest::run(HWND window) {
 #include "versions_ui_cases.hpp"
 #include "description_translation_ui_cases.hpp"
 #include "companion_assets_ui_cases.hpp"
+#include "companion_ollama_ui_cases.hpp"
 #include "studios_ui_cases.hpp"
 #include "home_options_ui_cases.hpp"
 #include "studio_tiles_ui_cases.hpp"
@@ -2509,6 +2510,15 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Companion assets UI failed at checkpoint " << code << '\n';
         else std::cout << "Companion assets: locked switch, download bar (TV and desktop), switch on, update and restore passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--companion-ollama") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::companionOllama(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Companion Ollama UI failed at checkpoint " << code << '\n';
+        else std::cout << "Companion Ollama: models for this computer, download, memory and room for a game passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--description-translation") {

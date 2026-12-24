@@ -42,10 +42,10 @@ std::vector<places::Tile> Launcher::bladePageTiles() {
         profileTile(week);
         add(Id::profile, week.profile_name, week.profile_value, glyph::profile, 2).key = currentProfile().avatar;
         const bool unlocked = !history_.unlocks.empty();
-        add(Id::achievements, tr(L"Osiągnięcia"), unlocked ? std::wstring(tr(L"Ostatnio: ")) + history_.unlocks.front().name : std::wstring(tr(L"Tu trafią zdobyte osiągnięcia")), glyph::star, 2);
+        if (settings_.blades_achievements) add(Id::achievements, tr(L"Osiągnięcia"), unlocked ? std::wstring(tr(L"Ostatnio: ")) + history_.unlocks.front().name : std::wstring(tr(L"Tu trafią zdobyte osiągnięcia")), glyph::star, 2);
         // The game played the longest, in its picture.
         const Game* longest = nullptr;
-        for (const auto& game : public_library_)
+        if (settings_.blades_longest) for (const auto& game : public_library_)
             if (isGame(game) && !appEntry(game) && game.visibility == GameVisibility::public_game && game.store_playtime_minutes && (!longest || game.store_playtime_minutes > longest->store_playtime_minutes)) longest = &game;
         if (longest) {
             auto& tile = add(Id::game, longest->name, std::wstring(tr(L"Najdłużej grana: ")) + formatPlaytime(longest->store_playtime_minutes), glyph::game, 2);
@@ -53,7 +53,7 @@ std::vector<places::Tile> Launcher::bladePageTiles() {
             if (const auto* art = art_.find(tile.key); art && art->hero) tile.pictures = {art->hero};
             else requestArt(*longest, CoverMessage::Kind::hero, true);
         }
-        if (profileAllows(profiles::Action::screenshots)) {
+        if (settings_.blades_gallery && profileAllows(profiles::Action::screenshots)) {
             const auto& shots = screenshots_.ui.all;
             auto& tile = add(Id::screenshots, tr(L"Zrzuty ekranu"), shots.empty() ? std::wstring(tr(L"Tu trafią Twoje zdjęcia z gier")) : std::wstring(tr(L"Zdjęcia: ")) + std::to_wstring(shots.size()), glyph::picture, 2);
             if (place_shot_) tile.pictures = {place_shot_};
@@ -63,9 +63,10 @@ std::vector<places::Tile> Launcher::bladePageTiles() {
         for (const auto& person : profiles_.store.people) names += (names.empty() ? L"" : L", ") + person.name;
         const bool several = profiles_.store.people.size() > 1;
         const bool settings = profileAllows(profiles::Action::settings);
-        if (settings) add(Id::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), glyph::phone, 2);
+        if (settings && settings_.blades_phone) add(Id::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), glyph::phone, 2);
         add(Id::profiles, several ? tr(L"Zmień profil") : tr(L"Profile"), several ? names : std::wstring(tr(L"Osobne konto dla domownika albo dziecka")), glyph::people, 2);
-        if (tiles.size() % 2) tiles.back().columns = 4; // The last row is full.
+        int cells = 0; for (const auto& tile : tiles) cells += tile.columns;
+        places::fillRows(tiles, hub_layout::Layout::board_columns, (cells + hub_layout::Layout::board_columns - 1) / hub_layout::Layout::board_columns);
         return tiles;
     }
     // A child finds only what is open to it (Launcher::profileClosedCategories).

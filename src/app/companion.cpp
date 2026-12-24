@@ -490,6 +490,10 @@ std::vector<std::wstring> Launcher::companionDiagnosticsLines() const {
         std::wstring line = std::wstring(tr(L"zapytanie ")) + std::to_wstring(i + 1) + L": " + seconds(call.ms);
         if (call.status != 200) line += L" · HTTP " + std::to_wstring(call.status);
         if (call.prompt_tokens >= 0) line += L" · " + std::to_wstring(call.prompt_tokens) + L" → " + std::to_wstring(std::max(call.output_tokens, 0)) + tr(L" tokenów");
+        if (call.cached_tokens > 0) line += tr(L" · z pamięci ") + std::to_wstring(call.cached_tokens);
+        if (call.speed > 0) line += L" · " + std::to_wstring(static_cast<int>(call.speed + 0.5f)) + tr(L" tok./s");
+        if (call.first_ms > 0) line += tr(L" · pierwsze słowo po ") + seconds(call.first_ms);
+        if (call.load_ms > 500) line += tr(L" · wczytanie modelu ") + seconds(call.load_ms);
         if (call.thought_tokens > 0) line += tr(L" · myśli ") + std::to_wstring(call.thought_tokens);
         if (call.copies) line += tr(L" · kopie: ") + std::to_wstring(call.copies) + (call.answered_by ? tr(L", odpowiedziała kopia ") + std::to_wstring(call.answered_by)
                                                                                                    : std::wstring(tr(L", odpowiedział oryginał")));

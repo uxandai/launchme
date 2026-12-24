@@ -40,15 +40,16 @@ HttpResponse httpPostPrivate(const std::wstring& url, const std::wstring& header
 // A slow private POST (language models): the whole request and each wait for data may take up
 // to timeout_ms, instead of the usual 20 s cap with 8 s reads.
 HttpResponse httpPostLong(const std::wstring& url, const std::wstring& headers, const std::string& body, size_t max_bytes, uint32_t timeout_ms);
-// Like httpPostLong, HTTPS only, but each piece of the body goes to `piece` the moment it arrives
-// (server-sent events); a 200 response still holds the whole body.
+// Like httpPostLong, but each piece of the body goes to `piece` the moment it arrives (server-sent
+// events, JSON lines); a 200 response still holds the whole body and a 4xx one its short reason. HTTPS,
+// or plain HTTP by httpService's address rule.
 HttpResponse httpPostStream(const std::wstring& url, const std::wstring& headers, const std::string& body, size_t max_bytes, uint32_t timeout_ms,
                             const std::function<void(const uint8_t*, size_t)>& piece);
 // This machine only (http://127.0.0.1 or http://localhost; local engines), no
 // proxy: GET, or POST when `body` is given (empty bodies too).
 HttpResponse httpLocal(const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms);
 // A service the user configured (Ollama): HTTPS anywhere, plain HTTP only to this machine
-// or the home network (private IPv4, one-label names, .local/.lan/.home.arpa); slow like httpPostLong.
+// or the home network (private IPv4, one-label names, .local/.lan/.home.arpa); slow like httpPostLong, and a 4xx answer keeps its short body.
 HttpResponse httpService(const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms);
 // A private HTTPS API call (GET, or POST when `body` is given), slow like httpPostLong, whose 4xx
 // answers keep their short body (the JSON reason: ElevenLabs' invalid key, quota or plan).

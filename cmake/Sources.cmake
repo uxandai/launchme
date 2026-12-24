@@ -141,6 +141,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/companion_chat.cpp
     src/app/companion_input.cpp
     src/app/companion_mind_view.cpp
+    src/app/companion_ollama.cpp
     src/app/companion_picker.cpp
     src/app/companion_events.cpp
     src/app/companion_roulette.cpp
@@ -233,6 +234,9 @@ set(LAUNCHME_APP_SOURCES
     src/net/companion_prompt.cpp
     src/net/companion_prompt_character.cpp
     src/net/companion_reply.cpp
+    src/net/companion_prompt_brief.cpp
+    src/net/companion_stream.cpp
+    src/net/ollama.cpp
     src/net/companion_transport.cpp
     src/net/companion_events.cpp
     src/net/companion_lines.cpp

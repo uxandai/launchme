@@ -217,8 +217,10 @@ void Launcher::settingsAppearanceRows() {
                     tr(L"Własne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
         }
         for (const auto& opt : layout_options::switches)
-            if (layout_options::visible(opt, settings_))
+            if (layout_options::visible(opt, settings_)) {
                 add({opt.id, Control::toggle, tr(opt.label), tr(opt.help), {}, settings_.*opt.field});
+                if (opt.section) section(tr(opt.section));
+            }
         return;
     }
     if (settings_state_.at(Page::cover_focus)) {
@@ -441,7 +443,7 @@ void Launcher::settingsAppearanceRows() {
                                  settings_.home_layout == HomeLayout::snitch ? trKey(L"Kolorowe ikony dolnego paska.") :
                                  settings_.home_layout == HomeLayout::glassy ? trKey(L"Przyciemnienie tła, odcień szkła, duże kafle i visualizer.") :
                                  settings_.home_layout == HomeLayout::strips ? trKey(L"Pasy ukośne albo proste.") :
-                                 settings_.home_layout == HomeLayout::blades ? trKey(L"Kategorie także na pasku u góry.") : nullptr;
+                                 settings_.home_layout == HomeLayout::blades ? trKey(L"Kafle na stronach i kategorie na pasku u góry.") : nullptr;
         if (options) pageRow(Page::layout_options, tr(L"Opcje układu"), tr(options), layout_name);
     }
     panelRows();

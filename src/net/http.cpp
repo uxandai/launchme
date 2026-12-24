@@ -138,11 +138,13 @@ HttpResponse httpPostLong(const std::wstring& url, const std::wstring& headers, 
 HttpResponse httpPostStream(const std::wstring& url, const std::wstring& headers, const std::string& body, size_t max_bytes, uint32_t timeout_ms,
                             const std::function<void(const uint8_t*, size_t)>& piece) {
     std::vector<uint8_t> received;
+    // A server on the home network may load a model for a minute before its first word.
+    const int plain = url.starts_with(L"http://") ? 2 : 0;
     auto response = request(url, headers, max_bytes, true, &body, timeout_ms, [&](uint32_t, const uint8_t* data, size_t size) {
         received.insert(received.end(), data, data + size);
         if (piece) piece(data, size);
         return true;
-    }, static_cast<int>(std::min<uint32_t>(timeout_ms, 120000)), 0, true);
+    }, static_cast<int>(std::min<uint32_t>(timeout_ms, plain ? 180000 : 120000)), plain, true, true);
     if (response.status == 200) response.body = std::move(received);
     return response;
 }
@@ -152,7 +154,7 @@ HttpResponse httpLocal(const std::wstring& url, const std::wstring& headers, con
 }
 
 HttpResponse httpService(const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms) {
-    return request(url, headers, max_bytes, true, body, timeout_ms, {}, static_cast<int>(std::min<uint32_t>(timeout_ms, 180000)), 2);
+    return request(url, headers, max_bytes, true, body, timeout_ms, {}, static_cast<int>(std::min<uint32_t>(timeout_ms, 180000)), 2, false, true);
 }
 
 HttpResponse httpApi(const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms) {

@@ -228,6 +228,7 @@ void Launcher::onRunningGames(std::unique_ptr<RunningGamesMessage> message) {
         trackSession(key, game, {});
         diagnostics::log("info", "Adopted running game: " + text_encoding::utf8Lenient(game.name) + " (" + key + ")");
         ensurePluginPlaytime(game); // Sample Steam before the user opens the widget later in this session.
+        companionModelRelease();
         companionSessionStarted(game, false);
         const auto history_key = recent_games::historyKey(game, account_, gog_state_.account, epic_state_.account);
         if (!history_key.empty() && game.visibility == GameVisibility::public_game) {
@@ -264,6 +265,7 @@ void Launcher::beginGameSession(const Game& game, uint64_t focus_ms, std::shared
         loadLudusaviTitles();
         if (saveConfirmed(game)) gameSaves(game, false, true); // Else asked about after the game.
     }
+    companionModelRelease(); // Nothing to do after finishLaunch; other ways to start come here only.
     companionSessionStarted(game, true);
     launchScriptsStarted(game); // Opcje uruchamiania → Skrypty: after the start (its exit awaited).
     requestGameFocus(game, focus_ms);
@@ -423,6 +425,7 @@ void Launcher::onGameActivity(std::unique_ptr<GameActivityMessage> message) {
         showNotification(NotificationKind::download, tr(L"Aktualizacja gotowa"),
                          desktop_mode_ ? tr(L"Czeka w Ustawienia → System (albo ikona na górnym pasku)") : tr(L"Czeka w Ustawienia → System → Aktualizacje"), 0, {NoticeTarget::Action::updates});
     if (!anyActiveSession() && !another_play) {
+        companionModelReturn();
         audio_.resumeMusic();
         // The last game started here has ended: the launcher comes back, as a console's home
         // screen does, instead of leaving a pad user in the store client that started it.

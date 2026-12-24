@@ -224,7 +224,7 @@ size_t onBody(char* data, size_t size, size_t count, void* user) {
         if (t.refusal) t.stopped = true; else t.failed = true;
         return CURL_WRITEFUNC_ERROR;
     }
-    if (t.sink && *t.sink) {
+    if (t.sink && *t.sink && !t.refusal) {
         if (!(*t.sink)(static_cast<uint32_t>(t.status), begin, bytes)) { t.failed = true; return CURL_WRITEFUNC_ERROR; }
     } else t.response.body.insert(t.response.body.end(), begin, begin + bytes);
     return bytes;
@@ -364,7 +364,7 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
         }
         if (transfer.status == 429 || transfer.status == 503)
             if (const auto retry = transfer.header("retry-after")) response.retry_after_seconds = retryAfter(*retry);
-        transfer.refusal = refusals && !sink && transfer.status >= 400 && transfer.status < 500;
+        transfer.refusal = refusals && transfer.status >= 400 && transfer.status < 500;
         if (transfer.refusal) transfer.max_bytes = std::min<size_t>(transfer.max_bytes, 64 * 1024);
         transfer.body_wanted = transfer.status == 200 || (sink && transfer.status == 206) || transfer.refusal;
     };

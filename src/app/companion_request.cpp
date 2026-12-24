@@ -335,11 +335,13 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
                 game.achievements_unlocked = stats.achievements_unlocked; game.achievements_total = stats.achievements_total;
             }
         }
-        const auto connection = access.resolve();
-        message->model = connection.model; message->token_source = connection.token_source; message->connected = connection.ready();
+        auto connection = access.resolve();
+        // Her own idea (a greeting, a remark) during a game: from her offline words, the model stays out of memory.
+        const bool model_rests = access.resting && companion::ollama::here(connection.host) && purpose != CompanionMessage::Purpose::chat && purpose != CompanionMessage::Purpose::test;
+        message->model = connection.model; message->token_source = connection.token_source; message->connected = connection.ready() && !model_rests;
         message->provider = connection.provider; message->label = connection.label();
         timing.prepare_ms = static_cast<uint32_t>(GetTickCount64() - begun);
-        if (connection.ready() && !cancel->load()) {
+        if (connection.ready() && !model_rests && !cancel->load()) {
             const auto now = unix_time::now();
             const auto started = GetTickCount64();
             // In a chat her hidden appraisal and thought come first (companion_mind.hpp): room for them too.
@@ -350,8 +352,11 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
             companion::Tools tools;
             const bool tooled = index && index->loaded();
             const int today = dateKey(local);
+            // A small model at home: a prompt it reads in a second and the two tools it can use.
+            const bool brief = access.brief && companion::ollama::home(connection);
             if (tooled) {
-                tools.declarations = companion::tools::declarations(
+                if (brief) { tools.declarations = companion::tools::briefDeclarations(); tools.rounds = 1; }
+                else tools.declarations = companion::tools::declarations(
                     companion::tools::Features{notes, recalling, newsy, true, !web_key.empty(), true, true, true, true, true});
                 tools.run = [&, index](const std::string& name, const json::Value& args) {
                     companion::tools::Context context{en, now_seconds, seed, [&](const std::wstring& note) {
@@ -469,7 +474,7 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
             timing.workspace = companion::mind::workspaceSources(mind_candidates, mind_arousal); // Her diagnostics: what she had in mind.
             extras.memory += companion::mind::workspace(std::move(mind_candidates), en, mind_arousal);
             (void)mood;
-            auto system = companion::systemPrompt(persona, look, library, en, now, local.wDayOfWeek, local.wHour, extras);
+            auto system = (brief ? companion::briefPrompt : companion::systemPrompt)(persona, look, library, en, now, local.wDayOfWeek, local.wHour, extras);
             if (!shared_text.empty()) {
                 // Only an explicitly sent message triggers a read, on this worker, independent of
                 // Tavily or the library index. Hidden kickoffs/history never refetch old links.
@@ -525,7 +530,7 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
 }
 
 void Launcher::requestCompanionSummary(bool reflection_trigger) {
-    if (!settings_.companion || !settings_.companion_notes) return;
+    if (!settings_.companion || !settings_.companion_notes || companionModelRests()) return;
     // Only a real conversation: two or more messages the player typed since the last summary.
     const size_t from = std::min(std::max<size_t>(companion_.summarized, 1), companion_.turns.size());
     const auto typed = std::count_if(companion_.turns.begin() + static_cast<std::ptrdiff_t>(from), companion_.turns.end(), [](const auto& turn) { return turn.user; });
@@ -615,9 +620,13 @@ Launcher::CompanionAccess Launcher::companionAccess() const {
     }
     access.config = userConfigDirectory();
     access.probe = companion_.probe;
+    access.brief = settings_.companion_brief && access.provider == companion::Provider::ollama;
+    access.resting = companion_ollama_.resting && (pending_launch_ || anyActiveSession()) && settings_.companion_model_in_game != AppSettings::CompanionModelInGame::keep;
     return access;
 }
 
 companion::Connection CompanionAccess::resolve() const {
-    return companion::resolve(provider, host, companion::storedToken(config, provider), model, probe ? probe() : companion::Probe{});
+    auto connection = companion::resolve(provider, host, companion::storedToken(config, provider), model, probe ? probe() : companion::Probe{});
+    if (resting && provider == companion::Provider::ollama && companion::ollama::here(connection.host)) connection.keep_alive = "1m"; // Written to during a game: it leaves soon after.
+    return connection;
 }

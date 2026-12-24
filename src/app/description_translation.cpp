@@ -211,7 +211,7 @@ void Launcher::prefetchDescriptionTranslations() {
 
 void Launcher::pumpDescriptionTranslations() {
     auto& state = description_translation_;
-    if (state.busy || state.stopped || state.waiting.empty()) return;
+    if (state.busy || state.stopped || state.waiting.empty() || (descriptionsByModel() && companionModelRests())) return;
     TranslationJob job;
     job.id = std::move(state.waiting.front().first);
     job.text = std::move(state.waiting.front().second);

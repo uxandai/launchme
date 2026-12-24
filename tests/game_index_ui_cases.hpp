@@ -111,6 +111,7 @@ int LauncherUiTest::gameKnowledge(HWND window) {
         struct Seen { std::vector<std::string> bodies; };
         const auto seen = std::make_shared<Seen>();
         app.companion_.post = [seen](const std::wstring&, const std::wstring&, const std::string& body) {
+            if (body.empty()) return HttpResponse{}; // The settings look for an Ollama server: none here.
             seen->bodies.push_back(body);
             const auto text = [](const std::string& value) {
                 const std::string json = R"({"candidates":[{"content":{"role":"model","parts":[{"text":")" + value + R"("}]},"finishReason":"STOP"}]})";

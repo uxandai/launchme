@@ -186,7 +186,7 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
         std::lock_guard lock(steamGridDbMutex());
         steamGridDbLimit().observe(now(), status, uint64_t{response.retry_after_seconds} * 1000, header(L"X-RateLimit-Remaining"), reset_ms);
     }
-    const bool refusal = refusals && !sink && status >= 400 && status < 500;
+    const bool refusal = refusals && status >= 400 && status < 500;
     if (status != 200 && !(sink && status == 206) && !refusal) return response;
     if (refusal) max_bytes = std::min<size_t>(max_bytes, 64 * 1024);
     uint8_t buffer[16384];
@@ -211,7 +211,7 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
             break;
         }
         if (total > max_bytes) { if (refusal) break; return {}; } // A refusal keeps its status and what came.
-        if (sink) { if (!sink(status, buffer, received)) return {}; }
+        if (sink && !refusal) { if (!sink(status, buffer, received)) return {}; }
         else response.body.insert(response.body.end(), buffer, buffer + received);
     }
     return response;

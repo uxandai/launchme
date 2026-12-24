@@ -238,6 +238,7 @@ public:
     static int versionMerge(HWND window);
     static int descriptionTranslation(HWND window);
     static int companionAssets(HWND window);
+    static int companionOllama(HWND window);
     static int downloadsDashboard(HWND window);
     static int studioLibraries(HWND window);
     static int homeOptions(HWND window); // home_options_ui_cases.hpp

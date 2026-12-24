@@ -176,7 +176,10 @@ void Launcher::themeBuildOptions() {
             toggle(Id::glassy_clock, L"Zegar", s.glassy_clock);
         }
         for (const auto& opt : layout_options::switches)
-            if (layout_options::visible(opt, s)) toggle(opt.id, opt.label, s.*opt.field);
+            if (layout_options::visible(opt, s)) {
+                toggle(opt.id, opt.label, s.*opt.field);
+                if (opt.section) options.back().section = tr(opt.section);
+            }
         if (options.size() > layout_start) options[layout_start].section = tr(L"Opcje układu");
         action(Id::layout_reset, L"Przywróć ustawienia tego układu", tr(L"Przywróć"));
         if (s.home_layout != HomeLayout::glassy) {

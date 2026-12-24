@@ -900,7 +900,8 @@ int providers() {
     if (seen[0].url != L"https://api.anthropic.com/v1/models?limit=100" || !seen[0].body.empty() || seen[1].url != L"https://api.anthropic.com/v1/messages" ||
         seen[1].headers.find(L"x-api-key: sk-ant-test-claude-0123456789abcdef\r\nanthropic-version: 2023-06-01\r\n") != 0) return 513;
     auto first = json::parse(seen[1].body), second = json::parse(seen[2].body);
-    if (!first || first->get("model")->stringOr() != "claude-opus-5-5" || first->get("system")->stringOr() != "Jesteś Hana." ||
+    if (!first || first->get("model")->stringOr() != "claude-opus-5-5" || first->get("system")->elements[0].get("text")->stringOr() != "Jesteś Hana." ||
+        first->get("temperature") || first->get("output_config")->get("effort")->stringOr() != "low" || // Claude 5: no temperature, low effort.
         first->get("tools")->elements.size() != 4 || !first->get("tools")->elements[0].get("input_schema") ||
         first->get("tool_choice")->get("type")->stringOr() != "auto" || first->get("messages")->elements[0].get("role")->stringOr() != "user") return 514;
     if (!second || second->get("messages")->elements.size() != 3) return 515;

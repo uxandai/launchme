@@ -12,6 +12,7 @@ struct Switch {
     bool AppSettings::*field;
     const wchar_t* label;
     const wchar_t* help;
+    const wchar_t* section = nullptr; // A heading over this one and those after it.
 };
 inline constexpr Switch switches[]{
     {Home::shelves, Id::mist_top, &AppSettings::mist_top, trKey(L"Kafle u góry"),
@@ -44,6 +45,17 @@ inline constexpr Switch switches[]{
         trKey(L"Wyłączone: proste, pionowe krawędzie.")},
     {Home::blades, Id::blades_categories, &AppSettings::blades_categories, trKey(L"Kategorie u góry"),
         trKey(L"Pasek kategorii zamiast nazwy otwartej strony.")},
+    {Home::blades, Id::blades_library, &AppSettings::blades_library, trKey(L"Wszystkie gry"), trKey(L"Kafel z biblioteką i okładkami najdłużej granych gier."), trKey(L"Kafle pod grami")},
+    {Home::blades, Id::blades_stores, &AppSettings::blades_stores, trKey(L"Sklepy"), trKey(L"Kafel ze sklepami, promocjami i pluginami.")},
+    {Home::blades, Id::blades_downloads, &AppSettings::blades_downloads, trKey(L"Pobierania"), trKey(L"Kafel z postępem pobierania.")},
+    {Home::blades, Id::blades_shots, &AppSettings::blades_shots, trKey(L"Zrzuty ekranu"), trKey(L"Kafel z najnowszym zdjęciem z gier.")},
+    {Home::blades, Id::blades_glance, &AppSettings::blades_glance, trKey(L"Glance"), trKey(L"Kafel z newsami i premierami, gdy Glance jest włączone.")},
+    {Home::blades, Id::blades_assistant, &AppSettings::blades_assistant, trKey(L"Towarzyszka"), trKey(L"Kafel z czatem, gdy towarzyszka jest włączona.")},
+    {Home::blades, Id::blades_music, &AppSettings::blades_music, trKey(L"Muzyka"), trKey(L"Kafel ze ścieżkami dźwiękowymi, gdy starcza na niego miejsca.")},
+    {Home::blades, Id::blades_achievements, &AppSettings::blades_achievements, trKey(L"Osiągnięcia"), trKey(L"Kafel z ostatnio zdobytym osiągnięciem na stronie Profil."), trKey(L"Kafle na stronie Profil")},
+    {Home::blades, Id::blades_longest, &AppSettings::blades_longest, trKey(L"Najdłużej grana gra"), trKey(L"Kafel z jej grafiką na stronie Profil.")},
+    {Home::blades, Id::blades_gallery, &AppSettings::blades_gallery, trKey(L"Zrzuty na stronie Profil"), trKey(L"Ten sam album zdjęć także obok osiągnięć.")},
+    {Home::blades, Id::blades_phone, &AppSettings::blades_phone, trKey(L"Telefon"), trKey(L"Kafel z pilotem i biblioteką w telefonie na stronie Profil.")},
 };
 
 inline bool visible(const Switch& item, const AppSettings& s) {

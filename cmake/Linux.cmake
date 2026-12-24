@@ -160,6 +160,9 @@ set(LAUNCHME_CORE_SOURCES
     src/net/companion_semantic.cpp
     src/net/companion_social.cpp
     src/net/companion_tools.cpp
+    src/net/companion_prompt_brief.cpp
+    src/net/companion_stream.cpp
+    src/net/ollama.cpp
     src/net/companion_transport.cpp
     src/net/companion_weather.cpp
     src/net/elevenlabs.cpp
@@ -583,6 +586,7 @@ if(BUILD_TESTING)
     launchme_executable(companion_links_tests TEST companion_bounded_link_previews SOURCES tests/companion_links_tests.cpp)
     launchme_executable(companion_feelings_tests TEST companion_named_feelings SOURCES tests/companion_feelings_tests.cpp)
     launchme_executable(companion_reply_style_tests TEST companion_reply_length_and_history SOURCES tests/companion_reply_style_tests.cpp)
+    launchme_executable(ollama_tests TEST ollama_and_streams SOURCES tests/ollama_tests.cpp)
     launchme_executable(companion_resources_tests TEST companion_embedded_pictures SOURCES tests/companion_resources_tests.cpp
         LIBS launchme_companion_resources)
 

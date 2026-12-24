@@ -63,6 +63,26 @@ int LauncherUiTest::bladesHome(HWND window) {
     if (std::none_of(app.categories_.begin(), app.categories_.end(), [](const auto& one) { return one.id == "collections" && one.games.size() == 2; }) || !app.findCategory("rpg")) return 28003;
     if (!capture(L"blades-home.png")) return 28004;
 
+    // Fewer tiles, chosen in the layout's options: what is left still fills the page; none at all leaves the games alone.
+    {
+        const auto kept = app.settings_;
+        const auto filled = [&] {
+            app.refreshPlaces(true);
+            const auto cells = app.hubLayout().grid().cells(app.places_);
+            const float right = app.hubLayout().grid().area.right;
+            for (size_t i = 0; i < cells.size(); ++i)
+                if (cells[i].right > right + 1 || ((i + 1 == cells.size() || cells[i + 1].top > cells[i].top + 1) && cells[i].right < right - 1)) return false;
+            return true;
+        };
+        app.settings_.blades_library = app.settings_.blades_music = false;
+        if (!filled() || std::any_of(app.places_.begin(), app.places_.end(), [](const auto& tile) { return tile.id == Id::library || tile.id == Id::music; })) return 28043;
+        if (!capture(L"blades-fewer-tiles.png")) return 28044;
+        for (auto field : {&AppSettings::blades_stores, &AppSettings::blades_downloads, &AppSettings::blades_glance}) { app.settings_.*field = false; if (!filled()) return 28045; }
+        app.settings_.blades_shots = false;
+        if (!filled() || !app.places_.empty()) return 28046;
+        app.settings_ = kept;
+        if (!filled() || app.places_.front().id != Id::library) return 28047;
+    }
     // Right goes through the games; Down takes the focus off the game to a tile, and back.
     app.navigate(1, true); app.navigate(1, true);
     if (app.selected_ != 2) return 28005;

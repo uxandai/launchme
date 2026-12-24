@@ -35,20 +35,10 @@ std::wstring displayText(Persona persona, bool english) {
     const auto& rule = rules[static_cast<size_t>(persona) % rules.size()];
     return english ? L"\nHow you show feelings: " + std::wstring(rule.en) + L"." : L"\nJak okazujesz uczucia: " + std::wstring(rule.pl) + L".";
 }
-std::wstring homeText(Look look, bool english, uint64_t utc) {
+std::wstring homeText(Look look, bool english) {
     const auto* c = character(look);
     if (!c || c->home(english).empty()) return {};
     std::wstring out = (english ? L"\nWhere you live: " : L"\nGdzie mieszkasz: ") + c->home(english) + L".";
-    if (const auto clock = localClock(*c, utc)) {
-        static constexpr const wchar_t* days_pl[]{L"niedziela", L"poniedziałek", L"wtorek", L"środa", L"czwartek", L"piątek", L"sobota"};
-        static constexpr const wchar_t* days_en[]{L"Sunday", L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday"};
-        const auto two = [](int value) { return (value < 10 ? L"0" : L"") + std::to_wstring(value); };
-        const auto day = static_cast<size_t>(std::clamp(clock->weekday, 0, 6));
-        out += english ? L" Where you are it is " + std::wstring(days_en[day]) + L", " + two(clock->hour) + L":" + two(clock->minute) +
-                             L" now (‹he|she|they› may live in another time zone: ‹his|her|their› time is below)."
-                       : L" U ciebie jest teraz " + std::wstring(days_pl[day]) + L", godz. " + two(clock->hour) + L":" + two(clock->minute) +
-                             L" (‹on|ona› może mieszkać w innej strefie czasowej - ‹jego|jej› czas jest niżej).";
-    }
     if (homeCity(*c)) { // Moved there in Settings: her corner of the city is hers to make up.
         out += english ? L" Your neighbourhood, street and flat there are not given: pick real, fitting ones for who you are and keep to them (and to anything you "
                          L"said about them before). If your background names another city, that is where you lived before you moved here. The other companions "
@@ -64,6 +54,23 @@ std::wstring homeText(Look look, bool english, uint64_t utc) {
                      L"speak of it concretely, but truthfully."
                    : L" Inne towarzyszki mieszkają gdzie indziej: widujecie się głównie online, czasem na wspólnych wypadach. Twoje życie toczy się w prawdziwym "
                      L"mieście - mów o nim konkretnie, ale zgodnie z prawdą.";
+    return out;
+}
+// Her clock there. It changes every minute, so it stands in the changing part of the prompt.
+std::wstring homeClockText(Look look, bool english, uint64_t utc) {
+    const auto* c = character(look);
+    if (!c || c->home(english).empty()) return {};
+    std::wstring out;
+    if (const auto clock = localClock(*c, utc)) {
+        static constexpr const wchar_t* days_pl[]{L"niedziela", L"poniedziałek", L"wtorek", L"środa", L"czwartek", L"piątek", L"sobota"};
+        static constexpr const wchar_t* days_en[]{L"Sunday", L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday"};
+        const auto two = [](int value) { return (value < 10 ? L"0" : L"") + std::to_wstring(value); };
+        const auto day = static_cast<size_t>(std::clamp(clock->weekday, 0, 6));
+        out += english ? L"Where you live it is " + std::wstring(days_en[day]) + L", " + two(clock->hour) + L":" + two(clock->minute) +
+                             L" now (‹he|she|they› may live in another time zone: ‹his|her|their› time is above).\n"
+                       : L"U ciebie jest teraz " + std::wstring(days_pl[day]) + L", godz. " + two(clock->hour) + L":" + two(clock->minute) +
+                             L" (‹on|ona› może mieszkać w innej strefie czasowej - ‹jego|jej› czas jest wyżej).\n";
+    }
     return out;
 }
 std::wstring favoritesText(Look look, bool english) {
@@ -89,7 +96,7 @@ std::wstring realWorldText(bool english) {
 }
 std::wstring innerText(bool english, const std::wstring& her, bool duo, const std::wstring& extra, bool deliberate = false) {
     std::wstring out = english
-        ? L"- Before you say anything, hidden from ‹him|her|them›, write at the VERY START of your reply, always in this order:\n"
+        ? L"- Start your reply with your words at once. After them, at the VERY END and hidden from ‹him|her|them›, add your private notes, always in this order:\n"
           L"  1) <ocena>{…}</ocena> - a short one-line JSON, leave out empty fields: \"v\": your mood from -1 (bad) to 1 (good), \"a\": arousal from 0 (calm) to 1, "
           L"\"czuje\": in a word or two what you feel; \"uczucie\": your dominant feeling key (care, worry, indifference, calm, joy, sadness, anger, fear, curiosity, affection, gratitude, relief, disappointment, jealousy, longing, trust, embarrassment, pride, frustration); \"sila_uczucia\": its intensity 0–1. Care means concern for someone, worry anticipates a problem, indifference means lack of involvement - not calm. \"jego_stan\": how you read ‹his|her|their› state; \"wiem\": new facts about ‹him|her|them› from this message "
           L"[{\"t\":\"…\",\"z\":\"powiedzial|zauwazylam|przypuszczam\",\"p\":0-1,\"k\":\"miejsce\" when it is where they live,\"sekret\":true when they ask you to keep it}]; "
@@ -102,7 +109,7 @@ std::wstring innerText(bool english, const std::wstring& her, bool duo, const st
           L"a new term or concept; \"przemyslenie\": {\"temat\":\"…\",\"nowe_spojrzenie\":\"…\"} when you rethink/re-conceptualize an older topic after time; "
           L"\"nasz_zart\": a shared inside joke or nickname born between you two; \"wazne_wspomnienie\": a short sentence when this moment is a major, unforgettable turning point between you two; "
           L"\"swiat\": [{\"nazwa\":\"short name (e.g. Tomek - brother)\",\"opis\":\"short relation/context\"}] when ‹he mentions|she mentions|they mention› an important person, pet, place or project from ‹his|her|their› world; \"plec\": \"mezczyzna|kobieta\" when you learn ‹his|her|their› gender."
-        : L"- Zanim cokolwiek powiesz, w ukryciu (‹on|ona› tego nie widzi) napisz NA SAMYM POCZĄTKU odpowiedzi, zawsze w tej kolejności:\n"
+        : L"- Odpowiedź zacznij od razu od swoich słów. Po nich, NA SAMYM KOŃCU i w ukryciu (‹on|ona› tego nie widzi), dopisz swoje prywatne notatki, zawsze w tej kolejności:\n"
           L"  1) <ocena>{…}</ocena> - krótki JSON w jednej linii, pomiń puste pola: \"v\": twój nastrój od -1 (źle) do 1 (dobrze), \"a\": pobudzenie od 0 (spokój) do 1, "
           L"\"czuje\": jednym-dwoma słowami, co czujesz; \"uczucie\": klucz dominującego uczucia (care=troska, worry=obawa, indifference=obojętność, calm=spokój, joy=radość, sadness=smutek, anger=złość, fear=strach, curiosity=ciekawość, affection=czułość, gratitude=wdzięczność, relief=ulga, disappointment=rozczarowanie, jealousy=zazdrość, longing=tęsknota, trust=zaufanie, embarrassment=zakłopotanie, pride=duma, frustration=frustracja); \"sila_uczucia\": natężenie 0–1. Troska to dbanie o kogoś, obawa przewiduje problem, a obojętność oznacza brak zaangażowania, nie spokój. \"jego_stan\": jak odbierasz ‹jego|jej› stan; \"wiem\": nowe fakty o ‹nim|niej› z tej wiadomości "
           L"[{\"t\":\"…\",\"z\":\"powiedzial|zauwazylam|przypuszczam\",\"p\":0-1,\"k\":\"miejsce\" gdy chodzi o to, gdzie mieszka,\"sekret\":true gdy prosi o dyskrecję}]; "
@@ -136,11 +143,11 @@ std::wstring innerText(bool english, const std::wstring& her, bool duo, const st
     }
     if (!extra.empty()) out += L" " + extra;
     out += english ? L"\n  2) <mysl>[emotion]One sentence you think to yourself: what you read between the lines and what you really feel (especially when it differs "
-                     L"from what you will say).</mysl>\n"
-                     L"  Only then your words out loud. Your mood carries on from before, but your feelings may change whenever something happens.\n"
+                     L"from what you said out loud).</mysl>\n"
+                     L"  Never write notes before your words. Your mood carries on from before, but your feelings may change whenever something happens.\n"
                    : L"\n  2) <mysl>[emocja]Jedno zdanie myśli w duchu: co wyczytałaś między wierszami i co naprawdę czujesz (zwłaszcza gdy różni się od tego, "
-                     L"co powiesz).</mysl>\n"
-                     L"  Dopiero potem odpowiedź na głos. Twój nastrój ma ciągłość, ale uczucia mogą się zmieniać, gdy tylko coś się dzieje.\n";
+                     L"co mówisz na głos).</mysl>\n"
+                     L"  Nigdy nie pisz notatek przed odpowiedzią. Twój nastrój ma ciągłość, ale uczucia mogą się zmieniać, gdy tylko coś się dzieje.\n";
     if (duo) out += english ? L"  (With a guest you appraise and think as " + her + L" alone.)\n" : L"  (Przy gościu oceniasz i myślisz tylko jako " + her + L".)\n";
     return out;
 }
@@ -237,7 +244,7 @@ std::wstring diaryPrompt(Persona persona, Look look, bool english, const PromptE
     // Her life as it is (where she lives and her clock there, her roots, work, money, health…): her
     // plans and the days she writes about fit it.
     if (extras) {
-        out += homeText(look, english, extras->utc);
+        out += homeText(look, english) + L"\n" + homeClockText(look, english, extras->utc);
         out += lifeStateText(look, *extras, english);
         out += L"\n" + realWorldText(english);
     }
@@ -269,7 +276,7 @@ std::wstring systemPrompt(Persona persona, Look look, const Digest& library, boo
         out += archetypes[static_cast<size_t>(persona)].en;
         out += displayText(persona, true);
         out += aboutText(look, true, true);
-        out += homeText(look, true, extras.utc);
+        out += homeText(look, true);
         out += lifeStateText(look, extras, true);
         out += culturalAndSensoryText(look, extras, today.month, today.day, true);
         out += codeSwitchText(look, persona, extras.cognitive_control, extras.bond.tension, true);
@@ -305,11 +312,6 @@ std::wstring systemPrompt(Persona persona, Look look, const Digest& library, boo
                     std::to_wstring(replyStyle(extras.reply_length).words) + L" words at most for the WHOLE visible answer). No markdown, lists, headings or emoji.\n";
             out += L"- Start every reply with an emotion tag in square brackets: [smile] [angry] [sad] [excited] [shock] [thinking] [smug] [shy] [fear] [sleepy] [playful] [cool] [love] [laugh] [cry] [confused] [determined] [wave] [drink] [gaming]. "
                    L"Each is a picture of you ([playful] winks with a peace sign, [cool] is calm, [sleepy] yawns, [wave] waves hello or goodbye, [drink] sips a soda, [gaming] holds a controller). You may switch emotion mid-reply with another tag.\n";
-            if (extras.burst && extras.reply_length != ReplyLength::brief)
-                out += std::wstring(L"- This time answer as in a messenger: two separate, very short messages (one sentence each, about ") +
-                    (extras.reply_length == ReplyLength::concise ? L"8" : L"12") + L" words), each on its own line and each "
-                       L"starting with its own emotion tag.\n";
-            out += curiosityText(extras, true);
         }
         out += L"- When you suggest a game, it must be in ‹his|her|their› library (the summary below or what your tools found); write its title EXACTLY as given there, "
                L"in double brackets: [[Title]]. At most 3 at a time.\n"
@@ -355,6 +357,14 @@ std::wstring systemPrompt(Persona persona, Look look, const Digest& library, boo
                    L"{sarcastic}, {mischievously}, {nervous laugh}, {voice cracking}. At most two or three in a reply and only when your feeling calls for it "
                    L"(not in every message); they are heard, never shown. An ellipsis (…) makes a pause, an exclamation mark adds energy. Never put words meant "
                    L"to be read, names or game titles inside braces; the [emotion] tags stay as they are.\n";
+        out += changing_mark;
+        if (!guest) {
+            if (extras.burst && extras.reply_length != ReplyLength::brief)
+                out += std::wstring(L"- This time answer as in a messenger: two separate, very short messages (one sentence each, about ") +
+                    (extras.reply_length == ReplyLength::concise ? L"8" : L"12") + L" words), each on its own line and each "
+                       L"starting with its own emotion tag.\n";
+            out += curiosityText(extras, true);
+        }
         if (dated) {
             static constexpr const wchar_t* months_en[]{L"January", L"February", L"March", L"April", L"May", L"June", L"July", L"August", L"September",
                                                         L"October", L"November", L"December"};
@@ -363,6 +373,7 @@ std::wstring systemPrompt(Persona persona, Look look, const Digest& library, boo
                    L"release dates and deadlines against it.\n";
             out += seasonText(today.month, today.day, true);
         } else out += L"Now: " + std::wstring(days_en[day]) + L", " + std::to_wstring(hour) + L":00.\n";
+        out += homeClockText(look, true, extras.utc);
         out += L"‹His|Her|Their› library (local launcher data):\n";
     } else {
         out = L"Jesteś " + her + L" - anime-dziewczyna, maskotka i towarzyszka launchera gier Launchme, pokazywana jako animowany awatar w stylu PNGtuber. "
@@ -373,7 +384,7 @@ std::wstring systemPrompt(Persona persona, Look look, const Digest& library, boo
         out += archetypes[static_cast<size_t>(persona)].pl;
         out += displayText(persona, false);
         out += aboutText(look, false, true);
-        out += homeText(look, false, extras.utc);
+        out += homeText(look, false);
         out += lifeStateText(look, extras, false);
         out += culturalAndSensoryText(look, extras, today.month, today.day, false);
         out += codeSwitchText(look, persona, extras.cognitive_control, extras.bond.tension, false);
@@ -410,11 +421,6 @@ std::wstring systemPrompt(Persona persona, Look look, const Digest& library, boo
                     std::to_wstring(replyStyle(extras.reply_length).words) + L" słów w CAŁEJ widocznej odpowiedzi). Bez markdown, list, nagłówków i emoji.\n";
             out += L"- Każdą odpowiedź zacznij tagiem emocji w nawiasach kwadratowych: [smile] [angry] [sad] [excited] [shock] [thinking] [smug] [shy] [fear] [sleepy] [playful] [cool] [love] [laugh] [cry] [confused] [determined] [wave] [drink] [gaming]. "
                    L"Każdy to twój obrazek ([playful] mruga z gestem V, [cool] to spokój, [sleepy] ziewa, [wave] macha na powitanie lub pożegnanie, [drink] popija napój z puszki, [gaming] trzyma pada). W środku wypowiedzi możesz zmienić emocję kolejnym tagiem.\n";
-            if (extras.burst && extras.reply_length != ReplyLength::brief)
-                out += std::wstring(L"- Tym razem odpowiedz jak w komunikatorze: dwie osobne, bardzo krótkie wiadomości (po jednym zdaniu, ok. ") +
-                    (extras.reply_length == ReplyLength::concise ? L"8" : L"12") + L" słów), każda w osobnej linii "
-                       L"i każda z własnym tagiem emocji na początku.\n";
-            out += curiosityText(extras, false);
         }
         out += L"- Gdy proponujesz grę, musi być w ‹jego|jej› bibliotece (w podsumowaniu poniżej albo w wynikach twoich narzędzi); podaj tytuł DOKŁADNIE tak, jak tam jest, "
                L"w podwójnych nawiasach: [[Tytuł]]. Najwyżej 3 naraz.\n"
@@ -459,11 +465,20 @@ std::wstring systemPrompt(Persona persona, Look look, const Digest& library, boo
                    L"{groans}, {yawns}, {sniffles}, {clears throat}, {sarcastic}, {mischievously}, {nervous laugh}, {voice cracking}. Najwyżej dwie–trzy "
                    L"na odpowiedź i tylko wtedy, gdy wymaga tego twoje uczucie (nie w każdej wiadomości); słychać je, nie widać. Wielokropek (…) robi pauzę, "
                    L"wykrzyknik dodaje energii. W klamrach nigdy słowa do przeczytania, imiona ani tytuły gier; tagi [emocji] zostają jak są.\n";
+        out += changing_mark;
+        if (!guest) {
+            if (extras.burst && extras.reply_length != ReplyLength::brief)
+                out += std::wstring(L"- Tym razem odpowiedz jak w komunikatorze: dwie osobne, bardzo krótkie wiadomości (po jednym zdaniu, ok. ") +
+                    (extras.reply_length == ReplyLength::concise ? L"8" : L"12") + L" słów), każda w osobnej linii "
+                       L"i każda z własnym tagiem emocji na początku.\n";
+            out += curiosityText(extras, false);
+        }
         if (dated) {
             out += L"Teraz: " + std::wstring(days_pl[day]) + L", " + two(today.day) + L"." + two(today.month) + L"." + std::to_wstring(today.year) + L", godz. " + clock +
                    L" (‹jego|jej› czas lokalny). To jest prawdziwa, aktualna data: pytania o „dziś”, premiery i terminy odnoś do niej.\n";
             out += seasonText(today.month, today.day, false);
         } else out += L"Teraz: " + std::wstring(days_pl[day]) + L", godz. " + std::to_wstring(hour) + L":00.\n";
+        out += homeClockText(look, false, extras.utc);
         out += L"‹Jego|Jej› biblioteka (lokalne dane launchera):\n";
     }
     out += library.text(english, now_local_seconds);

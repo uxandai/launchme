@@ -121,6 +121,7 @@
 #include "update_state.hpp"
 #include "description_translation_state.hpp"
 #include "companion_assets_state.hpp"
+#include "companion_ollama_state.hpp"
 #include "../library/description_translation.hpp"
 #include "transfer_state.hpp"
 #include "storage_state.hpp"

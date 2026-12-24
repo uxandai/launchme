@@ -154,7 +154,8 @@ struct Connection {
     Provider provider = Provider::gemini;
     std::wstring host;  // Ollama: its server (trailing slash kept)
     std::wstring token; // API key (optional for Ollama); never logged, drawn or stored in Evidence
-    std::string model = default_model; // Gemini: our ID; Claude: an ID or auto-<family>; Ollama: a name or empty (first installed)
+    std::string model = default_model; // Gemini: our ID; Claude: an ID or auto-<family>; Ollama: a name or empty (ollama::pick)
+    std::string keep_alive = "30m";    // Ollama: how long the model stays in memory after an answer.
     Source host_source = Source::none, token_source = Source::none;
     bool ready() const;
     Dialect dialect() const;
@@ -301,6 +302,16 @@ struct PromptExtras {
 std::wstring diaryPrompt(Persona persona, Look look, bool english, const PromptExtras* extras = nullptr);
 std::wstring systemPrompt(Persona persona, Look look, const Digest& library, bool english, uint64_t now_local_seconds, int weekday, int hour,
                          const PromptExtras& extras = {});
+// Stands in the prompt where the part that changes with every message begins (the clock, this reply's
+// instructions, the library sample, what is on her mind). Providers keep what comes before it in their
+// cache; ask() never sends the mark itself.
+inline constexpr wchar_t changing_mark = 0xE000;
+// The same companion in a few sentences for a small model on the player's own computer: who she is, how
+// she writes, a short list of games and what is on her mind. A model of 2-8 billion parameters answers
+// from it in a second or two; the whole prompt (8,000 tokens) takes it a minute to read, and it follows
+// it worse (companion_prompt_brief.cpp).
+std::wstring briefPrompt(Persona persona, Look look, const Digest& library, bool english, uint64_t now_local_seconds, int weekday, int hour,
+                        const PromptExtras& extras = {});
 // Morning 5–11, afternoon 12–17, evening 18–22, night 23–4 (local hours).
 enum class DayPart { morning, afternoon, evening, night };
 DayPart dayPart(int hour);
@@ -405,17 +416,16 @@ Reply failedReply(const HttpResponse& response);
 // An empty body asks with GET (model lists).
 using Post = std::function<HttpResponse(const std::wstring& url, const std::wstring& headers, const std::string& body)>;
 
-// Her words as they arrive (Gemini's streamGenerateContent, server-sent events): `transport` POSTs
-// and hands every piece of the body to `piece` as it comes (returning the whole response too);
-// `text` gets her new words (thoughts and tool calls left out). Other providers, and a proxy that
-// refuses streaming, answer whole as before.
+// Her words as they arrive, from every provider (companion_stream.hpp): `transport` POSTs and hands
+// every piece of the body to `piece` as it comes (returning the whole response too); `text` gets her
+// new words (thoughts and tool calls left out). A Gemini proxy that refuses streaming answers whole.
 struct Stream {
     using Piece = std::function<void(std::string_view bytes)>;
     std::function<HttpResponse(const std::wstring& url, const std::wstring& headers, const std::string& body, const Piece& piece)> transport;
     std::function<void(std::wstring_view words)> text;
     std::function<void()> restart; // The words so far only led up to tool calls: forget them.
 };
-// The production transport (httpPostStream, 60 s).
+// The production transport (httpPostStream): 60 s, a server on this machine or the home network 5 min.
 HttpResponse postStream(const std::wstring& url, const std::wstring& headers, const std::string& body, const Stream::Piece& piece);
 // Server-sent events cut from a body as it arrives: each complete event's "data:" payload.
 class EventReader {
@@ -439,8 +449,12 @@ size_t speakablePrefix(std::wstring_view text);
 struct Trace {
     struct Call {
         uint32_t ms = 0, status = 0;
+        uint32_t first_ms = 0;                                 // Streamed: until her first word (0: none came).
+        uint32_t load_ms = 0;                                  // Ollama: loading the model into memory.
+        float speed = 0;                                       // Ollama: tokens written per second.
         size_t sent = 0, received = 0;                         // Bytes.
         int prompt_tokens = -1, output_tokens = -1, thought_tokens = -1; // As the provider counts them; -1: not reported.
+        int cached_tokens = 0;                                 // Of prompt_tokens, those read from the provider's cache.
         int copies = 0, answered_by = 0;                       // hedged(): copies sent, and which answered (0: the original).
     };
     struct Tool { std::string name; uint32_t ms = 0; };
@@ -470,7 +484,7 @@ HttpResponse send(const Connection& connection, const std::string& body, const P
 inline constexpr int thought_room = 1024;
 // With `tools`, she may first call them (up to tools->rounds rounds); each call is answered
 // locally and the conversation goes back to the model until she answers in words. `trace`
-// records each call and tool. `stream` (Gemini only): her words reach stream->text as they arrive;
+// records each call and tool. `stream`: her words reach stream->text as they arrive;
 // once any did, a reply the limit cut is not asked again (it is already being shown).
 Reply ask(const Connection& connection, const std::wstring& system, const std::vector<Turn>& turns, const Post& transport,
           int max_tokens = 400, float temperature = 1.0f, const Tools* tools = nullptr, Trace* trace = nullptr, const Stream* stream = nullptr);

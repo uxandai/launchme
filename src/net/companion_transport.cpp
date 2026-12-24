@@ -3,6 +3,7 @@
 #include "companion_internal.hpp"
 #include "companion_person.hpp"
 #include "companion_providers.hpp"
+#include "companion_stream.hpp"
 #include "json.hpp"
 #include "../platform/text_encoding.hpp"
 
@@ -109,9 +110,14 @@ void readUsage(const HttpResponse& response, Trace::Call& call) {
         call.prompt_tokens = number(gemini, "promptTokenCount");
         call.output_tokens = number(gemini, "candidatesTokenCount");
         call.thought_tokens = number(gemini, "thoughtsTokenCount");
+        call.cached_tokens = std::max(0, number(gemini, "cachedContentTokenCount"));
     } else if (const auto* claude = parsed->get("usage")) { // Claude and the Responses API (Grok).
         call.prompt_tokens = number(claude, "input_tokens");
         call.output_tokens = number(claude, "output_tokens");
+        // Claude counts what it read from (and wrote to) its cache apart from the rest of the prompt.
+        const int read = std::max(0, number(claude, "cache_read_input_tokens")), written = std::max(0, number(claude, "cache_creation_input_tokens"));
+        if (call.prompt_tokens >= 0) call.prompt_tokens += read + written;
+        call.cached_tokens = std::max(read, number(claude->get("input_tokens_details"), "cached_tokens"));
         if (const int reasoning = number(claude->get("output_tokens_details"), "reasoning_tokens"); reasoning >= 0) {
             call.thought_tokens = reasoning;
             call.output_tokens = std::max(0, call.output_tokens - reasoning);
@@ -119,6 +125,9 @@ void readUsage(const HttpResponse& response, Trace::Call& call) {
     } else {
         call.prompt_tokens = number(&*parsed, "prompt_eval_count");
         call.output_tokens = number(&*parsed, "eval_count");
+        const auto nanoseconds = [&](const char* name) { const auto* value = parsed->get(name); return value ? std::max(0.0, value->numeric) : 0.0; };
+        call.load_ms = static_cast<uint32_t>(std::min(nanoseconds("load_duration") / 1e6, 3.6e6));
+        if (const double wrote = nanoseconds("eval_duration") / 1e9; wrote > 0 && call.output_tokens > 0) call.speed = static_cast<float>(call.output_tokens / wrote);
     }
 }
 
@@ -182,157 +191,86 @@ Post hedged(Post transport, std::vector<uint32_t> after_ms, std::shared_ptr<Hedg
 
 HttpResponse post(const std::wstring& url, const std::wstring& headers, const std::string& body) {
     // A server on this machine or the home network (Ollama) may take its time loading a model.
-    if (url.starts_with(L"http://")) return httpService(url, headers, body.empty() ? nullptr : &body, 2 * 1024 * 1024, 120000);
+    if (url.starts_with(L"http://")) return httpService(url, headers, body.empty() ? nullptr : &body, 2 * 1024 * 1024, body.empty() ? 15000 : 300000);
     if (body.empty()) return httpGetPrivate(url, headers, 1024 * 1024);
     return httpPostLong(url, headers, body, 2 * 1024 * 1024, 60000);
 }
 
 HttpResponse postStream(const std::wstring& url, const std::wstring& headers, const std::string& body, const Stream::Piece& piece) {
-    return httpPostStream(url, headers, body, 2 * 1024 * 1024, 60000, [&](const uint8_t* data, size_t size) {
+    return httpPostStream(url, headers, body, 2 * 1024 * 1024, url.starts_with(L"http://") ? 300000 : 60000, [&](const uint8_t* data, size_t size) {
         if (piece) piece(std::string_view(reinterpret_cast<const char*>(data), size));
     });
 }
 
-std::vector<std::string> EventReader::feed(std::string_view bytes) {
-    for (const char ch : bytes) if (ch != '\r') buffer_ += ch;
-    std::vector<std::string> events;
-    for (auto end = buffer_.find("\n\n"); end != std::string::npos; end = buffer_.find("\n\n")) {
-        const auto block = buffer_.substr(0, end);
-        buffer_.erase(0, end + 2);
-        std::string data;
-        for (size_t start = 0; start <= block.size();) {
-            auto stop = block.find('\n', start);
-            if (stop == std::string::npos) stop = block.size();
-            std::string_view line(block.data() + start, stop - start);
-            if (line.starts_with("data:")) {
-                line.remove_prefix(5);
-                if (line.starts_with(" ")) line.remove_prefix(1);
-                if (!data.empty()) data += '\n';
-                data += line;
-            }
-            start = stop + 1;
-        }
-        if (!data.empty() && data != "[DONE]") events.push_back(std::move(data));
-    }
-    return events;
-}
-
-std::vector<std::string> EventReader::finish() {
-    if (buffer_.empty()) return {};
-    buffer_ += "\n\n";
-    return feed({});
-}
-
-std::wstring streamWords(std::string_view chunk) {
-    const auto root = json::parse(chunk);
-    const auto* candidates = root ? root->get("candidates") : nullptr;
-    if (!candidates || candidates->type != json::Value::Type::array || candidates->elements.empty()) return {};
-    const auto* content = candidates->elements.front().get("content");
-    const auto* parts = content ? content->get("parts") : nullptr;
-    if (!parts || parts->type != json::Value::Type::array) return {};
-    std::wstring words;
-    for (const auto& part : parts->elements) {
-        if (const auto* thought = part.get("thought"); thought && thought->flag) continue;
-        if (part.get("functionCall")) continue;
-        if (const auto* text = part.get("text"); text && text->type == json::Value::Type::string) words += text_encoding::wideLenient(text->text);
-    }
-    return words;
-}
-
-std::string joinStream(const std::vector<std::string>& chunks) {
-    auto parts = json::array();
-    std::string finish;
-    std::optional<json::Value> usage;
-    for (const auto& chunk : chunks) {
-        const auto root = json::parse(chunk);
-        if (!root || root->type != json::Value::Type::object) continue;
-        if (const auto* metadata = root->get("usageMetadata")) usage = *metadata;
-        const auto* candidates = root->get("candidates");
-        if (!candidates || candidates->type != json::Value::Type::array || candidates->elements.empty()) continue;
-        const auto& first = candidates->elements.front();
-        if (const auto* reason = first.get("finishReason"); reason && !reason->stringOr().empty()) finish = reason->stringOr();
-        const auto* content = first.get("content");
-        const auto* list = content ? content->get("parts") : nullptr;
-        if (!list || list->type != json::Value::Type::array) continue;
-        for (const auto& part : list->elements) {
-            if (const auto* thought = part.get("thought"); thought && thought->flag) continue;
-            const auto* text = part.get("text");
-            // Calls (with their thought signatures) and anything but words stay as they came.
-            if (part.get("functionCall") || !text || text->type != json::Value::Type::string) { parts.elements.push_back(part); continue; }
-            auto* last = parts.elements.empty() ? nullptr : &parts.elements.back();
-            const bool words = last && !last->get("functionCall") && last->get("text") && last->get("text")->type == json::Value::Type::string;
-            if (!words) { parts.elements.push_back(part); continue; }
-            last->properties["text"].text += text->text;
-            if (const auto* signature = part.get("thoughtSignature")) last->properties["thoughtSignature"] = *signature;
-        }
-    }
-    auto content = json::object();
-    content.properties["role"] = json::string("model");
-    content.properties["parts"] = std::move(parts);
-    auto candidate = json::object();
-    candidate.properties["content"] = std::move(content);
-    if (!finish.empty()) candidate.properties["finishReason"] = json::string(finish);
-    auto candidates = json::array();
-    candidates.elements.push_back(std::move(candidate));
-    auto root = json::object();
-    root.properties["candidates"] = std::move(candidates);
-    if (usage) root.properties["usageMetadata"] = std::move(*usage);
-    return json::serialize(root);
-}
-
 namespace {
-// Streaming answers that a proxy refuses (it does not know streamGenerateContent) stop being tried.
+// Streaming answers that a Gemini proxy refuses (it does not know streamGenerateContent) stop being tried.
 std::atomic_bool stream_refused{false};
-// One streamed call: her words go to stream.text as they come; the response is the whole of it,
-// joined as generateContent would have answered (a transient failure before any word is tried once more).
+// Worth one more try: a hiccup on the way, not a server that kept us waiting for the whole time limit
+// (asking it again would only double the wait).
+bool transient(uint32_t status, uint64_t took_ms) {
+    if (status == 0) return took_ms < 20000;
+    return status == 429 || status == 500 || status == 502 || status == 503 || status == 504 || status == 529;
+}
+void pauseBeforeRetry() {
+    for (int wait = 0; wait < 12 && !httpCancelled(); ++wait) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+// One streamed call: her words go to stream.text as they come; the response is the whole of it, joined
+// as the same call without streaming would have answered (a transient failure before any word is tried
+// once more).
 HttpResponse sendStream(const Connection& connection, const std::string& body, const Stream& stream, Trace* trace, bool& spoke) {
+    const auto dialect = connection.dialect();
     auto url = connection.endpoint();
-    const std::wstring_view whole = L":generateContent";
-    const auto at = url.rfind(whole);
-    if (at == std::wstring::npos) return {404, {}};
-    url.replace(at, whole.size(), L":streamGenerateContent?alt=sse");
+    if (dialect == Dialect::gemini) {
+        const std::wstring_view whole = L":generateContent";
+        const auto at = url.rfind(whole);
+        if (at == std::wstring::npos) return {404, {}};
+        url.replace(at, whole.size(), L":streamGenerateContent?alt=sse");
+    }
     const auto headers = connection.headers();
     HttpResponse response;
     for (int attempt = 0; attempt < 2; ++attempt) {
         const auto started = GetTickCount64();
-        EventReader reader;
-        std::vector<std::string> chunks;
+        wire::StreamReader reader(dialect);
         size_t received = 0;
-        const auto take = [&](std::vector<std::string> events) {
-            for (auto& event : events) {
-                const auto words = streamWords(event);
-                if (!words.empty()) { spoke = true; if (stream.text) stream.text(words); }
-                chunks.push_back(std::move(event));
-            }
+        uint32_t first_ms = 0;
+        const auto hear = [&](const std::wstring& words) {
+            if (words.empty()) return;
+            if (!first_ms) first_ms = static_cast<uint32_t>(std::max<uint64_t>(1, GetTickCount64() - started));
+            spoke = true;
+            if (stream.text) stream.text(words);
         };
-        response = stream.transport(url, headers, body, [&](std::string_view bytes) { received += bytes.size(); take(reader.feed(bytes)); });
-        take(reader.finish());
-        if (response.status == 200 && chunks.empty() && !response.body.empty()) {
+        response = stream.transport(url, headers, body, [&](std::string_view bytes) { received += bytes.size(); hear(reader.feed(bytes)); });
+        hear(reader.finish());
+        if (response.status == 200 && reader.empty() && !response.body.empty()) {
             // Not server-sent events after all (a proxy that drops alt=sse): a JSON array of chunks, or one whole response.
             const std::string_view raw(reinterpret_cast<const char*>(response.body.data()), response.body.size());
             if (const auto parsed = json::parse(raw); parsed && parsed->type == json::Value::Type::array) {
                 std::vector<std::string> elements;
                 for (const auto& element : parsed->elements) elements.push_back(json::serialize(element));
-                take(std::move(elements));
-            } else if (parsed) take({std::string(raw)});
+                hear(reader.take(std::move(elements)));
+            } else if (parsed) hear(reader.take({std::string(raw)}));
         }
         if (response.status == 200) {
-            const auto joined = joinStream(chunks);
+            // An error told inside the stream: a failed call with its reason.
+            const auto joined = reader.error().empty() ? reader.whole() : reader.error();
+            if (!reader.error().empty()) response.status = 500;
             response.body.assign(joined.begin(), joined.end());
         }
+        const auto took = GetTickCount64() - started;
         if (trace) {
             Trace::Call call;
-            call.ms = static_cast<uint32_t>(GetTickCount64() - started);
+            call.ms = static_cast<uint32_t>(took); call.first_ms = first_ms;
             call.status = response.status; call.sent = body.size(); call.received = received;
             if (response.status == 200) readUsage(response, call);
             trace->calls.push_back(call);
         }
-        const bool transient = response.status == 0 || response.status == 429 || response.status == 500 || response.status == 502 ||
-                               response.status == 503 || response.status == 504;
-        if (!transient || spoke || attempt || httpCancelled()) break;
-        for (int wait = 0; wait < 12 && !httpCancelled(); ++wait) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (!transient(response.status, took) || spoke || attempt || httpCancelled()) break;
+        pauseBeforeRetry();
     }
     return response;
+}
+bool mentions(const HttpResponse& response, std::string_view word) {
+    return std::string_view(reinterpret_cast<const char*>(response.body.data()), response.body.size()).find(word) != std::string_view::npos;
 }
 } // namespace
 
@@ -341,7 +279,8 @@ Reply ask(const Connection& given, const std::wstring& system, const std::vector
     if (!given.ready()) { Reply missing; missing.error = L"no connection"; return missing; }
     // Claude's family and Ollama's empty name become a model this account or server has.
     Connection connection = given;
-    connection.model = wire::chooseModel(given, transport);
+    const auto chosen = wire::chooseModel(given, transport);
+    connection.model = chosen.name;
     if (connection.model.empty()) { Reply missing; missing.error = L"no model"; return missing; }
     // Older Gemini Flash models answer at once without thinking; 3.7/3.8 Flash and Gemini 4 think
     // at their lowest level; Pro models only work in thinking mode. Flash still thinks briefly now
@@ -351,10 +290,15 @@ Reply ask(const Connection& given, const std::wstring& system, const std::vector
     const auto dialect = connection.dialect();
     const bool gemini = dialect == Dialect::gemini;
     const auto thinking = gemini ? geminiThinking(connection.model) : Thinking::own;
-    int limit = dialect == Dialect::responses ? max_tokens + thought_room : !gemini ? max_tokens + 200 :
+    // Claude 5 and later think as they see fit (at low effort here); a model on the player's own
+    // computer is asked not to (Ollama's "think"), except the few that cannot help it.
+    const bool thinks = dialect == Dialect::responses || (dialect == Dialect::claude && wire::claudeThinks(connection.model)) ||
+                        (dialect == Dialect::ollama && wire::alwaysThinks(connection.model));
+    int limit = thinks ? max_tokens + (dialect == Dialect::claude ? 2 : 1) * thought_room : !gemini ? max_tokens + 200 :
                 thinking == Thinking::own ? std::max(max_tokens, 2048) :
                 thinking == Thinking::low ? std::max(max_tokens + thought_room, 2048) : max_tokens + thought_room;
-    const bool tooled = tools && !tools->declarations.empty() && tools->run;
+    // A model that cannot call tools refuses a request that brings them (Ollama): she answers without.
+    const bool tooled = tools && !tools->declarations.empty() && tools->run && chosen.tools;
     wire::Request request;
     // Her texts speak of the person she talks with in both genders (‹on|ona›): one, as he or she is.
     const auto who = person();
@@ -364,21 +308,25 @@ Reply ask(const Connection& given, const std::wstring& system, const std::vector
     request.temperature = temperature;
     request.tools = tooled ? tools : nullptr;
     request.thinking = thinking;
+    request.can_think = chosen.thinks;
+    const bool streaming = stream && stream->transport;
     std::vector<std::string> used;
     std::vector<std::string> tried{connection.model}; // Models Google refused with 503 so far (overloaded): the next Flash is asked.
     int rounds = 0;
-    bool retried = false, words = false, spoke = false, thinking_swapped = false;
+    bool retried = false, words = false, spoke = false, thinking_swapped = false, effort_dropped = false;
     Reply reply;
     for (int attempt = 0; attempt < 8; ++attempt) {
         // After the last round of calls she answers in words.
         request.tools_off = tooled && (rounds >= tools->rounds || words);
         request.limit = limit;
+        const bool live = streaming && !(gemini && stream_refused.load());
+        request.stream = live && !gemini; // Gemini streams by its address, the others by a field.
         const auto body = wire::body(connection, request);
         HttpResponse response;
-        if (stream && stream->transport && gemini && !stream_refused.load()) {
+        if (live) {
             response = sendStream(connection, body, *stream, trace, spoke);
             // A proxy that does not stream: whole answers from now on.
-            if (!spoke && (response.status == 400 || response.status == 404 || response.status == 405 || response.status == 501)) {
+            if (gemini && !spoke && (response.status == 400 || response.status == 404 || response.status == 405 || response.status == 501)) {
                 stream_refused = true;
                 response = send(connection, body, transport, trace);
             }
@@ -399,6 +347,11 @@ Reply ask(const Connection& given, const std::wstring& system, const std::vector
             std::string_view(reinterpret_cast<const char*>(response.body.data()), response.body.size()).find("hinking") != std::string_view::npos) {
             thinking_swapped = true;
             request.thinking = request.thinking == Thinking::off ? Thinking::low : Thinking::off;
+            continue;
+        }
+        // Ways to answer sooner that this model does not know (Claude's effort, Ollama's "think"): without them.
+        if (response.status == 400 && !gemini && !effort_dropped && !spoke && (mentions(response, "effort") || mentions(response, "think") || mentions(response, "output_config"))) {
+            effort_dropped = request.plain = true;
             continue;
         }
         if (auto calls = tooled && !request.tools_off ? wire::calls(dialect, response) : std::nullopt) {
@@ -447,10 +400,8 @@ HttpResponse send(const Connection& connection, const std::string& body, const P
             readUsage(response, call);
             trace->calls.push_back(call);
         }
-        const bool transient = response.status == 0 || response.status == 429 || response.status == 500 || response.status == 502 ||
-                               response.status == 503 || response.status == 504;
-        if (!transient || attempt || httpCancelled()) break;
-        for (int wait = 0; wait < 12 && !httpCancelled(); ++wait) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (!transient(response.status, GetTickCount64() - started) || attempt || httpCancelled()) break;
+        pauseBeforeRetry();
     }
     return response;
 }

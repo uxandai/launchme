@@ -193,6 +193,11 @@ struct AppSettings {
     std::string companion_claude_model = "auto-opus";   // auto-opus / auto-sonnet / auto-haiku: the newest of the family; or an exact ID.
     std::string companion_ollama_model;                 // Empty: the first model the server has.
     std::wstring companion_ollama_host;                 // Empty: OLLAMA_HOST or http://127.0.0.1:11434.
+    // Ollama on this computer while a game runs: its memory is the game's. Freed before the start by default.
+    enum class CompanionModelInGame { keep, release, reload };
+    static constexpr std::array<const char*, 3> companion_model_in_game_keys{"keep", "release", "reload"};
+    CompanionModelInGame companion_model_in_game = CompanionModelInGame::release;
+    bool companion_brief = true;                        // A model at home gets the short prompt (companion::briefPrompt).
     bool companion_model_info = false;                  // The model's name in her chat header (hidden by default).
     companion::ReplyLength companion_reply_length = companion::ReplyLength::full; // Visible chat reply length; applied on the next request.
     // "Pisze…" as in a messenger: no streamed words or typewriter - the typing dots while she writes,
@@ -672,6 +677,9 @@ struct AppSettings {
     uint32_t glass_rgb = 0;       // Odcień szkła: a light colour over every glass pane; 0: none.
     float glass_rgb_level = 0.4f; // How much of it.
     bool blades_categories = false; // Blades: the categories as a strip at the top too.
+    // Blades: which tiles stand under the games, and on the player's page.
+    bool blades_library = true, blades_stores = true, blades_downloads = true, blades_shots = true, blades_glance = true, blades_assistant = true, blades_music = true;
+    bool blades_achievements = true, blades_longest = true, blades_gallery = true, blades_phone = true;
     bool strips_slanted = true; // Strips: slanted edges, or straight ones.
     bool album_slanted = true;  // The library's Album: a slanted edge and a leaning poster, or both straight.
     // Glassy: three smoked frosted-glass columns with subtle customisation.

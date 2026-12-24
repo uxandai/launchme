@@ -115,6 +115,18 @@ Query queryFrom(const json::Value& args, const Context& context) {
 
 std::string declarations(bool notes) { return declarations(Features{notes}); }
 
+std::string briefDeclarations() {
+    return R"([
+{"name":"szukaj_w_bibliotece","description":"Find games in the player's own library. Use it when they ask which games they have, or for a kind of game that is not on your list.","parameters":{"type":"object","properties":{
+"tekst":{"type":"string","description":"Words of a title or studio."},
+"gatunki":{"type":"array","items":{"type":"string"},"description":"Genres, e.g. RPG, Strategy."},
+"tagi":{"type":"array","items":{"type":"string"},"description":"Tags, e.g. Horror, Co-op, Roguelike."},
+"stan":{"type":"string","enum":["any","installed","never_played","recent","completed"]},
+"sortuj":{"type":"string","enum":["relevance","oldest","newest","rating","shortest","longest","random"]}}}},
+{"name":"plan_grania","description":"What fits into the time the player has.","parameters":{"type":"object","properties":{
+"minuty":{"type":"integer","description":"Their time in minutes."}},"required":["minuty"]}}])";
+}
+
 std::string declarations(const Features& features) {
     const bool notes = features.notes;
     std::string out = R"([

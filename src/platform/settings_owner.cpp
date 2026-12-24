@@ -28,9 +28,9 @@ constexpr std::string_view computer_keys[] = {
 // Each person's own: how Launchme looks and sounds, what stands on its screens, the assistant.
 constexpr std::string_view personal_keys[] = {
     "accent_color", "achievement_aurelia", "achievement_cards", "achievement_epic", "achievement_gog", "achievement_local", "achievement_place", "achievement_retro", "achievement_sound", "achievement_trophies", "achievement_xbox",
-    "add_game_tile", "album_slanted", "artwork_clarity", "artwork_fit", "artwork_full", "background_grid", "background_grid_style", "blades_categories", "button_color", "button_idle", "collection_order", "companion",
-    "companion_city", "companion_claude_model", "companion_debug", "companion_feed_folder", "companion_gamification", "companion_guests",
-    "companion_import_folder", "companion_look", "companion_memory", "companion_model", "companion_model_info", "companion_notes",
+    "add_game_tile", "album_slanted", "artwork_clarity", "artwork_fit", "artwork_full", "background_grid", "background_grid_style", "blades_achievements", "blades_assistant", "blades_categories", "blades_downloads", "blades_gallery", "blades_glance", "blades_library", "blades_longest", "blades_music", "blades_phone", "blades_shots", "blades_stores", "button_color", "button_idle", "collection_order", "companion",
+    "companion_brief", "companion_city", "companion_claude_model", "companion_debug", "companion_feed_folder", "companion_gamification", "companion_guests",
+    "companion_import_folder", "companion_look", "companion_memory", "companion_model", "companion_model_in_game", "companion_model_info", "companion_notes",
     "companion_ollama_model", "companion_photo_folder", "companion_photos", "companion_provider", "companion_reply_length", "companion_semantic_memory",
     "companion_translates", "companion_typing", "companion_user_gender", "companion_user_name", "companion_voice", "companion_voice_model",
     "companion_weather", "companion_xai_model", "console_colors", "cover_art_glow", "crt", "crt_glow", "crt_mask", "crt_mask_level", "crt_phosphor",

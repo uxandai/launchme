@@ -99,7 +99,7 @@ Nothing is needed to start; paste keys in **Settings → Media & data → Servic
 | [DeepL](https://www.deepl.com/pro-api) | API Free | translated game descriptions |
 
 The AI companion needs a model: a free [Gemini key](https://aistudio.google.com/apikey) (**Settings → Assistant**),
-or Claude, Grok or a local Ollama. Her pictures and her memory model (about 90 MB) are not in the download:
+or Claude, Grok or a local Ollama, whose models launchme picks for your graphics card and moves out of the way of a game ([docs/LOCAL_MODEL.md](docs/LOCAL_MODEL.md)). Her pictures and her memory model (about 90 MB) are not in the download:
 **Settings → Assistant → Download required files** fetches them from GitHub, and offers updates. All keys are stored encrypted for your Windows user (DPAPI; AES-GCM on Linux).
 A key can also come from an environment variable (e.g. `STEAMGRIDDB_API_KEY`), or from a one-line text file
 such as `%LOCALAPPDATA%\Launchme\steamgriddb_api_key.txt`, which launchme encrypts in place the first time it reads it.

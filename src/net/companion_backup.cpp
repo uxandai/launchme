@@ -169,6 +169,7 @@ AppSettings ownSettings(const AppSettings& source, const std::string& key) {
     out.companion_ollama_model = source.companion_ollama_model;
     out.companion_ollama_host = source.companion_ollama_host;
     out.companion_model_info = source.companion_model_info;
+    out.companion_model_in_game = source.companion_model_in_game; out.companion_brief = source.companion_brief;
     out.companion_reply_length = source.companion_reply_length;
     out.companion_typing = source.companion_typing;
     out.companion_weather = source.companion_weather;

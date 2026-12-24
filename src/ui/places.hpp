@@ -51,6 +51,27 @@ struct Grid {
         return result;
     }
 };
+// Makes tiles wider until every row they take is full, the narrow ones at the end first. Few of them
+// (the player hid the others) still take all the rows, so nothing of the page is left empty.
+inline void fillRows(std::vector<Tile>& tiles, int columns, int rows) {
+    const size_t used = std::min(static_cast<size_t>(rows), tiles.size());
+    size_t from = 0;
+    for (size_t row = 0; row < used; ++row) {
+        int left = 0, width = 0;
+        for (size_t i = from; i < tiles.size(); ++i) left += tiles[i].columns;
+        const int rows_left = static_cast<int>(used - row);
+        // As near to its share of what is left as whole tiles come, and one tile for each row below.
+        const int share = rows_left == 1 ? columns : std::clamp((left + rows_left - 1) / rows_left, 1, columns);
+        size_t to = from;
+        while (to < tiles.size() && tiles.size() - to >= static_cast<size_t>(rows_left) && (to == from || (width + tiles[to].columns <= columns && width + tiles[to].columns - share < share - width))) width += tiles[to++].columns;
+        for (; width < columns; ++width) {
+            size_t narrow = to - 1;
+            for (size_t i = to; i-- > from;) if (tiles[i].columns < tiles[narrow].columns) narrow = i;
+            ++tiles[narrow].columns;
+        }
+        from = to;
+    }
+}
 inline int hit(const std::vector<Rect>& cells, float x, float y) {
     for (size_t i = 0; i < cells.size(); ++i) if (cells[i].contains(x, y)) return static_cast<int>(i);
     return -1;

@@ -21,7 +21,7 @@ bool Launcher::refreshPlaces(bool now) {
         tiles.push_back(std::move(tile));
         return tiles.back();
     };
-    if (!public_library_.empty()) {
+    if (!public_library_.empty() && settings_.blades_library) {
         auto& tile = add(Id::library, tr(L"Wszystkie gry"), gamesLabel(static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(), [](const Game& game) { return isGame(game) && !appEntry(game); }))), glyph::library, 2);
         // Four covers which are not in the row above: the longest played ones.
         std::vector<const Game*> pick;
@@ -36,11 +36,11 @@ bool Launcher::refreshPlaces(bool now) {
         }
         if (tile.pictures.size() == 1) tile.pictures.clear(); // One alone would fill the tile.
     }
-    if (storeTabCount() > 0 && profileAllows(profiles::Action::stores)) {
+    if (settings_.blades_stores && storeTabCount() > 0 && profileAllows(profiles::Action::stores)) {
         const auto free = store_hub_.feed.free_now.size();
         add(Id::stores, tr(L"Sklepy"), free ? std::wstring(tr(L"Darmowe gry: ")) + std::to_wstring(free) : std::wstring(tr(L"Gry, promocje, pluginy")), glyph::shop);
     }
-    if (profileAllows(profiles::Action::install)) {
+    if (settings_.blades_downloads && profileAllows(profiles::Action::install)) {
         std::vector<downloads_ui::Row> rows;
         const auto games = collectDownloads(rows);
         auto& tile = add(Id::downloads, tr(L"Pobierania"), tr(L"Nic się nie pobiera"), glyph::download);
@@ -51,24 +51,19 @@ bool Launcher::refreshPlaces(bool now) {
             if (moving->fraction) { tile.progress = *moving->fraction; tile.text += (tile.text.empty() ? L"" : L", ") + std::to_wstring(static_cast<int>(*moving->fraction * 100)) + L"%"; }
         } else if (!rows.empty()) tile.text = std::wstring(tr(L"W kolejce: ")) + std::to_wstring(rows.size());
     }
-    if (profileAllows(profiles::Action::screenshots)) {
+    if (settings_.blades_shots && profileAllows(profiles::Action::screenshots)) {
         const auto& all = screenshots_.ui.all;
         auto& tile = add(Id::screenshots, tr(L"Zrzuty ekranu"), all.empty() ? std::wstring(tr(L"Tu trafią Twoje zdjęcia z gier")) : std::wstring(tr(L"Zdjęcia: ")) + std::to_wstring(all.size()), glyph::picture, 2);
         if (place_shot_) tile.pictures = {place_shot_};
         requestPlaceShot();
     }
-    if (settings_.glance) add(Id::glance, L"Glance", tr(L"Newsy i premiery"), 0xE787);
-    if (settings_.companion) add(Id::assistant, companion::name(companionLook()), tr(L"Zapytaj ją o grę"), 0xE8F2);
+    if (settings_.blades_glance && settings_.glance) add(Id::glance, L"Glance", tr(L"Newsy i premiery"), 0xE787);
+    if (settings_.blades_assistant && settings_.companion) add(Id::assistant, companion::name(companionLook()), tr(L"Zapytaj ją o grę"), 0xE8F2);
     const auto taken = [&] { int cells = 0; for (const auto& tile : tiles) cells += tile.columns; return cells; };
     const int room = hubLayout().placeColumns() * hub_layout::Layout::place_rows;
     if (taken() > room) for (auto& tile : tiles) if (tile.id == Id::screenshots) tile.columns = 1;
-    if (taken() < room) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
-    // Two full rows: what is missing here makes the last tiles wider.
-    for (int guard = 0; taken() < room && guard < 12 && !tiles.empty(); ++guard) {
-        const auto narrow = std::find_if(tiles.rbegin(), tiles.rend(), [](const auto& tile) { return tile.columns == 1; });
-        if (narrow == tiles.rend()) break;
-        narrow->columns = 2;
-    }
+    if (settings_.blades_music && taken() < room) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
+    places::fillRows(tiles, hubLayout().placeColumns(), hub_layout::Layout::place_rows);
     return setPlaces(std::move(tiles));
 }
 
