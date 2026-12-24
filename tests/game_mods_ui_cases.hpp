@@ -156,6 +156,7 @@ int LauncherUiTest::gameMods(HWND window) {
     if (!editor.extras() || editor.subpage()) return 23013;
     app.customEditorTabStep(-1);
     if (!editor.mods() || editor.subpage() || editor.focus != Item::tab_mods) return 23013;
+    if (!wait([&] { return app.mods_.scanned.contains(key); })) return 23307; // Back on the tab the folder is read again.
     app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_LEFT, false);
     if (editor.focus != Item::mod_method) return 23014;
     if (!capture(L"game-mods-tv.png")) return 23015;

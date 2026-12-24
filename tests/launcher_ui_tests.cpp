@@ -2392,7 +2392,9 @@ int LauncherUiTest::language(HWND window) {
 #include "game_music_ui_cases.hpp"
 #include "downloads_dashboard_ui_cases.hpp"
 
-#ifdef _WIN32 // Elsewhere tests/launcher_screens.cpp has the list.
+#ifdef _WIN32 // Elsewhere tests/launcher_screens.cpp is the program.
+#include "ui_case_table.hpp"
+
 int main(int argc, char** argv) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     // The checks below compare Polish labels; never depend on this machine's display language.
@@ -3045,6 +3047,18 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Game music UI regression failed at checkpoint " << code << '\n';
         else std::cout << "Game music settings toggle, mutual exclusion with videos and Launchme music suppression passed\n";
+        return code;
+    }
+    if (argc == 2) { // The other cases by their names; an unknown one must not pass for the whole run below.
+        std::filesystem::create_directories(root);
+        const auto name = std::string_view(argv[1]).starts_with("--") ? std::string_view(argv[1]).substr(2) : std::string_view(argv[1]);
+        const auto item = std::find_if(std::begin(cases), std::end(cases), [&](const Case& one) { return one.name == name; });
+        const auto code = item == std::end(cases) ? 98 : window ? item->run(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (item == std::end(cases)) std::cerr << "No such case: " << name << '\n';
+        else if (code) std::cerr << name << " failed at checkpoint " << code << '\n';
+        else std::cout << name << " passed\n";
         return code;
     }
     auto code = window ? (profiling ? LauncherUiTest::profile(window, std::clamp(_wtoi(duration), 3, 120)) : LauncherUiTest::run(window)) : 99;
