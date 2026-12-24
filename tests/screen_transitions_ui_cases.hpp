@@ -207,12 +207,12 @@ int LauncherUiTest::detailsWindowFrames(HWND window) {
     for (int turn = 0; turn < 2; ++turn) {
         app.renderer_.armScene(); app.paint(); // The home it lies over, as openDetails keeps it in the running program.
         app.openDetails(game);
-        if (!app.detailsWindow() || app.screen_transition_ >= 1) return 5302;
+        if (!app.detailsWindow()) return 5302;
         bool moving = false;
         for (int frame = 0; frame < 40; ++frame) {
-            app.last_frame_ -= std::chrono::milliseconds(16); app.tick();
+            app.paint(); // The first one starts the transition.
             moving |= app.screen_transition_ < 1;
-            app.paint();
+            app.last_frame_ -= std::chrono::milliseconds(16); app.tick();
             if (FAILED(app.renderer_.draw_result_for_test)) return 5310 + turn;
         }
         if (!moving || app.screen_transition_ < 1 || app.details_window_progress_ < 1) return 5303;
