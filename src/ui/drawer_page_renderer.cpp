@@ -85,7 +85,7 @@ void Renderer::drawDrawerPage(float x) {
         const auto& row = state.rows[static_cast<size_t>(i)];
         const auto r = layout.row(i);
         if (r.bottom < top - 8 || r.top > viewport_.height - 12) continue;
-        const bool focused = state.focus == i;
+        const bool focused = state.focus == i && !context_->panel_away;
         const float left = r.left + padding, right = r.right - padding, mid = (r.top + r.bottom) * 0.5f, dim = row.enabled ? 1.0f : 0.5f;
         if (row.kind == Kind::note) {
             sentence(row.text, left, r.top + 6, right - left, r.bottom - r.top - 6, gray(0.58f));

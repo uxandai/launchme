@@ -239,6 +239,10 @@ void Launcher::themeBuildOptions() {
             options.back().section = tr(L"Jakość obrazu");
         }
         slider(Id::glass, L"Efekt szkła", s.glass, percent(s.glass));
+        if (s.glass > 0.01f) {
+            colors(Id::glass_colour, L"Odcień szkła", s.glass_rgb, glass_colours, glass_colour_names);
+            if (s.glass_rgb) slider(Id::glass_colour_level, L"Siła odcienia", s.glass_rgb_level, percent(s.glass_rgb_level));
+        }
         options.back().section = tr(L"Szkło i siatka");
         slider(Id::background_grid, L"Siatka na tle", s.background_grid, percent(s.background_grid));
         {
@@ -446,6 +450,7 @@ void Launcher::themeSetLevel(int option, float level) {
     level = std::clamp(level, 0.0f, 1.0f);
     switch (id) {
     case Id::glass: settings_.glass = std::round(level * 20) / 20.0f; break;
+    case Id::glass_colour_level: settings_.glass_rgb_level = std::max(0.05f, std::round(level * 20) / 20.0f); break;
     case Id::psfive_dim: settings_.psfive_dim = std::round(level * 20) / 20.0f; break;
     case Id::glassy_dim: settings_.glassy_dim = std::round(level * 20) / 20.0f; break;
     case Id::artwork_clarity: settings_.artwork_clarity = std::round(level * 20) / 20.0f; break;

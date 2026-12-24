@@ -47,7 +47,8 @@ home_widgets::Placement Launcher::homeWidgets() const {
     case AppSettings::HomeLayout::psfive: return Placement::corner;
     case AppSettings::HomeLayout::flix: return Placement::pills;
     case AppSettings::HomeLayout::snitch: return Placement::pills;
-    case AppSettings::HomeLayout::strips: case AppSettings::HomeLayout::blades: return Placement::corner;
+    case AppSettings::HomeLayout::strips: return Placement::corner;
+    case AppSettings::HomeLayout::blades: // Places of their own (places.cpp).
     case AppSettings::HomeLayout::glassy: return Placement::tiles;
     default: return Placement::column;
     }

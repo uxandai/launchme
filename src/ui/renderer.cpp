@@ -233,7 +233,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         else if (context.screen == ScreenMode::music) drawMusicPlayer();
         else if (context.screen == ScreenMode::companion) drawCompanion();
         else if (context.screen == ScreenMode::artwork) drawArtworkBrowser();
-        else if (context.screen == ScreenMode::details) { if (context.details_modal_progress > 0) drawDetailsModal(); else drawDetails(); if (context.achievements) drawAchievements(); }
+        else if (context.screen == ScreenMode::details) { if (context.details_modal) drawDetailsModal(); else drawDetails(); if (context.achievements) drawAchievements(); }
         else if (context.screen == ScreenMode::devices) drawDevices();
         else if (context.screen == ScreenMode::crop) drawCropEditor();
         else if (gridScreen(context.screen)) {
@@ -321,6 +321,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 if (context.companion && (context.companion->tile || context.companion->pill)) drawCompanionTile();
             }
             foreground_result = endScreenForeground();
+            keepScene();
             if (theme_scene) {
                 // Dostosuj wygląd: the bar belongs to the home in the preview, not over the studio; on the Nakładka
                 // tab the Guide overlay stands there instead.

@@ -122,6 +122,7 @@
     uint32_t cover_accent_ = 0; // 0 = dominant poster colour.
     uint32_t ui_accent_ = AppSettings{}.ui_accent_rgb;
     uint32_t button_rgb_ = AppSettings{}.button_rgb;
+    uint32_t glass_colour_ = 0; float glass_colour_level_ = AppSettings{}.glass_rgb_level; // Odcień szkła.
     AppSettings::ButtonIdle button_idle_ = AppSettings{}.button_idle;
     AppSettings::FocusGap focus_gap_ = AppSettings{}.focus_gap;
     float glow_level_ = AppSettings{}.glow_level;
@@ -308,6 +309,7 @@
     settings_ui::Rect details_achievements_{};           // Set by drawDetails().
     settings_ui::Rect details_comparison_{};
     std::unordered_map<uint64_t, Cover> avatars_;
+    std::vector<settings_ui::Rect> finder_chips_; // Szukaj's groups as drawn last (an empty one: not shown).
     settings_ui::Rect rating_link_{};
     // By companion_ui::spriteId (look, frame, emotion, costume); `missing` remembers a frame the
     // executable does not contain.
@@ -460,6 +462,8 @@
     // The library's last frame before a page opened over it (armed by Launcher::desktopLeaveLibrary): the
     // page sits over it, barely dimmed. Stale once the library is drawn again.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_backdrop_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_scene_; // Szczegóły w oknie: the screen it was opened from.
+    bool keep_scene_armed_ = false;
     bool desktop_backdrop_armed_ = false, desktop_backdrop_fresh_ = false;
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1Geometry>> brand_icons_; // Built once (device-independent).
     // desktopGlyph's Phosphor icons (src/ui/phosphor_icons.hpp) by code point, built once; empty: none (the font draws it).

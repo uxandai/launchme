@@ -542,7 +542,7 @@ void Renderer::drawDesktopSettings() {
             }
             // Colour rows show their colour ("Z okładki" has none of its own).
             const bool color_row = (item.id == settings_ui::Id::accent && item.choice != 0) || item.id == settings_ui::Id::ui_accent ||
-                                   item.id == settings_ui::Id::button_color || item.id == settings_ui::Id::desktop_accent ||
+                                   item.id == settings_ui::Id::button_color || item.id == settings_ui::Id::glass_colour || item.id == settings_ui::Id::desktop_accent ||
                                    item.id == settings_ui::Id::desktop_button || item.id == settings_ui::Id::exit_color;
             uint32_t swatch = color_row && item.choice >= 0 && item.choice < static_cast<int>(item.choices.size()) ?
                               item.choices[static_cast<size_t>(item.choice)].color : 0;
@@ -597,6 +597,22 @@ void Renderer::drawDesktopSettings() {
             const auto t = L.track(i, s);
             draw(ui::Slider{.left = t.left, .right = t.right, .y = cy, .level = item.level, .focused = hovered(Kind::track) > 0 || (selected && state.editing), .steps = settings_ui::sizeSteps(item.id)});
             textLine(item.value, t.right + 12, cy, right - 16 - t.right - 12, desktop_font_.Get(), gray(0.85f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            break;
+        }
+        case Control::pictures: {
+            const int count = static_cast<int>(item.choices.size());
+            for (int option = 0; option < count; ++option) {
+                const auto t = L.picture(i, s, option, count);
+                const bool chosen = item.choice == option;
+                const float h = hovered(Kind::layout, option);
+                const auto& words = item.choices[static_cast<size_t>(option)];
+                if (item.id == settings_ui::Id::details_mode) drawDetailsScene(option, box(t));
+                else if (item.id == settings_ui::Id::panel_mode) drawPanelScene(option, box(t), 0, chosen || h > 0 ? 1.0f : 0.0f);
+                desktopStroke(t, 8, chosen ? uiAccent() : gray(1, 0.1f + 0.1f * h), chosen ? 2.0f : 1.0f);
+                if (view.keyboard && selected && chosen) desktopFocusRing(t, 8);
+                textLine(words.label, t.left + 2, t.bottom + 15, t.right - t.left - 4, chosen ? desktop_strong_font_.Get() : desktop_font_.Get(), chosen ? palette::text() : gray(0.8f));
+                textLine(words.detail, t.left + 2, t.bottom + 33, t.right - t.left - 4, desktop_small_font_.Get(), gray(0.55f));
+            }
             break;
         }
         case Control::layout: {

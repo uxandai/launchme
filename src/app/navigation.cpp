@@ -40,6 +40,11 @@ void Launcher::navigate(int amount, bool edge_menu) {
         if (amount < 0 && closeMenuGroup()) return;
     }
     if (libraryHorizontal(amount, edge_menu)) return;
+    if (finderShown() && edge_menu && !pending_launch_ && !quick_open_ && !searchBackFocused()) {
+        if (menu_open_) dismissMenu();
+        if (recentSearchesShown()) navigationBoundary(); else finderSide(amount);
+        return;
+    }
     if (cropOpen()) { cropMove(amount, 0); return; }
     if (devicesOpen()) { deviceAdjust(amount); return; }
     if (artworkOpen()) { artworkMove(amount, 0); return; }
@@ -121,6 +126,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
                                                     0, static_cast<int>(cards_.size()) - 1));
     if (next == selected_) { navigationBoundary(); return; }
     focusCard(next);
+    if (finderShown()) finderFollowCard();
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -218,6 +224,7 @@ void Launcher::openPlatform(const std::wstring& name) {
 void Launcher::openSearch() {
     rememberPlace();
     screen_ = ScreenMode::search;
+    finderOpened();
     grid_back_focus_ = false;
     search_query_.clear(); search_after_ = 0;
     loadRecentSearches(); recent_search_focus_ = -1; clear_history_confirm_ = false;
@@ -563,6 +570,7 @@ void Launcher::updateSearch() {
     if (search_query_ != search_shown_query_) grid_scroll_ = 0;
     search_shown_query_ = search_query_;
     rebuildCards(false);
+    finderBuild();
 }
 
 // Details as laid out on screen (ui/game_details_layout.hpp): Back at the top left, the rating,
@@ -628,6 +636,7 @@ void Launcher::changeCategory(int amount) {
     if (gridScreen(screen_)) {
         if (screen_ == ScreenMode::search || screen_ == ScreenMode::store) {
             if (recentSearchMove(amount)) return; // The empty field's recent searches.
+            if (finderShown()) { finderMove(amount); return; }
             // Up from the first row: Back at the top left; Down returns to the games.
             if (grid_back_focus_) {
                 if (amount > 0 && !cards_.empty()) { grid_back_focus_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }

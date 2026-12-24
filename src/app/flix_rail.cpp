@@ -69,7 +69,7 @@ void Launcher::flixRailAccept(int index) {
     case Kind::search: openSearch(); break;
     case Kind::library: openLibrary(); break;
     case Kind::profile: if (companionAvailable()) openCompanion(); else if (profileAvailable()) openProfile(); break;
-    case Kind::menu: openQuick(); break;
+    case Kind::menu: if (panelCombined()) toggleFriendsDrawer(); else openQuick(); break;
     case Kind::widgets: toggleFriendsDrawer(); break;
     }
     InvalidateRect(hwnd_, nullptr, FALSE);

@@ -13,6 +13,7 @@ void Launcher::bottomBar() { if (mainTabs()) navigationBoundary(); else openQuic
 
 void Launcher::openQuick() {
     if (mainTabs()) { mainTabFocus(mainTabIndex()); if (mainTabsFocused()) audio_.navigate(); return; }
+    if (panelCombined() && !snitchActive()) { navigationBoundary(); return; } // No bar: Start and Guide open the panel. Snitch's dock is a part of it.
     if ((category_ != 0 && !bladesActive() && !metroActive() && !psfiveActive() && !flixActive()) || pending_launch_ || friends_open_ || category_menu_open_) return;
     dismissMenu();
     snitch_profile_focus_ = false;
@@ -299,7 +300,7 @@ void Launcher::openContextMenu() {
     if (topDialog() != Modal::none || exit_prompt_ || power_menu_) return;
     if (pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ || cards_.empty() ||
         (screen_ != ScreenMode::shelves && screen_ != ScreenMode::platform_games && screen_ != ScreenMode::details && !gridScreen(screen_)) ||
-        (libraryControls() && (library_controls_.focus >= 0 || library_controls_.open())) || searchBackFocused() ||
+        (libraryControls() && (library_controls_.focus >= 0 || library_controls_.open())) || searchBackFocused() || finderItem() ||
         (!isGame(cards_[selected_].game) && !studioMenuTile(cards_[selected_].game) && focusedTileKey().empty())) return;
     if (menu_open_) { dismissMenu(); return; }
     if (const auto key = focusedTileKey(); !key.empty()) {

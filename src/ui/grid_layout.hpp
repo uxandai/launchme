@@ -19,7 +19,7 @@ struct RecentSearchLayout {
     settings_ui::Rect row(int i) const {
         const float step = std::clamp((height - 300.0f) / (count + 1), 42.0f, 54.0f);
         const float y = 236 + step * i + (i == count ? 8 : 0);
-        return {52, y, 52 + std::min(640.0f, width - 136), y + step - 4};
+        return {57, y, 57 + std::min(640.0f, width - 136), y + step - 4};
     }
     int hit(float x, float y) const {
         for (int i = 0; i <= count; ++i) if (row(i).contains(x, y)) return i;

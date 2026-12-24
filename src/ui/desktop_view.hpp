@@ -295,17 +295,20 @@ struct EmptyState {
 // ---- Ctrl+K: quick search over the library window (src/app/desktop_quick.cpp) ----------------
 
 struct QuickItem {
-    enum class Kind { game, section, setting, action } kind = Kind::game;
+    enum class Kind { game, section, setting, action, person, store } kind = Kind::game;
     std::wstring title, detail; // Its name; what it is ("Steam", "Kolekcja", "Ustawienia", ...).
     wchar_t icon = 0;
     std::string brand;          // A store's or console's mark instead of the icon.
     std::string target;         // Game key, section id, settings category or action name.
+    bool favourite = false;     // A game: its star is filled.
 };
+inline constexpr int quick_actions = 4; // A game's row: Graj, Szczegóły, Do kolekcji, Ulubione.
 struct QuickView {
     bool open = false;
     std::wstring query;
     size_t caret = 0;
     int selected = 0, hover = -1;
+    int action = -1, action_hover = -1; // Tab goes through the selected game's buttons.
     std::vector<QuickItem> items;
 };
 inline constexpr float quick_width = 640, quick_field = 58, quick_row = 46, quick_foot = 38;
@@ -327,6 +330,16 @@ struct QuickLayout {
     }
     int hit(float x, float y) const {
         for (int i = 0; i < std::min(count, quick_rows); ++i) if (row(i).contains(x, y)) return i;
+        return -1;
+    }
+    // The buttons at the right of the selected game's row.
+    Rect action(int row_index, int index) const {
+        const auto r = row(row_index);
+        const float cy = (r.top + r.bottom) * 0.5f, right = r.right - 8 - static_cast<float>(quick_actions - 1 - index) * 36;
+        return {right - 32, cy - 16, right, cy + 16};
+    }
+    int hitAction(int row_index, float x, float y) const {
+        for (int i = 0; i < quick_actions; ++i) if (action(row_index, i).contains(x, y)) return i;
         return -1;
     }
 };

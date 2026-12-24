@@ -168,6 +168,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
 
 void Launcher::buildSettingsRows() {
     closed_categories = profileClosedCategories();
+    settings_state_.icons_top = settings_.settings_icons_top && !desktop_mode_; // The desktop window has its own list of them.
     if (!categoryOpen(settings_state_.category)) settings_state_.selectCategory(static_cast<int>(settings_ui::Category::profiles));
     if (settings_state_.pages.empty()) settings_page_exits_ = false; // Left for a category: Back is Settings' own again.
     // Rows of one kind (DRM-free folders and games, collections) are told apart by their key.

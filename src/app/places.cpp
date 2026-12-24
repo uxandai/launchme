@@ -66,12 +66,14 @@ bool Launcher::refreshPlaces(bool now) {
         const auto online = std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const FriendInfo& person) { return person.status > 0; });
         add(Id::friends, tr(L"Znajomi"), playing ? std::wstring(tr(L"Grają teraz: ")) + std::to_wstring(playing) : online ? std::wstring(tr(L"Dostępni: ")) + std::to_wstring(online) : std::wstring{}, glyph::people);
     }
+    if (settings_.companion) add(Id::assistant, companion::name(companionLook()), tr(L"Zapytaj ją o grę"), 0xE8F2);
     if (const auto* consoles = category("emulation")) add(Id::emulation, consoles->title, std::wstring(tr(L"Konsole: ")) + std::to_wstring(consoles->games.size()), glyph::tv);
     if (const auto* stores = category("pc-platforms")) add(Id::platforms, stores->title, std::wstring(tr(L"Platformy: ")) + std::to_wstring(stores->games.size()), glyph::monitor);
     if (const auto* own = category("collections")) add(Id::collections, own->title, std::wstring(tr(L"Kolekcje: ")) + std::to_wstring(own->games.size()), glyph::folder);
     const auto taken = [&] { int cells = 0; for (const auto& tile : tiles) cells += tile.columns; return cells; };
     constexpr int room = hub_layout::Layout::place_columns * hub_layout::Layout::place_rows;
     const bool settings = profileAllows(profiles::Action::settings);
+    if (taken() + (settings ? 1 : 0) > room) for (auto& tile : tiles) if (tile.id == Id::screenshots) tile.columns = 1;
     if (taken() + (settings ? 1 : 0) < room) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
     if (settings) add(Id::settings, tr(L"Ustawienia"), {}, glyph::settings);
     // Two full rows: what is missing here makes the last tiles wider.
@@ -133,6 +135,7 @@ void Launcher::placeRun(places::Id id) {
     case Id::collections: blade("collections"); break;
     case Id::music: openMusicPlayer(); break;
     case Id::profile: openProfile(); break;
+    case Id::assistant: openCompanion(); break;
     case Id::settings: openSettings(); break;
     case Id::power: openPowerMenu(); break;
     default: break;

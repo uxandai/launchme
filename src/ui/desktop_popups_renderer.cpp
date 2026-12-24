@@ -330,6 +330,7 @@ void Renderer::drawDesktopQuick(const View& view) {
     brush(gray(1, 0.07f));
     target_->FillRectangle(D2D1::RectF(p.left + 1, field.bottom - 1, p.right - 1, field.bottom), solid_.Get());
     // The results.
+    std::pair<std::wstring, Rect> quick_tip; // The name of the button with the focus or under the pointer.
     if (quick.items.empty())
         textLine(tr(L"Nic nie pasuje. Spróbuj innej nazwy."), p.left + 24, (layout.row(0).top + layout.row(0).bottom) * 0.5f, p.right - p.left - 48,
                  desktop_font_.Get(), palette::muted());
@@ -343,15 +344,38 @@ void Renderer::drawDesktopQuick(const View& view) {
         const float rcy = (r.top + r.bottom) * 0.5f;
         const auto ink = selected ? palette::text() : gray(0.78f);
         if (!desktopBrand(item.brand, r.left + 22, rcy, 16, ink)) desktopGlyph(item.icon ? item.icon : glyph::game, r.left + 22, rcy, 15, ink);
+        // A game's buttons stand at the end of its row, on the selected one and under the pointer.
+        const bool buttons = item.kind == QuickItem::Kind::game && (selected || i == quick.hover);
+        const float end = buttons ? layout.action(i, 0).left - 8 : r.right - 12;
+        if (buttons) {
+            static constexpr wchar_t icons[quick_actions] = {glyph::play, glyph::info, glyph::add, glyph::star};
+            static constexpr const wchar_t* names[quick_actions] = {L"Graj", L"Szczegóły", L"Do kolekcji", L"Ulubione"};
+            for (int k = 0; k < quick_actions; ++k) {
+                const auto b = layout.action(i, k);
+                const bool on = selected && quick.action == k, over = i == quick.hover && quick.action_hover == k;
+                if (on) desktopFill(b, 8, uiAccent());
+                else if (over) desktopFill(b, 8, gray(1, 0.12f));
+                const bool star = k == 3 && item.favourite;
+                desktopGlyph(star ? glyph::star_fill : icons[k], (b.left + b.right) * 0.5f, rcy, 15, on ? inkOn(uiAccent()) : star ? uiAccent() : gray(0.86f));
+                if (on || over) quick_tip = {tr(names[k]), b};
+            }
+        }
         const float detail_w = std::min(180.0f, textAdvance(item.detail, desktop_small_font_.Get()) + 4);
-        textLine(item.title, r.left + 46, rcy, r.right - r.left - 46 - detail_w - 20, selected ? desktop_strong_font_.Get() : desktop_font_.Get(), palette::text());
-        textLine(item.detail, r.right - 12 - detail_w, rcy, detail_w, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        textLine(item.title, r.left + 46, rcy, end + 12 - r.left - 46 - detail_w - 20, selected ? desktop_strong_font_.Get() : desktop_font_.Get(), palette::text());
+        textLine(item.detail, end - detail_w, rcy, detail_w, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
     // What the keys do.
     const float foot = p.bottom - quick_foot * 0.5f;
     brush(gray(1, 0.06f));
     target_->FillRectangle(D2D1::RectF(p.left + 1, p.bottom - quick_foot, p.right - 1, p.bottom - quick_foot + 1), solid_.Get());
-    textLine(tr(L"↑↓ wybór   Enter otwórz   Ctrl+Enter graj   Esc zamknij"), p.left + 20, foot, p.right - p.left - 40, desktop_small_font_.Get(), palette::muted());
+    textLine(tr(L"↑↓ wybór   Enter otwórz   Ctrl+Enter graj   Tab przyciski   Esc zamknij"), p.left + 20, foot, p.right - p.left - 40, desktop_small_font_.Get(), palette::muted());
+    if (!quick_tip.first.empty()) {
+        const float w = std::ceil(textAdvance(quick_tip.first, desktop_small_font_.Get())) + 20, cx = (quick_tip.second.left + quick_tip.second.right) * 0.5f;
+        const Rect tip{cx - w * 0.5f, quick_tip.second.top - 30, cx + w * 0.5f, quick_tip.second.top - 6};
+        desktopShadow(tip, 7, 0.8f);
+        desktopFill(tip, 7, gray(0.14f, 0.98f));
+        textLine(quick_tip.first, tip.left, (tip.top + tip.bottom) * 0.5f, w, desktop_small_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
 }
 
 // ---- Edytuj metadane ---------------------------------------------------------------------------

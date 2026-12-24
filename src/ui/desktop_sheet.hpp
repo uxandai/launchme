@@ -358,6 +358,13 @@ struct Layout : Sheet {
         const float left = r.left + 16.0f + static_cast<float>(option) * (w + 14.0f);
         return {left, r.top + 60, left + w, r.bottom - 34};
     }
+    // One of a Control::pictures row's pictures, 16:9 with its words under it.
+    Rect picture(int i, float s, int option, int count) const {
+        const auto r = row(i, s);
+        const float w = std::min(268.0f, (r.right - r.left - 32.0f - 14.0f * static_cast<float>(count - 1)) / static_cast<float>(std::max(1, count)));
+        const float left = r.left + 16.0f + static_cast<float>(option) * (w + 14.0f);
+        return {left, r.top + 56, left + w, r.top + 56 + w * 9.0f / 16.0f};
+    }
     // Companion cards: up to four at a time, `first` the leftmost.
     static constexpr int avatar_visible = 4;
     static int avatarFirst(int choice, int count) { return std::clamp(choice - 1, 0, std::max(0, count - avatar_visible)); }

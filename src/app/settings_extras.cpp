@@ -329,6 +329,11 @@ bool Launcher::settingsExtraChoose(const Row& row) {
 bool Launcher::settingsExtraActivate(const Row& row) {
     if (row.id == Id::settings_basic) { settingsMode(!settings_.settings_basic); return true; }
     if (row.id == Id::settings_hidden) { settings_reveal_ = true; buildSettingsRows(); audio_.context(); return true; }
+    if (row.id == Id::settings_icons_top) {
+        settings_.settings_icons_top = !settings_.settings_icons_top;
+        settingsChanged(false); buildSettingsRows(); ensureSettingVisible(); audio_.context();
+        return true;
+    }
     if (row.id == Id::show_battery || row.id == Id::show_wifi || row.id == Id::home_inside) {
         auto& flag = row.id == Id::show_battery ? settings_.show_battery : row.id == Id::show_wifi ? settings_.show_wifi : settings_.home_inside;
         flag = !flag;

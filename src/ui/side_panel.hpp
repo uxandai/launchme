@@ -15,6 +15,12 @@ struct Item { Section section = Section::widgets; std::wstring title; wchar_t ic
 inline bool atFoot(Section section) { return section == Section::settings || section == Section::leave; }
 
 constexpr float rail_width = 76, cell = 52, step = 62, head = 62;
+constexpr float shortcuts_room = 82; // What the shortcuts over the widgets push them down by.
+constexpr Rect shortcut(float drawer_left, int index, int count) {
+    const float inner = friends_layout::drawer_width - 2 * friends_layout::dashboard::margin, w = (inner - 10 * static_cast<float>(count - 1)) / static_cast<float>(std::max(1, count));
+    const float x = drawer_left + friends_layout::dashboard::margin + static_cast<float>(index) * (w + 10);
+    return {x, friends_layout::dashboard::grid_top - 8.0f, x + w, friends_layout::dashboard::grid_top + 66.0f};
+}
 constexpr float width(bool rail) { return friends_layout::drawer_width + (rail ? rail_width : 0); }
 // Where the drawer's content starts, `progress` of the way in.
 constexpr float left(float screen, bool rail, float progress = 1) { return screen - width(rail) * progress; }

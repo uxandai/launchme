@@ -273,6 +273,7 @@ void Launcher::wheel(int amount, float mouse_x) {
     if (screen_ == ScreenMode::plugin_page && !friends_open_) { pluginPageMove(amount); return; }
     if (downloadsOpen() && !friends_open_ && !gogInstallOpen()) { if (amount > 0 || selected_ > 0) downloadsMove(amount); return; } // The wheel stays on the rows.
     if (identifyOpen()) { identifyMove(amount); return; }
+    if (finderShown() && !menu_open_ && !friends_open_ && !quick_open_ && !recentSearchesShown()) { finderWheel(amount); return; }
     if (achievementsOpen()) { if (amount > 0 || achievements_.selected > 0) achievementsMove(amount); return; } // The wheel stays on the list.
     if (psfiveDetailsShown() && !menu_open_) { psfiveDetailsVertical(amount); return; } // PSfive's details: between their sections.
     if (screen_ == ScreenMode::details && !menu_open_ && !desktop_mode_ && detailsMediaWheel(amount)) return; // Down to the strips.

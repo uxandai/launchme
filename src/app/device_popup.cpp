@@ -58,9 +58,10 @@ void Launcher::closeDevicePopup() {
 }
 
 void Launcher::pollDevicePopup() {
-    if (!device_popup_ || device_popup_->friends || !device_service_ || GetTickCount64() < next_popup_poll_) return;
+    const bool popup = device_popup_ && !device_popup_->friends;
+    if ((!popup && !panel_.devices) || !device_service_ || GetTickCount64() < next_popup_poll_) return;
     next_popup_poll_ = GetTickCount64() + 120;
-    auto& state = *device_popup_;
+    auto& state = popup ? *device_popup_ : *panel_.devices; // The compact menu, else the side panel's page.
     auto snapshot = device_service_->snapshot();
     if (state.panel == devices::Panel::audio && snapshot.revision && snapshot.revision == state.data.revision) return;
     controller_input_.enrich(snapshot.controllers);
@@ -84,12 +85,12 @@ void Launcher::pollDevicePopup() {
     if (state.overlay && game_overlay_)
         for (const auto& row : state.rows)
             if (row.kind == device_popup::Kind::pad) game_overlay_->renderer().shareBadge(renderer_, L"controller:" + std::to_wstring(static_cast<int>(row.picture)));
-    devicePopupRepaint();
+    if (popup) devicePopupRepaint(); else drawerPageRepaint();
 }
 
-void Launcher::devicePopupVolume(float value) {
-    if (!device_popup_) return;
-    auto& state = *device_popup_;
+void Launcher::devicePopupVolume(float value) { if (device_popup_) deviceVolume(*device_popup_, value); }
+
+void Launcher::deviceVolume(device_popup::State& state, float value) {
     auto& output = state.data.audio[0];
     if (!device_service_ || !output.available || state.data.busy) { navigationBoundary(); return; }
     value = std::round(std::clamp(value, 0.0f, 1.0f) * 100) / 100;
@@ -124,14 +125,20 @@ void Launcher::devicePopupAccept() {
     if (state.friends) { friendsPopupAccept(row); return; }
     if (row.kind == Kind::more) { devicePopupFull(state.panel); return; }
     if (row.kind == Kind::pair) { devicePopupFull(devices::Panel::bluetooth); return; }
-    if (!device_service_ || state.data.busy) { navigationBoundary(); return; }
-    if (row.kind == Kind::volume) { // A on the slider gives it the focus (Left / Right: the volume); A again lets go.
+    if (row.kind == Kind::volume && device_service_ && !state.data.busy) { // A on the slider gives it the focus (Left / Right: the volume); A again lets go.
         if (!state.data.audio[0].available) { navigationBoundary(); return; }
         state.editing = !state.editing;
         audio_.context();
         devicePopupRepaint();
         return;
     }
+    deviceAct(state, row);
+}
+
+// Mute, an output or a pad's connection: from the compact menu or the side panel's page.
+void Launcher::deviceAct(device_popup::State& state, const device_popup::Row& row) {
+    using Kind = device_popup::Kind;
+    if (!device_service_ || state.data.busy) { navigationBoundary(); return; }
     if (row.kind == Kind::mute) {
         auto& output = state.data.audio[0];
         if (!output.available) { navigationBoundary(); return; }

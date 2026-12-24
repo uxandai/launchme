@@ -24,7 +24,7 @@ void Renderer::drawFriends() {
     if (context_->friends_docked) { drawFriendsPage(progress); return; }
     const bool rail = context_->side_panel.has_value() && !desktop_style_;
     const float width = side_panel::width(rail), height = viewport_.height;
-    const float x = side_panel::left(viewport_.width, rail, progress);
+    const float x = side_panel::left(viewport_.width, rail, progress), contents = x + (rail && context_->side_panel->rail_left ? side_panel::rail_width : 0);
 #ifdef LAUNCHME_UI_TEST
     if (context_->scene_for_test) if (auto* scene = placeImage(240, context_->scene_for_test)) fillImage(*scene, D2D1::RectF(0, 0, viewport_.width, height), 0, 1);
 #endif
@@ -56,12 +56,12 @@ void Renderer::drawFriends() {
         friends_backdrop_->SetOpacity(progress * drawer_style_.opacity * (frosted ? 1.0f - 0.3f * glass_level_ : 1.0f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), friends_backdrop_.Get());
     }
-    if (rail) { drawRecentApps(x, progress); drawPanelRail(x + friends_layout::drawer_width, progress); }
-    if (context_->plugin_drawer) drawPluginPage(x, true);
-    else if (context_->drawer_page) drawDrawerPage(x);
-    else if (context_->dashboard.list && context_->friend_chat) drawFriendChat(x);
-    else if (context_->dashboard.list) drawFriendsList(x);
-    else drawDashboard(x);
+    if (rail) { drawRecentApps(x, progress); drawPanelRail(contents == x ? x + friends_layout::drawer_width : x, progress); }
+    if (context_->plugin_drawer) drawPluginPage(contents, true);
+    else if (context_->drawer_page) drawDrawerPage(contents);
+    else if (context_->dashboard.list && context_->friend_chat) drawFriendChat(contents);
+    else if (context_->dashboard.list) drawFriendsList(contents);
+    else drawDashboard(contents);
 }
 
 // A friend's conversation (friend_chat_view.hpp): Back and the name as the list's header, the

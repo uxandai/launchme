@@ -186,6 +186,9 @@ constexpr FlagSetting flag_settings[] = {
     {"xmb_compact", &AppSettings::xmb_compact},
     {"xmb_hide_meta", &AppSettings::xmb_hide_meta},
     {"blades_categories", &AppSettings::blades_categories},
+    {"panel_combined", &AppSettings::panel_combined},
+    {"panel_icons_left", &AppSettings::panel_icons_left},
+    {"settings_icons_top", &AppSettings::settings_icons_top},
     {"strips_slanted", &AppSettings::strips_slanted},
     {"album_slanted", &AppSettings::album_slanted},
     {"psfive_text", &AppSettings::psfive_text},
@@ -224,6 +227,7 @@ constexpr FlagSetting flag_settings[] = {
     {"psfive_details", &AppSettings::psfive_details},
     {"psfive_summary", &AppSettings::psfive_summary},
     {"details_media", &AppSettings::details_media},
+    {"details_window", &AppSettings::details_window},
     {"menu_dialog", &AppSettings::menu_dialog},
     {"metro_light", &AppSettings::metro_light},
     {"snitch_colour_icons", &AppSettings::snitch_colour_icons},
@@ -447,6 +451,15 @@ bool parseLookSetting(AppSettings& settings, std::string_view key, std::string_v
         if (value == "gray") settings.button_idle = AppSettings::ButtonIdle::gray;
         if (value == "tinted") settings.button_idle = AppSettings::ButtonIdle::tinted;
         if (value == "dark") settings.button_idle = AppSettings::ButtonIdle::dark;
+        return true;
+    }
+    if (key == "glass_color") {
+        if (value == "none") settings.glass_rgb = 0;
+        else if (value.size() == 7 && value.front() == '#') {
+            uint32_t rgb = 0;
+            const auto result = std::from_chars(value.data() + 1, value.data() + 7, rgb, 16);
+            if (result.ec == std::errc{} && result.ptr == value.data() + 7) settings.glass_rgb = rgb ? rgb : 0x010101;
+        }
         return true;
     }
     if (key == "button_color") {
@@ -1027,6 +1040,12 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "xbox") settings.hint_glyphs = AppSettings::HintGlyphs::xbox;
             else if (value == "playstation") settings.hint_glyphs = AppSettings::HintGlyphs::playstation;
             else if (value == "nintendo") settings.hint_glyphs = AppSettings::HintGlyphs::nintendo;
+        }
+        else if (key == "glass_color_level") {
+            float level = 0;
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
+            if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
+                settings.glass_rgb_level = std::clamp(level, 0.05f, 1.0f);
         }
         else if (key == "glass") {
             float level = 0;

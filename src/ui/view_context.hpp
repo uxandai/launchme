@@ -678,7 +678,8 @@ struct ViewContext {
     bool strips = false, strips_slanted = true; // The Strips home (strips_renderer.cpp), and the focused tile's line of facts.
     std::wstring strips_facts;
     const finder::State* finder = nullptr; // Szukaj (finder_renderer.cpp); borrowed for the frame.
-    float details_modal_progress = 0;      // Szczegóły w oknie: the card over the home, 0..1 of the way in.
+    bool details_modal = false;            // Szczegóły w oknie: the card over the home,
+    float details_modal_progress = 0;      // 0..1 of the way in.
     // The Blades home (hub_renderer.cpp): the open page, its places' tiles under the row of games, and the other blades.
     bool hub = false;
     hub_layout::Layout hub_page;
@@ -755,11 +756,12 @@ struct ViewContext {
     struct SidePanel {
         std::vector<side_panel::Item> items;
         int current = 0;
-        bool rail_focus = false;
+        bool rail_focus = false, rail_left = false;
         std::vector<places::Tile> shortcuts;
         int shortcut_focus = -1;
     };
     std::optional<SidePanel> side_panel;
+    bool panel_away = false;    // The focus is on the rail, a shortcut or a card: nothing in the contents shows it.
     struct RecentApp { std::wstring name, status; ImageBytes frame, cover; bool current = false, frozen = false; };
     std::vector<RecentApp> recent_apps;
     float recent_app = 0;       // The chosen card, fractional while it glides.

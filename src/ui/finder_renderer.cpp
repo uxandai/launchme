@@ -2,6 +2,8 @@
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
 #include "finder_view.hpp"
+#include "grid_layout.hpp"
+#include "../i18n/i18n.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,61 +14,103 @@ using palette::gray;
 
 namespace { constexpr size_t rows_at = 260, preview_at = 300; } // Slots of placeImage.
 
+// Ostatnie wyszukiwania (src/app/recent_searches.cpp): what opened something before, newest first.
+void Renderer::drawRecentSearches() {
+    textLine(tr(L"Ostatnie wyszukiwania"), 72, 214, viewport_.width - 136, toast_sub_font_.Get(), palette::muted());
+    const grid_layout::RecentSearchLayout history{viewport_.width, viewport_.height, static_cast<int>(context_->recent_searches.size())};
+    for (int i = 0; i <= history.count; ++i) {
+        const auto row = history.row(i);
+        const auto box = D2D1::RectF(row.left, row.top, row.right, row.bottom);
+        const float cy = (row.top + row.bottom) * 0.5f;
+        const bool focused = context_->recent_search_focus == i, clear = i == history.count;
+        if (focused || clear) {
+            brush(palette::gray(1, focused ? 0.96f : 0.065f));
+            target_->FillRoundedRectangle(pill(box), solid_.Get());
+        }
+        const auto ink = focused ? palette::gray(0.06f) : palette::gray(0.86f);
+        const auto icon = focused ? ink : palette::muted();
+        desktopGlyph(clear ? desktop_ui::glyph::remove : desktop_ui::glyph::history, row.left + 30, cy, 19, icon);
+        if (clear) {
+            textLine(context_->clear_history_confirm ? tr(L"Potwierdź wyczyszczenie historii") : tr(L"Wyczyść historię wyszukiwania"),
+                     row.left + 56, cy, row.right - 135, menu_font_.Get(), context_->clear_history_confirm ? palette::dangerStrong() : ink);
+        } else {
+            textLine(context_->recent_searches[i], row.left + 56, cy, row.right - 173, menu_font_.Get(), ink);
+            desktopGlyph(desktop_ui::glyph::close, row.right - 27, cy, 14, icon);
+        }
+    }
+}
+
 void Renderer::drawFinder() {
     const auto& state = *context_->finder;
     const finder::Layout layout{viewport_.width, viewport_.height};
     target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
     drawBackground();
     drawFrostedBackdrop(1);
+    beginScreenForeground();
     // The field over the whole width: what is typed there is the page's title.
     const auto back = box(layout.back());
-    drawBackArrow(back, drawButton(back, 0, 1, false), 6.0f);
+    drawBackArrow(back, drawButton(back, state.back ? 1.0f : 0.0f, 1, false), 6.0f);
     const auto field = layout.field();
-    draw(ui::Field{.r = field, .focused = state.focus < 0});
-    const float cy = (field.top + field.bottom) * 0.5f;
-    desktopGlyph(desktop_ui::glyph::search, field.left + 32, cy, 24, gray(0.8f));
-    const float words = field.left + 62;
-    if (state.query.empty()) textLine(state.placeholder, words, cy, field.right - words - 24, sidebar_font_.Get(), gray(0.42f));
-    else {
-        textLine(state.query, words, cy, field.right - words - 24, sidebar_font_.Get(), gray(0.97f));
-        if (std::fmod(elapsed_, 1.1f) < 0.62f) { const float caret = words + textAdvance(state.query, sidebar_font_.Get()) + 3; line(caret, cy - 15, caret, cy + 15, uiAccent(), 2); }
+    drawStoreField(field.left, field.top, field.right, field.bottom, state.query, state.placeholder, !state.back && state.action < 0, std::min(state.caret, state.query.size()));
+    finder_chips_.assign(state.groups.size(), {});
+    if (state.groups.empty()) {
+        if (!context_->recent_searches.empty()) drawRecentSearches();
+        return;
     }
-    // The groups with their counts; LB and RB step through them.
+    // The groups with something in them; LB and RB step through them.
     float x = finder::Layout::margin;
     const float chips = 128;
-    x += drawShoulderHint(true, x, chips, 1, false) + 12;
+    if (const float hint = drawShoulderHint(true, x, chips, 1, false); hint > 0) x += hint + 12;
     for (size_t i = 0; i < state.groups.size(); ++i) {
         const auto& group = state.groups[i];
-        const auto label = group.count ? group.title + L"  " + std::to_wstring(group.count) : group.title;
+        if (i && !group.count) continue;
+        const auto label = group.title + L"  " + std::to_wstring(group.count);
         const float w = std::ceil(textAdvance(label, friend_status_font_.Get())) + 34;
-        draw(ui::Pick{.r = {x, chips - 18, x + w, chips + 18}, .text = label, .selected = static_cast<int>(i) == state.group, .available = group.count > 0 || i == 0, .font = friend_status_font_.Get()});
+        const settings_ui::Rect r{x, chips - 18, x + w, chips + 18};
+        finder_chips_[i] = r;
+        draw(ui::Pick{.r = r, .text = label, .selected = static_cast<int>(i) == state.group, .font = friend_status_font_.Get()});
         x += w + 8;
     }
     drawShoulderHint(true, x + 4, chips, 1);
+    if (state.rows.empty()) {
+        const float middle = viewport_.height * 0.46f;
+        desktopGlyph(desktop_ui::glyph::search, viewport_.width * 0.5f, middle - 54, 44, gray(0.40f));
+        textLine(tr(L"Nic takiego tu nie ma"), 68, middle, viewport_.width - 136, menu_font_.Get(), gray(0.88f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(tr(L"Spróbuj innego słowa albo krótszej nazwy."), 68, middle + 30, viewport_.width - 136, settings_body_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
 
-    target_->PushAxisAlignedClip(D2D1::RectF(finder::Layout::margin - 6, layout.listTop() - 6, layout.listRight() + 6, layout.listBottom()), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    const auto cardPicture = [&](int card) -> Cover* {
+        const auto at = static_cast<size_t>(card);
+        if (card < 0) return nullptr;
+        if (state.aspect != 1.0f && at < posters_.size() && posters_[at].bitmap) return &posters_[at];
+        return at < covers_.size() && covers_[at].bitmap ? &covers_[at] : nullptr;
+    };
+    const float reach = 26;
+    beginEdgeFade(D2D1::RectF(finder::Layout::margin - 6, layout.listTop() - 8, layout.listRight() + 6, layout.listBottom()), reach);
     for (int i = 0; i < static_cast<int>(state.rows.size()); ++i) {
         const auto& row = state.rows[static_cast<size_t>(i)];
         const auto r = layout.row(i, state.scroll);
         if (r.bottom < layout.listTop() - 10 || r.top > layout.listBottom()) continue;
         const bool focused = i == state.focus && state.action < 0, held = i == state.focus && state.action >= 0;
         draw(ui::Card{.r = r, .radius = 18, .lit = focused ? 1.0f : held ? 0.45f : 0.0f});
-        const float mid = (r.top + r.bottom) * 0.5f, side = r.bottom - r.top - 16;
-        float left = r.left + 14;
-        const float art_w = row.picture && !row.round ? side * 2.0f / 3.0f : side;
-        const auto art = D2D1::RectF(left, r.top + 8, left + art_w, r.bottom - 8);
-        if (auto* image = placeImage(rows_at + static_cast<size_t>(i), row.picture)) fillImage(*image, art, corners::square ? 0.0f : row.round ? side * 0.5f : 8.0f, reveal(*image));
-        else { draw(ui::IconTile{.r = {art.left + 4, art.top + 4, art.right - 4, art.bottom - 4}, .icon = row.icon, .radius = 14}); }
-        left += side + 18; // The words start in one column whatever the picture's shape.
+        const float mid = (r.top + r.bottom) * 0.5f;
+        const bool game = row.card >= 0 || (row.picture && !row.round);
+        const auto art = box(layout.art(i, state.scroll, game ? state.aspect : 1.0f));
+        const float column = layout.art(i, state.scroll, std::max(1.0f, state.aspect)).right + 18; // The words start in one column.
+        if (auto* image = cardPicture(row.card)) fillPoster(*image, art, corners::square ? 0.0f : 8.0f, reveal(*image), false, nullptr);
+        else if (auto* own = placeImage(rows_at + static_cast<size_t>(i % 40), row.picture)) fillImage(*own, art, corners::square ? 0.0f : row.round ? (art.bottom - art.top) * 0.5f : 8.0f, reveal(*own));
+        else if (row.person) friendPicture(row.person, row.title, FriendNetwork::steam, D2D1::RectF(art.left + 6, art.top + 6, art.right - 6, art.bottom - 6), 1);
+        else if (row.icon) draw(ui::IconTile{.r = {art.left + (game ? 0.0f : 4.0f), art.top + 4, art.right - (game ? 0.0f : 4.0f), art.bottom - 4}, .icon = row.icon, .radius = 14});
         float right = r.right - 20;
         if (!row.kind.empty()) {
             const float w = std::ceil(textAdvance(row.kind, toast_sub_font_.Get())) + 24;
             draw(ui::Chip{.text = row.kind, .left = right - w, .y = mid, .font = toast_sub_font_.Get()});
             right -= w + 14;
         }
-        textGroup(row.title, row.text, left, mid, right - left, menu_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.62f), 1);
+        textGroup(row.title, row.text, column, mid, right - column, menu_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.62f), 1);
     }
-    target_->PopAxisAlignedClip();
+    endEdgeFade();
     if (!layout.wide()) return;
 
     // The focused thing: its picture, a line of facts, a few words and what can be done with it.
@@ -74,37 +118,43 @@ void Renderer::drawFinder() {
     const auto pane = layout.preview();
     draw(ui::Card{.r = pane, .radius = 20});
     const auto picture = box(layout.picture());
-    if (auto* image = placeImage(preview_at, preview.picture)) {
+    const auto at = static_cast<size_t>(std::max(0, preview.card));
+    Cover* scene = preview.card >= 0 ? (at < heroes_.size() && heroes_[at].bitmap ? &heroes_[at] : nullptr) : placeImage(preview_at, preview.picture);
+    Cover* logo = preview.card >= 0 ? (scene && at < logos_.size() && logos_[at].bitmap ? &logos_[at] : nullptr) : placeImage(preview_at + 1, preview.logo);
+    const float left = pane.left + 22, width = pane.right - pane.left - 44;
+    if (scene) {
         const auto shape = corners::rect(box(pane), 20, 20);
         ComPtr<ID2D1RoundedRectangleGeometry> clip;
         target_->PushAxisAlignedClip(picture, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, clip.GetAddressOf()))) fillImage(*image, D2D1::RectF(picture.left, picture.top, picture.right, picture.bottom + 24), corners::square ? 0.0f : 20.0f, reveal(*image));
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, clip.GetAddressOf()))) fillImage(*scene, D2D1::RectF(picture.left, picture.top, picture.right, picture.bottom + 24), corners::square ? 0.0f : 20.0f, reveal(*scene));
         ComPtr<ID2D1GradientStopCollection> stops;
         ComPtr<ID2D1LinearGradientBrush> foot;
         const D2D1_GRADIENT_STOP list[] = {{0, D2D1::ColorF(0.02f, 0.024f, 0.03f, 0)}, {1, D2D1::ColorF(0.02f, 0.024f, 0.03f, 0.86f)}};
+        const OwnColours own(*this); // Over a picture, in either theme.
         if (clip && SUCCEEDED(createStops(list, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, picture.top + (picture.bottom - picture.top) * 0.4f), D2D1::Point2F(0, picture.bottom)), stops.Get(), foot.GetAddressOf())))
             target_->FillGeometry(clip.Get(), foot.Get());
         target_->PopAxisAlignedClip();
-        if (auto* logo = placeImage(preview_at + 1, preview.logo)) {
-            const OwnColours own(*this);
-            fillImage(*logo, D2D1::RectF(picture.left + 22, picture.bottom - 108, picture.left + 262, picture.bottom - 20), 0, reveal(*logo), false, nullptr, true);
-        }
+        if (logo) fillImage(*logo, D2D1::RectF(picture.left + 22, picture.bottom - 108, picture.left + 262, picture.bottom - 20), 0, reveal(*logo), false, nullptr, true);
+    } else {
+        // Without a wide picture: its cover, a face or its icon in the middle of the same place.
+        const float cx = (picture.left + picture.right) * 0.5f, cy = (picture.top + picture.bottom) * 0.5f + 6, h = (picture.bottom - picture.top) * 0.36f;
+        if (auto* cover = cardPicture(preview.card)) fillPoster(*cover, D2D1::RectF(cx - h * state.aspect, cy - h, cx + h * state.aspect, cy + h), corners::square ? 0.0f : 12.0f, reveal(*cover), false, nullptr);
+        else if (preview.person) friendPicture(preview.person, preview.title, FriendNetwork::steam, D2D1::RectF(cx - 56, cy - 56, cx + 56, cy + 56), 1);
+        else if (preview.icon || preview.card >= 0) draw(ui::IconTile{.r = {cx - 48, cy - 48, cx + 48, cy + 48}, .icon = preview.icon ? preview.icon : desktop_ui::glyph::game, .radius = 24});
     }
-    const float left = pane.left + 22, width = pane.right - pane.left - 44;
-    float y = picture.bottom + 34;
     textGroup(preview.title, preview.facts, left, picture.bottom + 18, width, category_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.64f), 1, true);
-    y = picture.bottom + 78;
+    const float words = picture.bottom + 78;
     const int count = static_cast<int>(preview.actions.size());
-    const float room = layout.action(0, count).top - 14 - y;
-    if (room > 22) paragraph(preview.text, left, y, width, settings_body_font_.Get(), gray(0.74f), std::max(1, static_cast<int>(room / 22)));
+    const float room = layout.action(0, count).top - 14 - words;
+    if (room > 22) paragraph(preview.text, left, words, width, settings_body_font_.Get(), gray(0.74f), std::max(1, static_cast<int>(room / 22)));
     for (int i = 0; i < count; ++i) {
         const auto& action = preview.actions[static_cast<size_t>(i)];
         const auto r = box(layout.action(i, count));
         const auto ink = drawButton(r, state.action == i ? 1.0f : 0.0f, 1, false);
         const float mid = (r.top + r.bottom) * 0.5f, label = std::min(r.right - r.left - 64, std::ceil(textAdvance(action.title, settings_body_font_.Get())) + 2);
         const float start = (r.left + r.right - label - 30) * 0.5f;
-        desktopGlyph(action.icon, start + 9, mid, 19, ink);
+        desktopGlyph(action.icon, start + 9, mid, 19, action.on && state.action != i ? uiAccent() : ink);
         labelLine(action.title, start + 30, mid, label, settings_body_font_.Get(), ink);
     }
 }

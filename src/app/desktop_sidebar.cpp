@@ -128,7 +128,7 @@ Launcher::FriendsFrame Launcher::friendsFrame() const {
     }
     const auto view = drawerViewport();
     frame.height = view.height;
-    frame.list_left = view.width - friends_layout::drawer_width;
+    frame.list_left = panelContents();
     frame.chat = {frame.list_left, view.height};
     frame.chat.joinable = friend_chat_.joinable;
     return frame;

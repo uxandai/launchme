@@ -49,6 +49,25 @@ void Launcher::settingsAppearanceRows() {
         accent.choices.push_back({tr(L"Inny…"), current, true});
         add(std::move(accent));
     };
+    // Pasek i widżety: the bottom bar with the drawer, or everything in the side panel (src/app/side_panel.cpp).
+    const auto panelRows = [&] {
+        Row pick{Id::panel_mode, Control::pictures, tr(L"Pasek i widżety"), tr(L"Gdzie są skróty, widżety i menu w grze.")};
+        pick.choices.push_back({tr(L"Osobno"), 0, false, {}, tr(L"Pasek na dole, widżety z boku")});
+        pick.choices.push_back({tr(L"Razem w panelu"), 0, false, {}, tr(L"Wszystko z boku, bez dolnego paska")});
+        pick.choice = settings_.panel_combined ? 1 : 0;
+        pick.value = pick.choices[static_cast<size_t>(pick.choice)].label;
+        add(std::move(pick));
+        Row details{Id::details_mode, Control::pictures, tr(L"Szczegóły gry"), tr(L"Jak otwiera się strona gry.")};
+        details.choices.push_back({tr(L"Cała strona"), 0, false, {}, tr(L"Tło gry na całym ekranie")});
+        details.choices.push_back({tr(L"W oknie"), 0, false, {}, tr(L"Karta nad ekranem głównym")});
+        details.choice = settings_.details_window ? 1 : 0;
+        details.value = details.choices[static_cast<size_t>(details.choice)].label;
+        add(std::move(details));
+        if (settings_.panel_combined)
+            choiceRow(Id::panel_side, tr(L"Ikony panelu"), tr(L"Kolumna ikon, która zmienia sekcje panelu."), panel_sides, settings_.panel_icons_left ? 1 : 0);
+        add({Id::settings_icons_top, Control::toggle, tr(L"Ikony ustawień na górze"),
+            tr(L"Kategorie Ustawień trybu TV jako rząd kafli. LB i RB albo Q i E zmieniają kategorię."), {}, settings_.settings_icons_top});
+    };
     // Okno desktopowe's colours: the window's theme, the selected poster's outline and glow.
     const auto desktopRows = [&] {
         choiceRow(Id::desktop_scheme, tr(L"Kolory okna"), tr(L"Ciemne, jasne albo takie jak w systemie."),
@@ -278,6 +297,11 @@ void Launcher::settingsAppearanceRows() {
         add({Id::glass, Control::slider, tr(L"Efekt szkła"),
             tr(L"Rozmycie pod oknami, menu, szufladami i Ustawieniami. 0%: pełne panele."), percent(settings_.glass), false,
             std::clamp(settings_.glass, 0.0f, 1.0f)});
+        if (settings_.glass > 0.01f) {
+            accentRow(Id::glass_colour, tr(L"Odcień szkła"), tr(L"Lekki kolor na oknach, menu i szufladach."), settings_.glass_rgb, glass_colours, glass_colour_names);
+            if (settings_.glass_rgb)
+                add({Id::glass_colour_level, Control::slider, tr(L"Siła odcienia"), L"", percent(settings_.glass_rgb_level), false, std::clamp(settings_.glass_rgb_level, 0.0f, 1.0f)});
+        }
         add({Id::background_grid, Control::slider, tr(L"Siatka na tle"),
             tr(L"Drobne kropki ukrywają niską rozdzielczość zwiastunów. 0%: wyłączona."),
             percent(settings_.background_grid), false, std::clamp(settings_.background_grid, 0.0f, 1.0f)});
@@ -327,6 +351,7 @@ void Launcher::settingsAppearanceRows() {
                 tr(L"Układ, tapeta, kafelki, kolory i czcionki z podglądem na żywo."), tr(L"Otwórz")});
             homeNavigation();
         }
+        panelRows();
         choiceRow(Id::tv_scheme, tr(L"Kolory trybu TV"), tr(L"Ciemne, jasne albo takie jak w systemie."),
                   schemes, static_cast<int>(settings_.tv_scheme));
         choiceRow(Id::tv_corners, tr(L"Rogi w trybie TV"), tr(L"Przyciski, okna, listy i pola. Okładki mają osobne ustawienie."),
@@ -414,6 +439,7 @@ void Launcher::settingsAppearanceRows() {
                                  settings_.home_layout == HomeLayout::blades ? trKey(L"Kategorie także na pasku u góry.") : nullptr;
         if (options) pageRow(Page::layout_options, tr(L"Opcje układu"), tr(options), layout_name);
     }
+    panelRows();
     add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
         tr(L"Zamiast okna desktopowego."),
         {}, settings_.launch_tv_mode});

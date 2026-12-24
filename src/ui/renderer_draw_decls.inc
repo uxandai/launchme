@@ -460,10 +460,13 @@ private:
     void drawProfileCard(D2D1_RECT_F box, float alpha, float focus, float hover);
     void drawSettings();
     void drawFinder();       // Szukaj (finder_renderer.cpp).
+    void drawRecentSearches(); // Under its empty field.
     void drawDetailsModal(); // details_modal_renderer.cpp.
+    void keepScene();        // The home as it stands now, small, for the card to lie over.
     // settings_top_renderer.cpp: the categories along the top, and a row of pictures to choose from.
     void drawSettingsTopRail(const settings_ui::Layout& layout, float solid);
     void drawSettingsPictures(const settings_ui::Layout& layout, int row, float scroll, bool focused);
+    void drawDetailsScene(int option, D2D1_RECT_F picture);
     void drawPanelScene(int option, D2D1_RECT_F picture, float time, float emphasis);
     void drawSettingsLayouts(const settings_ui::Layout& layout, int row, float scroll, bool focused);
     // Settings 2.0 (src/ui/settings_tiles_renderer.cpp): the sound source tiles and the controller
@@ -776,6 +779,7 @@ private:
     bool drawBlurredStroke(ID2D1Geometry* shape, D2D1_COLOR_F ink, float width, float sigma, float opacity,
                            float inner_sigma = 0, float inner_opacity = 0);
     // Light on a surface over an already blurred backdrop, without a second capture.
+    void glassColour(ID2D1Geometry* shape, float opacity);
     void glassHighlight(ID2D1Geometry* shape, float opacity = 1);
     // The rim of a glass panel lit from above: brightest along the top (most at its left third and down the
     // left side), fading down the sides, with a faint catch-light along the bottom edge (glass_renderer.cpp).

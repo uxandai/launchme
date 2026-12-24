@@ -45,7 +45,11 @@ void Launcher::openFriendsList() {
 
 void Launcher::friendsPopupAccept(const device_popup::Row& row) {
     if (row.kind != device_popup::Kind::person) { openFriendsList(); return; }
-    const auto found = std::find_if(friends_.friends.begin(), friends_.friends.end(), [&](const FriendInfo& person) { return person.id == row.person; });
+    friendsPersonOpen(row.person);
+}
+
+void Launcher::friendsPersonOpen(uint64_t id) {
+    const auto found = std::find_if(friends_.friends.begin(), friends_.friends.end(), [&](const FriendInfo& person) { return person.id == id; });
     if (found == friends_.friends.end()) { navigationBoundary(); return; }
     const FriendInfo person = *found;
     if (person.network == FriendNetwork::steam && aurelia_active_) { // The conversation opens in the drawer, over its list.

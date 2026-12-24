@@ -196,6 +196,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         if (!overFriends(mouse_x)) { closeFriends(); return; }
         // The first click already acted; its double-click must not open what appeared beneath.
         if (double_click) return;
+        if (panelClick(x, y)) return;
         const auto frame = friendsFrame();
         const float drawer_left = frame.list_left;
         if (plugin_drawer_active_) { pluginPageClick(x - drawer_left, y); return; }
@@ -212,7 +213,8 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         friendsListClick(drawer_left, px, py, !frame.docked); // The page has no Back.
         return;
     }
-    if (gridScreen(screen_) && gridBackHit(x, y)) { back(); return; }
+    if (!recentSearchesShown() && finderClick(x, y, double_click)) return;
+    if (finderShown() ? finderLayout().back().contains(x, y) : gridScreen(screen_) && gridBackHit(x, y)) { back(); return; }
     if (recentSearchesShown()) {
         const grid_layout::RecentSearchLayout history{view.width, view.height, static_cast<int>(recent_searches_.size())};
         const int hit = history.hit(x, y);
@@ -256,8 +258,13 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
             audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
         }
         if (double_click || cards_.empty()) return; // A double-click on a Store tile cannot also press the detail action.
+        const auto [px, py] = detailsPoint(x, y);
+        if (detailsWindow()) { // Beside the card: closed.
+            const auto canvas = detailsView();
+            if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) { back(); return; }
+        }
         // Every target from the shared geometry; the click focuses it and acts as Enter would.
-        const int action = detailsLayout().hit(detailsActions(), x, y);
+        const int action = detailsLayout().hit(detailsActions(), px, py);
         if (action < -1) return;
         detail_action_ = action;
         launch();
@@ -495,14 +502,16 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
                                quickBarMask(), overlayGlass()) >= 0;
     }
     if (friends_open_ && overFriends(mouse_x)) {
-        const float drawer_left = view.width - friends_layout::drawer_width;
+        if (panelHover(x, y)) return true;
+        const float drawer_left = panelContents();
+        if (panelCombined() && (x < drawer_left || x >= drawer_left + friends_layout::drawer_width)) return false;
         if (plugin_drawer_active_) {
             const plugin_ui::Layout layout{friends_layout::drawer_width, view.height, true};
             return layout.back(x - drawer_left, y) || layout.hit(plugin_page_, x - drawer_left, y) >= 0;
         }
         if (drawerPageOpen()) return drawer_page::Layout{drawer_page_, 0, view.height}.hit(x - drawer_left, y) >= -1;
         if (!friends_list_) // Every widget, the toolbar and the quick switches act on a click.
-            return dashboardLayout().hit(drawer_left, x, y, dashboard_scroll_, view.height) != friends_layout::dashboard::no_hit;
+            return dashboardHit(drawer_left, x, y) != friends_layout::dashboard::no_hit;
         const auto frame = friendsFrame();
         const auto [px, py] = friendsPoint(mouse_x, mouse_y);
         if (friend_chat_.open && (!frame.docked || px >= frame.chat.left)) return frame.chat.hit(px, py) != 0;
@@ -515,7 +524,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         return category_menu::hit(y, view.height, categories_.size(), category_menu_scroll_) >= 0;
     }
     if (recentSearchesShown() && grid_layout::RecentSearchLayout{view.width, view.height, static_cast<int>(recent_searches_.size())}.hit(x, y) >= 0) return true;
-    if (gridScreen(screen_) && gridBackHit(x, y) && !(libraryControls() && library_controls_.open())) return true;
+    if (finderShown() && !menu_open_ && !recentSearchesShown()) return finderHit(x, y);
+    if (finderShown() ? finderLayout().back().contains(x, y) : gridScreen(screen_) && gridBackHit(x, y) && !(libraryControls() && library_controls_.open())) return true;
     if (screen_ == ScreenMode::store && !catalog_plugin_.empty() && plugin_ui::Layout::storeSettingsBox(view.width).contains(x, y)) return true;
     if (libraryControls()) {
         const library_ui::Layout layout{view.width};
@@ -547,7 +557,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     }
     if (screen_ == ScreenMode::details && !menu_open_) {
         if (psfive_shot_view_ || details_text_view_ || details_card_modal_) return true;
-        const int action = detailsLayout().hit(detailsActions(), x, y);
+        const auto [px, py] = detailsPoint(x, y);
+        const int action = detailsLayout().hit(detailsActions(), px, py);
         return action >= -1 && (action != 0 || (!cards_.empty() && actionEnabled(cards_[0].game)));
     }
     if (menu_open_ && !cards_.empty() && menuDialog()) {
@@ -776,7 +787,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         const int next_detail_hover =
             (screen_ == ScreenMode::details && !menu_open_ && !desktop_mode_ && !achievementsOpen() && !psfive_shot_view_ && !details_text_view_ && !details_card_modal_ &&
              !friends_open_ && topModal() == Modal::none && !cards_.empty())
-                ? detailsLayout().hit(detailsActions(), vx, vy)
+                ? detailsLayout().hit(detailsActions(), detailsPoint(vx, vy).first, detailsPoint(vx, vy).second)
                 : -3;
         if (detail_hover_ != next_detail_hover) { detail_hover_ = next_detail_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
 
@@ -838,7 +849,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         const int hover = frame.chat.hit(px, py);
         if (friend_chat_.hover != hover) { friend_chat_.hover = hover; InvalidateRect(hwnd_, nullptr, FALSE); }
     }
-    if (drawer_page_drag_) { const auto view = drawerViewport(); drawerPageDrag(mouse_x / view.scale - (view.width - friends_layout::drawer_width)); return; }
+    if (drawer_page_drag_) { const auto view = drawerViewport(); drawerPageDrag(mouse_x / view.scale - panelContents()); return; }
     if (dashboard_press_source_ == 3) { const auto view = drawerViewport(); dashboardPointerMove(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (devicesOpen()) { const auto view = renderer_.viewport(); deviceDrag(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (cropOpen()) { const auto view = renderer_.viewport(); cropDrag(mouse_x / view.scale, mouse_y / view.scale); return; }

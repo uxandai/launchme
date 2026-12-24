@@ -350,6 +350,7 @@ void Launcher::drawerPageBuild() {
         if (radio.bluetooth.present && (radio.bluetooth.on || !radio.bluetooth.known)) rows.push_back({Id::pair, Kind::action, tr(L"Sparuj urządzenie")});
         if (may) rows.push_back({Id::system, Kind::action, tr(L"Sieci w ustawieniach systemu")});
     }
+    else panelRows(rows);
     drawer_page_.rebuild(std::move(rows));
     drawer_page_.scroll = drawer_page::Layout{drawer_page_, 0, drawerViewport().height}.ensureVisible();
 }
@@ -371,7 +372,7 @@ void Launcher::drawerPageMove(int horizontal, int vertical) {
     if (!row || !horizontal) { navigationBoundary(); return; }
     if (row->id == Id::mode) drawerPageChoose(row->chosen < 0 ? (horizontal > 0 ? 0 : static_cast<int>(row->options.size()) - 1) : row->chosen + horizontal);
     else if (row->id == Id::watts) { powerLimitChoose(row->value + horizontal); drawerPageRepaint(); }
-    else navigationBoundary();
+    else if (!panelAdjust(Row(*row), horizontal)) navigationBoundary();
 }
 
 void Launcher::drawerPageChoose(int option) {
@@ -387,6 +388,7 @@ void Launcher::drawerPageChoose(int option) {
 void Launcher::drawerPageAccept() {
     const auto* row = drawer_page_.focused();
     if (!row) { friendsBack(); return; }
+    if (panelPageAccept(Row(*row))) return;
     const auto id = row->id;
     const bool on = row->on;
     // Switching off what is in use is asked once more, in the row itself.

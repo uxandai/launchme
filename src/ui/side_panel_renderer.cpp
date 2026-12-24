@@ -16,8 +16,10 @@ namespace { constexpr size_t frames_at = 200, covers_at = 220; } // Slots of pla
 void Renderer::drawPanelRail(float x, float alpha) {
     const auto& panel = *context_->side_panel;
     const side_panel::Rail rail{panel.items, x, viewport_.height};
-    { const OwnColours own(*this, !flipped()); brush(flipped() ? gray(0, 0.05f * alpha) : gray(1, 0.045f * alpha)); target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, viewport_.height), solid_.Get()); }
-    line(x + 0.5f, 0, x + 0.5f, viewport_.height, gray(1, 0.10f * alpha), 1);
+    { const OwnColours own(*this, !flipped()); brush(flipped() ? gray(0, 0.05f * alpha) : gray(1, 0.045f * alpha)); target_->FillRectangle(D2D1::RectF(x, 0, x + side_panel::rail_width, viewport_.height), solid_.Get()); }
+    if (ComPtr<ID2D1RectangleGeometry> pane; glass_colour_ && SUCCEEDED(factory_->CreateRectangleGeometry(D2D1::RectF(x, 0, x + side_panel::rail_width, viewport_.height), pane.GetAddressOf()))) glassColour(pane.Get(), alpha);
+    const float edge = panel.rail_left ? x + side_panel::rail_width - 0.5f : x + 0.5f; // Between it and the contents.
+    line(edge, 0, edge, viewport_.height, gray(1, 0.10f * alpha), 1);
     int last_top = -1;
     for (int i = 0; i < static_cast<int>(panel.items.size()); ++i) {
         const auto& item = panel.items[static_cast<size_t>(i)];
@@ -72,7 +74,7 @@ void Renderer::drawRecentApps(float room, float alpha) {
     const float chosen = std::clamp(context_->recent_app, 0.0f, static_cast<float>(apps.size() - 1));
     const int front = static_cast<int>(std::lround(chosen));
     const OwnColours own(*this); // Over a picture: the same in the light interface.
-    brush(D2D1::ColorF(0.012f, 0.015f, 0.02f, 0.72f * alpha)); // The game under them steps back: the words read on any picture.
+    brush(D2D1::ColorF(0.012f, 0.015f, 0.02f, 0.84f * alpha)); // The game under them steps back: the words read on any picture.
     target_->FillRectangle(D2D1::RectF(0, 0, room, viewport_.height), solid_.Get());
     target_->PushAxisAlignedClip(D2D1::RectF(0, 0, room, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     std::vector<int> order;

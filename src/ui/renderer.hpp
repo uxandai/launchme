@@ -109,6 +109,7 @@ public:
     void setPanelBorders(bool enabled) { panel_borders_ = enabled; }
     // Settings → Interfejs → Efekt szkła: 0 = solid panels, 1 = the strongest frosted glass.
     void setGlass(float level) { glass_level_ = std::clamp(level, 0.0f, 1.0f); }
+    void setGlassColour(uint32_t rgb, float level) { glass_colour_ = rgb; glass_colour_level_ = std::clamp(level, 0.0f, 1.0f); } // Odcień szkła; 0: none.
     // System → Wydajność → Efekty wysokiej jakości (Windows only): Gaussian shadows, a quality blur with more
     // colour under the glass and blurred focus glows (src/ui/effects_renderer.cpp).
     void setHighQualityEffects(bool enabled) {
@@ -406,6 +407,11 @@ public:
         return -1;
     }
     // The PSfive tab under a point of the last painted home screen; -1: none.
+    void armScene() { keep_scene_armed_ = true; } // The next frame is kept for Szczegóły w oknie.
+    int finderChip(float x, float y) const { // Szukaj: the group under the pointer.
+        for (size_t i = 0; i < finder_chips_.size(); ++i) if (finder_chips_[i].contains(x, y)) return static_cast<int>(i);
+        return -1;
+    }
     int psfiveTabAt(float x, float y) const {
         for (size_t i = 0; i < psfive_tab_rects_.size(); ++i) if (psfive_tab_rects_[i].contains(x, y)) return static_cast<int>(i);
         return -1;

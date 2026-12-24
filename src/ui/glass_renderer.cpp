@@ -184,6 +184,7 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
     brush(tint);
     target_->FillGeometry(glass.shape.Get(), solid_.Get());
     if (desktop_style_) {
+        if (desktop_glass_) glassColour(glass.shape.Get(), opacity);
         D2D1_RECT_F bounds{};
         if (SUCCEEDED(glass.shape->GetBounds(nullptr, &bounds))) {
             const float w = bounds.right - bounds.left, h = bounds.bottom - bounds.top;
@@ -221,8 +222,25 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
     if (glass.frosted) glassHighlight(glass.shape.Get(), opacity);
 }
 
+// Odcień szkła: a light colour of the player's over a pane, more of it at the top, where the light falls.
+void Renderer::glassColour(ID2D1Geometry* shape, float opacity) {
+    if (!shape || !glass_colour_ || glass_level_ <= 0.01f || opacity <= 0.003f) return;
+    D2D1_RECT_F b{};
+    if (FAILED(shape->GetBounds(nullptr, &b))) return;
+    const OwnColours own(*this);
+    const auto part = [&](int shift) { return static_cast<float>((glass_colour_ >> shift) & 255) / 255.0f; };
+    const float a = glass_colour_level_ * (flipped() ? 0.20f : 0.30f);
+    const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(part(16), part(8), part(0), a)}, {1.0f, D2D1::ColorF(part(16), part(8), part(0), a * 0.55f)}};
+    ComPtr<ID2D1LinearGradientBrush> tint;
+    if (auto* collection = gradientStops(stops, 2);
+        collection && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, b.top), D2D1::Point2F(0, b.bottom)),
+                                                                   D2D1::BrushProperties(std::clamp(opacity, 0.0f, 1.0f)), collection, tint.GetAddressOf())))
+        target_->FillGeometry(shape, tint.Get());
+}
+
 void Renderer::glassHighlight(ID2D1Geometry* shape, float opacity) {
     if (!shape || glass_level_ <= 0.01f || opacity <= 0.003f || (desktop_style_ && !desktop_glass_)) return;
+    glassColour(shape, opacity);
     // Frosted: a faint milky light over the blur, most of it at the top (the frost scatters the light
     // from above), then the rim lit from above. The light stays light on a light pane; its rim is a fine dark edge.
     D2D1_RECT_F bounds{};

@@ -951,6 +951,18 @@ void Launcher::screenshotsAccept() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// The page is open: one picture of it in the viewer.
+void Launcher::screenshotsShow(const std::string& id) {
+    auto& ui = screenshots_.ui;
+    for (int i = 0; i < static_cast<int>(ui.visible.size()); ++i) {
+        const auto* entry = ui.entryAt(i);
+        if (!entry || entry->id != id) continue;
+        ui.focus = i;
+        screenshotsAccept();
+        return;
+    }
+}
+
 bool Launcher::screenshotsBack() {
     auto& ui = screenshots_.ui;
     if (ui.confirm_delete) {

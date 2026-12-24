@@ -165,6 +165,11 @@ void Launcher::settingsMove(int amount) {
         settings_state_.editing = false;
         const int previous = settings_state_.category;
         const int row = settings_state_.row();
+        if (settings_state_.icons_top && (!settings_state_.options || (amount < 0 && row == 0 && !settings_state_.subpage()))) {
+            if (settings_state_.options) { settings_state_.options = false; audio_.navigate(); settingsPreviewFocus(); InvalidateRect(hwnd_, nullptr, FALSE); }
+            else settingsTopStep(0, amount);
+            return;
+        }
         const bool back = settings_state_.backFocused() || settings_state_.pageBackFocused(), mode = settings_state_.modeFocused();
         if (settings_state_.modeFocused()) { // The switch beside the heading: Down to the rows.
             if (amount < 0) { navigationBoundary(); return; }
@@ -209,6 +214,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setTileShape(settings_.tile_shape);
     renderer_.setPanelBorders(settings_.panel_borders);
     renderer_.setGlass(settings_.glass);
+    renderer_.setGlassColour(settings_.glass_rgb, settings_.glass_rgb_level);
     renderer_.setHighQualityEffects(settings_.hq_effects);
     applyCrt();
     renderer_.setConsoleColors(settings_.console_colors);
@@ -262,6 +268,7 @@ void Launcher::settingsSetLevel(float level) {
         return;
     }
     case Id::glass: settings_.glass = std::round(level * 20) / 20.0f; settingsChanged(); return; // Visual only.
+    case Id::glass_colour_level: settings_.glass_rgb_level = std::max(0.05f, std::round(level * 20) / 20.0f); settingsChanged(); return;
     case Id::psfive_dim: settings_.psfive_dim = std::round(level * 20) / 20.0f; settingsChanged(); return;
     case Id::glassy_dim: settings_.glassy_dim = std::round(level * 20) / 20.0f; settingsChanged(); return;
     case Id::music: settings_.music_volume = std::round(level * 40) / 100.0f; break;
@@ -350,6 +357,8 @@ void Launcher::settingsAdjust(int amount) {
         settings_state_.options = false; settings_state_.mode_focused = true;
         return;
     }
+    const bool in_rows = settings_state_.options;
+    if (settings_state_.icons_top && !in_rows) { settingsTopStep(amount, 0); return; }
     if (!settings_state_.options) {
         if (settings_state_.pageBackFocused()) {
             if (amount < 0) settings_state_.page_back_focused = false; // Left goes to the category rail.
@@ -365,6 +374,11 @@ void Launcher::settingsAdjust(int amount) {
             const int next = std::clamp(current + amount, 0, static_cast<int>(desktop_glass_styles.size()) - 1);
             if (next != current) { settings_.desktop_glass = (next == 0); settingsChanged(); }
         } else setHomeLayout(std::clamp(current + amount, 0, home_layout_count - 1));
+    } else if (!settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::pictures) {
+        const int next = settings_rows_[settings_state_.row()].choice + amount; // The pictures side by side.
+        if (next < 0) settings_state_.options = false;
+        else if (next >= static_cast<int>(settings_rows_[settings_state_.row()].choices.size())) { navigationBoundary(); return; }
+        else { settingsPicture(settings_rows_[settings_state_.row()].id, next); return; }
     } else if (!settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::avatar) {
         // Left/Right pick a companion (past the "Wkrótce" cards); Left on the first one returns to the category rail.
         const int current = settings_rows_[settings_state_.row()].choice;
@@ -397,7 +411,7 @@ void Launcher::settingsAdjust(int amount) {
         const int steps = sizeSteps(row.id);
         const float range = steps ? steps - 1.0f : row.id == Id::music ? 40.0f : row.id == Id::opacity ? 98.0f : row.id == Id::ui_volume ? 20.0f :
                             row.id == Id::system_volume ? 50.0f :
-                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::artwork_clarity || row.id == Id::glass || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume || row.id == Id::music_player_volume ? 20.0f : 69.0f;
+                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::artwork_clarity || row.id == Id::glass || row.id == Id::glass_colour_level || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume || row.id == Id::music_player_volume ? 20.0f : 69.0f;
         settingsSetLevel(row.level + amount / range);
     } else if (amount < 0) settings_state_.options = false;
     else if (!settings_rows_.empty() && (settings_rows_[settings_state_.row()].control == Control::platform ||
@@ -406,8 +420,42 @@ void Launcher::settingsAdjust(int amount) {
         audio_.navigate();
     }
     else { settingsActivate(); return; }
+    if (settings_state_.icons_top && in_rows && !settings_state_.options) { settings_state_.options = true; navigationBoundary(); return; } // The categories are above, not to the left.
     settingsPreviewFocus();
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// Ikony ustawień na górze: the arrows on the row of tiles, Back at its left and Podstawowe / Zaawansowane at its right.
+void Launcher::settingsTopStep(int horizontal, int vertical) {
+    auto& state = settings_state_;
+    if (vertical < 0) { // Up: a page's Back, the tiles, Back out of Settings.
+        if (state.pageBackFocused()) state.page_back_focused = false;
+        else if (!state.back_focused && !state.mode_focused) state.back_focused = true;
+        else { navigationBoundary(); return; }
+    } else if (vertical > 0) {
+        if (state.back_focused || state.mode_focused) state.back_focused = state.mode_focused = false;
+        else if (state.subpage() && !state.page_back_focused) state.page_back_focused = true;
+        else state.enter(static_cast<int>(settings_rows_.size()));
+    } else if (state.mode_focused) {
+        if (horizontal < 0 && settings_.settings_basic) { state.mode_focused = false; state.back_focused = true; }
+        else { settingsMode(horizontal < 0); state.options = false; state.mode_focused = true; return; }
+    } else if (state.back_focused) {
+        if (horizontal < 0 || !settingsModeShown()) { navigationBoundary(); return; }
+        state.back_focused = false; state.mode_focused = true;
+    } else if (state.page_back_focused) { navigationBoundary(); return; }
+    else { settingsTopCategory(horizontal); return; }
+    audio_.navigate(); settingsPreviewFocus(); InvalidateRect(hwnd_, nullptr, FALSE);
+}
+// LB and RB, Q and E, Page Up and Page Down, or the arrows on the tiles: the next category.
+void Launcher::settingsTopCategory(int amount) {
+    const int next = nextCategory(settings_state_.category, amount < 0 ? -1 : 1);
+    if (next == settings_state_.category) { navigationBoundary(); return; }
+    const bool rows = settings_state_.options;
+    settings_state_.selectCategory(next);
+    buildSettingsRows();
+    if (rows) settings_state_.enter(static_cast<int>(settings_rows_.size()));
+    ensureSettingVisible();
+    audio_.navigate(); settingsPreviewFocus(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::settingsActivate() {
@@ -783,6 +831,7 @@ void Launcher::settingsActivate() {
         if (row.id == Id::desktop_glass) { settings_.desktop_glass = !settings_.desktop_glass; settingsChanged(); }
         else setHomeLayout((row.choice + 1) % home_layout_count);
     }
+    else if (row.control == Control::pictures) { settingsPicture(row.id, (row.choice + 1) % std::max(1, static_cast<int>(row.choices.size()))); return; }
     else { settingsToggle(row); return; }
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -938,12 +987,33 @@ void Launcher::settingsClick(float x, float y) {
         if (layout.layoutBand(index, settings_state_.offset()).contains(x, y))
             for (int option = 0; option < home_layout_count; ++option)
                 if (layout.layoutOption(index, settings_state_.offset(), option, first).contains(x, y)) { setHomeLayout(option); audio_.context(); break; }
+    } else if (row.control == Control::pictures) {
+        const int count = static_cast<int>(row.choices.size());
+        for (int option = 0; option < count; ++option)
+            if (layout.picture(index, settings_state_.offset(), option, count).contains(x, y)) { settingsPicture(settings_ui::Id(row.id), option); return; }
     } else if (tiled(row.control)) {
         const int count = static_cast<int>(row.tiles.size());
         const int tile = layout.hitTile(index, settings_state_.offset(), row.control, count, settings_state_.tile, x, y);
         if (tile >= 0) { settings_state_.tile = tile; settingsActivate(); }
     }
     else settingsActivate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// A picture chosen in a Control::pictures row.
+void Launcher::settingsPicture(settings_ui::Id id, int option) {
+    if (id == Id::panel_mode && settings_.panel_combined != (option == 1)) {
+        settings_.panel_combined = option == 1;
+        closeQuick();
+        settingsChanged();
+        buildSettingsRows();
+    }
+    if (id == Id::details_mode && settings_.details_window != (option == 1)) {
+        settings_.details_window = option == 1;
+        settingsChanged();
+        buildSettingsRows();
+    }
+    audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

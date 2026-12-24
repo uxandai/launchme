@@ -16,8 +16,7 @@ void Renderer::drawGrid() {
     const float width = viewport_.width;
     const bool bookshelf = context_->library_mode == library_view::View::bookshelf;
     const bool store = context_->screen == ScreenMode::store;
-    const bool search_screen = context_->screen == ScreenMode::search;
-    if (store || search_screen) {
+    if (store) {
         target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
         drawBackground();
         drawFrostedBackdrop(1);
@@ -60,7 +59,7 @@ void Renderer::drawGrid() {
     if (!context_->desktop && !context_->hide_game_background &&
         (context_->screen == ScreenMode::store ||
          (context_->library_mode == library_view::View::grid &&
-          (context_->screen == ScreenMode::library || context_->screen == ScreenMode::search)))) drawLibraryAmbient(0.14f);
+          context_->screen == ScreenMode::library))) drawLibraryAmbient(0.14f);
     beginScreenForeground();
     // Back: a glass circle with the white dot (white with a dark dot while it has the focus; in
     // the library the bar's white pill glides onto it: drawLibraryControls).
@@ -89,27 +88,22 @@ void Renderer::drawGrid() {
         } else back_ink = drawButton(r, context_->grid_back ? 1.0f : 0.0f, 1, false);
         drawBackArrow(r, back_ink, 6.0f);
     }
-    const bool searching = context_->screen == ScreenMode::search || store;
     // The library's own search field: the header stays put while it is open, like the search screen.
     const auto* library = context_->screen == ScreenMode::library ? context_->library_controls : nullptr;
     const bool filtering = library && library->search;
     const float unfold = smoothFade(context_->library_search_progress);
-    const bool pinned = searching || filtering || library_view::pinnedHeader(context_->library_mode);
+    const bool pinned = store || filtering || library_view::pinnedHeader(context_->library_mode);
     const float header_alpha = pinned ? 1.0f :
         smoothFade(1.0f - context_->grid_scroll / 165.0f);
     const float lift = pinned ? 0.0f : context_->grid_scroll * 0.24f;
     // The title, unless the category tabs take its place in the top bar.
     if (header_alpha > 0.004f && context_->library_tabs.empty() && context_->main_tabs.empty() && !store)
-        text(store ? std::wstring(tr(L"Sklep")) : searching ? std::wstring(tr(L"Szukaj gier")) : context_->library_title, 68,
-             37 - lift, context_->library_controls ? library_ui::Layout{width}.filters().left - 92 : width - 136, 45,
+        text(context_->library_title, 68, 37 - lift, context_->library_controls ? library_ui::Layout{width}.filters().left - 92 : width - 136, 45,
              category_font_.Get(), color(0.78f, 0.78f, 0.78f, header_alpha));
     if (store) {
         const plugin_ui::Layout frame{viewport_.width, viewport_.height, false, false, 1.0f};
         const auto box = frame.field();
         drawStoreField(box.left, box.top, box.right, box.bottom, context_->search_query, tr(L"Szukaj tytułu lub AppID…"), !context_->grid_back, context_->search_caret);
-    } else if (searching) {
-        const auto& query = context_->search_query;
-        drawStoreField(64, 98, width - 64, 156, query, tr(L"Wpisz tytuł gry…"), !context_->grid_back, context_->search_caret);
     } else {
         if (library && unfold > 0.004f) {
             const auto& query = library->query;
@@ -139,37 +133,9 @@ void Renderer::drawGrid() {
     if (!cards_ || cards_->empty()) {
         // An empty result says so instead of leaving only the header. The Store reports its own
         // state in store_status; the library's typed query has its line under the field above.
-        if (searching && !store && context_->search_query.empty() && !context_->recent_searches.empty()) {
-            // Ostatnie wyszukiwania: a short list under the empty field; the pad's row a white pill.
-            textLine(tr(L"Ostatnie wyszukiwania"), 68, 214, width - 136, toast_sub_font_.Get(), palette::muted());
-            const grid_layout::RecentSearchLayout history{width, viewport_.height, static_cast<int>(context_->recent_searches.size())};
-            for (int i = 0; i <= history.count; ++i) {
-                const auto row = history.row(i);
-                const auto box = D2D1::RectF(row.left, row.top, row.right, row.bottom);
-                const float cy = (row.top + row.bottom) * 0.5f;
-                const bool focused = context_->recent_search_focus == i, clear = i == history.count;
-                if (focused || clear) {
-                    brush(palette::gray(1, focused ? 0.96f : 0.065f));
-                    target_->FillRoundedRectangle(pill(box), solid_.Get());
-                }
-                const auto ink = focused ? palette::gray(0.06f) : palette::gray(0.86f);
-                const auto icon = focused ? ink : palette::muted();
-                desktopGlyph(clear ? desktop_ui::glyph::remove : desktop_ui::glyph::history, 82, cy, 19, icon);
-                if (clear) {
-                    textLine(context_->clear_history_confirm ? tr(L"Potwierdź wyczyszczenie historii") : tr(L"Wyczyść historię wyszukiwania"),
-                             108, cy, row.right - 130, menu_font_.Get(), context_->clear_history_confirm ? palette::dangerStrong() : ink);
-                } else {
-                    textLine(context_->recent_searches[i], 108, cy, row.right - 168, menu_font_.Get(), ink);
-                    desktopGlyph(desktop_ui::glyph::close, row.right - 27, cy, 14, icon);
-                }
-            }
-            return;
-        }
         if (scanning_ || store) return;
         const bool library_query = library && !library->query.empty();
-        if (searching && !context_->search_query.empty())
-            text(tr(L"Brak wyników. Spróbuj innego tytułu."), 68, 200, width - 136, 34, menu_font_.Get(), palette::stateLabel());
-        else if (library_query && unfold <= 0.004f)
+        if (library_query && unfold <= 0.004f)
             text(tr(L"Brak wyników. Spróbuj innego tytułu."), 68, 200, width - 136, 34, menu_font_.Get(), palette::stateLabel());
         else if (library && !library_query) {
             // An empty view (a tab or filters with no games): in the middle of the screen, both ways.

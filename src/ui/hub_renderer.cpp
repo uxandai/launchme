@@ -41,6 +41,10 @@ void Renderer::drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, s
     softShadow(r, radius, 12, 6, 0.28f);
     brush(flipped() ? cardFill() : D2D1::ColorF(0.085f, 0.092f, 0.106f, 0.84f));
     target_->FillRoundedRectangle(shape, solid_.Get());
+    if (glass_colour_) {
+        ComPtr<ID2D1RoundedRectangleGeometry> pane;
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, pane.GetAddressOf()))) glassColour(pane.Get(), 1);
+    }
     bool on_picture = false;
     if (tile.pictures.size() == 1) {
         if (auto* image = placeImage(slot, tile.pictures.front())) {
@@ -205,6 +209,7 @@ void Renderer::drawBlades() {
         if (SUCCEEDED(createStops(list, 4, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(from, 0), D2D1::Point2F(to, 0)), stops.Get(), sheet.GetAddressOf())))
             target_->FillGeometry(shape.Get(), sheet.Get());
+        glassColour(shape.Get(), 1);
         brush(light ? D2D1::ColorF(1, 1, 1, 0.9f) : D2D1::ColorF(1, 1, 1, 0.30f)); target_->DrawGeometry(rim.Get(), solid_.Get(), 1.4f);
         // Its name along it, its icon under the name; both stand on the bulge.
         const float cx = base + (left ? 1.0f : -1.0f) * (blade_layout::bulge * 0.5f - blade_layout::strip * 0.5f + (corners::square ? -12.0f : 6.0f)), cy = height * 0.43f;

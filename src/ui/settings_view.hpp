@@ -25,7 +25,7 @@ enum class Category { appearance, library, emulation, saves, media, audio, contr
 // Linux: Zgodność (compat) after Emulacja: Proton and Wine, their prefixes and Windows games' options.
 enum class Category { appearance, library, emulation, saves, compat, media, audio, controllers, plugins, companion, profiles, system };
 #endif
-enum class Id { font, panel_mode, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
+enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, glass_colour, glass_colour_level, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
                 ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, dualsense_game_light, focus_spring, flix_size,
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, plugin_shop, plugin_notices, plugin_offer_install, plugin_open_page, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
@@ -365,6 +365,12 @@ inline constexpr std::array<uint32_t, 6> ui_accents{0xEEEEEE, 0x9A9A9A, 0x52B043
 inline constexpr std::array<const wchar_t*, 6> ui_accent_names{
     trKey(L"Biały (domyślny)"), trKey(L"Szary"), L"Xbox Green", L"PlayStation Blue", L"Switch Red", L"Wii Blue"};
 // The focused button's fill: white by default, the interface accent (0) or a console colour.
+// Odcień szkła (AppSettings::glass_rgb), 0: none.
+inline constexpr std::array<uint32_t, 9> glass_colours{0, 0x3B82F6, 0x22C3D6, 0x3DDC84, 0x8E6CFF, 0xFF4F8B, 0xE5484D, 0xFF8A2A, 0xF5C542};
+inline constexpr std::array<const wchar_t*, 9> glass_colour_names{
+    trKey(L"Bez odcienia"), trKey(L"Niebieski"), trKey(L"Turkusowy"), trKey(L"Miętowy"), trKey(L"Fioletowy"), trKey(L"Różowy"), trKey(L"Czerwony"),
+    trKey(L"Pomarańczowy"), trKey(L"Złoty")};
+inline constexpr std::array<const wchar_t*, 2> panel_sides{trKey(L"Przy krawędzi ekranu"), trKey(L"Po lewej stronie panelu")}; // AppSettings::panel_icons_left.
 inline constexpr std::array<uint32_t, 8> button_colors{0xF5F5F5, 0, 0x0070D1, 0x52B043, 0xE60012, 0x34BEED, 0x8E6CFF, 0xFF8A2A};
 inline constexpr std::array<const wchar_t*, 8> button_color_names{
     trKey(L"Biały (domyślny)"), trKey(L"Jak akcent interfejsu"), L"PlayStation Blue", L"Xbox Green", L"Switch Red", L"Wii Blue",

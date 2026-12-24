@@ -83,6 +83,42 @@ void Renderer::drawPanelScene(int option, D2D1_RECT_F picture, float time, float
     target_->PopLayer();
 }
 
+// Szczegóły gry: the whole page (0), or a card over the home (1). Scene space is 240 x 135.
+void Renderer::drawDetailsScene(int option, D2D1_RECT_F picture) {
+    const OwnColours own(*this);
+    const float scale = (picture.right - picture.left) / 240.0f;
+    const auto rect = [&](float x, float y, float w, float h, D2D1_COLOR_F ink, float radius = 2.5f) {
+        brush(ink);
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(picture.left + x * scale, picture.top + y * scale, picture.left + (x + w) * scale, picture.top + (y + h) * scale), radius * scale, radius * scale), solid_.Get());
+    };
+    const auto quiet = [](float v) { return D2D1::ColorF(v * 0.95f, v, v * 1.08f); };
+    Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> rounded;
+    if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(picture, 14, 14), rounded.GetAddressOf()))) return;
+    target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), rounded.Get()), nullptr);
+    rect(0, 0, 240, 135, D2D1::ColorF(0.045f, 0.055f, 0.07f), 0);
+    float x = 0, y = 0, k = 1;
+    if (option) { // The home behind, dimmed.
+        rect(10, 16, 66, 42, quiet(0.15f), 4);
+        for (int i = 0; i < 5; ++i) rect(80 + static_cast<float>(i) * 32, 16, 28, 42, quiet(0.11f), 4);
+        for (int row = 0; row < 2; ++row) for (int i = 0; i < 5; ++i) rect(10 + static_cast<float>(i) * 45, 64 + static_cast<float>(row) * 25, 41, 21, quiet(0.09f), 3.5f);
+        x = 31; y = 12; k = 0.74f;
+        rect(x - 3, y - 2, 240 * k + 6, 135 * k + 7, D2D1::ColorF(0, 0, 0, 0.35f), 9);
+    }
+    const auto page = [&](float px, float py, float w, float h, D2D1_COLOR_F ink, float radius = 2.5f) { rect(x + px * k, y + py * k, w * k, h * k, ink, radius * k); };
+    // The page: the game's picture with the title, the buttons and the cards over its foot.
+    page(0, 0, 240, 135, D2D1::ColorF(0.13f, 0.20f, 0.27f), option ? 9.0f : 0.0f);
+    page(120, 0, 120, 78, D2D1::ColorF(0.19f, 0.30f, 0.38f), option ? 9.0f : 0.0f);
+    page(0, 78, 240, 57, D2D1::ColorF(0.06f, 0.075f, 0.095f), option ? 9.0f : 0.0f);
+    page(14, 32, 78, 15, gray(0.95f), 2);
+    page(14, 53, 52, 5, gray(0.62f), 1.5f);
+    page(14, 66, 40, 14, uiAccent(), 7);
+    page(58, 66, 14, 14, gray(0.42f), 7);
+    page(76, 66, 14, 14, gray(0.42f), 7);
+    page(14, 90, 124, 34, gray(0.20f), 4);
+    page(144, 90, 82, 34, gray(0.20f), 4);
+    target_->PopLayer();
+}
+
 // A row of pictures to choose from (Control::pictures): its words at the top, a picture with a title and a line for
 // each value under them.
 void Renderer::drawSettingsPictures(const settings_ui::Layout& layout, int row, float scroll, bool focused) {
@@ -93,7 +129,8 @@ void Renderer::drawSettingsPictures(const settings_ui::Layout& layout, int row, 
         const bool chosen = item.choice == i;
         const float picture_h = (r.right - r.left) * 9.0f / 16.0f;
         const auto picture = D2D1::RectF(r.left, r.top, r.right, r.top + picture_h);
-        if (item.id == settings_ui::Id::panel_mode) drawPanelScene(i, picture, chosen && focused ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
+        if (item.id == settings_ui::Id::details_mode) drawDetailsScene(i, picture);
+        else if (item.id == settings_ui::Id::panel_mode) drawPanelScene(i, picture, chosen && focused ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
         const auto shape = corners::rect(picture, 14, 14);
         brush(gray(1, 0.14f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
         if (chosen) {

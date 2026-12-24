@@ -302,6 +302,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setTileShape(settings_.tile_shape);
     renderer_.setPanelBorders(settings_.panel_borders);
     renderer_.setGlass(settings_.glass);
+    renderer_.setGlassColour(settings_.glass_rgb, settings_.glass_rgb_level);
     renderer_.setHighQualityEffects(settings_.hq_effects);
     applyCrt();
     renderer_.setConsoleColors(settings_.console_colors);
@@ -515,6 +516,7 @@ void Launcher::snapCardsForTransition() {
     const mist_layout::Row mist_row{view.height, settings_.mist_compact, banner && (banner->landscape || banner->hero)};
     const bool steam_row = shelfSteamRow(); // Wygląd Steam: the first row's own geometry (steamTarget).
     const int grid_columns = libraryView() == library_view::View::grid ? libraryPresentation().grid_columns : 0; // Siatka's option (0: by the width).
+    const bool finder_cards = finderShown();
     const float search_pad = (screen_ == ScreenMode::search || (screen_ == ScreenMode::library && library_controls_.search)) && !desktopActive() ? 22.0f : 0.0f;
     const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
         library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
@@ -531,6 +533,7 @@ void Launcher::snapCardsForTransition() {
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (bladesActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (finder_cards) finderTarget(i, target_x, target_y, target_size, aspect);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -713,7 +716,7 @@ void Launcher::tick() {
                              now - fast_scroll_started_ >= std::chrono::milliseconds(550);
     fast_scroll_alpha_ += ((fast_scroll ? 1.0f : 0.0f) - fast_scroll_alpha_) * ease(dt, fast_scroll ? 16.0f : 6.0f);
     if (!alphabetic_scroll) fast_scroll_alpha_ = 0;
-    if (library_view::metadata(libraryPresentation()) || heroFactsShown() || psfiveSummaryShown()) requestPreview(); // The preview component debounces focus changes.
+    if (library_view::metadata(libraryPresentation()) || finderShown() || heroFactsShown() || psfiveSummaryShown()) requestPreview(); // The preview component debounces focus changes.
     // Library search field: unfolds under the title; typed text filters the games a moment later.
     const bool library_search = screen_ == ScreenMode::library && library_controls_.search;
     library_search_progress_ += ((library_search ? 1.0f : 0.0f) - library_search_progress_) * ease(dt, 12.0f);
@@ -775,6 +778,7 @@ void Launcher::tick() {
     const bool steam_row = shelfSteamRow(); // Wygląd Steam: the first row's own geometry (steamTarget).
     // Per frame, not per card: a library grid can hold thousands of cards.
     const int grid_columns = libraryView() == library_view::View::grid ? libraryPresentation().grid_columns : 0; // Siatka's option (0: by the width).
+    const bool finder_cards = finderShown();
     const float search_pad = (screen_ == ScreenMode::search || (screen_ == ScreenMode::library && library_controls_.search)) && !desktopActive() ? 22.0f : 0.0f;
     const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
         library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
@@ -804,6 +808,12 @@ void Launcher::tick() {
     } else band_scroll_ = grid_scroll_; // Shown fresh: in place at once.
     float focus_x = 0, focus_y = 0, focus_w = 0, focus_h = 0; // The focused card's resting rectangle.
     needs_paint |= tickBlades(dt);
+    if (!gameOverlayOpen()) needs_paint |= tickPanel(dt);
+    needs_paint |= tickFinder(dt);
+    if (const float wanted = detailsWindow() ? 1.0f : 0.0f; details_window_progress_ != wanted) {
+        details_window_progress_ = !wanted || !settings_.screen_transitions ? wanted : std::min(1.0f, details_window_progress_ + dt / 0.22f);
+        needs_paint = true;
+    }
     needs_paint |= refreshPlaces();
     if (metro) { // The Metro tab strip glides with the pages.
         const float page = static_cast<float>(metro_page_);
@@ -851,6 +861,7 @@ void Launcher::tick() {
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (bladesActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (finder_cards) finderTarget(i, target_x, target_y, target_size, aspect);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -1161,7 +1172,7 @@ void Launcher::tick() {
     if (GetForegroundWindow() == hwnd_ && !IsIconic(hwnd_) &&
         (keyboard_.open || (screen_ == ScreenMode::devices && device_state_.panel == devices::Panel::controllers && device_state_.gallery()) ||
          (settingsOpen() && std::any_of(settings_rows_.begin(), settings_rows_.end(), [](const settings_ui::Row& row) {
-              return row.control == settings_ui::Control::pads || row.control == settings_ui::Control::avatar || row.control == settings_ui::Control::layout;
+              return row.control == settings_ui::Control::pads || row.control == settings_ui::Control::avatar || row.control == settings_ui::Control::layout || row.control == settings_ui::Control::pictures;
           }))))
         decorative = true;
     const bool decorative_only = decorative && !needs_paint;

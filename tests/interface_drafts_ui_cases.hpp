@@ -191,7 +191,7 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
         const auto scene = captures ? shareImage(std::vector<uint8_t>{std::istreambuf_iterator<char>(home), {}}) : nullptr;
         app.context_for_test_ = nullptr;
         app.openDetails(app.cards_[0].game); told();
-        app.context_for_test_ = [&, scene](ViewContext& context) { context.details_modal_progress = 1; context.scene_for_test = scene; context.details_glide.reset(); };
+        app.context_for_test_ = [&, scene](ViewContext& context) { context.details_modal = true; context.details_modal_progress = 1; context.scene_for_test = scene; context.details_glide.reset(); };
         if (!capture(L"draft-details-modal.png")) return 27050;
         app.context_for_test_ = nullptr;
         app.back();

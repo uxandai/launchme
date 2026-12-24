@@ -47,6 +47,13 @@
         return glow_only ? 10 : 30;
     }
     bool qeCategories() const { return settings_.qe_categories; }
+    bool settingsIconsOnTop() const { return settingsOpen() && settings_state_.icons_top; }
+    // The side panel (side_panel.cpp): on, and the next section of it.
+    bool panelCombined() const;
+    void panelStep(int amount);
+    // Szukaj (finder.cpp): on, and the next group of what was found.
+    bool finderShown() const;
+    void finderGroupStep(int amount);
     void swallowNextChar() { swallow_next_char_ = true; }
     bool trailerFullscreenSupported() const;
     bool trailerFullscreenReady() const;
@@ -96,6 +103,7 @@
     void screenshotsArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image);
     void screenshotsMove(int dx, int dy);
     void screenshotsAccept();
+    void screenshotsShow(const std::string& id);
     bool screenshotsBack();
     void screenshotsKey(WPARAM key);
     void screenshotsClick(float x, float y);

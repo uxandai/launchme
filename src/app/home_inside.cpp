@@ -8,7 +8,7 @@
 
 namespace {
 constexpr size_t most_games = 24, most_on_blade = 300; // The rest: the last tile, the whole library.
-std::string tileKey(const Game& tile) {
+std::string insideKey(const Game& tile) {
     if (tile.kind == GameKind::category) return "collection:" + tile.source_id;
     return tile.kind == GameKind::platform ? "platform:" + text_encoding::utf8Lenient(tile.platform) : "store:" + std::to_string(static_cast<int>(tile.source));
 }
@@ -36,7 +36,7 @@ bool Launcher::homeInsideApply() {
     auto& inside = home_inside_;
     const auto category = std::find_if(categories_.begin(), categories_.end(), [&](const Category& one) { return one.id == inside.category; });
     if (category == categories_.end()) return false;
-    const auto tile = std::find_if(category->games.begin(), category->games.end(), [&](const Game& game) { return game.kind == inside.tile.kind && tileKey(game) == tileKey(inside.tile); });
+    const auto tile = std::find_if(category->games.begin(), category->games.end(), [&](const Game& game) { return game.kind == inside.tile.kind && insideKey(game) == insideKey(inside.tile); });
     if (tile == category->games.end()) return false;
     auto games = homeInsideGames(*tile);
     if (games.empty()) return false;
@@ -61,7 +61,7 @@ bool Launcher::homeInsideEnter(GameKind kind, const std::wstring& platform, Game
     const auto focused = selected_ < cards_.size() ? cards_[selected_].game : Game{};
     if (focused.kind != kind || (kind == GameKind::platform ? focused.platform != platform : kind == GameKind::pc_platform && focused.source != source)) return false; // Asked for from elsewhere.
     const auto row = std::find_if(categories_.begin(), categories_.end(), [&](const Category& one) {
-        return std::any_of(one.games.begin(), one.games.end(), [&](const Game& game) { return game.kind == kind && tileKey(game) == tileKey(focused); });
+        return std::any_of(one.games.begin(), one.games.end(), [&](const Game& game) { return game.kind == kind && insideKey(game) == insideKey(focused); });
     });
     if (row == categories_.end()) return false;
     home_inside_ = {};

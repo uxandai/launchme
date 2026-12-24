@@ -7,6 +7,7 @@
 // (details_layout::Layout::scroll); Back there returns to the buttons. Desktop: two more sections of
 // the scrolling sheet (src/ui/details_media_renderer.cpp).
 #include "launcher.hpp"
+#include "../ui/details_modal.hpp"
 #include "../ui/game_details_layout.hpp"
 
 #include <algorithm>
@@ -18,8 +19,24 @@ bool Launcher::detailsMedia() const {
 
 bool Launcher::detailsMediaReady() const { return detailsMedia() && gameKey(cards_[0].game) == psfive_details_key_; }
 
-details_layout::Layout Launcher::detailsLayout() const {
+// A screenshot opened from it fills the screen, card or not.
+bool Launcher::detailsWindow() const { return settings_.details_window && screen_ == ScreenMode::details && !desktop_mode_ && !psfive_shot_view_; }
+Viewport Launcher::detailsView() const {
+    auto view = renderer_.viewport();
+    if (!detailsWindow()) return view;
+    const details_modal::Layout card{view.width, view.height};
+    view.width = card.canvasWidth(); view.height = card.canvasHeight(); view.scale *= card.scale();
+    return view;
+}
+std::pair<float, float> Launcher::detailsPoint(float x, float y) const {
+    if (!detailsWindow()) return {x, y};
     const auto view = renderer_.viewport();
+    const details_modal::Layout card{view.width, view.height};
+    return {card.canvasX(x), card.canvasY(y)};
+}
+
+details_layout::Layout Launcher::detailsLayout() const {
+    const auto view = detailsView();
     return {view.width, view.height, details_scroll_};
 }
 
@@ -159,7 +176,7 @@ void Launcher::tickDetailsMedia(float dt, bool& needs_paint) {
         return;
     }
     if (gameKey(cards_[0].game) != psfive_details_key_) psfiveLoadDetails(cards_[0].game);
-    const auto view = renderer_.viewport();
+    const auto view = detailsView();
     const details_layout::Layout layout{view.width, view.height};
     const auto actions = detailsActions();
     // A focus gone with the strips (another game's, fewer pictures): the primary button.

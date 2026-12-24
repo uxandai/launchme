@@ -407,6 +407,10 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
                 if (L.layoutTile(index, s, option, first).contains(x, y)) return {K::layout, index, option};
         return {K::row, index};
     }
+    case Control::pictures:
+        for (int option = 0; option < static_cast<int>(item.choices.size()); ++option)
+            if (L.picture(index, s, option, static_cast<int>(item.choices.size())).contains(x, y)) return {K::layout, index, option};
+        return {K::row, index};
     case Control::avatar: {
         const int count = companion::lookCount(), first = settings_sheet::Layout::avatarFirst(item.choice, count);
         for (int option = first; option < std::min(count, first + settings_sheet::Layout::avatar_visible); ++option)
@@ -596,6 +600,7 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
     switch (hit.kind) {
     case K::badge: settingsResetRow(item); return;
     case K::layout:
+        if (item.control == Control::pictures) { settingsPicture(item.id, hit.sub); return; }
         if (item.id == settings_ui::Id::desktop_glass) { settings_.desktop_glass = (hit.sub == 0); settingsChanged(); audio_.context(); return; }
         setHomeLayout(hit.sub); audio_.context(); return;
     case K::avatar: {

@@ -1,11 +1,13 @@
 // Ctrl+K in the desktop window: one field over the library finding games, its sections, the pages of
 // Ustawienia and their single settings, the window's actions and the plugins' menu entries. Enter shows
-// a game in the library (Ctrl+Enter plays it), opens a section, page or setting, or runs the action;
+// a game in the library (Ctrl+Enter plays it; Tab goes through its buttons: play, details, a collection, the
+// favourites), opens a section, page or setting, writes to a friend, or runs the action;
 // Esc or a click outside closes it.
 #include "launcher.hpp"
 #include "../library/search.hpp"
 #include "../ui/brand_icons.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../friends/friend_networks.hpp"
 
 #include <algorithm>
 #include <cwctype>
@@ -20,7 +22,7 @@ std::wstring lower(const std::wstring& text) { return foldGameTitle(text); }
 int matchScore(const std::wstring& text, const std::wstring& query) {
     return query.empty() ? 1 : titleMatch(foldGameTitle(text), query);
 }
-constexpr size_t max_games = 6, max_sections = 4, max_settings = 3, max_setting_hits = 4;
+constexpr size_t max_games = 6, max_sections = 4, max_settings = 3, max_setting_hits = 4, max_people = 3;
 } // namespace
 
 void Launcher::desktopQuickOpen() {
@@ -68,6 +70,7 @@ void Launcher::desktopQuickUpdate() {
         item.icon = glyph::game;
         item.brand = std::string(brand_icons::gameKey(game));
         item.target = gameKey(game);
+        item.favourite = isFavorite(game);
         items.push_back(std::move(item));
     }
     if (!query.empty()) {
@@ -109,22 +112,13 @@ void Launcher::desktopQuickUpdate() {
             ++pages;
         }
         // Single settings, as Szukaj w ustawieniach finds them (titles first), from two letters on.
-        if (quick.query.size() >= 2) {
-            if (quick_hits_.empty()) {
-                auto kept = std::move(settings_hits_); // An open Settings search keeps its own list.
-                buildSettingsSearchIndex();
-                quick_hits_ = std::move(settings_hits_);
-                settings_hits_ = std::move(kept);
-            }
-            const auto words = settingsSearchWords(quick.query);
-            std::vector<std::pair<int, size_t>> hits;
-            for (size_t i = 0; i < quick_hits_.size(); ++i)
-                if (const int match = settingsHitMatch(quick_hits_[i], words)) hits.push_back({match, i});
-            std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-            for (size_t i = 0; i < hits.size() && i < max_setting_hits; ++i) {
-                const auto& hit = quick_hits_[hits[i].second];
-                items.push_back({QuickItem::Kind::setting, hit.title, hit.where, glyph::settings, {}, "hit:" + std::to_string(hits[i].second)});
-            }
+        for (const auto& [index, hit] : quickSettings(quick.query, max_setting_hits)) // src/app/finder.cpp.
+            items.push_back({QuickItem::Kind::setting, hit->title, hit->where, glyph::settings, {}, "hit:" + std::to_string(index)});
+        size_t people = 0;
+        if (profileAllows(profiles::Action::friends)) for (const auto& person : friends_.friends) {
+            if (people >= max_people || !matchScore(person.name, query)) continue;
+            items.push_back({QuickItem::Kind::person, person.name, friend_networks::statusText(person), glyph::people, {}, std::to_string(person.id)});
+            ++people;
         }
     }
     // The window's actions.
@@ -154,6 +148,7 @@ void Launcher::desktopQuickUpdate() {
     }
     if (items.size() > static_cast<size_t>(quick_rows)) items.resize(static_cast<size_t>(quick_rows));
     quick.items = std::move(items);
+    quick.action = quick.action_hover = -1;
     quick.selected = std::clamp(quick.selected, 0, std::max(0, static_cast<int>(quick.items.size()) - 1));
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -168,6 +163,8 @@ void Launcher::desktopQuickRun(int index, bool play) {
     }
     desktopQuickClose();
     switch (item.kind) {
+    case QuickItem::Kind::person: friendsPersonOpen(std::stoull(item.target)); return;
+    case QuickItem::Kind::store: return; // Only in the TV mode's Szukaj.
     case QuickItem::Kind::game: {
         const auto shown = [&]() -> std::optional<size_t> {
             for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == item.target) return i;
@@ -232,15 +229,45 @@ void Launcher::desktopQuickRun(int index, bool play) {
     }
 }
 
+// Graj, Szczegóły, Do kolekcji, Ulubione of the selected game, without leaving the list for the last one.
+void Launcher::desktopQuickAct(int index, int action) {
+    if (index < 0 || static_cast<size_t>(index) >= desktop_quick_.items.size() || desktop_quick_.items[static_cast<size_t>(index)].kind != QuickItem::Kind::game) return;
+    const auto key = desktop_quick_.items[static_cast<size_t>(index)].target;
+    const auto found = std::find_if(grouped_library_.begin(), grouped_library_.end(), [&](const Game& game) { return gameKey(game) == key; });
+    if (found == grouped_library_.end()) return;
+    const Game game = *found;
+    switch (action) {
+    case 0: desktopQuickRun(index, true); return;
+    case 1: desktopQuickClose(); openDetails(game); return;
+    case 2: desktopQuickClose(); openCollectionManager(game); return;
+    case 3: {
+        toggleFavorite(game);
+        const int kept = desktop_quick_.action;
+        desktopQuickUpdate();
+        desktop_quick_.action = kept;
+        return;
+    }
+    default: return;
+    }
+}
+
 bool Launcher::desktopQuickKey(WPARAM key) {
     auto& quick = desktop_quick_;
     const int count = static_cast<int>(quick.items.size());
     quick.caret = std::min(quick.caret, quick.query.size());
     switch (key) {
     case VK_ESCAPE: desktopQuickClose(); return true;
-    case VK_RETURN: desktopQuickRun(quick.selected, GetKeyState(VK_CONTROL) < 0); return true;
-    case VK_UP: if (count) quick.selected = (quick.selected + count - 1) % count; break;
-    case VK_DOWN: if (count) quick.selected = (quick.selected + 1) % count; break;
+    case VK_RETURN:
+        if (quick.action >= 0) desktopQuickAct(quick.selected, quick.action); else desktopQuickRun(quick.selected, GetKeyState(VK_CONTROL) < 0);
+        return true;
+    case VK_TAB: { // The row itself, then its buttons.
+        const bool game = count && quick.items[static_cast<size_t>(quick.selected)].kind == QuickItem::Kind::game;
+        constexpr int stops = quick_actions + 1;
+        quick.action = game ? (quick.action + 1 + (GetKeyState(VK_SHIFT) < 0 ? stops - 1 : 1)) % stops - 1 : -1;
+        break;
+    }
+    case VK_UP: quick.action = -1; if (count) quick.selected = (quick.selected + count - 1) % count; break;
+    case VK_DOWN: quick.action = -1; if (count) quick.selected = (quick.selected + 1) % count; break;
     case VK_LEFT: if (quick.caret) --quick.caret; break;
     case VK_RIGHT: if (quick.caret < quick.query.size()) ++quick.caret; break;
     case VK_HOME: quick.caret = 0; break;
@@ -278,12 +305,17 @@ bool Launcher::desktopQuickPointer(float mouse_x, float mouse_y, bool press, boo
     const float scale = desktopScale(), x = mouse_x / scale, y = mouse_y / scale;
     const QuickLayout layout{view.width, view.height, static_cast<int>(desktop_quick_.items.size())};
     const int row = layout.hit(x, y);
+    const bool own = row >= 0 && static_cast<size_t>(row) < desktop_quick_.items.size() && (row == desktop_quick_.selected || row == desktop_quick_.hover) &&
+                     desktop_quick_.items[static_cast<size_t>(row)].kind == QuickItem::Kind::game;
+    const int action = own ? layout.hitAction(row, x, y) : -1;
     if (!press) {
+        if (action != desktop_quick_.action_hover) { desktop_quick_.action_hover = action; InvalidateRect(hwnd_, nullptr, FALSE); }
         if (row != desktop_quick_.hover) { desktop_quick_.hover = row; InvalidateRect(hwnd_, nullptr, FALSE); }
         return true;
     }
     if (layout.field().contains(x, y)) { desktopTextPress(layout.field().left + 50, x, scale, double_click, true); return true; }
-    if (row >= 0) desktopQuickRun(row, false);
+    if (action >= 0) desktopQuickAct(row, action);
+    else if (row >= 0) desktopQuickRun(row, false);
     else if (!layout.panel().contains(x, y)) desktopQuickClose();
     return true;
 }

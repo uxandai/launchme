@@ -435,14 +435,15 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (wparam == VK_F5 && app->settingsOpen()) { app->saveSettings(); app->retryStore(); }
             else if (wparam == VK_F5) app->retryStore();
             else {
-                const bool qe_shoulder = app->qeCategories() && !app->desktopMode() && !app->searching() &&
+                const bool qe_shoulder = (app->qeCategories() || app->settingsIconsOnTop()) && !app->desktopMode() && !app->searching() &&
                                          !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen() &&
                                          !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000);
                 const bool shoulder_prev = wparam == VK_PRIOR || (qe_shoulder && wparam == 'Q');
                 const bool shoulder_next = wparam == VK_NEXT || (qe_shoulder && wparam == 'E');
                 const bool shoulder = shoulder_prev || shoulder_next;
                 const int shoulder_dir = shoulder_prev ? -1 : 1;
-                if (shoulder && app->mainTabsReady()) {
+                if (shoulder && app->friendsOpen() && app->panelCombined() && !app->friendChatOpen()) { if (!(lparam & (1LL << 30))) app->panelStep(shoulder_dir); }
+                else if (shoulder && app->mainTabsReady()) {
                     if (GetKeyState(VK_CONTROL) & 0x8000) app->mainCategoryStep(shoulder_dir);
                     else if (!(lparam & (1LL << 30))) app->mainTabStep(shoulder_dir);
                 }
@@ -452,6 +453,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 else if (shoulder_next && app->artworkOpen()) app->artworkPage(1);
                 else if (shoulder && app->settingsOpen()) app->settingsShoulder(shoulder_dir);
                 else if (shoulder && app->storeTabsShown()) app->switchStoreTab(shoulder_dir);
+                else if (shoulder && app->finderShown() && !app->friendsOpen()) app->finderGroupStep(shoulder_dir);
                 else if (shoulder && (GetKeyState(VK_SHIFT) & 0x8000) && app->jumpLibraryLetter(shoulder_dir)) {}
                 else if (shoulder && app->libraryTabsShown()) app->switchLibraryTab(shoulder_dir);
                 else if (shoulder && app->jumpLibraryLetter(shoulder_dir)) {}

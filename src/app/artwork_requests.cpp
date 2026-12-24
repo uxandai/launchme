@@ -109,8 +109,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
         }
         if (((libraryLandscape() || libraryGridLandscape()) && cover->kind == CoverMessage::Kind::landscape) ||
             ((libraryGridPosters() || libraryWall()) && cover->kind == CoverMessage::Kind::poster)) {
-            const auto view = renderer_.viewport();
-            const auto [first, end] = library_layout::visibleRange(libraryView(), cards_.size(), view.width, view.height, grid_scroll_, libraryPresentation());
+            const auto [first, end] = gridCards();
             for (size_t i = first; i < end; ++i) if (gameKey(cards_[i].game) == cover->key) {
                 if (libraryGridPosters() || libraryWall()) bindLibraryPoster(i, true); else bindLibraryLandscape(i, true);
             }
@@ -513,8 +512,7 @@ void Launcher::requestVisibleArt() {
         // Sklep's page: horizontal 16:9 capsules matching TV Stooler and all Store plugin tabs.
         for (size_t i = 0; i < cards_.size(); ++i) { cover(i); bindLibraryLandscape(i); }
     } else if (gridScreen(screen_)) {
-        const auto view = renderer_.viewport();
-        const auto [first, end] = library_layout::visibleRange(libraryView(), cards_.size(), view.width, view.height, grid_scroll_, libraryPresentation());
+        const auto [first, end] = gridCards();
         for (size_t i = first; i < end; ++i) {
             if (libraryLandscape() || libraryGridLandscape()) bindLibraryLandscape(i);
             else cover(i);

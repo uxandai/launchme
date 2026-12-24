@@ -122,6 +122,17 @@ void Launcher::buttonHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Wstecz"));
         return;
     }
+    if (friends_open_ && panelCombined() && !dashboardEditing() && !plugin_drawer_active_) { // The side panel: its sections from anywhere in it.
+        const auto items = panelItems();
+        const auto* row = drawerPageOpen() ? drawer_page_.focused() : nullptr;
+        if (panel_.recent >= 0) add(HintButton::accept, panel_.recent_action == 1 ? tr(L"Zamknij grę") : tr(L"Wróć do gry"));
+        else if (panel_.rail >= 0) add(HintButton::accept, side_panel::atFoot(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
+        else if (row && row->kind == drawer_page::Kind::toggle) add(HintButton::accept, tr(L"Przełącz"));
+        else if (!row || row->kind != drawer_page::Kind::slider) add(HintButton::accept, tr(L"Wybierz"));
+        hints.push_back({HintButton::shoulders, tr(L"Sekcje"), L"PgUp PgDn"});
+        add(HintButton::back, tr(L"Zamknij"));
+        return;
+    }
     if (drawerPageOpen()) {
         const auto* row = drawer_page_.focused();
         if (row && row->kind != drawer_page::Kind::slider)
@@ -172,6 +183,8 @@ void Launcher::buttonHints(ViewContext& context) const {
             if (pad && !clear) add(HintButton::search, tr(L"Usuń"));
             return;
         }
+        if (finderItem()) { add(HintButton::accept, finderItem()->kind == desktop_ui::QuickItem::Kind::store ? tr(L"Szukaj") : tr(L"Otwórz")); return; }
+        if (finderActions()) { add(HintButton::accept, tr(L"Wybierz")); return; }
         if (libraryBandFocused()) { add(HintButton::accept, tr(L"Otwórz")); add(HintButton::menu, tr(L"Opcje")); return; } // Siatka's collection tiles.
         if (!game) { if (libraryFilteredEmpty() && library_controls_.focus < 0) add(HintButton::accept, tr(L"Wyczyść filtry")); return; }
         if (!isGame(*game)) {
@@ -277,6 +290,7 @@ void Launcher::buttonHints(ViewContext& context) const {
             if (pad) add(HintButton::search, tr(L"Klawiatura"));
             return;
         }
+        if (settings_state_.icons_top && !settings_state_.editing) hints.push_back({HintButton::shoulders, tr(L"Kategorie"), settings_.qe_categories ? L"Q E" : L"PgUp PgDn"});
         if (!row) add(HintButton::accept, tr(L"Otwórz"));
         else if (row->control == settings_ui::Control::toggle) add(HintButton::accept, tr(L"Przełącz"));
         else if (row->control == settings_ui::Control::slider) add(HintButton::accept, settings_state_.editing ? tr(L"Gotowe") : tr(L"Zmień"));
@@ -323,6 +337,7 @@ void Launcher::buttonHints(ViewContext& context) const {
     case ScreenMode::platform_games:
         play();
         if (storeTabsShown() && storeTabCount() > 1) add(HintButton::shoulders, tr(L"Sklepy"));
+        if (finderShown() && !recentSearchesShown() && !finder_.rows.empty()) add(HintButton::shoulders, tr(L"Rodzaj"));
         if (pad && !recentSearchFocused()) add(HintButton::search, tr(L"Szukaj"));
         else if (screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
         if (mainTabsShown()) add(HintButton::shoulders, tr(L"Zakładki"));

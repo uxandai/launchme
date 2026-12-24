@@ -64,7 +64,7 @@ void Launcher::dashboardStick(int16_t ry, uint64_t now) {
     const auto layout = dashboardLayout();
     const float before = dashboard_scroll_;
     dashboard_scroll_ = std::clamp(dashboard_scroll_ - (ry > 0 ? 1.0f : -1.0f) * (180.0f + 1100.0f * amount * amount) * dt,
-                                   0.0f, layout.maxScroll(drawerViewport().height));
+                                   0.0f, layout.maxScroll(dashboardHeight()));
     if (dashboard_scroll_ != before) { noteUserInput(); invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); }
 }
 
@@ -75,7 +75,7 @@ bool Launcher::dashboardEditing() const {
 void Launcher::dashboardEnsureVisible() {
     const auto layout = dashboardLayout();
     const auto r = layout.tile(dashboard_tile_);
-    const float height = drawerViewport().height;
+    const float height = dashboardHeight();
     if (board::toolbar(dashboard_tile_)) dashboard_scroll_ = 0;
     else {
         if (r.top < board::grid_top + dashboard_scroll_) dashboard_scroll_ = r.top - board::grid_top;
@@ -166,17 +166,17 @@ void Launcher::dashboardPollHold(uint64_t now) {
 void Launcher::dashboardPointerDown(float x, float y) {
     const auto view = drawerViewport();
     const auto layout = dashboardLayout();
-    const float drawer_left = view.width - friends_layout::drawer_width;
-    const int tile = layout.hit(drawer_left, x, y, dashboard_scroll_, view.height);
+    const float drawer_left = panelContents(), push = panelShortcuts().empty() ? 0.0f : side_panel::shortcuts_room;
+    const int tile = dashboardHit(drawer_left, x, y);
     if (tile == board::no_hit) return;
     if (tile >= 0) {
         const auto r = layout.tile(tile, drawer_left, dashboard_scroll_);
-        if (dashboardEditing() && !dashboard_press_source_ && board::Layout::hideBadge(r).contains(x, y)) {
+        if (dashboardEditing() && !dashboard_press_source_ && board::Layout::hideBadge(r).contains(x, y - push)) {
             dashboard_tile_ = tile; dashboardToggleHidden(); return;
         }
         const auto* item = layout.find(tile);
         if (!dashboardEditing() && tile == static_cast<int>(board::Tile::media) && item && item->size == widgets::Size::wide && (music_.active || media_.active))
-            for (int i = 0; i < 3; ++i) if (board::Layout::mediaButton(r, i).contains(x, y)) {
+            for (int i = 0; i < 3; ++i) if (board::Layout::mediaButton(r, i).contains(x, y - push)) {
                 dashboard_tile_ = tile;
                 mediaCommand(i == 0 ? media_session::Command::previous : i == 1 ? media_session::Command::play_pause : media_session::Command::next);
                 return;
@@ -200,8 +200,8 @@ void Launcher::dashboardPointerMove(float x, float y) {
     const auto layout = dashboardLayout();
     if (y < board::grid_top + 16) dashboard_scroll_ -= 14;
     else if (y > view.height - 36) dashboard_scroll_ += 14;
-    dashboard_scroll_ = std::clamp(dashboard_scroll_, 0.0f, layout.maxScroll(view.height));
-    const int hit = layout.hit(view.width - friends_layout::drawer_width, x, y, dashboard_scroll_, view.height);
+    dashboard_scroll_ = std::clamp(dashboard_scroll_, 0.0f, layout.maxScroll(dashboardHeight()));
+    const int hit = dashboardHit(panelContents(), x, y);
     // Require fresh movement after reflow; a stationary pointer must not shuffle back.
     if (std::hypot(x - dashboard_pointer_x_, y - dashboard_pointer_y_) > 7 && hit >= 0 && hit != dashboard_tile_) {
         dashboardReorder(hit); dashboard_pointer_x_ = x; dashboard_pointer_y_ = y;

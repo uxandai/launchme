@@ -36,6 +36,40 @@ private:
     void dashboardPointerDown(float x, float y);
     void dashboardPointerMove(float x, float y);
     bool dashboardToggleHidden();
+    // The side panel: the drawer with a rail of sections in place of the bottom bar (side_panel.cpp).
+    float panelContents() const;
+    std::string panelGameKey() const;
+    std::vector<side_panel::Item> panelItems() const;
+    side_panel::Section panelSection() const;
+    int panelIndex(const std::vector<side_panel::Item>& items) const;
+    void panelRepaint();
+    void panelShow(side_panel::Section section);
+    void panelRail(int index, bool act);
+    std::vector<places::Tile> panelShortcuts() const;
+    float dashboardHeight() const;
+    int dashboardHit(float drawer_left, float x, float y) const;
+    bool panelMove(int horizontal, int vertical);
+    bool panelAccept();
+    bool panelBack();
+    bool panelClick(float x, float y);
+    bool panelHover(float x, float y) const;
+    void panelGames();
+    void panelFrame(const GameWindow& target);
+    void panelRecentRun(int index, int action);
+    void panelDevices(side_panel::Section section);
+    void panelShots();
+    void panelRows(std::vector<drawer_page::Row>& rows);
+    bool panelAdjust(const drawer_page::Row& row, int by);
+    void panelLimit(int step);
+    bool panelPageAccept(const drawer_page::Row& row);
+    bool tickPanel(float dt);
+    void panelContext(ViewContext& context);
+    void deviceVolume(device_popup::State& state, float value);
+    void deviceAct(device_popup::State& state, const device_popup::Row& row);
+    // Settings: a pictured row's choice, and the categories along the top.
+    void settingsPicture(settings_ui::Id id, int option);
+    void settingsTopStep(int horizontal, int vertical);
+    void settingsTopCategory(int amount);
     // The drawer's own pages, Zasilanie and Sieć, and the widgets that open them (drawer_page.cpp).
     bool drawerPageOpen() const { return friends_open_ && !friends_list_ && !plugin_drawer_active_ && drawer_page_; }
     bool dashboardShown() const { return friends_open_ && !friends_list_ && !plugin_drawer_active_ && !drawer_page_; } // The widgets themselves.
@@ -928,6 +962,35 @@ private:
         std::wstring title, description, where, value;
     };
     std::vector<SettingsHit> settings_hits_;
+    // Szukaj in the TV mode (src/app/finder.cpp).
+    finder::Layout finderLayout() const;
+    // Szczegóły w oknie (src/ui/details_modal.hpp): the page's canvas, and a point of the screen on it.
+    bool detailsWindow() const;
+    Viewport detailsView() const;
+    std::pair<float, float> detailsPoint(float x, float y) const;
+    const desktop_ui::QuickItem* finderItem() const; // The focused row, when it is not a game.
+    bool finderActions() const;                      // The focus is on what can be done with it.
+    void finderOpened();
+    std::vector<desktop_ui::QuickItem> finderItems(const std::wstring& typed);
+    std::vector<std::pair<size_t, const SettingsHit*>> quickSettings(const std::wstring& typed, size_t most);
+    void finderBuild();
+    void finderFocus(int row, bool sound);
+    void finderFollowCard();
+    std::vector<finder::Act> finderActionList() const;
+    void finderMove(int amount);
+    void finderSide(int amount);
+    void finderGroup(int group);
+    bool finderAccept();
+    void finderAct(finder::Act act);
+    void finderRun(const desktop_ui::QuickItem& item);
+    bool finderClick(float x, float y, bool double_click);
+    bool finderHit(float x, float y) const;
+    void finderWheel(int amount);
+    bool tickFinder(float dt);
+    std::pair<size_t, size_t> finderCards() const;
+    void finderTarget(size_t card, float& x, float& y, float& size, float& aspect) const;
+    void finderContext(ViewContext& context);
+    std::pair<size_t, size_t> gridCards() const; // The cards a grid screen shows now.
     std::wstring settings_search_query_;
     bool desktop_settings_search_focus_ = false;
     size_t desktop_settings_search_caret_ = 0;

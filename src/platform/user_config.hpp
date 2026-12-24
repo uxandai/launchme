@@ -661,6 +661,14 @@ struct AppSettings {
     bool metro_light = false;
     // Snitch: the dock's News/eShop/Album/Controllers discs in colour, as on the real Switch.
     bool snitch_colour_icons = false;
+    // The side panel (src/app/side_panel.cpp): everything of the bottom bar in the drawer, with its sections as icons at
+    // its edge; the icons on the inner side instead of the screen's edge.
+    bool panel_combined = false, panel_icons_left = false;
+    // Szczegóły gry in the TV mode: a card over the blurred home instead of a whole page.
+    bool details_window = false;
+    bool settings_icons_top = false; // Ustawienia of Tryb TV: the categories as a row of tiles over the list.
+    uint32_t glass_rgb = 0;       // Odcień szkła: a light colour over every glass pane; 0: none.
+    float glass_rgb_level = 0.4f; // How much of it.
     bool blades_categories = false; // Blades: the categories as a strip at the top too.
     bool strips_slanted = true; // Strips: slanted edges, or straight ones.
     bool album_slanted = true;  // The library's Album: a slanted edge and a leaning poster, or both straight.

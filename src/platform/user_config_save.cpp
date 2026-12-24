@@ -161,6 +161,8 @@ std::string settingsText(const AppSettings& settings) {
     hex_color(settings.ui_accent_rgb ? settings.ui_accent_rgb : AppSettings{}.ui_accent_rgb);
     output << "button_color=";
     if (settings.button_rgb) hex_color(settings.button_rgb); else output << "accent\n";
+    output << "glass_color=";
+    if (settings.glass_rgb) hex_color(settings.glass_rgb); else output << "none\n";
     output << "desktop_accent=";
     hex_color(settings.desktop_accent_rgb ? settings.desktop_accent_rgb : AppSettings{}.desktop_accent_rgb);
     output << "desktop_button=";
@@ -202,6 +204,9 @@ std::string settingsText(const AppSettings& settings) {
     output << "xmb_compact=" << settings.xmb_compact << '\n';
     output << "xmb_hide_meta=" << settings.xmb_hide_meta << '\n';
     output << "blades_categories=" << settings.blades_categories << '\n';
+    output << "panel_combined=" << settings.panel_combined << '\n';
+    output << "panel_icons_left=" << settings.panel_icons_left << '\n';
+    output << "settings_icons_top=" << settings.settings_icons_top << '\n';
     output << "strips_slanted=" << settings.strips_slanted << '\n';
     output << "album_slanted=" << settings.album_slanted << '\n';
     output << "psfive_text=" << settings.psfive_text << '\n';
@@ -257,6 +262,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "psfive_details=" << settings.psfive_details << '\n';
     output << "psfive_summary=" << settings.psfive_summary << '\n';
     output << "details_media=" << settings.details_media << '\n';
+    output << "details_window=" << settings.details_window << '\n';
     output << "menu_dialog=" << settings.menu_dialog << '\n';
     output << "metro_light=" << settings.metro_light << '\n';
     output << "snitch_colour_icons=" << settings.snitch_colour_icons << '\n';
@@ -328,7 +334,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "ui_muted=" << settings.ui_muted << '\n';
     output << "ui_volume=" << std::clamp(settings.ui_volume, 0, 100) << '\n';
     output << "screen_transitions=" << settings.screen_transitions << '\n';
-    output << "glass=" << std::clamp(settings.glass, 0.0f, 1.0f) << '\n';
+    output << "glass=" << std::clamp(settings.glass, 0.0f, 1.0f) << '\n'
+           << "glass_color_level=" << std::clamp(settings.glass_rgb_level, 0.0f, 1.0f) << '\n';
     output << "wallpaper_upscale=" << settings.wallpaper_upscale << '\n';
     output << "artwork_fit=" << (settings.artwork_fit == AppSettings::ArtworkFit::whole ? "whole" :
                                  settings.artwork_fit == AppSettings::ArtworkFit::fill ? "fill" : "auto") << '\n';

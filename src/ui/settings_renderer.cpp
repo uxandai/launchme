@@ -659,7 +659,7 @@ void Renderer::drawSettings() {
             shapePreview(label_left, y, i);
             label_left += 50;
         }
-        const bool colour_list = item.id == Id::accent || item.id == Id::ui_accent || item.id == Id::button_color ||
+        const bool colour_list = item.id == Id::accent || item.id == Id::ui_accent || item.id == Id::glass_colour || item.id == Id::button_color ||
                                  item.id == Id::desktop_accent || item.id == Id::desktop_button || item.id == Id::exit_color;
         if (colour_list && choices[i].custom) {
             // "Inny…": a small colour wheel.

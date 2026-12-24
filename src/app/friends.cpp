@@ -253,6 +253,8 @@ void Launcher::onDashboard(std::unique_ptr<DashboardMessage> message) {
 void Launcher::closeFriends() {
     closeFriendChat();
     closeDrawerPage();
+    panelDevices(side_panel::Section::widgets); // Their list is not read any more.
+    panel_.rail = panel_.recent = panel_.shortcut = -1;
     dashboardEdit(false);
     dropPluginCommand();
     friends_open_ = false;
@@ -268,7 +270,7 @@ void Launcher::closeFriends() {
 }
 
 void Launcher::friendsBack() {
-    if (!friends_open_) return;
+    if (!friends_open_ || panelBack()) return;
     if (dashboardEditing()) {
         if (dashboard_press_source_) dashboardCancelPress();
         else dashboardEdit(false);
@@ -300,7 +302,7 @@ void Launcher::scrollFriends(int amount) {
         invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
     if (!friends_list_) {
-        dashboard_scroll_ = std::clamp(dashboard_scroll_ + amount * 70.0f, 0.0f, dashboardLayout().maxScroll(drawerViewport().height));
+        dashboard_scroll_ = std::clamp(dashboard_scroll_ + amount * 70.0f, 0.0f, dashboardLayout().maxScroll(dashboardHeight()));
         drawer_glide_.valid = false;
         invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
@@ -311,7 +313,7 @@ void Launcher::scrollFriends(int amount) {
 }
 
 void Launcher::friendsMove(int amount) {
-    if (!friends_open_) return;
+    if (!friends_open_ || panelMove(0, amount)) return;
     if (plugin_drawer_active_) { pluginPageMove(amount); return; }
     if (!friends_list_) { dashboardMove(0, amount); return; }
     if (friend_chat_.open) { friendChatKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
@@ -339,7 +341,7 @@ void Launcher::friendsMove(int amount) {
 }
 
 void Launcher::friendsAccept() {
-    if (!friends_open_) return;
+    if (!friends_open_ || panelAccept()) return;
     if (plugin_drawer_active_) { pluginPageAccept(); return; }
     if (friendChatOpen()) {
         // A: Back when it has the focus; on the field the keyboard (Tryb TV), else it sends.
@@ -381,6 +383,7 @@ void Launcher::openFriend(const FriendInfo& person) {
 }
 
 void Launcher::dashboardMove(int horizontal, int vertical) {
+    if (horizontal && panelMove(horizontal, 0)) return;
     if (friends_open_ && plugin_drawer_active_) {
         if (vertical) pluginPageMove(vertical);
         else if (horizontal < 0) { plugin_page_.focus = -1; InvalidateRect(hwnd_, nullptr, FALSE); }
@@ -499,7 +502,7 @@ void Launcher::openDiscord() {
 bool Launcher::overFriends(float mouse_x) const {
     const auto view = renderer_.viewport();
     if (friendsDocked()) return mouse_x >= desktopDock().left * desktopScale(); // The page beside the sidebar.
-    return mouse_x / view.scale >= view.width - friends_layout::drawer_width - 10;
+    return panelCombined() || mouse_x / view.scale >= view.width - friends_layout::drawer_width - 10; // The panel answers for the whole screen.
 }
 
 bool Launcher::dashboardSecondary() {

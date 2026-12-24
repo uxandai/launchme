@@ -12,6 +12,8 @@
 
 namespace finder {
 using settings_ui::Rect;
+enum { everything, games, collections, places, settings, people, stores, group_count }; // The chips.
+enum class Act { open, play, details, collection, favourite };
 using Picture = std::shared_ptr<const std::vector<uint8_t>>;
 struct Action { std::wstring title; wchar_t icon = 0; bool on = false; };
 struct Row {
@@ -20,11 +22,23 @@ struct Row {
     wchar_t icon = 0;         // Without a picture.
     Picture picture;          // A cover (2:3).
     bool round = false;       // A face.
+    int card = -1;            // A game: the renderer has its picture.
+    uint64_t person = 0;      // A friend: the renderer has the face.
 };
 struct Group { std::wstring title; int count = 0; };
-struct Preview { std::wstring title, facts, text; Picture picture, logo; std::vector<Action> actions; };
+struct Preview {
+    std::wstring title, facts, text; // facts: right under the title.
+    Picture picture, logo;
+    std::vector<Action> actions;
+    wchar_t icon = 0; // What is not a game.
+    int card = -1;
+    uint64_t person = 0;
+};
 struct State {
     std::wstring query, placeholder;
+    size_t caret = std::wstring::npos; // npos: at the end.
+    bool back = false;     // The focus is on Back.
+    float aspect = 2.0f / 3.0f; // Of the games' pictures.
     std::vector<Group> groups;
     int group = 0;
     std::vector<Row> rows;
@@ -32,7 +46,6 @@ struct State {
     int action = -1;       // >= 0: the focus is on the preview's actions.
     float scroll = 0;
     Preview preview;
-    std::vector<std::wstring> recent; // Shown while nothing is typed.
 };
 struct Layout {
     float width = 1600, height = 900;
@@ -47,6 +60,20 @@ struct Layout {
     Rect row(int index, float scroll) const {
         const float y = listTop() + static_cast<float>(index) * (row_height + row_gap) - scroll;
         return {margin, y, listRight(), y + row_height};
+    }
+    // The picture at the row's left; the words start in one column whatever its shape.
+    Rect art(int index, float scroll, float aspect) const {
+        const auto r = row(index, scroll);
+        const float side = row_height - 16;
+        return {r.left + 14, r.top + 8, r.left + 14 + side * aspect, r.top + 8 + side};
+    }
+    float maxScroll(int count) const { return std::max(0.0f, static_cast<float>(count) * (row_height + row_gap) - row_gap - (listBottom() - listTop())); }
+    // The least scroll with this row whole on the screen.
+    float reveal(int index, int count, float scroll) const {
+        const float top = static_cast<float>(index) * (row_height + row_gap), room = listBottom() - listTop();
+        if (top < scroll) scroll = top;
+        else if (top + row_height > scroll + room) scroll = top + row_height - room;
+        return std::clamp(scroll, 0.0f, maxScroll(count));
     }
     Rect preview() const { return {width - margin - previewWidth(), listTop(), width - margin, listBottom()}; }
     Rect picture() const { const auto p = preview(); return {p.left, p.top, p.right, p.top + (p.right - p.left) * 9.0f / 16.0f}; }

@@ -136,6 +136,29 @@
     drawer_page::State drawer_page_;
     drawer_page::Id drawer_page_asked_ = drawer_page::Id::note; // The row that asks "once more?" before switching off.
     bool drawer_page_drag_ = false;
+    // The side panel (side_panel.cpp): what has the focus outside its contents (-1: nothing), the running games as cards
+    // with the last frame of each, the newest screenshots, and the device service's list for its pages.
+    struct Panel {
+        int rail = -1, recent = -1, recent_action = 0, shortcut = -1, shot = 0;
+        float recent_at = 0;
+        std::vector<Game> games;
+        std::map<std::string, ImageBytes> frames;
+        std::vector<std::pair<screenshots::Entry, ImageBytes>> shots;
+        std::optional<device_popup::State> devices;
+    } panel_;
+    // Szukaj (src/app/finder.cpp): a row is a card of the screen or an item of its own.
+    struct Finder {
+        struct Row { int card = -1, item = -1; };
+        std::wstring query; // The rows are for this one.
+        std::vector<desktop_ui::QuickItem> items;
+        std::array<int, finder::group_count> counts{};
+        std::vector<Row> rows;
+        int group = 0, focus = 0, action = -1;
+        float scroll = 0, scroll_target = 0;
+        finder::State view; // Drawn.
+    } finder_;
+    float details_window_progress_ = 0; // Szczegóły w oknie: the card on its way in.
+    uint64_t panel_shot_at_ = 0; // Zrób zrzut ekranu: when the panel is off the game.
     std::optional<power_plan::Status> power_status_;
     std::optional<radios::Status> radio_status_;
 #ifdef LAUNCHME_UI_TEST
@@ -716,6 +739,7 @@
     void desktopQuickClose();
     void desktopQuickUpdate();
     void desktopQuickRun(int index, bool play);
+    void desktopQuickAct(int index, int action);
     bool desktopQuickKey(WPARAM key);
     void desktopQuickChar(wchar_t character);
     bool desktopQuickPointer(float mouse_x, float mouse_y, bool press, bool double_click = false);

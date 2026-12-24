@@ -88,12 +88,11 @@ void Renderer::drawDashboard(float x) {
     target_->GetTransform(&unmoved);
     if (panel && !context_->side_panel->shortcuts.empty()) {
         const auto& shortcuts = context_->side_panel->shortcuts;
-        const float n = static_cast<float>(shortcuts.size()), w = (inner - 10 * (n - 1)) / n;
         for (size_t i = 0; i < shortcuts.size(); ++i) {
-            const float sx = left + static_cast<float>(i) * (w + 10);
-            drawPlaceShortcut(shortcuts[i], D2D1::RectF(sx, dashboard::grid_top - 8, sx + w, dashboard::grid_top + 66), context_->side_panel->shortcut_focus == static_cast<int>(i) ? 1.0f : 0.0f);
+            const auto r = side_panel::shortcut(x, static_cast<int>(i), static_cast<int>(shortcuts.size()));
+            drawPlaceShortcut(shortcuts[i], D2D1::RectF(r.left, r.top, r.right, r.bottom), context_->side_panel->shortcut_focus == static_cast<int>(i) ? 1.0f : 0.0f);
         }
-        target_->SetTransform(D2D1::Matrix3x2F::Translation(0, 82) * unmoved);
+        target_->SetTransform(D2D1::Matrix3x2F::Translation(0, side_panel::shortcuts_room) * unmoved);
     }
     target_->PushAxisAlignedClip(D2D1::RectF(x + 12, dashboard::grid_top - 8, x + friends_layout::drawer_width - 10, viewport_.height - 12), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // Tiles of every size share one corner (as Metro): the full squircle stretched over a
@@ -147,7 +146,7 @@ void Renderer::drawDashboard(float x) {
     corner_reference_ = previous_reference;
     target_->PopAxisAlignedClip();
     target_->SetTransform(unmoved);
-    const float maximum = board.layout.maxScroll(viewport_.height);
+    const float maximum = board.layout.maxScroll(viewport_.height - (panel && !context_->side_panel->shortcuts.empty() ? side_panel::shortcuts_room : 0.0f));
     draw(ui::Scrollbar{.x = x + friends_layout::drawer_width - 8, .top = static_cast<float>(dashboard::grid_top), .bottom = viewport_.height - 20, .offset = board.scroll, .range = maximum});
 }
 

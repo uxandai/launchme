@@ -18,11 +18,12 @@ enum class Page { none, power, network, game, screenshots, audio, controllers };
 // game: a game's cover, name and how long it has been played; readouts: numbers side by side; pictures: two
 // screenshots; pick: one of several things below each other, a check at the chosen one.
 enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick };
-enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more };
+enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture };
 struct Row {
     Id id = Id::note;
     Kind kind = Kind::note;
     std::wstring title, text;          // text: under the title, smaller.
+    std::wstring key;                  // Which of several rows of one id this is: an output, a pad.
     std::vector<std::wstring> options; // choice.
     int chosen = -1;
     int value = 0, minimum = 0, maximum = 0; // slider; battery: percent in value.
@@ -68,10 +69,11 @@ struct State {
     void rebuild(std::vector<Row> next) {
         const auto* row = focused();
         const auto id = row ? row->id : Id::note;
+        const auto key = row ? row->key : std::wstring{};
         const bool back = focus < 0;
         rows = std::move(next);
         if (back) return;
-        const auto same = std::find_if(rows.begin(), rows.end(), [&](const Row& r) { return r.id == id && focusable(r); });
+        const auto same = std::find_if(rows.begin(), rows.end(), [&](const Row& r) { return r.id == id && r.key == key && focusable(r); });
         if (same != rows.end()) { focus = static_cast<int>(same - rows.begin()); return; }
         focus = std::min(focus - 1, static_cast<int>(rows.size()) - 1);
         while (focus >= 0 && !focusable(rows[static_cast<size_t>(focus)])) --focus;

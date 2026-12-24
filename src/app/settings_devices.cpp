@@ -119,9 +119,10 @@ void Launcher::settingsPickSource(const Row& row, int choice) {
 void Launcher::settingsShoulder(int amount) {
     if (!settingsOpen() || settings_state_.editing || color_editor_.open || !amount) return;
     if (settings_state_.at(Page::home_rows)) { settingsReorder(amount); return; }
-    if (!settings_state_.options || settings_rows_.empty()) return;
+    const bool sources = settings_state_.options && !settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::sources &&
+                         !settings_rows_[settings_state_.row()].tiles.empty();
+    if (!sources) { if (settings_state_.icons_top) settingsTopCategory(amount); return; }
     const auto& row = settings_rows_[settings_state_.row()];
-    if (row.control != Control::sources || row.tiles.empty()) return;
     // The focused source tile's volume in 5% steps, like the Dźwięk panel's slider.
     const bool input = row.tiles[std::clamp(settings_state_.tile, 0, static_cast<int>(row.tiles.size()) - 1)].input;
     auto& channel = settings_devices_.audio[input];

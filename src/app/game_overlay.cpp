@@ -121,6 +121,7 @@ void Launcher::pollGuideInput() {
     updateScreenshotHotkey();
     controller();
     tickGameOverlay(GetTickCount64());
+    if (panel_shot_at_ && GetTickCount64() >= panel_shot_at_) { panel_shot_at_ = 0; captureScreenshot(true); } // Asked for in the side panel, gone by now.
     updateHud();
     paceGuideTimer();
 }
@@ -231,9 +232,12 @@ void Launcher::tickGameOverlay(uint64_t now) {
     overlay_tick_at_ = now;
     const float width = drawerViewport().width;
     const float x = overlay_fps_focus_ && overlayFpsCard() ? quick_menu::glass::fpsCenter(width) : quick_menu::guideCenter(width, overlay_selected_, overlayGlass());
-    bool moved = overlay_motion_.step(seconds, overlay_closing_, friends_open_, x);
+    bool moved = overlay_motion_.step(seconds, overlay_closing_, friends_open_, x, !panelCombined());
     animateMenuFocus(std::min(seconds, 0.05f), moved); // The drawer's focus frame and the dialog's highlight glide here too.
     if (overlay_closing_ && overlay_motion_.hidden()) { closeGameOverlay(true); return; }
+    // Out of Zasilanie or the frame counter's options: there is no bar to land on, so the panel is back.
+    if (panelCombined() && !friends_open_ && !power_menu_ && !game_switcher_ && !device_popup_ && !overlay_closing_) openOverlayDrawer();
+    moved |= tickPanel(std::min(seconds, 0.05f));
     dashboardPollHold(now);
     // The focus ring's light keeps circling while the bar is shown (wrapped: float precision). The glass bar has no
     // ring: it is drawn again only when something moves, not every frame over the game.
@@ -265,6 +269,7 @@ void Launcher::toggleGameOverlay([[maybe_unused]] bool widgets_first) {
     const auto key = latest ? latest->first : std::string{};
     bringToFront();
     focusPlayedGame(key);
+    if (panelCombined() && latest && !friends_open_ && screen_ == ScreenMode::shelves) toggleFriendsDrawer(); // On the game's section.
 #else
     const auto snapshot = overlay_backend_.read ? overlay_backend_.read() : overlay_monitor_.snapshot();
     if (snapshot.target && overlay_backend_.foreground() == snapshot.target->window) openGameOverlay(*snapshot.target, widgets_first);
@@ -282,6 +287,7 @@ void Launcher::openOverlayDrawer() {
     dashboard_scroll_ = 0;
     if (const auto layout = dashboardLayout(); !layout.items.empty()) dashboard_tile_ = layout.items.front().source;
     if (runtime_started_) { loadFriends(); startDashboardPoll(); }
+    if (panelCombined()) panelShow(side_panel::Section::game);
     audio_.drawer();
 }
 
@@ -294,6 +300,7 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
         game_overlay_ = std::move(overlay);
         game_overlay_->appearance(settings_);
     }
+    panelFrame(target); // Before anything is over it.
     closeFriends(); friends_progress_ = 0;
     overlay_selected_ = 0; overlay_fps_focus_ = false; overlay_target_ = target;
     overlay_closing_ = false;
@@ -334,7 +341,7 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
         }
     }
     // The widgets are what Guide is opened for in a game: shown at once, Back leaves them for the bar.
-    if (widgets_first && settings_.guide_open_widgets) { openOverlayDrawer(); invalidateGameOverlay(); }
+    if (panelCombined() || (widgets_first && settings_.guide_open_widgets)) { openOverlayDrawer(); invalidateGameOverlay(); }
     // Opening Guide never freezes the game. Some titles keep reading XInput in
     // the background; focus alone cannot universally block their controller.
     audio_.quick();
@@ -454,6 +461,8 @@ void Launcher::overlayKey(WPARAM key, bool repeated) {
         else { dismissGameOverlay(); return; }
     } else if ((key == VK_RETURN || key == VK_SPACE) && !repeated) {
         if (friends_open_) friendsAccept(); else overlayAccept();
+    } else if (friends_open_ && panelCombined() && (key == VK_PRIOR || key == VK_NEXT)) {
+        if (!repeated) panelStep(key == VK_PRIOR ? -1 : 1);
     } else if (friends_open_) {
         if (key == VK_LEFT) dashboardMove(-1, 0);
         else if (key == VK_RIGHT) dashboardMove(1, 0);
@@ -492,12 +501,13 @@ void Launcher::overlayClick(float x, float y) {
         const int row = layout.hit(x, y);
         if (row >= 0) { power_menu_ = row + (hud_menu_ ? hud_menu_first_ : 0); powerMenuAccept(); } else closePowerMenu();
     } else if (friends_open_) {
-        const float left = view.width - friends_layout::drawer_width;
-        if (x < left) closeFriends();
+        const float left = panelContents();
+        if (panelClick(x, y)) {}
+        else if (x < left) closeFriends();
         else if (plugin_drawer_active_) pluginPageClick(x - left, y);
         else if (drawerPageOpen()) drawerPageClick(x - left, y);
         else if (!friends_list_) {
-            const int tile = dashboardLayout().hit(left, x, y, dashboard_scroll_, view.height);
+            const int tile = dashboardHit(left, x, y);
             if (tile != friends_layout::dashboard::no_hit) dashboardActivate(tile);
         } else if (friend_chat_.open) friendChatClick(x - left, y);
         else friendsListClick(left, x, y, true);
@@ -549,11 +559,11 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
         if (dashboardEditing() && !power_menu_) {
             const auto view = drawerViewport();
             const float x = static_cast<float>(GET_X_LPARAM(lparam)) / view.scale, y = static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale;
-            const int hit = dashboardLayout().hit(view.width - friends_layout::drawer_width, x, y, dashboard_scroll_, view.height);
+            const int hit = dashboardHit(panelContents(), x, y);
             if (hit >= 0) dashboardPointerDown(x, y);
         } else if (drawerPageOpen() && !power_menu_ && !game_switcher_ && !device_popup_) { // Its slider is dragged; the rest acts on the way up.
             const auto view = drawerViewport();
-            const float x = static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - (view.width - friends_layout::drawer_width), y = static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale;
+            const float x = static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - panelContents(), y = static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale;
             const int hit = drawer_page::Layout{drawer_page_, 0, view.height}.hit(x, y);
             if (hit >= 0 && drawer_page_.rows[static_cast<size_t>(hit)].kind == drawer_page::Kind::slider) { SetCapture(window); drawerPageClick(x, y); }
         }
@@ -561,7 +571,7 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
     case WM_MOUSEMOVE:
         if (drawer_page_drag_) {
             const auto view = drawerViewport();
-            drawerPageDrag(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - (view.width - friends_layout::drawer_width));
+            drawerPageDrag(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - panelContents());
             return 0;
         }
         if (dashboard_press_source_ == 3) {

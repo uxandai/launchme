@@ -149,6 +149,8 @@ void Launcher::settingsChoose(const Row& row) {
         (row.id == Id::tv_scheme ? settings_.tv_scheme : settings_.desktop_scheme) =
             static_cast<AppSettings::Scheme>(std::clamp(settings_state_.choice, 0, static_cast<int>(schemes.size()) - 1));
     else if (row.id == Id::tv_corners) settings_.tv_square = settings_state_.choice == 1;
+    else if (row.id == Id::panel_side) settings_.panel_icons_left = settings_state_.choice == 1;
+    else if (row.id == Id::glass_colour) settings_.glass_rgb = choice.color;
     else if (row.id == Id::desktop_corners) settings_.desktop_square = settings_state_.choice == 1;
     else if (row.id == Id::exit_animation) {
         const int picked = std::clamp(settings_state_.choice, 0, static_cast<int>(exit_styles.size()) - 1);

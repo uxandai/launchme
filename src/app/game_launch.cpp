@@ -28,6 +28,7 @@ void Launcher::enterDown(bool repeated) {
     if (downloadsOpen()) { downloadsAccept(); return; }
     if (searchBackFocused()) { back(); return; }
     if (recentSearchFocused()) { useRecentSearch(); return; }
+    if (finderAccept()) return; // Szukaj: all but a game acts at once, no hold.
     if (placeAccept()) return;
     if (!menu_open_ && !quick_open_ && !category_menu_open_ && acceptHoldsForMenu() && !focusedTileKey().empty()) {
         if (!enter_held_) { enter_held_ = true; enter_started_ = std::chrono::steady_clock::now(); }
@@ -85,7 +86,7 @@ bool Launcher::acceptHoldsForMenu() const {
     if (pending_launch_ || emulationIntroActive() || menu_open_ || identifyOpen() || screen_ == ScreenMode::plugin_page || screen_ == ScreenMode::details || downloadsOpen() ||
         cropOpen() || devicesOpen() || artworkOpen() || (categoryRailActive() && category_rail_focus_) || mainTabsFocused() || quick_open_ || metroTabsFocused() || psfiveActions() || psfiveTopFocused() || psfiveDetailsShown() || glassyTopFocused() || glassyActionsFocused() || flixRailFocused() || snitchProfileFocused() || placesFocused() ||
         (libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() || library_controls_.action >= 0)) ||
-        searchBackFocused() || cards_.empty() || selected_ >= cards_.size()) return false;
+        searchBackFocused() || finderItem() || finderActions() || cards_.empty() || selected_ >= cards_.size()) return false;
     const auto& game = cards_[selected_].game;
     if (!focusedTileKey().empty()) return true;
     return isGame(game) && game.kind != GameKind::platform && game.kind != GameKind::pc_platform && !uiTile(game);
@@ -96,6 +97,7 @@ void Launcher::accept() {
     if (desktopActive() && topDialog() == Modal::none && !friends_open_ && !quick_open_) { desktopAccept(); return; }
     if (searchBackFocused() && !friends_open_ && !menu_open_) { back(); return; }
     if (recentSearchFocused() && !friends_open_ && !menu_open_) { useRecentSearch(); return; }
+    if (finderAccept()) return;
     if (mainTabsFocused()) { mainTabAccept(); return; }
     if (placeAccept()) return;
     if (metroTabsFocused()) { launch(); return; } // Enter/A on the tabs: back to the page's tile.
@@ -128,6 +130,7 @@ void Launcher::launch() {
     if (topDialog() == Modal::recomp) { recompAccept(); return; }
     if (searchBackFocused() && !friends_open_ && !menu_open_) { back(); return; }
     if (recentSearchFocused() && !friends_open_ && !menu_open_) { useRecentSearch(); return; }
+    if (finderAccept()) return;
     if (customEditorOpen()) { customEditorAccept(); return; }
     if (libraryAccept()) return;
     if (cropOpen()) { cropAccept(); return; }

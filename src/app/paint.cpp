@@ -167,7 +167,7 @@ void Launcher::paint(bool overlay) {
     context.library_options = libraryPresentation();
     context.library_search_progress = library_search_progress_;
     libraryBandContext(context); // Siatka's collection tiles.
-    if (library_view::metadata(context.library_options) && !cards_.empty()) {
+    if ((library_view::metadata(context.library_options) || finderShown()) && !cards_.empty()) {
         const auto& game = cards_[selected_].game;
         context.preview = preview_.find(game);
         if (!context.preview) context.preview = localDetails(game);
@@ -273,6 +273,7 @@ void Launcher::paint(bool overlay) {
     context.search_query = search_query_;
     if (recentSearchesShown()) { context.recent_searches = recent_searches_; context.clear_history_confirm = clear_history_confirm_; context.recent_search_focus = recentSearchFocused() ? recent_search_focus_ : -1; }
     context.search_caret = searchCaret();
+    finderContext(context);
     context.library_title = pc_source_ ? sourceName(*pc_source_) : !library_console_.empty() ? library_console_ :
                             !library_category_.empty() ? category_library_title_ : tr(L"Wszystkie gry");
     context.logo_pending = selectedLogoPending();
@@ -467,6 +468,8 @@ void Launcher::paint(bool overlay) {
     }
     context.details_loading = details_loading_ && context.game_details && context.game_details->description.empty() && context.game_details->error.empty();
     context.detail_action = detail_action_;
+    context.details_modal = detailsWindow();
+    context.details_modal_progress = details_window_progress_;
     context.detail_hover = screen_ == ScreenMode::details ? detail_hover_ : -3;
     if (detailsMediaReady()) {
         ViewContext::DetailsMedia media;
@@ -1032,7 +1035,7 @@ void Launcher::paint(bool overlay) {
     if (friends_list_ && friend_chat_.open) context.friend_chat = &friend_chat_;
     context.dashboard.focus = dashboard_tile_;
     context.dashboard.layout = dashboardLayout();
-    context.dashboard.scroll = std::min(dashboard_scroll_, context.dashboard.layout.maxScroll(drawerViewport().height));
+    context.dashboard.scroll = std::min(dashboard_scroll_, context.dashboard.layout.maxScroll(dashboardHeight()));
     context.dashboard.editing = dashboardEditing();
     context.dashboard.grabbed = dashboard_grabbed_;
     context.dashboard.edit_seconds = static_cast<float>(GetTickCount64() - dashboard_edit_at_) / 1000;
@@ -1078,6 +1081,8 @@ void Launcher::paint(bool overlay) {
         board.show_uninstalled = settings_.show_uninstalled;
         board.show_private = settings_.show_private;
     }
+    panelContext(context);
+    if (context.panel_away) context.dashboard.focus = friends_layout::dashboard::no_hit;
     context.categories = &category_titles_;
     context.category_rail = categoryRailActive();
     context.category_rail_focus = context.category_rail && category_rail_focus_;

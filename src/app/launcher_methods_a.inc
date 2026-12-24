@@ -631,6 +631,7 @@ private:
     void openFriendsPopup();
     void friendsPopupRefresh();
     void friendsPopupAccept(const device_popup::Row& row);
+    void friendsPersonOpen(uint64_t id); // The conversation, or the friend's page.
     void openFriendsList();
     void friendChatPresence();
     void openFriend(const FriendInfo& person);

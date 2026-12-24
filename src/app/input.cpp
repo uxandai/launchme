@@ -147,6 +147,7 @@ void Launcher::toggleFriendsDrawer() {
     audio_.drawer();
     loadFriends();
     startDashboardPoll();
+    if (panelCombined()) panelShow(panelGameKey().empty() ? side_panel::Section::widgets : side_panel::Section::game);
 }
 
 void Launcher::openAudioShortcut() {
@@ -165,6 +166,7 @@ void Launcher::openGuideMenu() {
     if (mainTabsFocused()) { mainTabFocus(main_tabs::no_focus); return; }
     if (flixRailFocused()) { flixRailFocus(-1); return; }
     if (quick_open_) { closeQuick(); return; }
+    if (panelCombined() && friends_open_) { closeFriends(); return; }
     // The desktop window: the pad's Guide button takes the launcher to Tryb TV (like Big Picture).
     if (desktop_mode_) { setDesktopMode(false); return; }
     // Like a console Home button: peel every open screen/overlay through the same
@@ -179,7 +181,7 @@ void Launcher::openGuideMenu() {
     }
     if (screen_ != ScreenMode::shelves) return; // A screen refused to close (e.g. applying artwork).
     if (!xmbActive() && category_ != 0) showCategory(0);
-    if (mainTabs()) openMainMore(); else openQuick();
+    if (panelCombined()) toggleFriendsDrawer(); else if (mainTabs()) openMainMore(); else openQuick();
 }
 
 void Launcher::tabDown(bool repeated) {
@@ -497,6 +499,8 @@ void Launcher::controllerInput(const PadReading& state) {
             if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls the widgets.
             if (pressed(XINPUT_GAMEPAD_A) && !dashboardPress(2, true, now)) overlayKey(VK_RETURN);
             else if (pressed(XINPUT_GAMEPAD_B)) overlayKey(VK_ESCAPE);
+            else if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) overlayKey(VK_PRIOR);
+            else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) overlayKey(VK_NEXT);
             else if (pressed(XINPUT_GAMEPAD_X) && (friendsJoinFocused() || dashboardSecondary())) invalidateGameOverlay();
         }
         controller_direction_ = direction; controller_buttons_ = buttons;
@@ -690,6 +694,10 @@ void Launcher::controllerInput(const PadReading& state) {
         else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) friendChatScroll(320);
         controller_direction_ = direction; controller_buttons_ = buttons; return;
     }
+    if (friends_open_ && panelCombined() && (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) || pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER))) {
+        noteUserInput(); panelStep(pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) ? -1 : 1);
+        controller_buttons_ = buttons; return;
+    }
     // Y: the focused game's menu on every screen (as a held A); the library bar is above the first row. In Settings: the search.
     if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); if (settingsOpen()) openSettingsSearch(); else openContextMenu(); }
     // The drawers, the quick bar and the category menu keep LB/RB as Left/Right on the other layouts.
@@ -697,7 +705,7 @@ void Launcher::controllerInput(const PadReading& state) {
         (homeShoulderCategories() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_);
     const bool main_shoulders = mainTabsReady();
     const bool shoulders_page = main_shoulders || settingsOpen() || artworkOpen() || cropOpen() || devicesOpen() || home_shoulders ||
-                                (libraryTabsShown() && !menu_open_) || (storeTabsShown() && !pluginPageTyping());
+                                (libraryTabsShown() && !menu_open_) || (storeTabsShown() && !pluginPageTyping()) || finderShown();
     const int shoulder = pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) ? -1 : pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) ? 1 : 0;
     if (main_shoulders) { // The launcher's tabs; the triggers step the library's category.
         if (shoulder) { noteUserInput(); mainTabStep(shoulder); controller_buttons_ = buttons; return; }
@@ -711,6 +719,7 @@ void Launcher::controllerInput(const PadReading& state) {
     if (shoulder && settingsOpen() && !settings_state_.editing) { noteUserInput(); settingsShoulder(shoulder); }
     if (shoulder && artworkOpen()) artworkPage(shoulder);
     if (shoulder && devicesOpen()) deviceColumn(shoulder);
+    if (shoulder && finderShown() && !menu_open_ && !friends_open_ && !quick_open_) { noteUserInput(); finderGroupStep(shoulder); }
     if (shoulder && storeTabsShown() && !pluginPageTyping()) { noteUserInput(); switchStoreTab(shoulder); }
     if (shoulder && libraryTabsShown() && !menu_open_) { noteUserInput(); switchLibraryTab(shoulder); } // Kinowy / Przegląd categories.
     if (shoulder && home_shoulders) { noteUserInput(); homePage(shoulder); } // Metro pages, PSfive tabs, the other layouts' categories.

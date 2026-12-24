@@ -109,6 +109,7 @@ void Launcher::animateMenuFocus(float dt, bool& needs_paint) {
         else if (!friends_list_) {
             const auto tile = dashboardLayout().tile(dashboard_tile_, 0, dashboard_scroll_);
             glideBox(drawer_glide_, true, 0, tile.left, tile.top, tile.right, tile.bottom);
+            if (panel_.shortcut >= 0) drawer_glide_.valid = false; // The focus is on the shortcuts over them.
         } else if (friendClientOffered() && !friends_back_) {
             const auto button = clientButton(0);
             glideBox(drawer_glide_, true, 1, button.left, button.top, button.right, button.bottom);
@@ -570,7 +571,7 @@ void Launcher::focusContext(ViewContext& context) const {
     if (aurelia_glide_.valid && aurelia_ui_.open) context.aurelia_glide = box(aurelia_glide_.box);
     if (artwork_glide_.valid && artworkOpen()) context.artwork_glide = box(artwork_glide_.box);
     if (devicesOpen() && device_glide_.valid && device_glide_.key == static_cast<int>(device_state_.panel)) context.device_glide = box(device_glide_.box);
-    if (drawer_glide_.valid && drawer_glide_.key == (friends_list_ ? 1 : 0)) context.drawer_glide = box(drawer_glide_.box);
+    if (drawer_glide_.valid && panel_.rail < 0 && panel_.recent < 0 && drawer_glide_.key == (friends_list_ ? 1 : 0)) context.drawer_glide = box(drawer_glide_.box);
     if (friends_list_ && friends_scroll_valid_) context.friends_scroll_glide = friends_scroll_glide_.value;
     context.friends_back = friends_list_ && friends_back_;
     if (settings_.focus_spring && focus_ring_.valid) {

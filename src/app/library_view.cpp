@@ -1112,7 +1112,7 @@ bool Launcher::psfiveSummaryShown() const {
     return settings_.psfive_summary && psfiveActive() && !cards_.empty() && selected_ < cards_.size() && isGame(cards_[selected_].game);
 }
 void Launcher::requestPreview() {
-    const bool hero = heroFactsShown() || psfiveSummaryShown(); // The focused game alone (a Steam game's store text).
+    const bool hero = finderShown() || heroFactsShown() || psfiveSummaryShown(); // The focused game alone (a Steam game's store text).
     if (!runtime_started_ || (!library_view::metadata(libraryPresentation()) && !hero) || cards_.empty()) return;
     const auto& selected = cards_[selected_].game;
     preview_.request(selected, account_);
@@ -1134,7 +1134,7 @@ void Launcher::requestPreview() {
 }
 void Launcher::onPreview(std::unique_ptr<PreviewMessage> message) {
     if (message->app_id) gameIndexTouch({"steam:" + std::to_string(message->app_id)}); // Its store page is cached now.
-    if (preview_.accept(std::move(*message)) && (library_view::metadata(libraryPresentation()) || heroFactsShown() || psfiveDetailsShown() || psfiveSummaryShown()))
+    if (preview_.accept(std::move(*message)) && (library_view::metadata(libraryPresentation()) || finderShown() || heroFactsShown() || psfiveDetailsShown() || psfiveSummaryShown()))
         InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::noteFastScroll() {
