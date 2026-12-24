@@ -468,6 +468,7 @@
     Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_scene_; // Szczegóły w oknie: the screen it was opened from, until it is blurred.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_blur_;  // That screen blurred, a quarter of its size: once, not in every frame.
     bool keep_scene_armed_ = false;
+    std::chrono::steady_clock::time_point frame_refused_{};
     bool desktop_backdrop_armed_ = false, desktop_backdrop_fresh_ = false;
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1Geometry>> brand_icons_; // Built once (device-independent).
     // desktopGlyph's Phosphor icons (src/ui/phosphor_icons.hpp) by code point, built once; empty: none (the font draws it).

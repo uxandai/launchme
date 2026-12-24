@@ -91,6 +91,18 @@ HRESULT Renderer::finishFrame(HRESULT drawn) {
     return drawn;
 }
 
+// A frame refused for a mistake in its drawing (a layer never closed) may leave the layer on the target: every later
+// frame would be cut to it, the rest of the window flickering between two old buffers. A new target has none; at most
+// one in five seconds, so that a mistake in every frame does not build the device again and again.
+bool Renderer::refusedFrame(HRESULT result) {
+    if (SUCCEEDED(result) || result == D2DERR_RECREATE_TARGET) return false;
+    const auto now = std::chrono::steady_clock::now();
+    if (frame_refused_ != std::chrono::steady_clock::time_point{} && now - frame_refused_ < std::chrono::seconds(5)) return false;
+    frame_refused_ = now;
+    diagnostics::log("error", "Direct2D refused a frame: " + std::to_string(static_cast<long>(result)));
+    return true;
+}
+
 #ifdef _WIN32
 Microsoft::WRL::ComPtr<ID2D1Device> Renderer::d2dDevice() const {
     ComPtr<ID2D1Device> device;

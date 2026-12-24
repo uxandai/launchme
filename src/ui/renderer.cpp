@@ -404,7 +404,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - submitted).count(), pending_upload_ms_, pending_uploads_};
             pending_upload_ms_ = 0; pending_uploads_ = 0;
         }
-        if (result == D2DERR_RECREATE_TARGET || foreground_result == D2DERR_RECREATE_TARGET) discardTarget();
+        if (result == D2DERR_RECREATE_TARGET || foreground_result == D2DERR_RECREATE_TARGET || refusedFrame(FAILED(result) ? result : foreground_result)) discardTarget();
         else if (screen_changed_) releaseIdleCaches();
         cards_ = nullptr;
         context_ = nullptr;
