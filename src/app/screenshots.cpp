@@ -1,6 +1,7 @@
 // Screenshot gallery screen (TV & Desktop), async scanning/thumbnails, capture workflow,
 // deletion, and customizable keyboard + gamepad capture shortcuts.
 #include "launcher.hpp"
+#include "launcher_internal.hpp"
 #include "../artwork/image_codec.hpp"
 #include "../library/screenshots.hpp"
 #include "../library/steam.hpp"
@@ -22,7 +23,17 @@
 constexpr static size_t max_screenshot_read_bytes = 48 * 1024 * 1024;
 
 // A screenshot's file when it is a picture the decoder takes, else `spare` (Steam's own thumbnail); null for neither.
-ImageBytes readScreenshotFile(const std::filesystem::path& file, const std::filesystem::path& spare) {
+// Of a clip one of its pictures, and its length.
+ImageBytes readScreenshotFile(const std::filesystem::path& file, const std::filesystem::path& spare, uint32_t* seconds) {
+    if (screenshots::isVideo(file)) {
+        auto still = videoStill(file);
+        if (!still) return {};
+        if (seconds) *seconds = still->seconds;
+        image_codec::Image picture;
+        picture.width = still->width; picture.height = still->height; picture.pixels = std::move(still->pixels);
+        auto encoded = image_codec::encodeJpeg(picture, 0.88f);
+        return encoded.empty() ? ImageBytes{} : shareImage(std::move(encoded));
+    }
     for (const auto* path : {&file, &spare}) {
         if (path->empty()) continue;
         auto bytes = file_io::readBytes(*path, max_screenshot_read_bytes);
@@ -182,7 +193,7 @@ void Launcher::configureScreenshotHotkey() {
     // captured screenshots are matched to the currently running game even with guide_overlay off.
     uint32_t mods = 0, vk = 0, pad_buttons = 0;
     bool pad_lt = false;
-    const bool any_shortcut = screenshotKeyBinding(mods, vk) || screenshotPadBinding(pad_buttons, pad_lt);
+    const bool any_shortcut = screenshotKeyBinding(mods, vk) || screenshotPadBinding(pad_buttons, pad_lt) || settings_.clips;
     if (runtime_started_ && any_shortcut) {
         if (!guide_timer_active_) guide_timer_active_ = SetTimer(hwnd_, guide_timer, guide_period_, nullptr) != 0;
         overlay_monitor_.start(work_);
@@ -208,6 +219,8 @@ void Launcher::updateScreenshotHotkey() {
 
 void Launcher::screenshotKeyboardHotkey() {
     if (closing_ || screenshots_.record_mode != ScreenshotsState::RecordMode::none) return;
+    uint32_t mods = 0, vk = 0;
+    if (screenshotKeyBinding(mods, vk) && shotOrClip(vk)) return;
     captureScreenshot(false);
 }
 
@@ -271,12 +284,13 @@ bool Launcher::pollScreenshotPad(const PadReading& reading) {
     }
     const bool matched = ((reading.buttons & target_buttons) == target_buttons) && (!target_lt || reading.left_trigger);
     if (!matched) {
+        if (screenshots_.pad_chord_latched) shotLetGo();
         screenshots_.pad_chord_latched = false;
         return false;
     }
     if (!screenshots_.pad_chord_latched) {
         screenshots_.pad_chord_latched = true;
-        captureScreenshot(false);
+        if (!shotOrClip(0)) captureScreenshot(false);
     }
     return true;
 }
@@ -401,6 +415,7 @@ void Launcher::closeScreenshots() {
     ui.viewer_focus = -1;
     ui.confirm_delete = false;
     ui.confirm_progress = 0;
+    stopScreenshotClip();
     screenshots_.full_loaded_id.clear();
     renderer_.clearScreenshotFull();
     renderer_.resetScreenshotThumbnails(0);
@@ -550,23 +565,63 @@ void Launcher::pumpScreenshotThumbnails() {
         const auto spare = entry.thumbnail == file ? std::filesystem::path{} : entry.thumbnail;
         asked.insert(entry.id);
         ++screenshots_.thumbs_reading;
+        struct Read { ImageBytes picture; uint32_t seconds = 0; };
         const bool started = runOnWorker([file, spare] {
             for (int attempt = 1;; ++attempt) {
-                if (auto picture = readScreenshotFile(file, spare)) return picture;
-                if (attempt == attempts) return ImageBytes{};
+                Read read;
+                read.picture = readScreenshotFile(file, spare, &read.seconds);
+                if (read.picture || attempt == attempts) return read;
                 std::this_thread::sleep_for(std::chrono::milliseconds(300)); // Steam may still be writing it.
             }
-        }, [generation = screenshots_.thumb_generation, slot = static_cast<size_t>(next), id = entry.id](Launcher& app, std::optional<ImageBytes> picture) {
+        }, [generation = screenshots_.thumb_generation, slot = static_cast<size_t>(next), id = entry.id](Launcher& app, std::optional<Read> read) {
             --app.screenshots_.thumbs_reading;
+            if (read && read->seconds) for (auto& one : app.screenshots_.ui.all) if (one.id == id) one.seconds = read->seconds;
             // Scrolled far away meanwhile (its id was erased), or another list: dropped.
-            if (generation == app.screenshots_.thumb_generation && app.screenshotsOpen() && app.screenshots_.thumbs_requested.contains(id) && picture && *picture) {
-                app.renderer_.setScreenshotThumbnail(slot, std::move(*picture));
+            if (generation == app.screenshots_.thumb_generation && app.screenshotsOpen() && app.screenshots_.thumbs_requested.contains(id) && read && read->picture) {
+                app.renderer_.setScreenshotThumbnail(slot, std::move(read->picture));
                 InvalidateRect(app.hwnd_, nullptr, FALSE);
             }
             app.pumpScreenshotThumbnails();
         });
         if (!started) { --screenshots_.thumbs_reading; return; }
     }
+}
+
+void Launcher::stopScreenshotClip() {
+    auto& shots = screenshots_;
+    shots.playing_id.clear();
+    shots.ui.clip_playing = shots.ui.clip_paused = false;
+    if (!shots.player.active()) return;
+    shots.player.stop();
+    audio_.duckMusic(video_player_.active() && settings_.video_volume > 0);
+}
+
+// The clip the viewer stands on plays, over and over, with its sound; leaving it stops it.
+bool Launcher::tickScreenshotClip() {
+    auto& shots = screenshots_;
+    const auto* entry = shots.ui.viewer_open ? shots.ui.entryAt(shots.ui.viewer_index) : nullptr;
+    if (!entry || !entry->video || closing_) { if (!shots.playing_id.empty()) stopScreenshotClip(); return false; }
+    if (shots.playing_id != entry->id) {
+        stopScreenshotClip();
+        shots.playing_id = entry->id;
+        shots.ui.clip_playing = shots.player.open(entry->path, runtime_started_ ? 1.0 : 0.0);
+        if (shots.ui.clip_playing) audio_.duckMusic(true);
+    }
+    if (!shots.ui.clip_playing) return false;
+    if (shots.player.failed()) { shots.ui.clip_playing = false; shots.player.stop(); audio_.duckMusic(video_player_.active() && settings_.video_volume > 0); return true; }
+    shots.player.setPaused(shots.ui.clip_paused || shots.ui.confirm_delete || IsIconic(hwnd_));
+    uint32_t width = 0, height = 0;
+    if (shots.player.frame(shots.clip_frame, width, height, 1920)) renderer_.setScreenshotFrame(shots.clip_frame.data(), width, height);
+    return !shots.player.paused();
+}
+
+bool Launcher::screenshotClipToggle() {
+    auto& ui = screenshots_.ui;
+    if (!ui.viewer_open || ui.confirm_delete || !ui.clip_playing) return false;
+    ui.clip_paused = !ui.clip_paused;
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
 }
 
 // The device was made again and the gallery's pictures went with it (their bytes are not kept): read again.
@@ -585,6 +640,7 @@ void Launcher::requestScreenshotFull() {
     if (screenshots_.full_loaded_id == entry->id) return;
     screenshots_.full_loaded_id = entry->id;
     renderer_.clearScreenshotFull();
+    if (entry->video) return; // Its moving picture comes from tickScreenshotClip.
 
     const uint64_t generation = ++screenshots_.full_generation;
     const auto path = entry->path, spare = entry->thumbnail;
@@ -602,6 +658,39 @@ void Launcher::requestScreenshotFull() {
     });
 }
 
+// Whose picture it is; the launcher's own without a key.
+screenshots::GameInfo Launcher::shotGame(const std::string& key) const {
+    screenshots::GameInfo info;
+    info.name = L"Launchme";
+    if (key.empty()) return info;
+    info.key = key;
+    for (const auto* list : {&installed_library_, &uninstalled_library_})
+        for (const auto& g : *list)
+            if (gameKey(g) == key) {
+                info.app_id = g.app_id;
+                info.shortcut_id = g.shortcut_id;
+                info.name = g.name;
+                info.source = g.source;
+                return info;
+            }
+    return info;
+}
+
+// Right away, so that the newest one appears on top.
+void Launcher::addToGallery(const screenshots::Entry& saved) {
+    screenshots_.ui.change([&](auto& all) {
+        std::erase_if(all, [&](const screenshots::Entry& e) { return e.id == saved.id; }); // A scan may have found it first.
+        all.insert(all.begin(), saved);
+    });
+    ++screenshots_.revision;
+    if (screenshotsOpen()) {
+        syncScreenshotGroupCovers();
+        syncScreenshotThumbnails(true);
+        if (screenshots_.ui.viewer_open) requestScreenshotFull();
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 void Launcher::captureScreenshot(bool manual_button) {
     if (!profileMay(profiles::Action::screenshots)) return;
     if (screenshots_.ui.capturing) return;
@@ -612,22 +701,7 @@ void Launcher::captureScreenshot(bool manual_button) {
     const bool in_game = snapshot.target.has_value();
     if (!manual_button && !in_game && !settings_.screenshots_outside_games) return;
 
-    screenshots::GameInfo game_info;
-    game_info.name = L"Launchme";
-    if (in_game) {
-        game_info.key = snapshot.target->key;
-        for (const auto* list : {&installed_library_, &uninstalled_library_}) {
-            for (const auto& g : *list) {
-                if (gameKey(g) == game_info.key) {
-                    game_info.app_id = g.app_id;
-                    game_info.shortcut_id = g.shortcut_id;
-                    game_info.name = g.name;
-                    game_info.source = g.source;
-                    break;
-                }
-            }
-        }
-    }
+    const auto game_info = shotGame(in_game ? snapshot.target->key : std::string{});
 
     screen_capture::Request req;
 #ifdef _WIN32
@@ -670,18 +744,7 @@ void Launcher::captureScreenshot(bool manual_button) {
             if (app.showNotification(NotificationKind::launch, tr(L"Zapisano zrzut ekranu"), saved->game_name, 0,
                                      {NoticeTarget::Action::screenshots, saved->game_key}) && thumb)
                 app.notifications_.back().cover = thumb;
-            // Prepend to the gallery immediately so the newest screenshot appears on top.
-            app.screenshots_.ui.change([&](auto& all) {
-                std::erase_if(all, [&](const screenshots::Entry& e) { return e.id == saved->id; }); // A scan may have found it first.
-                all.insert(all.begin(), *saved);
-            });
-            ++app.screenshots_.revision;
-            if (app.screenshotsOpen()) {
-                app.syncScreenshotGroupCovers();
-                app.syncScreenshotThumbnails(true);
-                if (app.screenshots_.ui.viewer_open) app.requestScreenshotFull();
-            }
-            InvalidateRect(app.hwnd_, nullptr, FALSE);
+            app.addToGallery(*saved);
         });
     }, [post](std::exception_ptr) { // As when the picture is too big for the memory left: the next one may be taken.
         post([](Launcher& app) {
@@ -699,12 +762,14 @@ void Launcher::deleteSelectedScreenshot() {
     const auto folder = settings_.screenshots_folder;
     const auto remove_fn = screenshots_.remove_fn;
     screenshots_.ui.confirm_delete = false;
+    if (copy.video) { stopScreenshotClip(); screenshots_.playing_id = copy.id; } // Windows deletes no file that is being read.
 
     auto post = uiPost();
     work_.start([post, copy, folder, remove_fn] {
         const bool ok = remove_fn ? remove_fn(copy, folder) : screenshots::removeEntry(copy, folder, true);
-        post([ok, id = copy.id, name = copy.game_name](Launcher& app) {
+        post([ok, id = copy.id, name = copy.game_name, clip = copy.video](Launcher& app) {
             if (!ok) {
+                app.screenshots_.playing_id.clear();
                 app.showNotification(NotificationKind::error, tr(L"Nie udało się usunąć zrzutu"), name);
                 InvalidateRect(app.hwnd_, nullptr, FALSE);
                 return;
@@ -719,7 +784,7 @@ void Launcher::deleteSelectedScreenshot() {
                 if (app.screenshots_.ui.viewer_open) app.requestScreenshotFull();
             }
             app.audio_.context();
-            app.showNotification(NotificationKind::launch, tr(L"Usunięto zrzut ekranu"), name);
+            app.showNotification(NotificationKind::launch, clip ? tr(L"Usunięto klip") : tr(L"Usunięto zrzut ekranu"), name);
             InvalidateRect(app.hwnd_, nullptr, FALSE);
         });
     });
@@ -742,7 +807,7 @@ void Launcher::openScreenshotFolder() {
 bool Launcher::tickScreenshots(float dt) {
     if (!screenshotsOpen()) return false;
     auto& ui = screenshots_.ui;
-    bool moving = false;
+    bool moving = tickScreenshotClip();
 
     const auto stepScalar = [&](float& value, float target, float speed) {
         const float diff = target - value;
@@ -796,6 +861,22 @@ void Launcher::screenshotsSetFilter(std::string game_filter) {
     desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
     ui.rebuildVisible();
     ui.header_focus = ui.visible.empty() ? 0 : -1;
+    syncScreenshotThumbnails(true);
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::screenshotsSetShow(int index) {
+    auto& ui = screenshots_.ui;
+    const auto next = static_cast<screenshots_ui::Show>(std::clamp(index, 0, screenshots_ui::show_count - 1));
+    if (!ui.clips || next == ui.show) { navigationBoundary(); return; }
+    ui.show = next;
+    ui.dropdown_open = false;
+    ui.focus = 0;
+    ui.scroll = ui.scroll_target = 0;
+    desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
+    ui.rebuildVisible();
+    syncScreenshotGroupCovers();
     syncScreenshotThumbnails(true);
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -892,21 +973,21 @@ void Launcher::screenshotsMove(int dx, int dy) {
         }
         return;
     }
-    if (ui.header_focus == 0 || ui.header_focus == -2) {
+    if (ui.header_focus != -1) {
         if (dy > 0 && !ui.visible.empty()) {
             ui.header_focus = -1;
             audio_.navigate();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
-        if (dx < 0 && ui.header_focus == 0) {
-            ui.header_focus = -2; // Back button on the left.
+        if (dx < 0 && ui.header_focus != -2) {
+            ui.header_focus = ui.header_focus == 0 && ui.clips ? -3 : -2; // Pictures or clips, then the back button on the left.
             audio_.navigate();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
-        if (dx > 0 && ui.header_focus == -2) {
-            ui.header_focus = 0; // Filter dropdown button on the right.
+        if (dx > 0 && ui.header_focus != 0) {
+            ui.header_focus = ui.header_focus == -2 && ui.clips ? -3 : 0; // Filter dropdown button on the right.
             audio_.navigate();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
@@ -967,6 +1048,7 @@ void Launcher::screenshotsAccept() {
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
+        if (screenshotClipToggle()) return;
         // Pressing Enter/A while viewing the image brings focus to the action bar.
         ui.viewer_focus = 0;
         audio_.navigate();
@@ -975,6 +1057,7 @@ void Launcher::screenshotsAccept() {
     }
     if (ui.header_focus == -2) { closeScreenshots(); audio_.navigate(); return; }
     if (ui.header_focus == 0) { screenshotsOpenDropdown(true); return; }
+    if (ui.header_focus == -3) { screenshotsSetShow((static_cast<int>(ui.show) + 1) % screenshots_ui::show_count); return; }
     if (ui.visible.empty()) return;
     ui.viewer_open = true;
     ui.viewer_index = ui.focus;
@@ -1086,6 +1169,7 @@ void Launcher::screenshotsClick(float x, float y) {
         }
         if (layout.viewerDelete().contains(x, y)) { screenshotsOpenConfirm(); return; }
         if (layout.viewerFolder().contains(x, y)) { openScreenshotFolder(); return; }
+        if (y > layout.viewerClose().bottom && y < layout.height - 92) screenshotClipToggle(); // The picture itself.
         return;
     }
     if (ui.dropdown_open) {
@@ -1100,6 +1184,7 @@ void Launcher::screenshotsClick(float x, float y) {
     }
     if (layout.backButton().contains(x, y)) { screenshotsBack(); return; }
     if (layout.filterButton().contains(x, y)) { screenshotsOpenDropdown(true); return; }
+    if (ui.clips) for (int i = 0; i < screenshots_ui::show_count; ++i) if (layout.showPart(i).contains(x, y)) { ui.header_focus = -3; screenshotsSetShow(i); return; }
     const int tile = layout.hitTile(x, y, static_cast<int>(ui.visible.size()), ui.scroll);
     if (tile >= 0) {
         ui.header_focus = -1;
@@ -1139,7 +1224,9 @@ void Launcher::screenshotsHover(float x, float y) {
     } else {
         if (layout.backButton().contains(x, y)) ui.hover_action = -2;
         else if (layout.filterButton().contains(x, y)) ui.hover_action = 0;
-        else ui.hover_tile = layout.hitTile(x, y, static_cast<int>(ui.visible.size()), ui.scroll);
+        else if (ui.clips && layout.showBar().contains(x, y)) {
+            for (int i = 0; i < screenshots_ui::show_count; ++i) if (layout.showPart(i).contains(x, y)) ui.hover_action = -10 - i;
+        } else ui.hover_tile = layout.hitTile(x, y, static_cast<int>(ui.visible.size()), ui.scroll);
     }
     if (ui.hover_tile != old_tile || ui.hover_action != old_act || ui.hover_dropdown != old_drop ||
         ui.hover_viewer != old_view || ui.hover_confirm != old_conf) {
@@ -1192,6 +1279,8 @@ void Launcher::desktopScreenshotsHit(const desktop_ui::SheetHit& hit) {
         case -20: deleteSelectedScreenshot(); return;
         case -21: ui.confirm_delete = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
         case -30: screenshotsOpenDropdown(false); return;
+        case -15: screenshotClipToggle(); return;
+        case -40: case -41: case -42: screenshotsSetShow(-40 - hit.index); return;
         default: return;
         }
     }

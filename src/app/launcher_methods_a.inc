@@ -675,6 +675,7 @@ private:
     uint64_t next_overlay_poll_ = 0;
     uint64_t next_guide_hotkey_retry_ = 0;
     ScreenshotsState screenshots_;
+    ClipsState clips_;
     std::vector<screenshots::GameInfo> screenshotGameCatalog() const;
     screenshots::ScanOptions screenshotScanOptions() const;
     void addScreenshotFolder(const std::filesystem::path& chosen); // Ustawienia > Zrzuty ekranu: one more folder in the gallery.
@@ -683,6 +684,10 @@ private:
     void screenshotsArtLost();
     void syncScreenshotGroupCovers();
     void requestScreenshotFull();
+    bool tickScreenshotClip(); // True while it plays.
+    void stopScreenshotClip();
+    bool screenshotClipToggle(); // Plays on, or holds the picture.
+    void screenshotsSetShow(int index);
     // Empties settings_secret_input_ (a saved key or sign-in code) after wiping its characters.
     void clearSecretInput();
     void startRatings();

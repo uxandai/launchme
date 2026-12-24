@@ -94,6 +94,16 @@
     void closeScreenshots();
     void refreshScreenshots();
     void captureScreenshot(bool manual_button = false);
+    screenshots::GameInfo shotGame(const std::string& key) const;
+    void addToGallery(const screenshots::Entry& saved);
+    // Clips (src/app/clips.cpp).
+    void askClipSupport();
+    bool clipReady() const; // The last seconds of the game in play are there to be saved.
+    void tickClips();
+    void stopClips();
+    void saveClip();
+    bool shotOrClip(uint32_t key);
+    void shotLetGo();
     void deleteSelectedScreenshot();
     void openScreenshotFolder();
     bool tickScreenshots(float dt);

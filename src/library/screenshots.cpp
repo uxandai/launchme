@@ -42,6 +42,8 @@ bool isImageExtension(std::wstring_view ext) {
     return low == ".png" || low == ".jpg" || low == ".jpeg" || low == ".webp" || low == ".bmp";
 }
 
+bool isMedia(const std::filesystem::path& file) { return isImageExtension(file.extension().wstring()) || isVideo(file); }
+
 uint64_t fileTimeToUnix(std::filesystem::file_time_type ft) {
     using namespace std::chrono;
     const auto now_file = std::filesystem::file_time_type::clock::now();
@@ -459,13 +461,14 @@ std::vector<Entry> scanSteam(const std::filesystem::path& steam_root, uint64_t s
             for (std::filesystem::directory_iterator file_it(shots_dir, fec), fend; !fec && file_it != fend; file_it.increment(fec)) {
                 if (!file_it->is_regular_file(fec)) continue;
                 const auto& file_path = file_it->path();
-                if (!isImageExtension(file_path.extension().wstring())) continue;
+                if (!isMedia(file_path)) continue;
 
                 Entry entry;
                 entry.source = Source::steam;
                 entry.path = file_path;
                 entry.id = normalizePathKey(file_path);
                 entry.file_size = fileSizeQuiet(file_path);
+                entry.video = isVideo(file_path);
                 if (matched) {
                     entry.game_key = matched->key;
                     entry.app_id = matched->app_id;
@@ -501,7 +504,7 @@ std::vector<Entry> scanOwnFolder(const std::filesystem::path& folder, const std:
 
     const auto index = loadIndex(folder);
     const auto addFile = [&](const std::filesystem::path& file_path, const std::wstring& subfolder_name) {
-        if (!isImageExtension(file_path.extension().wstring())) return;
+        if (!isMedia(file_path)) return;
         const auto rel = relativeIndexKey(folder, file_path);
 
         Entry entry;
@@ -509,6 +512,7 @@ std::vector<Entry> scanOwnFolder(const std::filesystem::path& folder, const std:
         entry.path = file_path;
         entry.id = normalizePathKey(file_path);
         entry.file_size = fileSizeQuiet(file_path);
+        entry.video = isVideo(file_path);
 
         if (const auto it = index.find(rel); it != index.end()) {
             const auto& rec = it->second;
@@ -632,12 +636,13 @@ std::vector<Entry> scanExtraFolder(const std::filesystem::path& folder, const st
                 self(self, it->path(), inside ? inside : game, genericFolder(name) ? label : name, depth + 1);
                 continue;
             }
-            if (!it->is_regular_file(kind) || !isImageExtension(it->path().extension().wstring())) continue;
+            if (!it->is_regular_file(kind) || !isMedia(it->path())) continue;
             Entry entry;
             entry.source = Source::folder;
             entry.path = it->path();
             entry.id = normalizePathKey(entry.path);
             entry.file_size = fileSizeQuiet(entry.path);
+            entry.video = isVideo(entry.path);
             entry.captured_at = fileModifiedUnix(entry.path);
             const auto* owner = game ? game : around;
             if (!owner) owner = byFile(entry.path);
@@ -709,31 +714,25 @@ std::vector<GameGroup> groupByGame(const std::vector<Entry>& entries, bool alpha
     return groups;
 }
 
-std::optional<Entry> saveCapturedBytes(const std::filesystem::path& folder, const GameInfo& game,
-                                       std::span<const uint8_t> encoded, std::wstring_view extension,
-                                       uint32_t width, uint32_t height, uint64_t now) {
-    if (encoded.empty()) return std::nullopt;
-    const auto root = effectiveFolder(folder);
-    const std::wstring display_name = game.name.empty() ? std::wstring(L"Launchme") : game.name;
-    const auto game_dir = root / safeFolderName(display_name);
+namespace {
+// A free name in the game's own folder.
+std::filesystem::path newFile(const std::filesystem::path& root, const std::wstring& game, std::wstring_view extension, uint64_t now) {
+    const auto folder = root / safeFolderName(game);
     std::error_code ec;
-    std::filesystem::create_directories(game_dir, ec);
-    if (ec) return std::nullopt;
-
+    std::filesystem::create_directories(folder, ec);
+    if (ec) return {};
     const std::wstring ext = extension.starts_with(L".") ? std::wstring(extension) : (L"." + std::wstring(extension));
     const std::wstring base = formatFilenameTime(now);
-    std::filesystem::path target = game_dir / (base + ext);
-    for (int n = 1; n <= 999 && std::filesystem::exists(target, ec); ++n) {
-        target = game_dir / (base + L"_" + std::to_wstring(n) + ext);
-    }
-
-    if (!atomic_file::writeDurable(target, encoded)) return std::nullopt;
-
+    std::filesystem::path target = folder / (base + ext);
+    for (int n = 1; n <= 999 && std::filesystem::exists(target, ec); ++n) target = folder / (base + L"_" + std::to_wstring(n) + ext);
+    return target;
+}
+Entry indexed(const std::filesystem::path& root, const std::filesystem::path& target, const GameInfo& game, const std::wstring& name, uint32_t width, uint32_t height, uint64_t now) {
     auto index = loadIndex(root);
     IndexRecord rec;
     rec.game_key = game.key;
     rec.app_id = game.app_id;
-    rec.game_name = display_name;
+    rec.game_name = name;
     rec.captured_at = now;
     rec.width = width;
     rec.height = height;
@@ -746,11 +745,50 @@ std::optional<Entry> saveCapturedBytes(const std::filesystem::path& folder, cons
     entry.path = target;
     entry.game_key = game.key;
     entry.app_id = game.app_id;
-    entry.game_name = display_name;
+    entry.game_name = name;
     entry.captured_at = now;
     entry.width = width;
     entry.height = height;
+    entry.video = isVideo(target);
+    return entry;
+}
+}
+
+bool isVideo(const std::filesystem::path& file) {
+    const auto low = ascii_text::lower(text_encoding::utf8Lenient(file.extension().wstring()));
+    return low == ".mp4" || low == ".mkv" || low == ".webm" || low == ".mov";
+}
+
+std::optional<Entry> saveCapturedBytes(const std::filesystem::path& folder, const GameInfo& game,
+                                       std::span<const uint8_t> encoded, std::wstring_view extension,
+                                       uint32_t width, uint32_t height, uint64_t now) {
+    if (encoded.empty()) return std::nullopt;
+    const auto root = effectiveFolder(folder);
+    const std::wstring display_name = game.name.empty() ? std::wstring(L"Launchme") : game.name;
+    const auto target = newFile(root, display_name, extension, now);
+    if (target.empty() || !atomic_file::writeDurable(target, encoded)) return std::nullopt;
+    auto entry = indexed(root, target, game, display_name, width, height, now);
     entry.file_size = static_cast<uint64_t>(encoded.size());
+    return entry;
+}
+
+std::optional<Entry> adoptClip(const std::filesystem::path& folder, const GameInfo& game, const std::filesystem::path& recorded, uint64_t now) {
+    if (!isVideo(recorded) || !fileSizeQuiet(recorded)) return std::nullopt;
+    const auto root = effectiveFolder(folder);
+    const std::wstring display_name = game.name.empty() ? std::wstring(L"Launchme") : game.name;
+    const auto target = newFile(root, display_name, recorded.extension().wstring(), now);
+    if (target.empty()) return std::nullopt;
+    std::error_code ec;
+    std::filesystem::rename(recorded, target, ec);
+    if (ec) { // Another disk.
+        ec.clear();
+        std::filesystem::copy_file(recorded, target, ec);
+        std::error_code left;
+        if (ec) { std::filesystem::remove(target, left); return std::nullopt; }
+        std::filesystem::remove(recorded, left);
+    }
+    auto entry = indexed(root, target, game, display_name, 0, 0, now);
+    entry.file_size = fileSizeQuiet(target);
     return entry;
 }
 

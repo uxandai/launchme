@@ -86,7 +86,7 @@ std::vector<uint64_t> Launcher::tabsKey(bool home) const {
     };
     categories(categories_);
     if (home) {
-        key.push_back(metroActive() ? 1 : flixActive() ? 2 : 0);
+        key.push_back(metroActive() ? 1 : flixActive() ? 2 : bladesActive() ? 3 : 0);
         keyOf(key, metro_pages_);
         keyOf(key, flix_rows_);
         return key;
@@ -447,7 +447,7 @@ std::optional<size_t> Launcher::findCard(const std::string& key, bool selection_
     return std::nullopt;
 }
 bool Launcher::cardHit(size_t index, float x, float y) const {
-    if (index >= cards_.size()) return false;
+    if (index >= cards_.size() || bladePageOpen()) return false;
     const auto view = renderer_.viewport();
     if (categoryRailActive() && x < category_rail::Layout{view.width, view.height}.contentClip()) return false;
     if (psfiveActive() && x < psfive_layout::rowClipLeft()) return false;

@@ -314,6 +314,7 @@ public:
     void setScreenshotGroupCover(size_t index, ImageBytes pixels, CropFocus focus = {});
     void setScreenshotFull(ImageBytes pixels);
     void clearScreenshotFull() { screenshot_full_ = {}; }
+    void setScreenshotFrame(const uint8_t* bgra, uint32_t width, uint32_t height); // Of the clip in the viewer.
     void measureGlance(glance_ui::State& state);
     const glance_ui::Grid& glanceGrid() const { return glance_grid_; } // The desktop window's.
     // Tryb TV's rows with tags (Pluginy): Row::lines from the description's wrapped length at the

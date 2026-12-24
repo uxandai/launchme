@@ -527,6 +527,18 @@ void Launcher::buildSettingsRows() {
                       screenshot_formats, settings_.screenshots_jpeg ? 1 : 0);
             add({Id::screenshots_outside_games, Control::toggle, tr(L"Zrzuty także poza grami"),
                 tr(L"Na pulpicie i w Launchme."), {}, settings_.screenshots_outside_games});
+            if (clips_.support != clip_recorder::Support::not_offered) {
+                askClipSupport();
+                section(tr(L"Klipy"));
+                const bool possible = clips_.support == clip_recorder::Support::ready || clips_.support == clip_recorder::Support::unknown;
+                Row row{Id::clips, Control::toggle, tr(L"Nagrywaj ostatnie 30 sekund gry"),
+                        clips_.support == clip_recorder::Support::no_encoder ? tr(L"Karta graficzna nie koduje sama wideo H.264.") :
+                        clips_.support == clip_recorder::Support::no_program ? tr(L"Potrzebny jest program gpu-screen-recorder.") :
+                                                                               tr(L"Klip zapiszesz w widżetach albo przytrzymując skrót zrzutu. Do tego czasu nagranie jest tylko w pamięci."),
+                        {}, settings_.clips && possible};
+                row.locked = !possible;
+                add(std::move(row));
+            }
             section(tr(L"Skróty robienia zrzutów"));
             {
                 Row row{Id::screenshot_key, Control::choice, tr(L"Skrót klawiszowy"),

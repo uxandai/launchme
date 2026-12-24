@@ -2385,6 +2385,7 @@ int LauncherUiTest::language(HWND window) {
 #include "render_layering_ui_cases.hpp"
 #include "modal_layers_ui_cases.hpp"
 #include "transfer_ui_cases.hpp"
+#include "clip_fixture.hpp"
 #include "screenshots_ui_cases.hpp"
 #include "music_player_ui_cases.hpp"
 #include "game_music_ui_cases.hpp"

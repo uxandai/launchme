@@ -65,7 +65,7 @@ void Renderer::drawDrawerPage(float x) {
         textLine(panel.items[static_cast<size_t>(panel.current)].title, x + margin, (back.top + back.bottom) * 0.5f, friends_layout::drawer_width - 2 * margin, sidebar_font_.Get(), gray(0.96f));
     } else {
     drawBackArrow(back_r, drawButton(back_r, state.focus < 0 ? 1.0f : 0.0f, 1, false), 6.0f);
-    textLine(state.page == Page::power ? tr(L"Zasilanie") : tr(L"Sieć"), back.right + 14, (back.top + back.bottom) * 0.5f,
+    textLine(state.page == Page::power ? tr(L"Zasilanie") : state.page == Page::game ? tr(L"Gra") : tr(L"Sieć"), back.right + 14, (back.top + back.bottom) * 0.5f,
              friends_layout::drawer_width - (back.right - x) - 40, category_font_.Get(), gray(0.93f));
     }
     target_->PushAxisAlignedClip(D2D1::RectF(x + 12, top - 8, x + friends_layout::drawer_width - 10, viewport_.height - 12), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);

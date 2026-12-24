@@ -331,6 +331,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/snitch.cpp
     src/app/strips.cpp
     src/app/hub.cpp
+    src/app/blade_pages.cpp
+    src/app/clips.cpp
     src/app/side_panel.cpp
     src/app/finder.cpp
     src/app/places.cpp
@@ -605,6 +607,8 @@ set(LAUNCHME_APP_SOURCES
     src/platform/video_player_windows.cpp
     src/platform/pdf_pages_windows.cpp
     src/platform/screen_capture_windows.cpp
+    src/platform/clip_encoder_windows.cpp
+    src/platform/clip_recorder_windows.cpp
     src/platform/updater.cpp
     src/app/updates.cpp
     src/ui/update_renderer.cpp

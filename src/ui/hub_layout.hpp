@@ -1,8 +1,9 @@
 #pragma once
 // The Blades home (AppSettings::HomeLayout::blades). Every category is a blade: the open one is the page, the ones
-// before it stand at its left as upright tabs with a bulging edge, the ones after it at its right. The first blade has
-// the recent games, the focused one unfolded into its picture, and the places' tiles under them; the others are grids of
-// games, or of consoles, stores and collections, whose tiles open a further blade. Pure geometry, shared by the launcher
+// before it stand at its left as upright tabs with a bulging edge, the ones after it at its right. The home blade is in
+// the middle and has the recent games, the focused one unfolded into its picture, and the places' tiles under them. At its
+// left are grids of games, or of consoles, stores and collections, whose tiles open a further blade; at its right pages of
+// tiles: friends, the player, the settings. Pure geometry, shared by the launcher
 // (src/app/hub.cpp), the renderer (hub_renderer.cpp) and the tests.
 #include "places.hpp"
 
@@ -13,7 +14,7 @@
 namespace blade_layout {
 using places::Rect;
 constexpr float strip = 62, bulge = 24;
-constexpr int most_before = 2, most_after = 3; // Tabs beside the page; the further blades wait off the screen.
+constexpr int most = 3; // Tabs at each side of the page; the further blades wait off the screen.
 
 // How far a blade's edge leans towards the page at a height: out in the middle, back at both ends.
 inline float lean(float y, float height) {
@@ -25,8 +26,9 @@ inline float lean(float y, float height) {
 struct Layout {
     float width = 1600, height = 900;
     int count = 1, current = 0;
-    int before() const { return std::min(current, most_before); }
-    int after() const { return std::min(std::max(0, count - 1 - current), width < 1400 ? most_after - 1 : most_after); }
+    int room() const { return width < 1400 ? most - 1 : most; }
+    int before() const { return std::min(current, room()); }
+    int after() const { return std::min(std::max(0, count - 1 - current), room()); }
     bool shown(int index) const { return index >= current - before() && index <= current + after() && index != current; }
     // Where the straight part of a blade's edge stands: its right edge for the ones at the left, its left for the others.
     float base(int index) const {
@@ -48,7 +50,7 @@ struct Layout {
 
 namespace hub_layout {
 using places::Rect;
-enum class Kind { games_and_places, posters, tiles };
+enum class Kind { games_and_places, posters, tiles, board }; // board: places' tiles alone, over the whole page.
 struct Layout {
     float width = 1600, height = 900;
     float left = 72, right = 72;  // Kept free at the sides for the blades.
@@ -71,10 +73,12 @@ struct Layout {
         x = index <= selected ? left - static_cast<float>(selected - index) * step : left + wide() + gap + static_cast<float>(index - selected - 1) * step;
     }
     // Narrower than the row and with more air: the tiles are not a second row of games.
-    static constexpr int place_columns = 6, place_rows = 2;
+    static constexpr int place_rows = 2, board_columns = 4, board_rows = 3;
+    int placeColumns() const { return room() < 1250 ? 4 : 6; }
     places::Grid grid() const {
+        if (kind == Kind::board) return {{left, top, width - right, bottom() - 10}, board_columns, board_rows, gap};
         const float inset = std::min(28.0f, room() * 0.02f), under = top + rowHeight() + 52;
-        return {{left + inset, under, width - right - inset, bottom() - 10}, place_columns, place_rows, 20};
+        return {{left + inset, under, width - right - inset, bottom() - 10}, placeColumns(), place_rows, 20};
     }
 
     // ---- The grids ----

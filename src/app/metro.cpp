@@ -331,7 +331,7 @@ bool Launcher::homeTabsShown() const {
     if (screen_ != ScreenMode::shelves || desktopActive() || cards_.empty() || homeCategoriesOff()) return false;
     if (metroActive()) return settings_.metro_category_tabs && !metro_pages_.empty() && metro_tiles_.size() == cards_.size();
     if (flixActive()) return settings_.flix_category_tabs && flix_rows_.size() > 1;
-    if (bladesActive()) return settings_.blades_categories && categories_.size() > 1;
+    if (bladesActive()) return settings_.blades_categories;
     if (mistTop() || stripsActive()) return categories_.size() > 1;
     if (psfiveActive()) return psfiveStrip() && !categories_.empty();
     return false;
@@ -353,12 +353,14 @@ std::vector<Launcher::LibraryTab> Launcher::countHomeTabs() const {
     } else if (flixActive()) {
         for (const auto& row : flix_rows_)
             if (row.category < categories_.size()) tabs.push_back({row.id, categories_[row.category].title, games(row.category)});
+    } else if (bladesActive()) {
+        for (const auto& blade : blades()) tabs.push_back({blade.key, blade.title, blade.category ? games(blade.category) : 0});
     } else {
         for (size_t i = 0; i < categories_.size(); ++i) tabs.push_back({categories_[i].id, categories_[i].title, games(i)}); // PSfive: every category.
     }
     return tabs;
 }
-int Launcher::homeTabIndex() const { return static_cast<int>(metroActive() ? metro_page_ : flixActive() ? flix_row_ : category_); }
+int Launcher::homeTabIndex() const { return static_cast<int>(metroActive() ? metro_page_ : flixActive() ? flix_row_ : bladesActive() ? static_cast<size_t>(bladeIndex()) : category_); }
 // The icons right of the strip: PSfive's search, notifications and settings, Flix's pills (or its platform badge).
 float Launcher::homeTabsTaken() const {
     constexpr float air = 16;

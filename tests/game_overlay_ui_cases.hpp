@@ -224,6 +224,28 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (app.overlay_motion_.drawer <= 0 || app.overlay_motion_.drawer >= 1) return 1853;
     animate();
     if (app.overlay_motion_.drawer != 1 || app.overlay_motion_.bar != 0) return 1854;
+    { // The game in play stands first, then a row of icons that starts with the screenshot.
+        using board = friends_layout::dashboard::Tile;
+        const auto first = app.dashboardLayout().items;
+        if (first.size() < 6 || first[0].id != "game" || first[0].size != widgets::Size::wide || first[1].id != "capture" || app.dashboard_tile_ != static_cast<int>(board::game)) return 28101;
+        for (int i = 1; i < 5; ++i) if (first[static_cast<size_t>(i)].size != widgets::Size::icon || first[static_cast<size_t>(i)].box.top != first[1].box.top) return 28102;
+        if (!capture(L"game-guide-widgets-game.png")) return 28103;
+        app.overlayKey(VK_RETURN); // Its page: pause, close, the frame limit.
+        if (app.drawer_page_.page != drawer_page::Page::game || app.drawer_page_.rows.size() < 3) return 28104;
+        animate();
+        if (!capture(L"game-guide-widgets-game-page.png")) return 28105;
+        app.overlayKey(VK_ESCAPE);
+        if (app.drawer_page_ || !app.friends_open_ || !app.gameOverlayOpen()) return 28106;
+        // Arranging keeps what is seen.
+        const auto saved = app.settings_.widget_layout;
+        app.dashboardEdit(true);
+        const auto arranged = app.dashboardLayout().items;
+        if (arranged.size() < first.size() || !app.gameWidgetsPlaced()) return 28107;
+        for (size_t i = 0; i < first.size(); ++i) if (arranged[i].id != first[i].id || arranged[i].size != first[i].size) return 28108;
+        app.dashboardEdit(false);
+        app.settings_.widget_layout = saved; app.settings_dirty_ = false;
+        app.dashboard_tile_ = 0; // Steam.
+    }
     app.overlayKey(VK_DOWN); // Wydajność (processor, graphics card and FPS in one widget) under Steam.
     if (app.dashboard_tile_ != static_cast<int>(friends_layout::dashboard::Tile::cpu)) return 1809;
     // A click on Wydajność opens the widget's options, as a power menu does: the master switch on top, then each line and the look.

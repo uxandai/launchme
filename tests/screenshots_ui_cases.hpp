@@ -53,7 +53,22 @@ int LauncherUiTest::screenshots(HWND window) {
         settleAnimations();
         // Let async image_decoder finish and upload bitmaps before capturing.
         for (int i = 0; i < 6; ++i) { pump(20); app.paint(); }
-        return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
+        return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] {
+            // The picture is drawn on a device of its own, which has none of the gallery's pictures yet.
+            app.paint();
+            if (app.screenshotsOpen()) {
+                app.screenshotsArtLost();
+                waitUntil([&] {
+                    app.tickScreenshots(0.03f); app.paint();
+                    for (int i = app.renderer_.screenshotsShown().first; i <= app.renderer_.screenshotsShown().second; ++i)
+                        if (!app.renderer_.screenshotThumbnailSize(static_cast<size_t>(i)).width) return false;
+                    return true;
+                }, 4000);
+                pump(60);
+                app.tickScreenshots(0.03f);
+            }
+            app.paint();
+        });
     };
 
     // Seed library + square covers + two screenshots in the isolated folder (no real Steam scan).
@@ -271,6 +286,51 @@ int LauncherUiTest::screenshots(HWND window) {
     if (!waitUntil([&] { return !app.screenshots_.scan_busy && app.screenshots_.ui.all.size() == 2; })) return 8881;
     app.screenshots_.ui.viewer_open = false;
 
+    // 7c. A clip among the pictures: its tile has one of its own pictures and its length, the viewer plays it, and the
+    // grid can show the clips alone.
+    const auto addClip = [&] {
+        const auto recorded = temp_dir / L"recorded.mp4";
+        if (const char* own = std::getenv("LAUNCHME_UI_CLIP")) std::filesystem::copy_file(own, recorded);
+        else std::ofstream(recorded, std::ios::binary).write(reinterpret_cast<const char*>(clip_fixture), sizeof(clip_fixture));
+        return screenshots::adoptClip(temp_dir, {gameKey(g2), g2.app_id, 0, g2.name, g2.source}, recorded, 1990000000ULL);
+    };
+    if (app.screenshots_.ui.clips) return 28201; // None yet: nothing to choose from.
+    const auto clip = addClip();
+    if (!clip || !clip->video || std::filesystem::exists(temp_dir / L"recorded.mp4")) return 28202;
+    app.screenshots_.ui.header_focus = -1;
+    app.refreshScreenshots();
+    if (!waitUntil([&] { return !app.screenshots_.scan_busy && app.screenshots_.ui.all.size() == 3; })) return 28203;
+    if (!app.screenshots_.ui.clips || !app.screenshots_.ui.entryAt(0)->video) return 28204;
+    if (!waitUntil([&] { app.paint(); return app.screenshots_.ui.all[0].seconds > 0 && app.renderer_.screenshotThumbnailSize(0).width > 0; }, 8000)) return 28205;
+    if (!capturePng(L"screenshots-tv-clips.png")) return 28206;
+    app.screenshots_.ui.focus = 0;
+    app.screenshotsKey(VK_UP);
+    app.screenshotsKey(VK_LEFT);
+    if (app.screenshots_.ui.header_focus != -3) return 28207;
+    app.screenshotsAccept(); // Zrzuty.
+    if (app.screenshots_.ui.visible.size() != 2 || app.screenshots_.ui.entryAt(0)->video) return 28208;
+    app.screenshotsAccept(); // Klipy.
+    if (app.screenshots_.ui.visible.size() != 1 || app.screenshots_.ui.groups.size() != 1 || !app.screenshots_.ui.entryAt(0)->video) return 28209;
+    if (!capturePng(L"screenshots-tv-clips-only.png")) return 28210;
+    app.screenshotsKey(VK_DOWN);
+    app.screenshotsAccept();
+    if (!waitUntil([&] { app.tickScreenshots(0.03f); return app.screenshots_.ui.clip_playing && !app.screenshots_.clip_frame.empty(); }, 8000)) return 28211;
+    if (!capturePng(L"screenshots-tv-clip.png")) return 28212;
+    app.screenshotsAccept(); // Held.
+    app.tickScreenshots(0.03f);
+    if (!app.screenshots_.ui.clip_paused || !app.screenshots_.player.paused() || app.screenshots_.ui.viewer_focus != -1) return 28213;
+    if (!capturePng(L"screenshots-tv-clip-held.png")) return 28214;
+    app.screenshotsBack();
+    app.tickScreenshots(0.03f);
+    if (app.screenshots_.player.active() || app.screenshots_.ui.clip_playing) return 28215;
+    app.screenshots_.ui.focus = 0;
+    app.screenshotsAccept(); app.tickScreenshots(0.03f);
+    app.screenshotsOpenConfirm();
+    app.deleteSelectedScreenshot();
+    if (!waitUntil([&] { return app.screenshots_.ui.all.size() == 2; }) || app.screenshots_.player.active() || std::filesystem::exists(clip->path)) return 28216;
+    if (app.screenshots_.ui.clips || app.screenshots_.ui.show != screenshots_ui::Show::all || app.screenshots_.ui.visible.size() != 2) return 28217;
+    app.screenshots_.ui.viewer_open = false;
+
     // 8. Close TV gallery, switch to Desktop mode, open via sidebar, capture grid + dropdown PNGs.
     app.screenshotsBack();
     if (app.screenshotsOpen()) return 8822;
@@ -287,6 +347,21 @@ int LauncherUiTest::screenshots(HWND window) {
     if (!waitUntil([&] { app.paint(); return app.renderer_.screenshotThumbnailSize(0).width > 0; })) return 8852;
     if (app.renderer_.screenshotThumbnailSize(0).height < 300) return 8853;
     if (!capturePng(L"screenshots-desktop-grid.png")) return 8826;
+    {   // Clips in the window.
+        const auto again = addClip();
+        app.refreshScreenshots();
+        if (!again || !waitUntil([&] { app.paint(); return !app.screenshots_.scan_busy && app.screenshots_.ui.all.size() == 3 && app.screenshots_.ui.all[0].seconds > 0; }, 8000)) return 28218;
+        if (!capturePng(L"screenshots-desktop-clips.png")) return 28219;
+        app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::action, -42});
+        if (app.screenshots_.ui.visible.size() != 1) return 28220;
+        app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::row, 0});
+        if (!waitUntil([&] { app.tickScreenshots(0.03f); return app.screenshots_.ui.clip_playing; }) || (app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::action, -15}), !app.screenshots_.ui.clip_paused)) return 28221;
+        if (!capturePng(L"screenshots-desktop-clip.png")) return 28222;
+        app.deleteSelectedScreenshot();
+        if (!waitUntil([&] { return app.screenshots_.ui.all.size() == 2; })) return 28223;
+        app.screenshots_.ui.viewer_open = false;
+        app.syncScreenshotThumbnails(true);
+    }
     // The viewer over the sheet, its buttons by keyboard, and the question before a file goes.
     app.screenshots_.ui.header_focus = -1;
     app.screenshotsAccept();
@@ -426,6 +501,66 @@ int LauncherUiTest::screenshots(HWND window) {
         if (app.settings_.screenshot_custom_pad != (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_X) || app.screenshots_.record_mode != ScreenshotsState::RecordMode::none) return 8886;
         begin(); hold(XINPUT_GAMEPAD_B); hold(0);
         if (app.screenshots_.record_mode != ScreenshotsState::RecordMode::none || app.settings_.screenshot_custom_pad != (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_X)) return 8887;
+
+        // 11. Clips: off until asked for; then the game in play is recorded, a tap of the shortcut is still a screenshot
+        // and holding it saves the clip. The recorder goes with the game.
+        struct FakeRecorder final : clip_recorder::Recorder {
+            clip_recorder::State now = clip_recorder::State::starting;
+            int saves = 0;
+            clip_recorder::State state() const override { return now; }
+            std::optional<std::filesystem::path> save(const std::filesystem::path& folder) override {
+                ++saves;
+                const auto file = folder / L".launchme-clip-test.mp4";
+                std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(clip_fixture), sizeof(clip_fixture));
+                return file;
+            }
+        };
+        const auto recorder = std::make_shared<FakeRecorder>();
+        int starts = 0;
+        app.clips_.support = clip_recorder::Support::ready; app.clips_.asked = true;
+        app.clips_.start_fn = [&, kept = recorder](const clip_recorder::Target&) { ++starts; return kept; };
+        GameOverlayMonitor::Snapshot playing;
+        playing.target = GameWindow{app.hwnd_, {}, gameKey(g1)};
+        app.overlay_backend_.read = [&] { return playing; };
+        const auto look = [&] { app.clips_.next = 0; app.tickClips(); };
+        look();
+        if (starts || app.clips_.recorder) return 28224;
+        app.setDesktopMode(false); app.openSettings();
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
+        app.openSettingsPage(settings_ui::Page::screenshots);
+        const auto toggle = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == settings_ui::Id::clips; });
+        if (toggle == app.settings_rows_.end() || toggle->checked || toggle->locked) return 28225;
+        app.settingsToggle(settings_ui::Row(*toggle));
+        if (!app.revealSetting(settings_ui::Id::clips)) return 28236;
+        if (!app.settings_.clips || !capturePng(L"settings-clips.png")) return 28226;
+        while (app.settingsOpen()) app.back();
+        look();
+        if (starts != 1 || !app.clips_.recorder || app.clipReady()) return 28227;
+        recorder->now = clip_recorder::State::recording;
+        look();
+        if (starts != 1 || !app.clipReady()) return 28228;
+        const auto pictures = app.screenshots_.ui.all.size();
+        constexpr uint16_t chord = XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_X;
+        app.screenshots_.last_capture_at = 0;
+        hold(chord);
+        if (app.screenshots_.ui.capturing || !app.clips_.held) return 28229; // It may become a clip.
+        hold(0);
+        if (!waitUntil([&] { return !app.screenshots_.ui.capturing && app.screenshots_.ui.all.size() == pictures + 1; }) || recorder->saves || app.screenshots_.ui.all[0].video) return 28230;
+        hold(chord); Sleep(760); app.tickClips(); hold(chord); hold(0);
+        if (!waitUntil([&] { return !app.clips_.saving && app.screenshots_.ui.all.size() == pictures + 2; }) || recorder->saves != 1) return 28231;
+        if (!app.screenshots_.ui.all[0].video || app.screenshots_.ui.all[0].game_key != gameKey(g1) || app.screenshots_.ui.capturing) return 28232;
+        recorder->now = clip_recorder::State::failed; // Told once, and not begun again in the same game.
+        look(); look();
+        if (starts != 1 || !app.clips_.told || app.clipReady()) return 28233;
+        recorder->now = clip_recorder::State::recording;
+        playing.target.reset();
+        look();
+        if (!app.clips_.recorder) return 28234; // Another window of it may come.
+        app.clips_.seen -= 20'000;
+        look();
+        if (app.clips_.recorder || app.clipReady()) return 28235;
+        app.overlay_backend_.read = {};
+        app.settings_.clips = false;
     }
 
     return 0;

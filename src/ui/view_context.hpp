@@ -91,6 +91,8 @@ struct DrawerDashboard {
     std::wstring download_title;         // The first transferring (else listed) game.
     std::optional<float> download_fraction;
     std::vector<devices::Controller> controllers; // Kontrolery: the connected pads.
+    bool clip_saving = false;            // Klip: being written now.
+    places::Tile game;                   // Gra: the one in play, its picture and how long it has been played.
     float volume = -1;                   // Dźwięk: the system output 0..1 (-1 unknown).
     bool muted = false;
     std::optional<BatteryStatus> battery; // Zasilanie: none on a desktop computer.

@@ -56,7 +56,7 @@ list(REMOVE_ITEM LAUNCHME_UI_SHARED
     src/platform/power.cpp               # power_linux.cpp
     src/platform/discord.cpp             # discord_linux.cpp
     src/platform/file_dialog.cpp)        # file_dialog_linux.cpp
-list(APPEND LAUNCHME_UI_SHARED src/platform/pdf_pages_linux.cpp src/platform/screen_capture_linux.cpp src/platform/etw_access_linux.cpp src/platform/frame_limiter_linux.cpp src/platform/frame_clock_linux.cpp src/platform/file_dialog_linux.cpp src/platform/layered_surface_linux.cpp)
+list(APPEND LAUNCHME_UI_SHARED src/platform/pdf_pages_linux.cpp src/platform/screen_capture_linux.cpp src/platform/clip_recorder_linux.cpp src/platform/etw_access_linux.cpp src/platform/frame_limiter_linux.cpp src/platform/frame_clock_linux.cpp src/platform/file_dialog_linux.cpp src/platform/layered_surface_linux.cpp)
 if(APPLE)
     list(REMOVE_ITEM LAUNCHME_UI_SHARED src/platform/pdf_pages_linux.cpp src/platform/screen_capture_linux.cpp)
     list(APPEND LAUNCHME_UI_SHARED src/mac/pdf_pages_mac.cpp src/mac/screen_capture_mac.cpp)

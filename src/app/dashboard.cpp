@@ -11,7 +11,11 @@ board::Layout Launcher::dashboardLayout() const {
     const bool profile = !overlay;
     const bool editing = dashboardEditing();
     std::vector<std::string> ids{"steam", "discord", "perf", "", profile ? "profile" : "", "media", "downloads", "controllers", "audio",
-                                 powerWidgetOffered() ? "battery" : "", networkWidgetOffered() ? "network" : ""};
+                                 powerWidgetOffered() ? "battery" : "", networkWidgetOffered() ? "network" : "",
+                                 // The side panel has the game's own section.
+                                 !panelCombined() && !panelGameKey().empty() ? "game" : "",
+                                 overlay_target_ && profileAllows(profiles::Action::screenshots) ? "capture" : "",
+                                 overlay_target_ && clipReady() ? "clip" : ""};
     for (const auto& w : plugin_widgets_) ids.push_back(w.plugin + "/" + w.item.id);
     if (settings_.game_fps) ids.push_back("");
     auto saved = settings_.widget_layout;
@@ -19,6 +23,20 @@ board::Layout Launcher::dashboardLayout() const {
     // Zasilanie stands beside Wydajność, where a tile's room is free, until the widgets are arranged by hand.
     if (powerWidgetOffered() && !placedAlready("battery") && !placedAlready("perf"))
         for (const char* id : {"steam", "discord", "perf", "battery"}) if (!placedAlready(id)) saved.push_back({id, widgets::Size::square});
+    // What belongs to the game in play comes first, until it is placed by hand: its tile, then a row of icons that
+    // starts with the screenshot.
+    const auto offered = [&](std::string_view id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
+    std::vector<widgets::Preference> first;
+    if (offered("game") && !placedAlready("game")) first.push_back({"game", widgets::Size::wide});
+    if (offered("capture") && !placedAlready("capture")) {
+        size_t row = first.size() + 4;
+        first.push_back({"capture", widgets::Size::icon});
+        if (offered("clip") && !placedAlready("clip")) first.push_back({"clip", widgets::Size::icon});
+        for (const auto& p : saved) if (first.size() < row && offered(p.id) && !p.hidden && p.size == widgets::Size::icon) first.push_back(p);
+        for (const auto& id : ids)
+            if (first.size() < row && !id.empty() && id != "game" && id != "capture" && id != "clip" && !placedAlready(id) && board::Layout::defaultSize(id) == widgets::Size::icon) first.push_back({id, widgets::Size::icon});
+    }
+    saved.insert(saved.begin(), first.begin(), first.end()); // What stands twice counts the first time.
     if (!profile || placedAlready("profile")) return {ids, saved, !overlay, editing};
     // Not placed yet (a new profile, or one from before it existed): the others keep their places
     // and the profile comes after them, as a wide tile.
@@ -28,6 +46,25 @@ board::Layout Launcher::dashboardLayout() const {
             placed.push_back({id, board::Layout::defaultSize(id)});
     placed.push_back({"profile", widgets::Size::wide});
     return {ids, placed, !overlay, editing};
+}
+
+bool Launcher::gameWidgetsPlaced() const {
+    const auto layout = dashboardLayout();
+    return std::none_of(layout.items.begin(), layout.items.end(), [&](const auto& item) {
+        return (item.id == "game" || item.id == "capture" || item.id == "clip") &&
+            std::none_of(settings_.widget_layout.begin(), settings_.widget_layout.end(), [&](const auto& p) { return p.id == item.id; });
+    });
+}
+
+// Gra: a tile as the home's places are, in the game's picture.
+void Launcher::gameTile(places::Tile& tile) {
+    const auto key = panelGameKey();
+    if (key.empty()) return;
+    tile.title = libraryGameName(key);
+    tile.text = playedText(key);
+    tile.icon = 0xE768;
+    if (const auto* art = art_.find(key); art && art->hero) tile.pictures = {art->hero};
+    else if (const auto game = trackedGame(key); !gameKey(game).empty()) requestArt(game, CoverMessage::Kind::hero);
 }
 
 // Organizing: X / Delete moves the focused widget to Nieaktywne (drawn as an icon at the bottom) and back.
@@ -104,6 +141,14 @@ void Launcher::dashboardEdit(bool editing) {
         for (auto i = settings_.widget_layout.begin(); settings_.widget_layout.size() > 64 && i != settings_.widget_layout.end();) {
             if (std::none_of(layout.items.begin(), layout.items.end(), [&](const auto& item) { return item.id == i->id; })) i = settings_.widget_layout.erase(i);
             else ++i;
+        }
+        if (!gameWidgetsPlaced()) { // They came first, with icons drawn up beside them: kept as it is seen.
+            std::vector<widgets::Preference> seen;
+            for (const auto& item : layout.items) seen.push_back({item.id, item.size, item.hidden});
+            for (const auto& p : settings_.widget_layout)
+                if (std::none_of(seen.begin(), seen.end(), [&](const auto& one) { return one.id == p.id; })) seen.push_back(p);
+            for (auto& one : seen) for (const auto& p : settings_.widget_layout) if (p.id == one.id) one = p;
+            settings_.widget_layout = std::move(seen);
         }
         for (const auto& item : layout.items)
             if (std::none_of(settings_.widget_layout.begin(), settings_.widget_layout.end(), [&](const auto& p) { return p.id == item.id; }))

@@ -132,6 +132,19 @@ int main() {
     if (saved->game_name != L"The Witcher 3: Wild Hunt" || saved->width != 1920 || saved->height != 1080) { std::cerr << "checkpoint 11\n"; return 11; }
     if (!std::filesystem::exists(saved->path)) { std::cerr << "checkpoint 12\n"; return 12; }
 
+    // A clip recorded elsewhere moves beside the screenshots, is found as one, and is told from the pictures.
+    {
+        const auto recorded = root / "last30.mp4";
+        std::ofstream(recorded, std::ios::binary) << "clip";
+        const auto clips = root / "Clips";
+        const auto clip = screenshots::adoptClip(clips, catalog[1], recorded, 1750000000ULL);
+        if (!clip || !clip->video || std::filesystem::exists(recorded) || clip->path.extension() != ".mp4" || clip->file_size != 4) { std::cerr << "checkpoint 40\n"; return 40; }
+        const auto found = screenshots::scanOwnFolder(clips, catalog);
+        if (found.size() != 1 || !found[0].video || found[0].game_key != catalog[1].key || found[0].captured_at != 1750000000ULL) { std::cerr << "checkpoint 41\n"; return 41; }
+        if (screenshots::adoptClip(clips, catalog[1], root / "none.mp4", 1750000000ULL) || screenshots::adoptClip(clips, catalog[1], saved->path, 1750000000ULL)) { std::cerr << "checkpoint 42\n"; return 42; }
+        if (saved->video || screenshots::isVideo("a.png") || !screenshots::isVideo("a.MKV")) { std::cerr << "checkpoint 43\n"; return 43; }
+    }
+
     screenshots::ScanOptions opts;
     opts.own_folder = own_folder;
     opts.steam_root = steam_root;
@@ -202,6 +215,7 @@ int main() {
     s.screenshots_bar = false;
     s.screenshots_jpeg = true;
     s.screenshots_outside_games = false;
+    s.clips = true;
     s.screenshot_key = AppSettings::ScreenshotKey::ctrl_shift_s;
     s.screenshot_pad = AppSettings::ScreenshotPad::view_rb;
     s.screenshot_custom_vk = 0x53;
@@ -212,7 +226,7 @@ int main() {
     if (!saveAppSettings(s, ini)) { std::cerr << "checkpoint 21\n"; return 21; }
     const auto loaded = loadAppSettings(ini);
     if (loaded.screenshots_folder != own_folder || loaded.screenshots_extra != s.screenshots_extra || loaded.screenshots_steam || !loaded.screenshots_tile ||
-        loaded.screenshots_bar || !loaded.screenshots_jpeg || loaded.screenshots_outside_games ||
+        loaded.screenshots_bar || !loaded.screenshots_jpeg || loaded.screenshots_outside_games || !loaded.clips || AppSettings{}.clips ||
         loaded.screenshot_key != AppSettings::ScreenshotKey::ctrl_shift_s ||
         loaded.screenshot_pad != AppSettings::ScreenshotPad::view_rb ||
         loaded.screenshot_custom_vk != 0x53 || loaded.screenshot_custom_mods != 3 ||

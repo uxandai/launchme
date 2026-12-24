@@ -1,5 +1,6 @@
 // The Blades home (src/ui/hub_layout.hpp, hub_renderer.cpp). The categories are the blades: LB and RB, Page Up and Down
-// or a click go between them. The first has the recent games with the places' tiles under them (src/app/places.cpp); a
+// or a click go between them. The home is in the middle, with the recent games and the places' tiles under them
+// (src/app/places.cpp); the categories are at its left, the friends, the player and the settings at its right (blade_pages.cpp). A
 // console's, a store's or a collection's tile opens a further blade with its games (home_inside.cpp), and Back closes it.
 #include "launcher.hpp"
 #include "../ui/drawer_clock.hpp"
@@ -17,26 +18,44 @@ bool Launcher::bladesActive() const {
 // A console's games stand on a blade of their own, right after the one with its tile.
 std::vector<Launcher::Blade> Launcher::blades() const {
     std::vector<Blade> list;
-    for (size_t i = 0; i < categories_.size(); ++i) {
+    for (size_t i = categories_.size(); i-- > 0;) { // The first category stands the nearest the home.
         const auto& category = categories_[i];
-        if (homeInsideOpen() && category.id == home_inside_.category) list.push_back({category.id, home_inside_.title, i, true});
-        list.push_back({homeInsideOpen() && category.id == home_inside_.category ? category.id + "/inside" : category.id, i ? category.title : std::wstring(tr(L"Gry")), i, false});
+        const bool opened = homeInsideOpen() && category.id == home_inside_.category;
+        if (opened) list.push_back({category.id, home_inside_.title, i, true});
+        list.push_back({opened ? category.id + "/inside" : category.id, i ? category.title : std::wstring(tr(L"Gry")), i, false});
+    }
+    for (const auto page : bladePages()) {
+        if (page == places::Page::friends) list.push_back({"page/friends", tr(L"Znajomi"), 0, false, page});
+        else if (page == places::Page::profile) list.push_back({"page/profile", tr(L"Profil"), 0, false, page});
+        else list.push_back({"page/settings", tr(L"Ustawienia"), 0, false, page});
     }
     return list;
 }
+std::vector<places::Page> Launcher::bladePages() const {
+    std::vector<places::Page> pages;
+    if (profileAllows(profiles::Action::friends)) pages.push_back(places::Page::friends);
+    pages.push_back(places::Page::profile);
+    pages.push_back(places::Page::settings);
+    return pages;
+}
 int Launcher::bladeIndex() const {
-    int at = static_cast<int>(category_);
-    for (size_t i = 0; homeInsideOpen() && i <= category_ && i < categories_.size(); ++i) if (categories_[i].id == home_inside_.category) ++at;
-    return at;
+    if (categories_.empty()) return 0;
+    const size_t shown = blade_page_ == places::Page::home ? std::min(category_, categories_.size() - 1) : 0;
+    int at = static_cast<int>(categories_.size() - 1 - shown);
+    for (size_t i = shown; homeInsideOpen() && i < categories_.size(); ++i) if (categories_[i].id == home_inside_.category) ++at; // The one with its tile, further left.
+    if (blade_page_ == places::Page::home) return at;
+    const auto pages = bladePages();
+    return at + 1 + static_cast<int>(std::find(pages.begin(), pages.end(), blade_page_) - pages.begin());
 }
 blade_layout::Layout Launcher::bladeLayout() const {
     const auto view = renderer_.viewport();
-    return {view.width, view.height, static_cast<int>(categories_.size()) + (homeInsideOpen() ? 1 : 0), bladeIndex()};
+    return {view.width, view.height, static_cast<int>(categories_.size() + bladePages().size()) + (homeInsideOpen() ? 1 : 0), bladeIndex()};
 }
 hub_layout::Layout Launcher::hubLayout() const {
     const auto blade = bladeLayout();
     hub_layout::Layout layout{blade.width, blade.height, blade.left(), blade.right()};
-    if (category_ && category_ < categories_.size()) {
+    if (bladePageOpen()) layout.kind = Kind::board;
+    else if (category_ && category_ < categories_.size()) {
         const auto& games = categories_[category_].games;
         const auto first = std::find_if(games.begin(), games.end(), [](const Game& game) { return game.kind != GameKind::back; });
         layout.kind = first != games.end() && isGame(*first) && !logoTile(*first) && !appEntry(*first) ? Kind::posters : Kind::tiles;
@@ -46,7 +65,7 @@ hub_layout::Layout Launcher::hubLayout() const {
 
 void Launcher::hubTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const {
     const auto layout = hubLayout();
-    if (layout.kind == Kind::games_and_places) layout.row(index, selected_, x, y, size, aspect);
+    if (layout.kind == Kind::games_and_places || layout.kind == Kind::board) layout.row(index, selected_, x, y, size, aspect);
     else layout.cell(index, layout.scroll(cards_.size(), selected_), x, y, size, aspect);
     delay = static_cast<float>(std::min<size_t>(index, 8)) * 0.025f;
 }
@@ -90,7 +109,7 @@ void Launcher::bindCollectionTile(size_t index) {
 // The cards on the screen: the first and one past the last.
 std::pair<size_t, size_t> Launcher::hubVisible() const {
     const auto layout = hubLayout();
-    if (layout.kind == Kind::games_and_places) return {selected_ > 1 ? selected_ - 1 : 0, std::min(cards_.size(), selected_ + static_cast<size_t>(layout.room() / (layout.poster() + layout.gap)) + 2)};
+    if (layout.kind == Kind::games_and_places || layout.kind == Kind::board) return {selected_ > 1 ? selected_ - 1 : 0, std::min(cards_.size(), selected_ + static_cast<size_t>(layout.room() / (layout.poster() + layout.gap)) + 2)};
     const auto across = static_cast<size_t>(layout.columns());
     const auto first_row = static_cast<size_t>(layout.scroll(cards_.size(), selected_) / layout.rowStep()), rows = static_cast<size_t>((layout.bottom() - layout.top) / layout.rowStep()) + 2;
     return {std::min(cards_.size(), first_row * across), std::min(cards_.size(), (first_row + rows) * across)};
@@ -101,7 +120,7 @@ std::pair<size_t, size_t> Launcher::hubVisible() const {
 bool Launcher::placesFocused() const { return bladesActive() && category_ == 0 && place_focus_ >= 0 && place_focus_ < static_cast<int>(places_.size()); }
 void Launcher::placeFocus(int index) {
     const int next = index >= 0 && index < static_cast<int>(places_.size()) ? index : -1;
-    if (next == place_focus_) return;
+    if (next == place_focus_ || (next < 0 && bladePageOpen())) return; // A page of tiles has nothing else to focus.
     place_focus_ = next;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -144,6 +163,7 @@ void Launcher::hubVertical(int amount) {
             const auto cells = hubLayout().grid().cells(places_);
             const int next = places::move(cells, place_focus_, 0, amount);
             if (next == place_focus_) { openQuick(); return; }
+            if (next < 0 && bladePageOpen()) { navigationBoundary(); return; }
             place_last_ = place_focus_;
             placeFocus(next);
         }
@@ -177,14 +197,24 @@ void Launcher::bladeOpen(int index) {
     const auto to = list[static_cast<size_t>(index)];
     if (to.parent) { homeInsideLeave(); audio_.navigate(); return; }
     audio_.navigate();
-    showCategory(to.category);
+    if (to.page == places::Page::home) { showCategory(to.category); return; }
+    if (category_ || homeInsideOpen()) showCategory(0);
+    blade_page_ = to.page;
+    place_last_ = -1;
+    if (to.page == places::Page::friends && runtime_started_ && !friends_open_ && (friends_.friends.empty() || GetTickCount64() - blade_friends_at_ > 60000)) {
+        blade_friends_at_ = GetTickCount64();
+        loadFriends();
+    }
+    refreshPlaces(true);
+    place_focus_ = 0;
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 // Back, one step at a time: the tiles, a console's blade (home_inside.cpp), another blade.
 bool Launcher::hubBack() {
     if (!bladesActive()) return false;
-    if (placesFocused()) { place_last_ = place_focus_; placeFocus(-1); audio_.navigate(); return true; }
-    if (category_ == 0) return false;
+    if (placesFocused() && !bladePageOpen()) { place_last_ = place_focus_; placeFocus(-1); audio_.navigate(); return true; }
+    if (category_ == 0 && !bladePageOpen()) return false;
     showCategory(0);
     audio_.navigate();
     return true;
@@ -195,7 +225,8 @@ bool Launcher::hubClick(float x, float y) {
     if (const int blade = bladeLayout().hit(x, y); blade >= 0) { bladeOpen(blade); return true; }
     if (category_ == 0) {
         const auto cells = hubLayout().grid().cells(places_);
-        if (const int place = places::hit(cells, x, y); place >= 0) { placeFocus(place); placeRun(places_[static_cast<size_t>(place)].id); return true; }
+        if (const int place = places::hit(cells, x, y); place >= 0) { placeFocus(place); placeRun(places_[static_cast<size_t>(place)]); return true; }
+        if (bladePageOpen()) return true;
         placeFocus(-1); // The games take the focus back.
     }
     return false;
@@ -203,7 +234,7 @@ bool Launcher::hubClick(float x, float y) {
 bool Launcher::hubHover(float x, float y) {
     if (!bladesActive() || category_ != 0 || quick_open_ || friends_open_ || menu_open_) return false;
     const int place = places::hit(hubLayout().grid().cells(places_), x, y);
-    if (place < 0) return false;
+    if (place < 0) return bladePageOpen();
     placeFocus(place);
     return true;
 }
@@ -220,7 +251,7 @@ bool Launcher::tickBlades(float dt) {
     std::vector<BladeMotion::Tab> tabs;
     for (int i = 0; i < static_cast<int>(list.size()); ++i) {
         const auto& blade = list[static_cast<size_t>(i)];
-        BladeMotion::Tab tab{blade.key, blade.title, blade.category, i < layout.current, layout.shown(i), 0, 0};
+        BladeMotion::Tab tab{blade.key, blade.title, blade.category, i < layout.current, layout.shown(i), 0, 0, blade.page};
         tab.to = i == layout.current ? layout.width + 60 : layout.shown(i) ? layout.base(i) : tab.left ? -60.0f : layout.width + 60;
         tab.from = tab.to;
         tabs.push_back(std::move(tab));
@@ -265,8 +296,9 @@ void Launcher::hubContext(ViewContext& context) {
     clock_minute_ = drawer_clock::minute(local_time_());
     if (category_ == 0) { context.places = places_; context.place_focus = placesFocused() && !quick_open_ ? place_focus_ : -1; }
     const auto layout = bladeLayout();
-    const auto icon = [&](size_t category) -> wchar_t {
+    const auto icon = [&](size_t category, places::Page page) -> wchar_t {
         namespace glyph = desktop_ui::glyph;
+        if (page != places::Page::home) return page == places::Page::friends ? glyph::people : page == places::Page::profile ? glyph::profile : glyph::settings;
         if (!category || category >= categories_.size()) return glyph::game;
         if (const auto known = categoryGlyph(category)) return known;
         const auto& id = categories_[category].id;
@@ -275,7 +307,7 @@ void Launcher::hubContext(ViewContext& context) {
     const auto add = [&](const BladeMotion::Tab& tab) {
         const float x = blade_motion_.x(tab);
         if (x < -58 || x > layout.width + 58) return;
-        context.blades.push_back({tab.title, icon(tab.category), x, tab.left});
+        context.blades.push_back({tab.title, icon(tab.category, tab.page), x, tab.left});
     };
     // The nearest the page first: each further one lies over it... at both sides.
     const auto& tabs = blade_motion_.tabs;

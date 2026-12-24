@@ -9,7 +9,15 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <vector>
+
+// One picture of a video file (a second into it) and its length, for its tile. Any thread; COM must be ready on Windows.
+struct VideoStill {
+    std::vector<uint8_t> pixels; // BGRA, stride width * 4.
+    uint32_t width = 0, height = 0, seconds = 0;
+};
+std::optional<VideoStill> videoStill(const std::filesystem::path& file);
 
 // A looping video file played by the Media Foundation Media Engine in frame-server mode (no
 // window; video_player_windows.cpp) or by FFmpeg and SDL3 audio (video_player_ffmpeg.cpp, decoding

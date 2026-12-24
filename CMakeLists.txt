@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.2.2 LANGUAGES C CXX)
+project(launchme VERSION 1.2.3 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -326,6 +326,7 @@ if(BUILD_TESTING)
     set_tests_properties(evergreen_browser_lifecycle PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
     launchme_executable(glance_tests TEST glance_sources_and_cache SOURCES tests/glance_tests.cpp)
     launchme_executable(handheld_tests TEST handheld_detection SOURCES tests/handheld_tests.cpp src/platform/handheld.cpp LIBS advapi32)
+    launchme_executable(clip_recorder_tests TEST clip_sizes_and_pieces SOURCES tests/clip_recorder_tests.cpp)
     launchme_executable(screenshots_tests TEST screenshots_gallery_and_settings SOURCES tests/screenshots_tests.cpp src/store/steam_screenshots.cpp)
     add_test(NAME screenshots_gallery_tv_and_desktop COMMAND launcher_ui_tests --screenshots)
     add_test(NAME soundtrack_player_tv_and_desktop COMMAND launcher_ui_tests --music-player)
@@ -705,6 +706,9 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
             src/artwork/screenscraper_art.cpp src/artwork/esde_art.cpp src/artwork/image_compact.cpp src/store/steam_trailer.cpp src/store/game_details.cpp
             ${LAUNCHME_WEB_SOURCES} ${LAUNCHME_I18N_SOURCES}
         LIBS shell32 ole32 crypt32 bcrypt winhttp windowscodecs)
+    launchme_executable(clip_live_test
+        SOURCES tests/clip_live_test.cpp src/platform/clip_encoder_windows.cpp src/platform/clip_recorder_windows.cpp
+        LIBS mfplat mfreadwrite mfuuid mf ole32 d3d11 dxgi shlwapi)
     launchme_executable(video_player_live_test
         SOURCES tests/video_player_live_test.cpp src/platform/video_player_windows.cpp src/store/steam_trailer.cpp src/store/game_details.cpp src/artwork/image_compact.cpp
             ${LAUNCHME_WEB_SOURCES} ${LAUNCHME_I18N_SOURCES}

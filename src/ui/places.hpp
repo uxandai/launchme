@@ -3,6 +3,7 @@
 // on what is there now. They stand under the recent games of the Blades home and at the top of the side
 // panel. Pure geometry and state: the launcher (src/app/places.cpp), the renderer and the tests share it.
 #include "settings_view.hpp"
+#include "../friends/steam_friends.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -12,7 +13,9 @@
 
 namespace places {
 using settings_ui::Rect;
-enum class Id { search, library, stores, downloads, screenshots, glance, friends, emulation, platforms, collections, music, profile, achievements, assistant, phone, settings, power };
+enum class Id { search, library, stores, downloads, screenshots, glance, friends, emulation, platforms, collections, music, profile, achievements, assistant, phone, settings, power, person, game, settings_category, profiles };
+// The Blades home's pages of tiles at the right of the games: friends, the player, the settings.
+enum class Page { home, friends, profile, settings };
 struct Tile {
     Id id = Id::library;
     std::wstring title, text; // text: right under the title, smaller.
@@ -20,6 +23,11 @@ struct Tile {
     int columns = 1;
     float progress = -1; // 0..1: a bar at the foot.
     int badge = 0;       // How many new things wait there.
+    uint64_t person = 0; // Id::person: the friend, whose picture stands in the icon's place.
+    FriendNetwork network = FriendNetwork::steam;
+    int category = -1;   // Id::settings_category: which one.
+    std::string key;     // Id::game: which one. Id::profile: the picture's name.
+    bool sameAs(const Tile& other) const { return id == other.id && person == other.person && category == other.category && key == other.key; }
     std::vector<std::shared_ptr<const std::vector<uint8_t>>> pictures; // One fills the tile; more stand side by side at its right.
 };
 

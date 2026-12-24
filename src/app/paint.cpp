@@ -1076,6 +1076,10 @@ void Launcher::paint(bool overlay) {
         }
         board.controllers = connected_pads_;
         energyTile(board);
+        gameTile(board.game);
+        board.clip_saving = clips_.saving;
+        if (dashboard_tile_ >= 0 && friends_open_ && !friends_list_ && !drawer_page_ && !board.layout.items.empty() && !board.layout.find(dashboard_tile_))
+            dashboard_tile_ = board.focus = board.layout.items.front().source; // Its widget is gone, as the game's once it is closed.
         board.volume = volume_initialized_ ? last_volume_.level : -1;
         board.muted = volume_initialized_ && last_volume_.muted;
         board.show_uninstalled = settings_.show_uninstalled;

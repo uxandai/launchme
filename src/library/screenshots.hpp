@@ -28,7 +28,11 @@ struct Entry {
     uint64_t captured_at = 0;        // Unix seconds.
     uint32_t width = 0, height = 0;
     uint64_t file_size = 0;
+    bool video = false;              // A clip.
+    uint32_t seconds = 0;            // Its length, once its picture was read (0: not known yet).
 };
+
+bool isVideo(const std::filesystem::path& file); // By its extension: mp4, mkv, webm, mov.
 
 // Lightweight game descriptor copied onto worker threads for matching screenshots to library games.
 struct GameInfo {
@@ -118,6 +122,9 @@ std::wstring safeFolderName(std::wstring_view game_name);
 std::optional<Entry> saveCapturedBytes(const std::filesystem::path& folder, const GameInfo& game,
                                        std::span<const uint8_t> encoded, std::wstring_view extension,
                                        uint32_t width, uint32_t height, uint64_t now);
+
+// A clip recorded elsewhere (platform/clip_recorder.hpp): moved beside the game's screenshots, named and indexed as they are.
+std::optional<Entry> adoptClip(const std::filesystem::path& folder, const GameInfo& game, const std::filesystem::path& recorded, uint64_t now);
 
 // Deletes a screenshot (and its Steam thumbnail when present) and cleans the Launchme index.
 // When move_to_trash is true, tries the OS trash first and falls back to filesystem removal.

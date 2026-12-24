@@ -54,7 +54,7 @@ inline wchar_t icon(Item item) {
     case Item::shutdown: return 0xE7E8;  // Power.
     case Item::settings: return 0xE713;  // Gear.
     case Item::customize: return 0xE790; // Palette / customize appearance.
-    case Item::exit: return 0xE8BB;      // The window's close.
+    case Item::exit: return 0xE711;      // A cross.
     case Item::tv_mode: return 0xE7F4;   // A TV.
     case Item::cancel: return 0xE72B;    // Back.
     case Item::switch_profile: return 0xE716; // People.

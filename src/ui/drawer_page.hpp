@@ -18,7 +18,7 @@ enum class Page { none, power, network, game, screenshots, audio, controllers };
 // game: a game's cover, name and how long it has been played; readouts: numbers side by side; pictures: two
 // screenshots; pick: one of several things below each other, a check at the chosen one.
 enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick };
-enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture };
+enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip };
 struct Row {
     Id id = Id::note;
     Kind kind = Kind::note;

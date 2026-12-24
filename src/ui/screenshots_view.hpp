@@ -12,7 +12,14 @@ namespace screenshots_ui {
 
 using Rect = settings_ui::Rect;
 
+enum class Show { all, pictures, clips }; // What the grid holds; offered once there is a clip.
+inline constexpr int show_count = 3;
+
 struct State {
+    Show show = Show::all;
+    bool clips = false;    // There is one among `all`.
+    size_t matching = 0;   // How many of `all` pass `show`.
+    bool clip_paused = false, clip_playing = false; // The one in the viewer.
     std::vector<screenshots::Entry> all;
     std::vector<screenshots::GameGroup> groups; // Alphabetical list of games with screenshot counts.
     std::vector<size_t> visible;                // Indices into `all`, always newest-first.
@@ -20,7 +27,7 @@ struct State {
     std::wstring game_filter_name;
 
     int focus = 0;         // Focused tile index in `visible`.
-    int header_focus = -1; // TV: -1 = grid, 0 = filter dropdown button, -2 = back button.
+    int header_focus = -1; // TV: -1 = grid, 0 = filter dropdown button, -2 = back button, -3 = pictures or clips.
     float scroll = 0;
     float scroll_target = 0;
     bool loading = false;
@@ -48,7 +55,7 @@ struct State {
 
     // Pointer hover state (TV mouse).
     int hover_tile = -1;
-    int hover_action = -100; // -2 = back, 0 = filter button.
+    int hover_action = -100; // -2 = back, 0 = filter button, -10 - n = the n-th of pictures or clips.
     int hover_dropdown = -1;
     int hover_viewer = -1;   // 0 = folder, 1 = delete, 2 = close, 3 = prev, 4 = next.
     int hover_confirm = -1;  // 0 = Usuń, 1 = Anuluj.
@@ -88,6 +95,13 @@ struct State {
 
     void rebuildVisible() {
         groups = screenshots::groupByGame(all, true); // Alphabetical game list for the dropdown.
+        clips = std::any_of(all.begin(), all.end(), [](const auto& entry) { return entry.video; });
+        if (!clips) show = Show::all;
+        const auto shown = [&](size_t i) { return show == Show::all || all[i].video == (show == Show::clips); };
+        matching = 0;
+        for (size_t i = 0; i < all.size(); ++i) matching += shown(i);
+        for (auto& group : groups) std::erase_if(group.indices, [&](size_t i) { return !shown(i); });
+        std::erase_if(groups, [](const auto& group) { return group.indices.empty(); });
         visible.clear();
         if (!game_filter.empty()) {
             bool found = false;
@@ -105,8 +119,8 @@ struct State {
             }
         }
         if (visible.empty() && game_filter.empty()) {
-            visible.reserve(all.size());
-            for (size_t i = 0; i < all.size(); ++i) visible.push_back(i);
+            visible.reserve(matching);
+            for (size_t i = 0; i < all.size(); ++i) if (shown(i)) visible.push_back(i);
         }
         dropdown_focus = std::clamp(dropdown_focus, 0, std::max(0, dropdownCount() - 1));
         if (visible.empty()) {
@@ -151,6 +165,18 @@ struct Layout {
     Rect filterButton() const {
         const float w = std::min(340.0f, std::max(220.0f, width * 0.24f));
         return {width - margin - w, header_top + 4, width - margin, header_top + 48};
+    }
+
+    // Wszystko, Zrzuty, Klipy: three parts of one bar beside the filter.
+    Rect showBar() const {
+        const auto filter = filterButton();
+        const float w = std::min(378.0f, std::max(300.0f, width * 0.235f));
+        return {filter.left - 14 - w, filter.top, filter.left - 14, filter.bottom};
+    }
+    Rect showPart(int index) const {
+        const auto bar = showBar();
+        const float w = (bar.right - bar.left) / static_cast<float>(show_count);
+        return {bar.left + w * static_cast<float>(index), bar.top, bar.left + w * static_cast<float>(index + 1), bar.bottom};
     }
 
     float dropdownContentHeight(int item_count) const {
@@ -247,6 +273,7 @@ struct Layout {
     // Lightbox viewer buttons (native pill geometry, top-right clear of bottom-right input hints).
     Rect viewerPrev() const { return {28, height * 0.5f - 26, 80, height * 0.5f + 26}; }
     Rect viewerNext() const { return {width - 80, height * 0.5f - 26, width - 28, height * 0.5f + 26}; }
+    Rect viewerPlay() const { return {width * 0.5f - 44, (height - 10) * 0.5f - 44, width * 0.5f + 44, (height - 10) * 0.5f + 44}; } // In the middle of the picture.
     Rect viewerClose() const { return {width - margin - 44, 30, width - margin, 74}; }
     Rect viewerDelete() const { return {width - margin - 44 - 12 - 118, 30, width - margin - 44 - 12, 74}; }
     Rect viewerFolder() const { return {width - margin - 44 - 12 - 118 - 12 - 178, 30, width - margin - 44 - 12 - 118 - 12, 74}; }

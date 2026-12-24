@@ -121,6 +121,14 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
+    if (row.id == Id::clips) {
+        if (row.locked) { navigationBoundary(); return true; }
+        settings_.clips = !settings_.clips;
+        clips_.next = 0;
+        configureScreenshotHotkey(); // The game in play is looked for even without a shortcut.
+        settingsChanged(); audio_.context();
+        return true;
+    }
     if (row.id == Id::trailer_sound) {
         settings_.trailer_sound = !settings_.trailer_sound;
         stopVideo();

@@ -289,6 +289,7 @@ std::string settingsText(const AppSettings& settings) {
            << "music_player_volume=" << settings.music_player_volume << '\n'
            << "quick_bar_mask=" << (settings.quick_bar_mask & 0x7Fu) << '\n'
            << "screenshots_jpeg=" << settings.screenshots_jpeg << '\n'
+           << "clips=" << settings.clips << '\n'
            << "screenshots_outside_games=" << settings.screenshots_outside_games << '\n'
            << "screenshot_key=" << (settings.screenshot_key == AppSettings::ScreenshotKey::f12 ? "f12" :
                                     settings.screenshot_key == AppSettings::ScreenshotKey::ctrl_shift_s ? "ctrl_shift_s" :

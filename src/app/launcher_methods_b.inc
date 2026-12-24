@@ -26,6 +26,10 @@ private:
     void dashboardMove(int horizontal, int vertical);
     void dashboardActivate(int tile);
     friends_layout::dashboard::Layout dashboardLayout() const;
+    bool gameWidgetsPlaced() const; // Gra and Zrzut ekranu have places of their own.
+    void gameTile(places::Tile& tile);
+    std::wstring playedText(const std::string& key) const;
+    void overlayShot(); // A screenshot of the game, once the overlay is gone from it.
     void dashboardEnsureVisible();
     void dashboardEdit(bool editing);
     void dashboardReorder(int target);
@@ -1158,8 +1162,12 @@ private:
     bool snitchActive() const;
     bool stripsActive() const; // src/app/strips.cpp
     bool bladesActive() const; // The Blades home (src/app/hub.cpp).
-    struct Blade { std::string key; std::wstring title; size_t category = 0; bool parent = false; }; // parent: the tiles a console's blade was opened from.
+    struct Blade { std::string key; std::wstring title; size_t category = 0; bool parent = false; places::Page page = places::Page::home; }; // parent: the tiles a console's blade was opened from.
     std::vector<Blade> blades() const;
+    std::vector<places::Page> bladePages() const;
+    bool bladePageOpen() const { return blade_page_ != places::Page::home && bladesActive(); }
+    std::vector<places::Tile> bladePageTiles(); // src/app/blade_pages.cpp
+    bool setPlaces(std::vector<places::Tile> tiles);
     int bladeIndex() const;
     blade_layout::Layout bladeLayout() const;
     std::pair<size_t, size_t> hubVisible() const;
@@ -1176,7 +1184,8 @@ private:
     void hubContext(ViewContext& context);
     bool refreshPlaces(bool now = false); // The first blade's tiles (src/app/places.cpp).
     void requestPlaceShot();
-    void placeRun(places::Id id);
+    void placeRun(const places::Tile& tile);
+    void placeRun(places::Id id) { places::Tile tile; tile.id = id; placeRun(tile); }
     bool placeAccept();
     void foldCollections(); // Blades: the collections as one blade of tiles.
     void bindCollectionTile(size_t index);

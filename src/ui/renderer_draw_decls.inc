@@ -358,6 +358,8 @@ private:
     void drawMusicCoverRounded(int slot, D2D1_RECT_F rect, float radius, float alpha = 1.0f);
     void drawMusicBackdrop(int slot, D2D1_RECT_F rect, float alpha = 1.0f);
     void drawScreenshotGlyph(float x, float y, float size, D2D1_COLOR_F ink);
+    void drawClipMark(const screenshots::Entry& entry, float right, float bottom, IDWriteTextFormat* format, float alpha);
+    void drawClipPaused(float cx, float cy, float radius, float alpha);
     void drawGlanceCard(const glance::Item& item, size_t index, settings_ui::Rect r, bool large, float alpha, float weight);
     void drawGlanceLeaf(const glance::ReleaseDate& date, float x, float y, float alpha);
     std::wstring glanceNotice() const;

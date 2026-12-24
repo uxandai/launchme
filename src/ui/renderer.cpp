@@ -315,7 +315,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 drawPlatformBadge();
                 drawLibraryControls();
                 if (!context.flix_rail.empty() && context.screen == ScreenMode::shelves) drawFlixRail();
-                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top || context.strips || (context.hub && context.blades.empty()))) drawHomeTabs();
+                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top || context.strips || context.hub)) drawHomeTabs();
                 drawMainTabs(1 - std::clamp(context.quick_progress * 1.6f, 0.0f, 1.0f));
                 if (context.glance_shortcut) drawGlanceShortcut();
                 if (context.companion && (context.companion->tile || context.companion->pill)) drawCompanionTile();

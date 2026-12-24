@@ -241,6 +241,44 @@ int LauncherUiTest::interfacePack(HWND window) {
     app.back();
     if (app.panel_.recent >= 0 || !app.friends_open_) return 29055;
     app.back(); settle();
+    // The separate widgets: the game in play stands first, then a row of icons that starts with the screenshot.
+    app.closeFriends(); app.settings_.panel_combined = false; app.toggleFriendsDrawer();
+    app.overlay_target_ = GameWindow{window, {}, gameKey(first)};
+    app.next_overlay_poll_ = GetTickCount64() + 60'000; // There is no such window: the overlay would be closed again.
+    app.dashboard_tile_ = app.dashboardLayout().items.front().source;
+    settle();
+    {
+        const auto tiles = app.dashboardLayout().items;
+        if (tiles.size() < 6 || tiles[0].id != "game" || tiles[0].size != widgets::Size::wide || tiles[1].id != "capture" || app.dashboard_tile_ != tiles[0].source) return 29071;
+        for (size_t i = 1; i < 4; ++i) if (tiles[i].size != widgets::Size::icon || tiles[i].box.top != tiles[1].box.top) return 29072;
+        if (!capture(L"widgets-game.png")) return 29073;
+        struct Recording final : clip_recorder::Recorder {
+            clip_recorder::State state() const override { return clip_recorder::State::recording; }
+            std::optional<std::filesystem::path> save(const std::filesystem::path&) override { return std::nullopt; }
+        };
+        app.clips_.recorder = std::make_shared<Recording>(); // Klip beside the screenshot while the game is recorded.
+        const auto with_clip = app.dashboardLayout().items;
+        settle();
+        if (with_clip.size() != tiles.size() + 1 || with_clip[1].id != "capture" || with_clip[2].id != "clip" || with_clip[2].size != widgets::Size::icon || !capture(L"widgets-game-clip.png")) return 29080;
+        app.clips_.recorder.reset();
+        // Arranging keeps what is seen.
+        const auto saved = app.settings_.widget_layout;
+        app.dashboardEdit(true);
+        const auto arranged = app.dashboardLayout().items;
+        if (arranged.size() < tiles.size() || !app.gameWidgetsPlaced()) return 29074;
+        for (size_t i = 0; i < tiles.size(); ++i) if (arranged[i].id != tiles[i].id || arranged[i].size != tiles[i].size) return 29075;
+        app.dashboardEdit(false);
+        app.settings_.widget_layout = saved;
+        app.dashboard_tile_ = tiles[0].source;
+        app.overlay_target_.reset(); app.next_overlay_poll_ = 0;
+        app.dashboardActivate(app.dashboard_tile_); settle(); // Its page: pause, close, the frame limit.
+        if (app.drawer_page_.page != drawer_page::Page::game || app.drawer_page_.rows.size() < 3 || !capture(L"widgets-game-page.png")) return 29076;
+        app.friendsBack(); settle();
+        if (app.drawer_page_ || !app.friends_open_) return 29077;
+        app.game_sessions_.clear(); settle(); if (!capture(L"widgets-game-gone.png")) return 29079; // The game ends: its widget goes and the focus with it to the first one.
+        if (!app.friends_open_ || !app.dashboardLayout().find(app.dashboard_tile_)) return 29078;
+        app.closeFriends();
+    }
     app.game_sessions_.clear(); app.settings_.panel_combined = false;
 
     // ---- Settings -----------------------------------------------------------------------------------------

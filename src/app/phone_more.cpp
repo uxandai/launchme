@@ -95,6 +95,7 @@ std::vector<screenshots::Entry> shots(const Context& context, const std::atomic_
     const auto options = onUi<std::optional<screenshots::ScanOptions>>(context, stopping, [](Launcher& app) { return app.phoneShotOptions(); });
     if (!options || !*options) return {};
     auto found = screenshots::scanAll(**options);
+    std::erase_if(found, [](const screenshots::Entry& entry) { return entry.video; }); // Pictures: the page shows them as they are.
     // Only of games the phone may see.
     std::vector<std::string> keys;
     for (const auto& entry : found) if (keys.empty() || keys.back() != entry.game_key) keys.push_back(entry.game_key);

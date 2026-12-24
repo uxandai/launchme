@@ -56,7 +56,10 @@ int LauncherUiTest::bladesHome(HWND window) {
     // The first blade: recent games over two full rows of places; the collections are one blade of tiles.
     if (!app.bladesActive() || app.places_.empty() || app.placesFocused()) return 28001;
     int cells = 0; for (const auto& tile : app.places_) cells += tile.columns;
-    if (cells != hub_layout::Layout::place_columns * hub_layout::Layout::place_rows || app.places_.front().id != Id::library || app.places_.back().id != Id::settings) return 28002;
+    if (cells != app.hubLayout().placeColumns() * hub_layout::Layout::place_rows || app.places_.front().id != Id::library) return 28002;
+    // The home is in the middle: the collections at its left, the friends, the player and the settings at its right.
+    const auto around = app.blades();
+    if (app.bladeIndex() != 1 || around.size() != 5 || around[0].key != "collections" || around[2].page != places::Page::friends || around[4].page != places::Page::settings) return 28030;
     if (std::none_of(app.categories_.begin(), app.categories_.end(), [](const auto& one) { return one.id == "collections" && one.games.size() == 2; }) || !app.findCategory("rpg")) return 28003;
     if (!capture(L"blades-home.png")) return 28004;
 
@@ -75,11 +78,10 @@ int LauncherUiTest::bladesHome(HWND window) {
     app.changeCategory(-1);
     if (app.placesFocused()) return 28010;
 
-    // Accept on the tile of the collections opens their blade, a collection opens its games on a further one,
-    // and Back closes them one at a time.
-    const auto place = [&](Id id) { for (size_t i = 0; i < app.places_.size(); ++i) if (app.places_[i].id == id) return static_cast<int>(i); return -1; };
-    if (place(Id::collections) < 0) return 28011;
-    app.placeFocus(place(Id::collections)); app.enterDown(false); app.enterUp(); settle();
+    // The blade of the collections, at the left; a collection opens its games on a further one, and Back closes them
+    // one at a time.
+    app.changeCategory(-1);
+    app.homePage(-1); settle();
     if (app.categories_[app.category_].id != "collections" || app.cards_.size() != 2 || app.hubLayout().kind != hub_layout::Kind::tiles) return 28012;
     if (!capture(L"blades-collections.png")) return 28013;
     const size_t blades = app.blades().size();
@@ -94,17 +96,45 @@ int LauncherUiTest::bladesHome(HWND window) {
     if (app.category_ != 0) return 28017;
 
     // LB and RB, and a click on a blade's edge.
-    app.homePage(1); settle();
+    app.homePage(-1); settle();
     if (app.category_ != 1) return 28018;
     if (!capture(L"blades-games.png")) return 28019;
     const auto layout = app.bladeLayout();
-    if (!app.hubClick(6, layout.height * 0.5f) || (settle(), app.category_ != 0)) return 28020;
-    if (!app.hubClick(app.bladeLayout().width - 6, layout.height * 0.5f) || (settle(), app.category_ == 0)) return 28021;
+    if (!app.hubClick(layout.base(1) + 4, layout.height * 0.5f) || (settle(), app.category_ != 0)) return 28020;
+    if (!app.hubClick(6, layout.height * 0.5f) || (settle(), app.category_ == 0)) return 28021;
     app.showCategory(0);
+
+    // The pages of tiles at the right: friends, the player, the settings. Back goes home from each.
+    const auto person = [](uint64_t id, const wchar_t* name, const wchar_t* game, int status) { FriendInfo one; one.id = id; one.name = name; one.game = game; one.status = status; return one; };
+    app.friends_.friends = {person(1, L"Ania", L"Hades", 1), person(2, L"Bartek", L"", 1), person(3, L"Celina", L"Stardew Valley", 1), person(4, L"Darek", L"", 0), person(5, L"Ewa", L"", 1)};
+    app.homePage(1); settle();
+    if (!app.bladePageOpen() || app.bladeIndex() != 2 || !app.placesFocused() || app.places_.size() != 5 || app.places_[1].title != L"Ania" || app.places_[2].title != L"Celina") return 28031;
+    if (!capture(L"blades-friends.png")) return 28032;
+    app.changeCategory(-1); // Nothing above.
+    if (!app.placesFocused() || app.place_focus_ != 0) return 28033;
+    app.homePage(1); settle();
+    if (app.blade_page_ != places::Page::profile || !capture(L"blades-profile.png")) return 28034;
+    for (size_t i = 0; i < app.places_.size(); ++i) if (app.places_[i].id == Id::phone) app.placeFocus(static_cast<int>(i));
+    app.enterDown(false); app.enterUp(); settle();
+    if (!app.settings_state_.at(settings_ui::Page::phone)) return 28041;
+    app.back(); settle();
+    if (!app.bladePageOpen() || app.blade_page_ != places::Page::profile || app.places_[static_cast<size_t>(app.place_focus_)].id != Id::phone) return 28042;
+    app.homePage(1); settle();
+    if (app.blade_page_ != places::Page::settings || app.places_.size() < 11 || !capture(L"blades-settings.png")) return 28035;
+    app.homePage(1);
+    if (app.blade_page_ != places::Page::settings) return 28036; // The last one.
+    // A tile opens its part of Settings, and Back comes back to it.
+    app.navigate(1, true); app.enterDown(false); app.enterUp(); settle();
+    if (!app.settingsOpen() || app.settings_state_.category != 1) return 28037;
+    app.back(); settle();
+    if (!app.bladePageOpen() || app.blade_page_ != places::Page::settings || app.place_focus_ != 1) return 28038;
+    if (app.cardHit(app.selected_, app.cards_[app.selected_].x + 20, app.cards_[app.selected_].y + 20)) return 28039; // The games behind it take no click.
+    app.back(); settle();
+    if (app.bladePageOpen() || app.category_ != 0 || app.placesFocused()) return 28040;
 
     // Halfway through the motion, and the categories as a strip.
     app.settings_.launch_animation = true; app.tick();
-    app.homePage(1);
+    app.homePage(-1);
     for (int i = 0; i < 3; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
     if (app.blade_motion_.progress <= 0 || app.blade_motion_.progress >= 1) return 28022;
     if (captures && !app.renderer_.captureForTest(std::filesystem::path(folder) / L"blades-motion.png", [&] { app.paint(); })) return 28023;

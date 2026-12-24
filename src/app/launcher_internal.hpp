@@ -36,7 +36,7 @@ inline uint64_t settingsToggleKey(const settings_ui::Row& row) {
     return hash;
 }
 
-ImageBytes readScreenshotFile(const std::filesystem::path& file, const std::filesystem::path& spare); // screenshots.cpp.
+ImageBytes readScreenshotFile(const std::filesystem::path& file, const std::filesystem::path& spare, uint32_t* seconds = nullptr); // screenshots.cpp.
 // "1 gra", "3 gry", "12 gier" (English: games).
 inline std::wstring gamesLabel(size_t n) { return counts::games(n); }
 // A search query without the spaces around it.

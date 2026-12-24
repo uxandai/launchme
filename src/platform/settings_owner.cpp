@@ -10,7 +10,7 @@ constexpr std::string_view computer_keys[] = {
     "artwork_sources_off", "aurelia", "aurelia_auto_cloud", "aurelia_cloud", "aurelia_cloud_pending", "aurelia_cloud_skip", "aurelia_default",
     "aurelia_intro_done", "aurelia_stand_in", "aurelia_standalone", "aurelia_steam", "aurelia_windows_builds", "autostart", "background_yield",
     "backgrounds_4k", "boot_file", "boot_logo", "boot_sound", "boot_video_file", "boot_video_fill", "boot_video_id", "boot_video_random", "boot_video_title",
-    "close_to_tray", "close_to_tray_told", "companion_ollama_host", "companion_remote", "companion_remote_key", "companion_remote_port",
+    "clips", "close_to_tray", "close_to_tray_told", "companion_ollama_host", "companion_remote", "companion_remote_key", "companion_remote_port",
     "compat_auto_update", "cpu_temp_source", "desktop_maximized", "desktop_window", "discord_program", "dualsense_bt_bridge", "dualsense_bt_haptics",
     "dualsense_bt_mic", "dualsense_bt_prompt_dismissed", "dualsense_bt_speaker", "dualsense_dsx_udp", "dualsense_game_light", "emulation_names", "emulation_rom_art",
     "emulation_roms", "emulation_roms_extra", "emulation_source", "file_browser_folder", "fps_game_limit", "fps_limit", "fps_limit_mode",

@@ -81,7 +81,12 @@ void Renderer::drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, s
     ComPtr<ID2D1RoundedRectangleGeometry> rim;
     if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, rim.GetAddressOf()))) glassRim(rim.Get(), 0.5f);
     const float words = (tile.pictures.size() > 1 ? w * 0.4f : w - 2 * pad);
-    desktopGlyph(tile.icon, r.left + pad + 13, r.top + pad + 12, 27, gray(0.96f));
+    if (tile.person || (tile.id == places::Id::profile && !tile.key.empty())) { // Someone's picture.
+        const auto face = D2D1::RectF(r.left + pad, r.top + pad, r.left + pad + 56, r.top + pad + 56);
+        if (tile.person) friendPicture(tile.person, tile.title, tile.network, face, 1);
+        else drawAvatar(tile.key, face, 1);
+    } else if (tile.id == places::Id::settings_category) drawSettingsIcon(tile.category, r.left + pad + 13, r.top + pad + 12, gray(0.96f));
+    else desktopGlyph(tile.icon, r.left + pad + 13, r.top + pad + 12, 27, gray(0.96f));
     if (tile.badge > 0) draw(ui::Chip{.text = std::to_wstring(tile.badge), .left = r.left + pad + 36, .y = r.top + pad + 11, .tone = ui::Tone::accent, .solid = true});
     const float text_y = r.bottom - pad - (tile.progress >= 0 ? 12.0f : 0.0f);
     const bool told = !tile.text.empty();
@@ -116,6 +121,10 @@ void Renderer::drawHubPage() {
         squircle_corner_ = previous_corner;
         if (selected_ < cards.size()) drawWallCard(cards[selected_], selected_, 1, unfolded(cards[selected_]));
         target_->PopAxisAlignedClip();
+        const auto cells = layout.grid().cells(context_->places);
+        for (size_t i = 0; i < cells.size(); ++i) if (static_cast<int>(i) != context_->place_focus) drawPlace(context_->places[i], box(cells[i]), 0, 8 * i);
+        if (const int at = context_->place_focus; at >= 0 && at < static_cast<int>(cells.size())) drawPlace(context_->places[static_cast<size_t>(at)], box(cells[static_cast<size_t>(at)]), 1, 8 * static_cast<size_t>(at));
+    } else if (layout.kind == hub_layout::Kind::board) {
         const auto cells = layout.grid().cells(context_->places);
         for (size_t i = 0; i < cells.size(); ++i) if (static_cast<int>(i) != context_->place_focus) drawPlace(context_->places[i], box(cells[i]), 0, 8 * i);
         if (const int at = context_->place_focus; at >= 0 && at < static_cast<int>(cells.size())) drawPlace(context_->places[static_cast<size_t>(at)], box(cells[static_cast<size_t>(at)]), 1, 8 * static_cast<size_t>(at));

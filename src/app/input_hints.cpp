@@ -220,11 +220,13 @@ void Launcher::buttonHints(ViewContext& context) const {
         if (screenshots_.ui.dropdown_open) { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Zamknij")); return; }
         if (screenshots_.ui.viewer_open) {
             if (screenshots_.ui.viewer_focus >= 0) add(HintButton::accept, tr(L"Wybierz"));
+            else if (screenshots_.ui.clip_playing) add(HintButton::accept, screenshots_.ui.clip_paused ? tr(L"Odtwórz") : tr(L"Wstrzymaj"));
             hints.push_back({HintButton::search, tr(L"Usuń"), L"Del"});
             add(HintButton::back, tr(L"Zamknij"));
             return;
         }
         if (screenshots_.ui.header_focus == 0) add(HintButton::accept, tr(L"Filtruj"));
+        else if (screenshots_.ui.header_focus == -3) add(HintButton::accept, tr(L"Zmień"));
         else if (screenshots_.ui.header_focus == -2) add(HintButton::accept, tr(L"Wstecz"));
         else if (!screenshots_.ui.visible.empty()) add(HintButton::accept, tr(L"Podgląd"));
         if (!screenshots_.ui.visible.empty() && screenshots_.ui.header_focus < 0)

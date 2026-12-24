@@ -223,6 +223,7 @@ constexpr FlagSetting flag_settings[] = {
     {"music_resume_desktop", &AppSettings::music_resume_desktop},
     {"screenshots_jpeg", &AppSettings::screenshots_jpeg},
     {"screenshots_outside_games", &AppSettings::screenshots_outside_games},
+    {"clips", &AppSettings::clips},
     {"screenshot_custom_pad_lt", &AppSettings::screenshot_custom_pad_lt},
     {"psfive_details", &AppSettings::psfive_details},
     {"psfive_summary", &AppSettings::psfive_summary},

@@ -121,6 +121,7 @@ void Launcher::pollGuideInput() {
     updateScreenshotHotkey();
     controller();
     tickGameOverlay(GetTickCount64());
+    tickClips();
     if (panel_shot_at_ && GetTickCount64() >= panel_shot_at_) { panel_shot_at_ = 0; captureScreenshot(true); } // Asked for in the side panel, gone by now.
     updateHud();
     paceGuideTimer();

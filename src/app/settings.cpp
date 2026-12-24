@@ -1057,6 +1057,7 @@ void Launcher::setHomeLayout(int option) {
     psfive_action_ = psfive_top_ = psfive_details_ = -1;
     glassy_top_ = glassy_action_ = -1; glassy_scroll_ = 0; glassy_desc_scroll_ = 0;
     place_focus_ = place_last_ = -1;
+    blade_page_ = places::Page::home;
     closeQuick(); quick_progress_ = 0; quick_circle_valid_ = false;
     // Metro pages keep a tile per category; positions from a row layout mean nothing there.
     if (layout == AppSettings::HomeLayout::metro) for (auto& category : categories_) category.selected = 0;

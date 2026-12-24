@@ -470,6 +470,9 @@ void Launcher::dashboardActivate(int tile) {
     case dashboard::Tile::audio: if (!gameOverlayOpen()) { closeFriends(); openDevices(devices::Panel::audio); } break;
     case dashboard::Tile::battery: openDrawerPage(drawer_page::Page::power); break; // Over a game too: that is where it matters.
     case dashboard::Tile::network: openDrawerPage(drawer_page::Page::network); break;
+    case dashboard::Tile::capture: if (overlay_target_) overlayShot(); break;
+    case dashboard::Tile::clip: saveClip(); break;
+    case dashboard::Tile::game: panelGames(); openDrawerPage(drawer_page::Page::game); break;
     case dashboard::Tile::profile:
         if (gameOverlayOpen()) break; // Over a game the page would open behind it.
         openProfile(); // Closes the drawer and opens over the screen beneath it.

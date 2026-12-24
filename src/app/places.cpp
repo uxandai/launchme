@@ -14,20 +14,12 @@ bool Launcher::refreshPlaces(bool now) {
     const auto ms = GetTickCount64();
     if (!now && !places_.empty() && ms - places_at_ < 1000) return false;
     places_at_ = ms;
+    if (bladePageOpen()) return setPlaces(bladePageTiles());
     std::vector<places::Tile> tiles;
     const auto add = [&](Id id, std::wstring title, std::wstring text, wchar_t icon, int columns = 1) -> places::Tile& {
         places::Tile tile; tile.id = id; tile.title = std::move(title); tile.text = std::move(text); tile.icon = icon; tile.columns = columns;
         tiles.push_back(std::move(tile));
         return tiles.back();
-    };
-    const auto category = [&](std::string_view id) -> const Category* {
-        const auto found = std::find_if(categories_.begin(), categories_.end(), [&](const Category& one) { return one.id == id; });
-        return found == categories_.end() ? nullptr : &*found;
-    };
-    const auto names = [](const Category& one) { // What is behind the tile: the first ones by name.
-        std::wstring text;
-        for (const auto& game : one.games) if (game.kind != GameKind::back && !game.name.empty()) { text += (text.empty() ? L"" : L", ") + game.name; if (text.size() > 60) break; }
-        return text;
     };
     if (!public_library_.empty()) {
         auto& tile = add(Id::library, tr(L"Wszystkie gry"), gamesLabel(static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(), [](const Game& game) { return isGame(game) && !appEntry(game); }))), glyph::library, 2);
@@ -66,37 +58,32 @@ bool Launcher::refreshPlaces(bool now) {
         requestPlaceShot();
     }
     if (settings_.glance) add(Id::glance, L"Glance", tr(L"Newsy i premiery"), 0xE787);
-    if (profileAllows(profiles::Action::friends)) {
-        const auto playing = std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const FriendInfo& person) { return !person.game.empty(); });
-        const auto online = std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const FriendInfo& person) { return person.status > 0; });
-        add(Id::friends, tr(L"Znajomi"), playing ? std::wstring(tr(L"Grają teraz: ")) + std::to_wstring(playing) : online ? std::wstring(tr(L"Dostępni: ")) + std::to_wstring(online) : std::wstring(tr(L"Kto gra i w co")), glyph::people);
-    }
     if (settings_.companion) add(Id::assistant, companion::name(companionLook()), tr(L"Zapytaj ją o grę"), 0xE8F2);
-    if (const auto* consoles = category("emulation")) add(Id::emulation, consoles->title, names(*consoles), glyph::tv);
-    if (const auto* stores = category("pc-platforms")) add(Id::platforms, stores->title, names(*stores), glyph::monitor);
-    if (const auto* own = category("collections")) add(Id::collections, own->title, names(*own), glyph::folder);
     const auto taken = [&] { int cells = 0; for (const auto& tile : tiles) cells += tile.columns; return cells; };
-    constexpr int room = hub_layout::Layout::place_columns * hub_layout::Layout::place_rows;
-    const bool settings = profileAllows(profiles::Action::settings);
-    if (taken() + (settings ? 1 : 0) > room) for (auto& tile : tiles) if (tile.id == Id::screenshots) tile.columns = 1;
-    if (taken() + (settings ? 1 : 0) < room) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
-    if (settings) add(Id::settings, tr(L"Ustawienia"), tr(L"Wygląd, dźwięk, konta"), glyph::settings);
+    const int room = hubLayout().placeColumns() * hub_layout::Layout::place_rows;
+    if (taken() > room) for (auto& tile : tiles) if (tile.id == Id::screenshots) tile.columns = 1;
+    if (taken() < room) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
     // Two full rows: what is missing here makes the last tiles wider.
-    for (int guard = 0; taken() < room && guard < 4 && !tiles.empty(); ++guard) {
+    for (int guard = 0; taken() < room && guard < 12 && !tiles.empty(); ++guard) {
         const auto narrow = std::find_if(tiles.rbegin(), tiles.rend(), [](const auto& tile) { return tile.columns == 1; });
         if (narrow == tiles.rend()) break;
         narrow->columns = 2;
     }
+    return setPlaces(std::move(tiles));
+}
+
+// True: not the tiles that stand there already. The focus stays on its tile.
+bool Launcher::setPlaces(std::vector<places::Tile> tiles) {
     const auto same = [](const places::Tile& a, const places::Tile& b) {
-        return a.id == b.id && a.title == b.title && a.text == b.text && a.columns == b.columns && a.progress == b.progress && a.badge == b.badge && a.pictures == b.pictures;
+        return a.sameAs(b) && a.title == b.title && a.text == b.text && a.columns == b.columns && a.progress == b.progress && a.badge == b.badge && a.pictures == b.pictures;
     };
     if (tiles.size() == places_.size() && std::equal(tiles.begin(), tiles.end(), places_.begin(), same)) return false;
-    const auto focused = place_focus_ >= 0 && place_focus_ < static_cast<int>(places_.size()) ? std::optional(places_[static_cast<size_t>(place_focus_)].id) : std::nullopt;
-    const bool same_places = tiles.size() == places_.size() && std::equal(tiles.begin(), tiles.end(), places_.begin(), [](const auto& a, const auto& b) { return a.id == b.id; });
+    const auto focused = place_focus_ >= 0 && place_focus_ < static_cast<int>(places_.size()) ? std::optional(places_[static_cast<size_t>(place_focus_)]) : std::nullopt;
+    const bool same_places = tiles.size() == places_.size() && std::equal(tiles.begin(), tiles.end(), places_.begin(), [](const auto& a, const auto& b) { return a.sameAs(b); });
     places_ = std::move(tiles);
     if (focused) {
-        const auto kept = std::find_if(places_.begin(), places_.end(), [&](const auto& tile) { return tile.id == *focused; });
-        place_focus_ = kept == places_.end() ? -1 : static_cast<int>(kept - places_.begin());
+        const auto kept = std::find_if(places_.begin(), places_.end(), [&](const auto& tile) { return tile.sameAs(*focused); });
+        place_focus_ = kept == places_.end() ? (bladePageOpen() && !places_.empty() ? std::min(place_focus_, static_cast<int>(places_.size()) - 1) : -1) : static_cast<int>(kept - places_.begin());
     }
     if (!same_places) place_last_ = -1; // Not while only a download's percent goes on.
     return true;
@@ -123,12 +110,8 @@ void Launcher::requestPlaceShot() {
     });
 }
 
-void Launcher::placeRun(places::Id id) {
-    const auto blade = [&](std::string_view category) {
-        for (size_t i = 0; i < categories_.size(); ++i) if (categories_[i].id == category) { place_focus_ = -1; audio_.drawer(); showCategory(i); return; }
-        navigationBoundary();
-    };
-    switch (id) {
+void Launcher::placeRun(const places::Tile& tile) {
+    switch (tile.id) {
     case Id::search: openSearch(); break;
     case Id::library: openLibrary(); break;
     case Id::stores: openStores(); break;
@@ -136,11 +119,26 @@ void Launcher::placeRun(places::Id id) {
     case Id::screenshots: openScreenshots(); break;
     case Id::glance: openGlance(); break;
     case Id::friends: openFriendsList(); break;
-    case Id::emulation: blade("emulation"); break;
-    case Id::platforms: blade("pc-platforms"); break;
-    case Id::collections: blade("collections"); break;
+    case Id::person: friendsPersonOpen(tile.person); break;
+    case Id::game:
+        for (const auto& game : public_library_) if (isGame(game) && gameKey(game) == tile.key) { openDetails(Game(game)); return; }
+        navigationBoundary();
+        break;
+    case Id::phone:
+        settings_state_.category = static_cast<int>(settings_ui::Category::system);
+        openSettings();
+        if (!settingsOpen()) break;
+        settings_state_.options = true;
+        openSettingsPage(settings_ui::Page::phone);
+        settings_page_exits_ = true; // Back: the tile again.
+        break;
+    case Id::settings_category: settings_state_.category = tile.category; openSettings(); break;
+    case Id::profiles:
+        if (profiles_.store.people.size() > 1) openSignIn();
+        else { settings_state_.category = static_cast<int>(settings_ui::Category::profiles); openSettings(); }
+        break;
     case Id::music: openMusicPlayer(); break;
-    case Id::profile: openProfile(); break;
+    case Id::profile: case Id::achievements: openProfile(); break;
     case Id::assistant: openCompanion(); break;
     case Id::settings: openSettings(); break;
     case Id::power: openPowerMenu(); break;
@@ -151,6 +149,7 @@ void Launcher::placeRun(places::Id id) {
 // Accept on a focused tile; false: the focus is elsewhere.
 bool Launcher::placeAccept() {
     if (!placesFocused() || quick_open_ || friends_open_ || menu_open_ || category_menu_open_ || pending_launch_) return false;
-    placeRun(places_[static_cast<size_t>(place_focus_)].id);
+    const auto tile = places_[static_cast<size_t>(place_focus_)]; // Its page may be built again meanwhile.
+    placeRun(tile);
     return true;
 }

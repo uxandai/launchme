@@ -162,12 +162,14 @@
     // The Blades home: the first blade's tiles and their focus (-1: the games have it), and the blades' motion.
     std::vector<places::Tile> places_;
     int place_focus_ = -1, place_last_ = -1;
+    places::Page blade_page_ = places::Page::home; // The open page of tiles; category_ is 0 meanwhile.
+    uint64_t blade_friends_at_ = 0; // When the friends were last asked for by their page.
     uint64_t places_at_ = 0;
     std::string place_shot_id_;
     ImageBytes place_shot_; // The newest screenshot.
     bool place_scan_ = true; // Tests: no look through the disk for screenshots.
     struct BladeMotion {
-        struct Tab { std::string key; std::wstring title; size_t category = 0; bool left = false, shown = false; float from = 0, to = 0; };
+        struct Tab { std::string key; std::wstring title; size_t category = 0; bool left = false, shown = false; float from = 0, to = 0; places::Page page = places::Page::home; };
         std::vector<Tab> tabs;
         std::optional<Tab> leaving;
         std::string open;

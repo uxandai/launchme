@@ -440,6 +440,18 @@ void Launcher::panelShots() {
         });
 }
 
+std::wstring Launcher::playedText(const std::string& key) const {
+    const auto session = game_sessions_.find(key);
+    if (session == game_sessions_.end()) return tr(L"Teraz grasz");
+    if (session->second.frozen()) return tr(L"Wstrzymana");
+    const int minutes = static_cast<int>(session->second.playedMs() / 60000);
+    return minutes > 0 ? tr(L"Grasz od ") + power_plan::duration(minutes) : std::wstring(tr(L"Teraz grasz"));
+}
+void Launcher::overlayShot() {
+    closeGameOverlay(true);
+    panel_shot_at_ = GetTickCount64() + 450;
+}
+
 // The rows of the pages the panel adds to the drawer's (drawerPageBuild).
 void Launcher::panelRows(std::vector<Row>& rows) {
     const auto add = [&](Id id, Kind kind, std::wstring title, std::wstring line = {}) -> Row& {
@@ -453,9 +465,7 @@ void Launcher::panelRows(std::vector<Row>& rows) {
         const auto session = game_sessions_.find(key);
         if (key.empty()) { add(Id::note, Kind::note, {}, tr(L"Żadna gra nie jest uruchomiona.")); return; }
         const bool frozen = session != game_sessions_.end() && session->second.frozen();
-        const int minutes = session == game_sessions_.end() ? 0 : static_cast<int>(session->second.playedMs() / 60000);
-        const std::wstring played = frozen ? std::wstring(tr(L"Wstrzymana")) : minutes > 0 ? tr(L"Grasz od ") + power_plan::duration(minutes) : std::wstring(tr(L"Teraz grasz"));
-        auto& game = add(Id::game, Kind::game, libraryGameName(key), played);
+        auto& game = add(Id::game, Kind::game, libraryGameName(key), playedText(key));
         if (const auto* art = art_.find(key)) game.images = {art->poster ? art->poster : art->cover};
         const bool here = overlay_target_.has_value();
         if (here && settings_.game_fps) {
@@ -487,6 +497,7 @@ void Launcher::panelRows(std::vector<Row>& rows) {
     }
     case Page::screenshots: {
         if (overlay_target_) add(Id::capture, Kind::action, tr(L"Zrób zrzut ekranu")).icon = 0xE722;
+        if (overlay_target_ && clipReady()) add(Id::clip, Kind::action, clips_.saving ? tr(L"Zapisywanie…") : tr(L"Zapisz ostatnie 30 sekund")).icon = 0xE7C8;
         for (size_t i = 0; i < panel_.shots.size(); i += 2) {
             auto& pair = add(Id::shots, Kind::pictures, {});
             pair.key = std::to_wstring(i);
@@ -559,7 +570,7 @@ bool Launcher::panelPageAccept(const Row& row) {
         if (drawer_page_asked_ != Id::close) { drawer_page_asked_ = Id::close; audio_.context(); drawerPageRepaint(); return true; }
         drawer_page_asked_ = Id::note;
         if (overlay_target_) closeOverlayGame();
-        else { closeGame(trackedGame(key)); if (panelGameKey().empty()) panelShow(Section::widgets); else { panelGames(); drawerPageRepaint(); } }
+        else { closeGame(trackedGame(key)); if (panelGameKey().empty() && !panelCombined()) closeDrawerPage(); else if (panelGameKey().empty()) panelShow(Section::widgets); else { panelGames(); drawerPageRepaint(); } }
         return true;
     case Id::fps_limit: panelLimit((row.chosen + 1) % static_cast<int>(std::size(fps_steps))); return true;
     case Id::fps: {
@@ -573,8 +584,10 @@ bool Launcher::panelPageAccept(const Row& row) {
         return true;
     }
     case Id::capture: // The panel goes first: it would be in the picture.
-        closeGameOverlay(true);
-        panel_shot_at_ = GetTickCount64() + 450;
+        overlayShot();
+        return true;
+    case Id::clip:
+        saveClip(); drawerPageRepaint();
         return true;
     case Id::shots: case Id::more:
         if (drawer_page_.page == Page::screenshots) {

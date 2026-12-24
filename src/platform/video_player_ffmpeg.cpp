@@ -315,3 +315,42 @@ bool VideoPlayer::frame(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t&
     impl.fresh = false;
     return true;
 }
+
+std::optional<VideoStill> videoStill(const std::filesystem::path& file) {
+    av_log_set_level(AV_LOG_ERROR);
+    AVFormatContext* opened = nullptr;
+    if (avformat_open_input(&opened, file.c_str(), nullptr, nullptr) < 0) return std::nullopt;
+    const Owned<AVFormatContext> input(opened);
+    if (avformat_find_stream_info(input.get(), nullptr) < 0) return std::nullopt;
+    const int index = av_find_best_stream(input.get(), AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    if (index < 0) return std::nullopt;
+    const auto decoder = openDecoder(input->streams[index]);
+    const Owned<AVPacket> packet(av_packet_alloc());
+    const Owned<AVFrame> frame(av_frame_alloc());
+    if (!decoder || !packet || !frame) return std::nullopt;
+    VideoStill still;
+    if (input->duration > 0) still.seconds = static_cast<uint32_t>((input->duration + AV_TIME_BASE / 2) / AV_TIME_BASE);
+    if (still.seconds > 2) av_seek_frame(input.get(), -1, AV_TIME_BASE + (input->start_time != AV_NOPTS_VALUE ? input->start_time : 0), AVSEEK_FLAG_BACKWARD);
+    bool found = false, drained = false;
+    for (int packets = 0; !found && packets < 600; ++packets) { // The first whole picture.
+        if (av_read_frame(input.get(), packet.get()) < 0) {
+            if (drained) break;
+            drained = true;
+            avcodec_send_packet(decoder.get(), nullptr);
+        } else {
+            if (packet->stream_index == index) avcodec_send_packet(decoder.get(), packet.get());
+            av_packet_unref(packet.get());
+        }
+        found = avcodec_receive_frame(decoder.get(), frame.get()) >= 0;
+    }
+    if (!found || frame->width <= 0 || frame->height <= 0) return std::nullopt;
+    const int width = std::min(frame->width, 1280) & ~1, height = std::max(2, static_cast<int>(static_cast<int64_t>(frame->height) * width / frame->width));
+    const Owned<SwsContext> scaler(sws_getContext(frame->width, frame->height, static_cast<AVPixelFormat>(frame->format), width, height, AV_PIX_FMT_BGRA, SWS_AREA, nullptr, nullptr, nullptr));
+    if (!scaler) return std::nullopt;
+    still.width = static_cast<uint32_t>(width); still.height = static_cast<uint32_t>(height);
+    still.pixels.resize(static_cast<size_t>(width) * height * 4);
+    uint8_t* const to[] = {still.pixels.data()};
+    const int stride[] = {width * 4};
+    if (sws_scale(scaler.get(), frame->data, frame->linesize, 0, frame->height, to, stride) <= 0) return std::nullopt;
+    return still;
+}

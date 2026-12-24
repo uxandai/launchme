@@ -193,6 +193,11 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         line(cx - 4.5f, cy, cx + 4.5f, cy, gray(0.98f), 2);
         if (hidden) line(cx, cy - 4.5f, cx, cy + 4.5f, gray(0.98f), 2);
     };
+    if (index == static_cast<int>(dashboard::Tile::game) && !icon) { // The home's tile of a place, in the game's picture.
+        drawPlace(board.game, D2D1::RectF(r.left, r.top, r.right, r.bottom), focused && !board.editing ? 1.0f : 0.0f, 152); // The gliding frame would lie under its picture.
+        editBadge();
+        return;
+    }
     if (icon) {
         drawDashboardGlyph(index, (r.left + r.right) / 2 - 15, (r.top + r.bottom) / 2 - 15, gray(0.95f, glyph_alpha));
         editBadge();
@@ -309,6 +314,15 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
     case dashboard::Tile::network:
         title = tr(L"Sieć");
         value = board.network_value; caption = board.network_caption;
+        break;
+    case dashboard::Tile::game: break; // drawPlace.
+    case dashboard::Tile::capture:
+        title = tr(L"Zrzut ekranu");
+        value = tr(L"Zrób teraz");
+        break;
+    case dashboard::Tile::clip:
+        title = tr(L"Klip");
+        value = board.clip_saving ? tr(L"Zapisywanie…") : tr(L"Ostatnie 30 s");
         break;
     case dashboard::Tile::profile: {
         title = board.profile_name.empty() ? std::wstring(tr(L"Profil")) : board.profile_name;
@@ -680,6 +694,9 @@ void Renderer::drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink) 
     };
     brush(ink);
     switch (static_cast<dashboard::Tile>(tile)) {
+    case dashboard::Tile::game: desktopGlyph(0xE768, x + 15, y + 15, 28, ink); break;
+    case dashboard::Tile::capture: desktopGlyph(0xE722, x + 15, y + 15, 28, ink); break;
+    case dashboard::Tile::clip: desktopGlyph(0xE7C8, x + 15, y + 15, 28, ink); break;
     case dashboard::Tile::steam:
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x + 11, y + 10), 5, 5), solid_.Get(), stroke);
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x + 22.5f, y + 8.5f), 4, 4), solid_.Get(), stroke);

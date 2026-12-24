@@ -1,7 +1,9 @@
 #pragma once
 // Launcher's screenshot gallery & capture state (src/app/screenshots.cpp).
 #include "../ui/screenshots_view.hpp"
+#include "../platform/clip_recorder.hpp"
 #include "../platform/screen_capture.hpp"
+#include "../platform/video_player.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -20,6 +22,10 @@ struct ScreenshotsState {
     bool scan_busy = false;
     bool scanned_once = false;
     std::string full_loaded_id;
+    // The clip in the viewer (Launcher::tickScreenshotClip).
+    VideoPlayer player;
+    std::string playing_id;          // Which one is in the player, or could not be opened.
+    std::vector<uint8_t> clip_frame;
     std::unordered_set<std::string> thumbs_requested; // Entry ids: loaded, on their way, or not readable.
     int thumbs_reading = 0; // Files being read now, of any generation.
     // Hotkey & gamepad chord runtime tracking.
@@ -38,4 +44,27 @@ struct ScreenshotsState {
     std::function<screen_capture::Result(const screen_capture::Request&)> capture_fn;
     std::function<bool(const screenshots::Entry&, const std::filesystem::path&)> remove_fn;
     std::function<std::filesystem::path()> minecraft_fn = screenshots::minecraftFolder;
+};
+
+// The recorder of the game in play (src/app/clips.cpp).
+struct ClipsState {
+    std::shared_ptr<clip_recorder::Recorder> recorder;
+    clip_recorder::Target target;
+    std::string key;                 // The game it records.
+    clip_recorder::State state = clip_recorder::State::starting; // Last seen.
+#ifdef __APPLE__
+    clip_recorder::Support support = clip_recorder::Support::not_offered;
+    bool asked = true;
+#else
+    clip_recorder::Support support = clip_recorder::Support::unknown;
+    bool asked = false;              // For `support`.
+#endif
+    bool saving = false;
+    bool told = false;               // That this game cannot be recorded.
+    uint64_t next = 0, seen = 0;     // The next look; when the game was last found.
+    uint64_t held = 0;               // Since when the screenshot's shortcut is held.
+    uint32_t held_key = 0;           // Its key; 0 for the pad's.
+    // Injectable for tests.
+    std::function<clip_recorder::Support()> support_fn = clip_recorder::support;
+    std::function<std::shared_ptr<clip_recorder::Recorder>(const clip_recorder::Target&)> start_fn = clip_recorder::start;
 };

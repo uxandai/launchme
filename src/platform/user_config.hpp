@@ -702,6 +702,7 @@ struct AppSettings {
     bool music_resume_desktop = false;      // Resume last played soundtrack when starting in Desktop mode.
     float music_player_volume = 0.55f;      // Independent volume of the soundtrack player (0..1).
     bool screenshots_jpeg = false;          // false: lossless PNG, true: JPEG 92%.
+    bool clips = false;                     // Keep the last 30 seconds of the game in play in memory (src/app/clips.cpp).
     bool screenshots_outside_games = true;  // Allow taking screenshots when no game is running.
     // Built-in capture shortcuts (when custom_* is non-zero, the recorded custom binding wins).
     enum class ScreenshotKey { alt_f12, f12, ctrl_shift_s, alt_s, print_screen, none };

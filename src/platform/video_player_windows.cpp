@@ -7,6 +7,8 @@
 #ifdef _WIN32
 #include <d3d11.h>
 #include <mfidl.h>
+#include <mfreadwrite.h>
+#include <propvarutil.h>
 #include <wincodec.h>
 #endif
 #include <wrl/implements.h>
@@ -193,4 +195,54 @@ bool VideoPlayer::frame(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t&
         std::memcpy(pixels.data() + size_t(row) * target_width * 4, data + size_t(row) * stride, size_t(target_width) * 4);
     width = target_width; height = target_height;
     return true;
+}
+
+std::optional<VideoStill> videoStill(const std::filesystem::path& file) {
+    if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) return std::nullopt;
+    struct Shutdown { ~Shutdown() { MFShutdown(); } } shutdown;
+    ComPtr<IMFAttributes> wanted;
+    ComPtr<IMFSourceReader> reader;
+    ComPtr<IMFMediaType> type;
+    constexpr DWORD video = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+    if (FAILED(MFCreateAttributes(&wanted, 1)) || FAILED(wanted->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE)) ||
+        FAILED(MFCreateSourceReaderFromURL(file.c_str(), wanted.Get(), &reader)) || FAILED(MFCreateMediaType(&type)) ||
+        FAILED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video)) || FAILED(type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32)) ||
+        FAILED(reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE)) ||
+        FAILED(reader->SetStreamSelection(video, TRUE)) || FAILED(reader->SetCurrentMediaType(video, nullptr, type.Get()))) return std::nullopt;
+    VideoStill still;
+    PROPVARIANT value;
+    PropVariantInit(&value);
+    if (SUCCEEDED(reader->GetPresentationAttribute(static_cast<DWORD>(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &value)) && value.vt == VT_UI8)
+        still.seconds = static_cast<uint32_t>((value.uhVal.QuadPart + 5'000'000) / 10'000'000);
+    PropVariantClear(&value);
+    if (still.seconds > 2 && SUCCEEDED(InitPropVariantFromInt64(10'000'000, &value))) { reader->SetCurrentPosition(GUID_NULL, value); PropVariantClear(&value); }
+    ComPtr<IMFSample> sample;
+    for (int tries = 0; !sample && tries < 60; ++tries) { // Null while the decoder fills.
+        DWORD flags = 0;
+        if (FAILED(reader->ReadSample(video, 0, nullptr, &flags, nullptr, &sample)) || (flags & (MF_SOURCE_READERF_ENDOFSTREAM | MF_SOURCE_READERF_ERROR))) break;
+    }
+    ComPtr<IMFMediaType> given;
+    ComPtr<IMFMediaBuffer> buffer;
+    UINT32 width = 0, height = 0;
+    if (!sample || FAILED(reader->GetCurrentMediaType(video, &given)) || FAILED(MFGetAttributeSize(given.Get(), MF_MT_FRAME_SIZE, &width, &height)) ||
+        !width || !height || width > 16384 || height > 16384 || FAILED(sample->ConvertToContiguousBuffer(&buffer))) return std::nullopt;
+    LONG stride = static_cast<LONG>(MFGetAttributeUINT32(given.Get(), MF_MT_DEFAULT_STRIDE, width * 4));
+    BYTE* data = nullptr;
+    DWORD length = 0;
+    if (FAILED(buffer->Lock(&data, nullptr, &length))) return std::nullopt;
+    const size_t row = static_cast<size_t>(stride < 0 ? -stride : stride), needed = row * height;
+    const bool whole = row >= static_cast<size_t>(width) * 4 && length >= needed;
+    if (whole) {
+        still.width = width; still.height = height;
+        still.pixels.resize(static_cast<size_t>(width) * height * 4);
+        for (UINT32 y = 0; y < height; ++y) {
+            const BYTE* from = data + row * (stride < 0 ? height - 1 - y : y); // Bottom-up when the stride is negative.
+            auto* to = still.pixels.data() + static_cast<size_t>(width) * 4 * y;
+            std::memcpy(to, from, static_cast<size_t>(width) * 4);
+            for (UINT32 x = 0; x < width; ++x) to[x * 4 + 3] = 255; // RGB32 leaves it empty.
+        }
+    }
+    buffer->Unlock();
+    if (!whole) return std::nullopt;
+    return still;
 }
