@@ -24,6 +24,10 @@ on:
         description: Screens to click through on Windows (launcher_ui_tests, by their switches without --), their pictures kept as an artifact
         type: string
         default: ""
+      windows_only:
+        description: Leave the Linux build out
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -135,6 +139,7 @@ jobs:
 
   linux:
     name: Linux AppImage
+    if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
     runs-on: ubuntu-24.04
     env:
       CC: gcc-14

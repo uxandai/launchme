@@ -28,7 +28,9 @@ void Renderer::setExitColor(uint32_t rgb) {
 }
 
 void Renderer::beginScreenForeground() {
-    if (main_target_ || context_->screen_transition >= 0.999f || context_->launch_animation_seconds >= 0) return;
+    // In a layer (the details card) the page stays on the surface the layer was pushed on: popped on another one,
+    // Direct2D refuses both frames and nothing is shown until the transition ends.
+    if (main_target_ || layered_ || context_->screen_transition >= 0.999f || context_->launch_animation_seconds >= 0) return;
     const auto pixels = target_->GetPixelSize();
     if (!screen_ui_target_ || screen_ui_target_->GetPixelSize().width != pixels.width ||
         screen_ui_target_->GetPixelSize().height != pixels.height) {

@@ -19,7 +19,7 @@ of ours in between. It replaces the assistant's page (`res/remote`), whose chat 
 What is switched off in launchme, or not allowed to the current profile, is not in the app at all.
 
 Settings → System → Phone → *What the phone may do* switches off the remote, the keyboard, starting games, friends and
-chat, and screenshots, each on its own (since 1.2.5). The part leaves the phone's page, and the computer refuses its
+chat, and screenshots, each on its own (since 1.2.6). The part leaves the phone's page, and the computer refuses its
 requests too. The library stays visible.
 
 ## Beside a game

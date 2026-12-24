@@ -159,6 +159,7 @@ public:
     static int quickResume(HWND window);
     static int exitTransition(HWND window);
     static int screenTransitions(HWND window);
+    static int detailsWindowFrames(HWND window);
     static int quickResumeFailures(HWND window);
     static int runningCandidates(HWND window);
     static int gameOverlay(HWND window);

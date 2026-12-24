@@ -2754,6 +2754,14 @@ int main(int argc, char** argv) {
         if (code) std::cerr << "Organization regression: " << code << '\n';
         return code;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--details-window") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::detailsWindowFrames(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Details window regression: " << code << '\n';
+        return code;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--game-mods") {
         std::filesystem::create_directories(root);
         const auto code = window ? LauncherUiTest::gameMods(window) : 99;

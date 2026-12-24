@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.2.5 LANGUAGES C CXX)
+project(launchme VERSION 1.2.6 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -540,6 +540,7 @@ if(BUILD_TESTING)
     add_test(NAME launcher_exit_animation COMMAND launcher_ui_tests --exit-animation)
     set_tests_properties(launcher_exit_animation PROPERTIES TIMEOUT 60)
     add_test(NAME screen_transitions_and_wallpaper COMMAND launcher_ui_tests --screen-transitions)
+    add_test(NAME details_window_frames COMMAND launcher_ui_tests --details-window)
     set_tests_properties(screen_transitions_and_wallpaper PROPERTIES TIMEOUT 60)
     add_dependencies(launcher_ui_tests launchme_howlongtobeat_package)
     add_test(NAME library_organization_and_versions COMMAND launcher_ui_tests --organization)

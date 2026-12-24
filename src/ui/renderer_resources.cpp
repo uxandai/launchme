@@ -393,7 +393,7 @@ void Renderer::discardTarget() {
     for (auto& art : scene_art_) art = {};
     exit_frame_.Reset(); exit_line_.Reset(); exit_glow_.Reset();
     screen_frame_.Reset(); screen_bow_target_.Reset(); screen_ui_target_.Reset(); desktop_backdrop_.Reset();
-    main_target_.Reset(); main_realizer_.Reset(); kept_scene_.Reset();
+    main_target_.Reset(); main_realizer_.Reset(); kept_scene_.Reset(); kept_blur_.Reset();
     // Theme Studio's scene target matches the new one's size: kept, it would draw on the lost device
     // and every frame would ask for the target again.
     theme_scene_target_.Reset(); theme_scene_bitmap_.Reset(); theme_main_target_.Reset(); theme_main_realizer_.Reset();

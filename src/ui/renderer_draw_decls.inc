@@ -466,6 +466,7 @@ private:
     void drawFinder();       // Szukaj (finder_renderer.cpp).
     void drawRecentSearches(); // Under its empty field.
     void drawDetailsModal(); // details_modal_renderer.cpp.
+    void blurKeptScene();
     void keepScene();        // The home as it stands now, small, for the card to lie over.
     // settings_top_renderer.cpp: the categories along the top, and a row of pictures to choose from.
     void drawSettingsTopRail(const settings_ui::Layout& layout, float solid);

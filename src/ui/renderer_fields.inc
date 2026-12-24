@@ -465,7 +465,8 @@
     // The library's last frame before a page opened over it (armed by Launcher::desktopLeaveLibrary): the
     // page sits over it, barely dimmed. Stale once the library is drawn again.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_backdrop_;
-    Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_scene_; // Szczegóły w oknie: the screen it was opened from.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_scene_; // Szczegóły w oknie: the screen it was opened from, until it is blurred.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_blur_;  // That screen blurred, a quarter of its size: once, not in every frame.
     bool keep_scene_armed_ = false;
     bool desktop_backdrop_armed_ = false, desktop_backdrop_fresh_ = false;
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1Geometry>> brand_icons_; // Built once (device-independent).

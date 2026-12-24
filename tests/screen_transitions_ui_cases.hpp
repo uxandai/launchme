@@ -189,3 +189,39 @@ int LauncherUiTest::screenTransitions(HWND window) {
     if (!renderer.heroBitmapForTest(0) || FAILED(renderer.draw_result_for_test)) return 5221;
     return 0;
 }
+
+// Szczegóły w oknie on its way in, frame by frame: Direct2D refuses a frame whose layer is closed on another surface
+// than it was opened on (1.2.0 to 1.2.4 on Windows: the picture stood still and flickered until the transition ended).
+int LauncherUiTest::detailsWindowFrames(HWND window) {
+    Launcher app;
+    app.hwnd_ = window; app.execute_ = fakeExecute;
+    app.settings_.details_window = true;
+    if (!app.renderer_.initialize(window)) return 5300;
+    auto library = std::make_unique<LibraryMessage>(); library->account = 1;
+    for (uint32_t i = 0; i < 3; ++i) { Game game{5300 + i, L"Window fixture " + std::to_wstring(i)}; game.last_played = 100; library->games.push_back(game); }
+    app.onLibrary(std::move(library));
+    app.focusCard(1); app.detail_ = 1; app.paint();
+    if (FAILED(app.renderer_.draw_result_for_test)) return 5301;
+    const auto game = app.cards_[app.selected_].game;
+    app.screen_motion_for_test_ = true;
+    for (int turn = 0; turn < 2; ++turn) {
+        app.renderer_.armScene(); app.paint(); // The home it lies over, as openDetails keeps it in the running program.
+        app.openDetails(game);
+        if (!app.detailsWindow() || app.screen_transition_ >= 1) return 5302;
+        bool moving = false;
+        for (int frame = 0; frame < 40; ++frame) {
+            app.last_frame_ -= std::chrono::milliseconds(16); app.tick();
+            moving |= app.screen_transition_ < 1;
+            app.paint();
+            if (FAILED(app.renderer_.draw_result_for_test)) return 5310 + turn;
+        }
+        if (!moving || app.screen_transition_ < 1 || app.details_window_progress_ < 1) return 5303;
+        app.back();
+        for (int frame = 0; frame < 40; ++frame) {
+            app.last_frame_ -= std::chrono::milliseconds(16); app.tick(); app.paint();
+            if (FAILED(app.renderer_.draw_result_for_test)) return 5320 + turn;
+        }
+        if (app.screen_ == ScreenMode::details) return 5304;
+    }
+    return 0;
+}

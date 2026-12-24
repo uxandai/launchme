@@ -119,6 +119,7 @@ const Case cases[] = {
     {"power", LauncherUiTest::power},
     {"exit-animation", LauncherUiTest::exitTransition},
     {"screen-transitions", LauncherUiTest::screenTransitions},
+    {"details-window", LauncherUiTest::detailsWindowFrames},
     {"launch-animation", LauncherUiTest::launchAnimation},
     {"artwork-fit", LauncherUiTest::artworkFit},
     {"focus-motion", LauncherUiTest::focusMotion},

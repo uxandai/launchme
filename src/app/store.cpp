@@ -280,7 +280,7 @@ void Launcher::openDetails(const Game& game) {
     if (appEntry(game)) { const Game app = game; launchGame(app); return; } // Nothing to read about it: it opens.
     // From a similar game's tile on Szczegóły: the new page keeps the old one's way back.
     if (screen_ != ScreenMode::details) {
-        if (settings_.details_window && !desktop_mode_ && runtime_started_) { renderer_.armScene(); paint(); } // The card lies over this very screen.
+        if (settings_.details_window && !desktop_mode_ && runtime_started_) { renderer_.armScene(); paint(); renderer_.armScene(false); } // The card lies over this very screen.
         details_window_progress_ = 0;
         desktopLeaveLibrary(); rememberPlace();
         detail_return_ = screen_;

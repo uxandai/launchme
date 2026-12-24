@@ -410,7 +410,7 @@ public:
         return -1;
     }
     // The PSfive tab under a point of the last painted home screen; -1: none.
-    void armScene() { keep_scene_armed_ = true; } // The next frame is kept for Szczegóły w oknie.
+    void armScene(bool on = true) { keep_scene_armed_ = on; } // The next frame is kept for Szczegóły w oknie.
     int finderChip(float x, float y) const { // Szukaj: the group under the pointer.
         for (size_t i = 0; i < finder_chips_.size(); ++i) if (finder_chips_[i].contains(x, y)) return static_cast<int>(i);
         return -1;
