@@ -241,6 +241,7 @@ details_layout::Actions Launcher::detailsActions() const {
         if (reading || hasFacts(details_)) actions.facts = details_layout::facts_action;
         if (reading || !details_.description.empty() || (actions.facts < 0 && !actions.playtime)) actions.description = details_layout::description_action;
         actions.mod_tip = !detailTip(game).empty();
+        for (size_t i = 0; i < std::min(actions.pills.size(), detail_pills_.size()); ++i) actions.pills[i] = detail_pills_[i].width; // As drawn.
         actions.badges = modBadgesShown(game); // As drawn: the facts above the line of badges.
     }
     if (actions.rating >= 0 && screen_ == ScreenMode::details) actions.rating_rect = renderer_.ratingLink(); // As last drawn.

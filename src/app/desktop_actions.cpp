@@ -115,6 +115,13 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
         if (hit.index >= 0 && hit.index < static_cast<int>(ids.size())) desktopShowSection(ids[static_cast<size_t>(hit.index)]);
         return;
     }
+    case Target::pane_plugin: {
+        if (cards_.empty()) return;
+        const auto game = cards_[selected_].game;
+        const auto badges = pluginBadges(game);
+        if (hit.index >= 0 && hit.index < static_cast<int>(badges.size())) openPluginBadge(game, badges[static_cast<size_t>(hit.index)].plugin);
+        return;
+    }
     case Target::pane_chip_add: {
         const auto r = renderer_.desktopChipAdd();
         desktopOpenCollectionsMenu(r.left, r.bottom + 6);

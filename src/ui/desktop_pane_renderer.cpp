@@ -235,6 +235,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         cx = chip.right + 6;
     }
     desktop_chip_add_ = {};
+    desktop_plugin_chips_.clear();
     if (pane.editable) {
         const auto label = pane.collections.empty() ? std::wstring(tr(L"Dodaj do kolekcji")) : std::wstring(tr(L"Dodaj"));
         const float w = textAdvance(label, desktop_small_font_.Get()) + 36;
@@ -256,7 +257,14 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         for (const auto& badge : pane.mod_badges) { // A line each when narrow.
             const float w = chipWidth(badgeChip(badge, desktop_small_font_.Get(), 24, false));
             if (bx + w > left + width && bx > left) { bx = left; y += 30; }
-            drawModBadges({badge}, bx, y + 12, left + width + 2.0f, desktop_small_font_.Get(), 24);
+            if (badge.mark == GameBadge::Mark::plugin) { // A click opens the plugin's choice.
+                const int index = static_cast<int>(desktop_plugin_chips_.size());
+                auto chip = badgeChip(badge, desktop_small_font_.Get(), 24, false);
+                chip.left = bx; chip.y = y + 12; chip.max_width = width;
+                chip.hover = smoothHover(0xD4C0u + static_cast<uint32_t>(index), view.hover.target == Target::pane_plugin && view.hover.index == index);
+                draw(chip);
+                desktop_plugin_chips_.push_back({bx, y, bx + std::min(w, width), y + 24});
+            } else drawModBadges({badge}, bx, y + 12, left + width + 2.0f, desktop_small_font_.Get(), 24);
             bx += w + 8;
         }
         y += 24;

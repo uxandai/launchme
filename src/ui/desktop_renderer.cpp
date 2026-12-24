@@ -408,7 +408,7 @@ Layout Renderer::desktopLayoutOf(const View& view) const {
 void Renderer::drawDesktop() {
     const auto& view = *context_->desktop;
     const auto layout = desktopLayoutOf(view);
-    desktop_chips_.clear(); desktop_chip_add_ = {}; desktop_rating_ = {}; desktop_protondb_ = {}; desktop_auto_backup_ = {}; desktop_hardware_ = {}; desktop_achievements_ = {}; desktop_cloud_ = {}; desktop_backup_ = {}; desktop_studios_ = {}; desktop_sections_ = {};
+    desktop_chips_.clear(); desktop_plugin_chips_.clear(); desktop_chip_add_ = {}; desktop_rating_ = {}; desktop_protondb_ = {}; desktop_auto_backup_ = {}; desktop_hardware_ = {}; desktop_achievements_ = {}; desktop_cloud_ = {}; desktop_backup_ = {}; desktop_studios_ = {}; desktop_sections_ = {};
     desktop_hotspots_.clear(); // Widżety record their controls here.
     companion_bubble_ = {};
     brush(app_bg);

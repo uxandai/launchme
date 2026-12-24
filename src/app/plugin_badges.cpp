@@ -145,6 +145,21 @@ std::vector<Launcher::PluginBadge> Launcher::pluginBadges(const Game& game) cons
     return out;
 }
 
+// What the game already has or is on (a list, a translation) is a button, when its plugin has a command for the game.
+std::vector<Launcher::PluginBadge> Launcher::pluginPills(const Game& game) const {
+    auto pills = pluginBadges(game);
+    const auto actions = plugins_.contributions("context", &game);
+    std::erase_if(pills, [&](const PluginBadge& one) {
+        return !one.badge->installed || std::none_of(actions.begin(), actions.end(), [&](const auto& action) { return action.plugin == one.plugin; });
+    });
+    if (pills.size() > details_layout::max_pills) pills.resize(details_layout::max_pills);
+    return pills;
+}
+
+void Launcher::openPluginBadge(const Game& game, const std::string& plugin) {
+    for (const auto& action : plugins_.contributions("context", &game)) if (action.plugin == plugin) { pluginAction(action, game); return; }
+}
+
 // The line under the buttons: the recommended mods first, then what a plugin has and the game does not.
 Launcher::DetailTip Launcher::detailTip(const Game& game) const {
     if (auto mods = modTip(game); !mods.empty()) return {tr(L"Polecane mody"), std::move(mods), {}};

@@ -463,6 +463,8 @@ was installed or removed, and otherwise at most every 12 hours. `params.library`
 - `label` (up to 40 characters) is a badge on the game's page. `tip` (up to 120) is the line under the buttons, which opens the
   plugin's first `context` contribution for that game; without one of these there is no line. The player can close the line for good.
 - `installed`: the game has it already. The badge stays, the line does not show.
+  Since launchme 1.2.4 such a badge is a button among the others on the game's page (up to two of them), when the plugin has a
+  `context` contribution for that game: pressing it runs that command.
 - A game that was not in an earlier answer is told in a notification, once; several at a time make one notification. The player can
   switch these off in the plugins' settings.
 - Every answer replaces the last one. Errors are not shown; launchme asks again another time.

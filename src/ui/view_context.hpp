@@ -507,6 +507,8 @@ struct ViewContext {
     // The details page's game: its mods found in its folder (Opcje uruchamiania → Mody), a badge each on a
     // line of their own under the facts; empty: none, not scanned yet, or the badges are off.
     std::vector<GameBadge> mod_badges;
+    struct PluginPill { std::wstring text; wchar_t icon = 0; float width = 0; };
+    std::vector<PluginPill> plugin_pills; // Among the page's buttons (details_layout::pill_action): opens the plugin's choice.
     std::wstring mod_tip, mod_tip_title; // The line under the buttons: recommended mods, or what a plugin has for the game.
     std::vector<GameBadge> tech_badges; // PCGamingWiki + Anti-Cheat chips drawn at the top of Information.
     int detail_close_action = -2; // "Zamknij grę" beside Wróć while the game runs; -2 = none.

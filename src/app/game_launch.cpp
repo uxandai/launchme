@@ -160,10 +160,7 @@ void Launcher::launch() {
         if (tip.empty()) return;
         auto key = gameKey(active);
         if (!tip.plugin.empty()) { // The plugin's own page of this game; the line goes once the game has it, or with ✕.
-            if (open) {
-                for (const auto& action : plugins_.contributions("context", &active)) if (action.plugin == tip.plugin) { pluginAction(action, active); break; }
-                return;
-            }
+            if (open) { openPluginBadge(active, tip.plugin); return; }
             key = "plugin:" + tip.plugin + ":" + key;
         }
         if (open && tip.plugin.empty()) {
@@ -176,6 +173,11 @@ void Launcher::launch() {
         library_state_dirty_ = true;
         saveLibraryPreferences();
         InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (screen_ == ScreenMode::details && details_layout::pillAction(detail_action_)) { // Backlog: Gram; the focus stays on it.
+        const auto pills = pluginPills(active);
+        if (const auto at = static_cast<size_t>(detail_action_ - details_layout::pill_action); at < pills.size()) openPluginBadge(active, pills[at].plugin);
         return;
     }
     if (screen_ == ScreenMode::details && detail_action_ == -1) { back(); return; }

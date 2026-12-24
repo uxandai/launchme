@@ -2,6 +2,7 @@
 #include "settings_view.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -20,8 +21,10 @@
 // then the ones a game may have (identify, favourite, collections, versions, Zamknij grę beside
 // Wróć while it runs, the cloud after "…"), then the achievements card, the rating and the plugin card.
 namespace details_layout {
-inline constexpr int mods_action = 90003, dismiss_mods_action = 90004;
-enum class Kind { mods, dismiss_mods, back, rating, primary, close, more, cloud, collections, favorite, versions, identify, achievements, plugin, playtime, description, facts, shot, similar };
+inline constexpr int mods_action = 90003, dismiss_mods_action = 90004, pill_action = 90010; // pill_action + i: a plugin's pill.
+inline constexpr int max_pills = 2;
+inline bool pillAction(int action) { return action >= pill_action && action < pill_action + max_pills; }
+enum class Kind { mods, dismiss_mods, back, rating, primary, close, more, cloud, collections, pill, favorite, versions, identify, achievements, plugin, playtime, description, facts, shot, similar };
 // The strips' targets: a screenshot's and a similar game's action, by index; the Opis, Informacje and Czas gry cards'.
 inline constexpr int shot_action = 100000, similar_action = 200000, description_action = 90000, facts_action = 90001, playtime_action = 90002;
 inline bool shotAction(int action) { return action >= shot_action && action < similar_action; }
@@ -35,6 +38,7 @@ struct Actions {
     int facts = -2;         // The Informacje card (facts_action): Enter shows the full metadata modal.
     bool playtime = false;  // A Czas gry card (play time, last played, the plugin's comparison) even without the plugin.
     bool mod_tip = false;
+    std::array<float, max_pills> pills{}; // What a plugin says of the game (Backlog: Gram), after Kolekcje: each one's width; 0: none.
     bool badges = false;    // The game's mods: a line of badges under the facts (the facts and logo move up).
     // The rating pill ends the line of facts, after text only the renderer measures: its
     // rectangle as last drawn (Renderer::ratingLink); empty before the first frame.
@@ -88,6 +92,7 @@ struct Layout {
         if (a.versions >= 0) list.push_back({a.versions, Kind::versions}); // Zmień wersję beside Graj.
         if (a.close >= 0) list.push_back({a.close, Kind::close});
         if (a.collections >= 0) list.push_back({a.collections, Kind::collections});
+        for (int i = 0; i < max_pills; ++i) if (a.pills[static_cast<size_t>(i)] > 0) list.push_back({pill_action + i, Kind::pill});
         if (a.favorite >= 0) list.push_back({a.favorite, Kind::favorite});
         if (a.identify >= 0) list.push_back({a.identify, Kind::identify});
         list.push_back({1, Kind::more});
@@ -96,7 +101,7 @@ struct Layout {
         int line = 0;
         float x = left();
         for (const auto& [action, kind] : list) {
-            const float w = buttonWidth(kind);
+            const float w = kind == Kind::pill ? a.pills[static_cast<size_t>(action - pill_action)] : buttonWidth(kind);
             if (x > left() && x + w > right()) { ++line; x = left(); }
             items.push_back({action, kind, {x, static_cast<float>(line), x + w, 0}});
             x += w + gap;

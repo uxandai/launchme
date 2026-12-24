@@ -211,7 +211,7 @@ void Launcher::refreshPluginContributions() {
     quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()) - 1);
     overlay_selected_ = std::clamp(overlay_selected_, 0, quick_menu::count(quick_menu::store_slots, true) - 1);
     dashboard_tile_ = std::min(dashboard_tile_, dashboardTileCount() - 1);
-    if (screen_ == ScreenMode::details)
+    if (screen_ == ScreenMode::details && !details_layout::pillAction(detail_action_)) // A pill that is gone: paint().
         detail_action_ = std::clamp(detail_action_, -1, std::max({lastDetailAction(), achievementsDetailAction(), ratingDetailAction(), pluginDetailAction()}));
     dashboardEnsureVisible();
 }

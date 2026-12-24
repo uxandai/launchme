@@ -231,7 +231,7 @@ inline int stepItem(const std::vector<MenuItem>& items, int from, int direction)
 enum class Target {
     none, caption, minimize, maximize, close, search, search_clear, search_scope, tool, sidebar_row, sidebar_add, companion_card, start_card,
     companion_bubble, card, card_play, card_check, popover_clear, popover_action, scrollbar, sort, filters, size_slider, pane_primary, pane_favorite, pane_versions,
-    pane_more, pane_quick, pane_chip, pane_chip_add, pane_rating, pane_studio, bulk, menu_item, submenu_item, popover_row, popover_all,
+    pane_more, pane_quick, pane_chip, pane_plugin, pane_chip_add, pane_rating, pane_studio, bulk, menu_item, submenu_item, popover_row, popover_all,
     empty_primary, empty_secondary, grid, library_add, library_refresh, companion_more,
     sidebar_toggle, pane_resize, pane_close, pad_tip, pad_dismiss, view_mode, pane_achievements, pane_cloud, pane_backup, pane_auto_backup,
     pane_protondb, // Linux: ProtonDB and Steam Deck ratings, opening ProtonDB's page.

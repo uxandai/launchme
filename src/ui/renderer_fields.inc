@@ -627,6 +627,7 @@
     float desktop_pane_height_ = 0;
     std::vector<settings_ui::Rect> desktop_chips_;
     std::vector<settings_ui::Rect> desktop_filter_chips_;
+    std::vector<settings_ui::Rect> desktop_plugin_chips_;
     settings_ui::Rect desktop_chip_add_{}, desktop_rating_{}, desktop_protondb_{}, desktop_hardware_{}, desktop_auto_backup_{}, desktop_achievements_{}, desktop_cloud_{}, desktop_backup_{};
     std::array<settings_ui::Rect, 2> desktop_sections_{}; // The details column's Opis and Informacje headings (they fold).
     std::chrono::steady_clock::time_point skeleton_at_{}; // The last frame that drew a skeleton.

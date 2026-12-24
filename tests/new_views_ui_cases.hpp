@@ -196,7 +196,8 @@ int LauncherUiTest::newViews(HWND window) {
         // with nothing to edit; its window closes once the choice is made.
         plugins::Plugin backlog; backlog.enabled = true; backlog.manifest.id = "launchme.backlog"; backlog.manifest.sdk = 4; backlog.manifest.name = {L"Backlog", L"Backlog"};
         plugins::Contribution lists; lists.id = lists.command = "lists"; lists.kind = "badges";
-        backlog.manifest.contributions.push_back(lists); app.plugins_.plugins.push_back(backlog); app.refreshPluginContributions();
+        plugins::Contribution choice; choice.id = choice.command = "state"; choice.kind = "context"; choice.title = {L"Backlog", L"Backlog"};
+        backlog.manifest.contributions.push_back(choice); backlog.manifest.contributions.push_back(lists); app.plugins_.plugins.push_back(backlog); app.refreshPluginContributions();
         const auto answer = [&](plugins::Job::Kind kind, const std::string& response) {
             auto message = std::make_unique<PluginsMessage>();
             message->job.kind = kind; message->job.plugin = backlog.manifest.id; message->job.key = "state"; message->job.epoch = app.plugin_epoch_;
@@ -223,7 +224,21 @@ int LauncherUiTest::newViews(HWND window) {
         if (!app.catalogShown() || app.cards_.size() != 2) return 26046; // Back in the list the game's menu was opened in.
         app.openDetails(app.public_library_[0]); settle(); pictures();
         const auto shown = app.modBadges(app.public_library_[0]);
-        if (shown.empty() || shown.front().text != L"Backlog: Gram" || shown.front().icon != plugins::icons::find("play") || !capture(L"details-backlog.png")) return 26048;
+        if (shown.empty() || shown.front().text != L"Backlog: Gram" || shown.front().icon != plugins::icons::find("play")) return 26048;
+        app.paint(); // A pill among the page's buttons: right of Kolekcje, and not a badge as well.
+        const auto actions = app.detailsActions();
+        const auto pill = app.detailsLayout().rect(actions, details_layout::pill_action);
+        if (app.detail_pills_.size() != 1 || pill.right - pill.left < 120 || actions.badges) return 26055;
+        app.detail_action_ = app.collectionsDetailAction(); app.detailsMove(1, 0); settle();
+        if (app.detail_action_ != details_layout::pill_action || !capture(L"details-backlog-focus.png")) return 26056;
+        app.launch(); // Pressed: the plugin's choice, and back to this page with the focus where it was.
+        if (!app.plugin_command_pending_) return 26058;
+        answer(plugins::Job::Kind::command, R"({"page":{"title":"Backlog","dialog":true,"sections":[{"title":"ELDEN RING","items":[{"title":"Ukończone","command":"set.done","icon":"check"}]}]}})"); settle();
+        if (app.screen_ != ScreenMode::plugin_page) return 26059;
+        answer(plugins::Job::Kind::command, R"({"close":true})"); settle();
+        if (app.screen_ != ScreenMode::details || app.detail_action_ != details_layout::pill_action) return 26060;
+        app.detail_action_ = 0; settle(); pictures();
+        if (!capture(L"details-backlog.png")) return 26057;
         app.back(); settle();
         if (!app.catalogShown()) return 26049;
         app.plugins_.plugins.clear(); app.refreshPluginContributions(); app.plugin_badges_.known.clear(); app.notifications_.clear(); app.refreshRecentGames();

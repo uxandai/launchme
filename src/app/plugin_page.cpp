@@ -85,7 +85,7 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
     }
     if (!drawer && screen_ != ScreenMode::plugin_page) {
         plugin_return_.reset();
-        if (!desktop_mode_ && !stores_open_ && (screen_ == ScreenMode::library || screen_ == ScreenMode::platform_games || screen_ == ScreenMode::details))
+        if (!stores_open_ && (screen_ == ScreenMode::details || (!desktop_mode_ && (screen_ == ScreenMode::library || screen_ == ScreenMode::platform_games))))
             plugin_return_ = PluginReturn{screen_, selected_, grid_scroll_};
     }
     if (drawer) page.asDrawer();

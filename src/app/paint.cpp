@@ -378,6 +378,14 @@ void Launcher::paint(bool overlay) {
     if (screen_ == ScreenMode::details && !cards_.empty()) {
         for (auto& badge : xboxBadges(cards_[0].game)) context.mod_badges.emplace_back(std::move(badge)); // Game Pass, Offline do, Aktualizacja first.
         for (auto& badge : modBadges(cards_[0].game)) context.mod_badges.push_back(std::move(badge)); // Asks for its folder's scan the first time.
+        detail_pills_.clear(); // Buttons beside Kolekcje instead of badges.
+        for (const auto& one : pluginPills(cards_[0].game)) {
+            const auto icon = plugins::icons::find(one.badge->icon);
+            detail_pills_.push_back({one.badge->label, icon, renderer_.detailPillWidth(one.badge->label, icon != 0)});
+            std::erase_if(context.mod_badges, [&](const GameBadge& badge) { return badge.mark == GameBadge::Mark::plugin && badge.text == one.badge->label; });
+        }
+        if (details_layout::pillAction(detail_action_) && detail_action_ - details_layout::pill_action >= static_cast<int>(detail_pills_.size())) detail_action_ = 0;
+        context.plugin_pills = detail_pills_;
         context.tech_badges = techBadges(cards_[0].game);
         if (!settings_.mod_badges && !mods_.scanned.contains(gameKey(cards_[0].game))) requestModScan(cards_[0].game);
         { auto tip = detailTip(cards_[0].game); context.mod_tip = std::move(tip.text); context.mod_tip_title = std::move(tip.title); }

@@ -98,6 +98,7 @@ void Renderer::drawDetails() {
         actions.shots_scroll = media->shots_scroll; actions.similar_scroll = media->similar_scroll;
     }
     actions.badges = !context_->mod_badges.empty();
+    for (size_t i = 0; i < std::min(actions.pills.size(), context_->plugin_pills.size()); ++i) actions.pills[i] = context_->plugin_pills[i].width;
     actions.mod_tip = !context_->mod_tip.empty();
     // Per-game hash so fast fade-ins for async facts, rating and achievements stay scoped to this game.
     uint64_t ghash = 1469598103934665603ull ^ (static_cast<uint64_t>(game.app_id) * 1099511628211ull) ^ (static_cast<uint64_t>(game.source) << 40);
@@ -254,6 +255,15 @@ void Renderer::drawDetails() {
             const auto ink = buttonInk(focused(item.action), enabled);
             const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f, d = 7.5f;
             line(cx - d, cy - d, cx + d, cy + d, ink, 2.4f); line(cx - d, cy + d, cx + d, cy - d, ink, 2.4f);
+            continue;
+        }
+        if (item.kind == Kind::pill) { // Its icon, what the plugin says, and the arrow of a list.
+            const auto& pill = context_->plugin_pills[static_cast<size_t>(item.action - details_layout::pill_action)];
+            const auto ink = buttonInk(focused(item.action), enabled);
+            const float cy = (r.top + r.bottom) * 0.5f;
+            if (pill.icon) desktopGlyph(pill.icon, r.left + 31, cy, 21, ink);
+            textLine(pill.text, r.left + (pill.icon ? 50 : 22), cy, r.right - r.left - (pill.icon ? 90 : 62), action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_LEADING);
+            desktopGlyph(0xE70D, r.right - 26, cy, 13, ink);
             continue;
         }
         if (item.kind == Kind::cloud) { drawCloudGlyph((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, buttonInk(focused(item.action), enabled), context_->detail_cloud); continue; }
@@ -478,6 +488,10 @@ void Renderer::drawPlaytimeBody(settings_ui::Rect r, const std::wstring& playtim
             }
         }
     } else if (!comparison->status.empty()) textLine(comparison->status, r.left + 24, r.bottom - 40, inner, settings_body_font_.Get(), palette::muted(alpha));
+}
+
+float Renderer::detailPillWidth(const std::wstring& label, bool icon) {
+    return action_font_ ? std::min(380.0f, std::ceil(textAdvance(label, action_font_.Get())) + (icon ? 98.0f : 70.0f)) : 0.0f;
 }
 
 ui::Chip Renderer::badgeChip(const GameBadge& badge, IDWriteTextFormat* font, float height, bool on_picture) const {

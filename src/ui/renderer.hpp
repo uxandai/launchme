@@ -138,6 +138,8 @@ public:
     const std::vector<settings_ui::Rect>& desktopChips() const { return desktop_chips_; }
     const std::vector<settings_ui::Rect>& desktopFilterChips() const { return desktop_filter_chips_; }
     settings_ui::Rect desktopChipAdd() const { return desktop_chip_add_; }
+    const std::vector<settings_ui::Rect>& desktopPluginChips() const { return desktop_plugin_chips_; }
+    float detailPillWidth(const std::wstring& label, bool icon); // Szczegóły: a plugin's pill among the buttons.
     settings_ui::Rect desktopRating() const { return desktop_rating_; }
     settings_ui::Rect desktopProtonDb() const { return desktop_protondb_; }
     settings_ui::Rect desktopHardware() const { return desktop_hardware_; }

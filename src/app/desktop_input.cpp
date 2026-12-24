@@ -103,6 +103,8 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
         for (int i = 0; i < Layout::quick_count; ++i) if (L.paneQuick(i, s).contains(x, y)) return {Target::pane_quick, i};
         const auto& chips = renderer_.desktopChips();
         for (int i = 0; i < static_cast<int>(chips.size()); ++i) if (chips[static_cast<size_t>(i)].contains(x, y)) return {Target::pane_chip, i};
+        const auto& own = renderer_.desktopPluginChips();
+        for (int i = 0; i < static_cast<int>(own.size()); ++i) if (own[static_cast<size_t>(i)].contains(x, y)) return {Target::pane_plugin, i};
         if (renderer_.desktopChipAdd().contains(x, y)) return {Target::pane_chip_add, 0};
         if (renderer_.desktopRating().contains(x, y)) return {Target::pane_rating, 0};
         if (renderer_.desktopProtonDb().contains(x, y)) return {Target::pane_protondb, 0};
@@ -405,7 +407,7 @@ void Launcher::desktopContextClick(float mouse_x, float mouse_y) {
         return;
     }
     case Target::pane_primary: case Target::pane_favorite: case Target::pane_versions: case Target::pane_more: case Target::pane_quick: case Target::pane_chip:
-    case Target::pane_chip_add: case Target::pane_rating: case Target::pane_studio: case Target::pane_achievements: case Target::pane_cloud:
+    case Target::pane_plugin: case Target::pane_chip_add: case Target::pane_rating: case Target::pane_studio: case Target::pane_achievements: case Target::pane_cloud:
     case Target::pane_backup: case Target::pane_auto_backup: case Target::pane_protondb: case Target::pane_hardware:
         desktopOpenGameMenu(x, y, false);
         return;

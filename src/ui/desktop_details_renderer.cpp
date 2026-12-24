@@ -204,6 +204,8 @@ void Renderer::drawDesktopDetails() {
             desktopHot(hit, r);
         };
         outline(context_->detail_versions_action, desktop_ui::glyph::swap, tr(L"Zmień wersję")); // Beside Graj.
+        for (size_t i = 0; i < std::min<size_t>(details_layout::max_pills, context_->plugin_pills.size()); ++i)
+            outline(details_layout::pill_action + static_cast<int>(i), context_->plugin_pills[i].icon ? context_->plugin_pills[i].icon : desktop_ui::glyph::more, context_->plugin_pills[i].text);
         // While the game runs: Zamknij grę right after Wróć (the same close as its menu's).
         outline(context_->detail_close_action, desktop_ui::glyph::stop, tr(L"Zamknij grę"));
         const auto extra = [&](DetailsExtra which, wchar_t icon, const std::wstring& label, bool enabled) {

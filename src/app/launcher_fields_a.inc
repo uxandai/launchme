@@ -787,6 +787,9 @@
     void receivePluginBadges(plugins::Result& message);
     std::vector<PluginBadge> pluginBadges(const Game& game) const;
     DetailTip detailTip(const Game& game) const;
+    std::vector<PluginBadge> pluginPills(const Game& game) const; // Its badges that are buttons on Szczegóły.
+    void openPluginBadge(const Game& game, const std::string& plugin); // The plugin's own command for the game.
+    std::vector<ViewContext::PluginPill> detail_pills_; // As last drawn.
     const plugins::catalogue::Entry* pluginOffer(const std::string& id) const;
     void loadPluginCatalogue();
     bool pluginCatalogueActivate(const settings_ui::Row& row);
