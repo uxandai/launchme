@@ -327,6 +327,8 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (!capture(L"game-guide-fps-denied.png")) return 1834;
     app.overlay_snapshot_ = snapshot;
     // The same widget editor in Guide, including key-up, pad holds and mouse capture.
+    // Steam first: on Windows the game's own tile and the screenshot button would stand above it.
+    app.settings_.widget_layout.insert(app.settings_.widget_layout.begin(), {"steam", widgets::Size::square, false});
     app.dashboard_tile_ = 0;
     app.overlayKey(VK_UP); app.overlayKey(VK_RIGHT); app.overlayKey(VK_RETURN); app.overlayKey(VK_DOWN); // Up: Zasilanie, Right: organize.
     if (!app.dashboardEditing() || app.dashboard_tile_ != 0) return 1870;
