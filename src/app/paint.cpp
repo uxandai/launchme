@@ -855,10 +855,7 @@ void Launcher::paint(bool overlay) {
             context.metro_tiles.push_back(std::move(tile));
         }
     }
-    if (hubActive()) {
-        context.hub = true;
-        context.home_clock = drawer_clock::time(local_time_(), i18n::localeName());
-    }
+    hubContext(context);
     if (stripsActive()) {
         context.strips = true;
         context.strips_slanted = settings_.strips_slanted;

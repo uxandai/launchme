@@ -10,11 +10,11 @@
 
 using main_tabs::Tab;
 
-// XMB, Snitch and Glassy are built around a menu of their own; the desktop window has its sidebar.
+// XMB, Snitch, Blades and Glassy are built around a menu of their own; the desktop window has its sidebar.
 bool Launcher::homeTopFits() const {
     using Layout = AppSettings::HomeLayout;
     const auto layout = settings_.home_layout;
-    return !desktop_mode_ && layout != Layout::xmb && layout != Layout::snitch && layout != Layout::glassy;
+    return !desktop_mode_ && layout != Layout::xmb && layout != Layout::snitch && layout != Layout::glassy && layout != Layout::blades;
 }
 bool Launcher::mainTabs() const { return settings_.home_top == AppSettings::HomeTop::tabs && homeTopFits(); }
 bool Launcher::homeCategoriesOff() const { return settings_.home_top != AppSettings::HomeTop::categories && homeTopFits(); }
@@ -138,7 +138,7 @@ void Launcher::mainMoreAccept() {
 bool Launcher::mainCategoryShown() const {
     if (!mainTabsShown() || quick_open_) return false;
     if (screen_ == ScreenMode::library) return libraryTabsShown() && libraryTabs().size() > 1;
-    return screen_ == ScreenMode::shelves && categories_.size() > 1 && (metroActive() || psfiveActive() || stripsActive() || (hubActive() && !bladesActive()) || mistTop());
+    return screen_ == ScreenMode::shelves && categories_.size() > 1 && (metroActive() || psfiveActive() || stripsActive() || mistTop());
 }
 void Launcher::mainCategoryStep(int amount) {
     if (screen_ == ScreenMode::library && libraryTabsShown()) switchLibraryTab(amount); else navigationBoundary();

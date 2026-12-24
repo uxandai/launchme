@@ -305,6 +305,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     }
     if (storeTabClick(x, y)) return; // The Stores' tabs on the catalog screen.
     if (homeTabsClick(x, y)) return; // Metro / Flix "Pasek kategorii".
+    if (hubClick(x, y)) return;      // Blades: a blade, a place's tile.
     if (metroActive()) { // A Metro tab: its page, focus on the page's tile.
         if (const int tab = renderer_.metroTabAt(x, y); tab >= 0 && static_cast<size_t>(tab) < metro_pages_.size()) {
             metroFocusTabs(false);
@@ -580,6 +581,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
             glassy_layout::widgetChip(glassy_layout::chip_companion, view.width, view.height, glance_chip, comp_chip).contains(x, y))
             return true;
     }
+    if (bladesActive() && (bladeLayout().hit(x, y) >= 0 || (category_ == 0 && places::hit(hubLayout().grid().cells(places_), x, y) >= 0))) return true;
     for (size_t i = 0; i < cards_.size(); ++i) if (cardHit(i, x, y)) return true;
     if (library_view::metadata(libraryPresentation()) && !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) return true;
     return false;
@@ -708,6 +710,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     const auto glance_view = renderer_.viewport();
     const auto widget_spots = homeWidgetSpots();
     const bool glance_hover = glanceAvailable() && home_widgets::glanceArea(widget_spots, glance_hover_motion_.value).contains(mouse_x / glance_view.scale, mouse_y / glance_view.scale);
+    if (hubHover(mouse_x / glance_view.scale, mouse_y / glance_view.scale)) {}
     if (glance_hover_ != glance_hover) { glance_hover_ = glance_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
     {
         // Pasek boczny: the icon under the pointer lights up and names itself.

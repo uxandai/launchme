@@ -28,6 +28,7 @@ void Launcher::enterDown(bool repeated) {
     if (downloadsOpen()) { downloadsAccept(); return; }
     if (searchBackFocused()) { back(); return; }
     if (recentSearchFocused()) { useRecentSearch(); return; }
+    if (placeAccept()) return;
     if (!menu_open_ && !quick_open_ && !category_menu_open_ && acceptHoldsForMenu() && !focusedTileKey().empty()) {
         if (!enter_held_) { enter_held_ = true; enter_started_ = std::chrono::steady_clock::now(); }
         return;
@@ -82,7 +83,7 @@ void Launcher::cancelEnterHold() { enter_held_ = pad_enter_hold_ = settings_hold
 bool Launcher::acceptHoldsForMenu() const {
     if (glanceOpen() || companionOpen()) return false;
     if (pending_launch_ || emulationIntroActive() || menu_open_ || identifyOpen() || screen_ == ScreenMode::plugin_page || screen_ == ScreenMode::details || downloadsOpen() ||
-        cropOpen() || devicesOpen() || artworkOpen() || (categoryRailActive() && category_rail_focus_) || mainTabsFocused() || quick_open_ || metroTabsFocused() || psfiveActions() || psfiveTopFocused() || psfiveDetailsShown() || glassyTopFocused() || glassyActionsFocused() || flixRailFocused() || snitchProfileFocused() ||
+        cropOpen() || devicesOpen() || artworkOpen() || (categoryRailActive() && category_rail_focus_) || mainTabsFocused() || quick_open_ || metroTabsFocused() || psfiveActions() || psfiveTopFocused() || psfiveDetailsShown() || glassyTopFocused() || glassyActionsFocused() || flixRailFocused() || snitchProfileFocused() || placesFocused() ||
         (libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() || library_controls_.action >= 0)) ||
         searchBackFocused() || cards_.empty() || selected_ >= cards_.size()) return false;
     const auto& game = cards_[selected_].game;
@@ -96,6 +97,7 @@ void Launcher::accept() {
     if (searchBackFocused() && !friends_open_ && !menu_open_) { back(); return; }
     if (recentSearchFocused() && !friends_open_ && !menu_open_) { useRecentSearch(); return; }
     if (mainTabsFocused()) { mainTabAccept(); return; }
+    if (placeAccept()) return;
     if (metroTabsFocused()) { launch(); return; } // Enter/A on the tabs: back to the page's tile.
     if (snitchProfileFocused()) { openProfile(); return; }
     if (psfiveAccept()) return; // PSfive: a game goes down to "Graj" / "…", a button acts.
@@ -134,6 +136,7 @@ void Launcher::launch() {
     if (categoryRailActive() && category_rail_focus_ && !friends_open_ && !quick_open_) { focusCategoryRail(false); return; }
     if (metroTabsFocused() && !friends_open_ && !quick_open_ && !pending_launch_) { metroFocusTabs(false); audio_.navigate(); return; }
     if (snitchProfileFocused()) { openProfile(); return; }
+    if (placeAccept()) return;
     // No games: Accept presses the empty home's focused button (Dodaj grę, Platformy, Odśwież).
     if (emptyHomeActive()) { emptyHomeActivate(empty_focus_); return; }
     if (cards_.empty() || pending_launch_ || friends_open_ || category_menu_open_ || quick_open_) return;
@@ -201,6 +204,7 @@ void Launcher::launch() {
     if (xmbActive() && selected_ < xmb_top_.size() && xmbColumn(active)) { xmbVertical(1); return; }
     if (active.kind == GameKind::category && (flixActive() || shelfAllTile() || psfiveActive() || glassyActive())) { openCategoryLibrary(active.source_id); return; }
     if (metroActivate()) return; // Metro: store/console shortcuts slide to their page, "Wszystkie" opens the library.
+    if (active.kind == GameKind::category && bladesActive()) { if (!homeInsideEnter(GameKind::category, {}, GameSource::steam)) openCategoryLibrary(active.source_id); return; }
     if (active.kind == GameKind::category) return;
     if (active.kind == GameKind::platform) { openPlatform(active.platform); return; }
     if (active.kind == GameKind::pc_platform) { openPcLibrary(active.source); return; }

@@ -272,6 +272,7 @@ void Launcher::metroMove(int dx, int dy, bool edge_menu) {
 
 void Launcher::homePage(int amount) {
     if (mainTabsShown()) { mainTabStep(amount); return; }
+    if (hubPage(amount)) return;
     if (psfiveActive() && homeCategoriesOff()) { // Nothing at the top: the categories still change, one by one.
         if (!amount || pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ || categories_.empty()) return;
         const int next = std::clamp(static_cast<int>(category_) + amount, 0, static_cast<int>(categories_.size()) - 1);
@@ -330,7 +331,8 @@ bool Launcher::homeTabsShown() const {
     if (screen_ != ScreenMode::shelves || desktopActive() || cards_.empty() || homeCategoriesOff()) return false;
     if (metroActive()) return settings_.metro_category_tabs && !metro_pages_.empty() && metro_tiles_.size() == cards_.size();
     if (flixActive()) return settings_.flix_category_tabs && flix_rows_.size() > 1;
-    if (mistTop() || stripsActive() || (hubActive() && !bladesActive())) return categories_.size() > 1;
+    if (bladesActive()) return settings_.blades_categories && categories_.size() > 1;
+    if (mistTop() || stripsActive()) return categories_.size() > 1;
     if (psfiveActive()) return psfiveStrip() && !categories_.empty();
     return false;
 }

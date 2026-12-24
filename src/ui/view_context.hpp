@@ -679,13 +679,16 @@ struct ViewContext {
     std::wstring strips_facts;
     const finder::State* finder = nullptr; // Szukaj (finder_renderer.cpp); borrowed for the frame.
     float details_modal_progress = 0;      // Szczegóły w oknie: the card over the home, 0..1 of the way in.
-    // The Kafle and Blades homes (hub_renderer.cpp): the places' tiles under the row of games; the blades' names.
+    // The Blades home (hub_renderer.cpp): the open page, its places' tiles under the row of games, and the other blades.
     bool hub = false;
+    hub_layout::Layout hub_page;
+    bool hub_tabs = false; // The categories' strip stands in the title's place.
     std::vector<places::Tile> places;
     int place_focus = -1; // -1: the focus is in the row.
-    struct Blade { std::wstring title; wchar_t icon = 0; };
-    std::vector<Blade> blades;
-    int blade = 0;
+    struct Blade { std::wstring title; wchar_t icon = 0; float x = 0; bool left = false; }; // x: its edge's straight part, now.
+    std::vector<Blade> blades; // In the order they are drawn: the further from the page, the later.
+    std::wstring blade_title;
+    bool blade_back = false, blade_next = false; // LB and RB lead somewhere.
     std::wstring home_clock;
     float hints_inset = 0; // Blades: the button hints stand before the blades at the right.
     int stage_dim = 0;            // Scena's Przyciemnij tło (percent, one setting for every Scena).

@@ -24,6 +24,7 @@ const Case cases[] = {
     {"psfive", LauncherUiTest::psfive},
     {"snitch", LauncherUiTest::snitch},
     {"new-views", LauncherUiTest::newViews},
+    {"blades", LauncherUiTest::bladesHome},
     {"interface-drafts", LauncherUiTest::interfaceDrafts},
     {"library-perf", LauncherUiTest::libraryPerf},
     {"saves", LauncherUiTest::saves},

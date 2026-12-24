@@ -318,8 +318,10 @@ private:
     Cover* placeImage(size_t slot, const ImageBytes& bytes);
     void drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, size_t slot);
     void drawPlaceShortcut(const places::Tile& tile, D2D1_RECT_F r, float focus);
-    void drawHub();
-    void drawHubPage(const hub_layout::Layout& layout, int columns);
+    void drawHubPage();
+    // What is drawn until endEdgeFade() fades out over `reach` at the area's top and foot, and is cut at its sides; false: nothing was begun.
+    bool beginEdgeFade(D2D1_RECT_F area, float reach);
+    void endEdgeFade() { target_->PopLayer(); }
     void drawBlades();
     // The side panel's rail, and over a game the running games beside it (side_panel_renderer.cpp).
     void drawPanelRail(float x, float alpha);

@@ -1,4 +1,4 @@
-// Included after LauncherUiTest: 1.2.0's screens (side panel, Kafle, Blades…) with made-up contents.
+// Included after LauncherUiTest: 1.2.0's screens (side panel, search, details…) with made-up contents.
 // LAUNCHME_UI_ART_LIBRARY as in new_views_ui_cases.hpp.
 #include "../src/ui/hub_layout.hpp"
 #include "../src/ui/side_panel.hpp"
@@ -83,32 +83,13 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
         return all;
     }();
 
-    // ---- Kafle ----
-    app.settings_.home_layout = AppSettings::HomeLayout::hub;
-    app.showCategory(0);
-    app.focusCard(0); told(); pictures();
-    int focus = -1;
-    app.context_for_test_ = [&](ViewContext& context) { context.places = tiles; context.place_focus = focus; if (context.home_clock.empty()) context.home_clock = L"21:37"; };
-    if (!capture(L"draft-hub.png")) return 27001;
-    app.focusCard(3); told();
-    if (!capture(L"draft-hub-next.png")) return 27002;
-    focus = 3;
-    if (!capture(L"draft-hub-places.png")) return 27003;
-    focus = -1;
-
-    // ---- Blades ----
+    // ---- Blades: the home behind the drafts ----
     app.settings_.home_layout = AppSettings::HomeLayout::blades;
-    app.focusCard(3); told();
-    app.context_for_test_ = [&](ViewContext& context) {
-        context.places = tiles; context.place_focus = focus;
-        context.blades = {{tr(L"Sklepy"), glyph::shop}, {tr(L"Znajomi"), glyph::people}, {tr(L"Gry"), glyph::game}, {L"Media", glyph::music}, {tr(L"System"), glyph::settings}};
-        context.blade = 2;
-        context.hints_inset = 62 * 2 + 24;
-    };
-    if (!capture(L"draft-blades.png")) return 27010;
+    app.place_scan_ = false;
+    app.buildShelves(); app.showCategory(0);
+    app.focusCard(0); told(); pictures();
 
     // ---- The side panel: on the home ----
-    app.settings_.home_layout = AppSettings::HomeLayout::hub;
     app.focusCard(0); told();
     using side_panel::Section;
     const auto sections = [&](bool game) {
@@ -125,6 +106,7 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
         items.push_back({Section::leave, tr(L"Zasilanie"), glyph::power});
         return items;
     };
+    if (!capture(L"draft-home.png")) return 27010;
     app.friends_open_ = true; app.friends_progress_ = 1;
     drawer_page::State page;
     const auto panel = [&](ViewContext& context, bool game, Section section, bool rail) {
@@ -205,7 +187,7 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
 
     // ---- Szczegóły w oknie ----
     {
-        std::ifstream home(std::filesystem::path(folder) / L"draft-hub.png", std::ios::binary);
+        std::ifstream home(std::filesystem::path(folder) / L"draft-home.png", std::ios::binary);
         const auto scene = captures ? shareImage(std::vector<uint8_t>{std::istreambuf_iterator<char>(home), {}}) : nullptr;
         app.context_for_test_ = nullptr;
         app.openDetails(app.cards_[0].game); told();

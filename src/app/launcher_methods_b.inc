@@ -1094,8 +1094,29 @@ private:
     }
     bool snitchActive() const;
     bool stripsActive() const; // src/app/strips.cpp
-    bool hubActive() const;    // Kafle or Blades (src/app/hub.cpp).
-    bool bladesActive() const;
+    bool bladesActive() const; // The Blades home (src/app/hub.cpp).
+    struct Blade { std::string key; std::wstring title; size_t category = 0; bool parent = false; }; // parent: the tiles a console's blade was opened from.
+    std::vector<Blade> blades() const;
+    int bladeIndex() const;
+    blade_layout::Layout bladeLayout() const;
+    std::pair<size_t, size_t> hubVisible() const;
+    bool placesFocused() const;
+    void placeFocus(int index);
+    bool hubHorizontal(int amount);
+    void hubVertical(int amount);
+    bool hubPage(int amount);
+    void bladeOpen(int index);
+    bool hubBack();
+    bool hubClick(float x, float y);
+    bool hubHover(float x, float y);
+    bool tickBlades(float dt);
+    void hubContext(ViewContext& context);
+    bool refreshPlaces(bool now = false); // The first blade's tiles (src/app/places.cpp).
+    void requestPlaceShot();
+    void placeRun(places::Id id);
+    bool placeAccept();
+    void foldCollections(); // Blades: the collections as one blade of tiles.
+    void bindCollectionTile(size_t index);
     hub_layout::Layout hubLayout() const;
     void hubTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
     void stripsTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;

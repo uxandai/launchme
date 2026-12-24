@@ -185,6 +185,7 @@ constexpr FlagSetting flag_settings[] = {
     {"xmb_lower", &AppSettings::xmb_lower},
     {"xmb_compact", &AppSettings::xmb_compact},
     {"xmb_hide_meta", &AppSettings::xmb_hide_meta},
+    {"blades_categories", &AppSettings::blades_categories},
     {"strips_slanted", &AppSettings::strips_slanted},
     {"album_slanted", &AppSettings::album_slanted},
     {"psfive_text", &AppSettings::psfive_text},
@@ -1176,7 +1177,6 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "snitch") settings.home_layout = AppSettings::HomeLayout::snitch;
             else if (value == "glassy") settings.home_layout = AppSettings::HomeLayout::glassy;
             else if (value == "strips") settings.home_layout = AppSettings::HomeLayout::strips;
-            else if (value == "hub") settings.home_layout = AppSettings::HomeLayout::hub;
             else if (value == "blades") settings.home_layout = AppSettings::HomeLayout::blades;
             else if (value == "default") settings.home_layout = AppSettings::HomeLayout::shelves;
         } else if (key == "xmb_size" || key == "psfive_size" || key == "flix_size" || key == "shelves_size") {

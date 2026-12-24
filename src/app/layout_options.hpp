@@ -42,6 +42,8 @@ inline constexpr Switch switches[]{
         trKey(L"Pozostaw tytuł gry bez oznaczenia platformy.")},
     {Home::strips, Id::strips_slanted, &AppSettings::strips_slanted, trKey(L"Ukośne pasy"),
         trKey(L"Wyłączone: proste, pionowe krawędzie.")},
+    {Home::blades, Id::blades_categories, &AppSettings::blades_categories, trKey(L"Kategorie u góry"),
+        trKey(L"Pasek kategorii zamiast nazwy otwartej strony.")},
 };
 
 inline bool visible(const Switch& item, const AppSettings& s) {
@@ -91,7 +93,7 @@ inline void reset(AppSettings& s) {
         s.metro_light = defaults.metro_light;
         s.metro_title_corner = defaults.metro_title_corner;
         break;
-    case Home::hub: case Home::blades: break;
+    case Home::blades: break; // Its switch is above.
     case Home::strips: break; // Its switch is above.
     case Home::snitch:
         s.snitch_colour_icons = defaults.snitch_colour_icons;

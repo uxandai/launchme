@@ -975,7 +975,8 @@ void Launcher::setHomeLayout(int option) {
     const bool recent_count = layout == AppSettings::HomeLayout::psfive || settings_.home_layout == AppSettings::HomeLayout::psfive ||
                               layout == AppSettings::HomeLayout::snitch || settings_.home_layout == AppSettings::HomeLayout::snitch ||
                               layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy ||
-                              layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::strips;
+                              layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::strips ||
+                              layout == AppSettings::HomeLayout::blades || settings_.home_layout == AppSettings::HomeLayout::blades;
     settings_.home_layout = layout;
     category_rail_focus_ = false;
     closeCategoryMenu(); category_menu_progress_ = 0;
@@ -984,6 +985,7 @@ void Launcher::setHomeLayout(int option) {
     metro_page_ = 0; metro_scroll_ = metro_tab_ = 0; metro_tabs_ = false;
     psfive_action_ = psfive_top_ = psfive_details_ = -1;
     glassy_top_ = glassy_action_ = -1; glassy_scroll_ = 0; glassy_desc_scroll_ = 0;
+    place_focus_ = place_last_ = -1;
     closeQuick(); quick_progress_ = 0; quick_circle_valid_ = false;
     // Metro pages keep a tile per category; positions from a row layout mean nothing there.
     if (layout == AppSettings::HomeLayout::metro) for (auto& category : categories_) category.selected = 0;

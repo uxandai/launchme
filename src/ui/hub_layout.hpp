@@ -1,60 +1,100 @@
 #pragma once
-// The Kafle home (AppSettings::HomeLayout::hub): a row of the category's games, the focused one unfolded into its
-// picture, and under it the places' tiles, always there. The Blades home shows the same between its blades.
+// The Blades home (AppSettings::HomeLayout::blades). Every category is a blade: the open one is the page, the ones
+// before it stand at its left as upright tabs with a bulging edge, the ones after it at its right. The first blade has
+// the recent games, the focused one unfolded into its picture, and the places' tiles under them; the others are grids of
+// games, or of consoles, stores and collections, whose tiles open a further blade. Pure geometry, shared by the launcher
+// (src/app/hub.cpp), the renderer (hub_renderer.cpp) and the tests.
 #include "places.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 
-namespace hub_layout {
+namespace blade_layout {
 using places::Rect;
-struct Layout {
-    float width = 1600, height = 900;
-    float left = 57, right = 57;     // Kept free at the sides (Blades: its blades).
-    float top = 104;
-    static constexpr float gap = 16, foot = 88; // foot: the button hints.
-    float rowHeight() const { return std::clamp((height - top - foot) * 0.46f, 190.0f, 420.0f); }
-    float poster() const { return rowHeight() * 2.0f / 3.0f; }
-    float wide() const { return std::min(rowHeight() * 16.0f / 9.0f, (width - left - right) * 0.62f); }
-    // The focused card stands at the left; the one before it stays in view, cut by the edge.
-    void target(size_t index, size_t selected, float& x, float& y, float& size, float& aspect) const {
-        const float step = poster() + gap, focus = left;
-        size = rowHeight();
-        y = top;
-        aspect = (index == selected ? wide() : poster()) / size;
-        x = index <= selected ? focus - static_cast<float>(selected - index) * step : focus + wide() + gap + static_cast<float>(index - selected - 1) * step;
-    }
-    places::Grid grid(int columns) const { return {{left, top + rowHeight() + 40, width - right, height - foot}, columns, 2}; }
-};
+constexpr float strip = 62, bulge = 24;
+constexpr int most_before = 2, most_after = 3; // Tabs beside the page; the further blades wait off the screen.
+
+// How far a blade's edge leans towards the page at a height: out in the middle, back at both ends.
+inline float lean(float y, float height) {
+    const auto smooth = [](float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); };
+    const float at = y / std::max(1.0f, height);
+    return bulge * (smooth((at - 0.13f) / 0.13f) - smooth((at - 0.72f) / 0.13f));
 }
 
-// The blades: upright tabs with a bulging edge, the pages before the open one at the left, those after it at the right.
-namespace blade_layout {
-constexpr float strip = 62, bulge = 24, outer = 0;
 struct Layout {
     float width = 1600, height = 900;
-    int count = 5, current = 2;
-    float leftSide() const { return outer + strip * static_cast<float>(current); }
-    float rightSide() const { return width - outer - strip * static_cast<float>(count - 1 - current); }
-    // How far a blade's edge leans towards the page at a height: out in the middle, back at both ends.
-    float edge(float y) const {
-        const auto smooth = [](float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); };
-        const float at = y / std::max(1.0f, height);
-        return bulge * (smooth((at - 0.13f) / 0.13f) - smooth((at - 0.72f) / 0.13f));
-    }
-    // The strip of blade `index` at its middle height (the open page has none).
-    places::Rect tab(int index) const {
-        if (index < current) { const float x = outer + strip * static_cast<float>(index); return {x, 0, x + strip + bulge, height}; }
-        if (index > current) { const float x = width - outer - strip * static_cast<float>(count - index); return {x - bulge, 0, x + strip, height}; }
-        return {};
+    int count = 1, current = 0;
+    int before() const { return std::min(current, most_before); }
+    int after() const { return std::min(std::max(0, count - 1 - current), width < 1400 ? most_after - 1 : most_after); }
+    bool shown(int index) const { return index >= current - before() && index <= current + after() && index != current; }
+    // Where the straight part of a blade's edge stands: its right edge for the ones at the left, its left for the others.
+    float base(int index) const {
+        if (index < current) return strip * static_cast<float>(before() - (current - index) + 1);
+        if (index > current) return width - strip * static_cast<float>(after() - (index - current) + 1);
+        return width;
     }
     int hit(float x, float y) const {
         if (y < 0 || y > height) return -1;
-        for (int i = 0; i < current; ++i) if (x < outer + strip * static_cast<float>(i + 1) + edge(y)) return i;
-        for (int i = count - 1; i > current; --i) if (x > width - outer - strip * static_cast<float>(count - i) - edge(y)) return i;
+        const float out = lean(y, height);
+        for (int i = current - before(); i < current; ++i) if (x < base(i) + out) return i;
+        for (int i = current + after(); i > current; --i) if (x > base(i) - out) return i;
         return -1;
     }
-    hub_layout::Layout page() const { return {width, height, leftSide() + bulge + 44, width - rightSide() + bulge + 44, 132}; }
+    float left() const { return before() ? strip * static_cast<float>(before()) + bulge + 44 : 72.0f; }
+    float right() const { return after() ? strip * static_cast<float>(after()) + bulge + 44 : 72.0f; }
+};
+}
+
+namespace hub_layout {
+using places::Rect;
+enum class Kind { games_and_places, posters, tiles };
+struct Layout {
+    float width = 1600, height = 900;
+    float left = 72, right = 72;  // Kept free at the sides for the blades.
+    Kind kind = Kind::games_and_places;
+    float top = 128;
+    static constexpr float gap = 18, foot = 92; // foot: the button hints.
+    float room() const { return std::max(1.0f, width - left - right); }
+    float bottom() const { return height - foot; }
+
+    // ---- The row of games ----
+    float rowHeight() const { return std::clamp((bottom() - top) * 0.47f, 190.0f, 420.0f); }
+    float poster() const { return rowHeight() * 2.0f / 3.0f; }
+    float wide() const { return std::min(rowHeight() * 16.0f / 9.0f, room() * 0.62f); }
+    // The focused card stands at the left; the ones before it have gone under the edge.
+    void row(size_t index, size_t selected, float& x, float& y, float& size, float& aspect) const {
+        const float step = poster() + gap;
+        size = rowHeight();
+        y = top;
+        aspect = (index == selected ? wide() : poster()) / size;
+        x = index <= selected ? left - static_cast<float>(selected - index) * step : left + wide() + gap + static_cast<float>(index - selected - 1) * step;
+    }
+    // Narrower than the row and with more air: the tiles are not a second row of games.
+    static constexpr int place_columns = 6, place_rows = 2;
+    places::Grid grid() const {
+        const float inset = std::min(28.0f, room() * 0.02f), under = top + rowHeight() + 52;
+        return {{left + inset, under, width - right - inset, bottom() - 10}, place_columns, place_rows, 20};
+    }
+
+    // ---- The grids ----
+    static constexpr float name = 34; // Under a tile: its name.
+    int columns() const { return std::max(2, static_cast<int>((room() + gap) / ((kind == Kind::tiles ? 178.0f : 172.0f) + gap))); }
+    float cellWidth() const { return (room() - gap * static_cast<float>(columns() - 1)) / static_cast<float>(columns()); }
+    float cellHeight() const { return kind == Kind::tiles ? cellWidth() : cellWidth() * 1.5f; }
+    float rowStep() const { return cellHeight() + (kind == Kind::tiles ? name + 14 : gap + 4); }
+    // The focused row in the middle, as far as the ends allow.
+    float scroll(size_t count, size_t selected) const {
+        const auto across = static_cast<size_t>(columns());
+        const float rows = static_cast<float>((count + across - 1) / across), at = static_cast<float>(selected / across), view = bottom() - top;
+        return std::clamp(at * rowStep() - (view - cellHeight()) * 0.5f, 0.0f, std::max(0.0f, rows * rowStep() - view));
+    }
+    void cell(size_t index, float scrolled, float& x, float& y, float& size, float& aspect) const {
+        const auto across = static_cast<size_t>(columns());
+        x = left + static_cast<float>(index % across) * (cellWidth() + gap);
+        y = top + static_cast<float>(index / across) * rowStep() - scrolled;
+        size = cellHeight();
+        aspect = cellWidth() / size;
+    }
 };
 }

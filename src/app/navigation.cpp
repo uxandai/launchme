@@ -97,6 +97,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
     if (psfiveDetailsShown() && edge_menu) { if (menu_open_) dismissMenu(); psfiveDetailsHorizontal(amount); return; } // Screenshots, similar games.
     if ((psfiveActions() || psfiveTopFocused()) && edge_menu) { if (menu_open_) dismissMenu(); psfiveHorizontal(amount); return; } // "Graj" / "…", top bar.
     if (glassyActive() && edge_menu) { if (menu_open_) dismissMenu(); glassyHorizontal(amount); return; }
+    if (edge_menu && hubHorizontal(amount)) return;
     if (screen_ == ScreenMode::shelves && edge_menu && amount < 0 && selected_ == 0) {
         if (psfiveActive() || snitchActive() || glassyActive()) { navigationBoundary(); return; }
         openCategoryMenu();
@@ -402,6 +403,7 @@ void Launcher::back(bool escape) {
     }
     if (libraryBandReturn()) return; // A collection opened from Siatka's tiles: back to its tile.
     if (screen_ != ScreenMode::shelves) { showCategory(category_); return; }
+    if (placesFocused() && hubBack()) return;
     if (homeInsideOpen() && !metroTabsFocused() && !psfiveDetailsShown() && !psfiveActions() && !psfiveTopFocused() && homeInsideLeave()) return;
     if (xmbActive() && xmb_row_ >= 0) { xmbFocus(xmb_column_, -1); audio_.navigate(); return; }
     if (flixActive() && flix_row_ > 0) { flixFocus(0, categories_.empty() ? 0 : categories_[0].selected); audio_.navigate(); return; }
@@ -412,6 +414,7 @@ void Launcher::back(bool escape) {
     if (psfiveTopFocused()) { psfiveFocusTop(-1); audio_.navigate(); return; } // So does the top bar.
     if (psfiveActive() && category_ != 0) { showCategory(0); audio_.navigate(); return; } // Another shelf: back to Recent.
     if (glassyBack()) return;
+    if (hubBack()) return;
     if (categoryRailActive() && !category_rail_focus_) { focusCategoryRail(true); return; }
     if (escape) openPowerMenu(); // Home with nothing left to close: Esc shows Zasilanie.
 }
@@ -653,7 +656,7 @@ void Launcher::changeCategory(int amount) {
         if (music_.popup_open) { musicPopupKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
         if (device_popup_ && !device_popup_->overlay) { devicePopupKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
         if (psfiveActive() && settings_.psfive_details) { if (amount > 0) closeQuick(); else navigationBoundary(); return; }
-        if (psfiveActive() || ((metroActive() || snitchActive()) ? amount < 0 : amount > 0)) closeQuick();
+        if (psfiveActive() || ((metroActive() || snitchActive() || bladesActive()) ? amount < 0 : amount > 0)) closeQuick();
         return;
     }
     if (snitchActive()) {
@@ -665,6 +668,7 @@ void Launcher::changeCategory(int amount) {
     if (metroActive()) { dismissMenu(); metroMove(0, amount); return; }
     if (psfiveActive()) { dismissMenu(); psfiveVertical(amount); return; }
     if (glassyActive()) { dismissMenu(); glassyVertical(amount); return; }
+    if (bladesActive()) { dismissMenu(); hubVertical(amount); return; }
     if (category_ == 0 && amount < 0) { openQuick(); return; }
     dismissMenu();
     const int next = std::clamp(static_cast<int>(category_) + amount, 0,

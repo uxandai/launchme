@@ -293,7 +293,7 @@ void Launcher::buildShelves() {
     const bool psfive = settings_.home_layout == AppSettings::HomeLayout::psfive;
     const bool snitch = settings_.home_layout == AppSettings::HomeLayout::snitch;
     const bool glassy = settings_.home_layout == AppSettings::HomeLayout::glassy;
-    const bool strips = settings_.home_layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::hub || settings_.home_layout == AppSettings::HomeLayout::blades;
+    const bool strips = settings_.home_layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::blades;
     const size_t recent_limit = strips ? 12 : snitch ? snitch_layout::row_games : psfive ? psfive_layout::row_games : glassy ? glassy_layout::recent_games : 8;
     std::vector<const Game*> played;
     played.reserve(public_library_.size());
@@ -340,7 +340,7 @@ void Launcher::buildShelves() {
     }
     // Wszystkie gry last; with Kafle Wszystkie, Glance… also Glance and Towarzyszka, first or
     // last (homeSpecialTiles); Dodaj grę's "+" with them when it is on.
-    if (!glassy) {
+    if (!glassy && settings_.home_layout != AppSettings::HomeLayout::blades) { // Blades has them as its places' tiles.
         auto specials = homeSpecialTiles();
         if (settings_.home_tiles == AppSettings::HomeTiles::first) recent.games.insert(recent.games.begin(), specials.begin(), specials.end());
         else recent.games.insert(recent.games.end(), specials.begin(), specials.end());
@@ -512,6 +512,7 @@ void Launcher::buildShelves() {
         }
         categories_ = std::move(home);
     }
+    if (settings_.home_layout == AppSettings::HomeLayout::blades) foldCollections();
     if (glassy) {
         // Glassy treats each visible PC platform and Emulation system with games as a first-class
         // LB/RB collection (with its logo in the centered collection header).
@@ -779,6 +780,7 @@ void Launcher::rebuildCards(bool preserve_background) {
         if (glassyActive()) { glassy_top_ = glassy_action_ = -1; glassy_desc_scroll_ = 0; }
     }
     if (glassyActive()) glassyEnsureVisible(!same_list);
+    if (bladesActive()) refreshPlaces(true);
     requestVisibleArt();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -862,6 +864,7 @@ void Launcher::showCategory(size_t index) {
     rememberPlace();
     screen_ = ScreenMode::shelves;
     category_rail_focus_ = false;
+    place_focus_ = -1;
     if (index != category_) entrance_lead_ = false; // The start-up pause belongs to the first home only.
     category_ = index;
     rebuildCards();

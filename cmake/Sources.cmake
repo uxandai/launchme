@@ -331,6 +331,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/snitch.cpp
     src/app/strips.cpp
     src/app/hub.cpp
+    src/app/places.cpp
     src/app/glassy.cpp
     src/app/achievements.cpp
     src/app/earned_achievements.cpp

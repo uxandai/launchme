@@ -19,12 +19,10 @@
 #include <cstdio>
 #include <thread>
 
-namespace {
-
-constexpr size_t max_screenshot_read_bytes = 48 * 1024 * 1024;
+constexpr static size_t max_screenshot_read_bytes = 48 * 1024 * 1024;
 
 // A screenshot's file when it is a picture the decoder takes, else `spare` (Steam's own thumbnail); null for neither.
-ImageBytes readScreenshot(const std::filesystem::path& file, const std::filesystem::path& spare) {
+ImageBytes readScreenshotFile(const std::filesystem::path& file, const std::filesystem::path& spare) {
     for (const auto* path : {&file, &spare}) {
         if (path->empty()) continue;
         auto bytes = file_io::readBytes(*path, max_screenshot_read_bytes);
@@ -34,6 +32,7 @@ ImageBytes readScreenshot(const std::filesystem::path& file, const std::filesyst
     return {};
 }
 
+namespace {
 constexpr uint64_t capture_cooldown_ms = 900;
 
 bool isModifierVk(uint32_t vk) {
@@ -451,7 +450,7 @@ void Launcher::syncScreenshotGroupCovers() {
     auto post = uiPost();
     work_.start([post, generation, fallbacks = std::move(fallbacks)] {
         for (const auto& job : fallbacks) {
-            auto shared = readScreenshot(job.file, job.fallback);
+            auto shared = readScreenshotFile(job.file, job.fallback);
             if (!shared) continue;
             post([generation, slot = job.slot, shared = std::move(shared)](Launcher& app) mutable {
                 if (generation != app.screenshots_.group_cover_generation || !app.screenshotsOpen()) return;
@@ -529,7 +528,7 @@ void Launcher::pumpScreenshotThumbnails() {
         ++screenshots_.thumbs_reading;
         const bool started = runOnWorker([file, spare] {
             for (int attempt = 1;; ++attempt) {
-                if (auto picture = readScreenshot(file, spare)) return picture;
+                if (auto picture = readScreenshotFile(file, spare)) return picture;
                 if (attempt == attempts) return ImageBytes{};
                 std::this_thread::sleep_for(std::chrono::milliseconds(300)); // Steam may still be writing it.
             }
@@ -568,7 +567,7 @@ void Launcher::requestScreenshotFull() {
     const auto id = entry->id;
     auto post = uiPost();
     work_.start([post, generation, path, spare, id] {
-        auto shared = readScreenshot(path, spare);
+        auto shared = readScreenshotFile(path, spare);
         if (!shared) return;
         post([generation, id, shared = std::move(shared)](Launcher& app) mutable {
             if (generation != app.screenshots_.full_generation || !app.screenshotsOpen() || !app.screenshots_.ui.viewer_open) return;

@@ -159,6 +159,21 @@
         std::wstring title;     // The row's own, and its own tiles, while the list stands there.
         std::vector<Game> games;
     } home_inside_;
+    // The Blades home: the first blade's tiles and their focus (-1: the games have it), and the blades' motion.
+    std::vector<places::Tile> places_;
+    int place_focus_ = -1, place_last_ = -1;
+    uint64_t places_at_ = 0;
+    std::string place_shot_id_;
+    ImageBytes place_shot_; // The newest screenshot.
+    bool place_scan_ = true; // Tests: no look through the disk for screenshots.
+    struct BladeMotion {
+        struct Tab { std::string key; std::wstring title; size_t category = 0; bool left = false, shown = false; float from = 0, to = 0; };
+        std::vector<Tab> tabs;
+        std::optional<Tab> leaving;
+        std::string open;
+        float width = 0, progress = 1;
+        float x(const Tab& tab) const;
+    } blade_motion_;
     launcher_state::Phone phone_; // launchme on the phone (phone.cpp).
     std::function<romm::Services()> romm_services_; // Tests: a server without the network.
     launcher_state::EmulatorSetup emu_setup_;

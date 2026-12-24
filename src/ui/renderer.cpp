@@ -243,7 +243,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         } else if (context.glassy) {
             drawGlassy();
         } else if (context.hub && !scanning_ && !cards.empty()) {
-            if (context.blades.empty()) drawHub(); else drawBlades();
+            drawBlades();
         } else if (context.strips && !scanning_ && !cards.empty()) {
             drawStrips();
         } else if (context.flix && !scanning_ && !cards.empty()) {

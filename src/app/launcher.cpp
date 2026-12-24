@@ -530,7 +530,7 @@ void Launcher::snapCardsForTransition() {
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
-        else if (hubActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (bladesActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -582,7 +582,7 @@ void Launcher::snapCardsForTransition() {
         card.size = target_size;
         card.aspect = aspect;
         card.opacity = 1.0f;
-        card.emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !flixRailFocused() && !mainTabsFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
+        card.emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !placesFocused() && !flixRailFocused() && !mainTabsFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
             !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() ||
                                     (libraryOverview() && library_controls_.action >= 0))) ? 1.0f : 0.0f;
         if (renderer_.hasCover(i) || renderer_.hasPoster(i)) card.cover_opacity = 1.0f;
@@ -803,6 +803,8 @@ void Launcher::tick() {
         else needs_paint = true;
     } else band_scroll_ = grid_scroll_; // Shown fresh: in place at once.
     float focus_x = 0, focus_y = 0, focus_w = 0, focus_h = 0; // The focused card's resting rectangle.
+    needs_paint |= tickBlades(dt);
+    needs_paint |= refreshPlaces();
     if (metro) { // The Metro tab strip glides with the pages.
         const float page = static_cast<float>(metro_page_);
         metro_tab_ += (page - metro_tab_) * ease_x;
@@ -848,7 +850,7 @@ void Launcher::tick() {
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
-        else if (hubActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (bladesActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -908,12 +910,12 @@ void Launcher::tick() {
             const size_t wave_first = fixed_row || !selected_ ? 0 : selected_ - 1;
             delay = grid ? std::min<size_t>(i, 10) * 0.035f : static_cast<float>(i > wave_first ? i - wave_first : 0) * 0.09f;
         }
-        if ((mist || libraryWall() || stripsActive() || hubActive()) && card.size > 0 && std::abs(card.aspect - aspect) > 0.001f) {
+        if ((mist || libraryWall() || stripsActive() || bladesActive()) && card.size > 0 && std::abs(card.aspect - aspect) > 0.001f) {
             card.aspect += (aspect - card.aspect) * ease_x;
             needs_paint = true;
         } else card.aspect = aspect;
         if (i == selected_) { focus_x = target_x; focus_y = target_y; focus_w = target_size * aspect; focus_h = target_size; }
-        const float emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !flixRailFocused() && !mainTabsFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
+        const float emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !placesFocused() && !flixRailFocused() && !mainTabsFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
             !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() ||
                                     (libraryOverview() && library_controls_.action >= 0))) ? 1.0f : 0.0f; // Przegląd: its panel's buttons.
         // PSfive at start-up: the row slides in from the right, small, tile after tile, then the first
@@ -1105,7 +1107,7 @@ void Launcher::tick() {
     }
     // Drawer clock (and PSfive's in its top bar): one repaint when the displayed minute changes,
     // also while idle. The local time is read at most once a second (and right at the minute boundary).
-    if ((friends_open_ && !friends_list_) || (psfive && settings_.psfive_clock) || snitchActive() || (glassyActive() && settings_.glassy_clock)) {
+    if ((friends_open_ && !friends_list_) || (psfive && settings_.psfive_clock) || snitchActive() || bladesActive() || (glassyActive() && settings_.glassy_clock)) {
         const auto ms = GetTickCount64();
         if (ms >= clock_check_at_) {
             const auto local = local_time_();

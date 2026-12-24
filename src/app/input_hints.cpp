@@ -335,7 +335,8 @@ void Launcher::buttonHints(ViewContext& context) const {
         if (scanning_ || (cards_.empty() && libraryLoading())) return;
         // Enter / A as the focus target takes it: a category of the rail or a tab returns to its
         // tiles, PSfive's buttons and top bar act themselves; a tile its game's action.
-        if (cards_.empty()) add(HintButton::accept, empty_library::label(empty_focus_)); // Empty library: its focused button.
+        if (placesFocused()) add(HintButton::accept, tr(L"Otwórz"));
+        else if (cards_.empty()) add(HintButton::accept, empty_library::label(empty_focus_)); // Empty library: its focused button.
         else if ((categoryRailActive() && category_rail_focus_) || metroTabsFocused()) add(HintButton::accept, tr(L"Wybierz"));
         else if (psfiveTopFocused()) add(HintButton::accept, psfive_top_ < static_cast<int>(psfiveTabs().size()) ? tr(L"Wybierz") : tr(L"Otwórz"));
         else if (psfiveActions()) {
@@ -349,10 +350,10 @@ void Launcher::buttonHints(ViewContext& context) const {
             else add(HintButton::accept, tr(L"Menu gry"));
         } else play();
         add(HintButton::search, tr(L"Szukaj"));
-        if (!cards_.empty()) addTrailerHint();
+        if (!cards_.empty() && !placesFocused()) addTrailerHint();
         // LB/RB, Page Up/Down: Metro's pages, the categories everywhere else (Snitch has none).
         if (mainTabs()) add(HintButton::shoulders, tr(L"Zakładki"));
-        else if (metroActive()) add(HintButton::shoulders, tr(L"Strony"));
+        else if (metroActive() || bladesActive()) add(HintButton::shoulders, tr(L"Strony"));
         else if (!snitchActive() && categories_.size() > 1 && !cards_.empty()) add(HintButton::shoulders, tr(L"Kategorie"));
         add(HintButton::drawer, tr(L"Widżety"));
         add(HintButton::home, mainTabs() ? tr(L"Więcej") : tr(L"Menu"));

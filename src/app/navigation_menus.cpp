@@ -13,7 +13,7 @@ void Launcher::bottomBar() { if (mainTabs()) navigationBoundary(); else openQuic
 
 void Launcher::openQuick() {
     if (mainTabs()) { mainTabFocus(mainTabIndex()); if (mainTabsFocused()) audio_.navigate(); return; }
-    if ((category_ != 0 && !metroActive() && !psfiveActive() && !flixActive()) || pending_launch_ || friends_open_ || category_menu_open_) return;
+    if ((category_ != 0 && !bladesActive() && !metroActive() && !psfiveActive() && !flixActive()) || pending_launch_ || friends_open_ || category_menu_open_) return;
     dismissMenu();
     snitch_profile_focus_ = false;
     metro_tabs_ = false;
@@ -292,7 +292,7 @@ void Launcher::openContextMenu() {
         return;
     }
     if (categoryRailActive() && category_rail_focus_) return;
-    if (metroTabsFocused() || psfiveTopFocused()) return; // The tab strip / top bar has no game.
+    if (metroTabsFocused() || psfiveTopFocused() || placesFocused()) return; // The tab strip / top bar / a place has no game.
     // A dialog above the screen (Zidentyfikuj grę, a collection, the file picker) owns the input: a
     // menu opened beneath it would take D-pad and A while hidden (Ukryj, Wyklucz, Zamknij grę).
     // (The walkthrough opens it on purpose to show it.)

@@ -197,6 +197,32 @@ void Renderer::drawLayoutScene(int option, D2D1_RECT_F picture, float time, floa
             frame(x, y, poster_w, poster_h, faded(ring, focused), 1.5f);
         }
     } else if (option == 6) {
+        // Blades: a row of games with the focused one unfolded, tiles under it, tabs with a bulging edge at the right.
+        rect(0, 0, scene_width, scene_height, white(0.05f), 4);
+        constexpr float edge = 14, games = 26, game_h = 36, narrow = 24, wide = 60, page = 184;
+        rect(edge, 10, 34, 6, label, 2);
+        target_->PushAxisAlignedClip(D2D1::RectF(left + (edge - 2) * scale, top, left + page * scale, top + scene_height * scale), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        float x = edge - horizontal * (narrow + 5);
+        for (int card = 0; card < 7; ++card) {
+            const float f = closeness(static_cast<float>(card) - horizontal), w = std::lerp(narrow, wide, f);
+            rect(x, games, w, game_h, mix(mix(muted, dim, 0.2f * static_cast<float>(card % 3)), focus_ink, f * (1 - vertical)), 3);
+            frame(x, games, w, game_h, faded(ring, f * (1 - vertical)), 3);
+            x += w + 5;
+        }
+        target_->PopAxisAlignedClip();
+        for (int tile = 0; tile < 8; ++tile) {
+            const float w = 36, tx = edge + 4 + static_cast<float>(tile % 4) * (w + 5), ty = 70 + static_cast<float>(tile / 4) * 17;
+            const float f = tile == 0 ? vertical : 0.0f;
+            rect(tx, ty, w, 14, mix(dim, focus_ink, f), 2.5f);
+            frame(tx, ty, w, 14, faded(ring, f), 2.5f);
+        }
+        for (int blade = 0; blade < 3; ++blade) {
+            const float bx = 192 + static_cast<float>(blade) * 14;
+            rect(bx, 0, 60, scene_height, white(0.12f + 0.05f * static_cast<float>(blade)), 0);
+            rect(bx - 3, 20, 6, 62, white(0.12f + 0.05f * static_cast<float>(blade)), 3);
+            rect(bx + 4, 34, 3, 26, faded(label, 0.7f), 1);
+        }
+    } else if (option == 7) {
         // Glassy: three floating smoked frosted-glass columns (list, poster showcase, logo + visualizer / description + actions).
         rect(0, 0, scene_width, scene_height, white(0.06f), 4);
         // Three glass columns.
@@ -236,7 +262,7 @@ void Renderer::drawLayoutScene(int option, D2D1_RECT_F picture, float time, floa
         rect(169, 91, 30, 9, mix(light, focus_ink, vertical), 4.5f);
         frame(169, 91, 30, 9, faded(ring, vertical), 4.5f);
         rect(203, 91, 21, 9, light, 4.5f);
-    } else if (option == 7) {
+    } else if (option == 8) {
         // Strips: slanted strips over the whole height, the wide one moving to the next.
         rect(0, 0, scene_width, scene_height, white(0.04f), 4);
         constexpr float narrow = 26, wide = 92, tilt = 13;

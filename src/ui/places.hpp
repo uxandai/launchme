@@ -1,6 +1,6 @@
 #pragma once
 // Places: the tiles that lead to a part of launchme (Wszystkie gry, Sklepy, Zrzuty ekranu, Glance…), each with a word
-// on what is there now. They stand under the recent games of the Kafle and Blades homes and at the top of the side
+// on what is there now. They stand under the recent games of the Blades home and at the top of the side
 // panel. Pure geometry and state: the launcher (src/app/places.cpp), the renderer and the tests share it.
 #include "settings_view.hpp"
 
@@ -12,7 +12,7 @@
 
 namespace places {
 using settings_ui::Rect;
-enum class Id { search, library, stores, downloads, screenshots, glance, friends, emulation, collections, music, profile, achievements, assistant, phone, settings, power };
+enum class Id { search, library, stores, downloads, screenshots, glance, friends, emulation, platforms, collections, music, profile, achievements, assistant, phone, settings, power };
 struct Tile {
     Id id = Id::library;
     std::wstring title, text; // text: right under the title, smaller.

@@ -146,7 +146,7 @@ struct AppSettings {
     // psfive: PS5-style row of the recent games on top of a full-screen background, then Biblioteka.
     // glassy: three floating smoked frosted-glass panels (library list, poster showcase, logo + description/actions).
     // strips: every tile a strip from the top of the screen to its foot, slanted or straight; the focused one wide.
-    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy, strips, hub, blades };
+    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, blades, glassy, strips };
     HomeLayout home_layout = HomeLayout::shelves;
     bool glance = true; // Default home's shortcut-only gaming hub (G / right trigger).
     // The Stores' built-in tabs (src/app/store_hub.cpp): Launchery (install a store client or a front
@@ -661,6 +661,7 @@ struct AppSettings {
     bool metro_light = false;
     // Snitch: the dock's News/eShop/Album/Controllers discs in colour, as on the real Switch.
     bool snitch_colour_icons = false;
+    bool blades_categories = false; // Blades: the categories as a strip at the top too.
     bool strips_slanted = true; // Strips: slanted edges, or straight ones.
     bool album_slanted = true;  // The library's Album: a slanted edge and a leaning poster, or both straight.
     // Glassy: three smoked frosted-glass columns with subtle customisation.

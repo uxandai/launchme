@@ -174,7 +174,6 @@ std::string settingsText(const AppSettings& settings) {
                                  settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" :
                                  settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" :
                                  settings.home_layout == AppSettings::HomeLayout::strips ? "strips" :
-                                 settings.home_layout == AppSettings::HomeLayout::hub ? "hub" :
                                  settings.home_layout == AppSettings::HomeLayout::blades ? "blades" : "default") << '\n';
     output << "psfive_size=" << settings.psfive_size << '\n';
     output << "psfive_clock=" << settings.psfive_clock << '\n';
@@ -202,6 +201,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "xmb_lower=" << settings.xmb_lower << '\n';
     output << "xmb_compact=" << settings.xmb_compact << '\n';
     output << "xmb_hide_meta=" << settings.xmb_hide_meta << '\n';
+    output << "blades_categories=" << settings.blades_categories << '\n';
     output << "strips_slanted=" << settings.strips_slanted << '\n';
     output << "album_slanted=" << settings.album_slanted << '\n';
     output << "psfive_text=" << settings.psfive_text << '\n';

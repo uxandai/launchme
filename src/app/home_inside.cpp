@@ -7,8 +7,9 @@
 #include <algorithm>
 
 namespace {
-constexpr size_t most_games = 24; // The rest: the last tile, the whole library.
+constexpr size_t most_games = 24, most_on_blade = 300; // The rest: the last tile, the whole library.
 std::string tileKey(const Game& tile) {
+    if (tile.kind == GameKind::category) return "collection:" + tile.source_id;
     return tile.kind == GameKind::platform ? "platform:" + text_encoding::utf8Lenient(tile.platform) : "store:" + std::to_string(static_cast<int>(tile.source));
 }
 }
@@ -20,11 +21,13 @@ std::vector<Game> Launcher::homeInsideGames(const Game& tile) const {
     std::vector<Game> games;
     if (tile.kind == GameKind::platform) { if (const auto* found = consoleGames(tile.platform)) games = *found; }
     else if (tile.kind == GameKind::pc_platform) games = pcSourceGames(platformSource(tile.source));
+    else if (tile.kind == GameKind::category) { if (const auto* found = findCategory(tile.source_id)) games = found->games; }
     std::erase_if(games, [&](const Game& game) { return !isGame(game) || locallyHidden(game); });
     std::stable_sort(games.begin(), games.end(), [](const Game& a, const Game& b) {
         return a.last_played != b.last_played ? a.last_played > b.last_played : a.installed && !b.installed;
     });
-    if (games.size() > most_games) games.resize(most_games);
+    const size_t most = settings_.home_layout == AppSettings::HomeLayout::blades ? most_on_blade : most_games;
+    if (games.size() > most) games.resize(most);
     return games;
 }
 
@@ -39,12 +42,14 @@ bool Launcher::homeInsideApply() {
     if (games.empty()) return false;
     inside.tile = *tile;
     inside.at = static_cast<size_t>(tile - category->games.begin());
-    Game back;
-    back.kind = GameKind::back;
-    back.name = tr(L"Wstecz");
-    back.platform = category->title;
-    games.insert(games.begin(), std::move(back));
-    games.push_back(inside.tile); // The whole library.
+    if (settings_.home_layout != AppSettings::HomeLayout::blades) { // Its blade closes by itself.
+        Game back;
+        back.kind = GameKind::back;
+        back.name = tr(L"Wstecz");
+        back.platform = category->title;
+        games.insert(games.begin(), std::move(back));
+        games.push_back(inside.tile); // The whole library.
+    } else if (games.size() >= most_on_blade) games.push_back(inside.tile);
     inside.title = category->title;
     category->title = inside.tile.name;
     inside.games = std::exchange(category->games, std::move(games));
@@ -52,9 +57,9 @@ bool Launcher::homeInsideApply() {
 }
 
 bool Launcher::homeInsideEnter(GameKind kind, const std::wstring& platform, GameSource source) {
-    if (!settings_.home_inside || homeInsideOpen() || desktop_mode_ || screen_ != ScreenMode::shelves || xmbActive() || snitchActive()) return false;
+    if ((!settings_.home_inside && !bladesActive()) || homeInsideOpen() || desktop_mode_ || screen_ != ScreenMode::shelves || xmbActive() || snitchActive()) return false;
     const auto focused = selected_ < cards_.size() ? cards_[selected_].game : Game{};
-    if (focused.kind != kind || (kind == GameKind::platform ? focused.platform != platform : focused.source != source)) return false; // Asked for from elsewhere.
+    if (focused.kind != kind || (kind == GameKind::platform ? focused.platform != platform : kind == GameKind::pc_platform && focused.source != source)) return false; // Asked for from elsewhere.
     const auto row = std::find_if(categories_.begin(), categories_.end(), [&](const Category& one) {
         return std::any_of(one.games.begin(), one.games.end(), [&](const Game& game) { return game.kind == kind && tileKey(game) == tileKey(focused); });
     });
@@ -63,7 +68,7 @@ bool Launcher::homeInsideEnter(GameKind kind, const std::wstring& platform, Game
     home_inside_.category = row->id;
     home_inside_.tile = focused;
     if (!homeInsideApply()) { home_inside_ = {}; return false; }
-    homeInsideShow(static_cast<size_t>(row - categories_.begin()), 1); // The first game, right of Back.
+    homeInsideShow(static_cast<size_t>(row - categories_.begin()), bladesActive() ? 0 : 1); // The first game, right of Back.
     audio_.drawer();
     return true;
 }
