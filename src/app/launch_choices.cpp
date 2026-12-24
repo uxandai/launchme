@@ -252,7 +252,7 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
 
 void Launcher::customEditorOption(int index) {
     auto& ui = custom_editor_;
-    if (!ui.open || index < 0 || index >= ui.optionCount()) return;
+    if (!ui.open || !ui.optionOn(index)) return;
     if (ui.focus == custom_game_ui::Item::option && ui.option == index) return;
     ui.option = index;
     ui.focus = custom_game_ui::Item::option;
@@ -264,7 +264,7 @@ void Launcher::customEditorOption(int index) {
 // Left/Right on an option: a choice steps back or on (never into the picker), a switch flips.
 void Launcher::customEditorOptionStep(int step) {
     auto& ui = custom_editor_;
-    if (ui.option < 0 || ui.option >= ui.optionCount()) return;
+    if (!ui.optionOn(ui.option)) return;
     auto& option = ui.options[static_cast<size_t>(ui.option)];
     if (option.location()) return;
     auto& choices = launch_choices_;
@@ -303,7 +303,7 @@ void Launcher::customEditorOptionStep(int step) {
 // A or a click: a switch flips, a choice opens its list.
 void Launcher::customEditorOptionAccept() {
     auto& ui = custom_editor_;
-    if (ui.option < 0 || ui.option >= ui.optionCount()) return;
+    if (!ui.optionOn(ui.option)) return;
     const auto& option = ui.options[static_cast<size_t>(ui.option)];
     if (option.location()) {
         std::filesystem::path folder(option.value);
@@ -327,7 +327,7 @@ void Launcher::customEditorDropdown(Item owner, int index) {
         list.index = ui.mod_row;
         list.items = modsPanelMethodLabels(&list.chosen);
     } else {
-        if (index < 0 || index >= ui.optionCount()) return;
+        if (!ui.optionOn(index)) return;
         const auto& choices = launch_choices_;
         const auto kind = ui.options[static_cast<size_t>(index)].kind;
         if (kind == Kind::display_platform) {
@@ -425,7 +425,7 @@ void Launcher::customEditorDropdownChoose(int item) {
         customEditorFocus(Item::mod_action);
         return;
     }
-    if (list.index < 0 || list.index >= ui.optionCount()) return;
+    if (!ui.optionOn(list.index)) return;
     auto& choices = launch_choices_;
     const auto kind = ui.options[static_cast<size_t>(list.index)].kind;
     if (kind == Kind::display_platform && item < static_cast<int>(choices.display_platforms.size()) &&
@@ -460,7 +460,7 @@ void Launcher::customEditorDropdownChoose(int item) {
 
 void Launcher::customEditorOptionMore() {
     auto& ui = custom_editor_;
-    if (!ui.open || ui.option < 0 || ui.option >= ui.optionCount()) return;
+    if (!ui.open || !ui.optionOn(ui.option)) return;
     const auto kind = ui.options[static_cast<size_t>(ui.option)].kind;
     const auto game = launch_choices_.game;
     if (kind == Kind::log || kind == Kind::aurelia_log) { // The logs' folder (made when there are none yet).

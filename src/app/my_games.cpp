@@ -481,6 +481,8 @@ void Launcher::customEditorSave() {
     if (!ui.open) return;
     const auto fail = [&](std::wstring message, Item focus) {
         ui.error = std::move(message);
+        if (const int row = custom_game_ui::row(focus); ui.tabs() && row < field_count && !ui.shows(row))
+            for (const auto page : {Tab::launch, Tab::scripts}) { ui.tab = page; if (ui.shows(row)) break; } // The field's own page.
         customEditorFocus(focus);
         InvalidateRect(hwnd_, nullptr, FALSE);
     };
@@ -566,6 +568,8 @@ void Launcher::launchEditorSave() {
     auto& ui = custom_editor_;
     const auto fail = [&](std::wstring message, Item focus) {
         ui.error = std::move(message);
+        if (const int row = custom_game_ui::row(focus); ui.tabs() && row < field_count && !ui.shows(row))
+            for (const auto page : {Tab::launch, Tab::scripts}) { ui.tab = page; if (ui.shows(row)) break; } // The field's own page.
         customEditorFocus(focus);
         InvalidateRect(hwnd_, nullptr, FALSE);
     };

@@ -19,6 +19,11 @@ on:
     tags:
       - "v[0-9]*"
   workflow_dispatch:
+    inputs:
+      windows_tests:
+        description: Screens to click through on Windows (launcher_ui_tests, by their switches without --), their pictures kept as an artifact
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -91,6 +96,42 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: bash tools/release-upload.sh "build/installer/launchme-$VERSION-win64-setup.exe" "build/installer/launchme-$VERSION-win64.zip"
+
+  windows-tests:
+    name: Windows screens
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_tests != ''
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the screen tests
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:RUSTUP_TOOLCHAIN = 'stable'
+          cmake -S . -B build/temp/tests -A x64 -DBUILD_TESTING=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/temp/tests --config Release --target launcher_ui_tests --parallel
+          exit $LASTEXITCODE
+      - name: Click through them
+        shell: pwsh
+        env:
+          SCREENS: ${{ inputs.windows_tests }}
+        run: |
+          $exe = Get-ChildItem build/temp/tests -Recurse -Filter launcher_ui_tests.exe | Select-Object -First 1
+          $failed = 0
+          foreach ($screen in ($env:SCREENS -split '\s+' | Where-Object { $_ -match '^[a-z0-9-]+$' })) {
+            $env:LAUNCHME_UI_CAPTURE_DIR = Join-Path $PWD "shots/$screen"
+            $run = Start-Process $exe.FullName -ArgumentList "--$screen" -WorkingDirectory $exe.DirectoryName -PassThru -NoNewWindow -Wait
+            Write-Host "${screen}: $($run.ExitCode)"
+            if ($run.ExitCode) { $failed = 1 }
+          }
+          exit $failed
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-screens
+          path: shots
 
   linux:
     name: Linux AppImage

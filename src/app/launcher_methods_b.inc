@@ -578,6 +578,12 @@ private:
     bool savesPage() const;
     void saveCenterLoad(bool force);
     std::vector<settings_ui::Row> saveCenterRows();
+    void attachSettingsHero(); // settings_hero.cpp
+    void soundHero(settings_ui::Hero& hero) const;
+    void padHero(settings_ui::Hero& hero) const;
+    void savesHero(settings_ui::Hero& hero) const;
+    void emulationHero(settings_ui::Hero& hero) const;
+    void phoneHero(settings_ui::Hero& hero) const; // phone.cpp
     bool saveCenterActivate(const settings_ui::Row& row);
     bool saveCenterChoose(const settings_ui::Row& row);
     const Game* saveGame(const std::string& key) const;
@@ -1226,6 +1232,7 @@ private:
     bool psfiveAllTile() const;
     bool psfiveButtons() const; // The focused tile is a game with buttons.
     // The buttons have the focus (not while the details under them are shown: the sheet has it).
+    int psfiveActionCount() const { return psfive_layout::action_count + (psfive_pill_.width > 0 ? 1 : 0); }
     bool psfiveActions() const { return psfive_action_ >= 0 && psfive_details_ < 0 && psfiveActive() && psfiveButtons(); }
     void psfiveFocusAction(int action);
     // The top bar (Up from the row): three category tabs, optional "Więcej...", Widgets (drawer)

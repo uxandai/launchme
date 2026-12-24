@@ -36,7 +36,8 @@ inline constexpr wchar_t library = 0xE8F1, manual = 0xE82D, history = 0xE81C, st
     swap = 0xE8AB, // Zmień wersję: another copy of the game.
     monitor = 0xE770, // Gry Windows (first steps).
     link = 0xE71B, // Połącz z inną grą….
-    phone = 0xE8EA,
+    phone = 0xE8EA, keyboard = 0xE765,
+    camera = 0xE722, record = 0xE7C8, mute = 0xE74F, volume = 0xE767, headphones = 0xE7F6, appearance = 0xE771,
     music = 0xE8D6; // Soundtracki.
 }
 

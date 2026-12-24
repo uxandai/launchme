@@ -241,13 +241,31 @@ int LauncherUiTest::newViews(HWND window) {
         if (!capture(L"details-backlog.png")) return 26057;
         app.back(); settle();
         if (!app.catalogShown()) return 26049;
-        app.plugins_.plugins.clear(); app.refreshPluginContributions(); app.plugin_badges_.known.clear(); app.notifications_.clear(); app.refreshRecentGames();
         choose(library_view::View::grid); settle();
     }
 
     // ---- Strips ----
     app.back(); settle();
     if (app.screen_ != ScreenMode::shelves) return 26019;
+    { // PSfive: what the plugin says is a third button beside "…"; pressed, the plugin's choice opens.
+        app.settings_.home_layout = AppSettings::HomeLayout::psfive;
+        app.buildShelves(); app.showCategory(0); settle();
+        const auto key = gameKey(app.public_library_[0]);
+        const auto at = static_cast<size_t>(std::find_if(app.cards_.begin(), app.cards_.end(), [&](const auto& card) { return gameKey(card.game) == key; }) - app.cards_.begin());
+        if (!app.psfiveActive() || at >= app.cards_.size()) return 26061;
+        app.focusCard(at); settle(); pictures(); app.paint();
+        if (app.psfive_pill_.width < 120 || app.psfiveActionCount() != 3) return 26062;
+        app.psfiveFocusAction(0); app.psfiveHorizontal(1); app.psfiveHorizontal(1); settle();
+        if (app.psfive_action_ != 2 || !capture(L"psfive-backlog.png")) return 26063;
+        const auto r = psfive_layout::action(2, view.height, app.psfiveScale(), 0, app.psfiveRaise(), app.psfive_pill_.width);
+        if (psfive_layout::hitAction((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, view.height, app.psfiveScale(), app.psfiveRaise(), app.psfive_pill_.width) != 2) return 26064;
+        app.psfiveActivate();
+        if (!app.plugin_command_pending_) return 26065;
+        app.plugin_command_pending_ = false;
+        app.plugins_.plugins.clear(); app.refreshPluginContributions(); app.plugin_badges_.known.clear(); app.notifications_.clear(); app.refreshRecentGames();
+        app.paint();
+        if (app.psfive_pill_.width > 0 || app.psfive_action_ > 1) return 26066;
+    }
     app.settings_.home_layout = AppSettings::HomeLayout::strips;
     app.buildShelves(); app.showCategory(0);
     if (!app.stripsActive() || app.cards_.size() < 8 || app.snitchActive() || app.shelfPosters()) return 26020;

@@ -390,7 +390,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         return library_manager_ui::Layout::of(view.width, view.height, library_dialog_).hit(library_dialog_, x, y) != -3;
     case Modal::custom_editor: {
         if (custom_editor_.dropdown.open) return custom_game_ui::Layout::of(custom_editor_, view.width, view.height).dropdownAt(x, y) >= 0;
-        const auto hit = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(x, y, custom_editor_.editing());
+        const auto hit = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(x, y);
         return hit && custom_game_ui::field(*hit) < 0;
     }
     case Modal::metadata:
@@ -577,7 +577,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     }
     if (categoryRailActive() && category_rail::Layout{view.width, view.height, categories_.size(), category_}.hit(x, y) >= 0) return true;
     if (psfiveActive() && !menu_open_ && (psfive_details_hover_section_ >= 0 || (psfiveDetailsShown() && (psfive_shot_view_ || psfive_text_view_ || psfive_card_modal_)) ||
-        (psfiveButtons() && psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise()) >= 0) ||
+        (psfiveButtons() && psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise(), psfive_pill_.width) >= 0) ||
         (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) || renderer_.psfiveTabAt(x, y) >= 0)) return true;
     if (glassyActive() && !menu_open_) {
         const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
@@ -796,7 +796,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
 
         const auto next_editor_hover =
             (topModal() == Modal::custom_editor && !desktop_mode_ && !custom_editor_.dropdown.open)
-                ? custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(vx, vy, custom_editor_.editing())
+                ? custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(vx, vy)
                 : std::nullopt;
         if (custom_editor_hover_ != next_editor_hover) { custom_editor_hover_ = next_editor_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
 

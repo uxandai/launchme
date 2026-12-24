@@ -904,6 +904,14 @@ void Launcher::paint(bool overlay) {
     }
     if (psfiveActive()) {
         context.psfive = true;
+        psfive_pill_ = {};
+        if (psfiveButtons())
+            if (const auto pills = pluginPills(cards_[selected_].game); !pills.empty()) {
+                const auto icon = plugins::icons::find(pills.front().badge->icon);
+                psfive_pill_ = {pills.front().badge->label, icon, renderer_.detailPillWidth(pills.front().badge->label, icon != 0)};
+            }
+        if (psfive_action_ >= psfiveActionCount()) psfive_action_ = psfiveActionCount() - 1;
+        context.psfive_pill = psfive_pill_;
         context.psfive_action = psfiveActions() ? psfive_action_ : -1;
         context.psfive_scale = psfiveScale();
         context.psfive_hub = psfive_hub_;
@@ -963,7 +971,7 @@ void Launcher::paint(bool overlay) {
             const auto& game = cards_[selected_].game;
             context.tech_badges = techBadges(game);
             if (auto own = modBadges(game); !own.empty()) { // This layout has one line of badges: the plugins' stand first in it.
-                std::erase_if(own, [](const GameBadge& badge) { return badge.mark != GameBadge::Mark::plugin; });
+                std::erase_if(own, [&](const GameBadge& badge) { return badge.mark != GameBadge::Mark::plugin || (psfive_pill_.width > 0 && badge.text == psfive_pill_.text); }); // Not what its button says already.
                 context.tech_badges.insert(context.tech_badges.begin(), own.begin(), own.end());
             }
             ViewContext::PsfiveDetails details_sheet;

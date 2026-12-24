@@ -385,6 +385,11 @@ std::string settingsText(const AppSettings& settings) {
     output << "settings_basic=" << settings.settings_basic << '\n';
     output << "home_inside=" << settings.home_inside << '\n';
     output << "phone=" << settings.phone << '\n';
+    output << "phone_remote=" << settings.phone_remote << '\n';
+    output << "phone_keyboard=" << settings.phone_keyboard << '\n';
+    output << "phone_games=" << settings.phone_games << '\n';
+    output << "phone_friends=" << settings.phone_friends << '\n';
+    output << "phone_shots=" << settings.phone_shots << '\n';
     output << "phone_live_port=" << settings.phone_live_port << '\n';
     output << "phone_port=" << settings.phone_port << '\n';
     output << "companion_remote=" << settings.companion_remote << '\n';

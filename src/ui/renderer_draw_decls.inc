@@ -282,7 +282,8 @@ private:
     void drawAudioIcon(float x, float y, bool input, bool muted, D2D1_COLOR_F ink);
     void drawControllerIcon(float x, float y, float size, D2D1_COLOR_F ink);
     // Drawn controller picture (src/ui/controller_art.cpp), centred in `box` at a shared scale.
-    void drawControllerArt(devices::Picture picture, D2D1_RECT_F box);
+    bool drawControllerArt(devices::Picture picture, D2D1_RECT_F box);
+    bool drawReadyController(devices::Picture picture, D2D1_RECT_F box, D2D1_COLOR_F ink, D2D1_COLOR_F second); // False: no icon.
     using ControllerArt = std::array<Microsoft::WRL::ComPtr<ID2D1PathGeometry>, controller_art::layer_count>;
     const ControllerArt* controllerArt(devices::Picture picture);
     void drawFriends();
@@ -469,6 +470,27 @@ private:
     // settings_top_renderer.cpp: the categories along the top, and a row of pictures to choose from.
     void drawSettingsTopRail(const settings_ui::Layout& layout, float solid);
     void drawSettingsPictures(const settings_ui::Layout& layout, int row, float scroll, bool focused);
+    // picture_scenes_renderer.cpp: the invented games and the parts the pictures of layouts are made of (480 x 270).
+    void sceneColours();
+    D2D1_COLOR_F sceneTone(float light, float alpha = 1) const;
+    ID2D1BitmapBrush* sceneArt(int game, bool soft);
+    void scenePicture(int game, float x, float y, float w, float h, float radius, float alpha = 1, ID2D1Geometry* clip = nullptr, bool soft = false);
+    void sceneBackdrop(int game, int next, float moved, float dark, bool soft = false);
+    void sceneCover(int game, float x, float y, float w, float h, float radius, float focus, bool named, float alpha = 1);
+    void sceneText(const std::wstring& words, float x, float y, float size, IDWriteTextFormat* format, D2D1_COLOR_F ink, bool centred = false, float width = 300);
+    float sceneTextWidth(const std::wstring& words, float size, IDWriteTextFormat* format); // settings_hero_renderer.cpp
+    void drawPhonePicture(int game, float x, float y, float width, float tilt);
+    void drawSettingsHero(const settings_ui::Hero& hero, D2D1_RECT_F r, bool tv);
+    void sceneName(int game, float x, float y, float size, float alpha = 1, bool centred = false);
+    void sceneBox(float x, float y, float w, float h, float radius, D2D1_COLOR_F ink);
+    void sceneRing(float x, float y, float w, float h, float radius, float alpha);
+    void sceneBar(float x, float y, float w, float alpha, float h = 5);
+    void sceneGlass(float x, float y, float w, float h, float radius, float alpha);
+    void scenePlay(float x, float y, float w, float h, float focus = 0);
+    void sceneGlyph(wchar_t glyph, float x, float y, float size, float alpha);
+    void sceneShade(D2D1_RECT_F r, D2D1_COLOR_F from, D2D1_COLOR_F to, bool across = false);
+    void sceneIn(D2D1_RECT_F box, float radius, const std::function<void()>& paint);
+    void sceneHome(int option, float moved, float ring);
     void drawDetailsScene(int option, D2D1_RECT_F picture);
     void drawMenuScene(int option, D2D1_RECT_F picture, float time, float emphasis);
     void drawPanelScene(int option, D2D1_RECT_F picture, float time, float emphasis);
@@ -876,6 +898,7 @@ private:
     void drawDesktopCollectionsDialog();
     void drawDesktopCustomEditor();
     void drawDesktopIdentify();
+    void drawPropsBand(D2D1_RECT_F band, float radius); // The game's picture behind its properties' heading.
     void drawPropsPicture(Cover& art, D2D1_RECT_F room, float radius, bool logo); // Grafika: whole, in its own proportions.
     void bindCustomPoster(); // ViewContext::custom_poster and props_art into Cover slots (decoded once per picture).
     void drawDesktopPrompts(); // Zasilanie and the question before closing.

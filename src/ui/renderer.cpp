@@ -428,17 +428,6 @@ bool Renderer::createShape() {
     if (FAILED(sink->Close())) return false;
     sink.Reset();
     squircle_compact_ = squircleRect(factory_.Get(), 1, 1, compact_corner);
-    if (FAILED(factory_->CreatePathGeometry(controller_glyph_.GetAddressOf())) || FAILED(controller_glyph_->Open(sink.GetAddressOf()))) return false;
-    sink->BeginFigure(D2D1::Point2F(0.25f, 0.25f), D2D1_FIGURE_BEGIN_FILLED);
-    sink->AddBezier(D2D1::BezierSegment({0.35f, 0.18f}, {0.65f, 0.18f}, {0.75f, 0.25f}));
-    sink->AddBezier(D2D1::BezierSegment({0.90f, 0.20f}, {0.94f, 0.30f}, {0.97f, 0.72f}));
-    sink->AddBezier(D2D1::BezierSegment({1.0f, 0.94f}, {0.83f, 0.96f}, {0.72f, 0.72f}));
-    sink->AddLine({0.65f, 0.60f}); sink->AddLine({0.35f, 0.60f}); sink->AddLine({0.28f, 0.72f});
-    sink->AddBezier(D2D1::BezierSegment({0.17f, 0.96f}, {0.0f, 0.94f}, {0.03f, 0.72f}));
-    sink->AddBezier(D2D1::BezierSegment({0.06f, 0.30f}, {0.10f, 0.20f}, {0.25f, 0.25f}));
-    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-    if (FAILED(sink->Close())) return false;
-    sink.Reset();
     if (FAILED(factory_->CreatePathGeometry(play_glyph_.GetAddressOf())) || FAILED(play_glyph_->Open(sink.GetAddressOf()))) return false;
     // Optically centred: the centroid of the triangle sits on the origin.
     sink->BeginFigure(D2D1::Point2F(-0.34f, -0.5f), D2D1_FIGURE_BEGIN_FILLED);

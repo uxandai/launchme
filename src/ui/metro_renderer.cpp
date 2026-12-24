@@ -112,36 +112,10 @@ void Renderer::drawMetroGlyph(metro_layout::Role role, float cx, float cy, float
     brush(ink);
     switch (role) {
     case Role::library:
-    case Role::all: { // The quick bar's 2x2 glyph.
-        const float cell = size * 0.42f, gap = size * 0.16f;
-        for (int tile = 0; tile < 4; ++tile) {
-            const float left = tile % 2 ? cx + gap * 0.5f : cx - gap * 0.5f - cell, top = tile / 2 ? cy + gap * 0.5f : cy - gap * 0.5f - cell;
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, top, left + cell, top + cell), cell * 0.25f, cell * 0.25f), solid_.Get(), stroke);
-        }
-        break;
-    }
-    case Role::settings: { // A cog: rim, hub and eight teeth.
-        const float rim = size * 0.34f;
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), rim, rim), solid_.Get(), stroke);
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), rim * 0.36f, rim * 0.36f), solid_.Get(), stroke * 0.85f);
-        for (int tooth = 0; tooth < 8; ++tooth) {
-            const float a = tooth * std::numbers::pi_v<float> / 4;
-            line(cx + std::cos(a) * rim, cy + std::sin(a) * rim, cx + std::cos(a) * rim * 1.42f, cy + std::sin(a) * rim * 1.42f, ink, stroke * 1.5f);
-        }
-        break;
-    }
-    case Role::pc_platforms: { // A monitor on its stand.
-        const float w = size * 0.95f, h = size * 0.62f, top = cy - h * 0.62f;
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - w * 0.5f, top, cx + w * 0.5f, top + h), size * 0.06f, size * 0.06f), solid_.Get(), stroke);
-        line(cx, top + h, cx, top + h + size * 0.18f, ink, stroke);
-        line(cx - size * 0.24f, top + h + size * 0.2f, cx + size * 0.24f, top + h + size * 0.2f, ink, stroke);
-        break;
-    }
-    case Role::emulation: {
-        const float span = size * 1.15f;
-        drawControllerIcon(cx - span * 0.5f, cy - span * 0.5f, span, ink);
-        break;
-    }
+    case Role::all: desktopGlyph(desktop_ui::glyph::library, cx, cy, size, ink); break;
+    case Role::settings: desktopGlyph(desktop_ui::glyph::settings, cx, cy, size, ink); break;
+    case Role::pc_platforms: desktopGlyph(desktop_ui::glyph::monitor, cx, cy, size, ink); break;
+    case Role::emulation: desktopGlyph(desktop_ui::glyph::game, cx, cy, size * 1.05f, ink); break;
     case Role::glance: drawGlanceGlyph(cx, cy, size * 0.95f, ink); break;
     case Role::screenshots: drawScreenshotGlyph(cx, cy, size * 1.05f, ink); break;
     case Role::music: desktopGlyph(0xE8D6, cx, cy, size * 0.85f, ink); break;

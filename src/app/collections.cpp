@@ -542,7 +542,7 @@ void Launcher::collectionDialogBack() {
     // Opened from a collection's page in Settings (its games, its name): Back returns there.
     const bool close = (ui.settings_return && (ui.page == Page::name || ui.page == Page::games)) ||
                        (ui.page != Page::name && ui.page != Page::games && ui.page != Page::collection);
-    if (close) { ui = {}; saveLibraryPreferences(); saveSettings(); mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    if (close) { ui = {}; saveLibraryPreferences(); saveSettings(); mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime(); InvalidateRect(hwnd_, nullptr, FALSE); propsReturnIfPending(); return; }
     if (ui.page == Page::name) ui.page = ui.name_return;
     else if (ui.page == Page::games) ui.page = Page::collection;
     else ui.page = Page::collections;

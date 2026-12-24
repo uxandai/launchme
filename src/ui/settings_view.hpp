@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "settings_hero.hpp"
 #include "../model/game.hpp"
 #include "../model/devices.hpp"
 #include "../i18n/i18n.hpp"
@@ -163,7 +164,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // the other systems' fold; a system's page: its emulator, how it was found, the program
                    // chosen by hand and its reset, the launch arguments and the command they make.
                    show_battery, show_wifi, home_inside, home_top, settings_basic, settings_hidden,
-                   phone, phone_live_port, phone_second_screen, phone_pin, phone_paired, // System → Telefon (src/app/phone.cpp).
+                   phone, phone_remote, phone_keyboard, phone_games, phone_friends, phone_shots, phone_live_port, phone_second_screen, phone_pin, phone_paired, // System → Telefon (src/app/phone.cpp).
                    romm_address, romm_code, romm_refresh, romm_logout, // Emulacja → Serwer RomM (src/app/romm.cpp).
                    emulation_system, emulation_more, platforms_more, emulation_emulator, emulation_detected, emulation_program,
                     emulation_program_reset, emulation_arguments, emulation_preview,
@@ -542,12 +543,11 @@ struct Row {
     bool badge_danger = false; // Destructive pill button (red tint + trash glyph: Odinstaluj / Usuń pliki).
     std::wstring logo; // Emulacja's systems: their logo's file in assets/systems (src/library/system_logos.hpp).
     std::string app;    // Aplikacje: the app whose mark stands before its name (src/library/app_marks.hpp; its id or its name).
-    std::shared_ptr<const std::vector<uint8_t>> qr; // Telefon: the modules of a square QR code drawn before the text.
-    int qr_size = 0;
     std::string avatar; // Profile: the person's picture (res/avatars, without ".png").
     float progress = -1; // 0..1: total fill bar under the row's text; negative: none.
     float progress_secondary = -1; // 0..1: accent overlay segment inside the bar (e.g. Launchme games share of a drive).
     wchar_t icon = 0; // A picture in a small tile before the text (a drive, a section of the launch options).
+    std::shared_ptr<const Hero> hero; // The page's first row: the head over it (settings_hero.hpp).
     int cover_slot = -1; // Index into Renderer::storage_covers_ for square game thumbnails in Storage rows.
     // The list a picker shows for this row: its choices, or those of the focused source tile.
     const std::vector<Choice>& pickList(int tile) const {
@@ -758,9 +758,10 @@ struct Layout {
     std::vector<std::pair<int, float>> talls;
     static constexpr float row_height = 102, row_step = 120, row_center = row_height * 0.5f;
     static constexpr float compact_height = 70, compact_step = 82;
-    static constexpr float button_height = 44, button_radius = 8, layout_height = 272;
+    static constexpr float button_height = 44, button_radius = 8, layout_height = 304;
     static constexpr float sources_height = 178, pads_height = 252, tile_gap = 16, pad_tile_width = 216, avatar_height = 330, pictures_height = 382;
     float tall_height = layout_height;
+    float head = 0; // Taken by the page's head over the first row (Row::hero).
     bool import_help = false;
     // The categories along the top: the row slides so that the open one (`category`) stays in the middle.
     bool icons_top = false, subpage = false;
@@ -828,6 +829,7 @@ struct Layout {
         result.import_help = state.row() >= 0 && state.row() < static_cast<int>(rows.size()) && rows[state.row()].id == Id::companion_import_folder;
         result.layout_index = -1;
         result.talls.clear();
+        if (!rows.empty() && rows.front().hero) result.head = rows.front().hero->height(true) + Hero::gap;
         for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
             if (!result.compact) {
                 const float h = rowHeightOf(rows[i], state.options && state.row() == i);
@@ -878,6 +880,7 @@ struct Layout {
     Rect pageBack() const { const float y = 84 + (icons_top ? top_offset : 0); return {contentLeft(), y, contentLeft() + 42, y + 42}; }
     Rect backBar() const { return {56, height - 110, railRight() - 22, height - 62}; }
     Rect saveStatus() const { return {contentLeft(), height - 55, contentLeft() + 340, height - 13}; }
+    Rect hero(float scroll) const { return {contentLeft(), listTop() - scroll, contentRight(), listTop() - scroll + head - Hero::gap}; }
     Rect row(int index, float scroll) const {
         const float y = listTop() + rowOffset(index) - scroll;
         return {contentLeft(), y, contentRight(), y + rowHeight(index)};
@@ -890,7 +893,7 @@ struct Layout {
     float rowOffset(int index) const {
         float extra = 0;
         for (const auto& [row, tall] : talls) if (row < index) extra += tall - row_height;
-        return index * rowStep() + extra + sectionOffset(index);
+        return head + index * rowStep() + extra + sectionOffset(index);
     }
     // Tiles of a Control::sources row (two halves) or Control::pads row (a sliding gallery whose
     // `focus` tile stays in view). Shared by drawing, clicks and the focus frame.
@@ -970,7 +973,7 @@ struct Layout {
     }
     // Preview tile of a Control::layout row; option 0 is left. The large row (Interfejs) is a slider of
     // layout_visible tiles; `first` is its leftmost slot (layoutFirstOf, gliding in the renderer).
-    static constexpr float layout_tile = 136, layout_step = 148, layout_visible = 4.5f;
+    static constexpr float layout_tile = 136, layout_step = 148, layout_visible = 3.6f;
     Rect layoutOption(int index, float scroll, int option, float first = 0) const {
         const auto r = row(index, scroll);
         if (index == layout_index) {
@@ -1027,7 +1030,7 @@ struct Layout {
     }
     int hitRow(float x, float y, int count, float scroll) const {
         if (y < listTop() || y >= listBottom()) return -1;
-        if (!sections.empty() || talls.size() > 1 || (talls.size() == 1 && talls.front().first != layout_index)) {
+        if (head > 0 || !sections.empty() || talls.size() > 1 || (talls.size() == 1 && talls.front().first != layout_index)) {
             // Headings or several tall rows between rows: a short list, found by its rectangles.
             for (int i = 0; i < count; ++i) if (row(i, scroll).contains(x, y)) return i;
             return -1;
@@ -1047,6 +1050,7 @@ struct Layout {
     float ensureVisible(int index, int count, float scroll) const {
         auto r = row(index, scroll);
         if (sectionStart(index)) r.top -= section_gap; // Bring the row's heading into view with it.
+        if (!index) r.top -= head;
         if (r.top < listTop()) scroll -= listTop() - r.top;
         else if (r.bottom > listBottom()) scroll += r.bottom - listBottom();
         return std::clamp(scroll, 0.0f, maxScroll(count));

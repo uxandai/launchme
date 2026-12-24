@@ -108,7 +108,7 @@ std::vector<screenshots::Entry> shots(const Context& context, const std::atomic_
 }
 
 remote::Response shotList(const Context& context, const std::atomic_bool& stopping) {
-    if (!onUi<bool>(context, stopping, [](Launcher& app) { return app.profileAllows(profiles::Action::screenshots); }).value_or(false)) return refuse(403);
+    if (!onUi<bool>(context, stopping, [](Launcher& app) { return app.settingsForPhone().phone_shots && app.profileAllows(profiles::Action::screenshots); }).value_or(false)) return refuse(403);
     auto out = json::object();
     auto list = json::array();
     for (const auto& entry : shots(context, stopping)) {
@@ -222,11 +222,11 @@ std::optional<remote::Response> phone::more(const Context& context, const remote
     if (path == "/api/volume") { // A step of this computer's volume, up or down.
         const auto* step = body.get("step");
         if (!step || (step->numeric != 1 && step->numeric != -1)) return refuse(400);
-        const auto audio = onUi<std::function<bool(float)>>(context, stopping, [](Launcher& app) { return app.phoneAllowed() && app.profileAllows(profiles::Action::volume) ? app.phone_volume_ : std::function<bool(float)>{}; });
+        const auto audio = onUi<std::function<bool(float)>>(context, stopping, [](Launcher& app) { return app.phoneAllowed() && app.settingsForPhone().phone_remote && app.profileAllows(profiles::Action::volume) ? app.phone_volume_ : std::function<bool(float)>{}; });
         return !audio || !*audio ? refuse(403) : reply(200, ok((*audio)(static_cast<float>(step->numeric) * volume_step)));
     }
     if (path == "/api/shot") return ui([](Launcher& app) -> Json {
-        if (!app.profileAllows(profiles::Action::screenshots)) return std::nullopt;
+        if (!app.settingsForPhone().phone_shots || !app.profileAllows(profiles::Action::screenshots)) return std::nullopt;
         app.captureScreenshot();
         return ok(true);
     });
@@ -245,7 +245,7 @@ std::optional<Launcher::PhoneGlance> Launcher::phoneGlance(int section) const {
 }
 
 std::optional<screenshots::ScanOptions> Launcher::phoneShotOptions() const {
-    if (!phoneAllowed() || !profileAllows(profiles::Action::screenshots)) return std::nullopt;
+    if (!phoneAllowed() || !settings_.phone_shots || !profileAllows(profiles::Action::screenshots)) return std::nullopt;
     return screenshotScanOptions();
 }
 
@@ -263,7 +263,7 @@ SteamAchievements Launcher::phoneKnownAchievements(const Game& game, uint32_t& a
 }
 
 std::optional<json::Value> Launcher::phoneFriends() {
-    if (!profileAllows(profiles::Action::friends)) return std::nullopt;
+    if (!settings_.phone_friends || !profileAllows(profiles::Action::friends)) return std::nullopt;
     const auto time = static_cast<int64_t>(unix_time::now());
     phone_.friends_until = time + 30; // Answers are for the phone too (friendsWanted).
     if (!friends_open_ && !device_popup_ && time >= phone_.friends_at) { phone_.friends_at = time + friends_kept; loadFriends(); }
@@ -284,7 +284,7 @@ std::optional<json::Value> Launcher::phoneFriends() {
 }
 
 std::optional<FriendInfo> Launcher::phoneFriend(uint64_t id) const {
-    if (!id || !profileAllows(profiles::Action::friends)) return std::nullopt;
+    if (!id || !settings_.phone_friends || !profileAllows(profiles::Action::friends)) return std::nullopt;
     for (const auto& person : friends_.friends) if (person.id == id) return person;
     return std::nullopt;
 }

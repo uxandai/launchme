@@ -43,7 +43,10 @@ enum class Item { name, file, file_browse, arguments, directory, directory_brows
                   meta_title, meta_desc, meta_dev, meta_pub, meta_release, meta_genres, meta_playtime, meta_identify, meta_restore,
                   art_cover, art_poster, art_landscape, art_hero, art_logo, art_disc, art_crop_cover, art_crop_hero, art_retry,
                   extra_row,
-                  tab_music, music_current, music_forget, music_query, music_search, music_row, music_use };
+                  tab_music, music_current, music_forget, music_query, music_search, music_row, music_use,
+                  chip, page_link, page_back };
+// chip (State::chip): a common launch option switched on or off in the options' text. page_link (State::link): a page of its own
+// behind the tab's (Link); page_back: from there back to the tab.
 // The Muzyka tab: music_current, the track the game has (listen to it), music_forget its "Usuń"; music_query, YouTube's search or a pasted
 // link, music_search its "Szukaj"; music_row, a result (State::music_row: listen to it), music_use its "Użyj".
 inline bool musicItem(Item item) {
@@ -76,6 +79,41 @@ inline bool scriptField(int index) { return index >= before_field && index <= ex
 inline bool metaField(int index) { return index >= meta_title_field && index <= meta_playtime_field; }
 enum class Tab { general, artwork, launch, scripts, mods, extras, music };
 inline constexpr int max_tabs = 7;
+// Gra, Media, Uruchamianie, Mody (where there are any for the game), Pliki i dodatki. Each shows its first page; its others
+// open from a row there (Link): Muzyka from Media, "Dla zaawansowanych" (Tab::scripts) from Uruchamianie.
+enum class Group { game, media, launch, mods, files };
+inline Group groupOf(Tab tab) {
+    return tab == Tab::general ? Group::game : tab == Tab::artwork || tab == Tab::music ? Group::media :
+           tab == Tab::launch || tab == Tab::scripts ? Group::launch : tab == Tab::mods ? Group::mods : Group::files;
+}
+enum class Link { collections, music, screenshots, advanced };
+// Launch options many games know; switched in the options' text. The same `one_of` (not 0): one takes the other's place.
+struct Chip { const wchar_t* label; const wchar_t* option; int one_of; };
+inline constexpr std::array<Chip, 6> chips{{{trKey(L"Bez intra"), L"-skipintro", 0}, {trKey(L"W oknie"), L"-windowed", 1}, {trKey(L"Bez ramki"), L"-borderless", 1},
+                                           {L"DirectX 11", L"-dx11", 2}, {L"DirectX 12", L"-dx12", 2}, {L"Vulkan", L"-vulkan", 2}}};
+// Where `option` stands in the text as a word of its own; npos: not there.
+inline size_t findOption(const std::wstring& text, std::wstring_view option) {
+    for (size_t at = text.find(option); at != std::wstring::npos; at = text.find(option, at + 1)) {
+        const auto end = at + option.size();
+        if ((!at || text[at - 1] == L' ') && (end == text.size() || text[end] == L' ')) return at;
+    }
+    return std::wstring::npos;
+}
+inline std::wstring withoutOption(std::wstring text, std::wstring_view option) {
+    if (const auto at = findOption(text, option); at != std::wstring::npos) {
+        text.erase(at, option.size());
+        if (at < text.size() && text[at] == L' ') text.erase(at, 1);
+        else if (at && text[at - 1] == L' ') text.erase(at - 1, 1);
+    }
+    return text;
+}
+inline std::wstring switchChip(std::wstring text, size_t which) {
+    const auto& chip = chips[which];
+    if (findOption(text, chip.option) != std::wstring::npos) return withoutOption(std::move(text), chip.option);
+    if (chip.one_of) for (const auto& other : chips) if (other.one_of == chip.one_of) text = withoutOption(std::move(text), other.option);
+    while (!text.empty() && text.back() == L' ') text.pop_back();
+    return text + (text.empty() ? L"" : L" ") + chip.option;
+}
 // One of YouTube's results on the Muzyka tab.
 struct MusicRow {
     std::string id;
@@ -92,6 +130,19 @@ struct ExtraRow {
     bool on = false;
     bool enabled = true;
 };
+// Pliki i dodatki: its cards stand in two columns under headings with a line. A card's place counts through all sections.
+struct Section { const wchar_t* title; int count; };
+struct Place { int line = 0, column = 0, headings = 0; }; // Lines and headings above it (its own heading too).
+inline Place placeOf(const std::vector<Section>& sections, int index) {
+    Place at;
+    for (const auto& section : sections) {
+        ++at.headings;
+        if (index < section.count) { at.line += index / 2; at.column = index % 2; return at; }
+        index -= section.count;
+        at.line += (section.count + 1) / 2;
+    }
+    return at;
+}
 // One mod's row on the Mody tab, as the launcher describes it.
 enum class ModGroup { none, graphics, scaling, emulator };
 struct ModRow {
@@ -126,6 +177,15 @@ struct Option {
     bool choice() const { return kind == Kind::display_platform || kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::fps_limit || kind == Kind::gpu_profile ||
                                  kind == Kind::gpu_profile_after; }
 };
+// The page an option stands on (every kind has one: tests/custom_games_ui_cases.hpp goes through them).
+inline Tab pageOf(Option::Kind kind) {
+    switch (kind) {
+    case Option::Kind::display_platform: return Tab::general;
+    case Option::Kind::folder: case Option::Kind::game_file: case Option::Kind::rom_file: case Option::Kind::detected_file: return Tab::extras;
+    case Option::Kind::log: case Option::Kind::aurelia_log: return Tab::scripts;
+    default: return Tab::launch;
+    }
+}
 // A list opened from a choice (Item::option, its index) or a mod's method (Item::mod_method, its row):
 // its values, the chosen one ticked, the focused one lit. Non-zero entries in `dividers` draw a spacer.
 struct Dropdown {
@@ -175,8 +235,10 @@ struct State {
     // not for a new game, which has no key yet. managed: what starts it, under the title.
     bool flags = false;
     std::string flags_key;
-    std::vector<Option> options;
+    std::vector<Option> options; // Of every page (pageOf); `option` counts them all.
     int option = 0;
+    int chip = 0, link = 0;
+    std::wstring collections; // The game's collections, for their row.
     std::wstring managed;
     bool switchOn(Option::Kind kind) const {
         for (const auto& item : options) if (item.kind == kind) return item.on;
@@ -236,21 +298,77 @@ struct State {
     bool extras() const { return tabs() && (nfc_offered || !extra_rows.empty()) && tab == Tab::extras; }
     bool music() const { return tabs() && music_offered && tab == Tab::music; }
     int musicCount() const { return music() ? std::min(static_cast<int>(music_rows.size()), music_results) : 0; }
-    bool nfc() const { return extras() && nfc_offered; }
-    bool instantTab() const { return artwork() || mods() || extras() || music() || (tab == Tab::launch && target == Target::other && !compat); }
-    int tabOrder(std::array<Tab, max_tabs>& out) const {
+    // The card games start with: only with a reader connected, or a card already bound to the game.
+    bool nfc() const { return extras() && nfc_offered && (!nfc_reader.empty() || !nfc_uid.empty()); }
+    int nfcCount() const { return !nfc() ? 0 : nfc_uid.empty() ? 1 : 2; } // What lifting the card does: once there is one.
+    // Nothing to give up: a game's properties without a field changed (the rest is saved at once).
+    bool instantTab() const { return flags && !dirty; }
+    bool offered(Tab which) const {
+        switch (which) {
+        case Tab::general: return general_offered;
+        case Tab::artwork: return artwork_offered;
+        case Tab::mods: return mods_offered;
+        case Tab::extras: return nfc_offered || !extra_rows.empty();
+        case Tab::music: return music_offered;
+        default: return true;
+        }
+    }
+    int pages(std::array<Tab, max_tabs>& out) const { // Every page there is.
         if (!tabs()) return 0;
         int n = 0;
-        if (general_offered) out[static_cast<size_t>(n++)] = Tab::general;
-        if (artwork_offered) out[static_cast<size_t>(n++)] = Tab::artwork;
-        out[static_cast<size_t>(n++)] = Tab::launch;
-        out[static_cast<size_t>(n++)] = Tab::scripts;
-        if (mods_offered) out[static_cast<size_t>(n++)] = Tab::mods;
-        if (nfc_offered || !extra_rows.empty()) out[static_cast<size_t>(n++)] = Tab::extras;
-        if (music_offered) out[static_cast<size_t>(n++)] = Tab::music;
+        for (const auto page : {Tab::general, Tab::artwork, Tab::music, Tab::launch, Tab::scripts, Tab::mods, Tab::extras})
+            if (offered(page)) out[static_cast<size_t>(n++)] = page;
+        return n;
+    }
+    // A tab's first page. A new game has two pages and both are tabs.
+    Tab mainOf(Tab which) const {
+        if (!flags) return which;
+        switch (groupOf(which)) {
+        case Group::game: return Tab::general;
+        case Group::media: return artwork_offered ? Tab::artwork : Tab::music;
+        case Group::launch: return Tab::launch;
+        default: return which; // Mody, Pliki i dodatki.
+        }
+    }
+    bool subpage() const { return tabs() && tab != mainOf(tab); }
+    // The tabs, each as the page it shows: the open tab's current one, the others' first.
+    int tabOrder(std::array<Tab, max_tabs>& out) const {
+        std::array<Tab, max_tabs> all{};
+        const int count = pages(all);
+        int n = 0;
+        for (int i = 0; i < count; ++i) {
+            const auto page = all[static_cast<size_t>(i)];
+            if (mainOf(page) == page) out[static_cast<size_t>(n++)] = flags && groupOf(page) == groupOf(tab) ? tab : page;
+        }
         return n;
     }
     int tabCount() const { std::array<Tab, max_tabs> order{}; return tabOrder(order); }
+    std::vector<Link> links() const {
+        if (!flags || !tabs()) return {};
+        std::vector<Link> result;
+        if (general()) result.push_back(Link::collections);
+        if (artwork()) { if (music_offered) result.push_back(Link::music); result.push_back(Link::screenshots); }
+        if (tab == Tab::launch) result.push_back(Link::advanced);
+        return result;
+    }
+    std::vector<Section> sections() const {
+        std::vector<Section> result;
+        if (!extras()) return result;
+        const auto add = [&](const wchar_t* title, int count) { if (count) result.push_back({title, count}); };
+        int saves = 0;
+        for (const auto& row : extra_rows) saves += row.kind <= ExtraRow::Kind::aurelia_cloud;
+        add(tr(L"Pliki na dysku"), optionCount());
+        add(tr(L"Zapisy"), saves);
+        add(tr(L"Skróty"), extraCount() - saves);
+        add(tr(L"Karta NFC"), nfcCount());
+        return result;
+    }
+    // Its lines, and its headings as halves of a line.
+    float sectionLines() const {
+        float lines = 0;
+        for (const auto& section : sections()) lines += 0.5f + static_cast<float>((section.count + 1) / 2);
+        return lines;
+    }
     Item tabItemOf(Tab which) const {
         switch (which) {
         case Tab::general: return Item::tab_general;
@@ -263,7 +381,29 @@ struct State {
         }
         return Item::tab_launch;
     }
-    int optionCount() const { return flags && tab == Tab::launch ? static_cast<int>(options.size()) : 0; }
+    // An option on the page shown; how many there are.
+    bool optionOn(int index) const {
+        return flags && index >= 0 && index < static_cast<int>(options.size()) && pageOf(options[static_cast<size_t>(index)].kind) == tab;
+    }
+    int optionCount() const {
+        int count = 0;
+        for (int index = 0; index < static_cast<int>(options.size()); ++index) count += optionOn(index);
+        return count;
+    }
+    // Uruchamianie: where "Obraz i wydajność" starts among its options (a heading before it); -1: none of them.
+    int pictureFrom() const {
+        if (tab != Tab::launch) return -1;
+        int place = 0;
+        for (int index = 0; index < static_cast<int>(options.size()); ++index) {
+            if (!optionOn(index)) continue;
+            const auto kind = options[static_cast<size_t>(index)].kind;
+            if (kind == Option::Kind::fps_limit || kind == Option::Kind::gpu_profile || kind == Option::Kind::hdr) return place;
+            ++place;
+        }
+        return -1;
+    }
+    bool chipsShown() const { return flags && tab == Tab::launch && shows(arguments_field) && !emulated(); }
+    bool chipOn(int index) const { return findOption(fields[arguments_field], chips[static_cast<size_t>(index)].option) != std::wstring::npos; }
     int extraCount() const { return extras() ? static_cast<int>(extra_rows.size()) : 0; }
     Dropdown dropdown;
     bool editing() const { return !id.empty(); }
@@ -284,11 +424,13 @@ struct State {
         if (metaField(index)) return general();
         if (index == music_query_field) return music();
         if (scriptField(index)) return scripts();
+        // Dla zaawansowanych: the working directory and the game's own DLLs, above the scripts.
+        if (index == directory_field) return scripts() && !emulated() && (target == Target::custom || target == Target::drm_free);
+        if (index == dll_field) return compat && scripts();
         if (tab != Tab::launch) return false;
-        if (index == name_field && general_offered) return false; // Edited game's title lives on Ogólne.
-        if (index == dll_field || index == wine_field) return compat;
+        if (index == name_field && general_offered) return false; // Edited game's title lives on Gra.
+        if (index == wine_field) return compat;
         if (index == platform_field) return emulated();
-        if (index == directory_field && emulated()) return false;
         if (target == Target::other) return false;
         return target == Target::custom || (target == Target::drm_free ? index != name_field : index == arguments_field);
     }
@@ -298,6 +440,13 @@ struct State {
         return mask;
     }
 };
+
+// Both windows' words and icons (custom_game_renderer.cpp).
+struct LinkText { wchar_t icon; std::wstring title, detail, action; };
+std::wstring tabLabel(const State& ui, Tab tab);
+wchar_t tabIcon(const State& ui, Tab tab);
+std::wstring pageTitle(const State& ui); // "Muzyka", "Mody", "Dla zaawansowanych"; empty on a tab's first page.
+LinkText linkText(const State& ui, Link link);
 
 // An emulated game's file is its ROM and its options an emulator command of its own.
 inline const wchar_t* emulatedLabel(const State& state, int index, const wchar_t* label) {
@@ -384,6 +533,7 @@ inline int row(Item item) {
     case Item::tab_music: return tabs_row;
     case Item::mods_folder: case Item::mod_method: case Item::mod_action: case Item::mod_remove: return mods_row;
     case Item::nfc_bind: case Item::nfc_unbind: case Item::nfc_suspend: return nfc_row;
+    case Item::chip: return arguments_field;
     default: return buttons_row;
     }
 }
@@ -424,52 +574,61 @@ inline settings_ui::Rect artSlotRect(int which, float left, float top, float wid
     return {left, top, left + wide(which % 3), top + height};
 }
 
-// Tryb TV's panel, laid out as Settings: the title with what starts the game under it, the tabs, then a
-// card per row over the width (a field with its label, an option, the folder or a mod), the buttons at
-// the bottom. A user-added game keeps its poster in a column on the right.
+// Tryb TV's panel: a band with the game's picture, its cover, title and what starts it, the four tabs in it, the page
+// under them, the buttons at the bottom. Most pages are a card per row over the width; Gra is a grid of captioned
+// cards, Media the pictures over two links, Pliki i dodatki cards in two columns. A new game has a plain heading, two
+// tabs and its poster on the right. The desktop window draws itself; its keys walk this same layout (spots).
 struct Layout {
     float width, height;
     unsigned hidden = 0;   // State::hidden(): left-out fields; the others close up.
     bool poster = false;   // State::posterVisible(): the poster column on the right.
     bool pills = false;    // State::pills(): "Wskaż plik" / "Wskaż folder", the first row.
-    bool tabs = false;     // State::tabs(): "Uruchamianie" / "Skrypty" / "Mody" / "NFC" above the rows.
+    bool tabs = false;
+    bool band = false;     // The picture's band (a game that is there already).
     int tab_count = 0;
-    std::array<Tab, max_tabs> tab_order{Tab::general, Tab::artwork, Tab::launch, Tab::scripts, Tab::mods, Tab::extras, Tab::music};
+    std::array<Tab, max_tabs> tab_order{};
     bool general = false;
     bool meta_identify = false, meta_overridden = false;
     bool artwork = false;
-    bool mods = false;     // State::mods(): the Mody tab is shown.
-    bool extras = false;   // State::extras(): the Zapisy i skróty tab is shown.
+    bool mods = false;     // State::mods(): the Mody page is shown.
+    bool extras = false;   // State::extras(): the Pliki i dodatki page is shown.
     int extra_count = 0;
-    bool nfc = false;      // State::nfc(): the NFC rows inside Zapisy i skróty are shown.
+    bool nfc = false;      // State::nfc(): the NFC cards on Pliki i dodatki are shown.
     bool nfc_bound = false, nfc_pairing = false;
-    bool music = false;    // State::music(): the Muzyka tab is shown.
+    bool music = false;    // State::music(): the Muzyka page is shown.
     int music_count = 0;
     bool music_has = false, music_forget = false;
-    bool instant = false;
+    bool instant = false, subpage = false, editing = false, chips_shown = false, folder_button = false;
     int mod_count = 0;
     std::vector<bool> mod_headers, mod_methods;
-    int option_count = 0;
+    std::vector<int> options;          // The page's own, as their places in State::options.
+    std::vector<Link> link_list;
+    std::vector<Section> section_list; // Pliki i dodatki.
+    int picture_from = -1; // Uruchamianie (State::pictureFrom).
     std::vector<bool> removable, more; // Per mod row: its "Usuń"; per option: its "…".
-    int rows = 0;          // The tallest tab's rows: the panel keeps its size across the tabs.
-    float step = 76;       // A row and the gap under it, smaller when the tallest tab would not fit.
+    int rows = 0;          // The tallest page's rows: the panel keeps its size across the pages.
+    float step = 76;       // A row and the gap under it, smaller when the tallest page would not fit.
+    float page_step = 76;  // This page's own: a page with fewer rows has room for higher ones.
+    std::array<float, max_tabs> tab_widths{};
     Dropdown dropdown;
-    static constexpr float pad = 40, gap = 10, row_gap = 10, tabs_top = 128, nav_width = 248, nav_gap = 28, nav_row_h = 56, nav_row_gap = 8,
-                           poster_width = 200, poster_gap = 24, button_width = 170, label_width = 320, tabbed_label_width = 250, value_width = 360,
-                           method_width = 260, remove_width = 110, more_width = 46, bottom_space = 120, hints_space = 60, drop_row = 50;
-    static constexpr int drop_visible = 7;
+    static constexpr float pad = 44, gap = 10, row_gap = 10, band_height = 212, plain_height = 164, tab_height = 48,
+                           cover_width = 108, cover_height = 144,
+                           poster_width = 200, poster_gap = 24, button_width = 170, tabbed_label_width = 270, value_width = 360,
+                           method_width = 260, remove_width = 110, more_width = 46, bottom_space = 104, hints_space = 60, drop_row = 50;
+    static constexpr int drop_visible = 7, grid_rows = 6, picture_rows = 8;
     static int rowsOf(const State& s) {
-        if (s.artwork()) return 6;
+        if (s.general()) return grid_rows + 1;
+        if (s.artwork()) return picture_rows;
         if (s.mods()) return 1 + s.modCount();
-        if (s.extras()) return s.extraCount() + (s.nfc() ? 2 : 0);
+        if (s.extras()) return static_cast<int>(s.sectionLines() + 0.5f);
         if (s.music()) return 2 + music_results;
         int count = s.pills() ? 1 : 0;
         for (int index = 0; index < field_count; ++index) count += s.shows(index);
-        if (s.general() && (s.meta_identify_offered || s.meta_overridden)) ++count;
-        return count + s.optionCount();
+        return count + s.chipsShown() + s.optionCount() + static_cast<int>(s.links().size()) + (s.pictureFrom() >= 0); // Two headings, half a row each.
     }
     static Layout of(const State& state, float width, float height) {
         Layout layout{width, height, state.hidden(), state.posterVisible(), state.pills(), state.tabs()};
+        layout.band = state.flags;
         layout.tab_count = state.tabOrder(layout.tab_order);
         layout.general = state.general();
         layout.meta_identify = state.meta_identify_offered;
@@ -486,8 +645,15 @@ struct Layout {
         layout.music_has = state.music_has;
         layout.music_forget = state.music_has || state.music_silenced;
         layout.instant = state.instantTab();
+        layout.subpage = state.subpage();
+        layout.editing = state.editing();
+        layout.chips_shown = state.chipsShown();
+        layout.folder_button = state.folderButton();
         layout.mod_count = state.modCount();
-        layout.option_count = state.optionCount();
+        layout.link_list = state.links();
+        layout.section_list = state.sections();
+        layout.picture_from = state.pictureFrom();
+        for (int index = 0; index < static_cast<int>(state.options.size()); ++index) if (state.optionOn(index)) layout.options.push_back(index);
         for (const auto& row : state.mod_rows) {
             layout.removable.push_back(row.removable);
             layout.mod_headers.push_back(row.group != ModGroup::none);
@@ -496,60 +662,98 @@ struct Layout {
         for (const auto& option : state.options) layout.more.push_back(option.more);
         layout.dropdown = state.dropdown;
         layout.rows = rowsOf(state);
-        if (layout.tabs)
-            for (int i = 0; i < layout.tab_count; ++i) {
-                auto other = state;
-                other.tab = layout.tab_order[static_cast<size_t>(i)];
-                layout.rows = std::max(layout.rows, rowsOf(other));
-            }
+        std::array<Tab, max_tabs> all{};
+        for (int i = 0, count = state.pages(all); i < count; ++i) {
+            auto other = state;
+            other.tab = all[static_cast<size_t>(i)];
+            layout.rows = std::max(layout.rows, rowsOf(other));
+        }
         const float room = height - 20 - hints_space - layout.bodyOffset() - bottom_space;
-        if (layout.rows > 0) layout.step = std::clamp((room + row_gap) / static_cast<float>(layout.rows), 54.0f, 76.0f);
+        if (layout.rows > 0) layout.step = std::clamp((room + row_gap) / static_cast<float>(layout.rows), 50.0f, 76.0f);
+        const int own = rowsOf(state);
+        layout.page_step = own > 0 ? std::clamp((layout.bodyHeight() + row_gap) / static_cast<float>(own), layout.step, 76.0f) : layout.step;
+        for (int i = 0; i < layout.tab_count; ++i) // By its name, in any language.
+            layout.tab_widths[static_cast<size_t>(i)] = std::clamp(84.0f + 10.4f * static_cast<float>(tabLabel(state, layout.tab_order[static_cast<size_t>(i)]).size()), 124.0f, 290.0f);
         return layout;
     }
-    float bodyOffset() const { return tabs_top; }
-    float rowHeight() const { return step - row_gap; }
+    float bodyOffset() const { return band ? band_height : tabs ? plain_height : 128.0f; }
+    float rowHeight() const { return page_step - row_gap; }
     float bodyHeight() const {
         const float own = rows > 0 ? static_cast<float>(rows) * step - row_gap : 0.0f;
-        const float nav_h = tabs && tab_count > 0 ? static_cast<float>(tab_count) * (nav_row_h + nav_row_gap) - nav_row_gap : 0.0f;
-        return std::max(std::max(own, nav_h), poster ? poster_width * 1.5f + 16 + 52 : 0.0f);
+        return std::max(own, poster ? poster_width * 1.5f + 16 + 52 : 0.0f);
     }
     settings_ui::Rect panel() const {
-        const float w = std::min(tabs ? 1340.0f : 1240.0f, width - 100), h = std::min(height - 20 - hints_space, bodyOffset() + bodyHeight() + bottom_space);
+        const float w = std::min(tabs ? 1360.0f : 1240.0f, width - 100), h = std::min(height - 20 - hints_space, bodyOffset() + bodyHeight() + bottom_space);
         const float top = std::min((height - h) * 0.5f, height - hints_space - h); // The hints lie under it, never over its buttons.
         return {(width - w) * 0.5f, top, (width + w) * 0.5f, top + h};
     }
     bool shown(int index) const { return !(hidden & (1u << index)); }
     bool browses(int index) const { return browseRow(index) && (index != file_field || !pills); }
-    int slot(int index) const { // A field's row among the shown ones (after the pills).
+    int slot(int index) const { // A field's row among the shown ones (after the pills; the chips under the options).
         if (music && index == music_query_field) return 1; // Under the game's track.
-        int result = pills ? 1 : 0;
+        int result = (pills ? 1 : 0) + (chips_shown && index > arguments_field ? 1 : 0);
         for (int i = 0; i < index; ++i) result += shown(i);
         return result;
     }
     float bodyTop() const { return panel().top + bodyOffset(); }
-    float bodyLeft() const { return panel().left + pad + (tabs ? nav_width + nav_gap : 0.0f); }
+    float bodyLeft() const { return panel().left + pad; }
     float rowsRight() const { return panel().right - pad - (poster ? poster_width + poster_gap : 0.0f); }
-    float activeLabelWidth() const { return tabs ? tabbed_label_width : label_width; }
-    // Small square cover beside the game title in the header (when tabbed).
-    settings_ui::Rect headerCover() const {
+    float activeLabelWidth() const { return tabbed_label_width; }
+    settings_ui::Rect bandBox() const { const auto p = panel(); return {p.left, p.top, p.right, p.top + band_height}; }
+    settings_ui::Rect headerCover() const { // 2:3 in the band.
         const auto p = panel();
-        return {p.left + pad, p.top + 32, p.left + pad + 56, p.top + 88};
+        return {p.left + pad, p.top + 36, p.left + pad + cover_width, p.top + 36 + cover_height};
     }
-    // Row `index` of the shown tab: its card.
+    float headerLeft() const { return band ? headerCover().right + 26 : bodyLeft(); }
+    // Row `index` of the shown page: its card.
     settings_ui::Rect card(int index) const {
-        const float top = bodyTop() + static_cast<float>(index) * step;
+        const float top = bodyTop() + static_cast<float>(index) * page_step;
         return {bodyLeft(), top, rowsRight(), top + rowHeight()};
+    }
+    // Card `index` of Pliki i dodatki: two columns, left to right, section by section.
+    settings_ui::Rect half(int index) const {
+        const auto place = placeOf(section_list, index);
+        auto r = card(place.line);
+        const float w = (r.right - r.left - 14) * 0.5f, down = static_cast<float>(place.headings) * page_step * 0.5f;
+        r.left += static_cast<float>(place.column) * (w + 14);
+        r.right = r.left + w; r.top += down; r.bottom += down;
+        return r;
+    }
+    settings_ui::Rect sectionHeading(int index) const {
+        int first = 0;
+        for (int i = 0; i < index; ++i) first += section_list[static_cast<size_t>(i)].count;
+        const auto r = half(first);
+        return {bodyLeft(), r.top - page_step * 0.5f, rowsRight(), r.top - row_gap * 0.5f};
+    }
+    // Gra's grid: `rows` of six from `row`; column 0 the left part, 1 the right one, 2 and 3 its halves.
+    settings_ui::Rect cell(int column, int row, int rows_high = 1) const {
+        const float left = bodyLeft(), right = rowsRight(), split = left + (right - left) * 0.56f;
+        const float unit = (bodyHeight() + 12) / static_cast<float>(grid_rows), top = bodyTop() + unit * static_cast<float>(row);
+        const float bottom = top + unit * static_cast<float>(rows_high) - 12, middle = (split + 14 + right) * 0.5f;
+        if (column == 0) return {left, top, split, bottom};
+        return {column == 3 ? middle + 6 : split + 14, top, column == 2 ? middle - 6 : right, bottom};
+    }
+    settings_ui::Rect metaCard(int index) const {
+        switch (index) {
+        case meta_title_field: return cell(0, 0);
+        case meta_desc_field: return cell(0, 1, 4);
+        case meta_dev_field: return cell(2, 0);
+        case meta_pub_field: return cell(3, 0);
+        case meta_release_field: return cell(2, 1);
+        case meta_playtime_field: return cell(3, 1);
+        default: return cell(1, 2); // Its genres.
+        }
     }
     // A control inside a card, `right` from its end: as high as fits, centred.
     settings_ui::Rect control(settings_ui::Rect row, float right, float w) const {
-        const float h = std::min(46.0f, row.bottom - row.top - 16), y = (row.top + row.bottom - h) * 0.5f;
+        const float h = std::min(46.0f, row.bottom - row.top - 12), y = (row.top + row.bottom - h) * 0.5f;
         return {row.right - 12 - right - w, y, row.right - 12 - right, y + h};
     }
-    // Left vertical sidebar tabs (matching TV Settings).
     settings_ui::Rect tab(int which) const {
-        const auto p = panel();
-        const float top = bodyTop() + static_cast<float>(which) * (nav_row_h + nav_row_gap);
-        return {p.left + pad, top, p.left + pad + nav_width, top + nav_row_h};
+        float left = headerLeft() - (band ? 4.0f : 0.0f);
+        for (int i = 0; i < which; ++i) left += tab_widths[static_cast<size_t>(i)] + 6;
+        const float bottom = bodyTop() - 32;
+        return {left, bottom - tab_height, left + tab_widths[static_cast<size_t>(which)], bottom};
     }
     // The pills side by side in the first row: 0 "Wskaż plik", 1 "Wskaż folder", 2 "Uruchom instalator".
     settings_ui::Rect pill(int which) const {
@@ -557,23 +761,61 @@ struct Layout {
         return {left, row.top, left + w, row.bottom};
     }
     // A field's card, its label on the left, the field and its button ("Wybierz…", "Testuj") on the right.
-    settings_ui::Rect fieldRow(int index) const { return card(slot(index)); }
-    settings_ui::Rect label(int index) const { const auto row = fieldRow(index); return {row.left + 20, row.top, row.left + activeLabelWidth(), row.bottom}; }
+    settings_ui::Rect fieldRow(int index) const { return metaField(index) ? metaCard(index) : card(slot(index)); }
+    settings_ui::Rect label(int index) const { const auto row = fieldRow(index); return {row.left + 24, row.top, row.left + activeLabelWidth(), row.bottom}; }
     settings_ui::Rect input(int index) const {
         const auto row = fieldRow(index);
+        if (metaField(index)) return row; // Its caption is inside.
         const auto r = control(row, browses(index) ? button_width + gap : 0.0f, 0);
         return {row.left + activeLabelWidth() + 12, r.top, r.right, r.bottom};
     }
     settings_ui::Rect browse(int index) const { return control(fieldRow(index), 0, button_width); }
-    // An option's card; a choice's value (it opens the list) and the "…" at its end.
+    settings_ui::Rect chipsRow() const { return card(slot(arguments_field) + 1); }
+    settings_ui::Rect chip(int index) const {
+        const auto row = chipsRow();
+        const float left = row.left + activeLabelWidth() + 12, room = row.right - 12 - left, n = static_cast<float>(chips.size()), w = (room - 8 * (n - 1)) / n;
+        const auto r = control(row, 0, 0);
+        return {left + static_cast<float>(index) * (w + 8), r.top + 2, left + static_cast<float>(index) * (w + 8) + w, r.bottom - 2};
+    }
+    // An option's card; a choice's value (it opens the list) and the "…" at its end. `index`: in State::options.
     settings_ui::Rect option(int index) const {
-        if (index < 0 || index >= option_count) return {};
-        return card(slot(field_count) + index);
+        const auto at = std::find(options.begin(), options.end(), index);
+        if (at == options.end()) return {};
+        const int place = static_cast<int>(at - options.begin());
+        if (general) return cell(1, 4 + place);
+        if (extras) return half(place);
+        return lowered(card(slot(field_count) + place), picture_from >= 0 && place >= picture_from ? 1 : 0);
+    }
+    // Under `headings` of Uruchamianie; the headings over "Obraz i wydajność" (0) and over the row to the rest (1).
+    settings_ui::Rect lowered(settings_ui::Rect r, int headings) const {
+        const float down = static_cast<float>(headings) * page_step * 0.5f;
+        return {r.left, r.top + down, r.right, r.bottom + down};
+    }
+    settings_ui::Rect launchHeading(int which) const {
+        const auto r = lowered(card(slot(field_count) + (which ? static_cast<int>(options.size()) : picture_from)), which + 1);
+        return {r.left, r.top - page_step * 0.5f, r.right, r.top - row_gap * 0.5f};
     }
     settings_ui::Rect optionMore(int index) const { return control(option(index), 0, more_width); }
-    settings_ui::Rect optionValue(int index) const { return control(option(index), 0, value_width); }
+    settings_ui::Rect optionValue(int index) const { return control(option(index), 0, general ? 280.0f : value_width); }
     int optionAt(float x, float y) const {
-        for (int index = 0; index < option_count; ++index) if (option(index).contains(x, y)) return index;
+        for (const int index : options) if (option(index).contains(x, y)) return index;
+        return -1;
+    }
+    // A page of its own behind the tab's: Gra's collections, Media's music and screenshots, "Dla zaawansowanych", Mody.
+    settings_ui::Rect link(int index) const {
+        if (general) return cell(1, 3);
+        if (artwork) {
+            const float w = (rowsRight() - bodyLeft() - 14) * 0.5f, left = bodyLeft() + static_cast<float>(index) * (w + 14), bottom = bodyTop() + bodyHeight();
+            return {left, bottom - 76, left + w, bottom};
+        }
+        return lowered(card(slot(field_count) + static_cast<int>(options.size()) + index), picture_from >= 0 ? 2 : 0);
+    }
+    int linkAt(float x, float y) const {
+        for (int index = 0; index < static_cast<int>(link_list.size()); ++index) if (link(index).contains(x, y)) return index;
+        return -1;
+    }
+    int chipAt(float x, float y) const {
+        if (chips_shown) for (int index = 0; index < static_cast<int>(chips.size()); ++index) if (chip(index).contains(x, y)) return index;
         return -1;
     }
     // The poster (2:3) at the top of its column, "Zidentyfikuj grę" under it.
@@ -585,8 +827,12 @@ struct Layout {
         const auto box = posterBox();
         return {box.left, box.bottom + 16, box.right, box.bottom + 16 + 52};
     }
-    settings_ui::Rect error() const { const auto p = panel(); return {bodyLeft(), p.bottom - 32 - 52 - 38, p.right - pad, p.bottom - 32 - 52 - 8}; }
-    // The Mody tab: the folder's card (its path and "Zmień…"), then a card per mod: its name and state on
+    settings_ui::Rect error() const { // Between the buttons.
+        const auto left = editing || subpage ? button(Item::remove).right + 20 : bodyLeft(), right = button(instant ? Item::save : Item::cancel).left - 20;
+        const auto r = button(Item::save);
+        return {left, r.top, right, r.bottom};
+    }
+    // The Mody page: the folder's card (its path and "Zmień…"), then a card per mod: its name and state on
     // the left; its method (a list), "Usuń" for Launchme's own, and install at the row's end.
     settings_ui::Rect modsFolderRow() const { return card(0); }
     settings_ui::Rect modsFolderButton() const { return control(card(0), 0, button_width); }
@@ -600,44 +846,41 @@ struct Layout {
         for (int row = 0; row < mod_count; ++row) if (modRow(row).contains(x, y)) return row;
         return -1;
     }
-    // Ogólne: "Zidentyfikuj grę…" and "Przywróć automatyczne" under the metadata fields.
-    settings_ui::Rect metaActionsRow() const { return card(slot(field_count)); }
+    // Gra: "Zidentyfikuj grę…" and "Przywróć automatyczne" under the description.
+    settings_ui::Rect metaActionsRow() const { return cell(0, 5); }
     settings_ui::Rect metaIdentifyButton() const {
-        const auto r = metaActionsRow();
-        return {r.left, r.top + 6, r.left + 260, r.bottom - 6};
+        const auto r = metaActionsRow(); const float y = (r.top + r.bottom) * 0.5f;
+        return {r.left, y - 24, r.left + 270, y + 24};
     }
     settings_ui::Rect metaRestoreButton() const {
-        const auto r = metaActionsRow();
-        const float left = meta_identify ? r.left + 276 : r.left;
-        return {left, r.top + 6, left + 280, r.bottom - 6};
+        auto r = metaIdentifyButton();
+        if (meta_identify) { r.left = r.right + 12; r.right = r.left + 280; }
+        return r;
     }
-    // Grafika: 6 artwork preview slots in a 3×2 grid (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta) + 3 action buttons underneath.
+    // Media: 6 artwork preview slots in a 3×2 grid (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta), 3 buttons, the links.
     settings_ui::Rect artSlot(int which) const {
-        constexpr float gap = 14.0f;
-        const float h = std::clamp((bodyHeight() - 52.0f - 18.0f - gap) * 0.5f, 128.0f, 230.0f);
-        return artSlotRect(which, bodyLeft(), bodyTop(), rowsRight() - bodyLeft(), h, gap, 10, 42);
+        constexpr float between = 12.0f;
+        const float h = std::clamp((bodyHeight() - 48.0f - 76.0f - 3 * between) * 0.5f, 118.0f, 230.0f);
+        return artSlotRect(which, bodyLeft(), bodyTop(), rowsRight() - bodyLeft(), h, between, 8, 34);
     }
     settings_ui::Rect artAction(int which) const {
-        const float left0 = bodyLeft();
-        const float total = rowsRight() - left0;
-        const float w = (total - 2 * 14.0f) / 3.0f;
-        const float left = left0 + static_cast<float>(which) * (w + 14.0f);
-        const float top = artSlot(3).bottom + 18.0f;
-        return {left, top, left + w, top + 52.0f};
+        const float w = (rowsRight() - bodyLeft() - 2 * 14.0f) / 3.0f, left = bodyLeft() + static_cast<float>(which) * (w + 14.0f);
+        const float top = artSlot(3).bottom + 12.0f;
+        return {left, top, left + w, top + 48.0f};
     }
-    // Zapisy i skróty: extra_rows (Ludusavi, Aurelia Cloud, Shortcuts) followed by compact NFC rows.
-    settings_ui::Rect extraRow(int index) const { return card(index); }
-    settings_ui::Rect extraAction(int index) const { return control(extraRow(index), 0, button_width + 30); }
+    // Pliki i dodatki: the game's folder and file, its extra_rows (saves, shortcuts), then the NFC cards.
+    int extraPlace() const { return static_cast<int>(options.size()); }
+    settings_ui::Rect extraRow(int index) const { return half(extraPlace() + index); }
+    settings_ui::Rect extraAction(int index) const { return control(extraRow(index), 0, button_width); }
     int extraAt(float x, float y) const {
         if (!extras) return -1;
         for (int row = 0; row < extra_count; ++row) if (extraRow(row).contains(x, y)) return row;
         return -1;
     }
-    // The NFC rows at the bottom of Zapisy i skróty (compact: reader + bound card in one card, suspend below).
-    settings_ui::Rect nfcCardRow() const { return card(extra_count); }
-    settings_ui::Rect nfcBindButton() const { return control(nfcCardRow(), 0, button_width); }
-    settings_ui::Rect nfcUnbindButton() const { return control(nfcCardRow(), button_width + gap, remove_width); }
-    settings_ui::Rect nfcSuspendRow() const { return card(extra_count + 1); }
+    settings_ui::Rect nfcCardRow() const { return half(extraPlace() + extra_count); }
+    settings_ui::Rect nfcBindButton() const { return control(nfcCardRow(), 0, button_width - 20); }
+    settings_ui::Rect nfcUnbindButton() const { return control(nfcCardRow(), button_width - 20 + gap, remove_width - 14); }
+    settings_ui::Rect nfcSuspendRow() const { return half(extraPlace() + extra_count + 1); }
     // Muzyka: the game's track (Odsłuchaj, Usuń), the search with "Szukaj", then a card per result (Użyj).
     settings_ui::Rect musicCurrentRow() const { return card(0); }
     settings_ui::Rect musicPlay() const { return control(card(0), music_forget ? button_width + gap : 0.0f, button_width); }
@@ -649,13 +892,16 @@ struct Layout {
         for (int row = 0; row < music_count; ++row) if (musicRow(row).contains(x, y)) return row;
         return -1;
     }
-    int tabIndex(Tab which) const {
-        for (int i = 0; i < tab_count; ++i) if (tab_order[static_cast<size_t>(i)] == which) return i;
+    int tabIndex(Item item) const {
+        State names;
+        for (int i = 0; i < tab_count; ++i) if (names.tabItemOf(tab_order[static_cast<size_t>(i)]) == item) return i;
         return -1;
     }
     settings_ui::Rect button(Item item) const {
-        const auto p = panel(); const float bottom = p.bottom - 32, top = bottom - 52;
-        if (item == Item::remove) return {bodyLeft(), top, bodyLeft() + button_width + 70, bottom}; // "Usuń z biblioteki" is longer.
+        const auto p = panel(); const float bottom = p.bottom - 26, top = bottom - 50;
+        if (item == Item::pick_folder) return {bodyLeft(), top, bodyLeft() + button_width + 90, bottom};      // The desktop window's.
+        if (item == Item::pick_installer) return {bodyLeft() + button_width + 100, top, bodyLeft() + 2 * button_width + 140, bottom};
+        if (item == Item::remove || item == Item::page_back) return {bodyLeft(), top, bodyLeft() + button_width + 70, bottom}; // "Usuń z biblioteki" is longer.
         const float right = item == Item::save ? p.right - pad : p.right - pad - button_width - gap;
         return {right - button_width, top, right, bottom};
     }
@@ -667,8 +913,8 @@ struct Layout {
     }
     settings_ui::Rect dropdownBox() const {
         const auto anchor = dropdownAnchor();
-        const int shown = std::min(drop_visible, static_cast<int>(dropdown.items.size()));
-        const float h = static_cast<float>(shown) * drop_row + 12, w = std::max(anchor.right - anchor.left, 360.0f);
+        const int visible = std::min(drop_visible, static_cast<int>(dropdown.items.size()));
+        const float h = static_cast<float>(visible) * drop_row + 12, w = std::max(anchor.right - anchor.left, 360.0f);
         float top = anchor.bottom + 6;
         if (top + h > height - 16) top = anchor.top - 6 - h;
         return {anchor.right - w, top, anchor.right, top + h};
@@ -683,116 +929,95 @@ struct Layout {
             if (!dropdown.isDivider(item) && dropdownRow(item).contains(x, y)) return item;
         return -1;
     }
-    std::optional<Item> hit(float x, float y, bool editing) const {
-        if (tabs)
-            for (int which = 0; which < tab_count; ++which)
-                if (tab(which).contains(x, y)) {
-                    const auto t = tab_order[static_cast<size_t>(which)];
-                    return t == Tab::general ? Item::tab_general : t == Tab::artwork ? Item::tab_artwork :
-                           t == Tab::extras ? Item::tab_extras : t == Tab::mods ? Item::tab_mods : t == Tab::music ? Item::tab_music :
-                           t == Tab::scripts ? Item::tab_scripts : Item::tab_launch;
-                }
+    // Everything the focus can stand on, in reading order (Tab's too): the item, which of its rows, its place.
+    struct Spot { Item item; int sub; settings_ui::Rect r; };
+    std::vector<Spot> spots() const {
+        std::vector<Spot> list;
+        const auto add = [&](Item item, settings_ui::Rect r, int sub = 0) { list.push_back({item, sub, r}); };
+        const State names;
+        for (int i = 0; i < tab_count; ++i) add(names.tabItemOf(tab_order[static_cast<size_t>(i)]), tab(i));
+        if (pills) { add(Item::pick_file, pill(0)); add(Item::pick_folder, pill(1)); add(Item::pick_installer, pill(2)); }
+        if (music) {
+            if (music_has) add(Item::music_current, musicPlay());
+            if (music_forget) add(Item::music_forget, musicForget());
+        }
+        for (int index = 0; index < field_count; ++index) {
+            if (!shown(index)) continue;
+            add(fieldItem(index), input(index));
+            if (browses(index)) add(browseItem(index), browse(index));
+            if (index == arguments_field && chips_shown) for (int i = 0; i < static_cast<int>(chips.size()); ++i) add(Item::chip, chip(i), i);
+        }
+        if (general) {
+            if (meta_identify) add(Item::meta_identify, metaIdentifyButton());
+            if (meta_overridden) add(Item::meta_restore, metaRestoreButton());
+        }
         if (artwork) {
             constexpr Item slots[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
-            for (int i = 0; i < 6; ++i) if (artSlot(i).contains(x, y)) return slots[i];
             constexpr Item actions[3] = {Item::art_crop_cover, Item::art_crop_hero, Item::art_retry};
-            for (int i = 0; i < 3; ++i) if (artAction(i).contains(x, y)) return actions[i];
+            for (int i = 0; i < 6; ++i) add(slots[i], artSlot(i));
+            for (int i = 0; i < 3; ++i) add(actions[i], artAction(i));
+        }
+        const bool links_first = general || extras; // Their place on the page; elsewhere they close it.
+        const auto addLinks = [&] { for (int i = 0; i < static_cast<int>(link_list.size()); ++i) add(Item::page_link, link(i), i); };
+        if (links_first) addLinks();
+        for (const int index : options) {
+            add(Item::option, option(index), index);
+            if (more[static_cast<size_t>(index)]) add(Item::option_more, optionMore(index), index);
+        }
+        if (!links_first) addLinks();
+        if (extras) {
+            for (int row = 0; row < extra_count; ++row) add(Item::extra_row, extraRow(row), row);
+            if (nfc) {
+                if (nfc_bound && !nfc_pairing) add(Item::nfc_unbind, nfcUnbindButton());
+                add(Item::nfc_bind, nfcBindButton());
+                if (nfc_bound) add(Item::nfc_suspend, nfcSuspendRow());
+            }
         }
         if (mods) {
-            if (modsFolderButton().contains(x, y)) return Item::mods_folder;
+            add(Item::mods_folder, modsFolderButton());
             for (int row = 0; row < mod_count; ++row) {
-                if (mod_headers[row] && modRow(row).contains(x, y)) return Item::mod_action;
-                if (mod_methods[row] && modMethod(row).contains(x, y)) return Item::mod_method;
-                if (modAction(row).contains(x, y)) return Item::mod_action;
-                if (row < static_cast<int>(removable.size()) && removable[static_cast<size_t>(row)] && modRemove(row).contains(x, y)) return Item::mod_remove;
+                if (mod_methods[static_cast<size_t>(row)]) add(Item::mod_method, modMethod(row), row);
+                if (removable[static_cast<size_t>(row)]) add(Item::mod_remove, modRemove(row), row);
+                add(Item::mod_action, modAction(row), row);
             }
         }
-        if (extras) {
-            if (extraAt(x, y) >= 0) return Item::extra_row;
-            if (nfc) {
-                if (nfcBindButton().contains(x, y)) return Item::nfc_bind;
-                if (nfc_bound && !nfc_pairing && nfcUnbindButton().contains(x, y)) return Item::nfc_unbind;
-                if (nfcSuspendRow().contains(x, y)) return Item::nfc_suspend;
-            }
+        if (music) for (int row = 0; row < music_count; ++row) {
+            const auto use = musicUse(row);
+            auto r = musicRow(row);
+            r.right = use.left - 8;
+            add(Item::music_row, r, row);
+            add(Item::music_use, use, row);
         }
-        if (music) {
-            if (music_has && musicPlay().contains(x, y)) return Item::music_current;
-            if (music_forget && musicForget().contains(x, y)) return Item::music_forget;
-            if (const int row = musicAt(x, y); row >= 0) return musicUse(row).contains(x, y) ? Item::music_use : Item::music_row;
-        }
-        if (pills) {
-            if (pill(0).contains(x, y)) return Item::pick_file;
-            if (pill(1).contains(x, y)) return Item::pick_folder;
-            if (pill(2).contains(x, y)) return Item::pick_installer;
-        }
-        for (int index = 0; index < field_count; ++index)
-            if (shown(index) && browses(index) && browse(index).contains(x, y)) return browseItem(index);
-        for (int index = 0; index < field_count; ++index)
-            if (shown(index) && fieldRow(index).contains(x, y)) return fieldItem(index);
-        if (general) {
-            if (meta_identify && metaIdentifyButton().contains(x, y)) return Item::meta_identify;
-            if (meta_overridden && metaRestoreButton().contains(x, y)) return Item::meta_restore;
-        }
-        if (const int index = optionAt(x, y); index >= 0)
-            return index < static_cast<int>(more.size()) && more[static_cast<size_t>(index)] && optionMore(index).contains(x, y) ? Item::option_more : Item::option;
-        if (poster && (identify().contains(x, y) || posterBox().contains(x, y))) return Item::identify;
-        for (const auto item : {Item::remove, Item::cancel, Item::save})
-            if ((item != Item::remove || editing) && (item != Item::cancel || !instant) && button(item).contains(x, y)) return item;
+        if (poster) add(Item::identify, identify());
+        if (folder_button) { add(Item::pick_folder, button(Item::pick_folder)); add(Item::pick_installer, button(Item::pick_installer)); }
+        if (subpage) add(Item::page_back, button(Item::page_back));
+        else if (editing) add(Item::remove, button(Item::remove));
+        if (!instant) add(Item::cancel, button(Item::cancel));
+        add(Item::save, button(Item::save));
+        return list;
+    }
+    // Which row of its kind the focus is on.
+    static int subOf(const State& s, Item item) {
+        return item == Item::option || item == Item::option_more ? s.option : item == Item::extra_row ? s.extra_row : modItem(item) ? s.mod_row :
+               item == Item::music_row || item == Item::music_use ? s.music_row : item == Item::chip ? s.chip : item == Item::page_link ? s.link : 0;
+    }
+    std::optional<Item> hit(float x, float y) const {
+        const auto all = spots();
+        // A button inside a row before the row; a row's own card anywhere on it.
+        for (const auto& spot : all)
+            if (spot.item != Item::option && spot.item != Item::extra_row && spot.item != Item::music_row && field(spot.item) < 0 && spot.r.contains(x, y)) return spot.item;
+        for (const auto& spot : all) if (spot.r.contains(x, y)) return spot.item;
+        if (mods) for (int row = 0; row < mod_count; ++row) if (mod_headers[static_cast<size_t>(row)] && modRow(row).contains(x, y)) return Item::mod_action;
+        for (int index = 0; index < field_count; ++index) if (shown(index) && fieldRow(index).contains(x, y)) return fieldItem(index);
+        if (poster && posterBox().contains(x, y)) return Item::identify;
         return std::nullopt;
     }
     // The focused item's place (the focus outline springs to it in Tryb TV); none while it is not drawn.
     std::optional<settings_ui::Rect> focusRect(const State& state) const {
         if (state.dropdown.open) return dropdownRow(state.dropdown.focus);
-        switch (state.focus) {
-        case Item::tab_general: if (const int i = tabIndex(Tab::general); i >= 0) return tab(i); return std::nullopt;
-        case Item::tab_artwork: if (const int i = tabIndex(Tab::artwork); i >= 0) return tab(i); return std::nullopt;
-        case Item::tab_launch: if (const int i = tabIndex(Tab::launch); i >= 0) return tab(i); return std::nullopt;
-        case Item::tab_scripts: if (const int i = tabIndex(Tab::scripts); i >= 0) return tab(i); return std::nullopt;
-        case Item::tab_mods: if (const int i = tabIndex(Tab::mods); i >= 0) return tab(i); return std::nullopt;
-        case Item::tab_extras: if (const int i = tabIndex(Tab::extras); i >= 0) return tab(i); return std::nullopt;
-        case Item::tab_music: if (const int i = tabIndex(Tab::music); i >= 0) return tab(i); return std::nullopt;
-        case Item::music_current: if (music && music_has) return musicPlay(); return std::nullopt;
-        case Item::music_forget: if (music && music_forget) return musicForget(); return std::nullopt;
-        case Item::music_row: if (music && state.music_row < music_count) return musicRow(state.music_row); return std::nullopt;
-        case Item::music_use: if (music && state.music_row < music_count) return musicUse(state.music_row); return std::nullopt;
-        case Item::pick_file: if (pills) return pill(0); return std::nullopt;
-        case Item::pick_folder: if (pills) return pill(1); return std::nullopt;
-        case Item::pick_installer: if (pills) return pill(2); return std::nullopt;
-        case Item::identify: if (poster) return identify(); return std::nullopt;
-        case Item::meta_identify: if (general && meta_identify) return metaIdentifyButton(); return std::nullopt;
-        case Item::meta_restore: if (general && meta_overridden) return metaRestoreButton(); return std::nullopt;
-        case Item::art_cover: if (artwork) return artSlot(0); return std::nullopt;
-        case Item::art_poster: if (artwork) return artSlot(1); return std::nullopt;
-        case Item::art_landscape: if (artwork) return artSlot(2); return std::nullopt;
-        case Item::art_hero: if (artwork) return artSlot(3); return std::nullopt;
-        case Item::art_logo: if (artwork) return artSlot(4); return std::nullopt;
-        case Item::art_disc: if (artwork) return artSlot(5); return std::nullopt;
-        case Item::art_crop_cover: if (artwork) return artAction(0); return std::nullopt;
-        case Item::art_crop_hero: if (artwork) return artAction(1); return std::nullopt;
-        case Item::art_retry: if (artwork) return artAction(2); return std::nullopt;
-        case Item::extra_row: if (extras && state.extra_row < extra_count) return extraRow(state.extra_row); return std::nullopt;
-        case Item::option: if (state.option < option_count) return option(state.option); return std::nullopt;
-        case Item::option_more: if (state.option < option_count) return optionMore(state.option); return std::nullopt;
-        case Item::mods_folder: if (mods) return modsFolderButton(); return std::nullopt;
-        case Item::mod_method: if (mods) return modMethod(state.mod_row); return std::nullopt;
-        case Item::mod_action: if (mods) return modAction(state.mod_row); return std::nullopt;
-        case Item::mod_remove: if (mods) return modRemove(state.mod_row); return std::nullopt;
-        case Item::nfc_bind: if (nfc) return nfcBindButton(); return std::nullopt;
-        case Item::nfc_unbind: if (nfc && nfc_bound && !nfc_pairing) return nfcUnbindButton(); return std::nullopt;
-        case Item::nfc_suspend: if (nfc) return nfcSuspendRow(); return std::nullopt;
-        case Item::remove: case Item::cancel: case Item::save: return button(state.focus);
-        case Item::file_browse: case Item::directory_browse: case Item::wine_page:
-        case Item::test_before: case Item::test_started: case Item::test_exited: case Item::music_search: {
-            const int index = row(state.focus);
-            if (shown(index) && browses(index)) return browse(index);
-            return std::nullopt;
-        }
-        default: {
-            const int index = field(state.focus);
-            if (index >= 0 && shown(index)) return input(index);
-            return std::nullopt;
-        }
-        }
+        const int sub = subOf(state, state.focus);
+        for (const auto& spot : spots()) if (spot.item == state.focus && spot.sub == sub) return spot.r;
+        return std::nullopt;
     }
 };
 } // namespace custom_game_ui

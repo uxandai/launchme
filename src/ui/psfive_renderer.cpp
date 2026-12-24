@@ -6,9 +6,11 @@
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
 #include "psfive_layout.hpp"
+#include "desktop_view.hpp"
 #include "../i18n/i18n.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace {
@@ -437,26 +439,33 @@ void Renderer::drawPsfiveButtons(bool frost) {
     // The quick bar takes the focus: the white pill fades while it is open (and returns after).
     const int focus = lift < 0.5f ? context_->psfive_action : -1;
     const float pill_alpha = 1.0f - lift;
-    const auto play_rect = psfive_layout::action(0, height, scale, lift, raise), more_rect = psfive_layout::action(1, height, scale, lift, raise);
+    const auto& extra = context_->psfive_pill;
+    const int count = psfive_layout::action_count + (extra.width > 0 ? 1 : 0);
     // One copy and blur for both (a second copy would already hold the first button's glass).
-    const D2D1_ROUNDED_RECT pills[] = {pill(box(play_rect)), pill(box(more_rect))};
-    Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> glass[2];
+    std::array<D2D1_ROUNDED_RECT, psfive_layout::action_count + 1> pills{};
+    for (int i = 0; i < count; ++i) pills[static_cast<size_t>(i)] = pill(box(psfive_layout::action(i, height, scale, lift, raise, extra.width)));
+    std::array<Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry>, psfive_layout::action_count + 1> glass;
+    std::array<ID2D1Geometry*, psfive_layout::action_count + 1> shapes{};
     Microsoft::WRL::ComPtr<ID2D1GeometryGroup> both;
-    if (frost && glass_level_ > 0.01f && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(pills[0], glass[0].GetAddressOf())) &&
-        SUCCEEDED(factory_->CreateRoundedRectangleGeometry(pills[1], glass[1].GetAddressOf()))) {
-        ID2D1Geometry* shapes[] = {glass[0].Get(), glass[1].Get()};
-        if (SUCCEEDED(factory_->CreateGeometryGroup(D2D1_FILL_MODE_WINDING, shapes, 2, both.GetAddressOf())) && frostCapture(both.Get(), 12))
+    bool made = frost && glass_level_ > 0.01f;
+    for (size_t i = 0; made && i < static_cast<size_t>(count); ++i) {
+        made = SUCCEEDED(factory_->CreateRoundedRectangleGeometry(pills[i], glass[i].GetAddressOf()));
+        shapes[i] = glass[i].Get();
+    }
+    if (made) {
+        if (SUCCEEDED(factory_->CreateGeometryGroup(D2D1_FILL_MODE_WINDING, shapes.data(), static_cast<UINT32>(count), both.GetAddressOf())) && frostCapture(both.Get(), 12))
             frostDraw(both.Get());
     }
-    for (int i = 0; i < psfive_layout::action_count; ++i) {
+    for (int i = 0; i < count; ++i) {
         // Respects ButtonIdle setting (neutral, tinted, dark) and enabled contrast.
         const bool enabled = i != 0 || context_->primary_enabled;
         brush(flipped() ? cardFill(enabled ? 1.0f : 0.6f) : buttonIdleTint(false, enabled, 1.0f));
-        target_->FillRoundedRectangle(pills[i], solid_.Get());
-        if (flipped()) { brush(gray(1, 0.13f)); target_->DrawRoundedRectangle(pills[i], solid_.Get(), 1); }
+        const auto& shape = pills[static_cast<size_t>(i)];
+        target_->FillRoundedRectangle(shape, solid_.Get());
+        if (flipped()) { brush(gray(1, 0.13f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1); }
     }
     if (context_->psfive_action >= 0 && pill_alpha > 0.004f) {
-        auto r = psfive_layout::action(context_->psfive_action, height, scale, lift, raise);
+        auto r = psfive_layout::action(context_->psfive_action, height, scale, lift, raise, extra.width);
         if (context_->psfive_action_glide) {
             const auto& glide = *context_->psfive_action_glide;
             r = {glide.left, glide.top - rise, glide.right, glide.bottom - rise};
@@ -482,6 +491,14 @@ void Renderer::drawPsfiveButtons(bool frost) {
     const float cx = (more.left + more.right) * 0.5f, cy = (more.top + more.bottom) * 0.5f;
     for (int dot = -1; dot <= 1; ++dot)
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + dot * 14.0f, cy), 3.3f, 3.3f), solid_.Get());
+    if (count > psfive_layout::action_count) { // Its icon, what the plugin says, and the arrow of a list.
+        const auto r = psfive_layout::action(psfive_layout::action_count, height, scale, lift, raise, extra.width);
+        const auto tint = ink(psfive_layout::action_count, true);
+        const float y = (r.top + r.bottom) * 0.5f;
+        if (extra.icon) desktopGlyph(extra.icon, r.left + 31, y, 21, tint);
+        textLine(extra.text, r.left + (extra.icon ? 50 : 22), y, r.right - r.left - (extra.icon ? 90 : 62), action_font_.Get(), tint);
+        desktopGlyph(desktop_ui::glyph::chevron_down, r.right - 28, y, 15, tint);
+    }
 }
 
 void Renderer::drawPsfiveFrame(float x, float y, float size, D2D1_COLOR_F tint, float alpha) {

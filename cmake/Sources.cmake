@@ -69,6 +69,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/settings.cpp
     src/app/settings_actions.cpp
     src/app/settings_rows.cpp
+    src/app/settings_hero.cpp
     src/app/settings_rows_appearance.cpp
     src/app/settings_devices.cpp
     src/app/settings_text.cpp
@@ -380,6 +381,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/overlay_window.cpp
     src/ui/image_decoder.cpp
     src/ui/settings_renderer.cpp
+    src/ui/picture_scenes_renderer.cpp
     src/ui/settings_layout_renderer.cpp
     src/ui/settings_tiles_renderer.cpp
     src/ui/hints_renderer.cpp
@@ -397,6 +399,8 @@ set(LAUNCHME_APP_SOURCES
     src/ui/notification_renderer.cpp
     src/ui/notification_center_renderer.cpp
     src/ui/controller_art.cpp
+    src/ui/controller_icons.cpp
+    src/ui/settings_hero_renderer.cpp
     src/ui/crop_renderer.cpp
     src/ui/gog_install_renderer.cpp
     src/ui/custom_game_renderer.cpp

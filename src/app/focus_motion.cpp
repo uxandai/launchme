@@ -325,7 +325,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         glideBox(library_action_glide_, true, libraryOverview() ? 1 : 0, r.left, r.top, r.right, r.bottom);
     } else library_action_glide_.valid = false;
     if (psfiveActions()) {
-        const auto r = psfive_layout::action(psfive_action_, view.height, psfiveScale());
+        const auto r = psfive_layout::action(psfive_action_, view.height, psfiveScale(), 0, 0, psfive_pill_.width);
         glideBox(psfive_action_glide_, true, 0, r.left, r.top, r.right, r.bottom);
     } else psfive_action_glide_.valid = false;
     // Glassy: smooth list scroll, gliding row/top/action highlights, spring tooltip, and live game music spectrum.

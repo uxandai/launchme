@@ -390,10 +390,10 @@ int LauncherUiTest::emulationSettings(HWND window) {
         const bool desktop_shot = capture(L"emulation-game-launch-options-desktop.png");
         app.desktop_mode_ = false; editor.desktop = false;
         if (!desktop_shot) return 19981;
-        // Left from a choice dropdown returns focus to the left tab rail; Right re-enters; Enter opens the dropdown.
-        app.customEditorKey(VK_LEFT, false);
+        // Up from the first choice returns to the tabs; Down re-enters; Enter opens the dropdown.
+        app.customEditorKey(VK_UP, false);
         if (editor.focus != custom_game_ui::Item::tab_launch) return 19978;
-        app.customEditorKey(VK_RIGHT, false);
+        app.customEditorKey(VK_DOWN, false);
         if (editor.focus != custom_game_ui::Item::option) return 19978;
         answer = own;
         app.customEditorKey(VK_RETURN, false); // Opens the emulator dropdown list.

@@ -232,57 +232,10 @@ void Renderer::drawSettingsIcon(int category, float cx, float cy, D2D1_COLOR_F i
         target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx + l, cy + t, cx + r, cy + b), radius, radius), solid_.Get(), width);
     };
     switch (static_cast<Category>(category)) {
-    case Category::appearance: // A screen split into a sidebar and a content area.
-        rounded(-11, -9, 11, 9, 3);
-        line(cx - 4, cy - 9, cx - 4, cy + 9, ink, 1.8f);
-        line(cx, cy - 2, cx + 7, cy - 2, ink, 1.6f);
-        line(cx, cy + 3, cx + 5, cy + 3, ink, 1.6f);
-        break;
-    case Category::library: // 2 x 2 tiles, as the quick bar's library.
-        for (int tile = 0; tile < 4; ++tile) {
-            const float x = (tile % 2 ? 1.5f : -10.0f), y = (tile / 2 ? 1.5f : -10.0f);
-            rounded(x, y, x + 8.5f, y + 8.5f, 2.2f, 1.7f);
-        }
-        break;
     case Category::emulation: // A cartridge: its label and contacts.
         rounded(-9, -11, 9, 10, 2.5f);
         rounded(-5, -7, 5, 1, 1.2f, 1.5f);
         for (const float x : {-4.5f, -1.5f, 1.5f, 4.5f}) line(cx + x, cy + 5, cx + x, cy + 8, ink, 1.4f);
-        break;
-    case Category::media: { // A frame with a play triangle.
-        rounded(-11, -8, 11, 8, 3);
-        line(cx - 3, cy - 4, cx - 3, cy + 4, ink, 1.7f);
-        line(cx - 3, cy - 4, cx + 4, cy, ink, 1.7f);
-        line(cx + 4, cy, cx - 3, cy + 4, ink, 1.7f);
-        break;
-    }
-    case Category::audio: // A speaker with two waves.
-        target_->DrawRectangle(D2D1::RectF(cx - 10, cy - 4, cx - 5, cy + 4), solid_.Get(), 1.7f);
-        line(cx - 5, cy - 4, cx + 1, cy - 10, ink, 1.7f); line(cx + 1, cy - 10, cx + 1, cy + 10, ink, 1.7f);
-        line(cx + 1, cy + 10, cx - 5, cy + 4, ink, 1.7f);
-        for (int wave = 0; wave < 2; ++wave) {
-            const float left = cx + 5 + wave * 4.0f, reach = 3 + wave * 1.5f, half = 4 + wave * 3.0f;
-            line(left, cy - half, left + reach, cy, ink, 1.6f);
-            line(left + reach, cy, left, cy + half, ink, 1.6f);
-        }
-        break;
-    case Category::controllers: // A pad: body, D-pad and two buttons.
-        rounded(-12, -7, 12, 8, 6);
-        line(cx - 8, cy, cx - 2, cy, ink, 1.6f); line(cx - 5, cy - 3, cx - 5, cy + 3, ink, 1.6f);
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 4, cy - 1.5f), 1.6f, 1.6f), solid_.Get());
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 8, cy + 2), 1.6f, 1.6f), solid_.Get());
-        break;
-    case Category::plugins: // A puzzle piece: a square with a knob on top and on the right.
-        rounded(-10, -6, 6, 10, 2.5f);
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 2, cy - 8.5f), 3, 3), solid_.Get(), 1.6f);
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 8.5f, cy + 2), 3, 3), solid_.Get(), 1.6f);
-        break;
-    case Category::companion: // A chat bubble.
-        rounded(-11, -9, 11, 6, 4);
-        line(cx - 6, cy + 6, cx - 6, cy + 11, ink, 1.8f);
-        line(cx - 6, cy + 11, cx, cy + 6, ink, 1.8f);
-        for (int dot = -1; dot <= 1; ++dot)
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + dot * 5.0f, cy - 1.5f), 1.3f, 1.3f), solid_.Get());
         break;
 #ifndef _WIN32
     case Category::compat: // A program window over another: Windows programs on Linux.
@@ -292,24 +245,6 @@ void Renderer::drawSettingsIcon(int category, float cx, float cy, D2D1_COLOR_F i
         line(cx + 11, cy - 9, cx + 11, cy + 5, ink, 1.7f); line(cx + 11, cy + 5, cx + 5, cy + 5, ink, 1.7f);
         break;
 #endif
-    case Category::saves: // A floppy disk: its shutter and label.
-        rounded(-10, -10, 10, 10, 2.5f);
-        rounded(-5, -10, 5, -4, 1.0f, 1.5f);
-        rounded(-6, 2, 6, 10, 1.0f, 1.5f);
-        break;
-    case Category::profiles: // Two people: heads and shoulders, one behind the other.
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 3.5f, cy - 5.5f), 4, 4), solid_.Get(), 1.7f);
-        rounded(-11.5f, 1.5f, 4.5f, 10, 4);
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 7, cy - 3), 2.8f, 2.8f), solid_.Get(), 1.5f);
-        line(cx + 7.5f, cy + 3, cx + 9.5f, cy + 3.8f, ink, 1.5f); line(cx + 9.5f, cy + 3.8f, cx + 11, cy + 6, ink, 1.5f); line(cx + 11, cy + 6, cx + 11, cy + 9.5f, ink, 1.5f);
-        break;
-    case Category::system: // A cog.
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 7, 7), solid_.Get(), 1.7f);
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 2.6f, 2.6f), solid_.Get(), 1.5f);
-        for (int spoke = 0; spoke < 8; ++spoke) {
-            const float angle = spoke * std::numbers::pi_v<float> / 4;
-            line(cx + std::cos(angle) * 8, cy + std::sin(angle) * 8, cx + std::cos(angle) * 11.5f, cy + std::sin(angle) * 11.5f, ink, 2.2f);
-        }
-        break;
+    default: break;
     }
 }

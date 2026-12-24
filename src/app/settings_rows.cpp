@@ -1326,6 +1326,7 @@ void Launcher::buildSettingsRows() {
             if (row.id == *settings_confirm_id_ && row.key == settings_confirm_key_) row.value = tr(L"Potwierdź");
     }
     settings_state_.clamp(static_cast<int>(settings_rows_.size()));
+    attachSettingsHero();
     renderer_.fitSettingsDescriptions(settings_rows_, settings_state_, desktop_mode_); // Heights before scrolling to the row.
     ensureSettingVisible();
     InvalidateRect(hwnd_, nullptr, FALSE);

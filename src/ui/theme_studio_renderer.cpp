@@ -171,8 +171,9 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
     case Look::art: { // The shape of the search result's picture.
         const float h = std::min(art_h, 44.0f), w = index == 0 ? h : index == 1 ? h * 2.0f / 3.0f : h * 1.78f;
         const auto shape = corners::rect(D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f), 5, 5);
-        brush(soft); target_->FillRoundedRectangle(shape, solid_.Get());
-        brush(ink); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.5f);
+        sceneColours();
+        scenePicture(index, shape.rect.left, shape.rect.top, w, h, 5, chosen ? 1.0f : 0.75f);
+        brush(gray(1, chosen ? 0.8f : 0.25f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f);
         break;
     }
     case Look::place: { // A row of tiles; the special ones floating, first or last.
@@ -248,8 +249,8 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
             brush(soft); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + w * 0.14f, art_cy - 24, x + w * 0.86f, art_cy - 11), 6, 6), solid_.Get());
             brush(ink); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + w * 0.16f, art_cy - 22, x + w * 0.36f, art_cy - 13), 4, 4), solid_.Get());
         }
-        brush(soft);
-        for (int tile = 0; tile < 4; ++tile) target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + tile * w * 0.26f, art_cy, x + tile * w * 0.26f + w * 0.22f, art_cy + w * 0.22f), 4, 4), solid_.Get());
+        sceneColours();
+        for (int tile = 0; tile < 4; ++tile) scenePicture(tile, x + static_cast<float>(tile) * w * 0.26f, art_cy, w * 0.22f, w * 0.22f, 4, chosen ? 1.0f : 0.75f);
         break;
     }
     case Look::backdrop: { // Small screens with a wide picture: fading out below, filled past the sides; "automatic" is a usual screen with the first beside a wide one filled.
@@ -288,18 +289,9 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         } else screen(D2D1::RectF(cx - usual * 0.5f, top_edge, cx + usual * 0.5f, top_edge + h), index == 2);
         break;
     }
-    case Look::menu: { // The home with the game's menu: beside the cover, a large window, a column on the right.
-        const float h = std::min(art_h, 42.0f), w = h * 16 / 9, x = cx - w * 0.5f, y = art_cy - h * 0.5f;
-        const auto part = [&](float px, float py, float pw, float ph, const D2D1_COLOR_F& fill, float corner) {
-            brush(fill); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + px * w, y + py * h, x + (px + pw) * w, y + (py + ph) * h), corner, corner), solid_.Get());
-        };
-        brush(gray(0, 0.35f)); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + w, y + h), 4, 4), solid_.Get());
-        for (int tile = 0; tile < 3; ++tile) part(0.08f + 0.3f * static_cast<float>(tile), 0.3f, 0.25f, 0.42f, soft, 2.5f);
-        if (index == 0) part(0.35f, 0.18f, 0.26f, 0.62f, ink, 2.5f);
-        if (index == 1) part(0.2f, 0.1f, 0.6f, 0.8f, ink, 3.5f);
-        if (index == 2) part(0.64f, 0, 0.36f, 1, ink, 3.5f);
+    case Look::menu: // The home with the game's menu: beside the cover, a large window, a column on the right.
+        drawMenuScene(index, D2D1::RectF(left + 8, top + 8, right - 8, bottom - 32), chosen ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
         break;
-    }
     case Look::corners: { // A button and a list row, in either shape whatever is chosen now.
         const float w = std::min(art_w * 0.8f, 96.0f), x = cx - w * 0.5f, radius = index == 0 ? 1.0f : 0.0f;
         const auto part = [&](float y, float height, float corner) {
@@ -331,7 +323,7 @@ void Renderer::drawThemePreview(float left, float top, float right, float bottom
     if (drawWallpaperBackdrop(0.95f)) { brush(gray(0, 0.35f)); target_->FillRectangle(D2D1::RectF(left, top, right, bottom), solid_.Get()); }
     const float w = right - left, pad = 22;
     // 1. The layout, in its own scene.
-    const float scene_h = std::min((bottom - top) * 0.34f, (w - 2 * pad) / 2.5f);
+    const float scene_h = std::min((bottom - top) * 0.40f, (w - 2 * pad) * 9 / 16);
     drawLayoutScene(context_->theme_studio ? context_->theme_studio->layout : 0, D2D1::RectF(left + pad, top + pad, right - pad, top + pad + scene_h), elapsed_ * 0.6f, 1.0f);
     // 2. Tiles in the chosen shape; the third is focused.
     const float tiles_top = top + pad + scene_h + 20;
@@ -603,8 +595,13 @@ void Renderer::drawThemeStudio() {
             outline(r, gray(1, active ? 0.24f : 0.08f), 1.0f, 16);
             const bool ready = i < state.builtins; // Ready-made: no bin, a "gotowy" tag instead.
             const bool delete_visible = !ready && (focused || hovered);
-            const float text_left = r.left + (active ? 44 : 22);
-            if (active) { brush(uiAccent(0.95f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + 26, middle(r)), 5, 5), solid_.Get()); }
+            const auto art = theme_ui::Layout::chipPicture(r);
+            const auto sample = static_cast<size_t>(i) < state.samples.size() ? state.samples[static_cast<size_t>(i)] : theme_ui::State::Sample{};
+            drawLayoutScene(sample.layout, box(art), active ? elapsed_ : 0.0f, active ? 1.0f : 0.0f);
+            const float dot = art.right + 26, text_left = dot + 20; // Its accent; the look in use wears a ring round it.
+            brush(sample.accent ? D2D1::ColorF(sample.accent) : uiAccent());
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot, middle(r)), 5.5f, 5.5f), solid_.Get());
+            if (active) { brush(gray(1, 0.9f)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(dot, middle(r)), 9.5f, 9.5f), solid_.Get(), 1.8f); }
             if (ready) textLine(tr(L"gotowy"), r.right - 140, middle(r), 122, settings_body_font_.Get(), gray(1, 0.42f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             textLine(state.saved[static_cast<size_t>(i)], text_left, middle(r), r.right - text_left - (delete_visible ? 60 : ready ? 150 : 20), settings_body_font_.Get(), gray(1, active || focused ? 0.97f : 0.75f));
             if (delete_visible) {

@@ -4,6 +4,7 @@
 #include "renderer_internal.hpp"
 #include "category_menu.hpp"
 #include "category_rail.hpp"
+#include "desktop_view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -58,13 +59,10 @@ void Renderer::drawEmptyLibrary() {
     target_->DrawRoundedRectangle(panel, solid_.Get(), 1.0f);
     // The glyph: no Steam or no account shows the pad, an empty library the 2x2 grid of all games.
     const float cx = layout.middle(), icon_y = p.top + 70;
-    brush(color(1, 1, 1, 0.07f));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, icon_y), 40, 40), solid_.Get());
-    drawQuickGlyph(context_->empty_reason == Reason::empty ? quick_menu::Action::library : quick_menu::Action::controllers,
-                   cx, icon_y, color(0.92f, 0.93f, 0.95f), 0, false);
+    desktopGlyph(context_->empty_reason == Reason::empty ? desktop_ui::glyph::library : desktop_ui::glyph::game, cx, icon_y, 52, color(0.92f, 0.93f, 0.95f));
     const float text_width = p.right - p.left - 120;
-    textLine(title(context_->empty_reason), cx - text_width * 0.5f, p.top + 140, text_width, category_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
-    desktopCenteredText(body(context_->empty_reason), cx, p.top + 162, text_width, settings_body_font_.Get(), palette::muted(), 3);
+    sceneText(title(context_->empty_reason), cx, p.top + 138, 40, category_active_font_.Get(), palette::text(), true, text_width);
+    desktopCenteredText(body(context_->empty_reason), cx, p.top + 172, text_width, settings_body_font_.Get(), palette::muted(), 3);
     for (int i = 0; i < action_count; ++i) {
         const auto r = layout.button(i);
         const auto rect = D2D1::RectF(r.left, r.top, r.right, r.bottom);

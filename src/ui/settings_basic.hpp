@@ -27,7 +27,7 @@ inline constexpr std::array advanced_ids{
     // The computer.
     Id::low_memory, Id::texture_compression, Id::hq_effects, Id::background_yield, Id::sunshine_enabled, Id::sunshine_url, Id::sunshine_user,
     Id::sunshine_password, Id::close_to_tray, Id::hide_while_playing, Id::store_hub, Id::logs, Id::start_reset,
-    Id::phone_live_port,
+    Id::phone_live_port, Id::phone_remote, Id::phone_keyboard, Id::phone_games, Id::phone_friends, Id::phone_shots,
     // The look, beyond Dostosuj wygląd.
     Id::desktop_poster_glow, Id::sidebar_music, Id::sidebar_store, Id::sidebar_platforms, Id::sidebar_studios, Id::qe_categories, Id::launch_centre,
     Id::launch_status, Id::emulation_launch_intro, Id::emulation_intros_folder, Id::search_art, Id::home_tiles, Id::add_game_tile, Id::friends_bar,

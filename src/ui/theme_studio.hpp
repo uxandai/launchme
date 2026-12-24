@@ -61,6 +61,8 @@ struct State {
     std::vector<Option> options;
     std::vector<std::wstring> saved; // The ready-made looks (the first `builtins`), then the saved ones.
     int builtins = 0;
+    struct Sample { int layout = 0; uint32_t accent = 0; };
+    std::vector<Sample> samples; // Beside `saved`: what each look is, for its small picture.
     int active = -1;        // The saved look the current one equals.
     int layout = 0;         // The home layout in use (the preview's scene).
     bool naming = false;
@@ -127,7 +129,7 @@ struct Layout {
     // Cards: width and height by look; they wrap to more lines when the list is too narrow.
     static float cardWidth(Look look) {
         switch (look) {
-        case Look::layout: return 140;
+        case Look::layout: case Look::menu: return 178;
         case Look::overlay: return 190;
         case Look::swatch: return 56;
         case Look::font: return 140;
@@ -136,7 +138,8 @@ struct Layout {
     }
     static float cardHeight(Look look) {
         switch (look) {
-        case Look::layout: case Look::overlay: return 100;
+        case Look::layout: case Look::menu: return 126;
+        case Look::overlay: return 100;
         case Look::swatch: return 56;
         case Look::font: return 84;
         default: return 88;
@@ -214,16 +217,18 @@ struct Layout {
 
     // The Wyglądy tab: Cofnij zmiany and Zapisz wygląd side by side, the saved looks as rows under them. It all
     // scrolls with `scroll`; while naming, the name field takes the buttons' place.
-    static constexpr float chip_gap = 10, button_w = 110, row_h = 52;
-    float lookTop(int item) const { return item < State::first_saved ? 0.0f : row_h + chip_gap + static_cast<float>(item - State::first_saved) * (row_h + chip_gap); }
-    float looksTotal(const State& state) const { return state.saved.empty() ? row_h : lookTop(State::first_saved + static_cast<int>(state.saved.size()) - 1) + row_h; }
+    static constexpr float chip_gap = 10, button_w = 110, row_h = 52, look_h = 84;
+    float lookTop(int item) const { return item < State::first_saved ? 0.0f : row_h + chip_gap + static_cast<float>(item - State::first_saved) * (look_h + chip_gap); }
+    float looksTotal(const State& state) const { return state.saved.empty() ? row_h : lookTop(State::first_saved + static_cast<int>(state.saved.size()) - 1) + look_h; }
     Rect undo(float scroll) const { const auto l = list(); const float half = (l.right - l.left - chip_gap) * 0.5f, y = l.top - scroll; return {l.left, y, l.left + half, y + row_h}; }
     Rect saveButton(float scroll) const { const auto l = list(), u = undo(scroll); return {u.right + chip_gap, u.top, l.right, u.bottom}; }
     Rect chip(int saved_index, float scroll) const {
         const auto l = list(); const float y = l.top + lookTop(State::first_saved + saved_index) - scroll;
-        return {l.left, y, l.right, y + row_h};
+        return {l.left, y, l.right, y + look_h};
     }
-    Rect chipDelete(const Rect& chip) const { return {chip.right - 46, chip.top + 10, chip.right - 12, chip.bottom - 10}; }
+    // The home it brings, small, at the row's left edge.
+    static Rect chipPicture(const Rect& chip) { const float h = look_h - 16; return {chip.left + 8, chip.top + 8, chip.left + 8 + h * 16 / 9, chip.bottom - 8}; }
+    Rect chipDelete(const Rect& chip) const { const float y = (chip.top + chip.bottom) * 0.5f; return {chip.right - 46, y - 16, chip.right - 12, y + 16}; }
     // Naming a look: a field with OK and Cancel at its end.
     Rect nameField(float scroll) const { const auto l = list(), u = undo(scroll); return {l.left, u.top, l.right - 2 * (button_w + chip_gap), u.bottom}; }
     Rect nameOk(float scroll) const { const auto l = list(), u = undo(scroll); return {l.right - 2 * button_w - chip_gap, u.top, l.right - button_w - chip_gap, u.bottom}; }

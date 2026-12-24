@@ -52,7 +52,7 @@ bool Launcher::psfiveButtons() const {
 }
 
 void Launcher::psfiveFocusAction(int action) {
-    const int next = action >= 0 && psfiveButtons() ? std::min(action, psfive_layout::action_count - 1) : -1;
+    const int next = action >= 0 && psfiveButtons() ? std::min(action, psfiveActionCount() - 1) : -1;
     if (next >= 0) psfive_top_ = -1;
     if (next == psfive_action_) return;
     psfive_action_ = next;
@@ -158,6 +158,11 @@ bool Launcher::psfiveOpensDetails() const {
 
 void Launcher::psfiveActivate() {
     if (!psfiveActions()) return;
+    if (psfive_action_ >= psfive_layout::action_count) { // The plugin's choice for the game; the focus stays on it.
+        const Game game = cards_[selected_].game;
+        if (const auto pills = pluginPills(game); !pills.empty()) openPluginBadge(game, pills.front().plugin);
+        return;
+    }
     if (psfive_action_ == 1) { // "…": the game menu, unfolding from the button.
         openContextMenu();
         library_menu_from_action_ = menu_open_;
@@ -180,7 +185,7 @@ void Launcher::psfiveHorizontal(int amount) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    const int next = std::clamp(psfive_action_ + amount, 0, psfive_layout::action_count - 1);
+    const int next = std::clamp(psfive_action_ + amount, 0, psfiveActionCount() - 1);
     if (next == psfive_action_) { navigationBoundary(); return; }
     psfive_action_ = next;
     audio_.navigate();
@@ -327,7 +332,7 @@ bool Launcher::psfiveClick(float x, float y, bool double_click) {
         return true;
     }
     if (!psfiveButtons()) return false;
-    const int action = psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise());
+    const int action = psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise(), psfive_pill_.width);
     if (action < 0) return false;
     if (double_click) return true; // The first click already acted.
     psfive_action_ = action;

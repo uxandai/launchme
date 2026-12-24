@@ -723,6 +723,7 @@ struct AppSettings {
     HomeTop home_top = HomeTop::categories;
     bool home_inside = false; // A console's or store's tile opens in its own row (src/app/home_inside.cpp).
     bool phone = false;     // launchme in the phone's browser (src/app/phone.cpp).
+    bool phone_remote = true, phone_keyboard = true, phone_games = true, phone_friends = true, phone_shots = true; // What a phone may do.
     int phone_live_port = 0; // A mod's page for the phone (src/net/phone_live.hpp); 0: only the known ones.
     int phone_port = 47850;
     bool sunshine_enabled = false;

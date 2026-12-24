@@ -30,6 +30,69 @@ void Renderer::bindCustomPoster() {
     }
 }
 
+// The game's picture across the top of its properties: whole at the right, thinning out to the left (the title stands
+// there) and downwards, so it goes into the panel whatever its glass.
+void Renderer::drawPropsBand(D2D1_RECT_F band, float radius) {
+    auto& art = props_art_[3].bitmap ? props_art_[3] : props_art_[2].bitmap ? props_art_[2] : props_art_[0];
+    if (!art.bitmap) return;
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> fade;
+    const D2D1_GRADIENT_STOP thin[] = {{0, D2D1::ColorF(0, 0, 0, 0.62f)}, {0.45f, D2D1::ColorF(0, 0, 0, 0.42f)}, {1, D2D1::ColorF(0, 0, 0, 0)}};
+    if (FAILED(createStops(thin, 3, stops.GetAddressOf())) ||
+        FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, band.top), D2D1::Point2F(0, band.bottom)), stops.Get(), fade.GetAddressOf()))) return;
+    target_->PushLayer(D2D1::LayerParameters(band, nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), 1.0f, fade.Get()), nullptr);
+    // Its top corners are the panel's; the rounded foot lies under the band.
+    target_->PushAxisAlignedClip(band, D2D1_ANTIALIAS_MODE_ALIASED);
+    fillImage(art, D2D1::RectF(band.left, band.top, band.right, band.bottom + radius), radius, 1.0f, false, nullptr, false);
+    target_->PopAxisAlignedClip();
+    target_->PopLayer();
+}
+
+namespace custom_game_ui {
+// One name and icon for a tab in both windows.
+std::wstring tabLabel(const State& ui, Tab tab) {
+    if (!ui.flags) return tab == Tab::scripts ? tr(L"Dla zaawansowanych") : tr(L"Uruchamianie");
+    switch (groupOf(tab)) {
+    case Group::game: return tr(L"Gra");
+    case Group::media: return tr(L"Media");
+    case Group::launch: return tr(L"Uruchamianie");
+    case Group::mods: return tr(L"Mody");
+    default: return tr(L"Pliki i dodatki");
+    }
+}
+wchar_t tabIcon(const State& ui, Tab tab) {
+    namespace glyph = desktop_ui::glyph;
+    if (!ui.flags) return tab == Tab::scripts ? glyph::settings : glyph::play;
+    switch (groupOf(tab)) {
+    case Group::game: return glyph::info;
+    case Group::media: return glyph::picture;
+    case Group::launch: return glyph::play;
+    case Group::mods: return wchar_t{0xEA86}; // A puzzle piece.
+    default: return glyph::folder_open;
+    }
+}
+std::wstring pageTitle(const State& ui) {
+    return !ui.subpage() ? std::wstring{} : ui.music() ? std::wstring(tr(L"Muzyka")) : std::wstring(tr(L"Dla zaawansowanych"));
+}
+// A link's row: its icon, what it opens, what is there now.
+LinkText linkText(const State& ui, Link link) {
+    namespace glyph = desktop_ui::glyph;
+    switch (link) {
+    case Link::collections: return {glyph::library, tr(L"Kolekcje"), ui.collections.empty() ? std::wstring(tr(L"W żadnej kolekcji")) : ui.collections, tr(L"Zmień")};
+    case Link::music: return {glyph::music, tr(L"Muzyka"), ui.music_title, tr(L"Zmień")};
+    case Link::screenshots: return {glyph::picture, tr(L"Zrzuty i klipy"), tr(L"Z tej gry"), tr(L"Pokaż")};
+    default: {
+        std::wstring what = tr(L"Folder roboczy, własne DLL, skrypty przed grą i po niej, logi");
+        int set = 0;
+        for (const int index : {directory_field, dll_field, before_field, started_field, exited_field}) set += !ui.fields[static_cast<size_t>(index)].empty();
+        for (const auto& option : ui.options) set += pageOf(option.kind) == Tab::scripts && option.on;
+        if (set) what = std::wstring(tr(L"Ustawione: ")) + std::to_wstring(set) + L"  ·  " + what;
+        return {glyph::settings, tr(L"Dla zaawansowanych"), std::move(what), tr(L"Pokaż")};
+    }
+    }
+}
+} // namespace custom_game_ui
+
 void Renderer::drawCustomGameEditor() {
     if (!context_->custom_editor || !context_->custom_editor->open) {
         if (custom_poster_.loaded()) custom_poster_ = {};
@@ -81,11 +144,11 @@ void Renderer::drawCustomGameEditor() {
         chevronDown(r.right - 26, middle(r), ink);
     };
     // Settings' switch, its state written before it.
-    const auto toggle = [&](float right, float y, bool on) {
+    const auto toggle = [&](float right, float y, bool on, bool worded = true) {
         fill({right - 52, y - 14, right, y + 14}, on ? accent : gray(0.23f), 14);
         brush(gray(on ? 0.08f : 0.67f));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(on ? right - 14 : right - 38, y), 10, 10), solid_.Get());
-        textLine(on ? tr(L"Włączone") : tr(L"Wyłączone"), right - 66 - 148, y, 148, body, palette::stateLabel(false), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        if (worded) textLine(on ? tr(L"Włączone") : tr(L"Wyłączone"), right - 66 - 148, y, 148, body, palette::stateLabel(false), DWRITE_TEXT_ALIGNMENT_TRAILING);
     };
     const auto card = [&](Rect r) { fill(r, cardLift(0.04f), 16); };
 
@@ -99,40 +162,31 @@ void Renderer::drawCustomGameEditor() {
     if (layout.tabs) {
         bindCustomPoster();
         tvDialogFrame(panel, L"", L"");
-        const bool show_header_cover = ui.launchOptions() || ui.editing();
-        if (show_header_cover) {
+        const float left = layout.headerLeft();
+        if (layout.band) {
+            drawPropsBand(rect(layout.bandBox()), 22);
             const auto cov = layout.headerCover();
-            fill(cov, gray(0.03f), 10);
-            if (props_art_[0].bitmap) fillImage(props_art_[0], rect(cov), 10, 1.0f, false, nullptr, false);
-            else if (custom_poster_.bitmap) fillImage(custom_poster_, rect(cov), 10, 1.0f, false, nullptr, false);
-            outline(cov, gray(1, 0.14f), 1.0f, 10);
-            textGroup(heading, subtitle, cov.right + 18, middle(cov), panel.right - cov.right - 58,
-                      settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1);
+            fill(cov, gray(0.03f), 12);
+            auto& poster = props_art_[1].bitmap ? props_art_[1] : props_art_[0].bitmap ? props_art_[0] : custom_poster_;
+            if (poster.bitmap) fillPoster(poster, rect(cov), 12, 1.0f, false, nullptr);
+            outline(cov, gray(1, 0.14f), 1.0f, 12);
+            textGroup(heading, subtitle, left, cov.top + 34, panel.right - left - Layout::pad, settings_heading_font_.Get(), gray(0.98f), settings_body_font_.Get(), gray(0.72f), 1);
         } else {
-            const auto cov = layout.headerCover();
-            textGroup(heading, subtitle, cov.left, middle(cov), panel.right - cov.left - 40,
-                      settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1);
+            textGroup(heading, subtitle, left, panel.top + 52, panel.right - left - Layout::pad, settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1);
         }
-        // Subtle header divider and vertical divider beside the left tab rail.
-        brush(gray(1, 0.08f));
-        target_->FillRectangle(D2D1::RectF(panel.left + 24, layout.bodyTop() - 16, panel.right - 24, layout.bodyTop() - 15), solid_.Get());
-        target_->FillRectangle(D2D1::RectF(panel.left + Layout::pad + Layout::nav_width + Layout::nav_gap * 0.5f, layout.bodyTop(),
-                                           panel.left + Layout::pad + Layout::nav_width + Layout::nav_gap * 0.5f + 1, panel.bottom - 32), solid_.Get());
-        // Left vertical navigation list: full-round pills matching TV Settings and the focus outline.
         for (int which = 0; which < layout.tab_count; ++which) {
             const auto r = layout.tab(which);
             const auto tab = layout.tab_order[static_cast<size_t>(which)];
-            const bool shown = ui.tab == tab;
-            const float pill_r = (r.bottom - r.top) * 0.5f;
-            if (shown) fill(r, gray(1, 0.13f), pill_r);
-            const std::wstring label = tab == Tab::general ? std::wstring(tr(L"Ogólne")) :
-                                       tab == Tab::artwork ? std::wstring(tr(L"Grafika")) :
-                                       tab == Tab::extras ? std::wstring(tr(L"Zapisy i skróty")) :
-                                       tab == Tab::music ? std::wstring(tr(L"Muzyka")) :
-                                       tab == Tab::mods ? std::wstring(tr(L"Mody")) :
-                                       tab == Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
-            labelLine(label, r.left + 20, middle(r), r.right - r.left - 32,
-                     menu_font_.Get(), shown ? gray(0.98f) : gray(0.62f));
+            const bool on = ui.tab == tab;
+            const auto ink = on ? drawButton(rect(r), 1, 1, false) : gray(0.80f);
+            const auto name = tabLabel(ui, tab);
+            const float text = std::min(textAdvance(name, menu_font_.Get()), r.right - r.left - 62), x = (r.left + r.right - text - 30) * 0.5f;
+            desktopGlyph(tabIcon(ui, tab), x + 10, middle(r), 19, ink);
+            labelLine(name, x + 30, middle(r), text + 2, menu_font_.Get(), ink);
+        }
+        if (const auto page = custom_game_ui::pageTitle(ui); !page.empty()) { // A page of its own: its name at the end of the tabs' line.
+            const auto last = layout.tab(layout.tab_count - 1);
+            textLine(page, last.right + 20, middle(last), layout.rowsRight() - last.right - 20, category_font_.Get(), gray(0.92f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
     } else {
         tvDialogFrame(panel, heading, subtitle);
@@ -153,6 +207,30 @@ void Renderer::drawCustomGameEditor() {
     for (int index = 0; index < field_count; ++index) {
         if (!ui.shows(index)) continue;
         card(layout.fieldRow(index));
+        if (metaField(index)) { // Gra: its caption over what it says; the description over as many lines as fit.
+            const auto r = layout.fieldRow(index);
+            const auto& value = ui.fields[static_cast<size_t>(index)];
+            const bool editing = field(ui.focus) == index && ui.field_editing;
+            const float left = r.left + 20, width = r.right - r.left - 40;
+            const bool tall = index == meta_desc_field;
+            const float high = r.bottom - r.top, line_y = tall ? r.top + 50 : r.top + high * 0.68f;
+            textLine(labels[static_cast<size_t>(index)], left, tall ? r.top + 24 : r.top + high * 0.29f, width, body, gray(0.55f));
+            if (editing) {
+                const float full = measure(value), caret = measure(value.substr(0, std::min(ui.caret, value.size()))), offset = std::max(0.0f, caret - width + 2);
+                target_->PushAxisAlignedClip(D2D1::RectF(left - 4, r.top, left + width + 4, r.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+                if (ui.selected) fill({left - offset - 3, line_y - 13, left - offset + full + 3, line_y + 13}, uiAccent(0.32f), 4);
+                textLine(value, left - offset, line_y, full + 40, value_font, gray(0.96f));
+                target_->PopAxisAlignedClip();
+                if (!ui.selected) line(left + caret - offset, line_y - 13, left + caret - offset, line_y + 13, accent, 2);
+            } else if (value.empty()) {
+                const std::wstring hint = index == meta_release_field ? std::wstring(L"RRRR-MM-DD") : index == meta_desc_field ? std::wstring(tr(L"Krótki opis gry…")) :
+                                          index != meta_playtime_field ? std::wstring(L"–") : ui.meta_playtime_note.empty() ? std::wstring(tr(L"Np. 12,5 albo 12:30")) : ui.meta_playtime_note;
+                textLine(hint, left, line_y, width, body, gray(0.42f));
+            } else if (tall) {
+                paragraph(value, left, line_y - 10, width, value_font, gray(0.88f), std::max(1, static_cast<int>((r.bottom - 14 - line_y + 10) / 25.0f)));
+            } else textLine(value, left, line_y, width, title_font, gray(0.95f));
+            continue;
+        }
         // Its label; a note in brackets goes under it ("Launchme czeka, aż skończy").
         std::wstring title = emulatedLabel(ui, index, labels[index]), note;
         if (const auto open = title.find(L" ("); open != std::wstring::npos && title.back() == L')') {
@@ -210,7 +288,33 @@ void Renderer::drawCustomGameEditor() {
                    index == music_query_field ? std::wstring(ui.music_searching ? tr(L"Szukanie…") : tr(L"Szukaj")) : std::wstring(tr(L"Wybierz…")));
     }
 
-    for (int index = 0; index < ui.optionCount(); ++index) {
+    if (layout.chips_shown) {
+        const auto row = layout.chipsRow();
+        card(row);
+        labelLine(tr(L"Dodaj"), row.left + 20, middle(row), layout.activeLabelWidth() - 32, title_font, gray(0.93f));
+        for (int index = 0; index < static_cast<int>(chips.size()); ++index) {
+            const auto r = layout.chip(index);
+            const bool on = ui.chipOn(index);
+            const auto ink = drawButton(rect(r), on ? 1.0f : 0.0f, 1, false);
+            labelLine(tr(chips[static_cast<size_t>(index)].label), r.left + 8, middle(r), r.right - r.left - 16, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+    }
+    for (int index = 0; index < static_cast<int>(layout.link_list.size()); ++index) {
+        const auto r = layout.link(index);
+        const auto text = linkText(ui, layout.link_list[static_cast<size_t>(index)]);
+        card(r);
+        const float y = middle(r), size = std::min(46.0f, r.bottom - r.top - 14);
+        const Rect disc{r.left + 14, y - size * 0.5f, r.left + 14 + size, y + size * 0.5f};
+        fill(disc, uiAccent(0.16f), 12);
+        desktopGlyph(text.icon, (disc.left + disc.right) * 0.5f, y, size * 0.48f, gray(0.96f));
+        const float action = textAdvance(text.action, body);
+        labelLine(text.action, r.right - 48 - action, y, action + 2, body, gray(0.80f));
+        desktopGlyph(0xE76C, r.right - 26, y, 14, gray(0.70f));
+        textGroup(text.title, text.detail, disc.right + 16, y, r.right - 64 - action - disc.right - 16, title_font, gray(0.95f), body, gray(0.55f), 1);
+    }
+
+    for (int index = 0; index < static_cast<int>(ui.options.size()); ++index) {
+        if (!ui.optionOn(index)) continue;
         // An option's card: its title, then a choice's list or a switch (and Aurelia's "…").
         const auto& option = ui.options[static_cast<size_t>(index)];
         const auto r = layout.option(index);
@@ -218,13 +322,14 @@ void Renderer::drawCustomGameEditor() {
         const float y = middle(r);
         float right = r.right - 24;
         if (option.location()) {
-            const auto open = layout.control(r, 0, 204);
+            const auto open = layout.control(r, 0, layout.extras ? 160 : 204);
             const float width = open.left - r.left - 44;
             const bool active = ui.focus == Item::option && ui.option == index;
-            textLine(option.label, r.left + 24, y - 12, width, body, gray(0.65f));
-            if (active) fadingLine(option.value, r.left + 24, y + 12, width, body, gray(0.98f), true);
-            else textLine(elideStart(option.value, width, body), r.left + 24, y + 12, width, body, gray(0.98f));
-            button(open, tr(L"Otwórz folder"));
+            const float apart = std::min(14.0f, (r.bottom - r.top) * 0.22f); // As the cards beside it: the name, what it is under it.
+            textLine(option.label, r.left + 24, y - apart, width, title_font, gray(0.95f));
+            if (active) fadingLine(option.value, r.left + 24, y + apart, width, body, gray(0.90f), true);
+            else textLine(elideStart(option.value, width, body), r.left + 24, y + apart, width, body, gray(0.55f));
+            button(open, layout.extras ? tr(L"Otwórz") : tr(L"Otwórz folder"));
             continue;
         }
         if (option.choice()) {
@@ -294,8 +399,8 @@ void Renderer::drawCustomGameEditor() {
             button(layout.metaRestoreButton(), ui.meta_confirm_restore ? tr(L"Potwierdź przywrócenie") : tr(L"Przywróć automatyczne"), true, ui.meta_confirm_restore);
         if (!ui.meta_identity.empty()) {
             const auto row = layout.metaActionsRow();
-            const float x = (layout.meta_overridden ? layout.metaRestoreButton().right : layout.metaIdentifyButton().right) + 20;
-            if (row.right - x > 80) textLine(ui.meta_identity, x, middle(row), row.right - x - 12, body, gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            const float x = (layout.meta_overridden ? layout.metaRestoreButton() : layout.metaIdentifyButton()).right + 16;
+            if (row.right - x > 80) textLine(ui.meta_identity, x, middle(row), row.right - x - 4, body, gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
     }
 
@@ -312,7 +417,7 @@ void Renderer::drawCustomGameEditor() {
                 fill(r, gray(1, 0.055f * hv), 16);
                 outline(r, uiAccent(0.65f * hv), 1.5f, 16);
             }
-            const auto preview = D2D1::RectF(r.left + 10, r.top + 10, r.right - 10, r.bottom - 42);
+            const auto preview = D2D1::RectF(r.left + 8, r.top + 8, r.right - 8, r.bottom - 34);
             auto& art = props_art_[static_cast<size_t>(i)];
             if (art.bitmap) drawPropsPicture(art, preview, 10, i == 4);
             else {
@@ -320,7 +425,7 @@ void Renderer::drawCustomGameEditor() {
                 textLine(tr(L"Brak"), preview.left + 8, (preview.top + preview.bottom) * 0.5f, preview.right - preview.left - 16, body, gray(0.45f), DWRITE_TEXT_ALIGNMENT_CENTER);
                 outline({preview.left, preview.top, preview.right, preview.bottom}, gray(1, 0.08f + 0.14f * hv), 1.0f, 10);
             }
-            textLine(slot_names[static_cast<size_t>(i)], r.left + 12, r.bottom - 21, r.right - r.left - 24, menu_font_.Get(), gray(0.94f + 0.04f * hv), DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(slot_names[static_cast<size_t>(i)], r.left + 12, r.bottom - 17, r.right - r.left - 24, body, gray(0.94f + 0.04f * hv), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         button(layout.artAction(0), tr(L"Kadruj okładkę"));
         button(layout.artAction(1), tr(L"Kadruj tło"));
@@ -381,7 +486,16 @@ void Renderer::drawCustomGameEditor() {
         }
     }
 
+    const auto sectionLine = [&](Rect r, const std::wstring& title) { // A section: its name and a line.
+        textLine(title, r.left + 4, middle(r), r.right - r.left, body, gray(0.62f));
+        fill({r.left + 4 + textAdvance(title, body) + 16, middle(r), r.right, middle(r) + 1}, gray(1, 0.10f), 0);
+    };
+    if (layout.picture_from >= 0) {
+        sectionLine(layout.launchHeading(0), tr(L"Obraz i wydajność"));
+        if (!layout.link_list.empty()) sectionLine(layout.launchHeading(1), tr(L"Więcej"));
+    }
     if (layout.extras) {
+        for (int i = 0; i < static_cast<int>(layout.section_list.size()); ++i) sectionLine(layout.sectionHeading(i), layout.section_list[static_cast<size_t>(i)].title);
         for (int i = 0; i < ui.extraCount(); ++i) {
             const auto& ex = ui.extra_rows[static_cast<size_t>(i)];
             const auto r = layout.extraRow(i);
@@ -389,8 +503,8 @@ void Renderer::drawCustomGameEditor() {
             const float cy = middle(r);
             if (ex.toggle) {
                 const float right = r.right - 24;
-                toggle(right, cy, ex.on);
-                textGroup(ex.label, ex.status, r.left + 24, cy, right - 66 - 148 - 12 - r.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
+                toggle(right, cy, ex.on, false);
+                textGroup(ex.label, ex.status, r.left + 24, cy, right - 66 - 12 - r.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
             } else {
                 const auto btn = layout.extraAction(i);
                 button(btn, ex.action, ex.enabled);
@@ -410,15 +524,17 @@ void Renderer::drawCustomGameEditor() {
             if (bound && !ui.nfc_pairing) button(layout.nfcUnbindButton(), tr(L"Odepnij"), true, true);
             button(layout.nfcBindButton(), ui.nfc_pairing ? tr(L"Anuluj") : bound ? tr(L"Zmień kartę") : tr(L"Powiąż kartę"));
 
-            const auto suspend = layout.nfcSuspendRow();
-            card(suspend);
-            const float suspend_right = suspend.right - 24;
-            toggle(suspend_right, middle(suspend), ui.nfc_suspend);
-            const std::wstring suspend_hint = ui.nfc_quick_resume
-                ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
-                : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i kontrolery)");
-            textGroup(tr(L"Wstrzymaj grę po zdjęciu karty"), suspend_hint, suspend.left + 24, middle(suspend),
-                      suspend_right - 66 - 148 - 12 - suspend.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
+            if (bound) {
+                const auto suspend = layout.nfcSuspendRow();
+                card(suspend);
+                const float suspend_right = suspend.right - 24;
+                toggle(suspend_right, middle(suspend), ui.nfc_suspend, false);
+                const std::wstring suspend_hint = ui.nfc_quick_resume
+                    ? tr(L"Zdejmij kartę NFC z czytnika, a gra stanie. Przyłóż, a ruszy dalej.")
+                    : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i kontrolery)");
+                textGroup(tr(L"Zabranie karty wstrzymuje grę"), suspend_hint, suspend.left + 24, middle(suspend),
+                          suspend_right - 66 - 12 - suspend.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
+            }
         }
     }
 
@@ -445,13 +561,19 @@ void Renderer::drawCustomGameEditor() {
     if (!ui.error.empty() || !ui.note.empty()) {
         // An error, else a script test's or a mod's outcome (red when it failed).
         const auto error = layout.error();
-        text(ui.error.empty() ? ui.note : ui.error, error.left + 2, error.top, error.right - error.left, error.bottom - error.top,
-             body, ui.error.empty() && !ui.note_failed ? gray(0.70f) : palette::danger());
+        textLine(ui.error.empty() ? ui.note : ui.error, error.left, middle(error), error.right - error.left, body, ui.error.empty() && !ui.note_failed ? gray(0.70f) : palette::danger());
     }
-    if (ui.editing()) // Only the entry goes; the game's file stays (red: it cannot be undone).
+    if (ui.subpage()) {
+        const auto r = layout.button(Item::page_back);
+        const auto ink = drawButton(rect(r), 0, 1, false, false, true);
+        const auto name = tabLabel(ui, ui.tab);
+        const float width = std::min(textAdvance(name, body), r.right - r.left - 60), x = (r.left + r.right - width - 24) * 0.5f;
+        desktopGlyph(0xE72B, x + 7, middle(r), 15, ink);
+        labelLine(name, x + 24, middle(r), width + 2, body, ink);
+    } else if (ui.editing()) // Only the entry goes; the game's file stays (red: it cannot be undone).
         button(layout.button(Item::remove), ui.confirm_remove ? tr(L"Potwierdź usunięcie") : tr(L"Usuń z biblioteki"), true, true);
-    if (!ui.instantTab()) button(layout.button(Item::cancel), tr(L"Anuluj"));
-    button(layout.button(Item::save), ui.instantTab() ? tr(L"Gotowe") : tr(L"Zapisz"), true, false, true);
+    if (!ui.instantTab()) button(layout.button(Item::cancel), ui.flags ? tr(L"Cofnij zmiany") : tr(L"Anuluj"));
+    button(layout.button(Item::save), ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"), true, false, true);
 
     if (ui.dropdown.open && !ui.dropdown.items.empty()) {
         // The list a choice or a method opened, over everything: the chosen value ticked.
@@ -490,7 +612,7 @@ void Renderer::drawCustomGameEditor() {
         // Round by focused control kind (never by oscillating spring height) so the corner radius never flickers.
         const bool card_focus = !ui.dropdown.open && (
             ui.focus == Item::option || ui.focus == Item::extra_row || ui.focus == Item::music_row ||
-            ui.focus == Item::nfc_suspend || custom_game_ui::artSlotItem(ui.focus));
+            ui.focus == Item::nfc_suspend || ui.focus == Item::page_link || metaField(field(ui.focus)) || custom_game_ui::artSlotItem(ui.focus));
         const bool text_focus = !ui.dropdown.open && ui.fieldEditable();
         const float h = ring->bottom - ring->top;
         const float radius = ui.dropdown.open ? 12.0f : card_focus ? std::min(16.0f, h * 0.5f) : h * 0.5f;

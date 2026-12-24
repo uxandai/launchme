@@ -12,8 +12,10 @@
 #include "../platform/file_io.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
+#include "../ui/desktop_view.hpp"
 
 #include <algorithm>
+#include <array>
 
 using namespace settings_ui;
 using namespace phone;
@@ -137,7 +139,8 @@ remote::Response serve(const Context& context, const remote::Request& request, c
         const auto* typed = body.get("text");
         const auto* enter = body.get("enter");
         return answer([press = fieldOf(body, "press"), text = typed ? std::optional(wideLenient(typed->stringOr())) : std::nullopt, send = enter && enter->flag](Launcher& app) {
-            return ok(text ? app.phoneType(*text, send) : app.phonePress(press));
+            const auto& allowed = app.settingsForPhone();
+            return ok(text ? allowed.phone_keyboard && app.phoneType(*text, send) : allowed.phone_remote && app.phonePress(press));
         });
     }
     return more(context, request, body, stopping).value_or(refuse(404));
@@ -185,8 +188,11 @@ json::Value Launcher::phoneNow(const std::string& ticket) const {
     // What there is to open besides the games.
     auto parts = json::object();
     parts.properties["glance"] = flag(settings_.glance);
-    parts.properties["friends"] = flag(profileAllows(profiles::Action::friends));
-    parts.properties["shots"] = flag(profileAllows(profiles::Action::screenshots));
+    parts.properties["friends"] = flag(settings_.phone_friends && profileAllows(profiles::Action::friends));
+    parts.properties["shots"] = flag(settings_.phone_shots && profileAllows(profiles::Action::screenshots));
+    parts.properties["remote"] = flag(settings_.phone_remote);
+    parts.properties["keyboard"] = flag(settings_.phone_keyboard);
+    parts.properties["games"] = flag(settings_.phone_games);
     parts.properties["her"] = flag(phoneHer());
     out.properties["parts"] = std::move(parts);
     json::Value none;
@@ -244,15 +250,15 @@ json::Value Launcher::phoneDetails(const std::string& id) const {
     out.properties["platform"] = text(activePlatformName(*game));
     out.properties["time"] = text(hours(gamePlaytime(*game).value_or(0)));
     const bool here = game->installed || game->installation.playable;
-    out.properties["can_play"] = flag(here);
-    out.properties["can_install"] = flag(!here && !game->installation.active() && actionEnabled(*game) && profileAllows(profiles::Action::install));
+    out.properties["can_play"] = flag(here && settings_.phone_games);
+    out.properties["can_install"] = flag(settings_.phone_games && !here && !game->installation.active() && actionEnabled(*game) && profileAllows(profiles::Action::install));
     return out;
 }
 
 // ---- What the phone does -------------------------------------------------------------------------
 bool Launcher::phoneAct(const std::string& what, const std::string& id) {
     const auto game = phoneGame(id);
-    if (!game) return false;
+    if (!game || !settings_.phone_games) return false;
     const bool here = game->installed || game->installation.playable;
     if (what == "play" || what == "install") {
         // Never one for the other: "play" on a game removed meanwhile must not start a download.
@@ -402,6 +408,43 @@ void Launcher::pollPhone() {
     if (phone.server && now >= phone.save_at) { phone.save_at = now + 60; phoneSave(); } // Visits.
 }
 
+namespace {
+struct PhonePart { Id id; bool AppSettings::*on; wchar_t icon; const wchar_t *title, *about; };
+constexpr std::array phone_parts{
+    PhonePart{Id::phone_remote, &AppSettings::phone_remote, desktop_ui::glyph::phone, trKey(L"Pilot"), trKey(L"Poruszanie się po ekranie i głośność.")},
+    PhonePart{Id::phone_keyboard, &AppSettings::phone_keyboard, desktop_ui::glyph::keyboard, trKey(L"Klawiatura"), trKey(L"Pisanie w polach launchme z telefonu.")},
+    PhonePart{Id::phone_games, &AppSettings::phone_games, desktop_ui::glyph::play, trKey(L"Uruchamianie gier"), trKey(L"Start, instalacja, wstrzymanie i zamknięcie gry. Bibliotekę widać zawsze.")},
+    PhonePart{Id::phone_friends, &AppSettings::phone_friends, desktop_ui::glyph::people, trKey(L"Znajomi i czat"), trKey(L"Kto gra i rozmowy ze Steam.")},
+    PhonePart{Id::phone_shots, &AppSettings::phone_shots, desktop_ui::glyph::camera, trKey(L"Zrzuty ekranu"), trKey(L"Przeglądanie zrzutów i robienie nowych.")}};
+}
+
+void Launcher::phoneHero(settings_ui::Hero& hero) const {
+    const auto& phone = phone_;
+    hero.phones = true;
+    hero.icon = desktop_ui::glyph::phone;
+    hero.caption = tr(L"launchme na telefonie");
+    if (!settings_.phone || !phone.server) {
+        hero.big = tr(L"Połącz telefon"); hero.line = tr(L"Pilot, biblioteka i drugi ekran w przeglądarce.");
+        return;
+    }
+    if (!phone.pin.empty() && phone.qr) {
+        hero.caption = tr(L"Połącz telefon");
+        hero.qr = phone.qr; hero.qr_size = phone.qr_size;
+        hero.steps = {tr(L"Zeskanuj kod aparatem"), tr(L"Wpisz PIN, jeśli zapyta"), tr(L"Dodaj stronę do ekranu głównego")};
+        hero.big = wideLenient(phone.pin.substr(0, 3) + " " + phone.pin.substr(3));
+        hero.strong = tr(L"PIN działa dwie minuty, dla jednego telefonu.");
+        for (const auto& address : phone.addresses)
+            hero.dim.push_back((address.kind == remote::Address::Kind::tailscale ? std::wstring(L"Tailscale: ") : std::wstring()) + address.ip + L":" + std::to_wstring(settings_.phone_port));
+        return;
+    }
+    std::lock_guard lock(phone.gate->mutex);
+    const auto& phones = phone.gate->access.phones();
+    const auto last = std::max_element(phones.begin(), phones.end(), [](const auto& a, const auto& b) { return a.seen < b.seen; });
+    if (last == phones.end()) { hero.big = tr(L"Połącz telefon"); hero.line = tr(L"Zeskanujesz kod aparatem albo wpiszesz adres i PIN."); return; }
+    hero.big = last->name; hero.line = lastSeen(last->seen);
+    for (const auto& one : phones) if (one.id != last->id && hero.dim.size() < 2) hero.dim.push_back(one.name);
+}
+
 void Launcher::phoneSettingsRows() {
     auto& phone = phone_;
     settings_rows_.push_back({Id::phone, Control::toggle, tr(L"launchme na telefonie"),
@@ -412,19 +455,20 @@ void Launcher::phoneSettingsRows() {
         settings_rows_.back().locked = true;
     } else if (phone.pin.empty()) {
         settings_rows_.push_back({Id::phone_pin, Control::action, tr(L"Połącz telefon"), tr(L"Zeskanujesz kod aparatem albo wpiszesz adres i PIN."), tr(L"Pokaż kod")});
-    } else {
-        Row code{Id::phone_pin, Control::action, L"PIN: " + wideLenient(phone.pin.substr(0, 3) + " " + phone.pin.substr(3)), {}, tr(L"Nowy kod")};
-        code.description = tr(L"Zeskanuj kod aparatem telefonu. PIN działa dwie minuty, dla jednego telefonu.");
-        for (const auto& address : phone.addresses)
-            code.description += L"\n" + (address.kind == remote::Address::Kind::tailscale ? std::wstring(L"Tailscale: ") : std::wstring()) + L"http://" + address.ip + L":" + std::to_wstring(settings_.phone_port);
-        code.lines = 9;
-        code.qr = phone.qr; code.qr_size = phone.qr_size;
-        settings_rows_.push_back(std::move(code));
+    } else settings_rows_.push_back({Id::phone_pin, Control::action, tr(L"Połącz telefon"), tr(L"Zeskanuj kod aparatem telefonu. PIN działa dwie minuty, dla jednego telefonu."), tr(L"Nowy kod")});
+    // What a phone may do: each part is refused by the server too, not only left out of the phone's page.
+    for (const auto& part : phone_parts) {
+        Row row{part.id, Control::toggle, tr(part.title), tr(part.about), {}, settings_.*part.on};
+        row.icon = part.icon;
+        if (&part == &phone_parts.front()) row.section = tr(L"Co może telefon");
+        settings_rows_.push_back(std::move(row));
     }
-    settings_rows_.push_back({Id::phone_live_port, Control::text, tr(L"Strona z moda"),
-        tr(L"Mapa na żywo albo ekwipunek z moda: port, na którym mod pokazuje swoją stronę. Zobaczysz ją na telefonie przy grze."), settings_.phone_live_port ? std::to_wstring(settings_.phone_live_port) : std::wstring(tr(L"Brak"))});
     settings_rows_.push_back({Id::phone_second_screen, Control::action, tr(L"Drugi ekran gry"),
         tr(L"Mod w grze może pokazać na telefonie swój drugi obraz i reagować na dotyk. Na początek Balatro."), tr(L"Jak to działa")});
+    settings_rows_.back().section = tr(L"Przy grze");
+    settings_rows_.back().icon = desktop_ui::glyph::tv;
+    settings_rows_.push_back({Id::phone_live_port, Control::text, tr(L"Strona z moda"),
+        tr(L"Mapa na żywo albo ekwipunek z moda: port, na którym mod pokazuje swoją stronę. Zobaczysz ją na telefonie przy grze."), settings_.phone_live_port ? std::to_wstring(settings_.phone_live_port) : std::wstring(tr(L"Brak"))});
     std::lock_guard lock(phone.gate->mutex);
     bool first = true;
     for (const auto& one : phone.gate->access.phones()) {
@@ -457,7 +501,8 @@ bool Launcher::phoneSettingsActivate(const Row& row) {
         audio_.context();
         return true;
     }
-    if (row.id == Id::phone) { settings_.phone = !settings_.phone; phoneSync(); }
+    if (const auto part = std::find_if(phone_parts.begin(), phone_parts.end(), [&](const PhonePart& one) { return one.id == row.id; }); part != phone_parts.end()) settings_.*part->on = !(settings_.*part->on);
+    else if (row.id == Id::phone) { settings_.phone = !settings_.phone; phoneSync(); }
     else if (row.id == Id::phone_pin) {
         if (row.locked) { navigationBoundary(); return true; }
         phoneShowPin();

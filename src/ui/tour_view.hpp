@@ -32,7 +32,7 @@ struct Layout {
     static constexpr float reserved = edge + body_top + body_lines * body_line + bottom_padding; // What a full card at the top covers.
     static constexpr float next_width = 150, skip_width = 120, button_gap = 10;
     // Large layout tiles of the last step: picture, then the name and one or two lines under it.
-    static constexpr float tile_gap = 28, tile_caption = 92, tile_aspect = 2.5f, tile_visible = 4.5f;
+    static constexpr float tile_gap = 28, tile_caption = 92, tile_aspect = 16.0f / 9.0f, tile_visible = 4.5f;
     static float firstFor(int choice) { return settings_ui::layoutFirst(choice, tile_visible); }
 
     float cardLeft() const { return (width - std::min(card_width, width - 2 * edge)) * 0.5f; }

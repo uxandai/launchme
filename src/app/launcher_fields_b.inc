@@ -42,6 +42,7 @@
     // Down, Enter/A and Back return to its remembered tile.
     bool metro_tabs_ = false;
     uint64_t metro_slots_ = ~uint64_t{0}; // As flix_slots_.
+    ViewContext::PluginPill psfive_pill_; // As last drawn.
     int psfive_action_ = -1; // PSfive: 0 "Graj", 1 "…" under the row; -1 the tiles have the focus.
     int psfive_top_ = -1;    // PSfive: the focused tab, then the Widgets/Menu icons; -1 none.
     bool psfive_more_hover_ = false; // Open overflow once on pointer entry, not again after Esc.
@@ -252,7 +253,12 @@
     void modsPanelChooseMethod(int index);
     void modsPanelAction(bool remove);        // Its install/update, or "Usuń" (twice).
     void modsPanelFolder();                   // "Zmień…": another folder for this game's mods.
-    void customEditorTabStep(int step);       // LB / RB, Left / Right on a tab: the next tab shown.
+    void customEditorTabStep(int step);       // LB / RB, Q / E, Left / Right on a tab: the next tab shown.
+    void customEditorSpot(custom_game_ui::Item item, int sub); // The focus on row `sub`'s item.
+    void customEditorLink(int index);         // A page behind the tab's own (Muzyka, Dla zaawansowanych, Mody), the collections, the screenshots.
+    void customEditorPageBack();
+    bool customEditorLeave();                 // Closes it, saved; false: a field to correct.
+    void customEditorDiscard();               // "Cofnij zmiany"; a new game's "Anuluj".
     void modsJobDone(uint64_t generation, game_mods::Mod mod, bool remove, game_mods::Outcome outcome);
     GameModsState mods_;
     Game mods_game_; // The panel's game (mods_.key).

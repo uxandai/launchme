@@ -426,7 +426,6 @@
     void musicTabUse(int row);
     void musicTabForget();
     void musicTabAccept();
-    bool musicTabMove(int horizontal, int vertical);
     bool gameMusicScreen(ScreenMode screen) const;
     const Game* gameMusicCandidate() const;
     void tickGameMusic();

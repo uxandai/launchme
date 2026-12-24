@@ -808,7 +808,7 @@ int LauncherUiTest::desktop(HWND window) {
 
         // 3. DRM-free game has "Pokazuj jako" first; open its scrollable dropdown with a divider.
         app.openLaunchEditor(drm);
-        app.custom_editor_.tab = custom_game_ui::Tab::launch;
+        app.custom_editor_.tab = custom_game_ui::Tab::general;
         if (app.custom_editor_.options.empty() ||
             app.custom_editor_.options.front().kind != custom_game_ui::Option::Kind::display_platform)
             return 7837;

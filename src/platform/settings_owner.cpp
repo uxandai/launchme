@@ -50,7 +50,7 @@ constexpr std::string_view personal_keys[] = {
     "keep_achievements", "language", "launch_centre", "launch_status", "less_motion", "menu_dialog", "menu_side", "merge_versions", "metro_3d", "metro_category_tabs", "metro_light", "metro_title_corner", "mist_compact", "mist_expand",
     "mist_text", "mist_top", "mod_badges", "music_bar", "music_file", "music_mute_on_game", "music_path", "music_player_volume", "music_resume_desktop",
     "music_resume_tv", "music_theme", "music_tile", "music_track", "music_volume", "notifications_dnd", "overlay_style", "panel_borders", "panel_combined", "panel_icons_left", "pcgw_badges",
-    "phone", "phone_live_port", "phone_port", "plugin_notices", "psfive_category_tabs", "psfive_clock", "psfive_compact", "psfive_details", "psfive_dim", "psfive_hide_meta", "psfive_lower", "psfive_size",
+    "phone", "phone_friends", "phone_games", "phone_keyboard", "phone_live_port", "phone_port", "phone_remote", "phone_shots", "plugin_notices", "psfive_category_tabs", "psfive_clock", "psfive_compact", "psfive_details", "psfive_dim", "psfive_hide_meta", "psfive_lower", "psfive_size",
     "psfive_summary", "psfive_text", "qe_categories", "quick_bar_fold", "quick_bar_mask", "recent_uninstalled", "screen_transitions",
     "screensaver", "screensaver_minutes", "screensaver_style", "screenshots_bar", "screenshots_tile", "search_art", "settings_basic", "settings_icons_top", "shelves_category_all",
     "shelves_hero_facts", "shelves_lift", "shelves_logo_center", "shelves_posters", "shelves_size", "shelves_steam", "show_battery", "show_categories", "show_companies", "show_developers", "show_discovery_row",

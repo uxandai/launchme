@@ -599,38 +599,20 @@ void Renderer::drawGlassy() {
             case glassy_layout::top_search:
                 drawSearchGlyph(cx, cy, 6.2f, ink, 1.8f);
                 break;
-            case glassy_layout::top_library: { // 2x2 grid icon
-                brush(ink);
-                constexpr float sq = 5.4f, sp = 2.6f;
-                for (int r = 0; r < 2; ++r)
-                    for (int c = 0; c < 2; ++c) {
-                        const float sx = cx - sq - sp * 0.5f + c * (sq + sp);
-                        const float sy = cy - sq - sp * 0.5f + r * (sq + sp);
-                        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sx, sy, sx + sq, sy + sq), 1.6f, 1.6f), solid_.Get());
-                    }
-                break;
-            }
+            case glassy_layout::top_library: desktopGlyph(desktop_ui::glyph::library, cx, cy, 18, ink); break;
             case glassy_layout::top_add: // "+" icon
                 line(cx - 6.2f, cy, cx + 6.2f, cy, ink, 1.9f);
                 line(cx, cy - 6.2f, cx, cy + 6.2f, ink, 1.9f);
                 break;
-            case glassy_layout::top_downloads: // Crisp 13x13 download icon matching neighbours
-                line(cx, cy - 6.2f, cx, cy + 2.2f, ink, 1.85f);
-                line(cx - 3.8f, cy - 1.2f, cx, cy + 2.6f, ink, 1.85f);
-                line(cx + 3.8f, cy - 1.2f, cx, cy + 2.6f, ink, 1.85f);
-                line(cx - 6.0f, cy + 5.6f, cx + 6.0f, cy + 5.6f, ink, 1.85f);
-                line(cx - 6.0f, cy + 3.0f, cx - 6.0f, cy + 5.6f, ink, 1.85f);
-                line(cx + 6.0f, cy + 3.0f, cx + 6.0f, cy + 5.6f, ink, 1.85f);
+            case glassy_layout::top_downloads:
+                desktopGlyph(desktop_ui::glyph::download, cx, cy, 18, ink);
                 if (context_->downloads_moving > 0) {
                     brush(bright_accent);
                     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(ir.right - 7.0f, ir.top + 7.0f), 3.4f, 3.4f), solid_.Get());
                 }
                 break;
             case glassy_layout::top_notifications: { // Bell + unread dot
-                brush(ink);
-                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - 5.2f, cy - 6.2f, cx + 5.2f, cy + 3.2f), 4.8f, 4.8f), solid_.Get(), 1.7f);
-                line(cx - 7.0f, cy + 3.2f, cx + 7.0f, cy + 3.2f, ink, 1.7f);
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy + 6.2f), 1.7f, 1.7f), solid_.Get());
+                desktopGlyph(desktop_ui::glyph::bell, cx, cy, 18, ink);
                 if (context_->notifications_unread > 0) {
                     brush(bright_accent);
                     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(ir.right - 7.0f, ir.top + 7.0f), 3.4f, 3.4f), solid_.Get());
@@ -648,16 +630,7 @@ void Renderer::drawGlassy() {
                 }
                 break;
             }
-            case glassy_layout::top_settings: { // Gear
-                brush(ink);
-                target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 4.0f, 4.0f), solid_.Get(), 1.7f);
-                for (int k = 0; k < 6; ++k) {
-                    const float a = static_cast<float>(k) * 1.04719755f;
-                    line(cx + std::cos(a) * 5.2f, cy + std::sin(a) * 5.2f,
-                         cx + std::cos(a) * 7.5f, cy + std::sin(a) * 7.5f, ink, 1.8f);
-                }
-                break;
-            }
+            case glassy_layout::top_settings: desktopGlyph(desktop_ui::glyph::settings, cx, cy, 18, ink); break;
             case glassy_layout::top_power: { // Power symbol (ring + top stem)
                 const OwnColours own(*this, own_colours_ || focused); // White on red in the light interface too.
                 brush(ink);

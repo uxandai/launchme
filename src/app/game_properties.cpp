@@ -49,6 +49,9 @@ void Launcher::propsPanelOpen(const Game& game, Tab initial_tab) {
     propsLoadArtwork(game);
     propsRefreshExtras();
     musicTabOpen();
+    ui.collections.clear(); // Named on the row that changes them.
+    for (const auto& collection : settings_collections_)
+        if (collectionContains(library_state_.collections, account_, collection, game, &smart_members_)) ui.collections += (ui.collections.empty() ? L"" : L", ") + collection.name;
     if (initial_tab == Tab::mods && !ui.mods_offered) initial_tab = Tab::general;
     if (initial_tab == Tab::music && !ui.music_offered) initial_tab = Tab::general;
     if (initial_tab == Tab::extras && !ui.nfc_offered && ui.extra_rows.empty()) initial_tab = Tab::general;
@@ -66,6 +69,13 @@ void Launcher::propsPanelOpen(const Game& game, Tab initial_tab) {
     } else if (ui.tab == Tab::extras) {
         ui.focus = !ui.extra_rows.empty() ? Item::extra_row : Item::nfc_bind;
         ui.extra_row = 0;
+    } else { // Uruchamianie, Dla zaawansowanych, Mody: the page's first thing.
+        ui.focus = ui.tabItemOf(ui.tab);
+        const auto spots = custom_game_ui::Layout::of(ui, 1600, 900).spots();
+        const auto first = std::find_if(spots.begin(), spots.end(), [](const auto& spot) { return !custom_game_ui::tabItem(spot.item); });
+        ui.focus = first->item;
+        if (first->item == Item::option) ui.option = first->sub;
+        if (const int index = custom_game_ui::field(ui.focus); index >= 0) ui.caret = ui.fields[static_cast<size_t>(index)].size();
     }
 }
 
@@ -196,7 +206,7 @@ void Launcher::propsIdentify() {
     auto& ui = custom_editor_;
     if (!ui.open || !ui.general_offered || !ui.meta_identify_offered) return;
     const auto game = launch_choices_.game;
-    closeCustomEditor();
+    if (!customEditorLeave()) return;
     props_return_game_ = game;
     props_return_tab_ = Tab::general;
     openIdentifyFor(game);
@@ -260,7 +270,7 @@ void Launcher::propsArtAction(Item item) {
     if (!ui.open || !ui.artwork_offered) return;
     const auto game = launch_choices_.game;
     const auto openReturning = [&](auto&& fn) {
-        closeCustomEditor();
+        if (!customEditorLeave()) return;
         props_return_game_ = game;
         props_return_tab_ = Tab::artwork;
         fn();
@@ -425,10 +435,17 @@ void Launcher::propsExtraAccept(int row) {
     }
 }
 
+// Esc, B, the close button: from a page of its own to its tab, else out, with what was typed saved. A new game asks
+// again before what was typed goes.
 void Launcher::customEditorCancel() {
     auto& ui = custom_editor_;
     if (!ui.open) return;
-    if (ui.dirty && !ui.confirm_discard && !ui.instantTab()) {
+    if (ui.flags) {
+        if (ui.subpage()) customEditorPageBack();
+        else customEditorLeave();
+        return;
+    }
+    if (ui.dirty && !ui.confirm_discard) {
         ui.confirm_discard = true;
         ui.error.clear();
         ui.note = tr(L"Niezapisane zmiany - naciśnij ponownie, aby odrzucić");

@@ -100,6 +100,8 @@ void Launcher::nfcPanelRefresh() {
     ui.nfc_quick_resume = settings_.quick_resume;
     if (ui.focus == custom_game_ui::Item::nfc_unbind && (ui.nfc_uid.empty() || ui.nfc_pairing))
         ui.focus = custom_game_ui::Item::nfc_bind;
+    if (ui.focus == custom_game_ui::Item::nfc_suspend && ui.nfc_uid.empty()) ui.focus = custom_game_ui::Item::nfc_bind;
+    if (custom_game_ui::nfcItem(ui.focus) && !ui.nfc()) ui.focus = custom_game_ui::Item::tab_extras; // The reader was unplugged.
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

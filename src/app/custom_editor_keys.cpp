@@ -42,6 +42,9 @@ void Launcher::customEditorFocus(Item item) {
     if (item == Item::meta_identify && (!ui.general() || !ui.meta_identify_offered)) return;
     if (item == Item::meta_restore && (!ui.general() || !ui.meta_overridden)) return;
     if (custom_game_ui::artItem(item) && !ui.artwork()) return;
+    if (item == Item::page_back && !ui.subpage()) return;
+    if (item == Item::page_link && ui.link >= static_cast<int>(ui.links().size())) return;
+    if (item == Item::chip && !ui.chipsShown()) return;
     if (item == Item::extra_row && (!ui.extras() || ui.extra_row >= ui.extraCount())) return;
     if (custom_game_ui::musicItem(item)) {
         if (!ui.music()) return;
@@ -61,8 +64,8 @@ void Launcher::customEditorFocus(Item item) {
         if (item == Item::mod_remove && !line->removable) return;
         if (item == Item::mod_method && !line->methods) return;
     }
-    if (item == Item::option && ui.option >= ui.optionCount()) return;
-    if (item == Item::option_more && (ui.option >= ui.optionCount() || !ui.options[static_cast<size_t>(ui.option)].more)) return;
+    if (item == Item::option && !ui.optionOn(ui.option)) return;
+    if (item == Item::option_more && (!ui.optionOn(ui.option) || !ui.options[static_cast<size_t>(ui.option)].more)) return;
     if (((item == Item::pick_file || item == Item::pick_installer) && !ui.pills()) || (item == Item::pick_folder && !ui.pills() && !ui.folderButton())) return;
     if (item == Item::file_browse && !ui.browses(custom_game_ui::file_field)) return;
     if (item == Item::identify) ui.identify_from = ui.focus;
@@ -74,284 +77,117 @@ void Launcher::customEditorFocus(Item item) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// The focus on one of a row's things (Layout::Spot): which row first, then the item.
+void Launcher::customEditorSpot(Item item, int sub) {
+    auto& ui = custom_editor_;
+    if (custom_game_ui::tabItem(item)) { customEditorFocus(item); return; }
+    const bool other = custom_game_ui::Layout::subOf(ui, item) != sub;
+    const bool mod = custom_game_ui::modItem(item);
+    if (mod && other) mods_.remove_row = mods_.anticheat_row = -1;
+    if (item == Item::option || item == Item::option_more) ui.option = sub;
+    else if (item == Item::extra_row) ui.extra_row = sub;
+    else if (mod) ui.mod_row = sub;
+    else if (item == Item::music_row || item == Item::music_use) ui.music_row = sub;
+    else if (item == Item::chip) ui.chip = sub;
+    else if (item == Item::page_link) ui.link = sub;
+    if (ui.focus != item) customEditorFocus(item);
+    else if (other) { ui.confirm_remove = false; audio_.navigate(); }
+    if (mod && other) modsPanelRefresh(false);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// The arrows go by where things are on the page (Tryb TV's layout, the desktop window's order is the same): up and down to
+// the nearest row, there to the nearest thing; left and right along the row.
 void Launcher::customEditorMove(int horizontal, int vertical) {
-    const auto focus = custom_editor_.focus;
-    auto next = focus;
-    const bool poster = custom_editor_.posterVisible();
-    const bool pills = custom_editor_.pills();
-    const bool tabs = custom_editor_.tabs();
-    const bool file_browse = custom_editor_.browses(custom_game_ui::file_field);
-    const int options = custom_editor_.optionCount();
-    const auto lastField = [&] { // The last row of fields shown, -1 when none.
-        int row = custom_game_ui::field_count - 1;
-        while (row >= 0 && !custom_editor_.shows(row)) --row;
-        return row;
-    };
-    const auto fieldItem = [](int row) { return custom_game_ui::fieldItem(row); };
-    const auto firstRow = [&] { // Down from above the fields: the first field, else the options or the buttons.
-        int row = 0;
-        while (row < custom_game_ui::field_count && !custom_editor_.shows(row)) ++row;
-        if (row < custom_game_ui::field_count) return fieldItem(row);
-        if (options) custom_editor_.option = 0;
-        return options ? Item::option : Item::save;
-    };
-    if (custom_game_ui::tabItem(focus)) {
-        // Left vertical navigation rail: Up/Down switches tabs, Right enters the tab's content.
-        if (vertical) customEditorTabStep(vertical > 0 ? 1 : -1);
-        else if (horizontal > 0 && custom_editor_.artwork()) customEditorFocus(Item::art_cover);
-        else if (horizontal > 0 && custom_editor_.mods()) {
-            if (mods_.emulator) { custom_editor_.mod_row = 0; customEditorFocus(Item::mod_action); }
-            else customEditorFocus(Item::mods_folder);
+    auto& ui = custom_editor_;
+    const auto layout = custom_game_ui::Layout::of(ui, 1600, 900);
+    const auto spots = layout.spots();
+    const auto sub = custom_game_ui::Layout::subOf(ui, ui.focus);
+    const auto at = std::find_if(spots.begin(), spots.end(), [&](const auto& spot) { return spot.item == ui.focus && spot.sub == sub; });
+    const bool on_tab = custom_game_ui::tabItem(ui.focus);
+    if (on_tab && horizontal) { customEditorTabStep(horizontal); return; }
+    if (at == spots.end()) { customEditorFocus(Item::save); return; }
+    // An option's "…" lies within its own row.
+    if (horizontal && (ui.focus == Item::option || ui.focus == Item::option_more)) {
+        const auto other = horizontal > 0 ? Item::option_more : Item::option;
+        if (ui.focus != other && std::any_of(spots.begin(), spots.end(), [&](const auto& spot) { return spot.item == other && spot.sub == sub; })) { customEditorSpot(other, sub); return; }
+    }
+    const auto from = at->r;
+    const float x = (from.left + from.right) * 0.5f, y = (from.top + from.bottom) * 0.5f;
+    const custom_game_ui::Layout::Spot* best = nullptr;
+    float best_gap = 0, best_off = 0;
+    for (const auto& spot : spots) {
+        if (&spot == &*at) continue;
+        const auto& r = spot.r;
+        float gap = 0, off = 0;
+        if (vertical) {
+            gap = vertical > 0 ? r.top - from.bottom : from.top - r.bottom;
+            // Into the page: its first thing; else the one over or under this one.
+            off = on_tab ? r.left : x < r.left ? r.left - x : x > r.right ? x - r.right : 0.0f;
+        } else {
+            gap = horizontal > 0 ? r.left - from.right : from.left - r.right;
+            if (std::min(r.bottom, from.bottom) - std::max(r.top, from.top) < 8) continue; // Not in this row.
+            off = std::abs((r.top + r.bottom) * 0.5f - y);
         }
-        else if (horizontal > 0 && custom_editor_.music()) {
-            customEditorFocus(custom_editor_.music_has ? Item::music_current : custom_editor_.music_silenced ? Item::music_forget : Item::music_query);
-        }
-        else if (horizontal > 0 && custom_editor_.extras()) {
-            if (custom_editor_.extraCount() > 0) { custom_editor_.extra_row = 0; customEditorFocus(Item::extra_row); }
-            else if (custom_editor_.nfc()) customEditorFocus(Item::nfc_bind);
-            else customEditorFocus(Item::save);
-        }
-        else if (horizontal > 0) customEditorFocus(pills ? Item::pick_file : firstRow());
-        else navigationBoundary();
+        if (gap < -4) continue;
+        constexpr float same_row = 14;
+        if (!best || gap < best_gap - same_row || (gap < best_gap + same_row && off < best_off)) { best = &spot; best_gap = gap; best_off = off; }
+    }
+    if (!best) { navigationBoundary(); return; }
+    if (custom_game_ui::tabItem(best->item)) { customEditorFocus(ui.tabItemOf(ui.tab)); return; }
+    const auto bottom = layout.button(Item::save);
+    if (vertical > 0 && best->r.top >= bottom.top - 1) { customEditorFocus(Item::save); return; }
+    customEditorSpot(best->item, best->sub);
+}
+
+// Another page of the tab, or a screen about the game: what was typed is saved first.
+void Launcher::customEditorLink(int index) {
+    using custom_game_ui::Link;
+    using custom_game_ui::Tab;
+    const auto links = custom_editor_.links();
+    if (index < 0 || index >= static_cast<int>(links.size())) return;
+    const auto link = links[static_cast<size_t>(index)];
+    const auto page = link == Link::music ? Tab::music : Tab::scripts;
+    if (link != Link::collections && link != Link::screenshots) {
+        customEditorTab(page);
+        customEditorMove(0, 1); // On its first thing.
         return;
     }
-    if (custom_editor_.music() && musicTabMove(horizontal, vertical)) return;
-    if (custom_editor_.artwork() && (custom_game_ui::artItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
-        constexpr Item slots[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
-        constexpr Item actions[3] = {Item::art_crop_cover, Item::art_crop_hero, Item::art_retry};
-        if (custom_game_ui::row(focus) == custom_game_ui::buttons_row) {
-            if (vertical < 0) { customEditorFocus(Item::art_crop_cover); return; }
-        } else if (custom_game_ui::artSlotItem(focus)) {
-            const int i = static_cast<int>(std::find(std::begin(slots), std::end(slots), focus) - std::begin(slots));
-            const int r = i / 3, c = i % 3;
-            if (vertical < 0) {
-                if (r > 0) customEditorFocus(slots[c]);
-                else if (tabs) customEditorFocus(Item::tab_artwork);
-                else navigationBoundary();
-            } else if (vertical > 0) {
-                if (r == 0) customEditorFocus(slots[3 + c]);
-                else customEditorFocus(actions[c]);
-            } else if (horizontal < 0 && c == 0 && tabs) customEditorFocus(Item::tab_artwork);
-            else if (horizontal && c + horizontal >= 0 && c + horizontal < 3) customEditorFocus(slots[r * 3 + c + horizontal]);
-            else navigationBoundary();
-            return;
-        } else {
-            const int i = static_cast<int>(std::find(std::begin(actions), std::end(actions), focus) - std::begin(actions));
-            if (vertical < 0) customEditorFocus(slots[3 + std::min(i, 2)]);
-            else if (vertical > 0) customEditorFocus(Item::save);
-            else if (horizontal < 0 && i == 0 && tabs) customEditorFocus(Item::tab_artwork);
-            else if (horizontal && i + horizontal >= 0 && i + horizontal < 3) customEditorFocus(actions[i + horizontal]);
-            else navigationBoundary();
-            return;
-        }
-    }
-    if (custom_editor_.general() && (focus == Item::meta_identify || focus == Item::meta_restore ||
-        (vertical > 0 && focus == Item::meta_playtime) || (vertical < 0 && custom_game_ui::row(focus) == custom_game_ui::buttons_row))) {
-        const bool has_id = custom_editor_.meta_identify_offered, has_res = custom_editor_.meta_overridden;
-        if (focus == Item::meta_playtime && vertical > 0 && (has_id || has_res)) {
-            customEditorFocus(has_id ? Item::meta_identify : Item::meta_restore); return;
-        }
-        if (custom_game_ui::row(focus) == custom_game_ui::buttons_row && vertical < 0 && (has_id || has_res)) {
-            customEditorFocus(has_id ? Item::meta_identify : Item::meta_restore); return;
-        }
-        if (focus == Item::meta_identify || focus == Item::meta_restore) {
-            if (vertical < 0) customEditorFocus(Item::meta_playtime);
-            else if (vertical > 0) customEditorFocus(Item::save);
-            else if (focus == Item::meta_identify && horizontal > 0 && has_res) customEditorFocus(Item::meta_restore);
-            else if (focus == Item::meta_restore && horizontal < 0 && has_id) customEditorFocus(Item::meta_identify);
-            else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_general);
-            else navigationBoundary();
-            return;
-        }
-    }
-    if (custom_editor_.extras() && (focus == Item::extra_row || custom_game_ui::nfcItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
-        const int extras = custom_editor_.extraCount();
-        const bool has_nfc = custom_editor_.nfc();
-        const bool can_unbind = has_nfc && !custom_editor_.nfc_uid.empty() && !custom_editor_.nfc_pairing;
-        if (custom_game_ui::row(focus) == custom_game_ui::buttons_row) {
-            if (vertical < 0) {
-                if (has_nfc) customEditorFocus(Item::nfc_suspend);
-                else if (extras > 0) { custom_editor_.extra_row = extras - 1; customEditorFocus(Item::extra_row); }
-                return;
-            }
-        } else if (focus == Item::extra_row) {
-            if (vertical < 0) {
-                if (custom_editor_.extra_row > 0) { --custom_editor_.extra_row; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
-                else if (tabs) customEditorFocus(Item::tab_extras);
-                else navigationBoundary();
-            } else if (vertical > 0) {
-                if (custom_editor_.extra_row + 1 < extras) { ++custom_editor_.extra_row; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
-                else if (has_nfc) customEditorFocus(Item::nfc_bind);
-                else customEditorFocus(Item::save);
-            } else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_extras);
-            else navigationBoundary();
-            return;
-        } else if (focus == Item::nfc_bind) {
-            if (vertical < 0) {
-                if (extras > 0) { custom_editor_.extra_row = extras - 1; customEditorFocus(Item::extra_row); }
-                else customEditorFocus(Item::tab_extras);
-            } else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
-            else if (horizontal < 0 && can_unbind) customEditorFocus(Item::nfc_unbind);
-            else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_extras);
-            else navigationBoundary();
-            return;
-        } else if (focus == Item::nfc_unbind) {
-            if (vertical < 0) {
-                if (extras > 0) { custom_editor_.extra_row = extras - 1; customEditorFocus(Item::extra_row); }
-                else customEditorFocus(Item::tab_extras);
-            } else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
-            else if (horizontal > 0) customEditorFocus(Item::nfc_bind);
-            else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_extras);
-            else navigationBoundary();
-            return;
-        } else { // Item::nfc_suspend
-            if (vertical < 0) customEditorFocus(Item::nfc_bind);
-            else if (vertical > 0) customEditorFocus(Item::save);
-            else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_extras);
-            else navigationBoundary();
-            return;
-        }
-    }
-    if (custom_editor_.mods() && (focus == Item::mods_folder || custom_game_ui::modItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
-        // The Mody tab: the folder, then a row per mod (its method, install, "Usuń"), then the buttons.
-        auto& ui = custom_editor_;
-        const int count = ui.modCount();
-        const auto rowItem = [&](int row, Item wanted) { // The same column where the row has it, else its install.
-            const auto& line = ui.mod_rows[static_cast<size_t>(row)];
-            if (wanted == Item::mod_remove && !line.removable) return Item::mod_action;
-            if (wanted == Item::mod_method && !line.methods) return Item::mod_action;
-            return custom_game_ui::modItem(wanted) ? wanted : Item::mod_action;
-        };
-        const auto toRow = [&](int row, Item wanted) {
-            if (row != ui.mod_row) mods_.remove_row = mods_.anticheat_row = -1;
-            ui.mod_row = row;
-            const auto item = rowItem(row, wanted);
-            if (ui.focus == item) audio_.navigate();
-            else customEditorFocus(item);
-            modsPanelRefresh(false);
-        };
-        if (focus == Item::mods_folder) {
-            if (vertical > 0 && count) toRow(0, Item::mod_action);
-            else if ((vertical < 0 || horizontal < 0) && tabs) customEditorFocus(Item::tab_mods);
-            else navigationBoundary();
-            return;
-        }
-        if (custom_game_ui::row(focus) == custom_game_ui::buttons_row) {
-            if (vertical < 0 && count) { toRow(count - 1, Item::mod_action); return; }
-        } else {
-            // The row's controls left to right: the left tab rail, the method dropdown (Enter/A opens it), "Usuń", install.
-            const auto& line = ui.mod_rows[static_cast<size_t>(ui.mod_row)];
-            if (horizontal > 0) {
-                if (focus == Item::mod_method) customEditorFocus(line.removable ? Item::mod_remove : Item::mod_action);
-                else if (focus == Item::mod_remove) customEditorFocus(Item::mod_action);
-                else navigationBoundary();
-                return;
-            }
-            if (horizontal < 0) {
-                if (focus == Item::mod_action && line.removable) customEditorFocus(Item::mod_remove);
-                else if (focus != Item::mod_method && line.methods) customEditorFocus(Item::mod_method);
-                else if (tabs) customEditorFocus(Item::tab_mods);
-                else navigationBoundary();
-                return;
-            }
-            if (vertical < 0) {
-                if (ui.mod_row > 0) toRow(ui.mod_row - 1, focus);
-                else customEditorFocus(Item::mods_folder);
-                return;
-            }
-            if (vertical > 0) {
-                if (ui.mod_row + 1 < count) toRow(ui.mod_row + 1, focus);
-                else customEditorFocus(Item::save);
-            }
-            return;
-        }
-    }
-    if (focus == Item::option || focus == Item::option_more) {
-        // The options, a row each: Left returns to the left tab rail (A/Enter opens a choice dropdown or flips a switch;
-        // Right from a switch opens its "…"), Up/Down steps rows.
-        const int current = std::clamp(custom_editor_.option, 0, options - 1);
-        const auto& option = custom_editor_.options[static_cast<size_t>(current)];
-        if (horizontal) {
-            if (focus == Item::option_more) { if (horizontal < 0) customEditorFocus(Item::option); else navigationBoundary(); }
-            else if (horizontal < 0 && tabs) customEditorFocus(custom_editor_.tabItemOf(custom_editor_.tab));
-            else if (horizontal > 0 && option.more) customEditorFocus(Item::option_more);
-            else navigationBoundary();
-            return;
-        }
-        const int other = current + (vertical > 0 ? 1 : -1);
-        if (other >= 0 && other < options) { customEditorOption(other); return; }
-        if (vertical > 0) next = Item::save;
-        else if (const int row = lastField(); row >= 0) next = fieldItem(row);
-        else if (tabs) next = custom_editor_.scripts() ? Item::tab_scripts : Item::tab_launch;
-        else { navigationBoundary(); return; }
-        customEditorFocus(next);
-        return;
-    }
-    // Up from the buttons, Down from the last field: the options between them.
-    const bool last_row = custom_game_ui::row(focus) == lastField() && custom_game_ui::row(focus) < custom_game_ui::field_count;
-    if (options && vertical < 0 && custom_game_ui::row(focus) == custom_game_ui::buttons_row) { customEditorOption(options - 1); return; }
-    if (options && vertical > 0 && last_row) { customEditorOption(0); return; }
-    if (focus == Item::pick_file || focus == Item::pick_folder || focus == Item::pick_installer) {
-        // The pills' row above the fields: Left/Right between them (then the poster's column), Down to the first field.
-        if (vertical > 0) {
-            int row = 0;
-            while (row < custom_game_ui::field_count && !custom_editor_.shows(row)) ++row;
-            next = row == 0 ? Item::name : row == 1 ? Item::file : Item::save;
-        } else if (vertical < 0) {
-            if (tabs) next = Item::tab_launch; // Above them: the tabs.
-            else { navigationBoundary(); return; }
-        }
-        else if (horizontal > 0) next = focus == Item::pick_file ? Item::pick_folder : focus == Item::pick_folder ? Item::pick_installer : poster ? Item::identify : focus;
-        else if (horizontal < 0) next = focus == Item::pick_installer ? Item::pick_folder : focus == Item::pick_folder ? Item::pick_file : (tabs ? Item::tab_launch : focus);
-    } else if (focus == Item::identify) {
-        // The poster's column: Left back to the row it was reached from, Down to the bottom buttons.
-        if (horizontal < 0) next = custom_editor_.identify_from == Item::identify ? Item::name : custom_editor_.identify_from;
-        else if (vertical > 0) next = Item::save;
-        else { navigationBoundary(); return; }
-    } else if (vertical) {
-        // Rows the panel leaves out (launch options) are passed over.
-        int row = custom_game_ui::row(focus);
-        do row += vertical; while (row >= 0 && row < custom_game_ui::field_count && !custom_editor_.shows(row));
-        if (row < 0) {
-            if (pills) { customEditorFocus(Item::pick_file); return; } // Up from the first field: the pills, then the tabs.
-            if (tabs) customEditorFocus(custom_editor_.tabItemOf(custom_editor_.tab));
-            return;
-        }
-        row = std::min(row, custom_game_ui::buttons_row);
-        const bool right = focus == Item::file_browse || focus == Item::directory_browse || focus == Item::wine_page || focus == Item::save ||
-                           custom_game_ui::testItem(focus);
-        if (row < custom_game_ui::field_count) {
-            next = right && custom_game_ui::browseRow(row) && custom_editor_.browses(row) ? custom_game_ui::browseItem(row) : fieldItem(row);
-        } else if (custom_game_ui::row(focus) != custom_game_ui::buttons_row) {
-            next = Item::save;
-        }
-    } else if (horizontal) {
-        const bool forward = horizontal > 0;
-        // The rightmost item of a field row continues to "Zidentyfikuj grę" under the poster.
-        switch (focus) {
-        case Item::name: case Item::arguments: case Item::dll: case Item::platform:
-            if (forward && poster) next = Item::identify;
-            else if (!forward && tabs) next = custom_editor_.tabItemOf(custom_editor_.tab);
-            break;
-        case Item::meta_title: case Item::meta_desc: case Item::meta_dev: case Item::meta_pub:
-        case Item::meta_release: case Item::meta_genres: case Item::meta_playtime:
-            if (!forward && tabs) next = custom_editor_.tabItemOf(custom_editor_.tab);
-            break;
-        case Item::file: next = forward ? (file_browse ? Item::file_browse : poster ? Item::identify : focus) : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
-        case Item::file_browse: next = forward ? (poster ? Item::identify : focus) : Item::file; break;
-        case Item::directory: next = forward ? Item::directory_browse : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
-        case Item::directory_browse: next = forward ? (poster ? Item::identify : focus) : Item::directory; break;
-        case Item::wine: next = forward ? Item::wine_page : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
-        case Item::wine_page: next = forward ? (poster ? Item::identify : focus) : Item::wine; break;
-        case Item::before: case Item::started: case Item::exited: next = forward ? custom_game_ui::browseItem(custom_game_ui::row(focus)) : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
-        case Item::test_before: case Item::test_started: case Item::test_exited: if (!forward) next = fieldItem(custom_game_ui::row(focus)); break;
-        case Item::remove: next = forward ? (custom_editor_.instantTab() ? Item::save : Item::cancel) : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
-        case Item::cancel: next = forward ? Item::save : custom_editor_.editing() ? Item::remove : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : Item::cancel); break;
-        case Item::save: if (!forward) next = custom_editor_.instantTab() ? (custom_editor_.editing() ? Item::remove : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : Item::save)) : Item::cancel; break;
-        default: break;
-        }
-    }
-    customEditorFocus(next);
+    const auto game = launch_choices_.game;
+    if (!customEditorLeave()) return;
+    if (link == Link::screenshots) { openScreenshots(gameKey(game)); return; }
+    openCollectionManager(game);
+    if (!libraryDialogOpen()) return;
+    props_return_game_ = game;
+    props_return_tab_ = Tab::general;
+}
+
+// Back from a page of its own to its tab, on the row that opened it.
+void Launcher::customEditorPageBack() {
+    auto& ui = custom_editor_;
+    if (!ui.subpage()) return;
+    using custom_game_ui::Link;
+    const auto link = ui.music() ? Link::music : Link::advanced;
+    customEditorTab(ui.mainOf(ui.tab));
+    const auto links = ui.links();
+    if (const auto at = std::find(links.begin(), links.end(), link); at != links.end()) customEditorSpot(Item::page_link, static_cast<int>(at - links.begin()));
+}
+
+// Closes the panel with what was typed saved; false: a field to correct keeps it open.
+bool Launcher::customEditorLeave() {
+    if (!custom_editor_.open) return true;
+    if (custom_editor_.instantTab()) closeCustomEditor();
+    else customEditorSave();
+    return !custom_editor_.open;
+}
+
+// "Cofnij zmiany": the page again as it was saved. A new game's "Anuluj" closes it.
+void Launcher::customEditorDiscard() {
+    if (!custom_editor_.flags) { closeCustomEditor(); return; }
+    const auto game = launch_choices_.game;
+    const auto tab = custom_editor_.tab;
+    closeCustomEditor();
+    openLaunchEditor(game, tab);
 }
 
 void Launcher::customEditorKey(WPARAM key, bool repeated) {
@@ -379,6 +215,11 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
         return;
     }
     if ((key == VK_PRIOR || key == VK_NEXT) && ui.tabs()) { customEditorTabStep(key == VK_PRIOR ? -1 : 1); return; }
+    // Q / E too, but where they are typed.
+    if ((key == 'Q' || key == 'E') && ui.tabs() && !(ui.fieldEditable() && (desktop_mode_ || ui.field_editing))) {
+        customEditorTabStep(key == 'Q' ? -1 : 1);
+        return;
+    }
     // AltGr reports Ctrl+Alt: AltGr+A types "ą" and must not select the field.
     const bool control = (GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000);
     const int index = custom_game_ui::field(ui.focus);
@@ -456,61 +297,15 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
     case VK_TAB: {
         const bool back = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
         if (control && ui.tabs()) { customEditorTabStep(back ? -1 : 1); break; }
-        std::vector<Item> order;
-        if (ui.tabs()) order.push_back(ui.tabItemOf(ui.tab));
-        if (ui.mods()) {
-            order.push_back(Item::mods_folder);
-            if (ui.mod_row < ui.modCount()) {
-                const auto& line = ui.mod_rows[static_cast<size_t>(ui.mod_row)];
-                if (line.methods) order.push_back(Item::mod_method);
-                if (line.removable) order.push_back(Item::mod_remove);
-                order.push_back(Item::mod_action);
-            }
-        }
-        if (ui.artwork()) {
-            for (const auto item : {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc,
-                                    Item::art_crop_cover, Item::art_crop_hero, Item::art_retry})
-                order.push_back(item);
-        }
-        if (ui.extras()) {
-            if (ui.extraCount() > 0) order.push_back(Item::extra_row);
-            if (ui.nfc()) {
-                if (!ui.nfc_uid.empty() && !ui.nfc_pairing) order.push_back(Item::nfc_unbind);
-                order.push_back(Item::nfc_bind);
-                order.push_back(Item::nfc_suspend);
-            }
-        }
-        if (ui.music()) {
-            if (ui.music_has) order.push_back(Item::music_current);
-            if (ui.music_has || ui.music_silenced) order.push_back(Item::music_forget);
-            order.push_back(Item::music_query); order.push_back(Item::music_search);
-            if (ui.musicCount()) { order.push_back(Item::music_row); order.push_back(Item::music_use); }
-        }
-        if (ui.pills()) { order.push_back(Item::pick_file); order.push_back(Item::pick_folder); order.push_back(Item::pick_installer); }
-        for (const auto item : {Item::meta_title, Item::meta_desc, Item::meta_dev, Item::meta_pub, Item::meta_release, Item::meta_genres, Item::meta_playtime,
-                                Item::name, Item::file, Item::file_browse, Item::arguments, Item::directory, Item::directory_browse,
-                                Item::dll, Item::wine, Item::wine_page, Item::platform, Item::before, Item::test_before,
-                                Item::started, Item::test_started, Item::exited, Item::test_exited})
-            if (ui.shows(custom_game_ui::row(item)) && (item != Item::file_browse || ui.browses(custom_game_ui::file_field))) order.push_back(item);
-        if (ui.general()) {
-            if (ui.meta_identify_offered) order.push_back(Item::meta_identify);
-            if (ui.meta_overridden) order.push_back(Item::meta_restore);
-        }
-        if (ui.optionCount()) order.push_back(Item::option);
-        if (ui.posterVisible()) order.push_back(Item::identify);
-        if (ui.folderButton()) order.push_back(Item::pick_folder);
-        if (ui.editing()) order.push_back(Item::remove);
-        if (!ui.instantTab()) order.push_back(Item::cancel);
-        order.push_back(Item::save);
-        if (ui.focus == Item::option && (back ? ui.option > 0 : ui.option + 1 < ui.optionCount())) { // Each option in turn.
-            customEditorOption(ui.option + (back ? -1 : 1));
-            break;
-        }
-        const auto position = static_cast<int>(std::find(order.begin(), order.end(), ui.focus) - order.begin());
-        const int count = static_cast<int>(order.size());
-        const auto target = order[(position + (back ? count - 1 : 1)) % count];
-        if (target == Item::option) customEditorOption(back ? ui.optionCount() - 1 : 0);
-        else customEditorFocus(target);
+        const auto spots = custom_game_ui::Layout::of(ui, 1600, 900).spots();
+        const int count = static_cast<int>(spots.size()), sub = custom_game_ui::Layout::subOf(ui, ui.focus);
+        int position = 0;
+        while (position < count && !(spots[static_cast<size_t>(position)].item == ui.focus && spots[static_cast<size_t>(position)].sub == sub)) ++position;
+        if (!count) break;
+        // The tabs are one stop: Ctrl+Tab goes between them.
+        do position = (position + (back ? count - 1 : 1)) % count;
+        while (custom_game_ui::tabItem(spots[static_cast<size_t>(position)].item) && spots[static_cast<size_t>(position)].item != ui.tabItemOf(ui.tab));
+        customEditorSpot(spots[static_cast<size_t>(position)].item, spots[static_cast<size_t>(position)].sub);
         break;
     }
     case VK_RETURN: if (!repeated) customEditorAccept(); break;
@@ -528,6 +323,14 @@ void Launcher::customEditorAccept() {
     case Item::pick_installer: customEditorPickInstaller(); break; // Setup .exe / .msi installer + auto-detect new binary.
     case Item::file_browse: customEditorBrowse(false); break;
     case Item::directory_browse: customEditorBrowse(true); break;
+    case Item::chip:
+        ui.fields[custom_game_ui::arguments_field] = custom_game_ui::switchChip(ui.fields[custom_game_ui::arguments_field], static_cast<size_t>(ui.chip));
+        ui.dirty = true; ui.error.clear();
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        break;
+    case Item::page_link: customEditorLink(ui.link); break;
+    case Item::page_back: customEditorPageBack(); break;
     case Item::wine_page: {
         // Saved first (the page shows the same options), then the game's Proton / Wine page.
         const auto key = ui.game_key;
@@ -563,7 +366,7 @@ void Launcher::customEditorAccept() {
     case Item::option: customEditorOptionAccept(); break;
     case Item::option_more: customEditorOptionMore(); break;
     case Item::save: customEditorSave(); break;
-    case Item::cancel: customEditorCancel(); break;
+    case Item::cancel: customEditorDiscard(); break;
     case Item::identify: customEditorIdentify(); break;
     case Item::remove:
         if (ui.confirm_remove) { customEditorRemove(); break; }
@@ -596,7 +399,7 @@ void Launcher::customEditorClick(float x, float y) {
         if (item >= 0) customEditorDropdownChoose(item); else customEditorDropdownClose();
         return;
     }
-    const auto hit = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(x, y, custom_editor_.editing());
+    const auto hit = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(x, y);
     if (!hit) return;
     if (*hit == custom_game_ui::Item::platform && custom_editor_.focus == custom_game_ui::Item::platform) { customEditorCyclePlatform(1); return; }
     if (custom_game_ui::modItem(*hit)) { // A mod row's control: that row first (its method opens its list).
@@ -626,6 +429,12 @@ void Launcher::customEditorClick(float x, float y) {
         customEditorFocus(*hit);
         customEditorAccept();
         InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (*hit == custom_game_ui::Item::page_link || *hit == custom_game_ui::Item::chip) {
+        const auto layout = custom_game_ui::Layout::of(custom_editor_, view.width, view.height);
+        customEditorSpot(*hit, *hit == custom_game_ui::Item::chip ? layout.chipAt(x, y) : layout.linkAt(x, y));
+        customEditorAccept();
         return;
     }
     if (*hit == custom_game_ui::Item::option || *hit == custom_game_ui::Item::option_more) { // An option: a switch flips, a choice opens its list.

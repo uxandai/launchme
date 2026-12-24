@@ -44,6 +44,12 @@ int Launcher::themeMatchingLook(const std::vector<std::wstring>& names) const {
 
 void Launcher::themeListLooks() {
     theme_.saved = themeLookNames(&theme_.builtins);
+    theme_.samples.clear();
+    for (const auto& name : theme_.saved) {
+        AppSettings look;
+        const bool read = themeLookFor(name, look);
+        theme_.samples.push_back({static_cast<int>((read ? look : settings_).home_layout), read ? look.ui_accent_rgb : 0});
+    }
 }
 
 // Which look equals the current one (its row is marked).

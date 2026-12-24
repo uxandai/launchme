@@ -670,6 +670,7 @@ struct ViewContext {
     int snitch_battery = -1; // Unknown/no battery: no fabricated percentage.
     bool snitch_charging = false;
     int psfive_action = -1;
+    PluginPill psfive_pill; // Beside "…": what a plugin says of the game; width 0: nothing.
     float psfive_scale = 1;      // psfive_layout::sizeScale of the tile size setting.
     int psfive_top = -1;         // The focused top bar icon (psfive_layout::TopItem); -1 none.
     std::vector<std::wstring> psfive_tabs; // Three categories, then optional "Więcej...".

@@ -72,7 +72,7 @@ int LauncherUiTest::phoneApp(HWND window) {
     const auto rowOf = [&](Id id) { return std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const Row& row) { return row.id == id; }); };
     if (rowOf(Id::phone_pin) == app.settings_rows_.end()) return 27511;
     app.phoneSettingsActivate(Row(*rowOf(Id::phone_pin)));
-    if (app.phone_.pin.size() != 6 || !app.phone_.qr || rowOf(Id::phone_pin)->qr_size < 21) return 27512;
+    if (app.phone_.pin.size() != 6 || !app.phone_.qr || !app.settings_rows_.front().hero || app.settings_rows_.front().hero->qr_size < 21) return 27512;
     const auto pin = app.phone_.pin;
     if (!capture(L"phone-pin.png")) return 27513;
     if (field(ask("/api/join", R"({"pin":")" + std::string(pin == "111111" ? "222222" : "111111") + R"("})").value, "why") != "wrong") return 27514;
@@ -82,7 +82,12 @@ int LauncherUiTest::phoneApp(HWND window) {
     key.assign(got.begin(), got.end());
     if (field(ask("/api/join", R"({"pin":")" + pin + R"("})").value, "key") != "") return 27516; // The PIN lets in one.
     app.buildSettingsRows();
+    if (app.settings_rows_.front().hero->big != L"Telefon testowy" || app.settings_rows_.front().hero->qr) return 27518;
     if (rowOf(Id::phone_paired) == app.settings_rows_.end() || rowOf(Id::phone_paired)->title != L"Telefon testowy" || !capture(L"phone-joined.png")) return 27517;
+    // The same page in the desktop window.
+    app.desktop_mode_ = true; app.buildSettingsRows();
+    if (!capture(L"phone-desktop.png")) return 27519;
+    app.desktop_mode_ = false; app.buildSettingsRows();
     app.closeSettingsPage(); app.showCategory(0);
 
     // ---- What it sees and does ----
@@ -102,6 +107,12 @@ int LauncherUiTest::phoneApp(HWND window) {
     if (done(ask("/api/install", R"({"id":")" + id + R"("})")) || !dispatched.empty()) return 27525; // Installed: "install" does nothing.
     if (!done(ask("/api/play", R"({"id":")" + id + R"("})"))) return 27526;
     if (done(ask("/api/play", R"({"id":"nothing"})")) || ask("/api/other").status != 404) return 27527;
+
+    // ---- What a phone may do is refused here, whatever its page shows ----
+    app.settings_.phone_games = app.settings_.phone_friends = app.settings_.phone_shots = app.settings_.phone_remote = false;
+    if (done(ask("/api/play", R"({"id":")" + id + R"("})")) || ask("/api/friends").status != 403 || ask("/api/shots").status != 403 || ask("/api/volume", R"({"step":1})").status != 403) return 27528;
+    if (const auto parts = ask("/api/now").value.get("parts") ? *ask("/api/now").value.get("parts") : json::Value{}; !parts.get("games") || parts.get("games")->flag || !parts.get("keyboard") || !parts.get("keyboard")->flag) return 27529;
+    app.settings_.phone_games = app.settings_.phone_friends = app.settings_.phone_shots = app.settings_.phone_remote = true;
 
     // ---- The other screens ----
     const auto count = [](const Answer& answer, const char* name) { const auto* list = answer.value.get(name); return answer.status == 200 && list ? static_cast<int>(list->elements.size()) : -1; };

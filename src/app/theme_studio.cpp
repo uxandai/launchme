@@ -359,7 +359,7 @@ void Launcher::themeEnsureVisible() {
     const auto view = renderer_.viewport();
     const theme_ui::Layout layout{view.width, view.height};
     if (state.current() == theme_ui::Tab::looks) { // The focused row of Wyglądy.
-        const float top = layout.lookTop(state.item), bottom = top + layout.row_h, room = layout.list().bottom - layout.list().top;
+        const float top = layout.lookTop(state.item), bottom = top + (state.item < theme_ui::State::first_saved ? layout.row_h : layout.look_h), room = layout.list().bottom - layout.list().top;
         if (top < state.scroll) state.scroll = top;
         else if (bottom > state.scroll + room) state.scroll = bottom - room;
         state.scroll = std::clamp(state.scroll, 0.0f, layout.scrollLimit(state));

@@ -3,6 +3,8 @@
 // test never opens a dialog or starts anything.
 #include "../src/library/search.hpp"
 
+#include <set>
+
 namespace {
 std::vector<GameAction> custom_launches;
 INT_PTR customExecute(HWND, const GameAction& action) {
@@ -74,6 +76,53 @@ int LauncherUiTest::customGames(HWND window) {
     // No store enabled and no user-added game: no "Platformy PC" shelf yet.
     if (category("pc-platforms") != app.categories_.end()) return 601;
 
+    // Właściwości gry: whatever the game, every option and every field has a page, and something on it to stop at.
+    {
+        ui::State all;
+        all.open = true; all.flags = true; all.compat = true;
+        all.general_offered = all.artwork_offered = all.music_offered = all.mods_offered = all.nfc_offered = true;
+        all.nfc_reader = L"Czytnik"; all.nfc_uid = L"04:A2"; // The card part shows with a reader or a card.
+        all.mod_rows.resize(2); all.extra_rows.resize(9);
+        for (int kind = 0; kind <= static_cast<int>(ui::Option::Kind::detected_file); ++kind) all.options.push_back({static_cast<ui::Option::Kind>(kind), L"Opcja"});
+        std::array<bool, ui::field_count> fields{};
+        std::vector<int> options(all.options.size(), 0);
+        std::set<Item> items;
+        for (const auto target : {ui::Target::custom, ui::Target::drm_free, ui::Target::steam, ui::Target::other}) for (const bool emulated : {false, true}) {
+            all.target = target;
+            all.fields[ui::platform_field] = emulated ? L"snes" : L"";
+            std::array<ui::Tab, ui::max_tabs> pages{};
+            const int count = all.pages(pages);
+            if (count != ui::max_tabs) return 6010;
+            for (int i = 0; i < count; ++i) {
+                all.tab = pages[static_cast<size_t>(i)];
+                const auto layout = ui::Layout::of(all, 1600, 900);
+                const auto spots = layout.spots();
+                const auto panel = layout.panel();
+                for (const auto& spot : spots) {
+                    items.insert(spot.item);
+                    if (spot.item == Item::option) ++options[static_cast<size_t>(spot.sub)];
+                    if (spot.r.right <= spot.r.left || spot.r.bottom <= spot.r.top || spot.r.left < panel.left || spot.r.right > panel.right) {
+                        std::cerr << "off the panel: page " << static_cast<int>(all.tab) << ", item " << static_cast<int>(spot.item) << " " << spot.sub << '\n';
+                        return 6011;
+                    }
+                }
+                for (int field = 0; field < ui::field_count; ++field)
+                    fields[static_cast<size_t>(field)] |= std::any_of(spots.begin(), spots.end(), [&](const auto& spot) { return spot.item == ui::fieldItem(field); });
+            }
+        }
+        for (size_t option = 0; option < options.size(); ++option) if (!options[option]) { std::cerr << "no page has option " << option << '\n'; return 6012; }
+        // The title of a game with a page "Gra" is that page's; name_field is a new game's.
+        for (int field = 1; field < ui::field_count; ++field) if (!fields[static_cast<size_t>(field)]) { std::cerr << "no page has field " << field << '\n'; return 6013; }
+        for (const auto item : {Item::file_browse, Item::directory_browse, Item::test_before, Item::test_started, Item::test_exited, Item::wine_page, Item::chip, Item::page_link,
+                                Item::page_back, Item::mods_folder, Item::extra_row, Item::nfc_bind, Item::nfc_suspend, Item::save})
+            if (!items.contains(item)) { std::cerr << "no page has item " << static_cast<int>(item) << '\n'; return 6014; }
+        // A pill writes its option among those typed and takes out only its own.
+        std::wstring typed = L"-v -dx11 +map e1";
+        typed = ui::switchChip(typed, 0);
+        if (typed.find(L"-skipintro") == std::wstring::npos || typed.find(L"-v") == std::wstring::npos || typed.find(L"+map e1") == std::wstring::npos) return 6015;
+        if (ui::switchChip(typed, 0) != L"-v -dx11 +map e1") return 6016;
+    }
+
     // Settings → Library → DRM-free → "Dodaj grę" opens the panel at "Wskaż plik".
     if (!settingsRow(settings_ui::Id::custom_add)) return 602;
     app.settingsActivate();
@@ -109,11 +158,14 @@ int LauncherUiTest::customGames(HWND window) {
     app.customEditorKey(VK_RETURN, false); // Enter leaves edit mode.
     if (editor.field_editing) return 6091;
     // Working directory: in navigation mode Right moves straight to its "Wybierz…" (folder picker).
+    app.customEditorTab(ui::Tab::scripts); // "Dla zaawansowanych", a new game's second tab.
     app.customEditorKey(VK_DOWN, false);
+    if (editor.focus != Item::directory) return 6101;
     app.customEditorKey(VK_RIGHT, false);
     if (editor.focus != Item::directory_browse) return 610;
     app.customEditorKey(VK_RETURN, false);
     if (picks != std::vector<bool>{false, true} || editor.fields[ui::directory_field] != tools.wstring()) return 611;
+    app.customEditorTab(ui::Tab::launch);
     app.customEditorFocus(Item::arguments);
     if (!capture(L"custom-game-editor.png")) return 612;
     app.customEditorKey(VK_RETURN, false);
@@ -189,8 +241,11 @@ int LauncherUiTest::customGames(HWND window) {
     for (const wchar_t ch : std::wstring(L"-dx12")) app.onCharacter(ch);
     app.customEditorKey(VK_ESCAPE, false); // First Esc exits field edit mode.
     if (!app.customEditorOpen() || editor.field_editing || editor.confirm_discard) return 6260;
-    app.customEditorKey(VK_ESCAPE, false); // Dirty form: next Esc asks to discard, second closes.
-    if (!app.customEditorOpen() || !editor.confirm_discard) return 626;
+    // "Cofnij zmiany": the page again, as it was saved; Esc then closes.
+    app.customEditorFocus(Item::cancel);
+    if (editor.focus != Item::cancel) return 626;
+    app.customEditorAccept();
+    if (!app.customEditorOpen() || editor.dirty || editor.tab != ui::Tab::launch || editor.fields[ui::arguments_field] != L"-windowed -skipintro") return 626;
     app.customEditorKey(VK_ESCAPE, false);
     if (app.customEditorOpen() || app.custom_games_[0].arguments != L"-windowed -skipintro") return 626;
     app.settingsActivate();
@@ -285,13 +340,12 @@ int LauncherUiTest::customGames(HWND window) {
     if (!capture(L"custom-game-editor-english.png")) return 636;
     i18n::setLanguage(i18n::Language::pl);
     app.customEditorKey(VK_RIGHT, false); // Moving away disarms it.
-    if (editor.confirm_remove || editor.focus != Item::cancel) return 637;
-    // Mouse: Cancel closes; the panel for a new game has no "Usuń".
+    if (editor.confirm_remove || (editor.focus != Item::cancel && editor.focus != Item::save)) return 637;
+    // Mouse: "Gotowe" closes; the panel for a new game has no "Usuń".
     const auto layout = custom_game_ui::Layout::of(editor, app.renderer_.viewport().width, app.renderer_.viewport().height);
-    const auto cancel = layout.button(Item::cancel), remove = layout.button(Item::remove);
-    if (layout.hit((remove.left + remove.right) * 0.5f, (remove.top + remove.bottom) * 0.5f, false) ||
-        layout.hit((remove.left + remove.right) * 0.5f, (remove.top + remove.bottom) * 0.5f, true) != Item::remove) return 641;
-    app.click((cancel.left + cancel.right) * 0.5f * app.renderer_.viewport().scale, (cancel.top + cancel.bottom) * 0.5f * app.renderer_.viewport().scale, false);
+    const auto done = layout.button(Item::save), remove = layout.button(Item::remove);
+    if (layout.hit((remove.left + remove.right) * 0.5f, (remove.top + remove.bottom) * 0.5f) != Item::remove) return 641;
+    app.click((done.left + done.right) * 0.5f * app.renderer_.viewport().scale, (done.top + done.bottom) * 0.5f * app.renderer_.viewport().scale, false);
     if (app.customEditorOpen() || app.custom_games_.size() != 1) return 638;
 
     // Remove: two presses; the tile, the shelf, the list entry and the history go.
@@ -341,6 +395,7 @@ int LauncherUiTest::customGames(HWND window) {
             std::vector<std::filesystem::path> shown;
             const auto reveal = app.reveal_download_;
             app.reveal_download_ = [&](const std::filesystem::path& path) { shown.push_back(path); return true; };
+            app.customEditorTab(ui::Tab::scripts); // The logs are with the advanced ones.
             for (const int option : {logs, aurelia_log}) {
                 app.customEditorOption(option); app.customEditorOptionAccept();
                 if (!editor.options[static_cast<size_t>(option)].on || !editor.options[static_cast<size_t>(option)].more) return 680;
@@ -353,6 +408,7 @@ int LauncherUiTest::customGames(HWND window) {
             app.customEditorOption(logs); app.customEditorOptionAccept(); // Off: no "…".
             if (editor.options[static_cast<size_t>(logs)].more) return 683;
             app.reveal_download_ = reveal;
+            app.customEditorTab(ui::Tab::launch);
             app.customEditorOption(account);
             app.customEditorKey(VK_RETURN, false);
             if (!editor.dropdown.open || editor.dropdown.items.size() != 3 || editor.dropdown.chosen != 0 || editor.dropdown.focus != 0) return 673;
@@ -375,23 +431,24 @@ int LauncherUiTest::customGames(HWND window) {
         if (!app.customEditorOpen() || editor.target != ui::Target::steam || editor.focus != Item::arguments || editor.editing() ||
             editor.shows(ui::file_field) || editor.shows(ui::name_field) || !editor.shows(ui::arguments_field)) return 651;
         app.customEditorKey(VK_UP, false);
-        if (editor.focus != Item::tab_launch || editor.scripts()) return 652; // Left rail tab.
-        app.customEditorKey(VK_RIGHT, false);
-        if (editor.focus != Item::arguments) return 652;
-        // Left at caret 0 returns to the left tab rail; PgDn/PgUp switch tabs directly from inside an input.
+        if (editor.focus != Item::tab_launch || editor.scripts()) return 652; // The tabs, over the page.
+        // Left / Right on a tab, PgUp / PgDn and Q / E from anywhere: the neighbouring tab.
         app.customEditorKey(VK_LEFT, false);
-        if (editor.focus != Item::tab_launch) return 652;
+        if (!editor.artwork() || editor.focus != Item::tab_artwork) return 652;
         app.customEditorKey(VK_RIGHT, false);
-        app.customEditorKey(VK_NEXT, false);
-        if (!editor.scripts() || editor.focus != Item::tab_scripts) return 652;
+        app.customEditorKey(VK_DOWN, false);
+        if (editor.tab != ui::Tab::launch || editor.focus != Item::arguments) return 652;
         app.customEditorKey(VK_PRIOR, false);
-        if (editor.scripts() || editor.focus != Item::tab_launch) return 652;
-        app.customEditorKey(VK_RIGHT, false);
+        if (!editor.artwork()) return 652;
+        app.customEditorKey(VK_NEXT, false);
+        if (editor.tab != ui::Tab::launch || editor.focus != Item::tab_launch) return 652;
+        app.customEditorKey('Q', false);
+        if (!editor.artwork()) return 652;
+        app.customEditorKey('E', false);
+        if (editor.tab != ui::Tab::launch) return 652;
+        app.customEditorKey(VK_DOWN, false);
         app.customEditorInsert(L"-dx11 -skipintro");
-        // In TV navigation mode (not editing), Left from a populated text input goes straight to the left tab rail even on keyboard.
-        app.customEditorKey(VK_LEFT, false);
-        if (editor.focus != Item::tab_launch) return 652;
-        app.customEditorKey(VK_RIGHT, false);
+        if (!editor.chipOn(0) || editor.chipOn(1)) return 6520; // The pills say what is typed.
         // Entering edit mode lets Left walk the caret inside the field without jumping to the tab rail.
         app.customEditorKey(VK_RETURN, false);
         const size_t end_caret = editor.caret;
@@ -401,10 +458,15 @@ int LauncherUiTest::customGames(HWND window) {
         if (editor.field_editing) return 6522;
         if (!capture(L"launch-options-steam.png")) return 653;
         app.customEditorKey(VK_DOWN, false);
-        if (editor.focus != Item::option || editor.option != 0 || !editor.managed.starts_with(L"Uruchamia Steam.")) return 654; // The options under the field…
-        for (int option = 1; option < editor.optionCount(); ++option) app.customEditorKey(VK_DOWN, false); // A row each…
-        if (editor.focus != Item::option || editor.option != editor.optionCount() - 1) return 678;
-        app.customEditorKey(VK_DOWN, false);
+        if (editor.focus != Item::chip || !editor.managed.starts_with(L"Uruchamia Steam.")) return 654; // The ready ones under the field…
+        std::set<int> passed;
+        bool advanced = false;
+        for (int i = 0; i < 30 && editor.focus != Item::save; ++i) {
+            app.customEditorKey(VK_DOWN, false);
+            if (editor.focus == Item::option) passed.insert(editor.option);
+            advanced |= editor.focus == Item::page_link;
+        }
+        if (static_cast<int>(passed.size()) != editor.optionCount() || !advanced) return 678; // …the options, a row each, "Dla zaawansowanych"…
         if (editor.focus != Item::save) return 654; // …then the buttons.
         app.customEditorKey(VK_RETURN, false);
         if (app.customEditorOpen() || app.launchArguments(steam_game) != L"-dx11 -skipintro" || !app.launchArguments(gog).empty()) return 655;
@@ -434,7 +496,11 @@ int LauncherUiTest::customGames(HWND window) {
         if (!app.launchEditable(game)) return 659;
         app.openLaunchEditor(game, ui::Tab::launch);
         if (!app.customEditorOpen() || editor.target != ui::Target::drm_free || editor.focus != Item::file || editor.shows(ui::name_field) ||
-            !editor.shows(ui::directory_field) || editor.fields[ui::arguments_field] != L"-gog") return 660;
+            editor.fields[ui::arguments_field] != L"-gog") return 660;
+        app.customEditorTab(ui::Tab::scripts);
+        if (!editor.shows(ui::directory_field)) return 660;
+        app.customEditorTab(ui::Tab::launch);
+        app.customEditorFocus(Item::file);
         app.customEditorKey(VK_DOWN, false);
         if (editor.focus != Item::arguments) return 661;
         app.customEditorKey(VK_END, false); app.customEditorInsert(L" -windowed");
@@ -459,8 +525,8 @@ int LauncherUiTest::customGames(HWND window) {
         };
         const int log_opt = findOpt(ui::Option::Kind::log);
 #ifndef _WIN32 // No HDR switch of the launcher's there: the frame limit and the log.
-        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.optionCount() != 2 || log_opt != 1) return 665;
-        app.customEditorFocus(Item::option); app.customEditorKey(VK_DOWN, false);
+        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.options.size() != 2 || log_opt != 1) return 665;
+        app.customEditorTab(ui::Tab::scripts); app.customEditorSpot(Item::option, log_opt); // The log is with the advanced ones.
         if (editor.focus != Item::option || editor.option != log_opt) return 666;
         app.customEditorAccept();
         app.customEditorSave();
@@ -472,18 +538,18 @@ int LauncherUiTest::customGames(HWND window) {
         app.launchFlagsEnd(gameKey(gog), L"Ended");
         if (!app.launchLog(gameKey(gog)).empty()) return 670;
         app.openLaunchEditor(gog, ui::Tab::launch);
-        app.customEditorFocus(Item::option); app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
+        app.customEditorTab(ui::Tab::scripts); app.customEditorSpot(Item::option, log_opt); app.customEditorAccept();
         app.customEditorSave();
 #else
         const int hdr_opt = findOpt(ui::Option::Kind::hdr);
-        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.focus != Item::option || editor.optionCount() != 3 ||
+        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.focus != Item::option || editor.options.size() != 3 || editor.optionCount() != 2 ||
             log_opt != 1 || hdr_opt != 2 || editor.option != 0 || editor.shows(ui::arguments_field) || editor.managed.empty()) return 665;
-        app.customEditorKey(VK_DOWN, false); // Past Limit FPS to Zapisuj logi.
-        if (editor.focus != Item::option || editor.option != log_opt) return 666;
-        app.customEditorAccept(); // Zapisuj logi on.
-        app.customEditorKey(VK_DOWN, false); // Each option a row of its own.
+        app.customEditorKey(VK_DOWN, false); // Past Limit FPS to HDR.
         if (editor.focus != Item::option || editor.option != hdr_opt) return 666;
         app.customEditorAccept(); // HDR on.
+        app.customEditorTab(ui::Tab::scripts); app.customEditorSpot(Item::option, log_opt); // Zapisuj logi is with the advanced ones.
+        if (editor.focus != Item::option || editor.option != log_opt) return 666;
+        app.customEditorAccept();
         if (!editor.switchOn(ui::Option::Kind::log) || !editor.switchOn(ui::Option::Kind::hdr)) return 666;
         if (!capture(L"launch-options-switches.png")) return 667;
         app.customEditorSave();
@@ -504,8 +570,8 @@ int LauncherUiTest::customGames(HWND window) {
             text.find("HDR: switched back off") == std::string::npos) return 670;
         // Both switched off again: nothing of the game stays in the library state.
         app.openLaunchEditor(gog, ui::Tab::launch);
-        app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
-        app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
+        app.customEditorSpot(Item::option, hdr_opt); app.customEditorAccept();
+        app.customEditorTab(ui::Tab::scripts); app.customEditorSpot(Item::option, log_opt); app.customEditorAccept();
         app.customEditorSave();
 #endif
         if (app.library_state_.launch_flags.contains(gameKey(gog))) return 671;

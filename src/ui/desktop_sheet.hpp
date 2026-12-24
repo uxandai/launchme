@@ -196,6 +196,7 @@ struct Layout : Sheet {
     std::vector<std::wstring> labels; // A heading above the row, or empty.
     std::vector<uint8_t> join_prev, join_next; // Adjacent rows sharing one section card.
     float content_height = 0;
+    float head = 0; // Taken by the page's head over the first row (Row::hero).
     bool import_help = false;
     // System's closing logo below its last row (list units, scrolls with the rows), -1 on other pages.
     float footer_top = -1;
@@ -221,7 +222,8 @@ struct Layout : Sheet {
                 }
             }
         }
-        float y = 0;
+        if (!rows.empty() && rows.front().hero) layout.head = rows.front().hero->height(false) + settings_ui::Hero::gap;
+        float y = layout.head;
         for (size_t i = 0; i < rows.size(); ++i) {
             if (!layout.labels[i].empty()) y += i ? section_gap : section_gap - 12;
             layout.tops.push_back(y);
@@ -273,6 +275,7 @@ struct Layout : Sheet {
     float listBottom() const { return panel().bottom - 12; }
     float viewHeight() const { return listBottom() - listTop(); }
     float maxScroll() const { return std::max(0.0f, content_height - viewHeight()); }
+    Rect hero(float scroll) const { return {contentLeft(), listTop() - scroll, contentRight(), listTop() - scroll + head - settings_ui::Hero::gap}; }
     Rect row(int i, float scroll) const {
         const float y = listTop() + tops[static_cast<size_t>(i)] - scroll;
         return {contentLeft(), y, contentRight(), y + heights[static_cast<size_t>(i)]};
@@ -287,6 +290,7 @@ struct Layout : Sheet {
         if (i < 0 || i >= count()) return scroll;
         auto r = row(i, scroll);
         if (!labels[static_cast<size_t>(i)].empty()) r.top -= section_gap;
+        if (!i) r.top = listTop() - scroll;
         if (i == count() - 1 && footer_top >= 0) r.bottom = listTop() + footer_top + footer_height - scroll; // The last row brings the logo.
         if (r.top < listTop()) scroll -= listTop() - r.top;
         else if (r.bottom > listBottom()) scroll += r.bottom - listBottom() + 8;
@@ -343,12 +347,12 @@ struct Layout : Sheet {
     }
     // Home layout previews under the row's title: a slider of layout_visible at a time, `first` its
     // leftmost slot (settings_ui::layoutFirst of the chosen one); the band clips them.
-    static constexpr float layout_visible = 5.5f;
+    static constexpr float layout_visible = 4.5f;
     Rect layoutTile(int i, float s, int option, float first = 0) const {
         const auto r = row(i, s);
         const float pitch = (r.right - r.left - 32 + 12) / layout_visible;
         const float left = r.left + 16 + (static_cast<float>(option) - first) * pitch;
-        return {left, r.top + 60, left + pitch - 12, r.bottom - 34};
+        return {left, r.top + 60, left + pitch - 12, std::min(r.top + 60 + (pitch - 12) * 9 / 16, r.bottom - 34)};
     }
     Rect layoutBand(int i, float s) const { const auto r = row(i, s); return {r.left + 10, r.top + 52, r.right - 10, r.bottom - 4}; }
     // Two preview tiles for desktop surface style (Klasyczny / Szkło), styled like the TV layout strip.

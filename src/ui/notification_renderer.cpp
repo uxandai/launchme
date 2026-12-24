@@ -26,16 +26,8 @@ D2D1_COLOR_F batteryInk(int percent, float alpha) {
 }
 }
 void Renderer::drawControllerIcon(float x, float y, float size, D2D1_COLOR_F ink) {
-    if (!controller_glyph_) return;
-    D2D1_MATRIX_3X2_F previous; target_->GetTransform(&previous);
-    target_->SetTransform(D2D1::Matrix3x2F::Scale(size, size) * D2D1::Matrix3x2F::Translation(x, y) * previous);
-    brush(D2D1::ColorF(ink.r, ink.g, ink.b, ink.a * 0.09f)); target_->FillGeometry(controller_glyph_.Get(), solid_.Get());
-    brush(ink); target_->DrawGeometry(controller_glyph_.Get(), solid_.Get(), 1.7f / size);
-    line(0.18f, 0.42f, 0.36f, 0.42f, ink, 1.6f / size);
-    line(0.27f, 0.33f, 0.27f, 0.51f, ink, 1.6f / size);
-    target_->FillEllipse(D2D1::Ellipse({0.73f, 0.36f}, 0.04f, 0.04f), solid_.Get());
-    target_->FillEllipse(D2D1::Ellipse({0.83f, 0.46f}, 0.04f, 0.04f), solid_.Get());
-    target_->SetTransform(previous);
+    auto second = ink; second.a *= 0.45f;
+    drawReadyController(devices::Picture::generic, {x, y, x + size, y + size}, ink, second);
 }
 void Renderer::drawNotification() {
     if (!context_->notification) { notification_cover_ = {}; return; }

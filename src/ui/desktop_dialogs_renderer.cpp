@@ -65,6 +65,7 @@ Rect Renderer::desktopDialogFrame(const Viewport& view, float width, float heigh
     const float chv = smoothHover(0xD701, hover.kind == Kind::close);
     draw(ui::IconButton{.r = c, .icon = glyph::close, .size = 12, .hover = chv});
     desktopModalHot({Kind::close}, c);
+    if (title.empty()) return p; // A heading of its own.
     brush(gray(1, 0.06f));
     target_->FillRectangle(D2D1::RectF(p.left + 1, p.top + sheet_header - 1, p.right - 1, p.top + sheet_header), solid_.Get());
     return p;
@@ -248,29 +249,30 @@ void Renderer::drawDesktopCustomEditor() {
         draw(ui::Select{.r = r, .value = value, .hover = hv, .available = enabled});
     };
     const auto body = [&](const custom_game_ui::State& state) {
-        if (state.general()) return 5.0f * 68.0f + ((state.meta_identify_offered || state.meta_overridden) ? 50.0f : 0.0f);
-        if (state.artwork()) return 418.0f;
+        const float link_rows = static_cast<float>(state.links().size()) * 58.0f;
+        if (state.general()) return 5.0f * 68.0f + 50.0f;
+        if (state.artwork()) return 412.0f + 60.0f;
         if (state.mods()) return 66.0f + static_cast<float>(state.modCount()) * mod_step;
-        if (state.extras()) return static_cast<float>(state.extraCount()) * 58.0f + (state.nfc() ? 2.0f * 64.0f : 0.0f);
+        if (state.extras()) return state.sectionLines() * 58.0f;
         if (state.music()) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
         int fields = 0;
         for (int index = 0; index < custom_game_ui::field_count; ++index) fields += state.shows(index);
         return static_cast<float>(fields) * field_step + static_cast<float>(state.optionCount()) * option_step + (state.optionCount() ? 8.0f : 0.0f) +
-               (state.pills() ? 52.0f : 0.0f);
+               (state.pictureFrom() >= 0 ? 60.0f : 0.0f) + (state.pills() ? 52.0f : 0.0f) + (state.chipsShown() ? 40.0f : 0.0f) + link_rows;
     };
     float content = body(ui);
     if (ui.tabs()) {
-        std::array<custom_game_ui::Tab, custom_game_ui::max_tabs> order{};
-        const int count = ui.tabOrder(order);
+        std::array<custom_game_ui::Tab, custom_game_ui::max_tabs> all{};
+        const int count = ui.pages(all);
         for (int i = 0; i < count; ++i) {
             auto other = ui;
-            other.tab = order[static_cast<size_t>(i)];
+            other.tab = all[static_cast<size_t>(i)];
             content = std::max(content, body(other));
         }
     }
-    // When tabbed (Właściwości gry), the game title + small square cover sit in the header and tabs sit in a left rail.
-    const bool tabbed = ui.tabs();
-    constexpr float nav_w = 200.0f;
+    // With tabs: a band with the game's picture, its cover, title and tabs; a new game has the tabs alone under the title.
+    const bool tabbed = ui.tabs(), banded = tabbed && ui.flags;
+    const float header = banded ? 138.0f : tabbed ? sheet_header + 46.0f : sheet_header;
     const float subtitle = tabbed ? 0.0f : (ui.launchOptions() ? 24.0f : 0.0f) + (ui.managed.empty() ? 0.0f : 22.0f);
     // A user-added game: its poster (matched by the typed name) and "Zidentyfikuj grę" on the right.
     const bool poster = ui.posterVisible();
@@ -279,14 +281,14 @@ void Renderer::drawDesktopCustomEditor() {
     const float pills = ui.pills() ? 52.0f : 0.0f;
     const bool note = !ui.error.empty() || !ui.note.empty();
     const float min_body = tabbed ? 280.0f : 0.0f;
-    const float height = sheet_header + 16 + subtitle + std::max(content, min_body) + (note ? 26.0f : 0.0f) + 64;
+    const float height = header + 16 + subtitle + std::max(content, min_body) + (note ? 26.0f : 0.0f) + 64;
     // A Windows game on Linux: its Wine/Proton options are long; scripts too (the sheet keeps its width across the tabs).
     float width = (ui.compat ? 760.0f : 620.0f) + (ui.posterShown() ? poster_column : 0.0f);
     if (tabbed) width = std::max(width, 940.0f);
     std::optional<DialogMotion> motion;
     const auto p = desktopDialogFrame(view, width, height,
                                       tabbed ? std::wstring{} : std::wstring(ui.launchOptions() || ui.editing() ? tr(L"Właściwości gry") : tr(L"Dodaj grę")), false, &motion);
-    const float content_left = tabbed ? p.left + nav_w + 22.0f : p.left + 22.0f;
+    const float content_left = p.left + 22.0f;
     const float fields_right = p.right - 22 - (poster ? poster_column : 0.0f);
     const std::array<const wchar_t*, custom_game_ui::field_count> labels{
         trKey(L"Tytuł"), trKey(L"Plik"), trKey(L"Opcje uruchamiania"), trKey(L"Folder roboczy"),
@@ -295,59 +297,74 @@ void Renderer::drawDesktopCustomEditor() {
         trKey(L"Tytuł"), trKey(L"Opis"), trKey(L"Developer"), trKey(L"Wydawca"), trKey(L"Premiera"), trKey(L"Gatunek"), trKey(L"Czas gry"),
         trKey(L"Szukaj na YouTube")};
     const int focused_field = custom_game_ui::field(ui.focus);
-    float y = p.top + sheet_header + 14;
+    float y = p.top + header + 14;
     if (tabbed) {
-        // Header: small square cover beside the game title (or clean "Dodaj grę" when adding a new game).
         bindCustomPoster();
-        const bool adding = ui.target == custom_game_ui::Target::custom && !ui.editing();
-        const std::wstring head_title = adding ? std::wstring(tr(L"Dodaj grę")) : !ui.title.empty() ? ui.title : !ui.art_name.empty() ? ui.art_name : std::wstring(tr(L"Właściwości gry"));
-        const std::wstring head_sub = adding ? std::wstring{} : ui.managed.empty() ? std::wstring(tr(L"Właściwości gry")) : (std::wstring(tr(L"Właściwości gry")) + L" · " + ui.managed);
-        if (!adding) {
-            const Rect cov{p.left + 16, p.top + 8, p.left + 56, p.top + 48};
-            desktopFill(cov, 7, gray(1, 0.05f));
-            if (props_art_[0].bitmap) fillImage(props_art_[0], D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 7, 1.0f, false, nullptr, false);
-            else if (custom_poster_.bitmap) fillImage(custom_poster_, D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 7, 1.0f, false, nullptr, false);
-            else desktopGlyph(glyph::game, (cov.left + cov.right) * 0.5f, middle(cov), 16, palette::muted());
-            desktopStroke(cov, 7, gray(1, 0.14f));
-            const float head_w = p.right - 60 - (cov.right + 12);
-            textLine(head_title, cov.right + 12, p.top + 20, head_w, desktop_strong_font_.Get(), palette::text());
-            textLine(head_sub, cov.right + 12, p.top + 38, head_w, desktop_small_font_.Get(), palette::muted());
-        } else {
-            textLine(head_title, p.left + 20, p.top + sheet_header * 0.5f, p.right - p.left - 80, desktop_strong_font_.Get(), palette::text());
-        }
-        // Left navigation rail, matching Desktop Settings.
-        brush(gray(1, 0.06f));
-        target_->FillRectangle(D2D1::RectF(p.left + nav_w, p.top + sheet_header, p.left + nav_w + 1, p.bottom - 1), solid_.Get());
+        float tabs_left = content_left - 4;
+        if (banded) {
+            drawPropsBand(D2D1::RectF(p.left, p.top, p.right, p.top + header + 10), 14);
+            const Rect close{p.right - 48, p.top + 10, p.right - 12, p.top + 46}; // Over the picture again.
+            draw(ui::IconButton{.r = close, .icon = glyph::close, .size = 12, .hover = hover.kind == Kind::close ? 1.0f : 0.0f});
+            const Rect cov{p.left + 22, p.top + 18, p.left + 22 + 74, p.top + 18 + 111};
+            desktopFill(cov, 8, gray(1, 0.05f));
+            auto& art = props_art_[1].bitmap ? props_art_[1] : props_art_[0].bitmap ? props_art_[0] : custom_poster_;
+            if (art.bitmap) fillPoster(art, D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 8, 1.0f, false, nullptr);
+            else desktopGlyph(glyph::game, (cov.left + cov.right) * 0.5f, middle(cov), 20, palette::muted());
+            desktopStroke(cov, 8, gray(1, 0.14f));
+            const float left = cov.right + 18, room = p.right - 62 - left;
+            const auto& title = !ui.title.empty() ? ui.title : ui.art_name;
+            textLine(title.empty() ? std::wstring(tr(L"Właściwości gry")) : title, left, p.top + 36, room, desktop_title_font_.Get(), palette::text());
+            textLine(ui.managed.empty() ? std::wstring(tr(L"Właściwości gry")) : ui.managed, left, p.top + 60, room, desktop_small_font_.Get(), gray(0.72f));
+            tabs_left = left - 4;
+        } else textLine(tr(L"Dodaj grę"), content_left, p.top + sheet_header * 0.5f, p.right - p.left - 80, desktop_title_font_.Get(), palette::text());
         std::array<custom_game_ui::Tab, custom_game_ui::max_tabs> order{};
         const int count = ui.tabOrder(order);
-        float ny = p.top + sheet_header + 12;
+        const float ty = p.top + header - 46;
+        float tx = tabs_left;
         for (int i = 0; i < count; ++i) {
             const auto tab = order[static_cast<size_t>(i)];
             const Item item = ui.tabItemOf(tab);
-            const bool shown = tab == ui.tab;
-            const Rect r{p.left + 10, ny, p.left + nav_w - 10, ny + 38};
+            const bool on = tab == ui.tab;
+            const auto label = custom_game_ui::tabLabel(ui, tab);
+            auto* font = on ? desktop_strong_font_.Get() : desktop_font_.Get();
+            const Rect r{tx, ty, tx + textAdvance(label, font) + 52, ty + 36};
             const SheetHit hit{Kind::action, static_cast<int>(item)};
-            draw(ui::Entry{.r = r, .current = shown, .hover = hover == hit ? 1.0f : 0.0f});
-            const std::wstring label = tab == custom_game_ui::Tab::general ? std::wstring(tr(L"Ogólne")) :
-                                       tab == custom_game_ui::Tab::artwork ? std::wstring(tr(L"Grafika")) :
-                                       tab == custom_game_ui::Tab::extras ? std::wstring(tr(L"Zapisy i skróty")) :
-                                       tab == custom_game_ui::Tab::music ? std::wstring(tr(L"Muzyka")) :
-                                       tab == custom_game_ui::Tab::mods ? std::wstring(tr(L"Mody")) :
-                                       tab == custom_game_ui::Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
-            const wchar_t icon = tab == custom_game_ui::Tab::general ? glyph::info :
-                                 tab == custom_game_ui::Tab::artwork ? glyph::picture :
-                                 tab == custom_game_ui::Tab::extras ? glyph::sync :
-                                 tab == custom_game_ui::Tab::music ? glyph::play :
-                                 tab == custom_game_ui::Tab::mods ? glyph::settings :
-                                 tab == custom_game_ui::Tab::scripts ? glyph::edit : glyph::play;
-            desktopGlyph(icon, r.left + 20, middle(r), 14, shown ? palette::text() : gray(0.62f));
-            labelLine(label, r.left + 40, middle(r), r.right - r.left - 48,
-                     shown ? desktop_strong_font_.Get() : desktop_font_.Get(), shown ? palette::text() : gray(0.80f));
+            draw(ui::Entry{.r = r, .current = on, .hover = hover == hit ? 1.0f : 0.0f});
+            desktopGlyph(custom_game_ui::tabIcon(ui, tab), r.left + 20, middle(r), 14, on ? palette::text() : gray(0.72f));
+            labelLine(label, r.left + 36, middle(r), r.right - r.left - 40, font, on ? palette::text() : gray(0.84f));
             if (ui.focus == item) desktopFocusRing(r, 8);
             desktopModalHot(hit, r);
-            ny += 42;
+            tx = r.right + 6;
         }
+        if (const auto page = custom_game_ui::pageTitle(ui); !page.empty())
+            textLine(page, tx + 10, ty + 18, p.right - 22 - tx - 10, desktop_strong_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
+    // A page behind the tab's: its icon, what it opens, what is there now, a chevron; the whole row opens it.
+    const auto linkRow = [&](int index, Rect r) {
+        const auto text = custom_game_ui::linkText(ui, ui.links()[static_cast<size_t>(index)]);
+        const SheetHit hit{Kind::action, static_cast<int>(Item::page_link), index};
+        draw(ui::Plate{.r = r, .hover = hover == hit ? 1.0f : 0.0f});
+        const float cy = middle(r);
+        const Rect disc{r.left + 9, cy - 16, r.left + 41, cy + 16};
+        desktopFill(disc, 8, uiAccent(0.16f));
+        desktopGlyph(text.icon, r.left + 25, cy, 16, palette::text());
+        const float action = textAdvance(text.action, desktop_font_.Get());
+        textLine(text.action, r.right - 34 - action, cy, action + 2, desktop_font_.Get(), gray(0.78f));
+        desktopGlyph(glyph::chevron_right, r.right - 18, cy, 11, gray(0.70f));
+        const float width = r.right - 46 - action - disc.right - 12;
+        textLine(text.title, disc.right + 12, cy - 9, width, desktop_strong_font_.Get(), palette::text());
+        textLine(text.detail, disc.right + 12, cy + 10, width, desktop_small_font_.Get(), palette::muted());
+        if (ui.focus == Item::page_link && ui.link == index) desktopFocusRing(r, 8);
+        desktopModalHot(hit, r);
+    };
+    const float half_w = (fields_right - content_left - 12) * 0.5f;
+    int place = 0; // Pliki i dodatki: cards in two columns, section by section.
+    const auto sections = ui.sections();
+    const auto halfCard = [&] {
+        const auto at = custom_game_ui::placeOf(sections, place++);
+        const float left = content_left + static_cast<float>(at.column) * (half_w + 12), top = y + 4 + (static_cast<float>(at.line) + static_cast<float>(at.headings) * 0.5f) * 58.0f;
+        return Rect{left, top, left + half_w, top + 50};
+    };
     if (poster) {
         bindCustomPoster();
         const Rect box{p.right - 22 - poster_w, y + 20, p.right - 22, y + 20 + poster_w * 1.5f};
@@ -404,7 +421,8 @@ void Renderer::drawDesktopCustomEditor() {
         drawMetaField(custom_game_ui::meta_release_field, content_left, col_w, L"RRRR-MM-DD");
         drawMetaField(custom_game_ui::meta_playtime_field, content_left + col_w + 14, col_w,
                       ui.meta_playtime_note.empty() ? tr(L"Np. 12,5 albo 12:30") : ui.meta_playtime_note.c_str()); y += 68;
-        drawMetaField(custom_game_ui::meta_genres_field, content_left, full_w); y += 68;
+        drawMetaField(custom_game_ui::meta_genres_field, content_left, col_w);
+        linkRow(0, {content_left + col_w + 14, y + 8, fields_right, y + 58}); y += 68;
         if (ui.meta_identify_offered || ui.meta_overridden) {
             float bx = content_left;
             if (ui.meta_identify_offered) {
@@ -425,8 +443,8 @@ void Renderer::drawDesktopCustomEditor() {
             }
             if (!ui.meta_identity.empty() && fields_right - bx > 80)
                 textLine(ui.meta_identity, bx, y + 26, fields_right - bx, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
-            y += 50;
         }
+        y += 50;
     } else if (ui.artwork()) {
         // Grafika: 6 preview slots in a 3×2 grid (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta) + 3 action buttons.
         bindCustomPoster();
@@ -464,7 +482,12 @@ void Renderer::drawDesktopCustomEditor() {
             if (ui.focus == art_btns[i].item) desktopFocusRing(r, 8);
             desktopModalHot({Kind::action, static_cast<int>(art_btns[i].item)}, r);
         }
-        y += 50;
+        y += 52;
+        for (int i = 0; i < static_cast<int>(ui.links().size()); ++i) {
+            const float left = content_left + static_cast<float>(i) * (half_w + 12);
+            linkRow(i, {left, y, left + half_w, y + 52});
+        }
+        y += 58;
     } else if (ui.music()) {
         // Muzyka: the game's track (Odsłuchaj, Bez muzyki), the search with "Szukaj", then a row per result.
         const Rect current{content_left, y + 4, fields_right, y + 54};
@@ -548,6 +571,20 @@ void Renderer::drawDesktopCustomEditor() {
             desktopModalHot({Kind::tile_action, index}, b);
         }
         y += field_step;
+        if (index == custom_game_ui::arguments_field && ui.chipsShown()) {
+            float left = content_left;
+            for (int i = 0; i < static_cast<int>(custom_game_ui::chips.size()); ++i) {
+                const std::wstring label = tr(custom_game_ui::chips[static_cast<size_t>(i)].label);
+                const bool on = ui.chipOn(i);
+                const Rect r{left, y - 6, left + textAdvance(label, desktop_button_font_.Get()) + 28, y + 24};
+                const SheetHit hit{Kind::action, static_cast<int>(Item::chip), i};
+                desktopButton(r, on ? 2 : 1, hover == hit ? 1.0f : 0.0f, false, true, 0, label);
+                if (ui.focus == Item::chip && ui.chip == i) desktopFocusRing(r, 8);
+                desktopModalHot(hit, r);
+                left = r.right + 8;
+            }
+            y += 40;
+        }
     }
     if (ui.mods()) {
         // Mody: the program's folder ("Zmień…"; an emulator's is fixed), then a row per mod: its name and
@@ -613,11 +650,37 @@ void Renderer::drawDesktopCustomEditor() {
             y += mod_step;
         }
     }
+    const auto heading = [&](float cy, const std::wstring& title) { // A section: its name and a line.
+        textLine(title, content_left + 2, cy, half_w, desktop_label_font_.Get(), gray(0.62f));
+        desktopFill({content_left + 2 + textAdvance(title, desktop_label_font_.Get()) + 12, cy, fields_right, cy + 1}, 0, gray(1, 0.09f));
+    };
     if (ui.extras()) {
-        // Zapisy i skróty: Ludusavi, Aurelia Cloud, Shortcuts toggles, then compact NFC rows.
+        // Pliki i dodatki: the game's folder and file, its saves, the shortcuts, the NFC cards.
+        float top = y + 4;
+        for (const auto& section : sections) {
+            heading(top + 14, section.title);
+            top += (0.5f + static_cast<float>((section.count + 1) / 2)) * 58.0f;
+        }
+        for (int index = 0; index < static_cast<int>(ui.options.size()); ++index) {
+            if (!ui.optionOn(index)) continue;
+            const auto& option = ui.options[static_cast<size_t>(index)];
+            const Rect r = halfCard();
+            const SheetHit hit{Kind::action, static_cast<int>(Item::option), index};
+            const float hv = hover == hit ? 1.0f : 0.0f;
+            const bool focused = ui.focus == Item::option && ui.option == index;
+            draw(ui::Plate{.r = r, .hover = hv});
+            const Rect open{r.right - 10 - 110, r.top + 7, r.right - 10, r.bottom - 7};
+            desktopButton(open, 1, hv, false, true, glyph::folder_open, tr(L"Otwórz"));
+            const float width = open.left - 12 - r.left - 12;
+            textLine(option.label, r.left + 12, r.top + 17, width, desktop_strong_font_.Get(), palette::text());
+            if (focused || hv > 0) fadingLine(option.value, r.left + 12, r.top + 36, width, desktop_small_font_.Get(), palette::muted(), true);
+            else textLine(elideStart(option.value, width, desktop_small_font_.Get()), r.left + 12, r.top + 36, width, desktop_small_font_.Get(), palette::muted());
+            if (focused) desktopFocusRing(r, 8);
+            desktopModalHot(hit, r);
+        }
         for (int row = 0; row < ui.extraCount(); ++row) {
             const auto& ex = ui.extra_rows[static_cast<size_t>(row)];
-            const Rect r{content_left, y + 4, fields_right, y + 54};
+            const Rect r = halfCard();
             const SheetHit hit{Kind::action, static_cast<int>(Item::extra_row), row};
             const float hv = hover == hit ? 1.0f : 0.0f;
             draw(ui::Plate{.r = r, .hover = ex.toggle ? hv : 0.0f});
@@ -629,7 +692,7 @@ void Renderer::drawDesktopCustomEditor() {
                 if (ui.focus == Item::extra_row && ui.extra_row == row) desktopFocusRing(r, 8);
                 desktopModalHot(hit, r);
             } else {
-                const float bw = std::max(148.0f, textAdvance(ex.action, desktop_button_font_.Get()) + 36);
+                const float bw = std::max(110.0f, textAdvance(ex.action, desktop_button_font_.Get()) + 36);
                 const Rect btn{r.right - 10 - bw, r.top + 7, r.right - 10, r.bottom - 7};
                 const float tw = btn.left - 12 - (r.left + 12);
                 textLine(ex.label, r.left + 12, r.top + 17, tw, desktop_strong_font_.Get(), ex.enabled ? palette::text() : palette::muted());
@@ -638,16 +701,14 @@ void Renderer::drawDesktopCustomEditor() {
                 if (ui.focus == Item::extra_row && ui.extra_row == row) desktopFocusRing(btn, 8);
                 if (ex.enabled) desktopModalHot(hit, btn);
             }
-            y += 58;
         }
         if (ui.nfc()) {
-            const float nfc_h = 54, row_step = 64;
-            const Rect r_card{content_left, y + 4, fields_right, y + 4 + nfc_h};
+            const Rect r_card = halfCard();
             draw(ui::Plate{.r = r_card});
             const bool bound = !ui.nfc_uid.empty();
-            const float bind_w = 148, unbind_w = 110;
-            const Rect b_bind{r_card.right - 10 - bind_w, r_card.top + 9, r_card.right - 10, r_card.bottom - 9};
-            const Rect b_unbind{b_bind.left - 10 - unbind_w, r_card.top + 9, b_bind.left - 10, r_card.bottom - 9};
+            const float bind_w = 122, unbind_w = 90;
+            const Rect b_bind{r_card.right - 10 - bind_w, r_card.top + 7, r_card.right - 10, r_card.bottom - 7};
+            const Rect b_unbind{b_bind.left - 8 - unbind_w, r_card.top + 7, b_bind.left - 8, r_card.bottom - 7};
             const float text_w = (bound && !ui.nfc_pairing ? b_unbind.left : b_bind.left) - 12 - (r_card.left + 12);
             const std::wstring reader_info = ui.nfc_reader.empty() ? std::wstring(tr(L"Brak czytnika PC/SC")) : ui.nfc_reader;
             const std::wstring card_status = ui.nfc_pairing ? std::wstring(tr(L"Przyłóż kartę NFC do czytnika…")) :
@@ -666,30 +727,35 @@ void Renderer::drawDesktopCustomEditor() {
                           ui.nfc_pairing ? tr(L"Anuluj") : bound ? tr(L"Zmień kartę") : tr(L"Powiąż kartę"));
             if (ui.focus == Item::nfc_bind) desktopFocusRing(b_bind, 8);
             desktopModalHot(bind_hit, b_bind);
-            y += row_step;
 
-            const Rect r_suspend{content_left, y + 4, fields_right, y + 4 + nfc_h};
-            const SheetHit suspend_hit{Kind::action, static_cast<int>(Item::nfc_suspend)};
-            const float hv = hover == suspend_hit ? 1.0f : 0.0f;
-            draw(ui::Plate{.r = r_suspend, .hover = hv});
-            desktopSwitch({r_suspend.right - 50, middle(r_suspend) - 11, r_suspend.right - 10, middle(r_suspend) + 11}, ui.nfc_suspend ? 1.0f : 0.0f, false, hv);
-            const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
-            const std::wstring suspend_hint = ui.nfc_quick_resume
-                ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
-                : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i kontrolery)");
-            textLine(tr(L"Wstrzymaj grę po zdjęciu karty"), r_suspend.left + 12, r_suspend.top + 18, suspend_w, desktop_strong_font_.Get(), palette::text());
-            textLine(suspend_hint, r_suspend.left + 12, r_suspend.top + 37, suspend_w, desktop_small_font_.Get(), palette::muted());
-            if (ui.focus == Item::nfc_suspend) desktopFocusRing(r_suspend, 8);
-            desktopModalHot(suspend_hit, r_suspend);
-            y += row_step;
+            if (bound) {
+                const Rect r_suspend = halfCard();
+                const SheetHit suspend_hit{Kind::action, static_cast<int>(Item::nfc_suspend)};
+                const float hv = hover == suspend_hit ? 1.0f : 0.0f;
+                draw(ui::Plate{.r = r_suspend, .hover = hv});
+                desktopSwitch({r_suspend.right - 50, middle(r_suspend) - 11, r_suspend.right - 10, middle(r_suspend) + 11}, ui.nfc_suspend ? 1.0f : 0.0f, false, hv);
+                const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
+                const std::wstring suspend_hint = ui.nfc_quick_resume
+                    ? tr(L"Zdejmij kartę NFC z czytnika, a gra stanie. Przyłóż, a ruszy dalej.")
+                    : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i kontrolery)");
+                textLine(tr(L"Zabranie karty wstrzymuje grę"), r_suspend.left + 12, r_suspend.top + 18, suspend_w, desktop_strong_font_.Get(), palette::text());
+                textLine(suspend_hint, r_suspend.left + 12, r_suspend.top + 37, suspend_w, desktop_small_font_.Get(), palette::muted());
+                if (ui.focus == Item::nfc_suspend) desktopFocusRing(r_suspend, 8);
+                desktopModalHot(suspend_hit, r_suspend);
+            }
         }
+        y += ui.sectionLines() * 58.0f;
     }
-    if (const int count = ui.optionCount()) {
+    if (const int count = ui.optionCount(); count && !ui.extras()) {
         // The options, a row each over the width: a choice's list (a click opens it), a switch (a click
         // anywhere on the row flips it) and Aurelia's "…" (Zarządzaj · Aurelia).
-        for (int index = 0; index < count; ++index) {
+        int line = 0;
+        for (int index = 0; index < static_cast<int>(ui.options.size()); ++index) {
+            if (!ui.optionOn(index)) continue;
             const auto& option = ui.options[static_cast<size_t>(index)];
-            const Rect r{content_left, y + 8 + static_cast<float>(index) * option_step, fields_right, y + 8 + static_cast<float>(index) * option_step + 40};
+            if (line == ui.pictureFrom()) { y += 30; heading(y - 6 + static_cast<float>(line) * option_step, tr(L"Obraz i wydajność")); }
+            const Rect r{content_left, y + 8 + static_cast<float>(line) * option_step, fields_right, y + 8 + static_cast<float>(line) * option_step + 40};
+            ++line;
             const SheetHit hit{Kind::action, static_cast<int>(Item::option), index};
             const float hv = hover == hit ? 1.0f : 0.0f;
             const bool focused = ui.focus == Item::option && ui.option == index;
@@ -727,7 +793,12 @@ void Renderer::drawDesktopCustomEditor() {
         }
         y += static_cast<float>(count) * option_step + 8;
     }
-    y = std::max(y, p.top + sheet_header + 14 + subtitle + std::max(content, min_body)); // The shorter tab: its note where the taller one's would be.
+    if (ui.pictureFrom() >= 0 && !ui.links().empty()) { y += 30; heading(y - 14, tr(L"Więcej")); }
+    if (ui.tab == custom_game_ui::Tab::launch) for (int i = 0; i < static_cast<int>(ui.links().size()); ++i) {
+        linkRow(i, {content_left, y + 2, fields_right, y + 54});
+        y += 58;
+    }
+    y = std::max(y, p.top + header + 14 + subtitle + std::max(content, min_body)); // The shorter tab: its note where the taller one's would be.
     if (note) {
         const bool danger = !ui.error.empty() || ui.note_failed;
         textLine(ui.error.empty() ? ui.note : ui.error, content_left, y + 6, p.right - 22 - content_left, desktop_small_font_.Get(), danger ? palette::danger() : palette::muted());
@@ -737,7 +808,7 @@ void Renderer::drawDesktopCustomEditor() {
     const float by = p.bottom - 20 - 36;
     if (tabbed) {
         brush(gray(1, 0.06f));
-        target_->FillRectangle(D2D1::RectF(p.left + nav_w + 1, by - 14, p.right - 1, by - 13), solid_.Get());
+        target_->FillRectangle(D2D1::RectF(p.left + 1, by - 14, p.right - 1, by - 13), solid_.Get());
     }
     const auto button = [&](Item item, Rect r, int style, wchar_t icon, const std::wstring& label) {
         desktopButton(r, style, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true, icon, label);
@@ -753,10 +824,13 @@ void Renderer::drawDesktopCustomEditor() {
         const float inst_w = std::max(110.0f, textAdvance(inst_label, desktop_button_font_.Get()) + 52);
         button(Item::pick_installer, {inst_left, by, inst_left + inst_w, by + 36}, 1, glyph::download, inst_label);
     }
-    button(Item::save, {p.right - 22 - 120, by, p.right - 22, by + 36}, 2, 0, ui.instantTab() ? tr(L"Gotowe") : tr(L"Zapisz"));
+    button(Item::save, {p.right - 22 - 120, by, p.right - 22, by + 36}, 2, 0, ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"));
     if (!ui.instantTab())
-        button(Item::cancel, {p.right - 22 - 120 - 10 - 110, by, p.right - 22 - 130, by + 36}, 1, 0, tr(L"Anuluj"));
-    if (ui.editing()) { // Only the entry goes; the game's file stays.
+        button(Item::cancel, {p.right - 22 - 120 - 10 - (ui.flags ? 140 : 110), by, p.right - 22 - 130, by + 36}, 1, 0, ui.flags ? tr(L"Cofnij zmiany") : tr(L"Anuluj"));
+    if (ui.subpage()) {
+        const auto label = custom_game_ui::tabLabel(ui, ui.tab);
+        button(Item::page_back, {content_left, by, content_left + textAdvance(label, desktop_button_font_.Get()) + 56, by + 36}, 1, glyph::back, label);
+    } else if (ui.editing()) { // Only the entry goes; the game's file stays.
         const auto label = ui.confirm_remove ? std::wstring(tr(L"Potwierdź usunięcie")) : std::wstring(tr(L"Usuń z biblioteki"));
         const Rect r{content_left, by, content_left + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36};
         button(Item::remove, r, ui.confirm_remove ? 5 : 4, glyph::remove, label);

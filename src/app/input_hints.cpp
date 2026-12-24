@@ -93,10 +93,10 @@ void Launcher::buttonHints(ViewContext& context) const {
         add(HintButton::accept, tr(L"Wybierz"));
         if (modal == Modal::custom_editor && custom_editor_.tabs()) {
             if (pad) add(HintButton::shoulders, tr(L"Zakładki"));
-            else hints.push_back({HintButton::shoulders, tr(L"Zakładki"), L"PgUp/PgDn"});
+            else hints.push_back({HintButton::shoulders, tr(L"Zakładki"), L"Q/E  PgUp/PgDn"});
         }
         if (pad) add(HintButton::search, tr(L"Klawiatura"));
-        add(HintButton::back, tr(L"Anuluj"));
+        add(HintButton::back, modal == Modal::custom_editor && custom_editor_.flags ? tr(L"Wstecz") : tr(L"Anuluj"));
         return;
     }
     if (modal == Modal::dualsense_setup && dualsense_.setup.pad_mode == dualsense_setup_ui::PadMode::monitor) return;
@@ -359,7 +359,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         else if (psfiveTopFocused()) add(HintButton::accept, psfive_top_ < static_cast<int>(psfiveTabs().size()) ? tr(L"Wybierz") : tr(L"Otwórz"));
         else if (psfiveActions()) {
             if (psfive_action_ == 0) { add(HintButton::accept, actionLabel(cards_[selected_].game)); if (pad) add(HintButton::menu, tr(L"Menu gry")); }
-            else add(HintButton::accept, tr(L"Menu gry"));
+            else add(HintButton::accept, psfive_action_ >= psfive_layout::action_count ? tr(L"Zmień") : tr(L"Menu gry"));
         } else if (glassyTopFocused()) add(HintButton::accept, tr(L"Otwórz"));
         else if (glassyActionsFocused()) {
             const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);

@@ -112,9 +112,9 @@ int LauncherUiTest::gameMods(HWND window) {
         return it == editor.options.end() ? fs::path{} : fs::path(it->value);
     };
 
-    // Tryb TV: six tabs (Ogólne, Grafika, Uruchamianie, Skrypty, Mody, Zapisy i skróty); switching to Mody scans the folder.
+    // Tryb TV: five tabs with Mody; going there scans the folder.
     app.openLaunchEditor(steam);
-    if (!app.customEditorOpen() || !editor.mods_offered || !editor.music_offered || editor.tabCount() != 7) return 23003; // Muzyka included.
+    if (!app.customEditorOpen() || !editor.mods_offered || !editor.music_offered || editor.tabCount() != 5) return 23003;
     app.customEditorTab(ui::Tab::mods);
     if (!editor.mods() || editor.focus != Item::tab_mods || editor.shows(ui::arguments_field) || editor.optionCount()) return 23004;
     if (editor.modCount() != 4) return 23005;
@@ -143,8 +143,8 @@ int LauncherUiTest::gameMods(HWND window) {
     editor.mod_row = 0;
     app.modsPanelAction(false);
     if (editor.modCount() != 4 || editor.mod_group != ui::ModGroup::graphics) return 23305;
-    // Right enters the tab: the folder's "Zmień…", then Down reaches ReShade's install; Left: its method, Left again: left tab rail.
-    app.customEditorKey(VK_RIGHT, false);
+    // Down enters the page: the folder's "Zmień…", then ReShade's install; Left: its method.
+    app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::mods_folder) return 23010;
     app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::mod_action || editor.mod_row != 0) return 23011;
@@ -152,9 +152,11 @@ int LauncherUiTest::gameMods(HWND window) {
     if (editor.mod_row != 1) return 23306;
     app.customEditorKey(VK_LEFT, false);
     if (editor.focus != Item::mod_method) return 23012;
-    app.customEditorKey(VK_LEFT, false);
-    if (editor.focus != Item::tab_mods) return 23013;
-    app.customEditorKey(VK_RIGHT, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_LEFT, false);
+    app.customEditorTabStep(1);
+    if (!editor.extras() || editor.subpage()) return 23013;
+    app.customEditorTabStep(-1);
+    if (!editor.mods() || editor.subpage() || editor.focus != Item::tab_mods) return 23013;
+    app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_LEFT, false);
     if (editor.focus != Item::mod_method) return 23014;
     if (!capture(L"game-mods-tv.png")) return 23015;
     // A: the methods' list (DX11-12, OpenGL…); A picks one and goes on to the install; A again installs (the
@@ -237,7 +239,8 @@ int LauncherUiTest::gameMods(HWND window) {
     if (location(OptionKind::rom_file) != rom.rom || !location(OptionKind::game_file).empty() ||
         location(OptionKind::folder) != root / L"roms" / L"BLES00001") return 23402;
     const auto selectPath = [&](OptionKind kind) {
-        for (int i = 0; i < editor.optionCount(); ++i) if (editor.options[i].kind == kind) {
+        app.customEditorTab(ui::pageOf(kind)); // Pliki i dodatki.
+        for (int i = 0; i < static_cast<int>(editor.options.size()); ++i) if (editor.options[static_cast<size_t>(i)].kind == kind) {
             app.customEditorOption(i);
             return i;
         }
@@ -270,7 +273,8 @@ int LauncherUiTest::gameMods(HWND window) {
     write(wow, "fixture");
     app.openLaunchEditor(bnet, ui::Tab::launch);
     if (location(OptionKind::game_file) != wow || location(OptionKind::folder) != bnet.install_directory ||
-        editor.managed != tr(L"Uruchamia OpenBNet.") || !capture(L"properties-pc-tv.png")) return 23408;
+        editor.managed != tr(L"Uruchamia OpenBNet.") || editor.pictureFrom() < 0 || !capture(L"properties-pc-launch-tv.png")) return 23408;
+    if (selectPath(OptionKind::game_file) < 0 || !capture(L"properties-pc-tv.png")) return 23408;
     app.desktop_mode_ = editor.desktop = true;
     if (!capture(L"properties-pc-desktop.png")) return 23409;
     const auto& spots = app.renderer_.desktopModalHotspots();
@@ -297,7 +301,7 @@ int LauncherUiTest::gameMods(HWND window) {
     write(runtime, std::string(128, 'x'));
     app.openLaunchEditor(bnet, ui::Tab::launch);
     if (location(OptionKind::game_file) != switcher || !wait([&] { return location(OptionKind::detected_file) == runtime; })) return 23413;
-    if (!capture(L"properties-sc2-tv.png")) return 23414;
+    if (selectPath(OptionKind::detected_file) < 0 || !capture(L"properties-sc2-tv.png")) return 23414;
     app.desktop_mode_ = editor.desktop = true;
     if (!capture(L"properties-sc2-desktop.png")) return 23415;
     app.desktop_mode_ = editor.desktop = false;

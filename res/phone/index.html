@@ -250,7 +250,8 @@ async function refresh() {
   document.querySelector("meta[name=theme-color]").content = s.light ? "#eef0f3" : "#020304";
   for (const [name, value] of [["--accent", s.accent], ["--on-accent", s.on_accent]]) value ? look.style.setProperty(name, value) : look.style.removeProperty(name);
   if (document.documentElement.lang !== s.lang) speak(s.lang);
-  parts = s.parts || {}; const mark = JSON.stringify([s.running, s.tonight, s.recent, s.lang, parts]); if (mark === seen) return; seen = mark;
+  parts = s.parts || {}; for (const [part, ids] of [["remote", ["pad", "keys", "volume"]], ["keyboard", ["type"]]]) for (const id of ids) $(id).hidden = parts[part] === false;
+  const mark = JSON.stringify([s.running, s.tonight, s.recent, s.lang, parts]); if (mark === seen) return; seen = mark;
   const game = s.running || s.tonight, hero = $("hero"), box = el("div");
   backdrop(game);
   if (!game) box.append(el("p", "dim", t.nothing));
@@ -259,9 +260,10 @@ async function refresh() {
     box.append(top, el("div", "dim", s.running ? t.running + (game.time ? " · " + game.time : "") : t.tonight));
     const row = el("div", "buttons"); box.append(row);
     if (s.running) {
+      if (parts.games === false) row.remove();
       if (game.pausable) row.append(button("main", game.paused ? t.resume : t.pause, () => act("/api/pause", { id: game.id })));
       row.append(button("quiet glass", t.close, () => confirm(t.areyousure) && act("/api/close", { id: game.id })));
-    } else row.append(button("main", t.play, () => act("/api/play", { id: game.id }, t.started)));
+    } else if (parts.games !== false) row.append(button("main", t.play, () => act("/api/play", { id: game.id }, t.started)));
   }
   hero.replaceChildren(box); $("besides").replaceChildren(...(s.running ? [el("h2", "", t.beside), beside(game)] : [])); if (tab === "more") more();
   $("recent").replaceChildren(...s.recent.map(tile));

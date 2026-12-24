@@ -122,6 +122,9 @@
     uint32_t cover_accent_ = 0; // 0 = dominant poster colour.
     uint32_t ui_accent_ = AppSettings{}.ui_accent_rgb;
     uint32_t button_rgb_ = AppSettings{}.button_rgb;
+    struct SceneArt { Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap; Microsoft::WRL::ComPtr<ID2D1BitmapBrush> brush; };
+    std::array<SceneArt, 16> scene_art_;           // The pictures of layouts: eight invented games, whole and soft; emptied with the target.
+    std::array<D2D1_COLOR_F, 3> scene_tones_{};    // Dark, middle, light.
     uint32_t glass_colour_ = 0; float glass_colour_level_ = AppSettings{}.glass_rgb_level; // Odcień szkła.
     AppSettings::ButtonIdle button_idle_ = AppSettings{}.button_idle;
     AppSettings::FocusGap focus_gap_ = AppSettings{}.focus_gap;
@@ -511,9 +514,9 @@
     Microsoft::WRL::ComPtr<ID2D1GeometryRealization> squircle_compact_fill_;
     std::unordered_map<uint32_t, Microsoft::WRL::ComPtr<ID2D1GeometryRealization>> squircle_compact_strokes_;
     Microsoft::WRL::ComPtr<ID2D1Layer> quick_layer_; // Clips the dark icon pass to the quick bar circle.
-    Microsoft::WRL::ComPtr<ID2D1PathGeometry> controller_glyph_;
     // Device-independent: built on first use per family, kept across device loss.
     std::unordered_map<int, ControllerArt> controller_art_;
+    std::unordered_map<int, std::array<Microsoft::WRL::ComPtr<ID2D1Geometry>, 2>> controller_icons_; // Ready icons: both tones.
     Microsoft::WRL::ComPtr<ID2D1StrokeStyle> controller_art_stroke_;
     Microsoft::WRL::ComPtr<ID2D1StrokeStyle> round_stroke_;
     uint64_t frame_seq_ = 0;

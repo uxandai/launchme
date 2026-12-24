@@ -25,7 +25,7 @@ constexpr float top_center = 52;             // The top bar's line: tabs, icons 
 constexpr float row_top = 105;
 constexpr size_t row_games = 12; // Games in a row before its "Wszystkie" tile.
 constexpr float badge_height = 28;
-constexpr int action_count = 2; // "Graj", "…".
+constexpr int action_count = 2; // "Graj", "…"; after them what a plugin says of the game (Backlog: Gram), as wide as its words.
 constexpr float button_height = 59, play_width = 278, more_width = 59, button_gap = 14;
 constexpr float bottom_margin = 145; // Under the buttons.
 constexpr float quick_lift = 0;      // The buttons sit clear of the quick bar: nothing has to rise.
@@ -105,14 +105,15 @@ inline int visibleAfter(float width, float scale = 1) {
 // At rest; `lift` (0..1, the quick bar's progress) raises them by quick_lift, `raise` (pixels: the
 // hub and the details scrolled in) on top of it.
 inline float buttonsTop(float height, float lift = 0, float raise = 0) { return height - bottom_margin - button_height - quick_lift * lift - raise; }
-inline settings_ui::Rect action(int index, float height, float scale = 1, float lift = 0, float raise = 0) {
+inline settings_ui::Rect action(int index, float height, float scale = 1, float lift = 0, float raise = 0, float pill = 0) {
     const float top = buttonsTop(height, lift, raise), left = anchorX(scale);
     if (index <= 0) return {left, top, left + play_width, top + button_height};
     const float more = left + play_width + button_gap;
+    if (index >= action_count) return {more + more_width + button_gap, top, more + more_width + button_gap + pill, top + button_height};
     return {more, top, more + more_width, top + button_height};
 }
-inline int hitAction(float x, float y, float height, float scale = 1, float raise = 0) {
-    for (int i = 0; i < action_count; ++i) if (action(i, height, scale, 0, raise).contains(x, y)) return i;
+inline int hitAction(float x, float y, float height, float scale = 1, float raise = 0, float pill = 0) {
+    for (int i = 0; i < action_count + (pill > 0 ? 1 : 0); ++i) if (action(i, height, scale, 0, raise, pill).contains(x, y)) return i;
     return -1;
 }
 // Krótki opis: two lines between the logo and the buttons; the logo stands summary_space higher.
