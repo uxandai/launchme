@@ -197,7 +197,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
     const float top = layout.sidebarTop(), bottom = layout.sidebarBottom();
     target_->PushAxisAlignedClip(D2D1::RectF(0, top, side.right - 1, bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     const auto* entries = view.entries;
-    constexpr const wchar_t* groups[] = {trKey(L"Biblioteka"), trKey(L"Ostatnio grane"), trKey(L"Platformy"), trKey(L"Emulacja"), trKey(L"Kolekcje"),
+    constexpr const wchar_t* groups[] = {trKey(L"Biblioteka"), trKey(L"Ostatnio grane"), trKey(L"Platformy"), trKey(L"Emulacja"), trKey(L"Pluginy"), trKey(L"Kolekcje"),
                                          trKey(L"Wydawcy"), trKey(L"Developerzy")};
     // The active section's pill glides between entries on a spring.
     if (view.active_y) {
@@ -233,7 +233,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             const float collapse_t = view.collapse_progress[static_cast<size_t>(row.group)];
             const float label_left = r.left + 10;
             const float chevron_x = layout.headingChevronX(row, view.sidebar_scroll);
-            textLine(tr(row.group == Group::publishers && view.companies ? trKey(L"Firmy") : groups[static_cast<int>(row.group)]), label_left, cy + 2,
+            textLine(row.group == Group::lists && !view.lists_title.empty() ? view.lists_title : std::wstring(tr(row.group == Group::publishers && view.companies ? trKey(L"Firmy") : groups[static_cast<int>(row.group)])), label_left, cy + 2,
                      std::max(1.0f, chevron_x - 10 - label_left), desktop_label_font_.Get(), gray(0.55f + 0.23f * row_hv));
             // Always shown (faint at rest), so a group visibly folds; brighter under the pointer.
             desktopGlyph(glyph::chevron_down, chevron_x, cy + 2, 9,

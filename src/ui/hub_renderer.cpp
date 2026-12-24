@@ -12,6 +12,8 @@ using namespace render_detail;
 using Microsoft::WRL::ComPtr;
 using palette::gray;
 
+namespace render_detail { D2D1_COLOR_F pageTone(D2D1_COLOR_F accent, float light); } // wall_renderer.cpp
+
 namespace {
 D2D1_COLOR_F faded(D2D1_COLOR_F c, float alpha) { c.a = alpha; return c; }
 }
@@ -185,7 +187,13 @@ void Renderer::drawBlades() {
     if (context_->blades.empty()) return;
     // One blade: a sheet from its bulging edge outwards.
     const bool light = flipped();
-    const auto tone = light ? D2D1::ColorF(0.83f, 0.85f, 0.89f) : selected_ < cards_->size() ? pictureTone(selected_, 0.17f) : D2D1::ColorF(0.17f, 0.18f, 0.2f);
+    auto tone = light ? D2D1::ColorF(0.83f, 0.85f, 0.89f) : selected_ < cards_->size() ? pictureTone(selected_, 0.17f) : D2D1::ColorF(0.17f, 0.18f, 0.2f);
+    // Odcień szkła, once chosen, is the sheets' own colour instead of the game's: as much of it as Siła odcienia says.
+    if (glass_colour_ && glass_level_ > 0.01f) {
+        const D2D1_COLOR_F wanted = light ? D2D1_COLOR_F(D2D1::ColorF(glass_colour_)) : render_detail::pageTone(D2D1::ColorF(glass_colour_), 0.17f);
+        const float much = std::clamp(glass_colour_level_ * (light ? 0.3f : 1.8f), 0.0f, 1.0f);
+        tone = D2D1::ColorF(std::lerp(tone.r, wanted.r, much), std::lerp(tone.g, wanted.g, much), std::lerp(tone.b, wanted.b, much));
+    }
     ComPtr<ID2D1RectangleGeometry> all;
     const bool frosted = SUCCEEDED(factory_->CreateRectangleGeometry(D2D1::RectF(0, 0, width, height), all.GetAddressOf())) && frostCapture(all.Get(), 22);
     int depth_left = 0, depth_right = 0;

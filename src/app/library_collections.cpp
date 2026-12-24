@@ -136,6 +136,7 @@ void Launcher::libraryBandContext(ViewContext& context) {
     const auto kind = bandKind(library_controls_.options);
     for (const auto& tile : tiles) {
         ViewContext::BandTile view{tile.name, gamesLabel(tile.count), {}, tile.count};
+        view.icon = pluginCollectionGlyph(tile.id);
         if (!settings_.tile_logos.empty()) view.logo = text_encoding::wide("collection:" + tile.id);
         for (size_t i = 0; i < tile.games.size(); ++i) {
             if (!tile.games[i]) continue;

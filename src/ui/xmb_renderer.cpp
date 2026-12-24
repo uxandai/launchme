@@ -157,6 +157,13 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
                 target_->FillGeometry(shape.Get(), solid_.Get());
             }
         }
+        if (const auto icon = context_->collection_icons.find(card.game.source_id); icon != context_->collection_icons.end()) {
+            target_->SetTransform(base);
+            const float disc = size * 0.17f, mid_x = x + size * 0.5f, mid_y = y + size * 0.5f;
+            brush(D2D1::ColorF(0.04f, 0.05f, 0.06f, 0.86f * transparency));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mid_x, mid_y), disc, disc), solid_.Get());
+            desktopGlyph(icon->second, mid_x, mid_y, disc, D2D1::ColorF(0.96f, 0.96f, 0.96f, transparency));
+        }
         return;
     }
     target_->SetTransform(base);

@@ -83,13 +83,13 @@ void Renderer::draw(const ui::Check& check) {
 }
 
 namespace {
-// The room a chip's lamp takes before its words.
-float chipDot(const ui::Chip& chip) { return std::round(std::max(chip.height, 20.0f) * 0.30f) + 5; }
+// The room a chip's lamp or icon takes before its words.
+float chipDot(const ui::Chip& chip) { return chip.icon ? std::round(std::max(chip.height, 20.0f) * 0.52f) + 6 : chip.dot ? std::round(std::max(chip.height, 20.0f) * 0.30f) + 5 : 0.0f; }
 }
 
 float Renderer::chipWidth(const ui::Chip& chip) {
     auto* const font = chip.font ? chip.font : desktop_style_ ? desktop_small_font_.Get() : friend_status_font_.Get();
-    return std::min(chip.max_width, std::ceil(textAdvance(std::wstring(chip.text), font)) + (desktop_style_ ? 18.0f : 22.0f) + (chip.dot ? chipDot(chip) : 0.0f));
+    return std::min(chip.max_width, std::ceil(textAdvance(std::wstring(chip.text), font)) + (desktop_style_ ? 18.0f : 22.0f) + chipDot(chip));
 }
 
 float Renderer::draw(const ui::Chip& chip) {
@@ -114,8 +114,11 @@ float Renderer::draw(const ui::Chip& chip) {
         fill.a *= chip.alpha;
         desktopFill(r, radius, fill);
     }
-    const float lamp = chip.dot ? chipDot(chip) : 0;
-    if (chip.dot) {
+    const float lamp = chipDot(chip);
+    if (chip.icon) {
+        const float size = std::round(std::max(height, 20.0f) * 0.52f);
+        desktopGlyph(chip.icon, r.left + (desktop_style_ ? 8.0f : 10.0f) + size * 0.5f, chip.y, size, ink);
+    } else if (chip.dot) {
         const float size = std::max(2.8f, height * 0.13f), x = r.left + (desktop_style_ ? 9.0f : 11.0f) + size;
         auto light = *chip.dot; light.a *= chip.alpha;
         brush(light); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, chip.y), size, size), solid_.Get());

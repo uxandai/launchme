@@ -33,6 +33,7 @@ const std::vector<catalog_layout::Entry>& Launcher::catalogEntries() const {
     namespace glyph = desktop_ui::glyph;
     using catalog_layout::Kind;
     std::vector<catalog_layout::Entry> entries, own;
+    std::vector<std::pair<std::wstring, std::vector<catalog_layout::Entry>>> lists; // A plugin's under its name (Backlog).
     for (auto& tab : collectionTabs()) {
         catalog_layout::Entry entry{Kind::category, tab.id, tab.title, tab.count, {}, glyph::library, {}};
         const bool steam = std::any_of(settings_collections_.begin(), settings_collections_.end(), [&](const auto& c) { return c.id == tab.id; });
@@ -41,16 +42,22 @@ const std::vector<catalog_layout::Entry>& Launcher::catalogEntries() const {
         if (tab.id == "recent") entry.icon = L'\uE81C';
         if (tab.id == "private") entry.icon = glyph::hide;
         if (tab.id == "updated") entry.icon = glyph::refresh;
+        if (const auto own_icon = pluginCollectionGlyph(tab.id)) entry.icon = own_icon; // Also one kept off the home screen.
         if (steam && entry.icon == glyph::library) entry.icon = glyph::folder;
-        (steam && entry.icon == glyph::folder ? own : entries).push_back(std::move(entry));
+        if (auto owner = pluginCollectionOwner(tab.id); !owner.empty()) {
+            auto found = std::find_if(lists.begin(), lists.end(), [&](const auto& list) { return list.first == owner; });
+            if (found == lists.end()) found = lists.insert(lists.end(), {std::move(owner), {}});
+            found->second.push_back(std::move(entry));
+        } else (steam && entry.icon == glyph::folder ? own : entries).push_back(std::move(entry));
     }
-    const auto section = [&](std::vector<catalog_layout::Entry>& rows, const wchar_t* heading) {
+    const auto section = [&](std::vector<catalog_layout::Entry>& rows, std::wstring heading) {
         if (rows.empty()) return;
-        rows.front().heading = tr(heading);
+        rows.front().heading = std::move(heading);
         for (auto& row : rows) entries.push_back(std::move(row));
         rows.clear();
     };
-    section(own, L"Kolekcje");
+    for (auto& [owner, rows] : lists) section(rows, owner);
+    section(own, tr(L"Kolekcje"));
     for (const auto& tile : pc_tiles_) {
         if (tile.kind != GameKind::pc_platform) continue;
         const auto found = pc_source_counts_.find(tile.source);
@@ -59,7 +66,7 @@ const std::vector<catalog_layout::Entry>& Launcher::catalogEntries() const {
         own.push_back({Kind::source, sourceSlug(tile.source), tile.name, found == pc_source_counts_.end() ? 0 : found->second, {},
                        tile.source == GameSource::drmfree ? glyph::folder : glyph::shop, std::string(brand_icons::sourceKey(tile.source)), tile.source});
     }
-    section(own, L"Sklepy");
+    section(own, tr(L"Sklepy"));
     if (settings_.show_emulation) for (const auto& tile : console_tiles_) {
         if (tile.kind != GameKind::platform) continue;
         const auto found = platform_games_.find(tile.platform);
@@ -67,7 +74,7 @@ const std::vector<catalog_layout::Entry>& Launcher::catalogEntries() const {
         if (tile.platform != library_console_ && settings_.hidden_library_tabs.contains(tileKey(tile))) continue;
         own.push_back({Kind::console, text_encoding::utf8(tile.platform), tile.name, found->second.size(), {}, glyph::game, std::string(brand_icons::consoleKey(tile.platform))});
     }
-    section(own, L"Emulacja");
+    section(own, tr(L"Emulacja"));
     catalog_.entries = std::move(entries);
     catalog_.key = std::move(key);
     catalog_.built = now;

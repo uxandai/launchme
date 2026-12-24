@@ -50,11 +50,11 @@
         "badges": {"type": "array", "maxItems": 5000, "description": "SDK 3: the answer of a badges contribution.", "items": {
           "type": "object", "required": ["gameKey", "label"], "properties": {
             "gameKey": {"type": "string", "minLength": 1, "maxLength": 1000}, "label": {"type": "string", "minLength": 1, "maxLength": 40},
-            "tip": {"type": "string", "maxLength": 120}, "installed": {"type": "boolean", "default": false}
+            "tip": {"type": "string", "maxLength": 120}, "installed": {"type": "boolean", "default": false}, "icon": {"$ref": "#/$defs/icon"}
         }}},
         "collections": {"type": "array", "maxItems": 12, "description": "SDK 4: lists beside the badges, shown as collections of the library.", "items": {
           "type": "object", "required": ["id", "title", "games"], "properties": {
-            "id": {"$ref": "#/$defs/token"}, "title": {"type": "string", "minLength": 1, "maxLength": 40},
+            "id": {"$ref": "#/$defs/token"}, "title": {"type": "string", "minLength": 1, "maxLength": 40}, "icon": {"$ref": "#/$defs/icon"},
             "games": {"type": "array", "maxItems": 5000, "items": {"type": "string", "minLength": 1, "maxLength": 1000}}
         }}},
         "changed": {"type": "boolean", "description": "SDK 4: ask for the badges and collections again."},
@@ -100,6 +100,7 @@
         "status": {"type": "string", "maxLength": 1024}
       }
     },
+    "icon": {"enum": ["bookmark", "check", "clock", "cross", "download", "flag", "folder", "game", "heart", "list", "pause", "people", "play", "star", "trash"], "description": "SDK 4: a picture beside the words."},
     "page": {
       "type": "object", "required": ["title", "sections"],
       "properties": {
@@ -118,7 +119,7 @@
             "items": {"type": "array", "maxItems": 4000, "items": {
               "type": "object", "required": ["title"], "allOf": [{"not": {"required": ["uri", "command"]}}, {"not": {"required": ["gameKey", "downloadId"]}}], "properties": {
                 "title": {"type": "string", "minLength": 1, "maxLength": 512}, "subtitle": {"type": "string", "maxLength": 1024},
-                "tile": {"type": "boolean", "default": false}, "badge": {"type": "string"},
+                "tile": {"type": "boolean", "default": false}, "badge": {"type": "string"}, "icon": {"$ref": "#/$defs/icon"},
                 "artworkName": {"type": "string"}, "platform": {"type": "string"},
                 "gameKey": {"type": "string"}, "uri": {"type": "string", "maxLength": 2048, "pattern": "^https?://[^\\s\\u0000\\\"]+$"},
                 "downloadId": {"type":"string","minLength":1,"maxLength":64,"pattern":"^[a-zA-Z0-9_.-]+$"},

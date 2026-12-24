@@ -69,28 +69,34 @@ void Launcher::hubTarget(size_t index, float& x, float& y, float& size, float& a
     else layout.cell(index, layout.scroll(cards_.size(), selected_), x, y, size, aspect);
     delay = static_cast<float>(std::min<size_t>(index, 8)) * 0.025f;
 }
-// The collections, one tile each: their own rows stay behind the tiles (and as the library's tabs).
+// The collections, one tile each: their own rows stay behind the tiles (and as the library's tabs). A plugin's lists
+// (Backlog) are tiles of their own page, not among the player's collections.
 void Launcher::foldCollections() {
-    std::unordered_set<std::string> own;
-    for (const auto& collection : settings_collections_) own.insert(collection.id);
-    if (std::count_if(categories_.begin() + 1, categories_.end(), [&](const Category& one) { return own.contains(one.id); }) < 2) return;
-    Category folded{tr(L"Kolekcje")};
-    folded.id = "collections";
+    std::unordered_map<std::string, std::string> pages; // A collection's page.
+    for (const auto& collection : settings_collections_)
+        pages.emplace(collection.id, pluginCollection(collection) ? "lists:" + collection.id.substr(7, collection.id.find('/') - 7) : std::string("collections"));
+    std::unordered_map<std::string, size_t> rows, at;
+    for (size_t i = 1; i < categories_.size(); ++i) if (const auto page = pages.find(categories_[i].id); page != pages.end()) ++rows[page->second];
     std::vector<Category> kept;
-    size_t at = 0;
     for (size_t i = 0; i < categories_.size(); ++i) {
         auto& category = categories_[i];
-        if (!i || !own.contains(category.id)) { kept.push_back(std::move(category)); continue; }
-        if (folded.games.empty()) at = kept.size();
+        const auto page = pages.find(category.id);
+        if (!i || page == pages.end() || rows[page->second] < 2) { kept.push_back(std::move(category)); continue; }
         if (std::none_of(category.games.begin(), category.games.end(), [](const Game& game) { return isGame(game); })) continue;
+        auto folded = at.find(page->second);
+        if (folded == at.end()) {
+            Category one{page->second == "collections" ? std::wstring(tr(L"Kolekcje")) : pluginCollectionOwner(category.id)};
+            one.id = page->second;
+            folded = at.emplace(page->second, kept.size()).first;
+            kept.push_back(std::move(one));
+        }
         Game tile;
         tile.kind = GameKind::category;
         tile.name = category.title;
         tile.source_id = category.id;
-        folded.games.push_back(std::move(tile));
+        kept[folded->second].games.push_back(std::move(tile));
         library_categories_.push_back(std::move(category));
     }
-    if (!folded.games.empty()) kept.insert(kept.begin() + static_cast<std::ptrdiff_t>(std::min(at, kept.size())), std::move(folded));
     categories_ = std::move(kept);
 }
 void Launcher::bindCollectionTile(size_t index) {

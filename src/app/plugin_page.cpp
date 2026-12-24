@@ -83,6 +83,11 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
         if (const auto* owner_plugin = plugins_.find(owner)) page.has_settings = !owner_plugin->manifest.settings.empty() && !page.subpage();
         if (keep && plugin_page_.search_open) page.search_open = true;
     }
+    if (!drawer && screen_ != ScreenMode::plugin_page) {
+        plugin_return_.reset();
+        if (!desktop_mode_ && !stores_open_ && (screen_ == ScreenMode::library || screen_ == ScreenMode::platform_games || screen_ == ScreenMode::details))
+            plugin_return_ = PluginReturn{screen_, selected_, grid_scroll_};
+    }
     if (drawer) page.asDrawer();
     else if (!keep) { desktopLeaveLibrary(); rememberPlace(); closeFriends(); }
     if (!keep) { dashboardEdit(false); closeQuick(); dismissMenu(); }

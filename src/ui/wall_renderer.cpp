@@ -16,6 +16,13 @@ using Microsoft::WRL::ComPtr;
 
 float luminance(D2D1_COLOR_F c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; }
 
+D2D1_COLOR_F faded(D2D1_COLOR_F c, float alpha) { c.a = alpha; return c; }
+D2D1_COLOR_F between(D2D1_COLOR_F a, D2D1_COLOR_F b, float t) {
+    return D2D1::ColorF(std::lerp(a.r, b.r, t), std::lerp(a.g, b.g, t), std::lerp(a.b, b.b, t));
+}
+}
+
+namespace render_detail {
 // A picture's colour as a page to read on: always as dark, whatever the picture; a grey one stays grey.
 D2D1_COLOR_F pageTone(D2D1_COLOR_F accent, float light) {
     const float grey = luminance(accent), keep = 0.72f;
@@ -23,17 +30,13 @@ D2D1_COLOR_F pageTone(D2D1_COLOR_F accent, float light) {
     const float scale = light / std::max(0.04f, luminance(soft));
     return D2D1::ColorF(std::min(0.34f, soft.r * scale), std::min(0.34f, soft.g * scale), std::min(0.34f, soft.b * scale));
 }
-D2D1_COLOR_F faded(D2D1_COLOR_F c, float alpha) { c.a = alpha; return c; }
-D2D1_COLOR_F between(D2D1_COLOR_F a, D2D1_COLOR_F b, float t) {
-    return D2D1::ColorF(std::lerp(a.r, b.r, t), std::lerp(a.g, b.g, t), std::lerp(a.b, b.b, t));
-}
 }
 
 D2D1_COLOR_F Renderer::pictureTone(size_t index, float light) const {
     const auto from = [&](const std::vector<Cover>& images) { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
     const Cover* image = from(posters_); // A background has no colour of its own (createBitmap): the poster's.
     if (!image) image = from(covers_);
-    return pageTone(image ? image->accent : D2D1::ColorF(0.3f, 0.34f, 0.4f), light);
+    return render_detail::pageTone(image ? image->accent : D2D1::ColorF(0.3f, 0.34f, 0.4f), light);
 }
 
 // Playtime and achievements, each on its own glass pill, as many as fit before `right`. The platform's logo stands with the facts.

@@ -1,4 +1,5 @@
 #pragma once
+#include "../plugins/icons.hpp"
 #include "../plugins/json.hpp"
 #include "../platform/text_encoding.hpp"
 #include "grid_columns.hpp"
@@ -22,6 +23,7 @@ struct Row {
     std::string id;
     std::string image;
     uint32_t tone = 0;
+    wchar_t icon = 0; // Before a row's words (src/plugins/icons.hpp).
     std::wstring badge;
     bool badge_strong = false;
     bool busy = false;
@@ -543,6 +545,7 @@ inline Page parse(const json::Value& input, std::string plugin) {
                 if (tile->type != json::Value::Type::boolean) throw std::runtime_error("Invalid item tile flag");
                 row.tile = tile->flag && page.tiled;
             }
+            row.icon = plugins::icons::find(text(item, "icon")); // An unknown one is left out: a newer launchme's.
             if (const auto* badge = item.get("badge")) {
                 if (badge->type != json::Value::Type::string || badge->text.size() > 64) throw std::runtime_error("Invalid item badge");
                 row.badge = text_encoding::wide(badge->text);

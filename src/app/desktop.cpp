@@ -238,9 +238,11 @@ void Launcher::buildDesktopSidebar() {
     std::unordered_map<std::string, std::vector<Game>> members;
     for (const auto& shelf : managedShelves(account_, collections, library_state_.collections, public_library_, private_shelf_, &smart_members_))
         members[shelf.id] = versions_.collapse(shelf.games, library_state_.preferred_versions, library_state_.first_seen);
+    std::stable_partition(collections.begin(), collections.end(), [](const auto& c) { return pluginCollection(c); }); // Their group stands first.
     for (const auto& c : collections) {
         const auto& games = members[c.id];
-        auto& entry = split(add(EntryKind::collection, Group::collections, "collection:" + c.id, c.name, games.size(), glyph::folder), games);
+        const auto icon = pluginCollectionGlyph(c.id);
+        auto& entry = split(add(EntryKind::collection, pluginCollection(c) ? Group::lists : Group::collections, "collection:" + c.id, c.name, games.size(), icon ? icon : glyph::folder), games);
         entry.collection = c.id;
         entry.droppable = !pluginCollection(c);
         entry.reorderable = true;
@@ -870,6 +872,11 @@ const GameDetails& Launcher::desktopDetails(const Game& game, bool& loading) {
 void Launcher::desktopChromeView(desktop_ui::View& view) {
     view.entries = &desktop_entries_;
     view.companies = settings_.show_companies;
+    for (const auto& entry : desktop_entries_) if (entry.group == Group::lists) {
+        const auto owner = pluginCollectionOwner(entry.collection);
+        if (!view.lists_title.empty() && view.lists_title != owner) { view.lists_title.clear(); break; }
+        view.lists_title = owner;
+    }
     view.rows = desktopRows();
     view.collapsed = desktop_collapsed_;
     for (int g = 0; g < group_count; ++g)

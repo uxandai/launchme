@@ -46,7 +46,7 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
   ([how](docs/recomps.md)). On a Mac also [Switch games as native applications](docs/nxnative.md).
 - **Deals**: free games to keep and discounts from many shops on one page.
 - **Mods**: ReShade, RenoDX, OptiScaler and DLSS in and out with one button ([list](docs/recommended-mods.md)), and a
-  [catalogue of plugins](https://github.com/uxandai/launchme-plugins), or [your own](docs/plugins/README.md).
+  [catalogue of plugins](https://github.com/uxandai/launchme-plugins), or [your own](https://github.com/uxandai/launchme-plugins/blob/main/CONTRIBUTING.md).
 
 **On the couch**
 - **Nine home layouts**: Mist, Blades, PSfive, XMB, Flix, Metro, Glassy, Strips and Snitch. Ten library views, from a plain grid to Big Box.

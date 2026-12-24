@@ -69,6 +69,10 @@ int LauncherUiTest::newViews(HWND window) {
     }
     const auto pictures = [&] { // The cards' own pictures; without the folder: plain fixtures in the pictures' shapes.
         for (size_t i = 0; i < app.cards_.size(); ++i) {
+            if (const auto* list = app.cards_[i].game.kind == GameKind::category ? app.findCategory(app.cards_[i].game.source_id) : nullptr; list && real) { // A list's tile: its first covers.
+                int slot = 0;
+                for (const auto& game : list->games) if (isGame(game) && slot < 4) app.renderer_.setTileThumbnail(i, slot++, file(game.app_id, L"library_600x900_2x.jpg"), {});
+            }
             if (!isGame(app.cards_[i].game)) continue;
             const auto id = app.cards_[i].game.app_id;
             const auto tint = static_cast<uint8_t>(60 + i * 37 % 150);
@@ -200,21 +204,28 @@ int LauncherUiTest::newViews(HWND window) {
             message->response = *json::parse(response); app.onPlugins(std::move(message));
         };
         const auto keyed = [&](size_t i) { return '"' + gameKey(app.public_library_[i]) + '"'; };
-        answer(plugins::Job::Kind::badges, R"({"badges":[{"gameKey":)" + keyed(0) + R"(,"label":"Gram","installed":true}],"collections":[{"id":"playing","title":"Gram","games":[)" + keyed(0) + "," + keyed(1) +
-               R"(]},{"id":"want","title":"Chcę zagrać","games":[)" + keyed(2) + "," + keyed(3) + "," + keyed(4) + "]}]}");
+        answer(plugins::Job::Kind::badges, R"({"badges":[{"gameKey":)" + keyed(0) + R"(,"label":"Backlog: Gram","installed":true,"icon":"play"}],"collections":[{"id":"playing","title":"Gram","icon":"play","games":[)" + keyed(0) + "," + keyed(1) +
+               R"(]},{"id":"want","title":"Chcę zagrać","icon":"bookmark","games":[)" + keyed(2) + "," + keyed(3) + "," + keyed(4) + "]}]}");
         app.library_controls_.options.grid_art = library_view::GridArt::posters; app.applyLibraryOptions(); app.catalog_.built = 0; settle();
         const auto& listed = app.catalogEntries();
         const auto playing = static_cast<int>(std::find_if(listed.begin(), listed.end(), [](const auto& entry) { return entry.id == "plugin:launchme.backlog/playing"; }) - listed.begin());
         if (playing >= static_cast<int>(listed.size()) || listed[static_cast<size_t>(playing)].count != 2 || !app.settings_.hidden_collections.contains("plugin:launchme.backlog/playing")) return 26042;
         if (app.homeRowOnHome("plugin:launchme.backlog/playing")) return 26043;
+        if (listed[static_cast<size_t>(playing)].heading != L"Backlog" || listed[static_cast<size_t>(playing)].icon != plugins::icons::find("play") ||
+            listed[static_cast<size_t>(playing) + 1].icon != plugins::icons::find("bookmark") || !listed[static_cast<size_t>(playing) + 1].heading.empty()) return 26047;
         app.catalogOpen(playing); settle(); pictures();
         if (app.cards_.size() != 2 || !capture(L"catalog-backlog.png")) return 26044;
-        answer(plugins::Job::Kind::command, R"({"page":{"title":"Backlog","dialog":true,"sections":[{"title":"Hades","items":[{"title":"Chcę zagrać","command":"set.want"},{"title":"Gram","subtitle":"Teraz tutaj, od dziś","command":"set.playing"},)"
-                                            R"({"title":"Odłożone","command":"set.paused"},{"title":"Ukończone","command":"set.done"},{"title":"Porzucone","command":"set.dropped"},{"title":"Usuń z backlogu","command":"set.none"}]}]}})");
+        answer(plugins::Job::Kind::command, R"({"page":{"title":"Backlog","dialog":true,"sections":[{"title":"Hades","items":[{"title":"Chcę zagrać","command":"set.want","icon":"bookmark"},{"title":"Gram","subtitle":"Teraz tutaj, od dziś","command":"set.playing","icon":"play"},)"
+                                            R"({"title":"Odłożone","command":"set.paused","icon":"pause"},{"title":"Ukończone","command":"set.done","icon":"check"},{"title":"Porzucone","command":"set.dropped","icon":"cross"},{"title":"Usuń z backlogu","command":"set.none","icon":"trash"}]}]}})");
         settle();
         if (app.screen_ != ScreenMode::plugin_page || !capture(L"backlog-choice.png")) return 26045;
         answer(plugins::Job::Kind::command, R"({"close":true,"changed":true,"message":"Backlog: Gram"})"); settle();
-        if (app.screen_ == ScreenMode::plugin_page) return 26046;
+        if (!app.catalogShown() || app.cards_.size() != 2) return 26046; // Back in the list the game's menu was opened in.
+        app.openDetails(app.public_library_[0]); settle(); pictures();
+        const auto shown = app.modBadges(app.public_library_[0]);
+        if (shown.empty() || shown.front().text != L"Backlog: Gram" || shown.front().icon != plugins::icons::find("play") || !capture(L"details-backlog.png")) return 26048;
+        app.back(); settle();
+        if (!app.catalogShown()) return 26049;
         app.plugins_.plugins.clear(); app.refreshPluginContributions(); app.plugin_badges_.known.clear(); app.notifications_.clear(); app.refreshRecentGames();
         choose(library_view::View::grid); settle();
     }
@@ -244,6 +255,32 @@ int LauncherUiTest::newViews(HWND window) {
     if (!capture(L"strips-collection.png")) return 26027;
     app.navigate(1); settle();
     if (app.selected_ != 1) return 26028;
+    { // A plugin's lists: a page of their own on Blades, a group of their own in the window's sidebar, each list with its icon.
+        plugins::Plugin backlog; backlog.enabled = true; backlog.manifest.id = "launchme.backlog"; backlog.manifest.sdk = 4; backlog.manifest.name = {L"Backlog", L"Backlog"};
+        plugins::Contribution lists; lists.id = lists.command = "lists"; lists.kind = "badges";
+        backlog.manifest.contributions.push_back(lists); app.plugins_.plugins.push_back(backlog); app.refreshPluginContributions();
+        const auto key = [&](size_t i) { return gameKey(app.public_library_[i]); };
+        auto& known = app.plugin_badges_.known["launchme.backlog"];
+        known.asked = true;
+        known.collections = {{"playing", L"Gram", {key(0), key(1)}, "play"}, {"want", L"Chcę zagrać", {key(2), key(3), key(4)}, "bookmark"}, {"done", L"Ukończone", {key(5)}, "check"}};
+        for (const char* id : {"playing", "want", "done"}) app.settings_.hidden_collections.erase(std::string("plugin:launchme.backlog/") + id);
+        app.settings_.home_layout = AppSettings::HomeLayout::blades;
+        app.buildShelves();
+        const auto page = std::find_if(app.categories_.begin(), app.categories_.end(), [](const auto& one) { return one.id == "lists:launchme.backlog"; });
+        if (page == app.categories_.end() || page->title != L"Backlog" || page->games.size() != 3) return 26050;
+        app.showCategory(static_cast<size_t>(page - app.categories_.begin())); settle(); pictures();
+        if (!capture(L"blades-backlog.png")) return 26051;
+        app.settings_.glass_rgb = 0x2E9C5A; app.settings_.glass_rgb_level = 0.6f; app.settingsChanged(); settle(); // Odcień szkła is the blades' colour.
+        if (!capture(L"blades-green.png")) return 26053;
+        app.settings_.glass_rgb = 0; app.settingsChanged(); settle();
+        app.setDesktopMode(true); settle();
+        app.desktop_collapsed_[static_cast<size_t>(desktop_ui::Group::lists)] = false; settle();
+        const auto own = std::count_if(app.desktop_entries_.begin(), app.desktop_entries_.end(), [](const auto& entry) { return entry.group == desktop_ui::Group::lists && entry.icon; });
+        if (own != 3 || !capture(L"desktop-backlog.png")) return 26052;
+        app.setDesktopMode(false); settle();
+        app.plugins_.plugins.clear(); app.refreshPluginContributions(); app.plugin_badges_.known.clear();
+        app.settings_.home_layout = AppSettings::HomeLayout::strips; app.buildShelves(); app.showCategory(1); settle();
+    }
     // ---- Leaving and arriving: every exit effect and the logo's start over this home screen ----
     // LAUNCHME_UI_EFFECT_FRAMES=1 writes each as frames for a clip (30 a second); otherwise three moments are drawn.
     const bool clip = GetEnvironmentVariableW(L"LAUNCHME_UI_EFFECT_FRAMES", from, 4096) > 0 && captures;

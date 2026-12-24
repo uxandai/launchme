@@ -445,7 +445,7 @@ void Launcher::paint(bool overlay) {
             }
             {
                 std::wstring mods;
-                for (const auto& badge : context.mod_badges) mods += (mods.empty() ? L"" : L" · ") + badge.text;
+                for (const auto& badge : context.mod_badges) if (badge.mark != GameBadge::Mark::plugin) mods += (mods.empty() ? L"" : L" · ") + badge.text;
                 fact(L"Uruchamianie", mods);
             }
             {
@@ -954,6 +954,10 @@ void Launcher::paint(bool overlay) {
         if ((psfiveDetailsShown() || psfive_details_progress_ > 0.001f || (psfive_hub_ > 0.001f && settings_.psfive_details)) && selected_ < cards_.size() && isGame(cards_[selected_].game)) {
             const auto& game = cards_[selected_].game;
             context.tech_badges = techBadges(game);
+            if (auto own = modBadges(game); !own.empty()) { // This layout has one line of badges: the plugins' stand first in it.
+                std::erase_if(own, [](const GameBadge& badge) { return badge.mark != GameBadge::Mark::plugin; });
+                context.tech_badges.insert(context.tech_badges.begin(), own.begin(), own.end());
+            }
             ViewContext::PsfiveDetails details_sheet;
             details_sheet.progress = psfive_details_progress_;
             details_sheet.scroll = psfive_details_scroll_;
@@ -1009,7 +1013,7 @@ void Launcher::paint(bool overlay) {
             fact(L"Ocena", info.score);
             {
                 std::wstring mods; // Opcje uruchamiania: the mods in its folder, HDR and logs.
-                for (const auto& badge : modBadges(game)) mods += (mods.empty() ? L"" : L" · ") + badge.text;
+                for (const auto& badge : modBadges(game)) if (badge.mark != GameBadge::Mark::plugin) mods += (mods.empty() ? L"" : L" · ") + badge.text;
                 fact(L"Uruchamianie", mods);
             }
             for (const auto& similar : psfive_similar_games_) details_sheet.similar_names.push_back(similar.name);

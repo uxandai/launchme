@@ -35,6 +35,19 @@ void Launcher::pluginCollectionMembers() { // After refreshSmartMembers: the she
         for (const auto& list : known.collections) smart_members_[collectionId(plugin, list)] = {list.games.begin(), list.games.end()};
 }
 
+wchar_t Launcher::pluginCollectionGlyph(const std::string& id) const {
+    if (!id.starts_with("plugin:")) return 0;
+    for (const auto& [plugin, known] : plugin_badges_.known)
+        for (const auto& list : known.collections) if (collectionId(plugin, list) == id) return plugins::icons::find(list.icon);
+    return 0;
+}
+
+std::wstring Launcher::pluginCollectionOwner(const std::string& id) const {
+    if (!id.starts_with("plugin:")) return {};
+    const auto* plugin = plugins_.find(id.substr(7, id.find('/') - 7));
+    return plugin ? plugin->manifest.name.localized() : std::wstring(tr(L"Pluginy"));
+}
+
 // The games go along only as far as the plugin's contribution asks (`source`, `platform`). An unchanged library is not asked
 // about again before `asked_again`, except after the plugin's own change (`force`).
 void Launcher::refreshPluginBadges(bool force) {

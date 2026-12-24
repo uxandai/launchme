@@ -325,7 +325,7 @@ void Launcher::rebuildCollectionDialog() {
         for (const auto& c : settings_collections_) {
             if (ui.page == Page::membership && pluginCollection(c)) continue; // The plugin decides.
             const auto count = counts[c.id];
-            auto origin = pluginCollection(c) ? std::wstring(tr(L"Kolekcja z pluginu")) : smartCollection(library_state_.collections, c) ? std::wstring(tr(L"Kolekcja dynamiczna")) :
+            auto origin = pluginCollection(c) ? pluginCollectionOwner(c.id) : smartCollection(library_state_.collections, c) ? std::wstring(tr(L"Kolekcja dynamiczna")) :
                           localCollection(c) ? std::wstring(tr(L"Własna kolekcja")) : favoriteCollection(c) ? std::wstring{} : std::wstring(tr(L"Kolekcja Steam"));
             if (library_state_.collections.creates.contains(collectionKey(account_, c))) origin += L" · " + std::wstring(tr(L"Oczekuje na synchronizację"));
             bool member = ui.page == Page::membership && collectionContains(library_state_.collections, account_, c, ui.game, &smart_members_);

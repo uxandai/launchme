@@ -253,7 +253,7 @@ void Launcher::homeRowsSettingsRows(const std::function<void(Row)>& add) {
         else if (entry.id == "updated") text = tr(L"Gry Steam zaktualizowane ostatnio.");
         else if (entry.id == "discovery") text = tr(L"Gry, w które jeszcze nie grano, z powodem wyboru.");
         else if (entry.collection) {
-            text = pluginCollection(*entry.collection) ? tr(L"Kolekcja z pluginu") : localCollection(*entry.collection) ? tr(L"Własna kolekcja") : favoriteCollection(*entry.collection) ? tr(L"Gry z gwiazdką") : tr(L"Kolekcja Steam");
+            text = pluginCollection(*entry.collection) ? pluginCollectionOwner(entry.collection->id) : localCollection(*entry.collection) ? tr(L"Własna kolekcja") : favoriteCollection(*entry.collection) ? tr(L"Gry z gwiazdką") : tr(L"Kolekcja Steam");
             if (library_state_.collections.creates.contains(collectionKey(account_, *entry.collection))) text += L" · " + std::wstring(tr(L"Oczekuje na synchronizację"));
         }
         if (!text.empty() && text.back() == L'.') text.pop_back(); // List lines read as labels: "… ostatnio grane · 8 gier".

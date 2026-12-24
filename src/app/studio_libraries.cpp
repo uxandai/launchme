@@ -128,7 +128,8 @@ wchar_t Launcher::categoryGlyph(size_t category) const {
     if (id == "publishers") return L'\uE8EC';                  // A label: the brand on the box.
     if (id == "developers") return L'\uE716';                  // People: the team that made it.
     if (id == "user-collections.favorite") return L'\uE735';   // The filled star.
-    return 0;
+    if (id.starts_with("lists:")) return L'\uE8FD';             // Blades: a plugin's lists together.
+    return pluginCollectionGlyph(id);
 }
 
 bool Launcher::studioMenuTile(const Game& tile) const {

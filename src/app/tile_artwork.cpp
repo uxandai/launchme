@@ -57,6 +57,8 @@ void Launcher::loadTileArtwork(const std::string& key, bool logo) {
 }
 
 void Launcher::bindTileArtwork(ViewContext& context) {
+    for (const auto& card : cards_) if (card.game.kind == GameKind::category)
+        if (const auto icon = pluginCollectionGlyph(card.game.source_id)) context.collection_icons.emplace(card.game.source_id, icon);
     if (!settings_.tile_logos.empty()) {
         for (const auto& c : settings_collections_) {
             const auto scope = collectionKey(account_, c);

@@ -2,6 +2,7 @@
 // What a plugin has for the player's games (SDK 3, docs/plugins/API.md "Badges"): a translation, a patch… It answers with a
 // few words for each game; the game's page shows them, with a way to the plugin, and new ones are told once.
 // With SDK 4 the same answer may carry lists of games, which the library shows as collections ("Collections").
+#include "icons.hpp"
 #include "json.hpp"
 #include "../platform/text_encoding.hpp"
 
@@ -19,6 +20,7 @@ struct Badge {
     std::wstring label; // On the game's page: "Polskie tłumaczenie".
     std::wstring tip;   // The line that opens the plugin: "Dostępne tłumaczenie: polski"; empty: the label.
     bool installed = false; // The game has it: a badge without the line.
+    std::string icon;       // SDK 4: one of icons.hpp; empty: none.
     bool operator==(const Badge&) const = default;
 };
 using Badges = std::map<std::string, Badge>; // By the game's key.
@@ -26,6 +28,7 @@ struct Collection {
     std::string id;                 // The plugin's own: letters, digits, '.', '_', '-'.
     std::wstring title;
     std::vector<std::string> games; // Keys, each once.
+    std::string icon;               // One of icons.hpp; empty: a folder.
     bool operator==(const Collection&) const = default;
 };
 struct Known {
@@ -35,7 +38,9 @@ struct Known {
     bool asked = false;         // Answered at least once: later news is told game by game.
 };
 
-// {"badges":[{"gameKey","label","tip","installed"}]}; nothing when the answer is not that.
+inline std::string iconName(const json::Value& of) { auto name = wire::text(of, "icon"); return icons::find(name) ? name : std::string{}; }
+
+// {"badges":[{"gameKey","label","tip","installed","icon"}]}; nothing when the answer is not that.
 inline std::optional<Badges> parse(const json::Value& response) {
     const auto& list = wire::field(response, "badges");
     if (list.type != json::Value::Type::array) return std::nullopt;
@@ -48,19 +53,19 @@ inline std::optional<Badges> parse(const json::Value& response) {
     for (const auto& one : list.elements) {
         if (out.size() >= max_games) break;
         const auto key = wire::text(one, "gameKey");
-        Badge badge{words(wire::text(one, "label"), max_label), words(wire::text(one, "tip"), max_tip), wire::field(one, "installed").flag};
+        Badge badge{words(wire::text(one, "label"), max_label), words(wire::text(one, "tip"), max_tip), wire::field(one, "installed").flag, iconName(one)};
         if (!key.empty() && key.size() <= 1000 && !badge.label.empty()) out.emplace(key, std::move(badge));
     }
     return out;
 }
 
-// {"collections":[{"id","title","games":["key",…]}]}: none when the answer has none.
+// {"collections":[{"id","title","icon","games":["key",…]}]}: none when the answer has none.
 inline std::vector<Collection> parseCollections(const json::Value& response) {
     std::vector<Collection> out;
     size_t games = 0;
     for (const auto& one : wire::field(response, "collections").elements) {
         if (out.size() >= max_collections) break;
-        Collection list{wire::text(one, "id"), text_encoding::wideLenient(wire::text(one, "title")).substr(0, max_label), {}};
+        Collection list{wire::text(one, "id"), text_encoding::wideLenient(wire::text(one, "title")).substr(0, max_label), {}, iconName(one)};
         for (auto& c : list.title) if (c < 32) c = L' ';
         const bool named = !list.id.empty() && list.id.size() <= 64 && list.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == std::string::npos;
         if (!named || list.title.empty() || std::any_of(out.begin(), out.end(), [&](const auto& other) { return other.id == list.id; })) continue;
@@ -86,12 +91,14 @@ inline std::string write(const std::map<std::string, Known>& plugins) {
             auto item = json::object();
             item.properties = {{"gameKey", json::string(key)}, {"label", json::string(text_encoding::utf8Lenient(badge.label))},
                                {"tip", json::string(text_encoding::utf8Lenient(badge.tip))}, {"installed", json::boolean(badge.installed)}};
+            if (!badge.icon.empty()) item.properties["icon"] = json::string(badge.icon);
             badges.elements.push_back(std::move(item));
         }
         auto& collections = one.properties["collections"] = json::array();
         for (const auto& list : known.collections) {
             auto item = json::object();
             item.properties = {{"id", json::string(list.id)}, {"title", json::string(text_encoding::utf8Lenient(list.title))}};
+            if (!list.icon.empty()) item.properties["icon"] = json::string(list.icon);
             auto& games = item.properties["games"] = json::array();
             for (const auto& key : list.games) games.elements.push_back(json::string(key));
             collections.elements.push_back(std::move(item));

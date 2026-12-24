@@ -438,7 +438,7 @@
     };
     std::vector<desktop_ui::Entry> desktop_entries_;
     std::string desktop_section_ = "all";
-    std::array<bool, desktop_ui::group_count> desktop_collapsed_{false, false, true, true, true, true, true}; // Below Ostatnio grane: folded.
+    std::array<bool, desktop_ui::group_count> desktop_collapsed_{false, false, true, true, true, true, true, true}; // Below Ostatnio grane: folded.
     std::array<float, desktop_ui::group_count> desktop_collapse_anim_{};
     bool desktop_collapse_valid_ = false;
     float desktop_narrow_anim_ = 0;   // The sidebar 0 wide … 1 narrow, easing to settings_.desktop_narrow.

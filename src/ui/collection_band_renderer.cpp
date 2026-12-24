@@ -57,6 +57,12 @@ void Renderer::drawCollectionBand() {
                 target_->FillRectangle(box(c), solid_.Get());
             }
         }
+        if (tiles[i].icon && !logo) { // A plugin's list: its icon over the covers, on a dark disc.
+            const float size = std::clamp((r.right - r.left) * 0.13f, 13.0f, 22.0f), x = r.left + size + 10, y = r.top + size + 10;
+            brush(D2D1::ColorF(0.04f, 0.05f, 0.06f, 0.78f));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), size, size), solid_.Get());
+            desktopGlyph(tiles[i].icon, x, y, size, D2D1::ColorF(0.96f, 0.96f, 0.96f));
+        }
         target_->PopLayer();
         // Under it, as a game's caption: the name, then how many games.
         const float mid = (r.left + r.right) * 0.5f, text_width = r.right - r.left + 20;

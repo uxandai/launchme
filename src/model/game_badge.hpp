@@ -10,9 +10,11 @@ struct GameBadge {
         allowed, blocked,                                // Anti-cheat with Proton.
         platinum, gold, silver, bronze, borked,          // ProtonDB.
         verified, playable, unsupported,                 // Steam Deck.
+        plugin,                                          // A plugin's, with its icon.
     };
     std::wstring text;
     Mark mark = Mark::plain;
+    wchar_t icon = 0; // Before the words.
 
     GameBadge() = default;
     GameBadge(std::wstring words, Mark kind = Mark::plain) : text(std::move(words)), mark(kind) {}

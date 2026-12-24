@@ -45,9 +45,10 @@ inline constexpr wchar_t library = 0xE8F1, manual = 0xE82D, history = 0xE81C, st
 // recent: Ostatnio grane, the last three games as shortcuts (their square covers). publishers,
 // developers: the studios with a logo (src/app/studio_libraries.cpp). Every group below Ostatnio
 // grane starts folded; what the player unfolds is remembered (Launcher::desktopSaveState).
-enum class Group { library, recent, platforms, emulation, collections, publishers, developers };
-inline constexpr int group_count = 7;
-inline constexpr const char* group_names[group_count] = {"library", "recent", "platforms", "emulation", "collections", "publishers", "developers"};
+// lists: the plugins' (Backlog), apart from the player's own collections.
+enum class Group { library, recent, platforms, emulation, lists, collections, publishers, developers };
+inline constexpr int group_count = 8;
+inline constexpr const char* group_names[group_count] = {"library", "recent", "platforms", "emulation", "lists", "collections", "publishers", "developers"};
 inline bool studioGroup(Group group) { return group == Group::publishers || group == Group::developers; }
 inline bool foldedByDefault(Group group) { return group != Group::library && group != Group::recent; }
 // Platformy and Emulacja: a cog on the heading opens their place in Ustawienia (Ustawienia itself is already under Biblioteka).
@@ -443,6 +444,7 @@ struct View {
     bool companies = false; // Firmy: the publishers' group holds both, and is named so.
     std::vector<Row> rows;
     std::array<bool, group_count> collapsed{};
+    std::wstring lists_title; // Group::lists of one plugin only: its name.
     std::array<float, group_count> collapse_progress{}; // 0 open … 1 folded: the heading chevron turns.
     int active = -1;          // Entry shown.
     std::string selected_game; // The library's selected game (its selection key): its row under Ostatnio grane is lit.

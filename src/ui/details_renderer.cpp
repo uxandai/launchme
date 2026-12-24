@@ -482,7 +482,7 @@ void Renderer::drawPlaytimeBody(settings_ui::Rect r, const std::wstring& playtim
 
 ui::Chip Renderer::badgeChip(const GameBadge& badge, IDWriteTextFormat* font, float height, bool on_picture) const {
     using Mark = GameBadge::Mark;
-    ui::Chip chip{.text = badge.text, .tone = on_picture ? ui::Tone::plate : ui::Tone::neutral, .height = height, .font = font};
+    ui::Chip chip{.text = badge.text, .tone = on_picture ? ui::Tone::plate : ui::Tone::neutral, .height = height, .font = font, .icon = badge.icon};
     switch (badge.mark) {
     case Mark::hdr: chip.tone = ui::Tone::accent; chip.solid = true; break;
     case Mark::aurelia: chip.dot = uiAccent(); break;
@@ -493,7 +493,7 @@ ui::Chip Renderer::badgeChip(const GameBadge& badge, IDWriteTextFormat* font, fl
     case Mark::silver: case Mark::unsupported: chip.dot = D2D1::ColorF(0.62f, 0.64f, 0.68f); break;
     case Mark::bronze: chip.dot = D2D1::ColorF(0.80f, 0.50f, 0.20f); break;
     case Mark::playable: chip.dot = D2D1::ColorF(0.95f, 0.78f, 0.25f); break;
-    case Mark::plain: break;
+    case Mark::plain: case Mark::plugin: break;
     }
     return chip;
 }

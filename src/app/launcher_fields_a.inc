@@ -467,6 +467,9 @@
     ScreenMode detail_return_ = ScreenMode::store;
     size_t detail_return_selected_ = 0;
     float detail_return_scroll_ = 0;
+    // A plugin's page opened over a library or a game's page (its command in the menu): where Back and "close" return.
+    struct PluginReturn { ScreenMode screen; size_t selected; float scroll; };
+    std::optional<PluginReturn> plugin_return_;
     AddRequests add_requests_;
     ULONGLONG next_install_poll_ = 0;
     std::vector<Category> categories_;
@@ -779,6 +782,8 @@
     // The plugins' lists as collections of the library (SDK 4), and the games of each; none for a child's profile.
     std::vector<SteamCollection> pluginCollections() const;
     void pluginCollectionMembers();
+    wchar_t pluginCollectionGlyph(const std::string& id) const;      // 0: not a plugin's list, or without an icon of its own.
+    std::wstring pluginCollectionOwner(const std::string& id) const; // The plugin's name; empty: not a plugin's list.
     void receivePluginBadges(plugins::Result& message);
     std::vector<PluginBadge> pluginBadges(const Game& game) const;
     DetailTip detailTip(const Game& game) const;

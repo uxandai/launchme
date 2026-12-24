@@ -5700,7 +5700,6 @@ constexpr Entry entries[] = {
     {L"Wysuwa się z boku jak widżety", L"Slides in from the side like the widgets"},
     {L"Gdzie pojawiają się opcje gry w trybie TV.", L"Where a game's options appear in TV mode."},
     {L"Katalog", L"Catalogue"},
-    {L"Kolekcja z pluginu", L"Collection from a plugin"},
     {L"Drugi ekran gry", L"A game's second screen"},
     {L"Mod w grze może pokazać na telefonie swój drugi obraz i reagować na dotyk. Na początek Balatro.", L"A mod in the game can show a second picture on your phone and take your touches. Balatro is the first."},
 };

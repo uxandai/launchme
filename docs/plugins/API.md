@@ -492,17 +492,23 @@ Added in launchme 1.2.4. `"sdk": 4` in the manifest; everything of SDK 3 stays.
 
 ### Lists as collections
 
-The answer of a `badges` command may carry `collections` beside `badges` (either may be empty). The library shows them among the
-player's collections, with the plugin's name:
+The answer of a `badges` command may carry `collections` beside `badges` (either may be empty). The library shows them
+under the plugin's name, apart from the player's own collections:
 
 ```json
-{"badges":[],"collections":[{"id":"playing","title":"Playing","games":["steam:620","gog:1207658924"]}]}
+{"badges":[],"collections":[{"id":"playing","title":"Playing","icon":"play","games":["steam:620","gog:1207658924"]}]}
 ```
 
 - Up to 12. `id` (the form of a `command`) is the plugin's own and should stay the same: the player's order and what is hidden are kept by it.
 - `games` are keys from `params.library`; a key that is not there, a hidden or a private game is left out.
 - They are not on the home screen until the player puts them there, and cannot be edited by hand. They go away with the plugin.
 - With SDK 4 each game in `params.library` also has `lastPlayed`: Unix time, 0 when never. The command is then also asked again after a game was played.
+
+### Icons
+
+`"icon"` on a badge, a list or a row of a page puts a picture beside its words. The names: `bookmark`, `check`, `clock`, `cross`,
+`download`, `flag`, `folder`, `game`, `heart`, `list`, `pause`, `people`, `play`, `star`, `trash`. A list without one gets a folder; a name
+launchme does not know is left out.
 
 ### Answers which change something
 

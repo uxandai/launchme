@@ -400,6 +400,14 @@ void Launcher::back(bool escape) {
         return;
     }
     if (screen_ == ScreenMode::store) { store_jobs_->generation.fetch_add(1); store_loading_ = false; }
+    if (screen_ == ScreenMode::plugin_page && plugin_return_ && !desktop_mode_) {
+        const auto from = *std::exchange(plugin_return_, std::nullopt);
+        screen_ = from.screen;
+        grid_scroll_ = from.scroll;
+        rebuildCards(true);
+        if (!cards_.empty()) navigate(static_cast<int>(std::min(from.selected, cards_.size() - 1)) - static_cast<int>(selected_), false);
+        return;
+    }
     if (screen_ == ScreenMode::platform_games) { showCategory(category_); return; }
     if (screen_ == ScreenMode::library && !library_console_.empty() && !studio_board_return_.empty()) {
         // A studio's games opened from the board of logos: back to the board, on its logo.

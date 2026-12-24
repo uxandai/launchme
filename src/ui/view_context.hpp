@@ -369,7 +369,7 @@ struct ViewContext {
     std::wstring library_note; // Under the tabs: what the screen is (the board of studio logos).
     // Siatka's "Kolekcje jako kafle" (collection_band): the tiles (name, games, three covers), the focused and
     // pointed ones, the row's sideways slide, the line under them ("Wszystkie gry: 513", the order).
-    struct BandTile { std::wstring name, count; std::array<ImageBytes, 4> covers; size_t games = 0; std::wstring logo; };
+    struct BandTile { std::wstring name, count; std::array<ImageBytes, 4> covers; size_t games = 0; std::wstring logo; wchar_t icon = 0; };
     // Katalog's list (catalog_layout.hpp): what is in it, the shown entry, the focused and the pointer's (-1: none).
     bool catalog_shown = false;
     std::vector<catalog_layout::Entry> catalog;
@@ -497,6 +497,7 @@ struct ViewContext {
     const std::vector<desktop_ui::MenuItem>* tile_menu = nullptr;
     std::wstring tile_title, collection_logo;
     std::unordered_map<size_t, std::wstring> collection_logos;
+    std::unordered_map<std::string, wchar_t> collection_icons; // A plugin's list (Game::source_id): its icon over the covers.
     bool moving_tile = false;
     context_menu::Rows menu_rows{};  // The menu's rows as Launcher::menuRows builds them (every flag, the studio's too).
     std::wstring aurelia_cloud;

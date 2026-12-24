@@ -62,6 +62,10 @@ A custom plugin added to the build via `launchme_plugin(... COMPONENT <name>)` g
 
 ## How to create a new plugin
 
+The short way, with C++ helpers, a template, builds for the three systems and a place in the catalogue while the plugin stays in
+your own repository: [CONTRIBUTING in launchme-plugins](https://github.com/uxandai/launchme-plugins/blob/main/CONTRIBUTING.md).
+Below: the same from nothing but the C header.
+
 1. Copy [`sdk/examples/hello`](../../sdk/examples/hello). The example is a standalone
    CMake project, with no dependencies on the launcher's C++ libraries or structures.
 2. Change the `id`, name, version and UI extensions in `plugin.json`.

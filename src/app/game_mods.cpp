@@ -156,7 +156,12 @@ std::vector<GameBadge> Launcher::modBadges(const Game& game) {
     if (has_hdr) badges.emplace_back(L"HDR", GameBadge::Mark::hdr);
     if (!nfcTagForGame(key).empty()) badges.push_back(L"NFC");
     if (aureliaManaged(game)) badges.emplace_back(L"Aurelia", GameBadge::Mark::aurelia);
-    for (const auto& one : pluginBadges(game)) badges.push_back(one.badge->label);
+    std::vector<GameBadge> own; // The plugins' first: the player's own list (Backlog) is what they look for.
+    for (const auto& one : pluginBadges(game)) {
+        own.emplace_back(one.badge->label, GameBadge::Mark::plugin);
+        own.back().icon = plugins::icons::find(one.badge->icon);
+    }
+    badges.insert(badges.begin(), std::make_move_iterator(own.begin()), std::make_move_iterator(own.end()));
     return badges;
 }
 

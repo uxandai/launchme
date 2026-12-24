@@ -541,6 +541,9 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
             brush(D2D1::ColorF(0.12f, 0.15f, 0.18f)); target_->FillRoundedRectangle(corners::rect(img_box, radius, radius), solid_.Get());
             if (i < images.size()) fillImage(images[i], img_box, radius, reveal(images[i]), false);
             x += size + 18;
+        } else if (row.icon) {
+            desktopGlyph(row.icon, x + 11, (box.top + box.bottom) * 0.5f, 21, focused ? white : D2D1::ColorF(0.74f, 0.77f, 0.81f));
+            x += 38;
         }
         const float trailing = (!drawer && row.actionable()) ? 48.0f : 22.0f;
         textGroup(row.title, row.hasSubtitle() ? row.subtitle : std::wstring{}, x, (box.top + box.bottom) * 0.5f,
