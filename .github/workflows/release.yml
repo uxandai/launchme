@@ -126,6 +126,7 @@ jobs:
           $failed = 0
           foreach ($screen in ($env:SCREENS -split '\s+' | Where-Object { $_ -match '^[a-z0-9-]+$' })) {
             $env:LAUNCHME_UI_CAPTURE_DIR = Join-Path $PWD "shots/$screen"
+            New-Item -ItemType Directory -Force $env:LAUNCHME_UI_CAPTURE_DIR | Out-Null
             $run = Start-Process $exe.FullName -ArgumentList "--$screen" -WorkingDirectory $exe.DirectoryName -PassThru -NoNewWindow -Wait
             Write-Host "${screen}: $($run.ExitCode)"
             if ($run.ExitCode) { $failed = 1 }
