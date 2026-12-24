@@ -282,8 +282,8 @@ void Renderer::drawBackground() {
         if (!video_bitmap_ || opacity <= 0.001f) return;
         const auto size = video_bitmap_->GetPixelSize();
         if (!size.width || !size.height) return;
-        if (static_cast<float>(size.width) / size.height >= 1.6f) { drawVideoImage(video_bitmap_.Get(), opacity); return; }
-        // 4:3 and other narrow videos: the whole frame, over a blurred full-screen copy of itself.
+        if (static_cast<float>(size.width) / size.height >= 1.6f || artwork_fit_ == AppSettings::ArtworkFit::fill) { drawVideoImage(video_bitmap_.Get(), opacity); return; }
+        // 4:3 and other narrow videos, unless the screen is to be filled: the whole frame, over a blurred full-screen copy of itself.
         if (realizer_ && !video_blur_) realizer_->CreateEffect(CLSID_D2D1GaussianBlur, video_blur_.GetAddressOf());
         if (realizer_ && video_blur_) {
             video_blur_->SetInput(0, video_bitmap_.Get());

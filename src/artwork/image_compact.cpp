@@ -1,4 +1,5 @@
 #include "image_compact.hpp"
+#include "artwork_screen.hpp"
 #include "../platform/file_io.hpp"
 #include "text_crop.hpp"
 #include "image_codec.hpp"
@@ -115,8 +116,18 @@ size_t releaseShrunkenBackgrounds(const std::filesystem::path& root, const std::
 }
 
 size_t releaseSub4kBackgrounds(const std::filesystem::path& root, const std::function<bool()>& keep_going) {
+    return releaseBackgrounds(root, {L"heroes", L"stores"}, [](int width, int) { return width < 3000; }, keep_going);
+}
+
+size_t releaseSoftBackgrounds(const std::filesystem::path& root, const std::function<bool()>& keep_going) {
+    const auto screen = artwork_screen::get();
+    return releaseBackgrounds(root, {L"heroes"}, [screen](int width, int height) { return width < 3000 && artwork_screen::growth(width, height, screen) > 1.3; }, keep_going);
+}
+
+size_t releaseBackgrounds(const std::filesystem::path& root, std::initializer_list<const wchar_t*> folders, const std::function<bool(int, int)>& small_one,
+                          const std::function<bool()>& keep_going) {
     size_t removed = 0;
-    for (const auto* folder : {L"heroes", L"stores"}) {
+    for (const auto* folder : folders) {
         std::error_code ec;
         for (auto item = std::filesystem::recursive_directory_iterator(root / folder, ec); !ec && item != std::filesystem::recursive_directory_iterator(); item.increment(ec)) {
             if (!keep_going()) return removed;
@@ -124,7 +135,7 @@ size_t releaseSub4kBackgrounds(const std::filesystem::path& root, const std::fun
             ImageRole role{};
             if (!item->is_regular_file(file) || !imageRoleFor(item->path(), role) || role != ImageRole::background) continue;
             const auto [width, height] = cropImageSize(item->path());
-            if (width <= 0 || height <= 0 || width >= 3000 || manualTextCrop(item->path())) continue;
+            if (width <= 0 || height <= 0 || !small_one(width, height) || manualTextCrop(item->path())) continue;
             auto focus = item->path(); focus.replace_extension(L".focus");
             if (std::filesystem::remove(item->path(), file)) { ++removed; std::filesystem::remove(focus, file); }
         }

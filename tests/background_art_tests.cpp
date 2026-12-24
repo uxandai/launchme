@@ -1,5 +1,6 @@
 // Backgrounds (0.3.0): the sharpest SteamGridDB hero, cover-fit cache limits, the one-time release of
 // shrunken backgrounds, the per-game background crop, and other stores' games' Steam trailer match.
+#include "../src/artwork/artwork_screen.hpp"
 #include "../src/artwork/background_focus.hpp"
 #include "../src/artwork/cover_cache.hpp"
 #include "../src/artwork/image_compact.hpp"
@@ -46,6 +47,17 @@ int main() {
     if (preferredHeroUrl(R"({"data":[{"width":1920,"url":"https://x.test/a.jpg"},{"width":1600,"url":"https://x.test/b.jpg"}]})") != L"https://x.test/a.jpg") return 3;
     if (!preferredHeroUrl(R"({"data":[{"width":3840,"url":"http://x.test/a.jpg"}]})").empty() || !preferredHeroUrl("{}").empty() ||
         !preferredHeroUrl("not json").empty()) return 4;
+
+    // The screen decides: a picture of its shape and size, little of it cut off (artwork_screen.hpp).
+    using artwork_screen::fill;
+    const artwork_screen::Size tv{3840, 2160}, wide{3440, 1440}, handheld{1280, 800}, phone{1344, 2992};
+    if (fill(3840, 2160, tv) < 0.999 || fill(3840, 1240, tv) <= fill(1920, 620, tv) || fill(2560, 1440, tv) <= fill(3840, 1240, tv) || fill(3440, 1440, wide) <= fill(3840, 2160, wide) ||
+        fill(1344, 2992, phone) <= fill(3840, 2160, phone) || fill(0, 100, tv) != 0) return 50;
+    if (!artwork_screen::wantsWideHero(tv) || !artwork_screen::wantsWideHero({1920, 1080}) || artwork_screen::wantsWideHero(handheld)) return 51;
+    if (artwork_screen::wallhavenShape({2560, 1440}) != L"&ratios=16x9,16x10&atleast=2560x1440" || artwork_screen::wallhavenShape(wide) != L"&ratios=21x9&atleast=3440x1440" ||
+        artwork_screen::wallhavenShape(phone).find(L"portrait") == std::wstring::npos) return 52;
+    artwork_screen::set(2560, 1440);
+    if (preferredHeroUrl(R"({"data":[{"width":1920,"height":620,"url":"https://x.test/a.jpg"},{"width":3840,"height":2160,"url":"https://x.test/b.jpg"},{"width":3840,"height":1240,"url":"https://x.test/c.jpg"}]})") != L"https://x.test/b.jpg") return 53;
 
     // Cache limits: a background keeps what covers 2560×1440 (cover-fit), the other roles fit inside.
     if (compactScale(3840, 1240, ImageRole::background) != 1.0) return 5;

@@ -83,6 +83,31 @@ inline std::pair<uint32_t, uint32_t> coverFitSize(uint32_t width, uint32_t heigh
     return {std::max(1u, static_cast<uint32_t>(width * scale + 0.5)), std::max(1u, static_cast<uint32_t>(height * scale + 0.5))};
 }
 
+// A wide picture with black bars of its own at both sides (a 4:3 scene kept in a 16:9 file): the bars go, so that the
+// scene fills the screen. Both must be there, about as wide as each other, and black from top to bottom.
+inline void trimSideBars(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t height) {
+    if (width < 64 || height < 36 || width < height * 1.3 || pixels.size() < static_cast<size_t>(width) * height * 4) return;
+    const auto black = [&](uint32_t x) {
+        for (uint32_t y = 0; y < height; ++y) {
+            const auto* at = pixels.data() + (static_cast<size_t>(y) * width + x) * 4;
+            if (at[0] > 14 || at[1] > 14 || at[2] > 14) return false;
+        }
+        return true;
+    };
+    const uint32_t least = width / 50 + 1, most = width * 2 / 5;
+    uint32_t left = 0, right = 0;
+    while (left < most && black(left)) ++left;
+    if (left < least) return;
+    while (right < most && black(width - 1 - right)) ++right;
+    if (right < least || std::max(left, right) - std::min(left, right) > least) return;
+    const uint32_t kept = (width - left - right) & ~3u; // Whole blocks for the compressed textures.
+    if (kept < height) return; // Hardly a picture for a screen: as it was.
+    for (uint32_t y = 0; y < height; ++y) // Never past the row it reads: the kept part only moves back.
+        std::copy_n(pixels.data() + (static_cast<size_t>(y) * width + left) * 4, static_cast<size_t>(kept) * 4, pixels.data() + static_cast<size_t>(y) * kept * 4);
+    pixels.resize(static_cast<size_t>(kept) * height * 4);
+    width = kept;
+}
+
 struct DecodedImage {
     DecodedImage() = default;
     DecodedImage(DecodedImage&&) noexcept = default;

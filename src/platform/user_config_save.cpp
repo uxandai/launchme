@@ -338,7 +338,7 @@ std::string settingsText(const AppSettings& settings) {
            << "glass_color_level=" << std::clamp(settings.glass_rgb_level, 0.0f, 1.0f) << '\n';
     output << "wallpaper_upscale=" << settings.wallpaper_upscale << '\n';
     output << "artwork_fit=" << (settings.artwork_fit == AppSettings::ArtworkFit::whole ? "whole" :
-                                 settings.artwork_fit == AppSettings::ArtworkFit::fill ? "fill" : "auto") << '\n';
+                                 settings.artwork_fit == AppSettings::ArtworkFit::fill ? "fill" : "smart") << '\n';
     output << "artwork_clarity=" << std::clamp(settings.artwork_clarity, 0.0f, 1.0f) << '\n';
     output << "backgrounds_4k=" << settings.backgrounds_4k << '\n';
     output << "crt=" << settings.crt << "\ncrt_mask=" << std::clamp(settings.crt_mask, 0, 4)

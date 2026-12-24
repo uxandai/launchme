@@ -108,6 +108,22 @@ int LauncherUiTest::artworkFit(HWND window) {
         if (!capture(L"artwork-poster-fill.png") || std::abs(light(low) - poster) > 1.5) return 25014;
     }
 
+    if (!real) {
+        // A 4:3 video: over the whole screen when it is to be filled, else in the middle between dimmed sides.
+        const std::vector<uint8_t> frame(64 * 48 * 4, 200);
+        const Part side{0.01f, 0.10f, 0.05f, 0.20f};
+        double sides[2]{};
+        for (const bool whole : {false, true}) {
+            app.settings_.artwork_fit = whole ? AppSettings::ArtworkFit::whole : AppSettings::ArtworkFit::fill;
+            app.renderer_.setArtworkFit(app.settings_.artwork_fit, app.settings_.artwork_clarity);
+            shot = captures / (whole ? L"artwork-video-whole.png" : L"artwork-video-fill.png");
+            if (!app.renderer_.captureForTest(shot, [&] { app.renderer_.setVideoFrame(frame.data(), 64, 48); app.renderer_.settleVideoForTest(); app.paint(); })) return 25028;
+            sides[whole] = light(side);
+        }
+        if (dark && sides[0] < sides[1] * 1.3) { std::cerr << "video sides " << sides[0] << ' ' << sides[1] << '\n'; return 25029; }
+        app.renderer_.clearVideo();
+    }
+
     // Home, in the layouts that show the picture themselves.
     app.screen_ = ScreenMode::shelves;
     for (const auto& [layout, name] : {std::pair{AppSettings::HomeLayout::shelves, L"shelves"}, {AppSettings::HomeLayout::psfive, L"psfive"}, {AppSettings::HomeLayout::flix, L"flix"}, {AppSettings::HomeLayout::metro, L"metro"}}) {

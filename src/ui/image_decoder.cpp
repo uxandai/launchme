@@ -213,6 +213,7 @@ DecodedImage decodeImage(IWICImagingFactory* wic, std::span<const uint8_t> bytes
         return result;
     std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
     if (FAILED(converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data()))) return result;
+    if (kind.cover_fit) trimSideBars(pixels, width, height);
     if (kind.ink) {
         result.ink = findInkBounds(pixels, width, height, width * 4);
         result.ink_tone = inkTone(pixels, width * 4, result.ink);

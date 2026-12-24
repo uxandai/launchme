@@ -599,9 +599,10 @@ struct AppSettings {
     // Interfejs → Tło i szkło → Tła gier: a picture of another shape than the screen shown whole (its edge fades into
     // the page), cropped to fill the screen, or filling it only when little is lost (artwork_fit.hpp: 21:9 screens);
     // and how clear it is, 0..1 (0.5: the pictures and shades as they are made).
-    // Until 1.0.2 a switch saved as artwork_full: off is `fill`, on (its default) `automatic`.
+    // Until 1.0.2 a switch saved as artwork_full, until 1.2.0 `automatic` by default and saved as "auto": both are the
+    // default now. A chosen `automatic` is saved as "smart".
     enum class ArtworkFit { automatic, whole, fill };
-    ArtworkFit artwork_fit = ArtworkFit::automatic;
+    ArtworkFit artwork_fit = ArtworkFit::fill;
     float artwork_clarity = 0.5f;
     // Media i dane → Okładki → Tła gier w 4K: keeps up to 3840×2160 in the disk cache and prefers 4K
     // Steam / SteamGridDB heroes over local 1920×620 copies.

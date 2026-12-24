@@ -47,7 +47,9 @@ void Renderer::drawDashboard(float x) {
     const auto& layout = board.layout;
     const bool panel = context_->side_panel.has_value();
     const float buttons_width = layout.full && !panel ? 216.0f : 106.0f;
-    text(board.time, left - 3, 30, inner - buttons_width, 84, clock_font_.Get(), gray(0.97f));
+    // With "PM" after it the large one does not fit beside the buttons.
+    if (textAdvance(board.time, clock_font_.Get()) <= inner - buttons_width) text(board.time, left - 3, 30, inner - buttons_width, 84, clock_font_.Get(), gray(0.97f));
+    else textLine(board.time, left - 2, 78, inner - buttons_width + 8, metro_tab_font_.Get(), gray(0.97f));
     text(board.date, left, 111, inner, 30, clock_date_font_.Get(), gray(0.66f));
     const auto organize = dashboard::organizeButton(x);
     const bool toolbar_focus = dashboard::toolbar(board.focus);

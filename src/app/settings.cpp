@@ -211,6 +211,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
     renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity);
     setBackgrounds4k(settings_.backgrounds_4k);
+    noteScreen();
     renderer_.setTileShape(settings_.tile_shape);
     renderer_.setPanelBorders(settings_.panel_borders);
     renderer_.setGlass(settings_.glass);

@@ -1,4 +1,5 @@
 #include "wallpaper_sources.hpp"
+#include "artwork_screen.hpp"
 #include "image_codec.hpp"
 #include "../i18n/i18n.hpp"
 #include "../net/json.hpp"
@@ -62,9 +63,15 @@ std::wstring trimmed(std::wstring text) {
 // --- Wallhaven --------------------------------------------------------------
 GridPage wallhaven(const std::wstring& query, int page, const ArtworkHttp& get) {
     GridPage out;
-    const auto found = getJson(get, L"https://wallhaven.cc/api/v1/search?categories=110&purity=100&ratios=landscape&atleast=1920x1080&sorting=" +
-                                        std::wstring(query.empty() ? L"toplist" : L"relevance") + L"&page=" + std::to_wstring(page + 1) +
-                                        L"&q=" + url_encoding::component(query));
+    const auto search = [&](const std::wstring& shape) {
+        return getJson(get, L"https://wallhaven.cc/api/v1/search?categories=110&purity=100" + shape + L"&sorting=" +
+                                std::wstring(query.empty() ? L"toplist" : L"relevance") + L"&page=" + std::to_wstring(page + 1) +
+                                L"&q=" + url_encoding::component(query));
+    };
+    // Pictures of the screen's own shape and size; where there are few of those, any wide one.
+    auto found = search(artwork_screen::wallhavenShape(artwork_screen::get()));
+    if (found && number(found->get("meta"), "total") < 8)
+        if (auto any = search(L"&ratios=landscape&atleast=1920x1080")) found = std::move(any);
     if (!found) { out.error = tr(L"Wallhaven nie odpowiada."); return out; }
     if (const auto* data = found->get("data"); data && data->type == json::Value::Type::array)
         for (const auto& item : data->elements) {

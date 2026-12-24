@@ -28,6 +28,10 @@ size_t releaseShrunkenBackgrounds(const std::filesystem::path& root, const std::
 // Automatic backgrounds narrower than 3000 px (e.g. Steam's local 1920×620 library_hero.jpg or
 // 1440p compacted art), removed once when "Tła gier w 4K" is switched on so 4K copies can replace them.
 size_t releaseSub4kBackgrounds(const std::filesystem::path& root, const std::function<bool()>& keep_going);
+// Automatic backgrounds that filling the screen would blow up (artwork_screen.hpp), so a larger copy can come.
+size_t releaseSoftBackgrounds(const std::filesystem::path& root, const std::function<bool()>& keep_going);
+size_t releaseBackgrounds(const std::filesystem::path& root, std::initializer_list<const wchar_t*> folders, const std::function<bool(int, int)>& small_one,
+                          const std::function<bool()>& keep_going);
 // The role a cache file plays, from its folder and name (heroes\, logos\, stores\...\hero.v2.img,
 // artwork\selections\...\logo\..., emulation\backgrounds\...); false for anything else.
 bool imageRoleFor(const std::filesystem::path& file, ImageRole& role);

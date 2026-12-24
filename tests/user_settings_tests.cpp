@@ -633,9 +633,10 @@ int main() {
     }
     if (AppSettings{}.steam_achievement_toasts || !parseAppSettings("steam_achievement_toasts=1\n").steam_achievement_toasts) return 59;
     if (!AppSettings{}.keep_achievements || parseAppSettings("keep_achievements=0\n").keep_achievements || !parseAppSettings("keep_achievements=no\n").keep_achievements) return 59;
-    if (AppSettings{}.artwork_fit != AppSettings::ArtworkFit::automatic || parseAppSettings("artwork_full=0\n").artwork_fit != AppSettings::ArtworkFit::fill ||
-        parseAppSettings("artwork_full=1\n").artwork_fit != AppSettings::ArtworkFit::automatic || parseAppSettings("artwork_fit=whole\n").artwork_fit != AppSettings::ArtworkFit::whole ||
-        parseAppSettings("artwork_whole=0\n").artwork_fit != AppSettings::ArtworkFit::automatic || parseAppSettings("artwork_fit=stretch\n").artwork_fit != AppSettings::ArtworkFit::automatic || std::abs(AppSettings{}.artwork_clarity - 0.5f) > 0.001f ||
+    // Filled unless chosen otherwise; "auto" and artwork_full were the default until 1.2.0, not a choice.
+    if (AppSettings{}.artwork_fit != AppSettings::ArtworkFit::fill || parseAppSettings("artwork_full=1\n").artwork_fit != AppSettings::ArtworkFit::fill ||
+        parseAppSettings("artwork_fit=auto\n").artwork_fit != AppSettings::ArtworkFit::fill || parseAppSettings("artwork_fit=whole\n").artwork_fit != AppSettings::ArtworkFit::whole ||
+        parseAppSettings("artwork_fit=smart\n").artwork_fit != AppSettings::ArtworkFit::automatic || std::abs(AppSettings{}.artwork_clarity - 0.5f) > 0.001f ||
         std::abs(parseAppSettings("artwork_clarity=0.8\n").artwork_clarity - 0.8f) > 0.001f || parseAppSettings("artwork_clarity=7\n").artwork_clarity != 1.0f ||
         std::abs(parseAppSettings("artwork_clarity=x\n").artwork_clarity - 0.5f) > 0.001f) return 58;
     if (std::abs(AppSettings{}.background_grid - 0.5f) > 0.001f ||

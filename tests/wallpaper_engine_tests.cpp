@@ -2,6 +2,7 @@
 // Wallpaper Engine's own projects keeps video items only (no scenes, web pages, Mature ratings,
 // missing files or paths leaving the item's folder), sorted by title and paged; their tiles,
 // previews and the chosen wallpaper come from disk, played where they are (never copied).
+#include "../src/artwork/artwork_screen.hpp"
 #include "../src/artwork/wallpaper_sources.hpp"
 #include "image_fixture.hpp"
 
@@ -35,6 +36,22 @@ std::vector<std::wstring> titles(const GridPage& page) {
 } // namespace
 
 int main(int argc, char** argv) {
+    artwork_screen::set(2560, 1440);
+    {
+        // Wallhaven: the screen's shape first, any wide picture where that finds next to nothing.
+        std::vector<std::wstring> asked;
+        const auto answer = [&](int total) {
+            return [&asked, total](const std::wstring& url, const auto&, size_t) {
+                asked.push_back(url);
+                const std::string body = R"({"data":[{"purity":"sfw","path":"https://w.test/)" + std::to_string(asked.size()) + R"(.jpg","dimension_x":2560,"dimension_y":1440,"thumbs":{"large":"https://w.test/t.jpg"}}],"meta":{"current_page":1,"last_page":1,"total":)" + std::to_string(total) + "}}";
+                HttpResponse response; response.status = 200; response.body.assign(body.begin(), body.end());
+                return response;
+            };
+        };
+        if (wallpaper_sources::browse(ArtworkProvider::wallhaven, L"hades", 0, answer(40)).assets.size() != 1 || asked.size() != 1 || asked[0].find(L"atleast=2560x1440") == std::wstring::npos) return 54;
+        asked.clear();
+        if (wallpaper_sources::browse(ArtworkProvider::wallhaven, L"rare", 0, answer(2)).assets.size() != 1 || asked.size() != 2 || asked[1].find(L"ratios=landscape") == std::wstring::npos) return 55;
+    }
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (argc == 2 && std::string_view(argv[1]) == "--live") {
         // This PC's Steam libraries (not run by ctest): what the picker lists, and whether each tile decodes.

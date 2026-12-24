@@ -1082,6 +1082,7 @@ private:
     void showCategory(size_t index);
     void rebuildCards(bool preserve_background = true);
     void requestVisibleArt();
+    void noteScreen();
     // True when a new download job was queued. `ready_at` delays a background job.
     bool requestArt(const Game& game, CoverMessage::Kind kind, bool background = false,
                     std::chrono::steady_clock::time_point ready_at = {});

@@ -427,12 +427,9 @@ bool parseLookSetting(AppSettings& settings, std::string_view key, std::string_v
         if (value == "none") settings.tile_entrance = AppSettings::TileEntrance::none;
         return true;
     }
-    if (key == "artwork_full") { // Until 1.0.2.
-        if (value == "0") settings.artwork_fit = AppSettings::ArtworkFit::fill;
-        return true;
-    }
+    if (key == "artwork_full") return true; // Until 1.0.2.
     if (key == "artwork_fit") {
-        if (value == "auto") settings.artwork_fit = AppSettings::ArtworkFit::automatic;
+        if (value == "smart") settings.artwork_fit = AppSettings::ArtworkFit::automatic;
         if (value == "whole") settings.artwork_fit = AppSettings::ArtworkFit::whole;
         if (value == "fill") settings.artwork_fit = AppSettings::ArtworkFit::fill;
         return true;

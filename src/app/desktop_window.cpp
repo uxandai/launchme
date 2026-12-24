@@ -4,6 +4,7 @@
 // the minimum size, files dropped onto it and the window buttons over the TV screens it shows.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
+#include "../artwork/artwork_screen.hpp"
 #include "../library/custom_games.hpp"
 #include "../platform/system_theme.hpp"
 #include "../ui/custom_game_view.hpp"
@@ -29,6 +30,14 @@ float Launcher::windowDpi() const { return dpiOf(hwnd_); }
 // ---- Mode ------------------------------------------------------------------------------------
 
 // The sidebar's groups as settings.ini remembers them: below Ostatnio grane folded until opened.
+// The screen backgrounds and wallpapers are looked for.
+void Launcher::noteScreen() {
+    MONITORINFO monitor{sizeof(monitor)};
+    if (hwnd_ && GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &monitor))
+        artwork_screen::set(static_cast<uint32_t>(std::max(0L, static_cast<long>(monitor.rcMonitor.right - monitor.rcMonitor.left))),
+                            static_cast<uint32_t>(std::max(0L, static_cast<long>(monitor.rcMonitor.bottom - monitor.rcMonitor.top))));
+}
+
 void Launcher::desktopRestoreGroups() {
     for (int i = 0; i < desktop_ui::group_count; ++i)
         desktop_collapsed_[static_cast<size_t>(i)] = desktop_ui::foldedByDefault(static_cast<desktop_ui::Group>(i)) ?

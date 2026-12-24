@@ -1,4 +1,5 @@
 #include "cover_cache.hpp"
+#include "artwork_screen.hpp"
 #include "app_art.hpp"
 #include "../store/steam_app_match.hpp"
 #include "battlenet_art.hpp"
@@ -146,7 +147,7 @@ std::vector<uint8_t> asset(uint32_t id, const wchar_t* source, const wchar_t* ki
     return get(url, false, 10 * 1024 * 1024);
 }
 
-// A background: the sharpest of SteamGridDB's best rated heroes (preferredHeroUrl), JPEG or PNG only
+// A background: the one of SteamGridDB's best rated heroes that fills the screen best (preferredHeroUrl), JPEG or PNG only
 // (isImage). A 3840×1240 PNG can pass 10 MiB; the cache keeps it re-encoded as a JPEG.
 std::vector<uint8_t> heroAsset(uint32_t id, const wchar_t* source) {
     const auto endpoint = L"https://www.steamgriddb.com/api/v2/heroes/" + std::wstring(source) + L"/" + std::to_wstring(id) +
@@ -240,15 +241,21 @@ std::wstring preferredHeroUrl(std::string_view body) {
         const auto* value = item.get("url");
         return value && value->type == json::Value::Type::string && value->text.starts_with("https://") ? text_encoding::wide(value->text) : std::wstring{};
     };
-    std::wstring first;
+    const auto side = [](const json::Value& item, const char* name) {
+        const auto* value = item.get(name);
+        return value && value->type == json::Value::Type::number ? value->numeric : 0.0;
+    };
+    // The one that fills the screen best; of equals the best rated, which comes first.
+    std::wstring best;
+    double best_fill = -1;
     for (const auto& item : data->elements) {
         auto link = url(item);
         if (link.empty()) continue;
-        const auto* width = item.get("width");
-        if (width && width->type == json::Value::Type::number && width->numeric >= 3000) return link;
-        if (first.empty()) first = std::move(link);
+        const double width = side(item, "width"), height = side(item, "height");
+        const double fill = artwork_screen::fill(width, height > 0 ? height : width / 3.1, artwork_screen::get());
+        if (fill > best_fill + 0.02) { best = std::move(link); best_fill = fill; }
     }
-    return first;
+    return best;
 }
 
 bool consumeArtworkRetryableError() {
@@ -384,7 +391,7 @@ std::vector<uint8_t> artworkForGame(const Game& game, ArtworkKind kind,
         const auto files = kind == ArtworkKind::poster ? std::vector<const wchar_t*>{L"library_600x900_2x.jpg", L"library_600x900.jpg"} :
                            kind == ArtworkKind::cover ? std::vector<const wchar_t*>{L"library_600x900_2x.jpg", L"library_600x900.jpg", L"header.jpg"} :
                            kind == ArtworkKind::landscape ? std::vector<const wchar_t*>{L"header.jpg", L"capsule_616x353.jpg"} :
-                           kind == ArtworkKind::hero ? (backgrounds4k() ? std::vector<const wchar_t*>{L"library_hero_2x.jpg", L"library_hero.jpg"} :
+                           kind == ArtworkKind::hero ? (backgrounds4k() || artwork_screen::wantsWideHero(artwork_screen::get()) ? std::vector<const wchar_t*>{L"library_hero_2x.jpg", L"library_hero.jpg"} :
                                                                           std::vector<const wchar_t*>{L"library_hero.jpg"}) :
                            kind == ArtworkKind::logo ? std::vector<const wchar_t*>{L"logo.png"} : std::vector<const wchar_t*>{};
         for (const auto* name : files) {
@@ -477,10 +484,13 @@ std::vector<uint8_t> heroForSteamApp(uint32_t app_id, const std::wstring& title,
     // Steam's 2x library hero (3840×1240) wins when already cached on disk; with 4K backgrounds on,
     // Steam's CDN 2x hero and SGDB's ≥3000 px heroes come before the local 1920×620 copy.
     auto image = localSteamFile(app_id, steam_root, {L"library_hero_2x.jpg"});
+    const auto wideCopy = [&] {
+        return get(L"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/" + std::to_wstring(app_id) + L"/library_hero_2x.jpg", false, 16 * 1024 * 1024);
+    };
+    // Filling the screen, the 1920×620 one would be soft: the same picture twice as large, when there is one.
+    if (!isImage(image) && !prefer_4k && artwork_screen::wantsWideHero(artwork_screen::get())) image = wideCopy();
     if (!isImage(image) && !prefer_4k) image = localSteamFile(app_id, steam_root, {L"library_hero.jpg"});
-    if (!isImage(image) && prefer_4k)
-        image = get(L"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/" + std::to_wstring(app_id) + L"/library_hero_2x.jpg",
-                    false, 16 * 1024 * 1024);
+    if (!isImage(image) && prefer_4k) image = wideCopy();
     if (!isImage(image)) image = heroAsset(app_id, L"steam");
     if (!isImage(image)) {
         const auto game_id = gameIdForTitle(app_id, title, cache);

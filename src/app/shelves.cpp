@@ -326,7 +326,7 @@ void Launcher::buildShelves() {
         for (const auto* game : played)
             // snitch retains uninstalled recent games too; public_library_ already respects show_uninstalled.
             if ((game->installed || game->installation.update || snitch) && game->last_played && !recentHidden(*game)) pick(*game);
-    if ((psfive || snitch || glassy) && recent.games.size() < recent_limit) {
+    if ((psfive || snitch || glassy || settings_.home_layout == AppSettings::HomeLayout::blades) && recent.games.size() < recent_limit) {
         // The console rows stay full: installed games never played yet follow, newest additions first.
         std::vector<std::pair<uint64_t, const Game*>> added;
         for (const auto* game : played) {

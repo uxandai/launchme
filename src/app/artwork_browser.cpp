@@ -5,6 +5,7 @@
 #include "../artwork/cover_cache.hpp"
 #include "../artwork/esde_art.hpp"
 #include "../artwork/screenscraper_art.hpp"
+#include "../artwork/artwork_screen.hpp"
 #include "../artwork/wallpaper_sources.hpp"
 #include "../artwork/boot_video_sources.hpp"
 #include "../platform/atomic_file.hpp"
@@ -196,6 +197,13 @@ void Launcher::initializeArtworkBrowser() {
                 } else result->page = job.provider == ArtworkProvider::steamgriddb ?
                     browseSteamGridDBGallery(job.game, job.kind, job.page, job.source, userSecret(L"STEAMGRIDDB_API_KEY", L"steamgriddb_api_key.txt")) :
                     providerPage(job.game, job.kind, job.provider);
+                // Backgrounds: those that fill the screen first, each group in the source's own order.
+                if (!job.boot_video && (job.wallpaper ? !wallpaper_sources::video(job.provider) : job.kind == ArtworkKind::hero)) {
+                    const auto group = [screen = artwork_screen::get()](const GridAsset& asset) {
+                        return (asset.animated ? 10 : 0) + (asset.width > 0 && asset.height > 0 ? static_cast<int>(artwork_screen::fill(asset.width, asset.height, screen) * 5) : 2);
+                    };
+                    std::stable_sort(result->page.assets.begin(), result->page.assets.end(), [&](const auto& a, const auto& b) { return group(a) > group(b); });
+                }
                 if (!job.wallpaper && !job.boot_video) result->applied_id = selectedArtworkId(job.game, job.kind, cache);
             } else if (job.boot_video) {
                 const auto file = cache.parent_path() / L"artwork" / L"thumbnails" / L"boot_video" / (std::to_wstring(job.asset.id) + L".img");

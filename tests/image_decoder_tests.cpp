@@ -9,6 +9,22 @@
 using Microsoft::WRL::ComPtr;
 
 int main() {
+    {
+        // Black bars at both sides go; at one side, or a dark picture, stays as it is.
+        const auto picture = [](uint32_t width, uint32_t height, uint32_t left, uint32_t right) {
+            std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4, 0);
+            for (uint32_t y = 0; y < height; ++y) for (uint32_t x = left; x < width - right; ++x) pixels[(static_cast<size_t>(y) * width + x) * 4 + 1] = static_cast<uint8_t>(60 + (x - left) % 100);
+            return pixels;
+        };
+        uint32_t width = 320; auto barred = picture(320, 180, 40, 40);
+        trimSideBars(barred, width, 180);
+        if (width != 240 || barred.size() != 240u * 180 * 4 || barred[1] != 60 || barred[240 * 4 + 5] != 61 || barred[(179u * 240 + 239) * 4 + 1] != 60 + 239 % 100) return 90;
+        for (const auto [left, right] : {std::pair{40u, 0u}, {0u, 0u}, {60u, 10u}, {120u, 120u}, {160u, 160u}}) {
+            width = 320; auto other = picture(320, 180, left, right);
+            trimSideBars(other, width, 180);
+            if (width != 320 || other.size() != 320u * 180 * 4) return 91;
+        }
+    }
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
     struct Com { ~Com() { CoUninitialize(); } } com;
     ComPtr<IWICImagingFactory> wic;
