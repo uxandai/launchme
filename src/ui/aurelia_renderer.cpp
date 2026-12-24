@@ -35,7 +35,8 @@ void Renderer::drawAurelia() {
     std::optional<Rect> ring;
     float ring_radius = 0;
     const auto focusOn = [&](Rect r, float radius) { ring = r; ring_radius = radius; };
-    const auto drawRing = [&] { if (ring) tvFocusRing(*ring, ring_radius, context_->aurelia_glide); };
+    const float note_was = s.notice_height; // Measured below: the rows it moves take the ring along at once.
+    const auto drawRing = [&] { if (ring) tvFocusRing(*ring, ring_radius, s.notice_height == note_was ? context_->aurelia_glide : std::nullopt); };
     // Back (a glass circle with a back arrow) and the heading, the game beneath.
     const auto back = layout.back();
     drawBackArrow(box(back), drawButton(box(back), 0, 1, false, s.hover == -1));

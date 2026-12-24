@@ -452,6 +452,9 @@ public:
     bool screenSnapshotForTest() const { return screen_frame_ != nullptr || screen_ui_target_ != nullptr; }
     bool screenBowTargetForTest() const { return screen_bow_target_ != nullptr; }
     bool captureForTest(const std::filesystem::path& file, const std::function<void()>& draw);
+#ifdef LAUNCHME_UI_TEST
+    std::function<void()> before_capture; // LAUNCHME_UI_SETTLE: every motion ends before the picture is taken.
+#endif
     // Zmień grafikę: the tile shows its loop's bitmap (animated_art_renderer.cpp), at this frame.
     bool artworkThumbnailMovingForTest(size_t index, size_t* frame = nullptr) const {
         if (index >= artwork_animations_.size() || index >= artwork_thumbnails_.size() || !artwork_animations_[index].bitmap) return false;

@@ -5,6 +5,7 @@
 #include "../library/esde_gamelist.hpp"
 #include "../library/screenscraper.hpp"
 #include "../net/http.hpp"
+#include "../platform/dir_walk.hpp"
 
 #include <algorithm>
 #include <cwctype>
@@ -63,7 +64,7 @@ void Launcher::clearScreenScraper() {
     const auto metadata = userConfigDirectory() / L"metadata";
     size_t removed = 0;
     std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(metadata, ec)) {
+    for (const auto& entry : dir_walk::Entries(metadata)) {
         const auto name = entry.path().filename().wstring();
         if (name.ends_with(L".screenscraper.json") && std::filesystem::remove(entry.path(), ec)) ++removed;
     }
@@ -120,8 +121,7 @@ void Launcher::watchEsde() {
         const auto root = esde::root();
         if (root.empty()) return;
         std::unordered_map<std::wstring, std::filesystem::file_time_type> times;
-        std::error_code ec;
-        for (const auto& entry : std::filesystem::directory_iterator(root / L"gamelists", ec)) {
+        for (const auto& entry : dir_walk::Entries(root / L"gamelists")) {
             std::error_code item;
             if (!entry.is_directory(item)) continue;
             const auto modified = std::filesystem::last_write_time(entry.path() / L"gamelist.xml", item);

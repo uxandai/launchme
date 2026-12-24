@@ -360,7 +360,9 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     }
     const OwnColours own(*this, own_colours_ || style == 6); // White on red in the light interface too.
     const float cy = (r.top + r.bottom) * 0.5f;
-    const float label_width = label.empty() ? 0 : std::min(textAdvance(label, desktop_button_font_.Get()), r.right - r.left - (glyph ? 48 : 20));
+    const float advance = label.empty() ? 0 : textAdvance(label, desktop_button_font_.Get());
+    if (glyph && !label.empty() && advance * 0.85f > r.right - r.left - 48) glyph = 0; // The word matters more than its picture.
+    const float label_width = std::min(advance, r.right - r.left - (glyph ? 48 : 20));
     const float glyph_width = glyph ? 16.0f : 0.0f, gap = glyph && !label.empty() ? 9.0f : 0.0f;
     const float start = (r.left + r.right - (glyph_width + gap + label_width)) * 0.5f;
     if (glyph) desktopGlyph(glyph, start + 8, cy, 15, ink);

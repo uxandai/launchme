@@ -86,6 +86,10 @@ int LauncherUiTest::interfacePack(HWND window) {
     using Kind = desktop_ui::QuickItem::Kind;
     app.openSearch(); settle();
     if (!app.finderShown() || !app.finder_.rows.empty() || !capture(L"search-empty.png")) return 29001;
+    app.quickSettings(L"motyw", 3); // The index lives as long as the search: the values may be others the next time.
+    if (app.quick_hits_.empty()) return 29090;
+    app.openSearch();
+    if (!app.quick_hits_.empty()) return 29091;
     type(L"cel");
     // Two games, a collection, a friend, all under Wszystko; the best match has the focus.
     if (app.finder_.rows.empty() || app.finder_.rows[0].card != 0 || app.cards_[0].game.name != L"Celeste" || rowOf(Kind::section) < 0 || rowOf(Kind::person) < 0 || app.finderItem()) return 29002;
@@ -219,6 +223,21 @@ int LauncherUiTest::interfacePack(HWND window) {
     if (app.panel_.recent < 0) return 29053;
     app.navigate(-1, true); settle();
     if (!capture(L"panel-game-cards.png")) return 29054;
+    {   // Its Zamknij grę asks first, and anything else done takes the question back.
+        const auto running = app.game_sessions_.size();
+        app.panel_.recent_action = 1;
+        app.panelRecentRun(app.panel_.recent, 1);
+        if (app.panel_.asked.empty() || app.game_sessions_.size() != running || !capture(L"panel-game-asked.png")) return 29057;
+        app.panelMove(0, -1);
+        if (!app.panel_.asked.empty() || app.panel_.recent_action != 0) return 29058;
+    }
+    {   // A limit for one game does not bring the forgotten global one back.
+        const auto kept = app.settings_;
+        app.settings_.fps_limiter = false; app.settings_.fps_limit = 60;
+        app.limiterForOneGame(); app.settings_.fps_game_limits["steam:1"] = 30;
+        if (app.gameFpsLimit("steam:1") != 30 || app.gameFpsLimit("steam:2") != 0) return 29059;
+        app.settings_ = kept;
+    }
     app.back();
     if (app.panel_.recent >= 0 || !app.friends_open_) return 29055;
     app.back(); settle();

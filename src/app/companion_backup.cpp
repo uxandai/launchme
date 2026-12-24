@@ -27,7 +27,7 @@ void Launcher::companionBackup() {
             auto message = std::make_unique<CompanionBackupMessage>(); message->name = name;
             message->result = companion::backup::create(snapshot);
             if (alive->load() && PostMessageW(hwnd, companion_backup_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-        });
+        }, workFailed([](Launcher& app) { app.companion_.backup_busy = false; app.showNotification(NotificationKind::error, tr(L"Nie udało się utworzyć kopii"), {}); if (app.settingsOpen()) app.buildSettingsRows(); }));
     });
 }
 

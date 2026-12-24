@@ -757,6 +757,7 @@ void Launcher::composeRecomp() {
         else for (size_t i = 0; i < ui.buttons.size(); ++i) if (ui.buttons[i].act == focused) { ui.focus = static_cast<int>(i); kept = true; break; }
     }
     if (!kept) {
+        for (size_t i = 0; ui.focus == 0 && i < ui.buttons.size(); ++i) if (ui.buttons[i].enabled) { ui.focus = static_cast<int>(i); break; } // Past a greyed one.
         if (ui.stage == Stage::files) for (size_t i = 0; i < ui.rows.size(); ++i) if (ui.rows[i].mark == Mark::empty || ui.rows[i].mark == Mark::bad) { ui.focus = focus_rows + static_cast<int>(i); break; }
         if (ui.stage == Stage::settings) for (size_t i = 0; i < ui.rows.size(); ++i) if (ui.rows[i].actionable()) { ui.focus = focus_rows + static_cast<int>(i); break; }
         if (ui.focus < focus_rows && ui.buttons.empty()) ui.focus = focus_back;

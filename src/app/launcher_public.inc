@@ -110,7 +110,7 @@
     void screenshotsHover(float x, float y);
     void screenshotsWheel(int delta);
     void desktopScreenshotsHit(const desktop_ui::SheetHit& hit);
-    bool screenshotsRecordKey(WPARAM key);
+    bool screenshotsRecordKey(WPARAM key, bool repeated = false);
     void screenshotKeyboardHotkey();
     bool screenshotKeyBinding(uint32_t& mods, uint32_t& vk) const;
     bool screenshotPadBinding(uint32_t& buttons, bool& lt) const;

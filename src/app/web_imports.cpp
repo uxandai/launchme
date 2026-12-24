@@ -84,7 +84,11 @@ void Launcher::importBnetAccount(std::string library) {
             message->save_failed = !web_import::save(userConfigDirectory(), message->source, snapshot);
         }
         if (alive->load() && PostMessageW(window, store_import_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([generation](Launcher& app) {
+        auto message = std::make_unique<StoreImportMessage>();
+        message->source = GameSource::battlenet; message->generation = generation; message->save_failed = true;
+        app.onStoreImport(std::move(message));
+    }));
 }
 #endif
 
@@ -150,7 +154,11 @@ void Launcher::submitWebImport(GameSource source) {
             message->save_failed = !web_import::save(userConfigDirectory(), source, message->snapshot);
         if (!alive->load()) return;
         if (PostMessageW(window, store_import_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([source, generation](Launcher& app) {
+        auto message = std::make_unique<StoreImportMessage>();
+        message->source = source; message->generation = generation; message->save_failed = true;
+        app.onStoreImport(std::move(message));
+    }));
     buildSettingsRows();
 }
 
@@ -167,7 +175,11 @@ void Launcher::clearWebImport(GameSource source) {
         message->save_failed = !web_import::clear(userConfigDirectory(), source);
         if (!alive->load()) return;
         if (PostMessageW(window, store_import_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([source, generation](Launcher& app) {
+        auto message = std::make_unique<StoreImportMessage>();
+        message->source = source; message->generation = generation; message->cleared = true; message->save_failed = true;
+        app.onStoreImport(std::move(message));
+    }));
     buildSettingsRows();
 }
 

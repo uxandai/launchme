@@ -299,6 +299,7 @@ struct State {
     int hover_button = -1; // The hovered row's button under the pointer.
     float scroll = 0;
     std::string confirm; // The game whose Przerwij asks "Na pewno przerwać?".
+    std::vector<std::string> stopped; // Taken out by the player: gone without "Zakończono".
 };
 
 // Where a row's buttons stand: from the left under the tall row's text, else at the right end.

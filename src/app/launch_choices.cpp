@@ -132,7 +132,7 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
             choices.launch_provider = provider.plugin;
             choices.launch_on = chosen.has_value();
             auto label = provider.item.title.localized();
-            if (label.empty()) label = tr(L"Uruchom przez wtyczkę");
+            if (label.empty()) label = tr(L"Uruchom przez plugin");
             ui.options.push_back({Kind::launch, label, {}, choices.launch_on});
         }
     }
@@ -594,7 +594,7 @@ void Launcher::launchChoicesSave(const std::string& key) {
             if (had) { settings_.fps_game_limits.erase(found); settings_changed = true; }
         } else if (!had || found->second != wanted) {
             settings_.fps_game_limits[key] = wanted;
-            if (!settings_.fps_limiter && wanted > 0) settings_.fps_limiter = true;
+            if (wanted > 0) limiterForOneGame();
             settings_changed = true;
         }
     }

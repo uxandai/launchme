@@ -1,4 +1,5 @@
 #include "theme_preset.hpp"
+#include "dir_walk.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -155,7 +156,7 @@ std::filesystem::path fileFor(std::wstring_view name, const std::filesystem::pat
 std::vector<std::wstring> list(const std::filesystem::path& base) {
     std::vector<std::wstring> names;
     std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(base, error)) {
+    for (const auto& entry : dir_walk::Entries(base)) {
         if (!entry.is_regular_file(error) || entry.path().extension() != L".ini") continue;
         const auto name = entry.path().stem().wstring();
         if (cleanName(name) == name) names.push_back(name);

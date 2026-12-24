@@ -167,7 +167,7 @@ void Launcher::compatLoadTools() {
             app.compat_.tools_loaded = true;
             if (app.settingsOpen()) app.buildSettingsRows(); // Also the overview's summary of the default tool.
         });
-    })) compat_.tools_loading = false;
+    }, workFailed([](Launcher& app) { app.compat_.tools_loading = false; }))) compat_.tools_loading = false;
 }
 
 void Launcher::compatLoadReleases(const std::string& id, bool refresh) {

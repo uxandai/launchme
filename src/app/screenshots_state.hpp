@@ -13,6 +13,7 @@
 struct ScreenshotsState {
     screenshots_ui::State ui;
     uint64_t scan_generation = 0;
+    uint64_t revision = 0;      // One more with every change of ui.all.
     uint64_t thumb_generation = 0;
     uint64_t group_cover_generation = 0;
     uint64_t full_generation = 0;
@@ -30,6 +31,7 @@ struct ScreenshotsState {
     enum class RecordMode { none, keyboard, pad };
     RecordMode record_mode = RecordMode::none;
     uint64_t pad_record_started = 0;
+    bool pad_record_ready = false; // Everything let go since it began: the A that began it is not the shortcut.
     uint16_t pad_record_buttons = 0;
     bool pad_record_lt = false;
     // Injectable backends for unit/UI tests (empty = real OS backends).

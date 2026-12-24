@@ -324,7 +324,7 @@ void Launcher::companionFeedAction(int hit) {
         message->look = key; message->generation = generation; message->image_id = id;
         if (!cancel->load() && alive->load()) message->social = companion::feed::setLike(folder, id, liked, seed);
         if (alive->load() && PostMessageW(hwnd, companion_feed_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([generation = feed.generation](Launcher& app) { if (app.companion_.feed.generation == generation) app.companion_.feed.view.social_busy = false; }));
     audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -346,7 +346,7 @@ void Launcher::companionFeedComment() {
         message->look = key; message->generation = generation; message->image_id = id; message->submitted = text;
         if (!cancel->load() && alive->load()) message->social = companion::feed::addComment(folder, id, text, now, seed);
         if (alive->load() && PostMessageW(hwnd, companion_feed_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([generation = feed.generation](Launcher& app) { if (app.companion_.feed.generation == generation) app.companion_.feed.view.social_busy = false; }));
     audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

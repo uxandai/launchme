@@ -64,11 +64,11 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     if (!plugins_settings()) return 23030;
 
     // ---- The list: this language's first, one for others below; what came with Launchme is offered again.
-    const std::string sum(64, 'a'), system(plugins::host_architecture);
-    const auto entry = [&](const char* id, const char* name, const char* about, const char* languages, int sdk, const char* credits, const char* author = "uxandai") {
+    const std::string sum(64, 'a'), system(plugins::host_architecture), elsewhere = system.starts_with("windows") ? "linux-x64" : "windows-x64";
+    const auto entry = [&](const char* id, const char* name, const char* about, const char* languages, int sdk, const char* credits, const char* author = "uxandai", const std::string& made_for = std::string(plugins::host_architecture)) {
         return std::string(R"({"id":")") + id + R"(","version":"1.2.0","sdk":)" + std::to_string(sdk) + R"(,"name":")" + name + R"(","description":")" + about + R"(","author":")" + author + R"(","license":"GPL-3.0",)" +
             R"("homepage":"https://github.com/uxandai/launchme-plugins","network":["github.com","api.github.com"],"image":"https://raw.githubusercontent.com/uxandai/launchme-plugins/main/plugins/)" + (std::string_view(id) == "test.translations" ? "nxtranslate" : id) + R"(/thumbnail.jpg",)" +
-            R"("languages":[)" + languages + R"(],"credits":[)" + credits + R"(],"packages":{")" + system +
+            R"("languages":[)" + languages + R"(],"credits":[)" + credits + R"(],"packages":{")" + made_for +
             R"(":{"url":"https://github.com/uxandai/launchme-plugins/releases/download/packages-1/)" + id + R"(.zip","sha256":")" + sum + R"(","size":245760}}})";
     };
     const auto current = text_encoding::utf8(std::wstring(i18n::localeName())).substr(0, 2);
@@ -76,7 +76,8 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
         entry("test.translations", "NXTranslate", "Polskie tłumaczenia gier na Switcha, z wydań ich autorów. Instalują się jako mod w emulatorze, a grę zostawiają bez zmian.", ("\"" + current + "\"").c_str(), 2,
               R"j({"name":"NXTranslate (Tieru)","url":"https://github.com/TieruYT/NXTranslate"})j") + "," +
         entry("test.newer", "Plugin z przyszłości", "Potrzebuje nowszego programu.", "", 99, "") + "," +
-        entry("test.other", "Fan translations", "Only for Japanese.", "\"ja\"", 1, "", "Ann") + "]}";
+        entry("test.other", "Fan translations", "Only for Japanese.", "\"ja\"", 1, "", "Ann") + "," +
+        entry("test.elsewhere", "Shader helper", "Dla kart graficznych pod innym systemem.", "", 1, "", "Ann", elsewhere) + "]}";
     app.plugin_catalogue_get_ = [list](const std::wstring& url, size_t) {
         HttpResponse reply;
         if (url == plugins::catalogue::address) { reply.status = 200; reply.body.assign(list.begin(), list.end()); }
@@ -110,9 +111,16 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
 
     // ---- One that needs a newer launchme cannot be installed; the pages open in the browser.
     choose(tile("test.newer"));
-    if (!app.pluginOfferOpen() || button(Act::install) || app.recomps_.ui.status.empty()) return 23006;
+    if (!app.pluginOfferOpen() || !button(Act::install) || button(Act::install)->enabled || app.recomps_.ui.status.empty()) return 23006;
     app.back();
     if (!shop() || app.plugin_page_.rows[static_cast<size_t>(app.plugin_page_.focus)].id != "test.newer") return 23007;
+    // One made for another system: last on the list, its button greyed, its systems told.
+    choose(tile("test.elsewhere"));
+    if (tile("test.elsewhere") < tile("test.other") || !app.pluginOfferOpen() || !button(Act::install) || button(Act::install)->enabled) return 23056;
+    const std::wstring made_for = system.starts_with("windows") ? L"Linux" : L"Windows";
+    if (std::none_of(app.recomps_.ui.facts.begin(), app.recomps_.ui.facts.end(), [&](const auto& fact) { return fact.first == tr(L"Systemy") && fact.second == made_for; })) return 23057;
+    if (app.recomps_.ui.focus != 1 || !capture(L"plugin-offer-elsewhere.png")) return 23058; // On what can be pressed.
+    app.back();
     choose(tile("test.translations"));
     if (!button(Act::install) || app.recomps_.ui.rows.size() != 2 || !capture(L"plugin-offer.png")) return 23008;
     if (!desktopCapture(L"plugin-offer-desktop.png")) return 23055;
@@ -138,13 +146,19 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     plugins::Plugin plugin;
     plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"sdk":3,"architecture":")" + system + R"(","id":"test.translations","version":"1.0.0","entry":"fixture)" + std::string(plugins::library_extension) +
         R"(","name":"NXTranslate","network":["github.com"],"settings":[{"id":"quiet","type":"boolean","title":"Bez powiadomień","default":false}],"contributions":[{"id":"translate","kind":"context","platform":"Switch","title":"Polskie tłumaczenie","command":"open"},{"id":"list","kind":"page","title":"Wszystkie tłumaczenia","command":"list"},{"id":"news","kind":"badges","platform":"Switch","command":"news"}]})");
+    std::filesystem::path package = L"/own/another.zip";
     const auto finish = [&](plugins::Job::Kind kind, bool enabled, bool present = true) {
         auto message = std::make_unique<PluginsMessage>();
         message->job.kind = kind; message->job.plugin = plugin.manifest.id; message->job.epoch = app.plugin_epoch_;
+        if (kind == plugins::Job::Kind::install) message->job.file = package;
         plugin.enabled = enabled; message->snapshot.shipped = {shipped};
         if (present) message->snapshot.plugins = {plugin};
         app.onPlugins(std::move(message));
     };
+    app.plugin_catalogue_.installing = "test.translations"; app.plugins_busy_ = true; // On its way, and a ZIP chosen by hand is done first.
+    finish(plugins::Job::Kind::install, false, false);
+    if (app.plugin_catalogue_.installing != "test.translations") return 23057;
+    package = userConfigDirectory() / L"plugins" / L"download" / L"test.translations.zip";
     app.plugin_catalogue_.installing = app.plugin_catalogue_.switch_on = "test.translations";
     app.plugin_jobs_->jobs.clear(); app.plugins_busy_ = true;
     finish(plugins::Job::Kind::install, false);

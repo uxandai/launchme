@@ -58,7 +58,7 @@ int catalogueCases(const fs::path& root) {
     const auto& one = list->front();
     if (!one.usable() || one.credits.size() != 1 || one.languages != std::vector<std::string>{"pl"} || one.name.en != L"Name" || one.description.pl != L"Opis") return 2;
     if ((*list)[1].usable() || (*list)[2].usable()) return 3; // Another site's package; made for a later Launchme.
-    if (catalogue::parse(document, "windows-x64")->front().usable()) return 4;
+    if (catalogue::parse(document, "windows-x64")->front().usable() || one.systems != std::vector<std::wstring>{L"Linux"}) return 4;
     if (catalogue::parse("nothing") || catalogue::parse(R"({"format":2,"plugins":[]})")) return 5;
     if (!catalogue::newer("1.10.0", "1.9.2") || catalogue::newer("1.0", "1.0.0") || catalogue::newer("1.0.0", "1.0.1") || catalogue::newer("abc", "1")) return 6;
     const auto file = root / "download" / "a.zip";

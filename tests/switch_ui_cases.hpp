@@ -59,6 +59,7 @@ int LauncherUiTest::switchTab(HWND window) {
     app.recomp_services_ = [put, bundle, hold, machine = app.switch_machine_](std::function<bool()> cancelled, std::function<void(const recomp::Progress&)> progress) {
         recomp::Services services;
         services.cancelled = cancelled; services.progress = std::move(progress); services.now = [] { return int64_t{1}; };
+        services.free_space = [](const fs::path&) { return std::optional<uint64_t>(1ull << 40); }; // Not this disk's.
         services.engine = [machine](const recomp::Request& request, const recomp::Services& all) { return nxnative::build(request, all, machine()); };
         services.run = [bundle, hold, cancelled](const fs::path&, const fs::path&, const std::vector<std::wstring>& arguments, const helper_process::Environment&, const std::function<void(std::string_view)>& line) {
             helper_process::Result result; result.started = result.ok = true;

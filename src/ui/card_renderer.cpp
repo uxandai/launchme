@@ -600,7 +600,7 @@ void Renderer::drawCardStatus(float x, float y, float width, float height, float
                               std::optional<float> fraction, D2D1_COLOR_F bar) {
     const OwnColours own(*this);
     const float left = x + 17, right = x + width - 17, bottom = y + height - 17;
-    textLine(label, left, bottom - (fraction ? 33.0f : 19.0f), right - left, toast_font_.Get(), color(0.96f, 0.96f, 0.96f, transparency),
+    labelLine(label, left, bottom - (fraction ? 33.0f : 19.0f), right - left, toast_font_.Get(), color(0.96f, 0.96f, 0.96f, transparency),
              DWRITE_TEXT_ALIGNMENT_CENTER);
     if (!fraction) return;
     line(left, bottom - 3, right, bottom - 3, color(1, 1, 1, 0.20f * transparency), 4);

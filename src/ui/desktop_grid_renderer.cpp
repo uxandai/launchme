@@ -51,8 +51,10 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         }
         if (layout.viewLabel()) {
             constexpr const wchar_t* names[] = {trKey(L"Plakaty"), trKey(L"Kwadraty"), trKey(L"Poziome"), trKey(L"Lista")};
-            const auto label = std::wstring(tr(L"Widok:")) + L" " + tr(names[std::clamp(view.cell_view, 0, 3)]);
-            textLine(label, shape.left + 32, vy, shape.right - shape.left - 56, desktop_font_.Get(), gray(0.9f + 0.07f * vh));
+            const std::wstring name = tr(names[std::clamp(view.cell_view, 0, 3)]);
+            const auto full = std::wstring(tr(L"Widok:")) + L" " + name;
+            const float room = shape.right - shape.left - 56;
+            textLine(textAdvance(full, desktop_font_.Get()) <= room ? full : name, shape.left + 32, vy, room, desktop_font_.Get(), gray(0.9f + 0.07f * vh));
         }
     }
     // Filtry: accent while any is in force, with their number on a badge before its chevron.

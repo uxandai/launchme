@@ -456,7 +456,13 @@ int main() {
     outcome = run(Mod::anr, "", true);
     if (!outcome.ok() || commands.size() != 2 || commands[1].find(L"uninstall.ps1' -Game") == std::wstring::npos ||
         read(game / L"dxgi.dll") != "reshade 64" || fs::exists(game / L"ReShade64.dll")) return 59;
+    // The presets the player made or changed in the game stay, Launchme's untouched ones do not.
+    write(game / L"reshade-presets" / L"Default.ini", "Techniques=Vibrance\r\n");
+    write(game / L"reshade-presets" / L"Mine.ini", "Techniques=Curves\r\n");
     if (!run(Mod::reshade, "", true).ok()) return 60;
+    if (read(game / L"reshade-presets" / L"Default.ini") != "Techniques=Vibrance\r\n" || !file_io::isFile(game / L"reshade-presets" / L"Mine.ini") ||
+        file_io::isFile(game / L"reshade-presets" / L"Color Correction.ini")) return 148;
+    fs::remove_all(game / L"reshade-presets");
     // A package whose checksum does not match is refused and dropped.
     pages[L"https://github.com/a/ANR/SHA256SUMS.txt"] = std::string(64, 'a') + "  anr-fg-V.B20-full.zip\n";
     fs::remove_all(data / L"cache" / L"anr");

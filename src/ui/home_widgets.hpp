@@ -28,10 +28,10 @@ struct Spots {
 // PSfive: right-aligned with its clock, clear of the hints bar under the corner.
 inline constexpr float corner_right = 72, corner_bottom = 64, corner_gap = 18, tile_width = 300;
 inline constexpr float companion_height = companion_ui::tile_bottom - companion_ui::tile_top;
-// Flix: in the platform badge's band (home_chrome_renderer.cpp drawPlatformBadge: top 42, 40 tall, its name
+// Flix: in the band of the tabs and the platform badge (home_chrome_renderer.cpp drawPlatformBadge: top 35, 40 tall, its name
 // in the last 110 px before 57 px from the edge), left of the badge's slot.
-inline constexpr float pill_top = 42, pill_height = 40, pill_gap = 10, badge_slot = 57 + 110 + 16;
-inline constexpr float glance_pill_width = 132, companion_pill_width = 142;
+inline constexpr float pill_top = 35, pill_height = 40, pill_gap = 10, badge_slot = 57 + 110 + 16;
+inline constexpr float glance_pill_width = 150, companion_pill_width = 142;
 
 inline Spots spots(Placement placement, float width, float height, bool glance, bool companion) {
     Spots result;

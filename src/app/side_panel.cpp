@@ -96,7 +96,7 @@ void Launcher::panelShow(Section section) {
     dashboardEdit(false);
     dropPluginCommand();
     if (plugin_drawer_active_) { plugin_drawer_active_ = false; renderer_.resetPluginThumbnails(0); }
-    panel_.shortcut = panel_.recent = -1;
+    panel_.shortcut = panel_.recent = -1; panel_.asked.clear();
     panelDevices(section);
     friends_list_ = section == Section::friends;
     drawer_page_ = {};
@@ -189,12 +189,12 @@ bool Launcher::panelMove(int horizontal, int vertical) {
         if (vertical) {
             const int next = std::clamp(panel_.recent_action + (vertical > 0 ? 1 : -1), 0, 1);
             if (next == panel_.recent_action) { navigationBoundary(); return true; }
-            panel_.recent_action = next;
+            panel_.recent_action = next; panel_.asked.clear();
         } else if (const int next = panel_.recent + horizontal; next >= count) { // Past the last card: the panel again.
-            panel_.recent = -1;
+            panel_.recent = -1; panel_.asked.clear();
             if (settings_.panel_icons_left) panel_.rail = panelIndex(items);
         } else if (next < 0) { navigationBoundary(); return true; }
-        else { panel_.recent = next; panel_.recent_action = 0; }
+        else { panel_.recent = next; panel_.recent_action = 0; panel_.asked.clear(); }
         audio_.navigate(); panelRepaint();
         return true;
     }
@@ -274,7 +274,7 @@ bool Launcher::panelAccept() {
 // Back: from the cards to the panel, from a plugin's page to the widgets and out of a conversation (friendsBack), else out.
 bool Launcher::panelBack() {
     if (!panelCombined() || !friends_open_ || dashboardEditing() || plugin_drawer_active_ || friend_chat_.open) return false;
-    if (panel_.recent >= 0) { panel_.recent = -1; audio_.navigate(); panelRepaint(); return true; }
+    if (panel_.recent >= 0) { panel_.recent = -1; panel_.asked.clear(); audio_.navigate(); panelRepaint(); return true; }
     if (gameOverlayOpen()) { dismissGameOverlay(); return true; }
     closeFriends();
     return true;
@@ -293,7 +293,7 @@ bool Launcher::panelClick(float x, float y) {
             for (int i = 0; i < static_cast<int>(panel_.games.size()); ++i)
                 if (layout.card(i, panel_.recent_at).contains(x, y)) {
                     if (i == front) panelRecentRun(i, 0);
-                    else { panel_.rail = -1; panel_.recent = i; panel_.recent_action = 0; audio_.navigate(); panelRepaint(); }
+                    else { panel_.rail = -1; panel_.recent = i; panel_.recent_action = 0; panel_.asked.clear(); audio_.navigate(); panelRepaint(); }
                     return true;
                 }
         }
@@ -377,6 +377,9 @@ void Launcher::panelRecentRun(int index, int action) {
     const auto game = panel_.games[static_cast<size_t>(index)];
     const auto key = gameKey(game);
     if (action == 1) {
+        // What was not saved in it is lost: asked first, as the row in the panel does.
+        if (panel_.asked != key) { panel_.asked = key; audio_.context(); panelRepaint(); return; }
+        panel_.asked.clear();
         closeGame(game);
         if (overlay_target_ && key == overlay_target_->key && !game_sessions_.contains(key)) { overlayDashboard(); return; }
         const float at = panel_.recent_at;
@@ -417,6 +420,8 @@ void Launcher::panelShots() {
         return;
     }
     const auto key = panelGameKey();
+    if (panel_.shots_from == screenshots_.revision + 1 && panel_.shots_game == key) return; // Called every frame.
+    panel_.shots_from = screenshots_.revision + 1; panel_.shots_game = key;
     std::vector<screenshots::Entry> list;
     for (const bool own : {true, false}) {
         if (!list.empty()) break;
@@ -530,7 +535,7 @@ bool Launcher::panelAdjust(const Row& row, int by) {
 }
 void Launcher::panelLimit(int step) {
     if (!overlay_target_ || step < 0 || step >= static_cast<int>(std::size(fps_steps))) { navigationBoundary(); return; }
-    if (fps_steps[step]) settings_.fps_limiter = true;
+    if (fps_steps[step]) limiterForOneGame();
     settings_.fps_game_limits[overlay_target_->key] = fps_steps[step];
     settingsChanged(); updateLimiter();
     audio_.navigate(); drawerPageRepaint();
@@ -639,6 +644,8 @@ void Launcher::panelContext(ViewContext& context) {
         }
         context.recent_app = panel_.recent_at;
         context.recent_app_action = panel_.recent >= 0 ? panel_.recent_action : -1;
+        const auto front = static_cast<size_t>(std::lround(std::max(0.0f, panel_.recent_at)));
+        context.recent_app_asked = !panel_.asked.empty() && front < panel_.games.size() && gameKey(panel_.games[front]) == panel_.asked;
     }
     context.side_panel = std::move(view);
 }

@@ -405,7 +405,7 @@ void Launcher::companionDailyReading() {
         const auto summary = companion::cognition::summarizeTavilyResult(web_search::search(web_key, query));
         if (!summary.empty()) message->daily_readings.push_back({now, today, look_key, query, summary});
         post(std::move(message)); // Always: it ends her reading.
-    });
+    }, workFailed([](Launcher& app) { app.companion_.reading_busy = false; }));
 }
 
 std::wstring Launcher::companionWeatherPlace(companion::Look look, bool* travelling) const {
@@ -458,7 +458,7 @@ void Launcher::companionWeatherRefresh() {
         message->weather = companion::weather::fetch(get, place, coordinates, en, now);
         if (message->weather) message->weather->travelling = travelling;
         post(std::move(message)); // Always: it ends her fetch.
-    });
+    }, workFailed([](Launcher& app) { app.companion_.weather_busy = false; }));
 }
 
 void Launcher::pollCompanionLife() {
@@ -649,7 +649,7 @@ void Launcher::companionLifeFill() {
         const auto connection = access.resolve();
         if (connection.ready() && alive->load()) message->reply = companion::ask(connection, system, turns, transport, 300, 0.7f);
         post(std::move(message)); // Always: it ends her fill-in.
-    });
+    }, workFailed([](Launcher& app) { app.companion_.life_busy = false; }));
 }
 
 bool Launcher::companionMindPeek(std::string_view id) {

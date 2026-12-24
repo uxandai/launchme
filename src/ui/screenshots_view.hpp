@@ -70,6 +70,22 @@ struct State {
         return 0;
     }
 
+    // Changes the list under the same picture: the one looked at (or asked about before it is deleted) stays, though a
+    // new one came before it. At the top of the grid the newest is shown instead.
+    template <class Edit> void change(Edit edit) {
+        const auto idAt = [&](int at) { const auto* entry = entryAt(at); return entry ? entry->id : std::string{}; };
+        const auto focused = focus > 0 ? idAt(focus) : std::string{}, viewed = viewer_open ? idAt(viewer_index) : std::string{};
+        edit(all);
+        rebuildVisible();
+        const auto find = [&](const std::string& id, int& at) {
+            if (id.empty()) return true;
+            for (int i = 0; i < static_cast<int>(visible.size()); ++i) if (entryAt(i)->id == id) { at = i; return true; }
+            return false;
+        };
+        find(focused, focus);
+        if (!find(viewed, viewer_index)) confirm_delete = false; // Gone meanwhile: the question was about it.
+    }
+
     void rebuildVisible() {
         groups = screenshots::groupByGame(all, true); // Alphabetical game list for the dropdown.
         visible.clear();

@@ -329,8 +329,7 @@ void Renderer::drawFriendsList(float x) {
     }
     if (!context_->friends || !context_->friends->error.empty()) {
         const auto value = context_->friends ? context_->friends->error : std::wstring(tr(L"Brak danych Steam"));
-        text(value, x + 26, header + 18, width - 50, 78, toast_sub_font_.Get(),
-             color(0.78f, 0.78f, 0.78f));
+        paragraph(value, x + 26, header + 18, width - 50, toast_sub_font_.Get(), color(0.78f, 0.78f, 0.78f), 4);
         if (client) {
             const auto button = friends_layout::clientButton(x);
             const auto box = D2D1::RectF(button.left, button.top, button.right, button.bottom);

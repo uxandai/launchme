@@ -250,7 +250,7 @@ void Launcher::watchLocalAchievements() {
             auto message = std::make_unique<RemoteMessage>();
             message->run = [answer = std::move(answer)](Launcher& app) mutable { app.achievementWatchAnswered(std::move(answer)); };
             if (PostMessageW(window, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-        });
+        }, workFailed([key = key, generation = watch.generation](Launcher& app) { if (const auto it = app.achievement_watch_.find(key); it != app.achievement_watch_.end() && it->second.generation == generation) it->second.pending = false; }));
     }
 }
 

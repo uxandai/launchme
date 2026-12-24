@@ -463,7 +463,7 @@ void Renderer::drawDesktopSettings() {
                 if (h > 0) desktopStroke(b, 12, uiAccent(0.7f));
                 float label_left = b.left + 10;
                 if (resettable) { desktopGlyph(glyph::refresh, b.left + 16, cy, 10, uiAccent(0.95f)); label_left = b.left + 26; }
-                textLine(item.badge, label_left, cy, b.right - 8 - label_left, desktop_small_font_.Get(), uiAccent(0.98f),
+                labelLine(item.badge, label_left, cy, b.right - 8 - label_left, desktop_small_font_.Get(), uiAccent(0.98f),
                          resettable ? DWRITE_TEXT_ALIGNMENT_LEADING : DWRITE_TEXT_ALIGNMENT_CENTER);
             }
         }

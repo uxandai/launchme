@@ -55,11 +55,11 @@ struct Recent {
         const float cx = width * 0.5f + offset * (cardWidth() * 0.93f + 34), cy = height * 0.47f;
         return {cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f};
     }
-    static constexpr float button_width = 218, button_height = 54, button_gap = 14;
-    Rect button(int which) const { // 0: Wróć do gry; 1: Zamknij grę. Under the chosen card.
+    static constexpr float button_width = 330, button_height = 54, button_gap = 12;
+    Rect button(int which) const { // 0: Wróć do gry; 1: Zamknij grę. Under the chosen card, one over the other: Left and Right go between the cards.
         const auto c = card(0, 0);
-        const float x = width * 0.5f - button_width - button_gap * 0.5f + static_cast<float>(which) * (button_width + button_gap);
-        return {x, c.bottom + 34, x + button_width, c.bottom + 34 + button_height};
+        const float x = (width - button_width) * 0.5f, y = c.bottom + 30 + static_cast<float>(which) * (button_height + button_gap);
+        return {x, y, x + button_width, y + button_height};
     }
 };
 }

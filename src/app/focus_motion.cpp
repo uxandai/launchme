@@ -290,11 +290,12 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         const auto r = collection_band::tile(band_focus_, view.width, band_scroll_, band_slide_, library_controls_.options);
         glideBox(band_glide_, true, 0, r.left, r.top, r.right, r.bottom);
     } else band_glide_.valid = false;
-    // Aurelia (Tryb TV): Back, a row, the field, the question's answers; another page snaps.
+    // Aurelia (Tryb TV): Back, a row, the field, the question's answers; another page snaps, and so does
+    // one whose note was just measured (its rows moved down at once).
     if (aurelia_ui_.open && !desktop_mode_) {
         const auto layout = aurelia_ui::layoutFor(aurelia_ui_, view.width, view.height);
         if (const auto r = layout.focusRect(aurelia_ui_))
-            glideBox(aurelia_glide_, true, aurelia_ui_.confirmation ? 100 : static_cast<int>(aurelia_ui_.page), r->left, r->top, r->right, r->bottom);
+            glideBox(aurelia_glide_, true, (aurelia_ui_.confirmation ? 100 : static_cast<int>(aurelia_ui_.page)) + 1000 * static_cast<int>(aurelia_ui_.notice_height), r->left, r->top, r->right, r->bottom);
         else aurelia_glide_.valid = false;
     } else aurelia_glide_.valid = false;
     // Pobierania: smooth scroll and focus glide (Back or a row).

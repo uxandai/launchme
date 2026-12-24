@@ -150,7 +150,7 @@ void Launcher::launch() {
         return;
     }
     if (detailsMediaAccept()) return; // Szczegóły: a screenshot, a similar game, the viewer.
-    const auto& active = cards_[selected_].game;
+    const Game active = cards_[selected_].game; // A copy: most of what follows replaces the cards.
     if (screen_ == ScreenMode::search && isGame(active)) rememberSearch();
     if (screen_ == ScreenMode::store) { openDetails(active); return; }
     if (screen_ == ScreenMode::details && (detail_action_ == details_layout::mods_action || detail_action_ == details_layout::dismiss_mods_action)) {

@@ -14,6 +14,7 @@
 #include "../store/steam_app_match.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../platform/video_manifest.hpp"
+#include "../platform/dir_walk.hpp"
 
 #include <algorithm>
 
@@ -287,9 +288,8 @@ namespace {
 // also counts what was downloaded before the manifest existed.
 std::vector<std::filesystem::path> ownVideos(const std::filesystem::path& folder, bool whole_folder) {
     auto entries = video_manifest::read(folder);
-    std::error_code ec;
     if (whole_folder)
-        for (const auto& item : std::filesystem::recursive_directory_iterator(folder, ec)) {
+        for (const auto& item : dir_walk::Tree(folder)) {
             std::error_code file;
             if (!item.is_regular_file(file) || item.path().filename() == video_manifest::file_name) continue;
             auto relative = item.path().lexically_relative(folder);

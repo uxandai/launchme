@@ -323,6 +323,7 @@ int LauncherUiTest::drmFree(HWND window) {
         art.category = artwork_ui::category(ArtworkKind::logo);
         app.artworkMove(1, 0); app.artworkMove(1, 0); // The field, then past it (nothing to crop on a logo): "Źródło" when it has sources.
         if (art.crop_focus || (!art.search_focus && !art.provider_focus)) return 2179;
+        app.settings_.artwork_fit = AppSettings::ArtworkFit::whole;
         app.closeArtworkBrowser(); app.openArtworkBrowser(celeste_game);
         art.category = artwork_ui::category(ArtworkKind::hero);
         app.artworkMove(1, 0); app.artworkMove(1, 0);

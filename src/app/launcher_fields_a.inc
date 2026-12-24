@@ -213,6 +213,7 @@
     std::vector<downloads_ui::StorageSummary> download_storage_drives_;
     uint64_t download_telemetry_at_ = 0;
     uint64_t download_storage_at_ = 0;
+    bool download_storage_busy_ = false;
     bool download_storage_override_ = false; // Tests: inject synthetic StorageSummary without reading the host disk.
     std::function<std::vector<uint8_t>(const download_art::Target&)> download_art_fetch_; // Offline test backend.
     uint32_t plugin_command_generation_ = 0;
@@ -267,6 +268,11 @@
         }, [post, finished](std::exception_ptr) {
             post([finished](Launcher& app) { (*finished)(app, std::optional<Result>{}); });
         });
+    }
+    // For a work_.start with messages of its own: `undo(app)` on the UI thread when the work throws or cannot start, so
+    // that a busy or pending flag never stays set.
+    template <class Undo> std::function<void(std::exception_ptr)> workFailed(Undo undo) {
+        return [post = uiPost(), undo](std::exception_ptr) { post([undo](Launcher& app) mutable { undo(app); }); };
     }
     std::map<std::string, GameSession> game_sessions_;
     Awake awake_ = Awake::none; // What keepAwake (power.hpp) was last told.
@@ -834,6 +840,12 @@
     std::unordered_set<int> controller_images_;
     std::unordered_set<int> controller_image_requests_;
     Renderer renderer_;
+#ifdef LAUNCHME_UI_TEST
+    // LAUNCHME_UI_SETTLE=1: every motion comes to its end before a test takes a picture.
+    const bool settles_ = std::getenv("LAUNCHME_UI_SETTLE") && (renderer_.before_capture = [this] {
+        for (int i = 0; i < 40; ++i) { last_frame_ -= std::chrono::milliseconds(50); tick(); }
+    }, true);
+#endif
     FrameProfiler profiler_;
     int refresh_hz_ = 0, target_hz_ = 60;
     bool paint_deferred_ = false, frame_painting_ = false, size_move_ = false; // deferPaint()/updateFrame().

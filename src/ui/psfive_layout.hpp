@@ -148,7 +148,7 @@ inline int hitTop(float x, float y, float width, bool with_clock) {
 // The category overflow opens below "Więcej...", using the same geometry for drawing,
 // scrolling and pointer input. Row indices are category indices (the first three are tabs).
 struct MoreMenu {
-    static constexpr float row_height = 52, padding = 8, menu_width = 350;
+    static constexpr float row_height = 52, padding = 14, menu_width = 350;
     settings_ui::Rect panel;
     size_t count, first; // `first`: the first category in the list (the tabs before it are in the bar).
     MoreMenu(float width, float height, size_t categories, float anchor, size_t first_category = visible_tabs)

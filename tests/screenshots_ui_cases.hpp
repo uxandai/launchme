@@ -255,6 +255,22 @@ int LauncherUiTest::screenshots(HWND window) {
     if (!waitUntil([&] { return !app.screenshots_.ui.capturing && app.screenshots_.ui.all.size() == 2; })) return 8818;
     if (app.screenshots_.ui.entryAt(0)->game_name != L"Launchme") return 8819;
 
+    // 7b. One taken while the question about another is open: the question stays with its picture.
+    app.screenshots_.ui.viewer_open = true;
+    app.screenshots_.ui.viewer_index = 1;
+    app.screenshots_.ui.confirm_delete = true;
+    const auto asked_about = app.screenshots_.ui.selected()->id;
+    app.screenshots_.last_capture_at = 0;
+    app.captureScreenshot(true);
+    if (!waitUntil([&] { return !app.screenshots_.ui.capturing && app.screenshots_.ui.all.size() == 3; })) return 8879;
+    if (app.screenshots_.ui.viewer_index != 2 || !app.screenshots_.ui.confirm_delete || app.screenshots_.ui.selected()->id != asked_about) return 8880;
+    app.screenshots_.ui.confirm_delete = false;
+    app.screenshots_.ui.viewer_index = 0; // The new one goes again; one deleted during a scan does not come back with it.
+    app.refreshScreenshots();
+    app.deleteSelectedScreenshot();
+    if (!waitUntil([&] { return !app.screenshots_.scan_busy && app.screenshots_.ui.all.size() == 2; })) return 8881;
+    app.screenshots_.ui.viewer_open = false;
+
     // 8. Close TV gallery, switch to Desktop mode, open via sidebar, capture grid + dropdown PNGs.
     app.screenshotsBack();
     if (app.screenshotsOpen()) return 8822;
@@ -384,6 +400,33 @@ int LauncherUiTest::screenshots(HWND window) {
     app.screenshots_.record_mode = ScreenshotsState::RecordMode::keyboard;
     if (!app.screenshotsRecordKey(VK_F9)) return 8827;
     if (app.settings_.screenshot_custom_vk != VK_F9 || app.screenshots_.record_mode != ScreenshotsState::RecordMode::none) return 8828;
+    app.screenshots_.record_mode = ScreenshotsState::RecordMode::keyboard; // The Enter that began it repeats; a letter alone would write nowhere.
+    if (!app.screenshotsRecordKey(VK_RETURN, true) || !app.screenshotsRecordKey('A') || app.settings_.screenshot_custom_vk != VK_F9 ||
+        app.screenshots_.record_mode != ScreenshotsState::RecordMode::keyboard) return 8882;
+    app.screenshots_.record_mode = ScreenshotsState::RecordMode::none;
+
+    // 10. On the pad: the A that began it is not the shortcut, nor is one of the menus' buttons alone, and B calls it off.
+    {
+        PadReading pad{true, L"record-fixture"};
+        uint32_t buttons = 0; bool lt = false;
+        const auto hold = [&](uint16_t held) { pad.buttons = held; app.pollScreenshotPad(pad); };
+        const auto begin = [&] {
+            app.screenshots_.record_mode = ScreenshotsState::RecordMode::pad; app.screenshots_.pad_record_ready = false;
+            app.screenshots_.pad_record_started = 0; app.screenshots_.pad_record_buttons = 0;
+            hold(XINPUT_GAMEPAD_A); Sleep(420); hold(XINPUT_GAMEPAD_A); hold(0);
+        };
+        app.settings_.screenshot_custom_pad = XINPUT_GAMEPAD_A; // As older versions left it.
+        if (app.screenshotPadBinding(buttons, lt) && buttons == XINPUT_GAMEPAD_A) return 8883;
+        app.settings_.screenshot_custom_pad = 0;
+        begin();
+        if (app.settings_.screenshot_custom_pad || app.screenshots_.record_mode != ScreenshotsState::RecordMode::pad) return 8884;
+        hold(XINPUT_GAMEPAD_X); hold(0);
+        if (app.settings_.screenshot_custom_pad || app.screenshots_.record_mode != ScreenshotsState::RecordMode::pad) return 8885;
+        hold(XINPUT_GAMEPAD_BACK); hold(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_X); hold(0);
+        if (app.settings_.screenshot_custom_pad != (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_X) || app.screenshots_.record_mode != ScreenshotsState::RecordMode::none) return 8886;
+        begin(); hold(XINPUT_GAMEPAD_B); hold(0);
+        if (app.screenshots_.record_mode != ScreenshotsState::RecordMode::none || app.settings_.screenshot_custom_pad != (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_X)) return 8887;
+    }
 
     return 0;
 }

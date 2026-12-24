@@ -139,6 +139,7 @@ struct Job {
     bool reshade(std::string method);
     bool reshadeShaders(RecordEntry& own);
     void reshadePresets(RecordEntry& own);
+    void takeUnusedPresets(RecordEntry& own);
     bool renodx(const std::string& method);
     bool optiscaler(const std::string& method);
     bool dlss(const std::string& method);
@@ -365,6 +366,16 @@ void Job::reshadePresets(RecordEntry& own) {
         if (atomic_file::write(path, preset.content)) wrote = true;
     }
     if (wrote && !existed) own.folders.push_back(dir);
+}
+
+// ReShade writes the effects the player set up into the active preset: only Launchme's own, untouched ones go with it.
+void Job::takeUnusedPresets(RecordEntry& own) {
+    const auto dir = folder() / L"reshade-presets";
+    if (!std::erase(own.folders, dir)) return; // It was there before.
+    std::error_code ec;
+    for (const auto& preset : default_reshade_presets)
+        if (file_io::readText(dir / preset.file, 64 * 1024) == preset.content) fs::remove(dir / preset.file, ec);
+    fs::remove(dir, ec); // Only when it is empty.
 }
 
 bool Job::renodx(const std::string& method) {
@@ -692,6 +703,7 @@ bool Job::remove(Mod mod) {
         if (record.find(Mod::renodx) && !remove(Mod::renodx)) return false;
         if (record.find(Mod::dlss5) && !remove(Mod::dlss5)) return false;
         found = record.mods.find(slug(mod));
+        if (found != record.mods.end()) takeUnusedPresets(found->second);
         break;
     case Mod::optiscaler:
         if (state[Mod::anr].present && state[Mod::anr].method == "addon") {

@@ -87,7 +87,11 @@ void Launcher::saveCenterLoad(bool force) {
             if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
             InvalidateRect(app.hwnd_, nullptr, FALSE);
         });
-    });
+    }, workFailed([generation](Launcher& app) {
+        if (generation != app.saves_.generation) return;
+        app.saves_.loading = false;
+        if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
+    }));
 }
 
 const Game* Launcher::saveGame(const std::string& key) const {
@@ -191,7 +195,12 @@ void Launcher::saveGameLocate(const Game& game) {
             app.saves_.located_done = true;
             if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
         });
-    });
+    }, workFailed([key](Launcher& app) {
+        if (app.saves_.located_key != key) return;
+        app.saves_.locating = false;
+        app.saves_.located_done = true;
+        if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
+    }));
 }
 
 // A whole emulator's save folders: backed up, or a backup put back.
@@ -231,7 +240,11 @@ void Launcher::emulatorSaves(const std::wstring& id, bool restore, const std::ws
                                       0, {NoticeTarget::Action::history});
             app.saveCenterLoad(true);
         });
-    });
+    }, workFailed([busy, name, restore](Launcher& app) {
+        app.saves_.busy.erase(busy);
+        app.showNotification(NotificationKind::error, name, restore ? tr(L"Nie udało się przywrócić zapisów.") : tr(L"Nie udało się zrobić kopii zapisów."));
+        if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
+    }));
 }
 
 // Nazwa w Ludusavi: Ludusavi's titles like the typed text (its data set: PCGamingWiki's games).
@@ -255,7 +268,12 @@ void Launcher::saveTitleSearch(const std::string& key, const std::wstring& text)
             if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
             InvalidateRect(app.hwnd_, nullptr, FALSE);
         });
-    });
+    }, workFailed([key, text](Launcher& app) {
+        auto& s = app.saves_;
+        if (s.title_for != key || s.title_query != text) return;
+        s.title_searching = false; s.title_searched = true;
+        if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
+    }));
 }
 
 // Zapisy from a game (its menu, Właściwości): its page there; Back leaves Settings.

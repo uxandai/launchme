@@ -599,6 +599,7 @@ private:
     // Ustawienia -> FPS i limiter: the limit for the game in front, and what the limiter says about it.
     void updateLimiter();
     int gameFpsLimit(const std::string& game_key) const;
+    void limiterForOneGame();
 #ifndef _WIN32
     game_hud::Look gameHudLook(const Game& game, const CompatLaunch* compat) const;
 #endif

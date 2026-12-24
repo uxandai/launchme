@@ -449,6 +449,9 @@ bool Renderer::createShape() {
 
 #ifdef LAUNCHME_UI_TEST
 bool Renderer::captureForTest(const std::filesystem::path& file, const std::function<void()>& draw) {
+#ifdef LAUNCHME_UI_TEST
+    if (before_capture) before_capture();
+#endif
     discardTarget();
     if (!ensureFactory()) return false;
     RECT bounds{};

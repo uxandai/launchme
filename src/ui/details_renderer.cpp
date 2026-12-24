@@ -165,7 +165,7 @@ void Renderer::drawDetails() {
     if (async_width > 0 && async_alpha > 0.005f) textLine(async_draw, async_x, facts_y, async_width + 4, menu_font_.Get(), gray(0.86f, async_alpha));
     if (actions.badges) drawModBadges(context_->mod_badges, layout.left(), layout.badgesCenter(actions), layout.right(), settings_body_font_.Get(), 34, true);
     // Icon-only buttons explain themselves directly underneath when focused (Gestalt proximity).
-    if (focus && !actions.mod_tip) {
+    if (focus && !actions.mod_tip && context_->menu_progress < 0.01f) { // The open menu covers the place.
         std::wstring hint_label;
         if (focus->kind == details_layout::Kind::close) hint_label = tr(L"Zamknij grę");
         else if (focus->kind == details_layout::Kind::cloud && !context_->aurelia_cloud.empty()) hint_label = context_->aurelia_cloud;
@@ -375,6 +375,8 @@ void Renderer::drawDetails() {
         }
         std::erase_if(rows, [](const auto& row) { return row.second.empty(); });
         if (rows.empty() && context_->details_loading) drawSkeleton(D2D1::RectF(r.left + 24, top - 6, r.right - 24, r.bottom - 20), 4, 32);
+        else if (rows.empty() && context_->tech_badges.empty())
+            paragraph(tr(L"Brak informacji o grze."), r.left + 24, r.top + 52, r.right - r.left - 48, details_body_font_.Get(), D2D1::ColorF(0.80f, 0.82f, 0.85f), 2);
         const float step = rows.empty() ? 0 : std::min(34.0f, (r.bottom - 18 - top) / rows.size());
         const float label_width = std::min(130.0f, (r.right - r.left - 48) * 0.36f);
         for (size_t i = 0; i < rows.size(); ++i) {

@@ -576,7 +576,13 @@ void Launcher::storeHubLoadPromos(bool refresh) {
             app.storeHubRefresh();
         };
         if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    })) hub.feed_loading = false;
+    }, workFailed([generation](Launcher& app) {
+        auto& hub = app.store_hub_;
+        if (generation != hub.feed_generation) return;
+        hub.feed_loading = false;
+        if (hub.feed.empty()) hub.feed.unavailable = true;
+        app.storeHubRefresh();
+    }))) hub.feed_loading = false;
 }
 
 // A tile or a row of a launcher's card was chosen.

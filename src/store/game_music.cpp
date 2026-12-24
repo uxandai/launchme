@@ -7,6 +7,7 @@
 #include "../platform/system.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/wave_format.hpp"
+#include "../platform/dir_walk.hpp"
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -596,8 +597,7 @@ std::filesystem::path findCachedFile(const std::filesystem::path& folder, std::w
 uint64_t cacheBytes(const std::filesystem::path& folder) {
     if (folder.empty()) return 0;
     uint64_t total = 0;
-    std::error_code ec;
-    for (const auto& item : std::filesystem::directory_iterator(folder, ec)) {
+    for (const auto& item : dir_walk::Entries(folder)) {
         std::error_code file_ec;
         if (!item.is_regular_file(file_ec)) continue;
         const auto ext = lowerFold(item.path().extension().wstring());
@@ -617,8 +617,7 @@ void trimCache(const std::filesystem::path& folder, uint64_t limit_bytes) {
     };
     std::vector<Entry> items;
     uint64_t total = 0;
-    std::error_code ec;
-    for (const auto& item : std::filesystem::directory_iterator(folder, ec)) {
+    for (const auto& item : dir_walk::Entries(folder)) {
         std::error_code file_ec;
         if (!item.is_regular_file(file_ec)) continue;
         const auto ext = lowerFold(item.path().extension().wstring());

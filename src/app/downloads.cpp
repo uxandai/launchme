@@ -268,6 +268,8 @@ void Launcher::refreshDownloadStorage(uint64_t now_ms, bool force) {
         return;
     }
     download_storage_at_ = now_ms;
+    downloads_state_.storage = download_storage_; // As last read, until the answer below.
+    downloads_state_.storage_drives = download_storage_drives_;
     std::vector<std::wstring> active_roots;
     std::set<std::wstring> all_roots;
     const auto addActive = [&](const std::filesystem::path& p) {
@@ -304,30 +306,36 @@ void Launcher::refreshDownloadStorage(uint64_t now_ms, bool force) {
         if (std::find(ordered.begin(), ordered.end(), r) == ordered.end()) ordered.push_back(r);
     }
 
-    std::vector<downloads_ui::StorageSummary> drives;
-    drives.reserve(ordered.size());
-    const std::wstring fallback_root = ordered.empty() ? std::wstring{} : ordered.front();
-    for (const auto& root : ordered) {
-        downloads_ui::StorageSummary summary;
-        summary.root = root;
-        summary.label = storage::driveLabel(root);
-        std::error_code ec;
-        const auto sp = std::filesystem::space(std::filesystem::path(root), ec);
-        if (!ec && sp.capacity > 0) {
+    // On a worker: a network drive that is asleep or gone answers after seconds.
+    if (download_storage_busy_) return;
+    download_storage_busy_ = true;
+    runOnWorker([ordered] {
+        std::vector<downloads_ui::StorageSummary> drives;
+        for (const auto& root : ordered) {
+            std::error_code ec;
+            const auto sp = std::filesystem::space(std::filesystem::path(root), ec);
+            if (ec || !sp.capacity) continue;
+            downloads_ui::StorageSummary summary;
+            summary.root = root;
+            summary.label = storage::driveLabel(root);
             summary.capacity = sp.capacity;
             summary.free = sp.available;
-        } else continue;
-        for (const auto& row : downloads_state_.rows) {
-            if (row.total_bytes <= row.done_bytes || row.total_bytes < 1024 * 1024 || row.preallocated) continue;
-            const auto row_root = row.destination.empty() ? fallback_root : storage::driveRoot(row.destination);
-            if (row_root == root) summary.queued += row.total_bytes - row.done_bytes;
+            drives.push_back(std::move(summary));
         }
-        drives.push_back(std::move(summary));
-    }
-    download_storage_drives_ = std::move(drives);
-    download_storage_ = download_storage_drives_.empty() ? downloads_ui::StorageSummary{} : download_storage_drives_.front();
-    downloads_state_.storage = download_storage_;
-    downloads_state_.storage_drives = download_storage_drives_;
+        return drives;
+    }, [fallback = ordered.empty() ? std::wstring{} : ordered.front()](Launcher& app, std::optional<std::vector<downloads_ui::StorageSummary>> drives) {
+        app.download_storage_busy_ = false;
+        if (!drives || app.download_storage_override_) return;
+        for (auto& summary : *drives) for (const auto& row : app.downloads_state_.rows) {
+            if (row.total_bytes <= row.done_bytes || row.total_bytes < 1024 * 1024 || row.preallocated) continue;
+            if ((row.destination.empty() ? fallback : storage::driveRoot(row.destination)) == summary.root) summary.queued += row.total_bytes - row.done_bytes;
+        }
+        app.download_storage_drives_ = std::move(*drives);
+        app.download_storage_ = app.download_storage_drives_.empty() ? downloads_ui::StorageSummary{} : app.download_storage_drives_.front();
+        app.downloads_state_.storage = app.download_storage_;
+        app.downloads_state_.storage_drives = app.download_storage_drives_;
+        if (app.downloadsOpen()) InvalidateRect(app.hwnd_, nullptr, FALSE);
+    });
 }
 
 namespace {
@@ -449,12 +457,13 @@ void Launcher::refreshDownloads() {
         const auto key = gameKey(downloads_games_[i]);
         if (present.contains(key)) continue;
         const auto& old = downloads_state_.rows[i];
+        const bool stopped = std::erase(downloads_state_.stopped, key) > 0; // Told once: the same game may be installed again.
         if (old.finishing) {
             if (old.exit_progress < 1.0f) {
                 games.push_back(downloads_games_[i]);
                 rows.push_back(old);
             }
-        } else if (old.moving || (old.fraction && *old.fraction >= 0.85f)) {
+        } else if (!stopped && ((old.fraction && *old.fraction >= 0.85f) || (old.moving && old.step >= 3))) { // Not one stopped or given up half way.
             auto done = old;
             done.finishing = true;
             done.exit_progress = -0.55f;
@@ -740,6 +749,7 @@ void Launcher::downloadAct(size_t index, downloads_ui::Act act) {
     case Act::open: openDownloadSource(game, row); return;
     case Act::unqueue:
         audio_.context();
+        downloads_state_.stopped.push_back(key);
         if (game.source_id.starts_with("recomp:")) recompCancel(game.source_id.substr(7));
         else if (const auto id = romm_ui::idOf(game.source_id)) rommCancel(id); else unqueueInstall(game);
         break;
@@ -752,6 +762,7 @@ void Launcher::downloadAct(size_t index, downloads_ui::Act act) {
     case Act::stop:
         audio_.context();
         if (!asked && game.source != GameSource::battlenet) { downloads_state_.confirm = key; break; } // The button asks; pressing it again stops.
+        downloads_state_.stopped.push_back(key);
         if (game.source_id.starts_with("recomp:")) { recompCancel(game.source_id.substr(7)); break; }
         if (const auto id = romm_ui::idOf(game.source_id)) { rommCancel(id); break; }
         if (gameKey(gog_install_ui_.game) == key && gog_install_ui_.snapshot.busy()) { // As its dialog's own button.

@@ -25,7 +25,7 @@ const wchar_t* partTitle(Part part) {
     case Part::artwork_cache: return trKey(L"Pobrane grafiki");
     case Part::keys: return trKey(L"Klucze usług");
     case Part::accounts: return trKey(L"Sesje sklepów");
-    case Part::plugins: return trKey(L"Wtyczki");
+    case Part::plugins: return trKey(L"Pluginy");
     case Part::companion: return trKey(L"Asystent");
     }
     return L"";
@@ -38,7 +38,7 @@ const wchar_t* partDescription(Part part) {
     case Part::artwork_cache: return trKey(L"Wszystkie pobrane grafiki: bez nich pobiorą się ponownie.");
     case Part::keys: return trKey(L"Steam Web API, SteamGridDB, RAWG, ScreenScraper i inne. Zaszyfrowane hasłem.");
     case Part::accounts: return trKey(L"Zalogowane sklepy (GOG, Epic, Amazon, Xbox): bez ponownego logowania. Zaszyfrowane hasłem.");
-    case Part::plugins: return trKey(L"Zainstalowane wtyczki i ich dane. Zaszyfrowane hasłem.");
+    case Part::plugins: return trKey(L"Zainstalowane pluginy i ich dane. Zaszyfrowane hasłem.");
     case Part::companion: return trKey(L"Postać asystenta, jej pamięć i rozmowy. Zaszyfrowane hasłem.");
     }
     return L"";
@@ -177,7 +177,7 @@ std::vector<Row> Launcher::transferSettingsRows() const {
         add(std::move(row));
     }
     if (sealed) add({Id::transfer_password, Control::secret, tr(L"Hasło kopii"),
-                     tr(L"Szyfruje klucze, sesje i dane wtyczek. Bez niego kopii nie da się wczytać - zapisz je."),
+                     tr(L"Szyfruje klucze, sesje i dane pluginów. Bez niego kopii nie da się wczytać - zapisz je."),
                      t.password.empty() ? tr(L"Ustaw hasło") : tr(L"Hasło ustawione")});
     Row save{Id::transfer_export, Control::action, tr(L"Eksportuj"), tr(L"Jeden plik launchme_backup_RRRR-MM-DD--GG-MM.zip w wybranym folderze."), tr(L"Zapisz…")};
     save.locked = busy || t.export_parts.empty() || (sealed && t.password.empty());

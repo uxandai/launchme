@@ -85,8 +85,8 @@ void Renderer::drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, s
     if (tile.badge > 0) draw(ui::Chip{.text = std::to_wstring(tile.badge), .left = r.left + pad + 36, .y = r.top + pad + 11, .tone = ui::Tone::accent, .solid = true});
     const float text_y = r.bottom - pad - (tile.progress >= 0 ? 12.0f : 0.0f);
     const bool told = !tile.text.empty();
-    textLine(tile.title, r.left + pad, text_y - (told ? 27.0f : 8.0f), words, menu_font_.Get(), gray(0.97f));
-    if (told) textLine(tile.text, r.left + pad, text_y - 5, words, friend_status_font_.Get(), gray(on_picture ? 0.82f : 0.64f));
+    labelLine(tile.title, r.left + pad, text_y - (told ? 27.0f : 8.0f), words, menu_font_.Get(), gray(0.97f));
+    if (told) fadingLine(tile.text, r.left + pad, text_y - 5, words, friend_status_font_.Get(), gray(on_picture ? 0.82f : 0.64f), focus > 0.5f);
     if (tile.progress >= 0) draw(ui::Bar{.left = r.left + pad, .right = r.right - pad, .y = r.bottom - pad + 2, .value = tile.progress});
     own.reset();
     if (focus > 0.004f) {
@@ -167,7 +167,7 @@ void Renderer::drawBlades() {
         if (context_->blade_next) drawShoulderHint(true, page.left + cap + title + 20, title_y, 1);
         // On a blade of games: which one has the focus.
         if (page.kind == hub_layout::Kind::posters && selected_ < cards_->size() && isGame((*cards_)[selected_].game)) {
-            const float from = page.left + cap + title + 96, to = width - page.right - 220;
+            const float from = page.left + cap + title + (context_->blade_next ? 96 : 32), to = width - page.right - 220;
             if (to > from + 80) textLine((*cards_)[selected_].game.name, from, title_y + 5, to - from, category_font_.Get(), gray(0.7f));
         }
     }

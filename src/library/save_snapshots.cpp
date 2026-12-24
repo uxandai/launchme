@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <tuple>
 
 namespace save_snapshots {
 namespace {
@@ -73,6 +74,13 @@ std::wstring stamp(uint64_t seconds) {
     return text;
 }
 
+// A link to a folder (a Windows junction too). What it leads to is not this folder's: neither copied nor removed.
+bool folderLink(const fs::directory_entry& entry) {
+    std::error_code ec, target_ec;
+    const auto type = entry.symlink_status(ec).type();
+    return type != fs::file_type::directory && type != fs::file_type::regular && entry.is_directory(target_ec);
+}
+
 // A folder's contents (not the folder itself, which may be a link EmuDeck made) copied into `to`.
 bool copyTree(const fs::path& from, const fs::path& to) {
     std::error_code ec;
@@ -81,6 +89,7 @@ bool copyTree(const fs::path& from, const fs::path& to) {
     for (fs::recursive_directory_iterator it(from, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code item_ec;
         const auto target = to / it->path().lexically_relative(from);
+        if (folderLink(*it)) continue;
         if (it->is_directory(item_ec)) { fs::create_directories(target, item_ec); continue; }
         if (!it->is_regular_file(item_ec)) continue;
         fs::create_directories(target.parent_path(), item_ec);
@@ -151,16 +160,20 @@ std::optional<Index> read(const fs::path& folder) {
     return index;
 }
 
+// Newest first by the time written in each: the names are local time, which goes back an hour in autumn. Of one
+// second, by the number their names end with.
 std::vector<fs::path> snapshotFolders(const fs::path& bucket) {
-    std::vector<fs::path> folders;
+    std::vector<std::pair<std::tuple<uint64_t, size_t, std::wstring>, fs::path>> found;
     std::error_code ec;
     for (fs::directory_iterator it(bucket, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code item_ec;
         const auto name = it->path().filename().wstring();
-        if (!it->is_directory(item_ec) || name == undo_folder || name.ends_with(L".part")) continue;
-        if (file_io::isFile(it->path() / L"snapshot.tsv")) folders.push_back(it->path());
+        if (!it->is_directory(item_ec) || name.starts_with(undo_folder) || name.ends_with(L".part")) continue;
+        if (const auto index = read(it->path())) found.push_back({{index->snapshot.when, name.size(), name}, it->path()});
     }
-    std::sort(folders.begin(), folders.end(), [](const fs::path& a, const fs::path& b) { return a.filename() > b.filename(); });
+    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<fs::path> folders;
+    for (auto& [order, folder] : found) folders.push_back(std::move(folder));
     return folders;
 }
 
@@ -187,8 +200,13 @@ Result create(const fs::path& bucket, const std::vector<fs::path>& items, int ke
     std::error_code ec;
     fs::create_directories(bucket, ec);
     atomic_file::write(bucket / L"about.txt", text_encoding::utf8Lenient(title) + "\n" + key + "\n");
-    auto name = stamp(unix_time::now());
-    for (int n = 2; fs::exists(bucket / name, ec); ++n) name = stamp(unix_time::now()) + L"-" + std::to_wstring(n);
+    const auto base = stamp(unix_time::now());
+    int taken = 0; // The highest number of this second, also when the lower ones were removed since.
+    for (const auto& folder : folders)
+        if (const auto other = folder.filename().wstring(); other == base) taken = std::max(taken, 1);
+        else if (other.starts_with(base + L"-")) taken = std::max(taken, static_cast<int>(std::wcstol(other.c_str() + base.size() + 1, nullptr, 10)));
+    auto name = taken ? base + L"-" + std::to_wstring(taken + 1) : base;
+    for (int n = taken + 2; fs::exists(bucket / name, ec); ++n) name = base + L"-" + std::to_wstring(n);
     const auto written = write(bucket / name, items, facts);
     if (!written.ok) { result.error = written.error; return result; }
     prune(bucket, keep);
@@ -211,6 +229,14 @@ Result restore(const fs::path& bucket, const std::wstring& name) {
     const auto index = read(folder);
     if (!index || index->snapshot.items.empty()) { result.error = L"No backup " + name; return result; }
     const auto& items = index->snapshot.items;
+    const auto dataOf = [&](size_t n) { return folder / L"data" / std::to_wstring(n); };
+    for (size_t n = 0; n < items.size(); ++n) { // Whole, before anything is touched.
+        std::error_code ec;
+        if (index->folders[n] ? !fs::is_directory(dataOf(n), ec) : !fs::is_regular_file(dataOf(n) / items[n].filename(), ec)) {
+            result.error = L"No backup of " + items[n].wstring();
+            return result;
+        }
+    }
     // What is there now goes to _undo first (not for a restore of _undo itself).
     if (!name.starts_with(undo_folder)) {
         Walk now;
@@ -223,18 +249,35 @@ Result restore(const fs::path& bucket, const std::wstring& name) {
             fs::create_directories(staging, ec);
             const auto written = write(staging / stamp(unix_time::now()), items, now);
             if (!written.ok) { fs::remove_all(staging, ec); result.error = written.error; return result; }
-            fs::remove_all(undo, ec);
+            auto old = undo; old += L".old";
+            std::error_code old_ec;
+            fs::remove_all(old, old_ec);
+            fs::rename(undo, old, old_ec); // None the first time.
+            ec.clear();
             fs::rename(staging, undo, ec);
+            if (ec) { // Without a way back the saves stay as they are.
+                result.error = L"Cannot write " + undo.wstring();
+                if (!old_ec) fs::rename(old, undo, old_ec);
+                fs::remove_all(staging, old_ec);
+                return result;
+            }
+            fs::remove_all(old, old_ec);
         }
     }
     std::error_code ec;
     for (size_t n = 0; n < items.size(); ++n) {
-        const auto data = folder / L"data" / std::to_wstring(n);
+        const auto data = dataOf(n);
         const auto& target = items[n];
         if (index->folders[n]) {
             // Its contents replaced whole: files the backup does not have would mix two saves.
+            std::vector<fs::path> there; // Listed first: removing while listing can pass some over.
             if (fs::is_directory(target, ec))
-                for (fs::directory_iterator it(target, ec), end; !ec && it != end; it.increment(ec)) { std::error_code item_ec; fs::remove_all(it->path(), item_ec); }
+                for (fs::directory_iterator it(target, ec), end; !ec && it != end; it.increment(ec)) if (!folderLink(*it)) there.push_back(it->path());
+            for (const auto& path : there) {
+                std::error_code item_ec;
+                fs::remove_all(path, item_ec);
+                if (item_ec) result.error = L"Cannot replace " + path.wstring();
+            }
             if (!copyTree(data, target)) result.error = L"Cannot restore " + target.wstring();
         } else {
             fs::create_directories(target.parent_path(), ec);

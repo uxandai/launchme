@@ -1,4 +1,5 @@
 #include "linux_hid.hpp"
+#include "dir_walk.hpp"
 #include <charconv>
 #include <fstream>
 #include <sys/stat.h>
@@ -92,8 +93,7 @@ std::optional<uint64_t> macAddress(std::string_view text) {
 
 std::vector<Hidraw> hidraws(const std::filesystem::path& sys, const std::filesystem::path& dev) {
     std::vector<Hidraw> result;
-    std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(sys / "class/hidraw", error)) {
+    for (const auto& entry : dir_walk::Entries(sys / "class/hidraw")) {
         const auto device = resolved(entry.path() / "device");
         auto hid = device.empty() ? std::nullopt : parseUevent(readText(device / "uevent"));
         if (!hid) continue;
@@ -126,9 +126,8 @@ std::optional<Node> node(std::wstring_view path, const std::filesystem::path& sy
 }
 
 std::optional<Battery> battery(const std::filesystem::path& device) {
-    std::error_code error;
     if (device.empty()) return {};
-    for (const auto& entry : std::filesystem::directory_iterator(device / "power_supply", error)) {
+    for (const auto& entry : dir_walk::Entries(device / "power_supply")) {
         const auto capacity = readText(entry.path() / "capacity");
         int level = -1;
         if (std::from_chars(capacity.data(), capacity.data() + capacity.size(), level).ec != std::errc{} || level < 0 || level > 100) continue;
@@ -138,9 +137,8 @@ std::optional<Battery> battery(const std::filesystem::path& device) {
 }
 
 bool processRunning(std::string_view name, const std::filesystem::path& proc) {
-    std::error_code error;
     const auto user = getuid();
-    for (const auto& entry : std::filesystem::directory_iterator(proc, error)) {
+    for (const auto& entry : dir_walk::Entries(proc)) {
         const auto pid = entry.path().filename().string();
         if (pid.empty() || pid.find_first_not_of("0123456789") != pid.npos) continue;
         struct stat info{};

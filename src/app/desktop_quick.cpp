@@ -144,7 +144,7 @@ void Launcher::desktopQuickUpdate() {
     for (size_t i = 0; i < plugin_menu_.size(); ++i) {
         const std::wstring title = plugin_menu_[i].item.title.localized();
         if (title.empty() || (!query.empty() && !matchScore(title, query))) continue;
-        items.push_back({QuickItem::Kind::action, title, tr(L"Wtyczka"), glyph::shop, {}, "plugin:" + std::to_string(i)});
+        items.push_back({QuickItem::Kind::action, title, tr(L"Plugin"), glyph::shop, {}, "plugin:" + std::to_string(i)});
     }
     if (items.size() > static_cast<size_t>(quick_rows)) items.resize(static_cast<size_t>(quick_rows));
     quick.items = std::move(items);

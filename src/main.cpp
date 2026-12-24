@@ -345,7 +345,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             if (app->padKeyEcho(wparam)) return 0; // Steam's echo of a pad press the pad itself already made.
             app->soundKey(wparam, true);
             if (wparam != VK_F8 && wparam != VK_F11) { app->noteUserInput(); app->noteDesktopInput(); }
-            if (app->screenshotsRecordKey(wparam)) return 0;
+            if (app->screenshotsRecordKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             // The topmost modal layer (exit prompt, power menu, walkthrough, dialogs) takes the key first.
             if (app->modalKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             // A friend's conversation in the drawer: its field takes the keys (Tab, F8, F11 and the Guide stay global).
@@ -493,8 +493,12 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         if (app && app->padCharEcho(static_cast<wchar_t>(wparam))) return 0;
         if (app && !app->exitPromptOpen() && !app->powerMenuOpen() && !app->tourOpen() && !app->signInOpen()) app->onCharacter(static_cast<wchar_t>(wparam));
         return 0;
+    case WM_SYSKEYDOWN: // Alt with a key, and F10: only while a shortcut is being recorded.
+        if (app && wparam != VK_F4 && app->screenshotsRecordKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
+        break;
     case WM_KEYUP:
         if (app) app->soundKey(wparam, false);
+        if (app && wparam == VK_SNAPSHOT && app->screenshotsRecordKey(wparam)) return 0; // Windows tells of Print Screen only here.
         if (app && wparam == VK_RETURN) app->enterUp();
         if (app && wparam == VK_TAB) app->tabUp();
         if (app && wparam == VK_HOME) app->homeUp();

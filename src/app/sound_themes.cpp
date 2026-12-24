@@ -64,7 +64,7 @@ void Launcher::loadSoundThemes() {
             }
             if (app.settingsOpen() && app.settings_state_.at(Page::sound_themes)) app.buildSettingsRows();
         });
-    })) { themes.loading = false; themes.failed = true; }
+    }, workFailed([](Launcher& app) { app.sound_themes_.loading = false; app.sound_themes_.failed = true; if (app.settingsOpen()) app.buildSettingsRows(); }))) { themes.loading = false; themes.failed = true; }
 }
 
 void Launcher::useSoundPack(const std::wstring& name) {

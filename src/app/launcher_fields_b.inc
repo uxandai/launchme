@@ -143,7 +143,10 @@
         float recent_at = 0;
         std::vector<Game> games;
         std::map<std::string, ImageBytes> frames;
+        std::string asked;                          // The game whose card was told to close it once: the next press does.
         std::vector<std::pair<screenshots::Entry, ImageBytes>> shots;
+        uint64_t shots_from = 0;                    // The gallery's revision they were picked from, plus one.
+        std::string shots_game;
         std::optional<device_popup::State> devices;
     } panel_;
     // Szukaj (src/app/finder.cpp): a row is a card of the screen or an item of its own.

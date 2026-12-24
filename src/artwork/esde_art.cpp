@@ -2,6 +2,7 @@
 #include "image_compact.hpp"
 #include "../library/esde_gamelist.hpp"
 #include "../platform/atomic_file.hpp"
+#include "../platform/dir_walk.hpp"
 
 #include <fstream>
 
@@ -37,8 +38,9 @@ std::vector<uint8_t> artworkIn(const std::filesystem::path& folder,
     if (!stem.empty()) return {};
     const auto wanted = esde::cleanedTitle(title);
     if (wanted.empty()) return {};
-    for (const auto& file : std::filesystem::directory_iterator(folder, ec)) {
-        if (ec || !file.is_regular_file(ec)) continue;
+    for (const auto& file : dir_walk::Entries(folder)) {
+        std::error_code type;
+        if (!file.is_regular_file(type)) continue;
         if (esde::cleanedTitle(file.path().stem().wstring()) != wanted) continue;
         auto bytes = load(file.path());
         if (!bytes.empty()) return bytes;

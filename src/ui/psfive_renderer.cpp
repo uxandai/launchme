@@ -342,15 +342,14 @@ void Renderer::drawPsfiveMoreMenu() {
                  menu_font_.Get(), gray(focused ? 0.98f : 0.76f, alpha));
     }
     target_->PopAxisAlignedClip();
-    const float cx = r.right - 20;
-    if (context_->category_scroll > 0.5f) {
-        line(cx - 4, r.top + 6, cx, r.top + 3, gray(0.9f, alpha), 1.5f);
-        line(cx, r.top + 3, cx + 4, r.top + 6, gray(0.9f, alpha), 1.5f);
-    }
-    if (alpha > 0.98f && context_->category_scroll < layout.maxScroll() - 0.5f) {
-        line(cx - 4, r.bottom - 6, cx, r.bottom - 3, gray(0.9f, alpha), 1.5f);
-        line(cx, r.bottom - 3, cx + 4, r.bottom - 6, gray(0.9f, alpha), 1.5f);
-    }
+    // More above or below: an arrow in the middle of the free strip at that end.
+    const float cx = (r.left + r.right) * 0.5f, strip = layout.padding * 0.5f;
+    const auto arrow = [&](float y, float point) {
+        line(cx - 7, y - point, cx, y + point, gray(0.9f, alpha), 1.8f);
+        line(cx, y + point, cx + 7, y - point, gray(0.9f, alpha), 1.8f);
+    };
+    if (context_->category_scroll > 0.5f) arrow(r.top + strip, -2.0f);
+    if (alpha > 0.98f && context_->category_scroll < layout.maxScroll() - 0.5f) arrow(r.bottom - strip, 2.0f);
 }
 
 // Over "Graj" / "…", left-aligned with them: the game's logo, or its title in large type when it

@@ -64,6 +64,10 @@ std::optional<std::vector<Entry>> parse(std::string_view document, std::string_v
         for (const auto& site : field(item, "network").elements) if (entry.network.size() < 16 && !site.stringOr().empty() && site.stringOr().size() <= 200) entry.network.push_back(site.text);
         entry.image = text(item, "image");
         if (!page(entry.image) || !entry.image.starts_with(pictures) || entry.image.find("..") != entry.image.npos || !(entry.image.ends_with(".png") || entry.image.ends_with(".jpg"))) entry.image.clear();
+        struct System { const wchar_t* name; std::string_view begins; };
+        for (const auto& known : {System{L"Windows", "windows-"}, System{L"Linux", "linux-"}, System{L"macOS", "macos-"}})
+            for (const auto& [key, value] : field(item, "packages").properties)
+                if (key.starts_with(known.begins)) { entry.systems.emplace_back(known.name); break; }
         const auto& package = field(field(item, "packages"), system);
         const auto& size = field(package, "size");
         const auto url = text(package, "url"), sum = text(package, "sha256");

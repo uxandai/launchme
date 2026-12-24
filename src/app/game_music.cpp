@@ -394,5 +394,9 @@ void Launcher::installGameMusicYtDlp(bool quiet) {
             if (app.settingsOpen()) { app.buildSettingsRows(); InvalidateRect(app.hwnd_, nullptr, FALSE); }
         };
         if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([](Launcher& app) {
+        app.ytdlp_busy_ = false;
+        app.musicOnYtDlpReady(tr(L"Nie udało się pobrać yt-dlp."));
+        if (app.settingsOpen()) app.buildSettingsRows();
+    }));
 }

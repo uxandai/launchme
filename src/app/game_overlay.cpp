@@ -604,6 +604,12 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
 }
 
 // The limit for one game: its own (0: none), else the global one. 0 also while the limiter is off.
+// A limit chosen for one game turns the limiter on. The global one, left from the time it was on before, stays off.
+void Launcher::limiterForOneGame() {
+    if (settings_.fps_limiter) return;
+    settings_.fps_limiter = true;
+    settings_.fps_limit = 0;
+}
 int Launcher::gameFpsLimit(const std::string& game_key) const {
     if (!settings_.fps_limiter) return 0;
     const auto own = settings_.fps_game_limits.find(game_key);

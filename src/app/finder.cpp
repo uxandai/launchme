@@ -37,6 +37,7 @@ bool Launcher::finderActions() const { return finderShown() && finder_.action >=
 
 void Launcher::finderOpened() {
     finder_ = {};
+    quick_hits_.clear(); // Values and the language may have changed since: indexed again on the first letters.
     if (runtime_started_ && friends_.friends.empty() && profileAllows(profiles::Action::friends)) loadFriends();
 }
 

@@ -473,6 +473,7 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         screenshots_.record_mode = screenshots_.record_mode == ScreenshotsState::RecordMode::pad
                                        ? ScreenshotsState::RecordMode::none
                                        : ScreenshotsState::RecordMode::pad;
+        screenshots_.pad_record_ready = false;
         screenshots_.pad_record_started = 0;
         screenshots_.pad_record_buttons = 0;
         screenshots_.pad_record_lt = false;

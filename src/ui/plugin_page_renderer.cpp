@@ -259,11 +259,11 @@ void Renderer::drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_
         paragraph(row.subtitle, cap_left, name_y + (joined ? 10.0f : 13.0f), cap_w, joined ? note_font : settings_body_font_.Get(), D2D1::ColorF(0.68f, 0.71f, 0.75f), about_lines);
         return;
     }
-    textLine(row.title, cap_left, cap_top + caption * (row.hasSubtitle() || !row.price.empty() ? 0.32f : 0.5f), cap_w, title_font,
-             row.enabled ? D2D1::ColorF(0.97f, 0.97f, 0.97f) : D2D1::ColorF(0.45f, 0.45f, 0.45f));
+    fadingLine(row.title, cap_left, cap_top + caption * (row.hasSubtitle() || !row.price.empty() ? 0.32f : 0.5f), cap_w, title_font,
+               row.enabled ? D2D1::ColorF(0.97f, 0.97f, 0.97f) : D2D1::ColorF(0.45f, 0.45f, 0.45f), focused || hovered);
     const float cap_right = price(cap_left + cap_w, cap_top + caption * 0.70f, note_font, cap_w - 64);
     if (row.hasSubtitle())
-        textLine(row.subtitle, cap_left, cap_top + caption * 0.70f, cap_right - cap_left, note_font, D2D1::ColorF(0.68f, 0.71f, 0.75f));
+        fadingLine(row.subtitle, cap_left, cap_top + caption * 0.70f, cap_right - cap_left, note_font, D2D1::ColorF(0.68f, 0.71f, 0.75f), focused || hovered);
 }
 
 // A category of a store page: a pill, the shown one in the accent colour.

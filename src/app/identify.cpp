@@ -207,7 +207,11 @@ void Launcher::identifySearch() {
             if (message->texts.size() > 8) message->texts.resize(8);
         }
         if (alive->load() && token->load() == generation && PostMessageW(hwnd, identify_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([generation](Launcher& app) {
+        if (app.identify_token_->load() != generation) return;
+        app.identify_state_.busy = false; app.identify_state_.status = tr(L"Wyszukiwanie nie powiodło się.");
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
+    }));
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::identifyAccept() {

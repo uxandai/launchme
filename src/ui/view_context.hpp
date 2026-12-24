@@ -766,6 +766,7 @@ struct ViewContext {
     std::vector<RecentApp> recent_apps;
     float recent_app = 0;       // The chosen card, fractional while it glides.
     int recent_app_action = -1; // -1: the focus is in the panel; 0 Wróć do gry, 1 Zamknij grę.
+    bool recent_app_asked = false; // Zamknij grę waits for its second press.
 #ifdef LAUNCHME_UI_TEST
     ImageBytes scene_for_test; // Stands in for the game under the panel.
 #endif

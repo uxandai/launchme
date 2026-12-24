@@ -195,9 +195,11 @@ plugin_ui::Page Launcher::pluginShopPage() const {
     if (!wanted.empty()) section(tr(L"Wyniki"), [](const auto&) { return true; });
     else {
         section(tr(L"Aktualizacje"), [](const auto& one) { return one.newer; });
-        section(tr(L"Do pobrania"), [&](const auto& one) { return !one.here && mine(one); });
+        const auto elsewhere = [](const PluginInfo& one) { return !one.here && !one.shipped && one.offer && one.offer->url.empty(); }; // Only for other systems.
+        section(tr(L"Do pobrania"), [&](const auto& one) { return !one.here && mine(one) && !elsewhere(one); });
         section(tr(L"Zainstalowane"), [](const auto& one) { return one.here && !one.newer; });
-        section(tr(L"Dla innych języków"), [&](const auto& one) { return !one.here && !mine(one); });
+        section(tr(L"Dla innych języków"), [&](const auto& one) { return !one.here && !mine(one) && !elsewhere(one); });
+        section(tr(L"Dla innych systemów"), elsewhere);
     }
     if (std::none_of(page.rows.begin(), page.rows.end(), [](const auto& row) { return row.tile; })) {
         plugin_ui::Row none{wanted.empty() ? tr(L"Nic tu jeszcze nie ma.") : tr(L"Nic nie pasuje. Wpisz inną nazwę."), {}, {}, {}};
@@ -335,6 +337,7 @@ void Launcher::composePluginOffer() {
     const auto fact = [&](const wchar_t* name, std::wstring value) { if (!value.empty()) ui.facts.emplace_back(name, std::move(value)); };
     fact(tr(L"Wersja"), text_encoding::wideLenient(info.version) + (info.newer ? L" → " + text_encoding::wideLenient(info.offer->version) : std::wstring{}));
     fact(tr(L"Rozmiar pobierania"), info.size ? size_text::of(info.size) : std::wstring{});
+    fact(tr(L"Systemy"), info.offer ? listed(info.offer->systems, [](const auto& name) { return name; }) : std::wstring{});
     fact(tr(L"Licencja"), text_encoding::wideLenient(info.license));
     fact(tr(L"Łączy się z"), info.network.empty() ? std::wstring{} : listed(info.network, [](const auto& site) { return text_encoding::wideLenient(site); }));
 
@@ -346,8 +349,9 @@ void Launcher::composePluginOffer() {
         ui.status = plugins_busy_ ? tr(L"Instalowanie…") : tr(L"Pobieranie…"); ui.progress = -2;
     } else {
         if (!info.here) {
-            if (can || info.shipped) button(Act::install, tr(L"Zainstaluj"), true, false, idle);
-            else { ui.status = info.offer && info.offer->url.empty() ? tr(L"Ten plugin nie ma wersji dla Twojego systemu.") : tr(L"Ten plugin potrzebuje nowszego Launchme."); ui.notice = true; }
+            const bool offered = can || info.shipped;
+            button(Act::install, tr(L"Zainstaluj"), true, false, offered && idle);
+            if (!offered) { ui.status = info.offer && info.offer->url.empty() ? tr(L"Ten plugin nie ma wersji dla Twojego systemu.") : tr(L"Ten plugin potrzebuje nowszego Launchme."); ui.notice = true; }
         } else {
             if (info.newer) button(Act::update, tr(L"Zaktualizuj"), true, false, idle);
             if (info.here->enabled && !failed) for (const auto& c : info.here->manifest.contributions) if (c.kind == "page") { button(Act::play, tr(L"Otwórz"), !info.newer, false, idle); break; }
@@ -455,7 +459,7 @@ void Launcher::installPluginOffer(const std::string& id) {
             const auto* entry = app.pluginOffer(id);
             app.showNotification(NotificationKind::error, entry ? entry->name.localized() : std::wstring(tr(L"Pluginy")),
                                  error == Error::disk ? tr(L"Nie udało się zapisać pliku na dysku.") : error == Error::changed ? tr(L"Pobrany plik nie zgadza się z katalogiem. Odśwież listę i spróbuj ponownie.") :
-                                 error == Error::none ? tr(L"Wtyczki są zajęte") : tr(L"Nie udało się pobrać pluginu. Sprawdź połączenie."), 0, {NoticeTarget::Action::temporary});
+                                 error == Error::none ? tr(L"Pluginy są zajęte") : tr(L"Nie udało się pobrać pluginu. Sprawdź połączenie."), 0, {NoticeTarget::Action::temporary});
         }
         app.pluginsChanged();
     });
@@ -463,8 +467,10 @@ void Launcher::installPluginOffer(const std::string& id) {
 }
 
 void Launcher::pluginOfferInstalled(const plugins::Result& message) {
+    const auto* shipped = plugins_.shippedAs(plugin_catalogue_.installing);
+    if (plugin_catalogue_.installing.empty() || (message.job.file != packageFile(plugin_catalogue_.installing) && !(shipped && message.job.file == shipped->zip)))
+        return; // A ZIP chosen by hand, perhaps while one from the shop is still on its way.
     const auto id = std::exchange(plugin_catalogue_.installing, {});
-    if (id.empty()) return; // A ZIP chosen by hand.
     std::error_code ignored;
     std::filesystem::remove(packageFile(id), ignored);
     if (!message.error.empty()) plugin_catalogue_.switch_on.clear();

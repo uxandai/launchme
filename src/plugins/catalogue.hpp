@@ -25,6 +25,7 @@ struct Entry {
     std::vector<std::string> languages; // Only of use in these (translations); empty: any.
     std::vector<Credit> credits;        // The projects it uses.
     std::vector<std::string> network;   // The sites it may ask for something.
+    std::vector<std::wstring> systems;  // The ones it has a package for: Windows, Linux, macOS.
     std::string image;                  // Its thumbnail, 16:9.
     int sdk = 1;
     std::string url, sha256;            // This system's package; empty without one.

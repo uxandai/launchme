@@ -492,8 +492,8 @@ void Renderer::drawMusicPlayer() {
 
     const float ty = layout.titleTop();
     const float rx = rp.left + 22.0f, rw = rp.right - rp.left - 44.0f;
-    textLine(np.active ? (np.buffering ? (np.ytdlp_downloading ? tr(L"Pobieranie yt-dlp…") : tr(L"Buforowanie strumienia…")) : np.title) : tr(L"Wybierz soundtrack"),
-             rx, ty + 14.0f, rw, category_font_.Get(), palette::gray(0.97f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+    fadingLine(np.active ? (np.buffering ? (np.ytdlp_downloading ? tr(L"Pobieranie yt-dlp…") : tr(L"Buforowanie strumienia…")) : np.title) : tr(L"Wybierz soundtrack"),
+               rx, ty + 14.0f, rw, category_font_.Get(), palette::gray(0.97f, alpha), np.playing, DWRITE_TEXT_ALIGNMENT_CENTER);
     std::wstring np_sub = np.album;
     if (!np.source_label.empty()) {
         if (!np_sub.empty()) np_sub += L" · ";

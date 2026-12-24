@@ -4,6 +4,7 @@
 #include "json.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/dir_walk.hpp"
 
 #include <algorithm>
 #include <array>
@@ -107,13 +108,12 @@ std::optional<std::filesystem::path> pick(const std::filesystem::path& folder, L
         if (files.size() < 5000 && entry.is_regular_file(size_ec) && pictureName(entry.path()) && entry.file_size(size_ec) <= image_limit && !size_ec)
             files.push_back(entry.path());
     };
-    for (const auto& entry : std::filesystem::directory_iterator(own, std::filesystem::directory_options::skip_permission_denied, ec)) {
+    for (const auto& entry : dir_walk::Entries(own)) {
         std::error_code type_ec;
         if (!entry.is_directory(type_ec)) { take(entry); continue; }
         const int from = rangeStart(entry.path().filename().wstring());
         if (from < 0 || from > level) continue; // Not a range, or still locked.
-        std::error_code inner;
-        for (const auto& nested : std::filesystem::directory_iterator(entry.path(), std::filesystem::directory_options::skip_permission_denied, inner)) take(nested);
+        for (const auto& nested : dir_walk::Entries(entry.path())) take(nested);
     }
     return choose(std::move(files), folder, recent, seed);
 }

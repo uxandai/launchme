@@ -3,6 +3,7 @@
 // centred single lines and title/description groups.
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "text_overflow.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -156,6 +157,12 @@ void Renderer::line(float x1, float y1, float x2, float y2, D2D1_COLOR_F ink, fl
 
 void Renderer::text(const std::wstring& value, float x, float y, float width, float height,
                     IDWriteTextFormat* format, D2D1_COLOR_F ink) {
+#ifdef LAUNCHME_UI_TEST
+    if (!value.empty() && format) {
+        const bool wraps = format->GetWordWrapping() != DWRITE_WORD_WRAPPING_NO_WRAP;
+        text_overflow::check(dwrite_.Get(), value, format, width, wraps ? std::max(1, static_cast<int>((height + 2) / std::max(1.0f, typeMetrics(format).line))) : 0);
+    }
+#endif
     brush(ink);
     // Match the original rectangle's effective extents, including float rounding
     // during card animation. The cache changes shaping work, not layout or clipping.
@@ -228,6 +235,9 @@ Renderer::TypeMetrics Renderer::typeMetrics(IDWriteTextFormat* format) {
 void Renderer::textLine(const std::wstring& value, float x, float center_y, float width, IDWriteTextFormat* format,
                         D2D1_COLOR_F ink, std::optional<DWRITE_TEXT_ALIGNMENT> alignment) {
     if (value.empty() || width <= 0 || !format) return;
+#ifdef LAUNCHME_UI_TEST
+    text_overflow::check(dwrite_.Get(), value, format, width);
+#endif
     const auto metrics = typeMetrics(format);
     // Cached per alignment override: one variant per value, so a centred and a leading copy of
     // the same label never share (and re-align) one layout.
@@ -253,6 +263,9 @@ float Renderer::textGroup(const std::wstring& title, const std::wstring& descrip
                           D2D1_COLOR_F body_ink, int max_lines, bool top_aligned, float gap) {
     const auto head = typeMetrics(title_font), body = typeMetrics(body_font);
     width = std::max(0.0f, width);
+#ifdef LAUNCHME_UI_TEST
+    if (!description.empty() && max_lines > 0) text_overflow::check(dwrite_.Get(), description, body_font, width, max_lines);
+#endif
     ComPtr<IDWriteTextLayout> paragraph;
     int lines = 0;
     if (!description.empty() && max_lines > 0 && width > 0 &&
@@ -278,6 +291,9 @@ float Renderer::textGroup(const std::wstring& title, const std::wstring& descrip
 void Renderer::labelLine(const std::wstring& value, float x, float center_y, float width, IDWriteTextFormat* format, D2D1_COLOR_F ink,
                          std::optional<DWRITE_TEXT_ALIGNMENT> alignment) {
     if (value.empty() || width <= 0 || !format) return;
+#ifdef LAUNCHME_UI_TEST
+    const text_overflow::Allow smaller(1.25f);
+#endif
     const float advance = textAdvance(value, format);
     if (advance <= width) { textLine(value, x, center_y, width, format, ink, alignment); return; }
     const float scale = std::max(0.8f, width / (advance + 1));
@@ -292,6 +308,9 @@ void Renderer::labelLine(const std::wstring& value, float x, float center_y, flo
 
 void Renderer::fadingLine(const std::wstring& value, float x, float center_y, float width, IDWriteTextFormat* format, D2D1_COLOR_F ink, bool moving,
                           std::optional<DWRITE_TEXT_ALIGNMENT> alignment) {
+#ifdef LAUNCHME_UI_TEST
+    const text_overflow::Allow moves(1000);
+#endif
     const float advance = format ? textAdvance(value, format) : 0;
     constexpr float speed = 46, hold = 2.0f;
     const float fade = std::min(34.0f, width * 0.2f); // Narrow boxes (a category pill) keep most of the name visible.

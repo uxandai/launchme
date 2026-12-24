@@ -360,8 +360,11 @@ void Renderer::drawDesktopQuick(const View& view) {
                 if (on || over) quick_tip = {tr(names[k]), b};
             }
         }
-        const float detail_w = std::min(180.0f, textAdvance(item.detail, desktop_small_font_.Get()) + 4);
-        textLine(item.title, r.left + 46, rcy, end + 12 - r.left - 46 - detail_w - 20, selected ? desktop_strong_font_.Get() : desktop_font_.Get(), palette::text());
+        // The words at the right get what the title leaves them, 180 at least.
+        auto* const title_font = selected ? desktop_strong_font_.Get() : desktop_font_.Get();
+        const float room = end - r.left - 46 - 20;
+        const float detail_w = std::min(std::max(180.0f, room - textAdvance(item.title, title_font) - 4), textAdvance(item.detail, desktop_small_font_.Get()) + 4);
+        textLine(item.title, r.left + 46, rcy, room + 12 - detail_w, title_font, palette::text());
         textLine(item.detail, end - detail_w, rcy, detail_w, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
     // What the keys do.

@@ -127,7 +127,7 @@ void Launcher::saveCheck(const Game& game) {
             }
             InvalidateRect(app.hwnd_, nullptr, FALSE);
         });
-    });
+    }, workFailed([key](Launcher& app) { if (app.saves_.check.key == key) app.saves_.check.running = false; if (app.settingsOpen()) app.buildSettingsRows(); }));
     if (!started) check.running = false;
     if (settingsOpen() && savesPage()) buildSettingsRows();
     InvalidateRect(hwnd_, nullptr, FALSE);

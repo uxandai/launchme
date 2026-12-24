@@ -224,7 +224,8 @@ void Renderer::drawPlatformBadge() {
     const auto found = platform_badges_.find(name);
     const bool grid = gridScreen(context_->screen);
     const float top = context_->screen == ScreenMode::library ? 106.0f :
-                      grid || context_->flix || context_->metro ? 42.0f : viewport_.height - 68.0f - (context_->hints.empty() ? 0.0f : 30.0f);
+                      context_->flix || (context_->metro && !context_->home_tabs.empty()) ? 35.0f : // On the line of the tabs.
+                      grid || context_->metro ? 42.0f : viewport_.height - 68.0f - (context_->hints.empty() ? 0.0f : 30.0f);
     const float right = viewport_.width - 57.0f;
     if (found == platform_badges_.end() || !found->second.bitmap || wordOnlyBadge(name)) {
         // A studio's mark until its logo arrives: its name, never its key ("publisher:capcom").
@@ -270,9 +271,9 @@ void Renderer::drawCategoryRail() {
             const float center = layout.rowTop(i) + category_rail::Layout::row_height * 0.5f;
             const auto& name = (*context_->categories)[i];
             const float light = active ? 0.97f : 0.52f;
-            textLine(name, layout.left, center, layout.right() - layout.left,
-                     active ? category_active_font_.Get() : sidebar_font_.Get(),
-                     on_pill ? pill_ink : color(light, light, light, alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            fadingLine(name, layout.left, center, layout.right() - layout.left,
+                       active ? category_active_font_.Get() : sidebar_font_.Get(),
+                       on_pill ? pill_ink : color(light, light, light, alpha), active, DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
     };
     drawLabels(false);
@@ -320,10 +321,13 @@ void Renderer::drawCategoryMenu() {
     for (size_t i = 0; i < context_->categories->size(); ++i) {
         const float y = top + i * category_menu::row_height - context_->category_scroll;
         if (y > height || y + category_menu::row_height < 40) continue;
-        text((*context_->categories)[i], x + 42, y + 17, width - 82, 42,
-             sidebar_font_.Get(), color(i == static_cast<size_t>(context_->category_cursor) ? 0.97f : 0.75f,
-                                      i == static_cast<size_t>(context_->category_cursor) ? 0.97f : 0.75f,
-                                      i == static_cast<size_t>(context_->category_cursor) ? 0.97f : 0.75f));
+        const bool chosen = i == static_cast<size_t>(context_->category_cursor);
+        const float light = chosen ? 0.97f : 0.75f;
+        const auto& name = (*context_->categories)[i];
+        const float center = y + category_menu::row_height * 0.5f, room = width - 82;
+        // A little too long: a size down. Longer: it fades out, and the chosen one glides by.
+        if (textAdvance(name, sidebar_font_.Get()) <= room * 1.2f) labelLine(name, x + 42, center, room, sidebar_font_.Get(), color(light, light, light));
+        else fadingLine(name, x + 42, center, room, sidebar_font_.Get(), color(light, light, light), chosen);
     }
     target_->PopAxisAlignedClip();
 }

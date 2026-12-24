@@ -53,7 +53,7 @@ void Launcher::installLudusavi() {
             app.saveCenterLoad(true);
             if (app.settingsOpen()) app.buildSettingsRows();
         });
-    })) ludusavi_busy_ = false;
+    }, workFailed([](Launcher& app) { app.ludusavi_busy_ = false; app.showNotification(NotificationKind::error, L"Ludusavi", tr(L"Nie udało się pobrać Ludusavi")); if (app.settingsOpen()) app.buildSettingsRows(); }))) ludusavi_busy_ = false;
 }
 
 void Launcher::openLudusavi() {
@@ -108,7 +108,11 @@ std::wstring Launcher::ludusaviPaneLabel(const Game& game) const {
 void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::wstring& backup) {
     if (!quiet && !profileMay(profiles::Action::settings)) return; // The quiet ones, around a game, are Launchme's own.
     const auto key = gameKey(game);
-    if (key.empty() || !isGame(game)) return;
+    if (key.empty() || !isGame(game) || saves_.busy.contains(key)) return;
+    if (restore && sessionState(game) != SessionState::none) { // Started since the question was asked, from the phone say.
+        showNotification(NotificationKind::error, game.name, tr(L"Zamknij grę przed przywróceniem zapisów."), 0, {NoticeTarget::Action::temporary});
+        return;
+    }
     if (ownSaves(game)) { emulatorGameSaves(game, restore, quiet, backup); return; }
     const auto program = ludusaviProgram();
     if (program.empty()) {
@@ -182,7 +186,12 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::
             app.showNotification(NotificationKind::download, name, (restore ? tr(L"Przywrócono zapisy: ") : tr(L"Kopia zapisów: ")) + detail, 0, {NoticeTarget::Action::history});
             app.saveCenterLoad(true);
         });
-    });
+    }, workFailed([key, name, restore](Launcher& app) {
+        app.saves_.busy.erase(key);
+        if (!restore) app.save_backup_states_.erase(key);
+        app.showNotification(NotificationKind::error, name, restore ? tr(L"Nie udało się przywrócić zapisów.") : tr(L"Nie udało się zrobić kopii zapisów."));
+        if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
+    }));
 }
 
 // An emulated game's saves: found where its emulator keeps them, copied into Launchme's own backups (a
@@ -266,7 +275,12 @@ void Launcher::emulatorGameSaves(const Game& game, bool restore, bool quiet, con
                                      0, {NoticeTarget::Action::history});
             app.saveCenterLoad(true);
         });
-    });
+    }, workFailed([key, name, restore](Launcher& app) {
+        app.saves_.busy.erase(key);
+        if (!restore) app.save_backup_states_.erase(key);
+        app.showNotification(NotificationKind::error, name, restore ? tr(L"Nie udało się przywrócić zapisów.") : tr(L"Nie udało się zrobić kopii zapisów."));
+        if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
+    }));
 }
 
 void Launcher::askRestoreSaves(const Game& game) {

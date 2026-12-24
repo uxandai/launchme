@@ -27,14 +27,36 @@ int LauncherUiTest::newViews(HWND window) {
         {1086940, L"Baldur's Gate 3", L"2023-08-03", L"RPG", 8400}, {620, L"Portal 2", L"2011-04-18", L"Logiczne", 900}, {632470, L"Disco Elysium", L"2019-10-15", L"RPG", 2100},
         {753640, L"Outer Wilds", L"2020-06-18", L"Przygodowe", 1740}, {105600, L"Terraria", L"2011-05-16", L"Akcja, Przygodowe", 3300}, {268910, L"Cuphead", L"2017-09-29", L"Akcja", 960},
         {391540, L"Undertale", L"2015-09-15", L"RPG", 780}, {400, L"Portal", L"2007-10-10", L"Logiczne", 420}, {1888930, L"The Last of Us Part I", L"2023-03-28", L"Akcja", 1320}};
+    // The website's pictures: the same library in English (LAUNCHME_UI_LANGUAGE=en).
+    const char* const language = std::getenv("LAUNCHME_UI_LANGUAGE");
+    const bool english = language && std::string_view(language) == "en";
+    const auto genres = [&](std::wstring value) {
+        if (!english) return value;
+        for (const auto& [polish, other] : {std::pair{L"Akcja", L"Action"}, std::pair{L"Przygodowe", L"Adventure"}, std::pair{L"Symulacje", L"Simulation"}, std::pair{L"Platformowe", L"Platformer"}, std::pair{L"Logiczne", L"Puzzle"}})
+            if (const auto at = value.find(polish); at != std::wstring::npos) value.replace(at, std::wcslen(polish), other);
+        return value;
+    };
+    const auto about = [&](uint32_t id) -> const wchar_t* {
+        switch (id) {
+        case 292030: return english ? L"You are Geralt of Rivia, a hunter of monsters for hire. Somewhere across a land at war is Ciri, and the Wild Hunt is looking for her too."
+                                    : L"Jesteś Geraltem z Rivii, zabójcą potworów na zlecenie. Gdzieś w kraju ogarniętym wojną jest Ciri, a Dziki Gon też jej szuka.";
+        case 1086940: return english ? L"Gather your party and return to the Forgotten Realms. Every choice counts, and so does every roll of the dice."
+                                     : L"Zbierz drużynę i wróć do Zapomnianych Krain. Liczy się każdy wybór i każdy rzut kością.";
+        case 1145360: return english ? L"Fight your way out of the Underworld. If it doesn't work, you wake up at home and try again."
+                                     : L"Wywalcz sobie drogę z Podziemia. Jeśli się nie uda, budzisz się w domu i próbujesz jeszcze raz.";
+        case 1245620: return english ? L"Rise, Tarnished, and cross the Lands Between on your way to the Elden Ring."
+                                     : L"Powstań, Zmatowiały, i przemierz Ziemie Pomiędzy w drodze do Eldeńskiego Kręgu.";
+        default: return english ? L"One more hour, and then really to bed." : L"Jeszcze godzinka i naprawdę do łóżka.";
+        }
+    };
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
     for (const auto& title : titles) {
-        Game game{title.id, title.name};
+        Game game{title.id, english && title.id == 292030 ? L"The Witcher 3: Wild Hunt" : title.name};
         const auto index = static_cast<uint32_t>(&title - titles);
         game.last_played = 1000 - index; game.installed = index % 6 != 5;
         library->games.push_back(std::move(game));
     }
-    library->collections.push_back(SteamCollection{L"Na kanapę", {1145360, 504230, 588650, 268910}, "couch"});
+    library->collections.push_back(SteamCollection{english ? L"Couch co-op" : L"Na kanapę", {1145360, 504230, 588650, 268910}, "couch"});
     library->collections.push_back(SteamCollection{L"RPG", {1245620, 1091500, 292030, 1086940}, "rpg"});
     app.onLibrary(std::move(library));
     const auto file = [&](uint32_t id, const wchar_t* name) {
@@ -63,9 +85,9 @@ int LauncherUiTest::newViews(HWND window) {
         if (title == std::end(titles)) return;
         auto message = std::make_unique<PreviewMessage>();
         message->generation = app.preview_.generation(); message->app_id = game.app_id;
-        message->details.release_date = title->date; message->details.genres = title->genres; message->details.playtime_minutes = title->minutes;
+        message->details.release_date = title->date; message->details.genres = genres(title->genres); message->details.playtime_minutes = title->minutes;
         message->details.achievements_total = 42; message->details.achievements_unlocked = 17;
-        message->details.description = L"Wyrusz w świat pełen tajemnic, walk i spotkań, które zostają w pamięci na długo. Każda droga prowadzi do nowej historii, a o tym, jak się skończy, decydujesz tylko Ty.";
+        message->details.description = about(game.app_id);
         app.onPreview(std::move(message));
     };
 

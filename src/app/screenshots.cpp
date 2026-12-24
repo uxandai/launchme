@@ -35,6 +35,19 @@ ImageBytes readScreenshotFile(const std::filesystem::path& file, const std::file
 namespace {
 constexpr uint64_t capture_cooldown_ms = 900;
 
+// A button the menus live on is no shortcut by itself: every press would take a picture and do nothing else.
+bool usablePadChord(uint32_t buttons, bool lt) {
+    constexpr uint32_t menus = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START |
+        XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT;
+    if (lt) return true;
+    return buttons && ((buttons & (buttons - 1)) || !(buttons & menus));
+}
+// The same for the keyboard, where the shortcut works in every program: a key that writes or moves needs Ctrl, Alt or Win.
+bool usableKeyChord(uint32_t mods, uint32_t vk) {
+    if (mods & (MOD_CONTROL | MOD_ALT | MOD_WIN)) return true;
+    return (vk >= VK_F1 && vk <= static_cast<uint32_t>(VK_F1) + 23) || vk == VK_SNAPSHOT || vk == VK_INSERT || vk == VK_PAUSE || vk == VK_SCROLL;
+}
+
 bool isModifierVk(uint32_t vk) {
     return vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT ||
            vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL ||
@@ -126,7 +139,7 @@ bool Launcher::screenshotKeyBinding(uint32_t& mods, uint32_t& vk) const {
 }
 
 bool Launcher::screenshotPadBinding(uint32_t& buttons, bool& lt) const {
-    if (settings_.screenshot_custom_pad || settings_.screenshot_custom_pad_lt) {
+    if (usablePadChord(settings_.screenshot_custom_pad, settings_.screenshot_custom_pad_lt)) { // Older versions recorded the A that began it.
         buttons = settings_.screenshot_custom_pad;
         lt = settings_.screenshot_custom_pad_lt;
         return true;
@@ -210,12 +223,21 @@ bool Launcher::pollScreenshotPad(const PadReading& reading) {
     if (screenshots_.record_mode == ScreenshotsState::RecordMode::pad) {
         const uint16_t btns = reading.buttons;
         const bool lt = reading.left_trigger;
-        if (btns || lt) {
+        if (!screenshots_.pad_record_ready) { screenshots_.pad_record_ready = !btns && !lt; return true; }
+        const bool held = btns || lt, usable = usablePadChord(screenshots_.pad_record_buttons | btns, screenshots_.pad_record_lt || lt);
+        if (!held && !usable && screenshots_.pad_record_buttons) { // B calls it off, another one alone is asked for again.
+            const bool off = screenshots_.pad_record_buttons == XINPUT_GAMEPAD_B;
+            screenshots_.pad_record_started = 0;
+            screenshots_.pad_record_buttons = 0;
+            if (off) { screenshots_.record_mode = ScreenshotsState::RecordMode::none; buildSettingsRows(); audio_.navigate(); }
+            else showNotification(NotificationKind::error, tr(L"Skrót zrzutu ekranu"), tr(L"Przytrzymaj dwa przyciski naraz."));
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        } else if (held) {
             const uint64_t now = GetTickCount64();
             if (!screenshots_.pad_record_started) screenshots_.pad_record_started = now;
             screenshots_.pad_record_buttons |= btns;
             screenshots_.pad_record_lt |= lt;
-            if (now - screenshots_.pad_record_started >= 400) {
+            if (usable && now - screenshots_.pad_record_started >= 400) {
                 settings_.screenshot_custom_pad = screenshots_.pad_record_buttons;
                 settings_.screenshot_custom_pad_lt = screenshots_.pad_record_lt;
                 screenshots_.record_mode = ScreenshotsState::RecordMode::none;
@@ -259,7 +281,7 @@ bool Launcher::pollScreenshotPad(const PadReading& reading) {
     return true;
 }
 
-bool Launcher::screenshotsRecordKey(WPARAM key) {
+bool Launcher::screenshotsRecordKey(WPARAM key, bool repeated) {
     if (screenshots_.record_mode == ScreenshotsState::RecordMode::none) return false;
     if (key == VK_ESCAPE) {
         screenshots_.record_mode = ScreenshotsState::RecordMode::none;
@@ -272,11 +294,15 @@ bool Launcher::screenshotsRecordKey(WPARAM key) {
     }
     if (screenshots_.record_mode != ScreenshotsState::RecordMode::keyboard) return false;
     const uint32_t vk = static_cast<uint32_t>(key);
-    if (isModifierVk(vk)) return true; // Wait for the non-modifier key.
+    if (repeated || isModifierVk(vk)) return true; // The Enter that began it, still held; or wait for the non-modifier key.
     uint32_t mods = 0;
     if (GetKeyState(VK_CONTROL) & 0x8000) mods |= MOD_CONTROL;
     if (GetKeyState(VK_MENU) & 0x8000) mods |= MOD_ALT;
     if (GetKeyState(VK_SHIFT) & 0x8000) mods |= MOD_SHIFT;
+    if (!usableKeyChord(mods, vk)) {
+        showNotification(NotificationKind::error, tr(L"Skrót zrzutu ekranu"), tr(L"Ten klawisz potrzebuje Ctrl albo Alt."));
+        return true;
+    }
     settings_.screenshot_custom_vk = vk;
     settings_.screenshot_custom_mods = mods;
     screenshots_.record_mode = ScreenshotsState::RecordMode::none;
@@ -387,23 +413,21 @@ void Launcher::refreshScreenshots() {
     screenshots_.ui.loading = true;
     screenshots_.scan_busy = true;
     const uint64_t generation = ++screenshots_.scan_generation;
-    auto post = uiPost();
-    work_.start([post, generation, opts = screenshotScanOptions()]() mutable {
-        auto entries = screenshots::scanAll(opts);
-        post([generation, entries = std::move(entries)](Launcher& app) mutable {
-            if (generation != app.screenshots_.scan_generation) return;
-            app.screenshots_.scan_busy = false;
-            app.screenshots_.scanned_once = true;
-            app.screenshots_.ui.loading = false;
-            app.screenshots_.ui.all = std::move(entries);
-            app.screenshots_.ui.rebuildVisible();
-            if (app.screenshots_.ui.visible.empty() && app.screenshots_.ui.header_focus < 0)
-                app.screenshots_.ui.header_focus = 0;
-            app.syncScreenshotGroupCovers();
-            app.syncScreenshotThumbnails(true);
-            if (app.screenshots_.ui.viewer_open) app.requestScreenshotFull();
-            InvalidateRect(app.hwnd_, nullptr, FALSE);
-        });
+    runOnWorker([opts = screenshotScanOptions()] { return screenshots::scanAll(opts); },
+                [generation, revision = screenshots_.revision](Launcher& app, std::optional<std::vector<screenshots::Entry>> entries) {
+        if (generation != app.screenshots_.scan_generation) return;
+        if (entries && revision != app.screenshots_.revision) { app.refreshScreenshots(); return; } // One taken or deleted meanwhile: looked for too early.
+        app.screenshots_.scan_busy = false;
+        app.screenshots_.scanned_once = true;
+        app.screenshots_.ui.loading = false;
+        if (entries) app.screenshots_.ui.change([&](auto& all) { all = std::move(*entries); });
+        ++app.screenshots_.revision;
+        if (app.screenshots_.ui.visible.empty() && app.screenshots_.ui.header_focus < 0)
+            app.screenshots_.ui.header_focus = 0;
+        app.syncScreenshotGroupCovers();
+        app.syncScreenshotThumbnails(true);
+        if (app.screenshots_.ui.viewer_open) app.requestScreenshotFull();
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
     });
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -647,13 +671,22 @@ void Launcher::captureScreenshot(bool manual_button) {
                                      {NoticeTarget::Action::screenshots, saved->game_key}) && thumb)
                 app.notifications_.back().cover = thumb;
             // Prepend to the gallery immediately so the newest screenshot appears on top.
-            app.screenshots_.ui.all.insert(app.screenshots_.ui.all.begin(), *saved);
-            app.screenshots_.ui.rebuildVisible();
+            app.screenshots_.ui.change([&](auto& all) {
+                std::erase_if(all, [&](const screenshots::Entry& e) { return e.id == saved->id; }); // A scan may have found it first.
+                all.insert(all.begin(), *saved);
+            });
+            ++app.screenshots_.revision;
             if (app.screenshotsOpen()) {
                 app.syncScreenshotGroupCovers();
                 app.syncScreenshotThumbnails(true);
                 if (app.screenshots_.ui.viewer_open) app.requestScreenshotFull();
             }
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+    }, [post](std::exception_ptr) { // As when the picture is too big for the memory left: the next one may be taken.
+        post([](Launcher& app) {
+            app.screenshots_.ui.capturing = false;
+            app.showNotification(NotificationKind::error, tr(L"Nie udało się zapisać zrzutu ekranu"), L"");
             InvalidateRect(app.hwnd_, nullptr, FALSE);
         });
     });
@@ -676,8 +709,8 @@ void Launcher::deleteSelectedScreenshot() {
                 InvalidateRect(app.hwnd_, nullptr, FALSE);
                 return;
             }
-            std::erase_if(app.screenshots_.ui.all, [&](const screenshots::Entry& e) { return e.id == id; });
-            app.screenshots_.ui.rebuildVisible();
+            ++app.screenshots_.revision;
+            app.screenshots_.ui.change([&](auto& all) { std::erase_if(all, [&](const screenshots::Entry& e) { return e.id == id; }); });
             app.screenshots_.full_loaded_id.clear();
             app.renderer_.clearScreenshotFull();
             if (app.screenshotsOpen()) {

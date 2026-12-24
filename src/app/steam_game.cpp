@@ -133,7 +133,12 @@ void Launcher::steamGameLoad() {
             InvalidateRect(launcher.hwnd_, nullptr, FALSE);
         };
         if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([generation](Launcher& app) {
+        auto& state = app.steam_game_;
+        if (state.generation != generation) return;
+        state.loading = false; state.failed = true;
+        if (app.settingsOpen()) app.buildSettingsRows();
+    }));
 }
 
 void Launcher::steamGameApply(config::Pending change) {

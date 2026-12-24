@@ -91,7 +91,7 @@ void Renderer::drawLibraryControls() {
             textLine(std::to_wstring(count), bx - 11, cy, 22, friend_status_font_.Get(), focused ? gray(0.96f, alpha) : gray(0.05f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             text_right = bx - 16;
         }
-        text(library_view::label(state.options.order), fx + 14, r.top, text_right - (fx + 14), r.bottom - r.top, action_font_.Get(), filter_ink);
+        labelLine(library_view::label(state.options.order), fx + 14, (r.top + r.bottom) * 0.5f, text_right - (fx + 14), action_font_.Get(), filter_ink);
         line(chevron - 6, cy - 3, chevron, cy + 3, filter_ink, 1.5f);
         line(chevron, cy + 3, chevron + 6, cy - 3, filter_ink, 1.5f);
     }
@@ -602,7 +602,7 @@ float Renderer::drawLibraryStats(float left, float top, float right, float alpha
     for (size_t i = 0; i < shown; ++i) {
         const float x = left + static_cast<float>(i) * (each + gap);
         labelLine(stats[i].label, x, top + 24, each, friend_section_font_.Get(), palette::muted(alpha));
-        textLine(stats[i].value, x, top + 50, each, category_font_.Get(), palette::text(alpha));
+        labelLine(stats[i].value, x, top + 50, each, category_font_.Get(), palette::text(alpha));
         if (stats[i].share < 0) continue;
         const auto bar = D2D1::RectF(x, top + 68, x + std::min(each, 180.0f), top + 72);
         brush(gray(1, 0.12f * alpha)); target_->FillRoundedRectangle(corners::rect(bar, 2, 2), solid_.Get());
@@ -1081,7 +1081,7 @@ void Renderer::drawOverviewPanel() {
     }
     const auto caption = [&](settings_ui::Rect r, const std::wstring& label, int index, bool enabled) {
         const float inset = (r.bottom - r.top) * 0.5f;
-        textLine(label, r.left + inset, (r.top + r.bottom) * 0.5f, r.right - r.left - 2 * inset, action_font_.Get(), // Semibold, as the other buttons.
+        labelLine(label, r.left + inset, (r.top + r.bottom) * 0.5f, r.right - r.left - 2 * inset, action_font_.Get(), // Semibold, as the other buttons.
                  buttonInk(focused == index ? 1.0f : 0.0f, enabled), DWRITE_TEXT_ALIGNMENT_CENTER);
     };
     caption(details_button, tr(L"Szczegóły"), 0, true);

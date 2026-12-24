@@ -334,7 +334,8 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
     text(title, left, foot + 64, inner, 24, friend_status_font_.Get(), gray(0.70f));
     // A sentence (why there is nothing to show) is too long for the big letters.
     const bool sentence = caption.empty() && textAdvance(value, tile_value_font_.Get()) > inner * 1.8f;
-    text(value, left, foot + 89, inner, caption.empty() ? 62.0f : 32.0f, sentence ? toast_sub_font_.Get() : tile_value_font_.Get(), value_ink);
+    if (sentence) paragraph(value, left, foot + 90, inner, toast_sub_font_.Get(), value_ink, 3);
+    else text(value, left, foot + 89, inner, caption.empty() ? 62.0f : 32.0f, tile_value_font_.Get(), value_ink);
     if (!caption.empty()) text(caption, left, foot + 126, inner, 22, toast_sub_font_.Get(), gray(0.58f));
     editBadge();
 }

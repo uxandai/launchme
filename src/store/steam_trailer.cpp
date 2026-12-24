@@ -5,6 +5,7 @@
 #include "../platform/atomic_file.hpp"
 #include "../platform/video_manifest.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/dir_walk.hpp"
 
 #include <algorithm>
 #include <array>
@@ -360,8 +361,7 @@ void trimTrailers(std::span<const std::filesystem::path> folders, uint64_t limit
     std::vector<Item> items;
     uint64_t total = 0;
     for (const auto& videos : folders) {
-        std::error_code ec;
-        for (const auto& entry : std::filesystem::directory_iterator(videos, ec)) {
+        for (const auto& entry : dir_walk::Entries(videos)) {
             std::error_code item;
             if (!entry.is_regular_file(item) || entry.path().extension() != L".mp4") continue;
             const auto size = entry.file_size(item);

@@ -434,11 +434,13 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
         if (!node.memory_tier.empty()) {
             if (const float w = badge(meta_x, head_y, node.memory_tier, false, head_right); w > 0) meta_x += w + 8.0f;
         }
+        // The date keeps its room: the last badge goes first when the line is full.
+        const float date_w = node.when.empty() || node.when == node.category ? 0.0f : textAdvance(node.when, desktop_body_font_.Get()) + 4.0f;
         if (!node.feeling_label.empty() && !node.masked) { // How she felt is part of the secret too.
-            if (const float w = badge(meta_x, head_y, node.feeling_label, false, head_right); w > 0) meta_x += w + 12.0f;
+            if (const float w = badge(meta_x, head_y, node.feeling_label, false, head_right - (date_w > 0 ? date_w + 14.0f : 0.0f)); w > 0) meta_x += w + 12.0f;
         }
-        if (!node.when.empty() && node.when != node.category)
-            textLine(node.when, meta_x + 2.0f, head_y, head_right - meta_x - 2.0f, desktop_body_font_.Get(), palette::muted(alpha));
+        if (date_w > 0 && head_right - meta_x - 2.0f >= date_w * 0.8f)
+            labelLine(node.when, meta_x + 2.0f, head_y, head_right - meta_x - 2.0f, desktop_body_font_.Get(), palette::muted(alpha));
         namespace glyph = desktop_ui::glyph;
         const auto actionButton = [&](D2D1_RECT_F r, const std::wstring& label, wchar_t icon, int hit, bool danger) {
             const bool hovered = chat.mind_hover == hit;

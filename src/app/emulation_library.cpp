@@ -59,7 +59,7 @@ void Launcher::startRomScan() {
             app.onRomScan(generation, std::move(setup), std::move(*games));
         };
         if (PostMessageW(window, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
-    });
+    }, workFailed([generation](Launcher& app) { if (generation == app.rom_scan_generation_) app.rom_scanning_ = false; }));
 }
 
 void Launcher::onRomScan(uint64_t generation, std::shared_ptr<const emulation_scan::Setup> setup, std::vector<Game> games) {

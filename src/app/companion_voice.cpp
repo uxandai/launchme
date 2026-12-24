@@ -149,7 +149,7 @@ void Launcher::companionSpeakLines(const std::vector<companion::Line>& lines) {
             if (!cancel->load()) post(std::move(message));
             if (failed) break; // The service refuses: her text goes on without a voice.
         }
-    });
+    }, workFailed([generation = voice.generation](Launcher& app) { if (app.companion_.voice.generation == generation) app.companion_.voice.pending = false; }));
 }
 
 void Launcher::companionVoiceTest() {

@@ -7,6 +7,7 @@
 #include "../platform/text_encoding.hpp"
 #include "../platform/updater.hpp"
 #include "../platform/zip_archive.hpp"
+#include "../platform/dir_walk.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -122,7 +123,7 @@ Result install(const std::filesystem::path& root, Pack pack, const Entry& entry,
     if (ec) return Result::storage;
     // The .part is named by the digest: a different build of the pack never resumes from the old bytes.
     const auto partial = root / (std::wstring(folderName(pack)) + L"-" + text_encoding::wideLenient(entry.sha256.substr(0, 16)) + L".zip.part");
-    for (const auto& item : std::filesystem::directory_iterator(root, ec)) // Leftovers of earlier builds.
+    for (const auto& item : dir_walk::Entries(root)) // Leftovers of earlier builds.
         if (const auto name = item.path().filename().wstring(); name.starts_with(std::wstring(folderName(pack)) + L"-") && name.ends_with(L".part") && item.path() != partial)
             std::filesystem::remove(item.path(), ec);
     const auto error = download(assetUrl(entry.file), partial, entry.size, cancel, progress, allowedUrl);

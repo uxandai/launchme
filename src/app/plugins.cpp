@@ -8,6 +8,7 @@
 #include <shellapi.h>
 #ifdef __APPLE__
 #include "../platform/process_spawn.hpp"
+#include "../platform/dir_walk.hpp"
 #elif !defined(_WIN32)
 #include <gio/gio.h>
 #endif
@@ -86,8 +87,8 @@ void Launcher::initializePlugins() {
             // Every package shipped next to the EXE (plugin-packages/<id>.zip), in a stable order.
             std::vector<std::filesystem::path> packages;
             std::error_code missing;
-            for (const auto& entry : std::filesystem::directory_iterator(bundle, missing))
-                if (entry.is_regular_file() && _wcsicmp(entry.path().extension().wstring().c_str(), L".zip") == 0) packages.push_back(entry.path());
+            for (const auto& entry : dir_walk::Entries(bundle))
+                if (entry.is_regular_file(missing) && _wcsicmp(entry.path().extension().wstring().c_str(), L".zip") == 0) packages.push_back(entry.path());
             std::sort(packages.begin(), packages.end());
             for (const auto& package : packages) manager.ensureBundled(text_encoding::utf8(package.stem().wstring()), package);
         } catch (const std::exception& error) { initial->error = error.what(); }
@@ -279,7 +280,7 @@ std::optional<plugins::Action> Launcher::selectedLaunchProvider(const Game& game
     return std::nullopt;
 }
 void Launcher::pluginLaunch(const Game& game, const plugins::Action& provider) {
-    if (plugins_busy_) { showNotification(NotificationKind::error, tr(L"Wtyczki"), tr(L"Wtyczki są zajęte"), 0, {NoticeTarget::Action::temporary}); return; }
+    if (plugins_busy_) { showNotification(NotificationKind::error, tr(L"Pluginy"), tr(L"Pluginy są zajęte"), 0, {NoticeTarget::Action::temporary}); return; }
     if (const auto it = game_sessions_.find(gameKey(game)); it != game_sessions_.end() && it->second.running()) return;
     plugins::Job job; job.kind = plugins::Job::Kind::launch; job.plugin = provider.plugin; job.key = provider.item.id; job.game = game;
     job.value = object();

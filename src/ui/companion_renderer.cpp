@@ -232,7 +232,7 @@ D2D1_RECT_F Renderer::drawSpeechBubble(const std::wstring& value, bool typing, f
     }
     target_->SetTransform(current);
     const Glass glass{shape, glass_level_ > 0.01f && frostCapture(shape.Get(), glassBlur(20))};
-    glassFill(glass, D2D1::ColorF(0.02f, 0.022f, 0.03f, glass.frosted ? 0.86f : 0.94f), alpha);
+    glassFill(glass, D2D1::ColorF(0.02f, 0.022f, 0.03f, glass.frosted ? 0.93f : 0.96f), alpha);
     brush(gray(1, 0.16f * alpha)); target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f);
     if (typing) {
         for (int i = 0; i < 3; ++i) {

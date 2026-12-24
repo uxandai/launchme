@@ -88,7 +88,9 @@ void Renderer::drawDrawerPage(float x) {
         const bool focused = state.focus == i && !context_->panel_away;
         const float left = r.left + padding, right = r.right - padding, mid = (r.top + r.bottom) * 0.5f, dim = row.enabled ? 1.0f : 0.5f;
         if (row.kind == Kind::note) {
-            sentence(row.text, left, r.top + 6, right - left, r.bottom - r.top - 6, gray(0.58f));
+            friend_status_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+            text(row.text, r.left + 2, r.top + 4, r.right - r.left - 4, r.bottom - r.top - 4, friend_status_font_.Get(), gray(0.68f));
+            friend_status_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
             continue;
         }
         if (row.kind == Kind::pictures) { // Two screenshots, whole in the row's height.

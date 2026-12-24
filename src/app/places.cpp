@@ -24,6 +24,11 @@ bool Launcher::refreshPlaces(bool now) {
         const auto found = std::find_if(categories_.begin(), categories_.end(), [&](const Category& one) { return one.id == id; });
         return found == categories_.end() ? nullptr : &*found;
     };
+    const auto names = [](const Category& one) { // What is behind the tile: the first ones by name.
+        std::wstring text;
+        for (const auto& game : one.games) if (game.kind != GameKind::back && !game.name.empty()) { text += (text.empty() ? L"" : L", ") + game.name; if (text.size() > 60) break; }
+        return text;
+    };
     if (!public_library_.empty()) {
         auto& tile = add(Id::library, tr(L"Wszystkie gry"), gamesLabel(static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(), [](const Game& game) { return isGame(game) && !appEntry(game); }))), glyph::library, 2);
         // Four covers which are not in the row above: the longest played ones.
@@ -64,18 +69,18 @@ bool Launcher::refreshPlaces(bool now) {
     if (profileAllows(profiles::Action::friends)) {
         const auto playing = std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const FriendInfo& person) { return !person.game.empty(); });
         const auto online = std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const FriendInfo& person) { return person.status > 0; });
-        add(Id::friends, tr(L"Znajomi"), playing ? std::wstring(tr(L"Grają teraz: ")) + std::to_wstring(playing) : online ? std::wstring(tr(L"Dostępni: ")) + std::to_wstring(online) : std::wstring{}, glyph::people);
+        add(Id::friends, tr(L"Znajomi"), playing ? std::wstring(tr(L"Grają teraz: ")) + std::to_wstring(playing) : online ? std::wstring(tr(L"Dostępni: ")) + std::to_wstring(online) : std::wstring(tr(L"Kto gra i w co")), glyph::people);
     }
     if (settings_.companion) add(Id::assistant, companion::name(companionLook()), tr(L"Zapytaj ją o grę"), 0xE8F2);
-    if (const auto* consoles = category("emulation")) add(Id::emulation, consoles->title, std::wstring(tr(L"Konsole: ")) + std::to_wstring(consoles->games.size()), glyph::tv);
-    if (const auto* stores = category("pc-platforms")) add(Id::platforms, stores->title, std::wstring(tr(L"Platformy: ")) + std::to_wstring(stores->games.size()), glyph::monitor);
-    if (const auto* own = category("collections")) add(Id::collections, own->title, std::wstring(tr(L"Kolekcje: ")) + std::to_wstring(own->games.size()), glyph::folder);
+    if (const auto* consoles = category("emulation")) add(Id::emulation, consoles->title, names(*consoles), glyph::tv);
+    if (const auto* stores = category("pc-platforms")) add(Id::platforms, stores->title, names(*stores), glyph::monitor);
+    if (const auto* own = category("collections")) add(Id::collections, own->title, names(*own), glyph::folder);
     const auto taken = [&] { int cells = 0; for (const auto& tile : tiles) cells += tile.columns; return cells; };
     constexpr int room = hub_layout::Layout::place_columns * hub_layout::Layout::place_rows;
     const bool settings = profileAllows(profiles::Action::settings);
     if (taken() + (settings ? 1 : 0) > room) for (auto& tile : tiles) if (tile.id == Id::screenshots) tile.columns = 1;
     if (taken() + (settings ? 1 : 0) < room) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
-    if (settings) add(Id::settings, tr(L"Ustawienia"), {}, glyph::settings);
+    if (settings) add(Id::settings, tr(L"Ustawienia"), tr(L"Wygląd, dźwięk, konta"), glyph::settings);
     // Two full rows: what is missing here makes the last tiles wider.
     for (int guard = 0; taken() < room && guard < 4 && !tiles.empty(); ++guard) {
         const auto narrow = std::find_if(tiles.rbegin(), tiles.rend(), [](const auto& tile) { return tile.columns == 1; });
@@ -87,12 +92,13 @@ bool Launcher::refreshPlaces(bool now) {
     };
     if (tiles.size() == places_.size() && std::equal(tiles.begin(), tiles.end(), places_.begin(), same)) return false;
     const auto focused = place_focus_ >= 0 && place_focus_ < static_cast<int>(places_.size()) ? std::optional(places_[static_cast<size_t>(place_focus_)].id) : std::nullopt;
+    const bool same_places = tiles.size() == places_.size() && std::equal(tiles.begin(), tiles.end(), places_.begin(), [](const auto& a, const auto& b) { return a.id == b.id; });
     places_ = std::move(tiles);
     if (focused) {
         const auto kept = std::find_if(places_.begin(), places_.end(), [&](const auto& tile) { return tile.id == *focused; });
         place_focus_ = kept == places_.end() ? -1 : static_cast<int>(kept - places_.begin());
     }
-    place_last_ = -1;
+    if (!same_places) place_last_ = -1; // Not while only a download's percent goes on.
     return true;
 }
 

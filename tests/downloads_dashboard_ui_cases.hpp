@@ -246,6 +246,30 @@ int LauncherUiTest::downloadsDashboard(HWND window) {
         if (!capturePng(L"details-desktop-hdr-pcgw-anticheat.png")) return 9419;
     }
 
+    // One stopped half way leaves without "Zakończono"; one that got to its end says so.
+    {
+        const auto leaves = [&](uint64_t done, bool stop) {
+            launcher_state::Romm::Job job;
+            job.rom.id = 71 + static_cast<int64_t>(done); job.rom.name = L"Leaving " + std::to_wstring(done); job.platform = L"PS2";
+            job.cancel = std::make_shared<std::atomic_bool>(false);
+            job.progress.done = done << 20; job.progress.total = 100ull << 20;
+            app.romm_.job = std::move(job);
+            if (app.downloadsOpen()) app.refreshDownloads(); else app.openDownloads(); // The page stays open between them.
+            const auto at = [&] {
+                for (size_t i = 0; i < app.downloads_games_.size(); ++i) if (app.downloads_games_[i].name.starts_with(L"Leaving")) return static_cast<int>(i);
+                return -1;
+            };
+            if (at() < 0) return -1;
+            if (stop) { app.downloadAct(static_cast<size_t>(at()), downloads_ui::Act::stop); app.downloadAct(static_cast<size_t>(at()), downloads_ui::Act::stop); }
+            const bool cancelled = app.romm_.job->cancel->load();
+            app.romm_.job.reset();
+            app.refreshDownloads();
+            return at() >= 0 && app.downloads_state_.rows[static_cast<size_t>(at())].finishing ? 2 : cancelled == stop ? 1 : 0;
+        };
+        if (leaves(96, true) != 1 || leaves(40, false) != 1 || leaves(96, false) != 2) return 9424; // The last: the first one, installed again on the open page.
+        app.back();
+    }
+
     app.notification_center_.items.clear();
     app.showNotification(NotificationKind::launch, L"Saved", L"");
     app.showNotification(NotificationKind::download, L"Installing", L"");
