@@ -113,8 +113,10 @@ void Renderer::drawRecentApps(float room, float alpha) {
     for (int which = 0; which < 2; ++which) {
         const auto r = layout.button(which);
         const auto at = D2D1::RectF(r.left, r.top, r.right, r.bottom);
+        brush(D2D1::ColorF(0.03f, 0.034f, 0.042f, alpha)); // Nothing of the home shows through the button.
+        target_->FillRoundedRectangle(corners::rect(at, (r.bottom - r.top) * 0.5f, (r.bottom - r.top) * 0.5f), solid_.Get());
         const auto ink = drawButton(at, context_->recent_app_action == which ? 1.0f : 0.0f, alpha, false);
-        const std::wstring words = which ? tr(L"Zamknij grę") : app.current ? tr(L"Wróć do gry") : tr(L"Przełącz");
+        const std::wstring words = which ? tr(L"Zamknij grę") : app.current ? tr(L"Wróć do gry") : tr(L"Przejdź do gry");
         const float w = std::min(r.right - r.left - 70, std::ceil(textAdvance(words, action_font_.Get())) + 2), start = (r.left + r.right - w - 30) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
         desktopGlyph(which ? 0xE711 : 0xE768, start + 9, cy, 18, ink);
         labelLine(words, start + 30, cy, w, action_font_.Get(), ink);

@@ -40,7 +40,7 @@ int LauncherUiTest::interfacePack(HWND window) {
         library->games.push_back(std::move(game));
     }
     library->collections.push_back(SteamCollection{english ? L"Couch co-op" : L"Na kanapę", {1145360, 504230, 588650}, "couch"});
-    library->collections.push_back(SteamCollection{english ? L"Cel-shaded" : L"Celownik i spust", {1245620, 1091500, 292030, 1086940}, "aim"});
+    library->collections.push_back(SteamCollection{english ? L"Celestial RPGs" : L"Celownik i spust", {1245620, 1091500, 292030, 1086940}, "aim"});
     app.onLibrary(std::move(library));
     const auto file = [&](uint32_t id, const wchar_t* name) {
         std::ifstream input(std::filesystem::path(from) / (std::to_wstring(id) + L"_" + name), std::ios::binary);
@@ -247,5 +247,26 @@ int LauncherUiTest::interfacePack(HWND window) {
     if (!capture(L"glass-tint.png")) return 29067;
     app.settings_.panel_combined = true; app.toggleFriendsDrawer(); settle();
     if (!capture(L"glass-tint-panel.png")) return 29068;
+
+    // ---- The window: Ctrl+K with the buttons of its rows, the pictured settings ------------------------------
+    app.closeFriends(); app.settings_.panel_combined = false; app.settings_.glass_rgb = 0; app.settingsChanged();
+    app.desktop_mode_ = true; app.screen_ = ScreenMode::shelves; app.buildDesktopSidebar(); app.rebuildCards(true); settle();
+    app.friends_.friends = {person(76561190000000001, L"Celina", L"Stardew Valley", 1)}; // The panel asked for them anew.
+    app.desktopQuickOpen();
+    app.desktop_quick_.query = L"cel"; app.desktopQuickUpdate();
+    const auto has = [&](Kind kind) { return std::any_of(app.desktop_quick_.items.begin(), app.desktop_quick_.items.end(), [&](const auto& item) { return item.kind == kind; }); };
+    if (app.desktop_quick_.items.empty() || app.desktop_quick_.items[0].title != L"Celeste" || !has(Kind::section) || !has(Kind::person)) return 29080;
+    app.desktopQuickKey(VK_TAB); app.desktopQuickKey(VK_TAB);
+    if (app.desktop_quick_.action != 1 || !capture(L"window-search.png")) return 29081;
+    const Game wanted = shown_game;
+    app.desktop_quick_.query = wanted.name; app.desktopQuickUpdate();
+    const bool starred = app.isFavorite(wanted);
+    for (int i = 0; i < 4; ++i) app.desktopQuickKey(VK_TAB);
+    if (app.desktop_quick_.action != 3) return 29082;
+    app.desktopQuickKey(VK_RETURN);
+    if (app.isFavorite(wanted) == starred) return 29083;
+    if (app.desktop_quick_.open) app.desktopQuickClose();
+    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance)); app.buildSettingsRows();
+    if (!app.revealSetting(settings_ui::Id::panel_mode) || !capture(L"window-settings-panel.png")) return 29084;
     return 0;
 }

@@ -5495,6 +5495,7 @@ constexpr Entry entries[] = {
     {L"W oknie", L"En una ventana"},
     {L"Karta nad ekranem głównym", L"Una tarjeta sobre la pantalla principal"},
     {L"Zapytaj ją o grę", L"Pregúntale por un juego"},
+    {L"Przejdź do gry", L"Ir al juego"},
 };
 } // namespace
 

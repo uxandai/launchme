@@ -177,7 +177,7 @@ inline float rowHeight(const Row& row, bool compact, bool focused = true) {
     switch (row.control) {
     case Control::layout: return 200;
     case Control::avatar: return 292;
-    case Control::pictures: return 260;
+    case Control::pictures: return 272;
     case Control::sources: return 182;
     case Control::pads: return 216;
     default:
@@ -363,7 +363,7 @@ struct Layout : Sheet {
         const auto r = row(i, s);
         const float w = std::min(268.0f, (r.right - r.left - 32.0f - 14.0f * static_cast<float>(count - 1)) / static_cast<float>(std::max(1, count)));
         const float left = r.left + 16.0f + static_cast<float>(option) * (w + 14.0f);
-        return {left, r.top + 56, left + w, r.top + 56 + w * 9.0f / 16.0f};
+        return {left, r.top + 68, left + w, r.top + 68 + w * 9.0f / 16.0f};
     }
     // Companion cards: up to four at a time, `first` the leftmost.
     static constexpr int avatar_visible = 4;

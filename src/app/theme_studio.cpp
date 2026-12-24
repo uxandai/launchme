@@ -239,11 +239,11 @@ void Launcher::themeBuildOptions() {
             options.back().section = tr(L"Jakość obrazu");
         }
         slider(Id::glass, L"Efekt szkła", s.glass, percent(s.glass));
+        options.back().section = tr(L"Szkło i siatka");
         if (s.glass > 0.01f) {
             colors(Id::glass_colour, L"Odcień szkła", s.glass_rgb, glass_colours, glass_colour_names);
             if (s.glass_rgb) slider(Id::glass_colour_level, L"Siła odcienia", s.glass_rgb_level, percent(s.glass_rgb_level));
         }
-        options.back().section = tr(L"Szkło i siatka");
         slider(Id::background_grid, L"Siatka na tle", s.background_grid, percent(s.background_grid));
         {
             std::vector<theme_ui::Card> patterns{{tr(L"Brak")}};

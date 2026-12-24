@@ -125,7 +125,7 @@ void Launcher::buttonHints(ViewContext& context) const {
     if (friends_open_ && panelCombined() && !dashboardEditing() && !plugin_drawer_active_) { // The side panel: its sections from anywhere in it.
         const auto items = panelItems();
         const auto* row = drawerPageOpen() ? drawer_page_.focused() : nullptr;
-        if (panel_.recent >= 0) add(HintButton::accept, panel_.recent_action == 1 ? tr(L"Zamknij grę") : tr(L"Wróć do gry"));
+        if (panel_.recent >= 0) add(HintButton::accept, panel_.recent_action == 1 ? tr(L"Zamknij grę") : tr(L"Przejdź do gry"));
         else if (panel_.rail >= 0) add(HintButton::accept, side_panel::atFoot(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
         else if (row && row->kind == drawer_page::Kind::toggle) add(HintButton::accept, tr(L"Przełącz"));
         else if (!row || row->kind != drawer_page::Kind::slider) add(HintButton::accept, tr(L"Wybierz"));
