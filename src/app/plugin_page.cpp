@@ -4,11 +4,11 @@
 #include "../ui/quick_menu.hpp"
 #include <algorithm>
 
-json::Value Launcher::pluginLibrary() const {
+json::Value Launcher::pluginLibrary(int sdk) const {
     json::Value out; out.type = json::Value::Type::array;
     size_t bytes = 0;
     for (const auto& game : public_library_) if (isGame(game) && game.visibility == GameVisibility::public_game) {
-        auto encoded = plugins::gameJson(game);
+        auto encoded = plugins::gameJson(game, sdk);
         if ((bytes += encoded.size()) > 1500 * 1024) break; // Leave room for the request envelope.
         if (auto value = json::parse(encoded)) out.elements.push_back(std::move(*value));
     }
@@ -93,7 +93,7 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
     plugin_page_refresh_at_ = plugin_page_.refresh ? GetTickCount64() + plugin_page_.refresh * 1000ull : 0;
     {
         const auto view = drawerViewport();
-        const plugin_ui::Layout layout{drawer ? friends_layout::drawer_width : view.width, view.height, drawer, plugin_page_.dialog, plugin_page_.showSearchBar()};
+        const plugin_ui::Layout layout{drawer ? friends_layout::drawer_width : view.width, view.height, drawer, plugin_page_.dialogShape(), plugin_page_.showSearchBar()};
         plugin_page_.scroll = std::clamp(plugin_page_.scroll, 0.0f, layout.maxScroll(plugin_page_));
     }
     if (drawer) {
@@ -222,7 +222,7 @@ void Launcher::pluginPageMove(int direction) {
     if (desktopStorePage()) desktop_sheet_keyboard_ = true; // Its focus ring shows from the first key.
     if (!plugin_drawer_active_) selected_ = static_cast<size_t>(std::max(0, next));
     const auto view = drawerViewport();
-    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialog, plugin_page_.showSearchBar()};
+    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialogShape(), plugin_page_.showSearchBar()};
     if (next >= 0) {
         const auto& row = plugin_page_.rows[next];
         if (row.top < plugin_page_.scroll) plugin_page_.scroll = row.top;
@@ -288,7 +288,7 @@ void Launcher::pluginPageSide(int direction) {
     if (desktopStorePage()) desktop_sheet_keyboard_ = true;
     if (next >= 0) selected_ = static_cast<size_t>(next);
     const auto view = drawerViewport();
-    const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialog, plugin_page_.showSearchBar()};
+    const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialogShape(), plugin_page_.showSearchBar()};
     if (next >= 0) {
         const auto& row = plugin_page_.rows[static_cast<size_t>(next)];
         if (row.top < plugin_page_.scroll) plugin_page_.scroll = row.top;
@@ -449,7 +449,7 @@ bool Launcher::refreshPluginPage(bool background) {
 }
 void Launcher::pluginPageClick(float x, float y) {
     const auto view = drawerViewport();
-    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialog, plugin_page_.showSearchBar()};
+    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialogShape(), plugin_page_.showSearchBar()};
     if (plugin_page_.menu_open) {
         int mg = 0, mr = 0;
         if (layout.filterMenuHit(plugin_page_, x, y, mg, mr)) {
@@ -518,7 +518,7 @@ void Launcher::requestPluginPageArt() {
         requestStoreHubArt();
         if (plugin_drawer_active_) return;
         const auto view = drawerViewport();
-        const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialog};
+        const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialogShape()};
         for (size_t i = 0; i < plugin_page_games_.size() && i < plugin_page_.rows.size(); ++i) {
             const auto& row = plugin_page_.rows[i];
             if (!row.tile || !row.image.empty() || row.artwork_name.empty() || !isGame(plugin_page_games_[i])) continue;
@@ -538,7 +538,7 @@ void Launcher::requestPluginPageArt() {
         return;
     }
     const auto view = drawerViewport();
-    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialog};
+    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialogShape()};
     for (size_t i = 0; i < plugin_page_games_.size() && i < plugin_page_.rows.size(); ++i) {
         const auto& row = plugin_page_.rows[i];
         if ((row.game_key.empty() && row.download_id.empty()) || !isGame(plugin_page_games_[i])) continue;

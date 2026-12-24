@@ -10,6 +10,7 @@
 #include "settings_view.hpp"
 #include "coverflow_layout.hpp"
 #include "grid_columns.hpp"
+#include "catalog_layout.hpp"
 
 namespace grid_layout {
 // One additional action after the queries. Keep it above the hints on the handheld canvas.
@@ -490,8 +491,26 @@ struct Layout {
 }
 
 // Geometry of every library view (other grid screens always pass View::grid).
+// Katalog's games: Siatka on the canvas right of the list (catalog_layout.hpp), its rows starting under the top bar.
+namespace catalog_layout {
+inline library_view::Options grid(const library_view::Options& options, float view_width) {
+    auto result = options;
+    const float w = gridWidth(view_width);
+    result.view = library_view::View::grid;
+    result.grid_collections = false;
+    result.grid_columns = library_view::gridLandscape(options) ? std::clamp(static_cast<int>((w - 112) / 330), 2, 6)
+                                                               : std::clamp(static_cast<int>((w - 87) / 220), 3, 10);
+    return result;
+}
+inline float head(const library_view::Options& options) { return options.search_room ? 0.0f : -66.0f; }
+}
+
 namespace library_layout {
 using library_view::View;
+inline bool inCatalog(View view) { return view == View::catalog; }
+// The canvas the grid's columns are laid out on, and where it starts.
+inline float gridCanvas(View view, float width) { return inCatalog(view) ? catalog_layout::gridWidth(width) : width; }
+inline float gridStart(View view) { return inCatalog(view) ? catalog_layout::inset : 0.0f; }
 inline float rowLeft(View view, float width, float height) {
     return view == View::list_plus ? list_plus_layout::Layout{width, height}.listLeft() : list_layout::left;
 }
@@ -507,11 +526,16 @@ inline float rowThumbLeft(View view, float width, float height) {
 inline bool cinematicColumn(View view, const library_view::Options& options) { return view == View::cinematic && library_view::cinematicColumn(options); }
 inline bool gridLandscape(View view, const library_view::Options& options) { return view == View::grid && library_view::gridLandscape(options); }
 inline int gridColumns(View view, const library_view::Options& options) { return view == View::grid ? options.grid_columns : 0; }
+inline int gridColumns(View view, float width, const library_view::Options& options) {
+    return inCatalog(view) ? catalog_layout::grid(options, width).grid_columns : gridColumns(view, options);
+}
 // Siatka's collection tiles above the rows (the Launcher clears the option where they are not shown).
 inline float gridHead(View view, float width, const library_view::Options& options) {
+    if (inCatalog(view)) return catalog_layout::head(options);
     return view == View::grid && options.grid_collections ? collection_band::height(width, options) : 0.0f;
 }
 inline int columns(View view, float width, const library_view::Options& options = {}) {
+    if (inCatalog(view)) return columns(View::grid, catalog_layout::gridWidth(width), catalog_layout::grid(options, width));
     if (view == View::cinematic && options.cinematic_scroll != library_view::CinematicScroll::down) return 1;
     if (library_view::carousel(view)) return 1;
     if (view == View::wall) return wall_layout::columns(width);
@@ -522,6 +546,12 @@ inline int columns(View view, float width, const library_view::Options& options 
 // Top of the item's box that must stay on screen and its height (a grid cell with its title).
 inline float top(View view, size_t index, float width, float scroll, const library_view::Options& options = {}) {
     if (cinematicColumn(view, options)) return cinematic_column::top(index, width, scroll);
+    if (inCatalog(view)) {
+        const auto o = catalog_layout::grid(options, width);
+        const float w = catalog_layout::gridWidth(width), head = catalog_layout::head(options);
+        return library_view::gridLandscape(o) ? landscape_grid::top(index, w, scroll, o.grid_columns, head)
+                                              : grid_layout::top(index, w, scroll, library_view::gridPosters(o), o.grid_columns, head);
+    }
     if (gridLandscape(view, options)) return landscape_grid::top(index, width, scroll, options.grid_columns, gridHead(view, width, options));
     return library_view::rows(view) ? list_layout::top(index, scroll) :
         view == View::cinematic ? cinematic_layout::top(index, width, scroll) :
@@ -529,6 +559,7 @@ inline float top(View view, size_t index, float width, float scroll, const libra
         grid_layout::top(index, width, scroll, view == View::grid && library_view::gridPosters(options), gridColumns(view, options), gridHead(view, width, options));
 }
 inline float extent(View view, float width, const library_view::Options& options = {}) {
+    if (inCatalog(view)) return extent(View::grid, catalog_layout::gridWidth(width), catalog_layout::grid(options, width));
     if (view == View::overview) return overview_layout::cell(width, options.overview_columns);
     if (cinematicColumn(view, options)) return cinematic_column::cell(width);
     if (gridLandscape(view, options)) return landscape_grid::cell(width, options.grid_columns) + 48;
@@ -537,6 +568,12 @@ inline float extent(View view, float width, const library_view::Options& options
 inline float maxScroll(View view, size_t count, float width, float height, const library_view::Options& options = {}) {
     if (view == View::cinematic && library_view::cinematicSideways(options)) return cinematic_row::maxScroll(count, width);
     if (cinematicColumn(view, options)) return cinematic_column::maxScroll(count, width, height);
+    if (inCatalog(view)) {
+        const auto o = catalog_layout::grid(options, width);
+        const float w = catalog_layout::gridWidth(width), head = catalog_layout::head(options);
+        return library_view::gridLandscape(o) ? landscape_grid::maxScroll(count, w, height, o.grid_columns, head)
+                                              : grid_layout::maxScroll(count, w, height, library_view::gridPosters(o), o.grid_columns, head);
+    }
     if (gridLandscape(view, options)) return landscape_grid::maxScroll(count, width, height, options.grid_columns, gridHead(view, width, options));
     if (library_view::carousel(view)) return 0;
     if (view == View::wall) return count ? wall_layout::maxScroll(static_cast<int>(count - 1) / wall_layout::columns(width) + 2, width, height) : 0.0f; // With the last game unfolded.
@@ -557,6 +594,12 @@ inline void cinematicTarget(size_t index, float width, float height, float scrol
 }
 inline std::pair<size_t, size_t> visibleRange(View view, size_t count, float width, float height, float scroll, const library_view::Options& options = {}) {
     if (cinematicColumn(view, options)) return cinematic_column::visibleRange(count, width, height, scroll);
+    if (inCatalog(view)) {
+        const auto o = catalog_layout::grid(options, width);
+        const float w = catalog_layout::gridWidth(width), head = catalog_layout::head(options);
+        return library_view::gridLandscape(o) ? landscape_grid::visibleRange(count, w, height, scroll, o.grid_columns, head)
+                                              : grid_layout::visibleRange(count, w, height, scroll, library_view::gridPosters(o), o.grid_columns, head);
+    }
     if (gridLandscape(view, options)) return landscape_grid::visibleRange(count, width, height, scroll, options.grid_columns, gridHead(view, width, options));
     if (view == View::wall) return wall_layout::visibleRange(count, width, height, scroll);
     if (view == View::cinematic && library_view::cinematicSideways(options)) {
@@ -594,7 +637,7 @@ inline float reveal(View view, size_t index, size_t count, float width, float he
         return static_cast<float>(first) * list_layout::step;
     }
     const float item = top(view, index, width, scroll, options), size = extent(view, width, options);
-    const float edge = view == View::cinematic ? cinematic_layout::list_top : view == View::overview ? overview_layout::list_top : 155;
+    const float edge = view == View::cinematic ? cinematic_layout::list_top : view == View::overview ? overview_layout::list_top : inCatalog(view) ? 190 + catalog_layout::head(options) - 20 : 155;
     // Clear of the button hints along the bottom edge, as the lists.
     const float bottom = height - (view == View::overview ? overview_layout::bottom_margin : view == View::cinematic ? 30 : list_layout::bottom_margin);
     // The first row under the collection tiles brings them back into view when it fits with them.

@@ -242,7 +242,8 @@ void Launcher::buildDesktopSidebar() {
         const auto& games = members[c.id];
         auto& entry = split(add(EntryKind::collection, Group::collections, "collection:" + c.id, c.name, games.size(), glyph::folder), games);
         entry.collection = c.id;
-        entry.droppable = entry.reorderable = true;
+        entry.droppable = !pluginCollection(c);
+        entry.reorderable = true;
     }
     // Wydawcy and Developerzy (src/app/studio_libraries.cpp): folded by default.
     for (const auto role : {studios::Role::publisher, studios::Role::developer})

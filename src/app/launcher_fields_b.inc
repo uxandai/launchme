@@ -343,6 +343,7 @@
     IndexGlide device_popup_glide_; // The compact Kontrolery / Dźwięk menu's highlight.
     IndexGlide flix_rail_glide_; // Flix → Pasek boczny: the white disc between its icons.
     IndexGlide settings_choice_glide_; // Settings picker highlight.
+    IndexGlide catalog_glide_;         // Katalog's list.
     IndexGlide library_tab_glide_;     // The library's category tab strip.
     IndexGlide main_tab_glide_, main_more_column_, main_more_row_;
     IndexGlide home_tab_glide_;        // Flix's "Pasek kategorii" (Metro's glides with metro_tab_).

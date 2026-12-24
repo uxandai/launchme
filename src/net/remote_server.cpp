@@ -11,6 +11,7 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -37,6 +38,7 @@ void closeSocket(Socket socket) { ::close(socket); }
 
 const char* reason(int status) {
     switch (status) {
+    case 101: return "Switching Protocols";
     case 200: return "OK";
     case 302: return "Found";
     case 400: return "Bad Request";
@@ -73,6 +75,25 @@ bool sendAll(Socket socket, std::string_view data) {
     }
     return true;
 }
+class Connection final : public Stream {
+public:
+    Connection(Socket socket, std::string early) : socket_(socket), early_(std::move(early)) {}
+    bool send(std::string_view data) override { return sendAll(socket_, data); }
+    int receive(std::span<char> buffer) override {
+        if (!early_.empty()) { // Came together with the request.
+            const auto count = std::min(early_.size(), buffer.size());
+            std::copy_n(early_.begin(), count, buffer.begin());
+            early_.erase(0, count);
+            return static_cast<int>(count);
+        }
+        if (!readable(socket_)) return 0;
+        const int got = static_cast<int>(recv(socket_, buffer.data(), static_cast<int>(buffer.size()), 0));
+        return got > 0 ? got : -1;
+    }
+private:
+    Socket socket_;
+    std::string early_;
+};
 std::string lower(std::string_view text) { return ascii_text::lower(text); }
 std::string_view trim(std::string_view text) { return ascii_text::trim(text, " \t\r"); }
 } // namespace
@@ -271,6 +292,17 @@ void Server::serve(uintptr_t handle) {
     Response response;
     try { response = handler_(*request, stopping_); }
     catch (...) { response = {503, "text/plain", "error"}; }
+    if (response.status == 101 && response.upgrade) {
+        std::string out = "HTTP/1.1 101 " + std::string(reason(101)) + "\r\n";
+        for (const auto& [name, value] : response.headers) out += name + ": " + value + "\r\n";
+        const int now = 1; // A touch goes at once, not with the next one.
+        setsockopt(client, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&now), sizeof(now));
+        if (!sendAll(client, out + "\r\n")) return;
+        Connection connection(client, data.substr(head_end + 4 + length));
+        try { response.upgrade(connection, stopping_); } catch (...) {}
+        shutdown(client, send_done);
+        return;
+    }
     respond(response);
 }
 

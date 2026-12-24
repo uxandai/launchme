@@ -1014,6 +1014,11 @@ void Launcher::settingsPicture(settings_ui::Id id, int option) {
         settingsChanged();
         buildSettingsRows();
     }
+    if (id == Id::menu_dialog && option != menuLook()) {
+        setMenuLook(option);
+        settingsChanged();
+        buildSettingsRows();
+    }
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

@@ -421,6 +421,8 @@ void Launcher::buildShelves() {
         categories_.push_back(std::move(row));
     }
     settings_collections_ = managedCollections(account_, collections_source_, library_state_.collections);
+    loadPluginBadges();
+    for (auto& list : pluginCollections()) settings_collections_.push_back(std::move(list));
     std::unordered_map<std::string, size_t> positions;
     for (size_t i = 0; i < settings_.collection_order.size(); ++i)
         positions.emplace(settings_.collection_order[i], i);

@@ -455,7 +455,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 else if (shoulder && app->storeTabsShown()) app->switchStoreTab(shoulder_dir);
                 else if (shoulder && app->finderShown() && !app->friendsOpen()) app->finderGroupStep(shoulder_dir);
                 else if (shoulder && (GetKeyState(VK_SHIFT) & 0x8000) && app->jumpLibraryLetter(shoulder_dir)) {}
-                else if (shoulder && app->libraryTabsShown()) app->switchLibraryTab(shoulder_dir);
+                else if (shoulder && (app->libraryTabsShown() || app->catalogShown())) app->switchLibraryTab(shoulder_dir);
                 else if (shoulder && app->jumpLibraryLetter(shoulder_dir)) {}
                 else if (shoulder) app->homePage(shoulder_dir); // Metro / Glassy / etc.; elsewhere nothing.
                 else if (wparam == 'H' && !app->searching() && (GetKeyState(VK_CONTROL) & 0x8000)) app->togglePrivateCategory();

@@ -40,7 +40,12 @@ other. The phone then shows a tile that opens the page:
   cannot read its key.
 - The tile gets a ticket that works once; it turns into an `HttpOnly` session for that game's page only.
 - The phone names a page from launchme's list, never a port of its own choice, so it cannot reach other services here.
-- Requests go to `127.0.0.1` only. Pages that need a WebSocket do not work yet.
+- Requests go to `127.0.0.1` only. A mod's page that needs a WebSocket of its own does not work.
+
+### A mod's second screen
+
+A mod that draws a second picture of the game sends it to launchme, and the phone shows it and sends the touches back
+([SECOND_SCREEN.md](SECOND_SCREEN.md), since 1.2.4). It is served like a mod's own page: on the other port, with a session.
 
 ## Joining
 
@@ -77,6 +82,6 @@ Browsers give the share sheet with files, the service worker and full installati
 2. Remote: touchpad, buttons, keyboard.
 3. Assistant, Glance, friends, screenshots.
 4. Beside a game: walkthroughs, soundtrack, achievements. Second-screen tools for emulators and PC games.
-   Done: walkthroughs, guides, cheat codes, soundtrack, achievements, a mod's own page. Open: the second screen of DS, 3DS
+   Done: walkthroughs, guides, cheat codes, soundtrack, achievements, a mod's own page, a mod's second screen. Open: the second screen of DS, 3DS
    and Wii U games, which the emulators draw only in a window of their own.
 5. Streaming: open; Sunshine/Moonlight is what launchme already works with.

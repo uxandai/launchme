@@ -4,7 +4,7 @@
 # src/platform/embedded_resources.cpp looks them up in. Only targets that link
 # launchme_companion_resources carry them. Needs LAUNCHME_RES_DIR and LAUNCHME_COMPANION_RESOURCES.
 set(LAUNCHME_EMBEDDED ${LAUNCHME_COMPANION_RESOURCES} "65000|${LAUNCHME_RES_DIR}/remote/index.html" "65001|${LAUNCHME_RES_DIR}/phone/index.html"
-    "65002|${LAUNCHME_RES_DIR}/phone/icon.png")
+    "65002|${LAUNCHME_RES_DIR}/phone/icon.png" "65003|${LAUNCHME_RES_DIR}/phone/screen.html")
 list(SORT LAUNCHME_EMBEDDED COMPARE NATURAL) # By number: the table is binary-searched.
 set(LAUNCHME_EMBEDDED_ASM "")
 set(LAUNCHME_EMBEDDED_DECLARATIONS "")

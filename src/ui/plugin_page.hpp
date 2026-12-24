@@ -62,6 +62,14 @@ inline constexpr int focus_settings = -6;
 
 constexpr size_t query_limit = 100;
 
+// A decision panel: as high as what is in it, with room for a status line only when there is one.
+struct DialogShape {
+    bool shown = false;
+    float head = 136, body = 640;
+    DialogShape(bool shown = false) : shown(shown) {}
+    DialogShape(bool shown, bool status, float body) : shown(shown), head(status ? 136.0f : 92.0f), body(body) {}
+};
+
 struct Page {
     std::string plugin;
     std::wstring title, status;
@@ -82,6 +90,7 @@ struct Page {
     std::string back_command;
     uint32_t refresh = 0;
     bool dialog = false;
+    DialogShape dialogShape() const { return {dialog, !status.empty(), total}; }
 
     bool hasSearch() const { return !rows.empty() && rows.front().input; }
     bool hasFilters() const { return !filter_groups.empty(); }
@@ -249,16 +258,20 @@ struct Layout {
     bool drawer;
     bool dialog;
     float search_unfold;
+    float panel = 640; // The dialog's height.
     float top, left;
 
-    Layout(float width, float height, bool drawer = false, bool dialog = false, float search_unfold = 0.0f)
-        : width(width), height(height), drawer(drawer), dialog(dialog && !drawer),
-          search_unfold((!drawer && !dialog) ? std::clamp(search_unfold, 0.0f, 1.0f) : 0.0f),
+    Layout(float width, float height, bool drawer = false, DialogShape shape = {}, float search_unfold = 0.0f)
+        : width(width), height(height), drawer(drawer), dialog(shape.shown && !drawer),
+          search_unfold((!drawer && !shape.shown) ? std::clamp(search_unfold, 0.0f, 1.0f) : 0.0f),
           top(drawer ? 112.0f : (164.0f + this->search_unfold * 76.0f)), left(drawer ? 24.0f : grid_layout::left(width, 0)) {
-        if (this->dialog) { left = (width - std::min(1000.0f, width - 80)) * 0.5f + 32; top = panelTop() + 136; }
+        if (dialog) {
+            panel = std::min(std::clamp(shape.head + shape.body + 32, 260.0f, 640.0f), height - 72);
+            left = (width - std::min(1000.0f, width - 80)) * 0.5f + 32; top = panelTop() + shape.head;
+        }
     }
-    Layout(float width, float height, bool drawer, bool dialog, bool search_open)
-        : Layout(width, height, drawer, dialog, search_open ? 1.0f : 0.0f) {}
+    Layout(float width, float height, bool drawer, DialogShape shape, bool search_open)
+        : Layout(width, height, drawer, shape, search_open ? 1.0f : 0.0f) {}
 
     // Two-band store header:
     //   Band 1 (y = 31..79):  Back circle on left + centered Store Tabs strip (library_tabs::top = 34).
@@ -281,8 +294,8 @@ struct Layout {
     bool framed() const { return !drawer && !dialog; }
     static Box backBox(float width) { const float l = columnLeft(width); return {l, 31, l + 48, 79}; }
     static Box storeSettingsBox(float width) { const float l = columnLeft(width); return {width - l - 46.0f, header_top + 1.0f, width - l, header_top + 47.0f}; }
-    float panelTop() const { return std::max(32.0f, (height - 640) * 0.5f); }
-    float bottom() const { return dialog ? std::min(height - 40, panelTop() + 640) - 24 : height - (drawer ? 16 : 76); } // A full page ends above the key hints.
+    float panelTop() const { return std::max(32.0f, (height - panel) * 0.5f); }
+    float bottom() const { return dialog ? panelTop() + panel - 24 : height - (drawer ? 16 : 76); } // A full page ends above the key hints.
     float backLeft() const { return dialog ? left : drawer ? 24.0f : left; }
     float backTop() const { return dialog ? panelTop() + 24 : drawer ? 38.0f : 31.0f; }
     float maxScroll(const Page& page) const { return std::max(0.0f, page.total - (bottom() - top)); }

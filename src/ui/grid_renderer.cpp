@@ -92,7 +92,7 @@ void Renderer::drawGrid() {
     const auto* library = context_->screen == ScreenMode::library ? context_->library_controls : nullptr;
     const bool filtering = library && library->search;
     const float unfold = smoothFade(context_->library_search_progress);
-    const bool pinned = store || filtering || library_view::pinnedHeader(context_->library_mode);
+    const bool pinned = store || filtering || library_view::pinnedHeader(context_->library_mode) || context_->catalog_shown;
     const float header_alpha = pinned ? 1.0f :
         smoothFade(1.0f - context_->grid_scroll / 165.0f);
     const float lift = pinned ? 0.0f : context_->grid_scroll * 0.24f;
@@ -128,6 +128,7 @@ void Renderer::drawGrid() {
         }
     }
     drawLibraryTabs();
+    drawCatalog(); // Katalog's list, also beside an empty view.
     if (!context_->library_note.empty() && header_alpha > 0.004f)
         text(context_->library_note, 68, 104 - lift, width - 136, 30, menu_font_.Get(), color(0.62f, 0.62f, 0.62f, header_alpha));
     if (!cards_ || cards_->empty()) {
@@ -177,7 +178,7 @@ void Renderer::drawGrid() {
     else {
         // Under the pinned header (from the search field's foot): unfocused scrolled tiles clip cleanly,
         // while a focused tile sitting below the header draws unclipped so its cover glow never cuts off.
-        const float grid_clip_top = store ? 260.0f : 160.0f;
+        const float grid_clip_top = store ? 260.0f : context_->catalog_shown && !filtering ? 92.0f : 160.0f;
         if (pinned)
             target_->PushAxisAlignedClip(D2D1::RectF(0, grid_clip_top, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         drawCollectionBand(); // Siatka's collection tiles above the rows.

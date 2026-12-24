@@ -264,6 +264,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "details_media=" << settings.details_media << '\n';
     output << "details_window=" << settings.details_window << '\n';
     output << "menu_dialog=" << settings.menu_dialog << '\n';
+    output << "menu_side=" << settings.menu_side << '\n';
     output << "metro_light=" << settings.metro_light << '\n';
     output << "snitch_colour_icons=" << settings.snitch_colour_icons << '\n';
     output << "glassy_dim=" << std::clamp(settings.glassy_dim, 0.0f, 1.0f) << '\n';

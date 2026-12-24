@@ -14,7 +14,7 @@ using library_manager_ui::Page;
 std::vector<desktop_ui::MenuItem> Launcher::desktopCollectionItems(const std::vector<Game>& games) const {
     std::vector<MenuItem> items;
     for (const auto& c : settings_collections_) {
-        if (favoriteCollection(c) || (srmCollectionsHidden() && srmCollection(c))) continue;
+        if (favoriteCollection(c) || pluginCollection(c) || (srmCollectionsHidden() && srmCollection(c))) continue;
         MenuItem item{Action::collection_toggle, c.name, {}, glyph::folder};
         item.key = c.id;
         item.checked = !games.empty() && std::all_of(games.begin(), games.end(), [&](const Game& game) { return desktopMember(game, c); });
@@ -252,8 +252,11 @@ void Launcher::desktopOpenSectionMenu(int entry_index, float x, float y) {
             menu.items.push_back(std::move(item));
             return menu.items.back();
         };
-        add(Action::section_rename, tr(L"Zmień nazwę…"), glyph::edit, L"F2");
-        add(Action::section_games, tr(L"Wybierz gry…"), glyph::check);
+        const bool own = !pluginCollection(*collection); // A plugin's list is only shown, moved and hidden.
+        if (own) {
+            add(Action::section_rename, tr(L"Zmień nazwę…"), glyph::edit, L"F2");
+            add(Action::section_games, tr(L"Wybierz gry…"), glyph::check);
+        }
         for (auto& option : tileOptions(entry.id, true)) menu.items.push_back(std::move(option));
         MenuItem line; line.separator = true; menu.items.push_back(line);
         std::vector<std::string> shown;
@@ -261,8 +264,8 @@ void Launcher::desktopOpenSectionMenu(int entry_index, float x, float y) {
         const auto at = std::find(shown.begin(), shown.end(), collection->id);
         add(Action::section_up, tr(L"Przenieś wyżej"), glyph::chevron_up).enabled = at != shown.begin();
         add(Action::section_down, tr(L"Przenieś niżej"), glyph::chevron_down).enabled = at != shown.end() && at + 1 != shown.end();
-        menu.items.push_back(line);
-        add(Action::section_delete, localCollection(*collection) ? tr(L"Usuń kolekcję…") : tr(L"Przywróć przypisania Steam…"), glyph::remove).danger = true;
+        if (own) menu.items.push_back(line);
+        if (own) add(Action::section_delete, localCollection(*collection) ? tr(L"Usuń kolekcję…") : tr(L"Przywróć przypisania Steam…"), glyph::remove).danger = true;
     } else if (entry.kind == EntryKind::studio) {
         // A publisher or developer: its place among the others, or hidden (Ustawienia brings it back).
         std::vector<std::string> shown;
@@ -698,7 +701,7 @@ void Launcher::desktopCollectionDialog(const std::string& id, library_manager_ui
     if (!profileMay(profiles::Action::edit_collections)) return;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
     const auto* collection = desktopCollection(id);
-    if (!collection) return;
+    if (!collection || pluginCollection(*collection)) return;
     auto& ui = library_dialog_;
     ui = {};
     ui.open = true; ui.account = account_;

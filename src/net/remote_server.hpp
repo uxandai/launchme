@@ -9,6 +9,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -24,12 +25,20 @@ struct Request {
     std::string param(std::string_view name) const;
     std::string header(std::string_view name) const;
 };
+// The bare connection after an upgrade (status 101): a WebSocket, or a game's mod (second_screen.cpp).
+class Stream {
+public:
+    virtual ~Stream() = default;
+    virtual bool send(std::string_view data) = 0;       // false: the other side is gone.
+    virtual int receive(std::span<char> buffer) = 0;    // 0: nothing within 100 ms; below 0: the other side is gone.
+};
 struct Response {
     int status = 200;
     std::string type = "application/json; charset=utf-8";
     std::string body;
     std::string cache = "no-store";
     std::vector<std::pair<std::string, std::string>> headers; // Further ones.
+    std::function<void(Stream&, const std::atomic_bool& stopping)> upgrade; // With 101: has the connection until it returns.
 };
 // Called on the connection's thread; `stopping` turns true when the server stops.
 using Handler = std::function<Response(const Request&, const std::atomic_bool& stopping)>;

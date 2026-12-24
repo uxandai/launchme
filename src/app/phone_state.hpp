@@ -5,6 +5,7 @@
 #include "../library/screenshots.hpp"
 #include "../net/glance.hpp"
 #include "../net/remote_server.hpp"
+#include "../net/second_screen.hpp"
 #include "../store/aurelia.hpp"
 
 #include <map>
@@ -25,6 +26,7 @@ struct PhoneGate {
 struct PhoneShelf {
     std::mutex mutex;
     phone_live::Sessions live;
+    std::shared_ptr<second_screen::Hub> screen; // While the phone is on.
     std::vector<screenshots::Entry> shots;
     int64_t shots_read = 0;
     std::map<std::string, glance::Item> articles; // By their links, as shown.

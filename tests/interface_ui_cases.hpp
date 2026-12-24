@@ -292,6 +292,11 @@ int LauncherUiTest::interfacePack(HWND window) {
     if (!app.revealSetting(settings_ui::Id::details_mode)) return 29063;
     app.settingsPicture(settings_ui::Id::details_mode, 1);
     if (!app.settings_.details_window || !capture(L"settings-details.png")) return 29064;
+    if (!app.revealSetting(settings_ui::Id::menu_dialog)) return 29069;
+    app.settingsPicture(settings_ui::Id::menu_dialog, 2); settle();
+    if (app.menuLook() != 2 || !capture(L"settings-menu.png")) return 29070;
+    app.settingsPicture(settings_ui::Id::menu_dialog, 1);
+    if (app.menuLook() != 1) return 29071;
     app.settings_.panel_combined = app.settings_.details_window = false;
     app.settings_.settings_icons_top = true; app.settingsChanged(); app.buildSettingsRows(); settle();
     if (!app.settingsIconsOnTop() || !capture(L"settings-icons-top.png")) return 29065;

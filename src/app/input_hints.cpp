@@ -185,6 +185,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         }
         if (finderItem()) { add(HintButton::accept, finderItem()->kind == desktop_ui::QuickItem::Kind::store ? tr(L"Szukaj") : tr(L"Otwórz")); return; }
         if (finderActions()) { add(HintButton::accept, tr(L"Wybierz")); return; }
+        if (catalogFocused()) { add(HintButton::accept, tr(L"Gry")); return; } // Katalog's list.
         if (libraryBandFocused()) { add(HintButton::accept, tr(L"Otwórz")); add(HintButton::menu, tr(L"Opcje")); return; } // Siatka's collection tiles.
         if (!game) { if (libraryFilteredEmpty() && library_controls_.focus < 0) add(HintButton::accept, tr(L"Wyczyść filtry")); return; }
         if (!isGame(*game)) {
@@ -343,7 +344,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         if (pad && !recentSearchFocused()) add(HintButton::search, tr(L"Szukaj"));
         else if (screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
         if (mainTabsShown()) add(HintButton::shoulders, tr(L"Zakładki"));
-        else if (libraryTabsShown()) add(HintButton::shoulders, tr(L"Kategorie"));
+        else if (libraryTabsShown() || catalogShown()) add(HintButton::shoulders, tr(L"Kategorie"));
         if (bigBoxReachable()) hints.push_back({HintButton::stick_press, tr(L"Obróć"), L"F2"});
         addTrailerHint();
         add(HintButton::back, tr(L"Wstecz"));

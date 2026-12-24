@@ -47,7 +47,7 @@ constexpr std::string_view personal_keys[] = {
     "glow_level", "glow_pulse", "glow_trace", "hidden_band", "hidden_collections", "hidden_home_sections", "hidden_library_tabs", "hidden_sidebar",
     "hidden_studios", "hide_details_game_background", "hide_home_game_background", "hint_glyphs", "hint_style", "home_inside", "home_layout", "home_row_order",
     "home_rows_migrated", "home_tab_icons", "home_tiles", "home_top", "hud_enabled", "hud_label_colors", "hud_layout", "hud_pins", "hud_size", "input_hints",
-    "keep_achievements", "language", "launch_centre", "launch_status", "less_motion", "menu_dialog", "merge_versions", "metro_3d", "metro_category_tabs", "metro_light", "metro_title_corner", "mist_compact", "mist_expand",
+    "keep_achievements", "language", "launch_centre", "launch_status", "less_motion", "menu_dialog", "menu_side", "merge_versions", "metro_3d", "metro_category_tabs", "metro_light", "metro_title_corner", "mist_compact", "mist_expand",
     "mist_text", "mist_top", "mod_badges", "music_bar", "music_file", "music_mute_on_game", "music_path", "music_player_volume", "music_resume_desktop",
     "music_resume_tv", "music_theme", "music_tile", "music_track", "music_volume", "notifications_dnd", "overlay_style", "panel_borders", "panel_combined", "panel_icons_left", "pcgw_badges",
     "phone", "phone_live_port", "phone_port", "plugin_notices", "psfive_category_tabs", "psfive_clock", "psfive_compact", "psfive_details", "psfive_dim", "psfive_hide_meta", "psfive_lower", "psfive_size",

@@ -246,7 +246,7 @@ inline settings_ui::Rect bounds(const GameCard& card, Rows rows, bool beside, fl
     const float y = top(card, rows, beside, view_height);
     return {x, y, x + w, y + h};
 }
-// Okna i podpowiedzi → Duże menu gry: the same rows as a large dialog in the middle of the screen,
+// Menu gry (settings): the same rows as a large dialog in the middle of the screen,
 // an icon beside each, the game's name and cover in its header; logical groups separated by a band.
 struct TileStrip {
     float width, height;
@@ -264,12 +264,21 @@ struct Dialog {
     Rows options{};
     bool grouped = false;
     // `top`: a band at the top kept free (the walkthrough's card); the panel is centred in the rest.
-    Dialog(float view_width, float view_height, int count, std::optional<Rows> row_options = {}, float top = 0) : rows(count) {
+    // `side`: a column along the right edge instead, from top to bottom (the setting "Menu gry": Z prawej).
+    static constexpr float side_width = 460;
+    Dialog(float view_width, float view_height, int count, std::optional<Rows> row_options = {}, float top = 0, bool side = false) : rows(count) {
         if (row_options) { options = *row_options; grouped = true; }
         const float w = std::min(max_width, view_width - 96);
         const float max_bands = grouped && count > 1 ? static_cast<float>(gapsBefore(count - 1, options)) * group_band : 0.0f;
-        const float room = std::max(row_step, view_height - top - (top > 0 ? 48 : 120) - header - padding);
         const float full_h = count * row_step + max_bands;
+        if (side) {
+            const float column = std::max(row_step, view_height - top - header - padding);
+            visible = full_h <= column ? std::max(1, count) :
+                      std::clamp(static_cast<int>((column - group_band * 2) / row_step), 1, std::max(1, count));
+            panel = {std::max(0.0f, view_width - side_width), top, view_width, view_height};
+            return;
+        }
+        const float room = std::max(row_step, view_height - top - (top > 0 ? 48 : 120) - header - padding);
         if (full_h <= room) {
             visible = std::max(1, count);
             const float h = header + full_h + padding;

@@ -16,7 +16,7 @@ inline constexpr std::string_view host_architecture = "linux-arm64", library_ext
 #else
 inline constexpr std::string_view host_architecture = "linux-x64", library_extension = ".so";
 #endif
-inline constexpr int host_sdk = 3; // What this Launchme gives plugins (docs/plugins/API.md).
+inline constexpr int host_sdk = 4; // What this Launchme gives plugins (docs/plugins/API.md).
 struct Text {
     std::wstring pl, en;
     std::wstring localized() const { return i18n::english() ? en : pl; }
@@ -53,7 +53,7 @@ bool identifier(std::string_view value);
 bool packagePath(std::string_view value);
 Manifest parseManifest(std::string_view bytes); // throws descriptive std::runtime_error
 bool matches(const Contribution& item, const Game& game);
-std::string gameJson(const Game& game);
+std::string gameJson(const Game& game, int sdk = 1); // From SDK 4 with lastPlayed.
 std::string achievementGameJson(const Game& game); // gameJson plus sourceId, platform, rom, installDirectory, executable.
 struct CatalogResult { std::vector<Game> games; std::wstring error; };
 CatalogResult parseCatalog(const json::Value& value, const std::string& owner);

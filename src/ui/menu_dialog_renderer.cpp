@@ -74,7 +74,7 @@ context_menu::Rows Renderer::dialogMenuRows() const {
 }
 // The walkthrough's card keeps the top of the screen; without it the panel is in the middle.
 context_menu::Dialog Renderer::menuDialogPanel(const context_menu::Rows& rows) const {
-    return {viewport_.width, viewport_.height, context_menu::rows(rows), rows, context_->tour ? tour::Layout::reserved : 0.0f};
+    return {viewport_.width, viewport_.height, context_menu::rows(rows), rows, context_->tour ? tour::Layout::reserved : 0.0f, context_->menu_side};
 }
 
 void Renderer::drawContextMenuDialog() {
@@ -83,9 +83,11 @@ void Renderer::drawContextMenuDialog() {
     const auto rows = dialogMenuRows();
     const int count = context_menu::rows(rows);
     const auto dialog = menuDialogPanel(rows);
-    // The home dims under it, as under the other dialogs.
-    brush(color(0, 0, 0, 0.72f * alpha));
-    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    // The home dims under it, as under the other dialogs; the panel from the right brings its own fade.
+    if (!context_->menu_side || context_->moving_tile) {
+        brush(color(0, 0, 0, 0.72f * alpha));
+        target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    }
     if (context_->moving_tile && context_->tile_menu) {
         const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.5f;
         const float step = context_menu::TileStrip{viewport_.width, viewport_.height}.step();
@@ -140,19 +142,23 @@ void Renderer::drawContextMenuDialog() {
         tile(focus);
         return;
     }
-    const float rise = (1.0f - alpha) * 20.0f;
-    const auto panel = D2D1::RectF(dialog.panel.left, dialog.panel.top + rise, dialog.panel.right, dialog.panel.bottom + rise);
+    const bool side = context_->menu_side;
+    const float rise = side ? 0.0f : (1.0f - alpha) * 20.0f, slide = side ? (dialog.panel.right - dialog.panel.left) * (1.0f - alpha) : 0.0f;
+    const auto panel = D2D1::RectF(dialog.panel.left + slide, dialog.panel.top + rise, dialog.panel.right + slide, dialog.panel.bottom + rise);
     D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
-    if (alpha < 0.999f) {
+    if (alpha < 0.999f && !side) {
         const float sc = 0.96f + 0.04f * alpha;
         target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) * base);
     }
     struct RestoreTransform { ID2D1RenderTarget* t; D2D1_MATRIX_3X2_F m; ~RestoreTransform() { t->SetTransform(m); } } restore_t{target_.Get(), base};
-    tvModalShadow(panel, 22, alpha);
-    glassFill(glassPanel(corners::rect(panel, 22, 22)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
-    if (panel_borders_) {
-        brush(color(1.0f, 1.0f, 1.0f, 0.16f * alpha));
-        target_->DrawRoundedRectangle(corners::rect(panel, 22, 22), solid_.Get(), 1.0f);
+    if (side) drawDrawerGround(panel.left, panel.right - panel.left, alpha); // Z prawej: the widgets' own ground.
+    else {
+        tvModalShadow(panel, 22, alpha);
+        glassFill(glassPanel(corners::rect(panel, 22, 22)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
+        if (panel_borders_) {
+            brush(color(1.0f, 1.0f, 1.0f, 0.16f * alpha));
+            target_->DrawRoundedRectangle(corners::rect(panel, 22, 22), solid_.Get(), 1.0f);
+        }
     }
     // Header: the cover (when decoded) and the game's name.
     const float header_left = panel.left + context_menu::Dialog::padding;

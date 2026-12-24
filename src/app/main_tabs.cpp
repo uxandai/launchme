@@ -137,11 +137,11 @@ void Launcher::mainMoreAccept() {
 // Flix's rows and the default shelves show their categories themselves; the others get the field.
 bool Launcher::mainCategoryShown() const {
     if (!mainTabsShown() || quick_open_) return false;
-    if (screen_ == ScreenMode::library) return libraryTabsShown() && libraryTabs().size() > 1;
+    if (screen_ == ScreenMode::library) return catalogShown() || (libraryTabsShown() && libraryTabs().size() > 1);
     return screen_ == ScreenMode::shelves && categories_.size() > 1 && (metroActive() || psfiveActive() || stripsActive() || mistTop());
 }
 void Launcher::mainCategoryStep(int amount) {
-    if (screen_ == ScreenMode::library && libraryTabsShown()) switchLibraryTab(amount); else navigationBoundary();
+    if (screen_ == ScreenMode::library && (libraryTabsShown() || catalogShown())) switchLibraryTab(amount); else navigationBoundary();
 }
 
 int Launcher::mainTabsAt(float x, float y) const {

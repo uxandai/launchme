@@ -18,16 +18,9 @@ using namespace render_detail;
 
 using palette::gray;
 
-void Renderer::drawFriends() {
-    const float progress = smoothFade(context_->friends_progress);
-    if (progress < 0.004f) return;
-    if (context_->friends_docked) { drawFriendsPage(progress); return; }
-    const bool rail = context_->side_panel.has_value() && !desktop_style_;
-    const float width = side_panel::width(rail), height = viewport_.height;
-    const float x = side_panel::left(viewport_.width, rail, progress), contents = x + (rail && context_->side_panel->rail_left ? side_panel::rail_width : 0);
-#ifdef LAUNCHME_UI_TEST
-    if (context_->scene_for_test) if (auto* scene = placeImage(240, context_->scene_for_test)) fillImage(*scene, D2D1::RectF(0, 0, viewport_.width, height), 0, 1);
-#endif
+// What lies under a drawer `width` wide whose left edge has come to `x`, `progress` of the way in.
+void Renderer::drawDrawerGround(float x, float width, float progress) {
+    const float height = viewport_.height;
     // The drawer has 90% black beneath it; a smooth fade reaches the clear
     // scene one-third of a viewport away from its edge. With glass the scene under the drawer
     // is frosted and the black lets more of it through.
@@ -56,6 +49,19 @@ void Renderer::drawFriends() {
         friends_backdrop_->SetOpacity(progress * drawer_style_.opacity * (frosted ? 1.0f - 0.3f * glass_level_ : 1.0f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), friends_backdrop_.Get());
     }
+}
+
+void Renderer::drawFriends() {
+    const float progress = smoothFade(context_->friends_progress);
+    if (progress < 0.004f) return;
+    if (context_->friends_docked) { drawFriendsPage(progress); return; }
+    const bool rail = context_->side_panel.has_value() && !desktop_style_;
+    const float width = side_panel::width(rail), height = viewport_.height;
+    const float x = side_panel::left(viewport_.width, rail, progress), contents = x + (rail && context_->side_panel->rail_left ? side_panel::rail_width : 0);
+#ifdef LAUNCHME_UI_TEST
+    if (context_->scene_for_test) if (auto* scene = placeImage(240, context_->scene_for_test)) fillImage(*scene, D2D1::RectF(0, 0, viewport_.width, height), 0, 1);
+#endif
+    drawDrawerGround(x, width, progress);
     if (rail) { drawRecentApps(x, progress); drawPanelRail(contents == x ? x + friends_layout::drawer_width : x, progress); }
     if (context_->plugin_drawer) drawPluginPage(contents, true);
     else if (context_->drawer_page) drawDrawerPage(contents);

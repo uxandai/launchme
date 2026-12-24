@@ -6,12 +6,33 @@
 #include "../platform/text_encoding.hpp"
 
 #include <algorithm>
+#include <utility>
 
 using namespace plugins::wire;
 
 namespace {
+std::string collectionId(const std::string& plugin, const plugins::badges::Collection& list) { return "plugin:" + plugin + '/' + list.id; }
 constexpr uint64_t asked_again = 12 * 60 * 60 * 1000ull;
 std::filesystem::path badgesFile() { return userConfigDirectory() / L"plugins" / L"badges.json"; }
+}
+
+void Launcher::loadPluginBadges() {
+    if (std::exchange(plugin_badges_.loaded, true)) return;
+    plugin_badges_.known = plugins::badges::read(file_io::readText(badgesFile(), 8 * 1024 * 1024));
+}
+
+std::vector<SteamCollection> Launcher::pluginCollections() const {
+    std::vector<SteamCollection> out;
+    if (!profileAllows(profiles::Action::plugins)) return out;
+    for (const auto& provider : plugins_.contributions("badges"))
+        if (const auto known = plugin_badges_.known.find(provider.plugin); known != plugin_badges_.known.end())
+            for (const auto& list : known->second.collections) out.push_back({list.title, {}, collectionId(provider.plugin, list)});
+    return out;
+}
+
+void Launcher::pluginCollectionMembers() { // After refreshSmartMembers: the shelves take both the same way.
+    for (const auto& [plugin, known] : plugin_badges_.known)
+        for (const auto& list : known.collections) smart_members_[collectionId(plugin, list)] = {list.games.begin(), list.games.end()};
 }
 
 // The games go along only as far as the plugin's contribution asks (`source`, `platform`). An unchanged library is not asked
@@ -21,7 +42,7 @@ void Launcher::refreshPluginBadges(bool force) {
     if (plugins_busy_ || scanning_ || !profileAllows(profiles::Action::plugins)) return;
     const auto providers = plugins_.contributions("badges");
     if (providers.empty()) return;
-    if (!state.loaded) { state.loaded = true; state.known = plugins::badges::read(file_io::readText(badgesFile(), 8 * 1024 * 1024)); }
+    loadPluginBadges();
     for (const auto& provider : providers) {
         const auto* plugin = plugins_.find(provider.plugin);
         if (!plugin) continue;
@@ -30,6 +51,7 @@ void Launcher::refreshPluginBadges(bool force) {
         for (const auto& game : public_library_) if (game.visibility == GameVisibility::public_game && plugins::matches(provider.item, game)) {
             games.push_back(&game);
             mark = mark * 1099511628211ull ^ std::hash<std::string>{}(gameKey(game)) ^ std::hash<std::wstring>{}(game.name) << 1;
+            if (plugin->manifest.sdk >= 4) mark = mark * 1099511628211ull ^ game.last_played; // Its lists may follow what was played.
         }
         auto& asked = state.asked[provider.plugin];
         const auto now = GetTickCount64();
@@ -42,7 +64,7 @@ void Launcher::refreshPluginBadges(bool force) {
         auto& library = job.value.properties["library"] = json::array();
         size_t bytes = 0;
         for (const auto* game : games) {
-            auto encoded = plugins::gameJson(*game);
+            auto encoded = plugins::gameJson(*game, plugin->manifest.sdk);
             if ((bytes += encoded.size()) > 1500 * 1024) break; // Room for the envelope, as pluginLibrary.
             if (auto value = json::parse(encoded)) library.elements.push_back(std::move(*value));
         }
@@ -79,8 +101,13 @@ void Launcher::receivePluginBadges(plugins::Result& message) {
     const bool first = !known.asked;
     const auto previous = known.badges;
     const auto told = known.told.size();
+    const auto lists = std::exchange(known.collections, plugin->manifest.sdk >= 4 ? plugins::badges::parseCollections(message.response) : std::vector<plugins::badges::Collection>{});
+    const bool relisted = lists != known.collections;
+    for (const auto& list : known.collections) // A new one is in the library; the home screen has it once the player says so.
+        if (known.told.insert("collection:" + list.id).second && settings_.hidden_collections.insert(collectionId(id, list)).second) saveSettings();
     const auto news = plugins::badges::receive(known, std::move(*badges));
-    if (first || known.badges != previous || known.told.size() != told) atomic_file::write(badgesFile(), plugins::badges::write(state.known));
+    if (first || relisted || known.badges != previous || known.told.size() != told) atomic_file::write(badgesFile(), plugins::badges::write(state.known));
+    if (relisted) refreshRecentGames();
     InvalidateRect(hwnd_, nullptr, FALSE);
     if (news.empty() || !settings_.plugin_notices) return;
     const auto name = plugin->manifest.name.localized();

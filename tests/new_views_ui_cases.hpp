@@ -139,6 +139,86 @@ int LauncherUiTest::newViews(HWND window) {
         if (!capture(name)) return 26015;
     }
 
+    // ---- Katalog: collections, stores and consoles in a list on the left, the games beside it ----
+    {
+        const auto store = [&](GameSource source, const wchar_t* name, size_t count) {
+            Game tile; tile.name = name; tile.kind = GameKind::pc_platform; tile.source = source;
+            if (std::none_of(app.pc_tiles_.begin(), app.pc_tiles_.end(), [&](const Game& have) { return have.source == source; })) app.pc_tiles_.push_back(tile);
+            app.pc_source_counts_[source] = count;
+        };
+        store(GameSource::steam, L"Steam", std::size(titles)); store(GameSource::gog, L"GOG", 12); store(GameSource::epic, L"Epic Games", 31);
+        app.console_tiles_.clear();
+        for (const auto& [name, count] : {std::pair{L"PS2", 9}, std::pair{L"Switch", 14}, std::pair{L"SNES", 6}, std::pair{L"PSP", 4}}) {
+            Game tile; tile.name = tile.platform = name; tile.kind = GameKind::platform;
+            app.console_tiles_.push_back(tile);
+            auto& games = app.platform_games_[name]; games.clear();
+            for (int i = 0; i < count; ++i) { // Games of the library under other names of their own.
+                Game game{titles[i].id, titles[i].name}; game.platform = name; game.shortcut_id = 90000 + static_cast<uint32_t>(i); game.installed = true;
+                games.push_back(std::move(game));
+            }
+        }
+        app.catalog_.built = 0;
+        choose(library_view::View::catalog);
+        app.library_controls_.options.grid_art = library_view::GridArt::posters; app.applyLibraryOptions(); settle();
+        if (!app.catalogShown() || app.libraryTabsShown() || app.catalogActive() != 0 || app.catalogEntries().size() < 9) return 26030;
+        pictures();
+        app.focusCard(2);
+        if (!capture(L"catalog.png")) return 26031;
+        for (const auto& card : app.cards_) if (card.x < catalog_layout::left + catalog_layout::width || card.x + card.width() > view.width) return 26032;
+        // Left from the first column reaches the list, Down walks it and a rest opens the entry; Right goes back to the games.
+        app.focusCard(0); app.navigate(-1, true);
+        if (!app.catalogFocused() || app.library_controls_.open()) return 26033;
+        const auto& entries = app.catalogEntries();
+        const auto console = static_cast<int>(std::find_if(entries.begin(), entries.end(), [](const auto& entry) { return entry.kind == catalog_layout::Kind::console; }) - entries.begin());
+        if (console >= static_cast<int>(entries.size())) return 26034;
+        app.catalogFocus(console - 1); app.libraryVertical(1);
+        if (app.catalog_.focus != console || !app.catalog_.open_at) return 26035;
+        app.catalog_.open_at = 1; settle();
+        if (app.catalogActive() != console || !app.catalogFocused() || app.library_console_.empty() || !app.catalogShown() || app.cards_.empty()) return 26036;
+        pictures();
+        if (!capture(L"catalog-list.png")) return 26037;
+        app.navigate(1, true);
+        if (app.catalogFocused() || app.catalog_.focus >= 0) return 26038;
+        // LB/RB walk the list from the games, and a click opens an entry.
+        app.switchLibraryTab(-1); settle();
+        if (app.catalogActive() != console - 1 || !app.pc_source_) return 26039;
+        const auto first = catalog_layout::Layout{view.height, app.catalogEntries()}.box(0, app.catalog_.scroll);
+        app.catalog_.scroll = app.catalog_.scroll_target = 0;
+        app.click((first.left + 60) * view.scale, (catalog_layout::top + 20) * view.scale, false); settle();
+        if (app.catalogActive() != 0 || app.pc_source_ || !app.catalogShown()) return 26040;
+        app.library_controls_.options.grid_art = library_view::GridArt::squares; app.applyLibraryOptions(); settle(); pictures();
+        if (!capture(L"catalog-squares.png")) return 26041;
+        // A plugin's lists are collections here (SDK 4): in the list on the left, off the home screen until switched on,
+        // with nothing to edit; its window closes once the choice is made.
+        plugins::Plugin backlog; backlog.enabled = true; backlog.manifest.id = "launchme.backlog"; backlog.manifest.sdk = 4; backlog.manifest.name = {L"Backlog", L"Backlog"};
+        plugins::Contribution lists; lists.id = lists.command = "lists"; lists.kind = "badges";
+        backlog.manifest.contributions.push_back(lists); app.plugins_.plugins.push_back(backlog); app.refreshPluginContributions();
+        const auto answer = [&](plugins::Job::Kind kind, const std::string& response) {
+            auto message = std::make_unique<PluginsMessage>();
+            message->job.kind = kind; message->job.plugin = backlog.manifest.id; message->job.key = "state"; message->job.epoch = app.plugin_epoch_;
+            message->job.generation = kind == plugins::Job::Kind::badges ? app.plugin_badges_.asked[backlog.manifest.id].generation : app.plugin_command_generation_;
+            message->response = *json::parse(response); app.onPlugins(std::move(message));
+        };
+        const auto keyed = [&](size_t i) { return '"' + gameKey(app.public_library_[i]) + '"'; };
+        answer(plugins::Job::Kind::badges, R"({"badges":[{"gameKey":)" + keyed(0) + R"(,"label":"Gram","installed":true}],"collections":[{"id":"playing","title":"Gram","games":[)" + keyed(0) + "," + keyed(1) +
+               R"(]},{"id":"want","title":"Chcę zagrać","games":[)" + keyed(2) + "," + keyed(3) + "," + keyed(4) + "]}]}");
+        app.library_controls_.options.grid_art = library_view::GridArt::posters; app.applyLibraryOptions(); app.catalog_.built = 0; settle();
+        const auto& listed = app.catalogEntries();
+        const auto playing = static_cast<int>(std::find_if(listed.begin(), listed.end(), [](const auto& entry) { return entry.id == "plugin:launchme.backlog/playing"; }) - listed.begin());
+        if (playing >= static_cast<int>(listed.size()) || listed[static_cast<size_t>(playing)].count != 2 || !app.settings_.hidden_collections.contains("plugin:launchme.backlog/playing")) return 26042;
+        if (app.homeRowOnHome("plugin:launchme.backlog/playing")) return 26043;
+        app.catalogOpen(playing); settle(); pictures();
+        if (app.cards_.size() != 2 || !capture(L"catalog-backlog.png")) return 26044;
+        answer(plugins::Job::Kind::command, R"({"page":{"title":"Backlog","dialog":true,"sections":[{"title":"Hades","items":[{"title":"Chcę zagrać","command":"set.want"},{"title":"Gram","subtitle":"Teraz tutaj, od dziś","command":"set.playing"},)"
+                                            R"({"title":"Odłożone","command":"set.paused"},{"title":"Ukończone","command":"set.done"},{"title":"Porzucone","command":"set.dropped"},{"title":"Usuń z backlogu","command":"set.none"}]}]}})");
+        settle();
+        if (app.screen_ != ScreenMode::plugin_page || !capture(L"backlog-choice.png")) return 26045;
+        answer(plugins::Job::Kind::command, R"({"close":true,"changed":true,"message":"Backlog: Gram"})"); settle();
+        if (app.screen_ == ScreenMode::plugin_page) return 26046;
+        app.plugins_.plugins.clear(); app.refreshPluginContributions(); app.plugin_badges_.known.clear(); app.notifications_.clear(); app.refreshRecentGames();
+        choose(library_view::View::grid); settle();
+    }
+
     // ---- Strips ----
     app.back(); settle();
     if (app.screen_ != ScreenMode::shelves) return 26019;

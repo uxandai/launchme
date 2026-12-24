@@ -63,6 +63,11 @@ void Launcher::settingsAppearanceRows() {
         details.choice = settings_.details_window ? 1 : 0;
         details.value = details.choices[static_cast<size_t>(details.choice)].label;
         add(std::move(details));
+        Row menu{Id::menu_dialog, Control::pictures, tr(L"Menu gry"), tr(L"Gdzie pojawiają się opcje gry w trybie TV.")};
+        for (size_t i = 0; i < menu_looks.size(); ++i) menu.choices.push_back({tr(menu_looks[i]), 0, false, {}, tr(menu_look_hints[i])});
+        menu.choice = menuLook();
+        menu.value = menu.choices[static_cast<size_t>(menu.choice)].label;
+        add(std::move(menu));
         if (settings_.panel_combined)
             choiceRow(Id::panel_side, tr(L"Ikony panelu"), tr(L"Kolumna ikon, która zmienia sekcje panelu."), panel_sides, settings_.panel_icons_left ? 1 : 0);
         add({Id::settings_icons_top, Control::toggle, tr(L"Ikony ustawień na górze"),
@@ -508,8 +513,6 @@ void Launcher::settingsAppearanceRows() {
     section(tr(L"Okna i podpowiedzi"));
     add({Id::panel_borders, Control::toggle, tr(L"Ramki okien"),
         tr(L"Wokół okien, menu i przewodnika."), {}, settings_.panel_borders});
-    add({Id::menu_dialog, Control::toggle, tr(L"Duże menu gry"),
-        tr(L"Menu gry jako duże okno z ikoną przy każdej opcji."), {}, settings_.menu_dialog});
     add({Id::screen_transitions, Control::toggle, tr(L"Animacje przejść ekranów"),
         L"", {}, settings_.screen_transitions});
     choiceRow(Id::tile_entrance, tr(L"Pojawianie się kafli"),

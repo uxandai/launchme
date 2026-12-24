@@ -49,12 +49,13 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
   [catalogue of plugins](https://github.com/uxandai/launchme-plugins), or [your own](docs/plugins/README.md).
 
 **On the couch**
-- **Nine home layouts**: Mist, Blades, PSfive, XMB, Flix, Metro, Glassy, Strips and Snitch. Nine library views, from a plain grid to Big Box.
+- **Nine home layouts**: Mist, Blades, PSfive, XMB, Flix, Metro, Glassy, Strips and Snitch. Ten library views, from a plain grid to Big Box.
 - **Dark or light, rounded or square**, wallpapers, a CRT filter, sound sets, 17 colour themes for the desktop window.
 - **Over the game**: widgets or one side panel, frame rate and temperatures, music, friends, power and Wi-Fi.
 - **DualSense over Bluetooth as if on a cable**: triggers, haptics, speaker and microphone ([bridge](docs/dualsense.md)).
 - **Even frames**: a frame limiter, for all games or one, with a frame-time graph.
-- **Your phone** as a remote, keyboard, touchpad and second screen, without an account ([how](docs/PHONE.md)).
+- **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)), and as a game's second screen when a mod
+  draws one ([Balatro first](docs/SECOND_SCREEN.md)).
 
 **Looking after your things**
 - **Saves** backed up by themselves: PC games (Ludusavi) and emulated ones, every backup listed and restorable.

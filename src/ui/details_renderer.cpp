@@ -361,10 +361,10 @@ void Renderer::drawDetails() {
     if (cards_shown && actions.facts >= 0) {
         const auto r = layout.facts(actions);
         card(r, tr(L"Informacje"), 3, cardHover(0x6203u, actions.facts));
-        float top = r.top + 66;
+        float top = r.top + 50; // Its first row beside the first line of Opis.
         if (!context_->tech_badges.empty()) {
             drawModBadges(context_->tech_badges, r.left + 24, r.top + 60, r.right - 20, friend_status_font_.Get(), 22);
-            top = r.top + 82;
+            top = r.top + 86;
         }
         std::vector<std::pair<const wchar_t*, std::wstring>> rows;
         if (info) {

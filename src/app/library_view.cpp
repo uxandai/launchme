@@ -40,6 +40,7 @@ library_view::Options Launcher::libraryPresentation() const {
     if (screen_ == ScreenMode::library) {
         auto options = library_controls_.options;
         if (options.grid_collections && !libraryBandShown()) options.grid_collections = false; // Its tiles only where they show.
+        options.search_room = options.view == library_view::View::catalog && library_controls_.search;
         return options;
     }
     library_view::Options options;
@@ -47,10 +48,12 @@ library_view::Options Launcher::libraryPresentation() const {
     if (screen_ == ScreenMode::store && !desktopActive()) options.grid_art = library_view::GridArt::landscape;
     return options;
 }
-bool Launcher::libraryGridPosters() const { return libraryView() == library_view::View::grid && library_view::gridPosters(libraryPresentation()); }
-bool Launcher::libraryGridLandscape() const { return libraryView() == library_view::View::grid && library_view::gridLandscape(libraryPresentation()); }
+// Siatka, or Katalog's games beside its list.
+bool Launcher::libraryGrid() const { return libraryView() == library_view::View::grid || libraryView() == library_view::View::catalog; }
+bool Launcher::libraryGridPosters() const { return libraryGrid() && library_view::gridPosters(libraryPresentation()); }
+bool Launcher::libraryGridLandscape() const { return libraryGrid() && library_view::gridLandscape(libraryPresentation()); }
 bool Launcher::libraryGridBackdrop() const {
-    return !desktopActive() && (screen_ == ScreenMode::library || screen_ == ScreenMode::search) && libraryView() == library_view::View::grid;
+    return !desktopActive() && (screen_ == ScreenMode::library || screen_ == ScreenMode::search) && libraryGrid();
 }
 bool Launcher::libraryHorizontalCinematic() const { return libraryCinematic() && library_view::cinematicSideways(libraryPresentation()); }
 bool Launcher::libraryList() const { return library_view::rows(libraryView()); }
@@ -67,7 +70,7 @@ bool Launcher::libraryListPlus() const { return libraryView() == library_view::V
 // while the search field is open (its line takes the title back), and under Siatka's collection tiles
 // (they are the way to the collections there; the bar keeps the title).
 bool Launcher::libraryTabsShown() const {
-    return screen_ == ScreenMode::library && !library_controls_.search && !libraryBandShown() && !libraryTabs().empty();
+    return screen_ == ScreenMode::library && !library_controls_.search && !libraryBandShown() && !catalogShown() && !libraryTabs().empty();
 }
 namespace {
 template <class T> void keyOf(std::vector<uint64_t>& key, const std::vector<T>& list) {
@@ -156,6 +159,12 @@ std::vector<Launcher::LibraryTab> Launcher::countLibraryTabs() const {
         }
         return tabs;
     }
+    return collectionTabs();
+}
+
+// "Wszystkie gry" and the shelves' own libraries.
+std::vector<Launcher::LibraryTab> Launcher::collectionTabs() const {
+    std::vector<LibraryTab> tabs;
     const auto all = grouped_library_.empty() ? static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(),
         [](const Game& game) { return isGame(game) && !appEntry(game); })) : grouped_library_.size();
     tabs.push_back({{}, tr(L"Wszystkie gry"), all});
@@ -177,6 +186,7 @@ int Launcher::libraryTabIndex(const std::vector<LibraryTab>& tabs) const {
     return 0;
 }
 void Launcher::switchLibraryTab(int amount) {
+    if (catalogShown()) { catalogStep(amount); return; }
     if (!libraryTabsShown() || !amount || menu_open_ || pending_launch_ || library_controls_.open()) return;
     band_return_.clear(); // Back leaves the library again.
     const auto tabs = libraryTabs();
@@ -192,18 +202,22 @@ void Launcher::switchLibraryTab(int amount) {
                                       GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree, GameSource::app, GameSource::custom})
                 if (sourceSlug(source) == tab.id) { openPcLibrary(source); break; }
         } else openPlatform(text_encoding::wide(tab.id));
-        auto options = libraryOptions();
-        if (options.view != view) { options.view = view; library_state_.options[libraryScope()] = options; library_state_dirty_ = true; }
-        library_controls_.options = libraryOptions();
-        grid_scroll_ = 0;
-        rebuildCards(false);
-        focusCard(0);
-        rememberPlace();
-        audio_.navigate();
-        InvalidateRect(hwnd_, nullptr, FALSE);
+        keepLibraryView(view);
         return;
     }
     showLibraryCategory(tab.id, view);
+}
+// Another store's or console's library just opened: in the view the last one was in.
+void Launcher::keepLibraryView(library_view::View view) {
+    auto options = libraryOptions();
+    if (options.view != view) { options.view = view; library_state_.options[libraryScope()] = options; library_state_dirty_ = true; }
+    library_controls_.options = libraryOptions();
+    grid_scroll_ = 0;
+    rebuildCards(false);
+    focusCard(0);
+    rememberPlace();
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 bool Launcher::showLibraryCategory(const std::string& id, library_view::View view) {
     if (id.empty()) {
@@ -489,7 +503,7 @@ bool Launcher::cardHit(size_t index, float x, float y) const {
                                    libraryHorizontalCinematic() ? cinematic_row::top(view.width, view.height) : cinematic_layout::list_top) - 12) return false;
     if (libraryOverview() && (y < overview_layout::list_top - 6 || x < overview_layout::gridLeft(view.width) - 6)) return false;
     if (screen_ == ScreenMode::library && library_controls_.search && y < list_layout::list_top) return false;
-    if (libraryWall() && y < 92) return false; // Rows gone under the top bar.
+    if ((libraryWall() || catalogShown()) && y < 92) return false; // Rows gone under the top bar.
     return card.contains(x, y);
 }
 std::string Launcher::libraryScope() const {
@@ -773,6 +787,11 @@ bool Launcher::libraryHorizontal(int amount, bool edge_menu) {
         else { library_controls_.choice = next; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
         return true;
     }
+    if (catalogShown() && edge_menu && library_controls_.focus < 0) {
+        // Katalog: Left from the first column goes to the list, Left from the list to Opcje widoku.
+        if (catalog_.focus >= 0) { if (amount < 0) openLibraryPanel(Panel::views); else catalogEnter(); return true; }
+        if (amount == -1 && (cards_.empty() || selected_ % static_cast<size_t>(libraryColumns()) == 0)) { catalogFocus(std::max(0, catalogActive())); return true; }
+    }
     if (edge_menu && libraryOverview() && library_controls_.focus < 0 && !cards_.empty() && std::abs(amount) == 1) {
         // Przegląd: Left from the first column goes to the panel's buttons (the primary action
         // beside the tiles, then "Szczegóły"), Left past them opens the view drawer; Right returns.
@@ -814,6 +833,7 @@ bool Launcher::libraryHorizontal(int amount, bool edge_menu) {
 bool Launcher::libraryVertical(int amount) {
     if (!libraryControls() || menu_open_ || pending_launch_ || quick_open_) return false;
     using library_ui::Panel;
+    if (catalogFocused()) return catalogMove(amount);
     if (libraryOverview() && !library_controls_.open() && library_controls_.action >= 0) {
         // Przegląd's buttons sit at the bottom: Up goes to the top bar, nothing is below them.
         if (amount > 0) { navigationBoundary(); return true; }
@@ -858,6 +878,7 @@ bool Launcher::libraryVertical(int amount) {
         if (amount > 0 && libraryBandShown() && !libraryBandTiles().empty()) libraryBandFocus(band_last_);
         else if (amount > 0 && !cards_.empty()) { library_controls_.focus = -1; focusCard(selected_); }
         else if (amount > 0 && libraryFilteredEmpty()) { library_controls_.focus = -1; audio_.navigate(); }
+        else if (amount > 0 && catalogShown()) catalogFocus(std::max(0, catalogActive())); // No games: the list.
     }
     else if (amount > 0 && libraryFilteredEmpty()) { navigationBoundary(); return true; }
     else if (amount < 0 && libraryBandShown() && selected_ < static_cast<size_t>(libraryColumns()) && !libraryBandTiles().empty()) libraryBandFocus(band_last_);
@@ -885,6 +906,7 @@ bool Launcher::libraryAccept() {
     if (!libraryControls() || menu_open_ || pending_launch_ || friends_open_ || quick_open_) return false;
     using library_ui::Panel;
     if (libraryBandFocused()) { libraryBandOpen(band_focus_); return true; }
+    if (catalogFocused()) { catalogEnter(); return true; }
     if (libraryFilteredEmpty() && !library_controls_.open() && library_controls_.focus < 0) { clearLibraryFilters(); return true; }
     auto& options = library_controls_.options;
     if (library_controls_.panel == Panel::views) {
@@ -1008,6 +1030,7 @@ bool Launcher::libraryClick(float x, float y, bool double_click) {
             return true;
         }
     }
+    if (catalogHit(x, y) >= 0) { if (!double_click) catalogClick(x, y); return true; } // Katalog's list.
     if (const int tile = libraryBandHit(x, y); tile >= 0) { if (!double_click) libraryBandOpen(tile); return true; } // Siatka's collection tiles.
     if (libraryOverview() && !cards_.empty()) {
         // The panel's buttons: "Szczegóły" and the primary action.

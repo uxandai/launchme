@@ -253,7 +253,7 @@ void Launcher::homeRowsSettingsRows(const std::function<void(Row)>& add) {
         else if (entry.id == "updated") text = tr(L"Gry Steam zaktualizowane ostatnio.");
         else if (entry.id == "discovery") text = tr(L"Gry, w które jeszcze nie grano, z powodem wyboru.");
         else if (entry.collection) {
-            text = localCollection(*entry.collection) ? tr(L"Własna kolekcja") : favoriteCollection(*entry.collection) ? tr(L"Gry z gwiazdką") : tr(L"Kolekcja Steam");
+            text = pluginCollection(*entry.collection) ? tr(L"Kolekcja z pluginu") : localCollection(*entry.collection) ? tr(L"Własna kolekcja") : favoriteCollection(*entry.collection) ? tr(L"Gry z gwiazdką") : tr(L"Kolekcja Steam");
             if (library_state_.collections.creates.contains(collectionKey(account_, *entry.collection))) text += L" · " + std::wstring(tr(L"Oczekuje na synchronizację"));
         }
         if (!text.empty() && text.back() == L'.') text.pop_back(); // List lines read as labels: "… ostatnio grane · 8 gier".
@@ -345,7 +345,7 @@ void Launcher::homeRowSettingsRows(const std::string& id, const std::function<vo
         if (!settings_.hidden_studios.empty())
             add({Id::studio_hidden, Control::count, tr(L"Ukryci wydawcy i developerzy"),
                  tr(L"Ukryte w menu ich kafla albo w oknie desktopowym; tu można je przywrócić."), std::to_wstring(settings_.hidden_studios.size())});
-    } else if (const auto* c = entry->collection) {
+    } else if (const auto* c = entry->collection; c && !pluginCollection(*c)) {
         const auto key = [&](Row row) { row.key = id; add(std::move(row)); };
         Row games{Id::home_row_games, Control::action, tr(L"Gry w kolekcji"), tr(L"Dodaj albo usuń gry; szukaj po tytule."),
                   entry->games ? gamesLabel(entry->games) : std::wstring(tr(L"Wybierz"))};

@@ -200,6 +200,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
     glideIndex(settings_choice_glide_, settingsPicking(), settings_state_.choice);
     if (libraryTabsShown()) glideIndex(library_tab_glide_, true, libraryTabIndex(libraryTabs()));
     else library_tab_glide_.valid = false;
+    glideIndex(catalog_glide_, catalogFocused(), catalog_.focus); // Katalog's list.
     glideIndex(main_tab_glide_, mainTabsShown(), mainTabsFocused() && main_tab_focus_ >= 0 ? main_tab_focus_ : mainTabIndex());
     glideIndex(main_more_column_, mainTabs() && quick_open_, main_more_ % main_tabs::More::columns);
     glideIndex(main_more_row_, mainTabs() && quick_open_, main_more_ / main_tabs::More::columns);

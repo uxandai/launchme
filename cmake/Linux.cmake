@@ -298,6 +298,8 @@ set(LAUNCHME_LINUX_FILES_SOURCES
     src/net/phone_access.cpp
     src/net/phone_live.cpp
     src/net/remote_server.cpp
+    src/net/second_screen.cpp
+    src/net/web_socket.cpp
     src/platform/file_listing.cpp
     src/net/companion_backup.cpp
     src/platform/steam_library_sync.cpp
@@ -546,6 +548,7 @@ if(BUILD_TESTING)
     launchme_executable(phone_live_tests TEST phone_live_pages SOURCES tests/phone_live_tests.cpp)
     launchme_executable(phone_access_tests TEST phone_pairing_and_keys SOURCES tests/phone_access_tests.cpp)
     launchme_executable(remote_server_tests TEST remote_server_parsing_and_loopback SOURCES tests/remote_server_tests.cpp)
+    launchme_executable(second_screen_tests TEST second_screen_frames_and_touches SOURCES tests/second_screen_tests.cpp)
     launchme_executable(file_listing_tests TEST file_browser_listing_and_drives SOURCES tests/file_listing_tests.cpp)
     launchme_executable(change_watch_tests TEST folder_change_notifications SOURCES tests/change_watch_tests.cpp)
     launchme_executable(pe_version_tests TEST pe_version_resources SOURCES tests/pe_version_tests.cpp)

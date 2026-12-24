@@ -288,6 +288,18 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         } else screen(D2D1::RectF(cx - usual * 0.5f, top_edge, cx + usual * 0.5f, top_edge + h), index == 2);
         break;
     }
+    case Look::menu: { // The home with the game's menu: beside the cover, a large window, a column on the right.
+        const float h = std::min(art_h, 42.0f), w = h * 16 / 9, x = cx - w * 0.5f, y = art_cy - h * 0.5f;
+        const auto part = [&](float px, float py, float pw, float ph, const D2D1_COLOR_F& fill, float corner) {
+            brush(fill); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + px * w, y + py * h, x + (px + pw) * w, y + (py + ph) * h), corner, corner), solid_.Get());
+        };
+        brush(gray(0, 0.35f)); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + w, y + h), 4, 4), solid_.Get());
+        for (int tile = 0; tile < 3; ++tile) part(0.08f + 0.3f * static_cast<float>(tile), 0.3f, 0.25f, 0.42f, soft, 2.5f);
+        if (index == 0) part(0.35f, 0.18f, 0.26f, 0.62f, ink, 2.5f);
+        if (index == 1) part(0.2f, 0.1f, 0.6f, 0.8f, ink, 3.5f);
+        if (index == 2) part(0.64f, 0, 0.36f, 1, ink, 3.5f);
+        break;
+    }
     case Look::corners: { // A button and a list row, in either shape whatever is chosen now.
         const float w = std::min(art_w * 0.8f, 96.0f), x = cx - w * 0.5f, radius = index == 0 ? 1.0f : 0.0f;
         const auto part = [&](float y, float height, float corner) {

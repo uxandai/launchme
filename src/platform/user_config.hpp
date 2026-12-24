@@ -640,6 +640,7 @@ struct AppSettings {
     bool details_media = true;
     // The game menu as a large scrollable dialog with an icon beside each option.
     bool menu_dialog = true;
+    bool menu_side = false; // The same rows in a panel from the right, as the widgets; wins over menu_dialog.
     // Ustawienia > Biblioteka > Gry emulowane: the ROM folder read by launchme's own parsers
     // (src/library/emulation_scan.hpp; Steam ROM Manager's shortcuts of emulated platforms and its
     // collections are then left out; with no ROM folder found the shortcuts stay), or those shortcuts.

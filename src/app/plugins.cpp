@@ -143,7 +143,7 @@ void Launcher::initializePlugins() {
 void Launcher::submitPlugin(plugins::Job job) {
     job.locale = languageCode();
     if (const auto* p = plugins_.find(job.plugin); p && (job.kind == plugins::Job::Kind::command || job.kind == plugins::Job::Kind::widget)) {
-        if (p->manifest.library) job.value.properties["library"] = pluginLibrary();
+        if (p->manifest.library) job.value.properties["library"] = pluginLibrary(p->manifest.sdk);
         if (p->manifest.game_files && job.kind == plugins::Job::Kind::command && !job.game.rom.empty())
             if (const auto target = modTarget(job.game); target && target->emulator) {
                 job.emulated = target->query;
@@ -452,6 +452,9 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
             try { openPluginPage(job.plugin, *drawer, true, job.refresh); plugin_page_action_ = job.key; plugin_page_game_ = job.game; }
             catch (const std::exception& error) { showNotification(NotificationKind::error, tr(L"Błąd pluginu"), text_encoding::wideLenient(error.what()), 0, {NoticeTarget::Action::plugins}); }
         }
+        // SDK 4: a choice made in the plugin's window closes it, and what it changed shows on the games and in the library.
+        if (!job.background && field(message->response, "close").flag && page_shown && plugin_page_.plugin == job.plugin) back();
+        if (field(message->response, "changed").flag) refreshPluginBadges(true);
         const auto uri = text_encoding::wide(text(message->response, "uri"));
         if (!job.background && !job.refresh) if (const auto* reveal = message->response.get("revealFile")) {
             const auto path = std::filesystem::path(text_encoding::wide(reveal->stringOr()));
@@ -527,7 +530,7 @@ bool Launcher::registerPluginGame(const plugins::RegisteredGame& info, bool noti
     if (!col_name.empty() && library_state_readable_) {
         const auto wanted = game_index::fold(col_name);
         auto found = std::find_if(settings_collections_.begin(), settings_collections_.end(), [&](const SteamCollection& c) {
-            return !favoriteCollection(c) && game_index::fold(c.name) == wanted;
+            return !favoriteCollection(c) && !pluginCollection(c) && game_index::fold(c.name) == wanted;
         });
         SteamCollection col;
         if (found != settings_collections_.end()) {

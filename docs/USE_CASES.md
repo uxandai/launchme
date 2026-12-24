@@ -31,6 +31,7 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | UC-171 | A home with recent games on top, tiles of the places under them and a blade for platforms, collections, friends, the profile and settings on both sides of it (Blades); Back closes one blade at a time | TV | `src/app/hub.cpp`, `src/app/places.cpp`, `src/ui/hub_renderer.cpp` | `blades` | **added** |
 | UC-172 | Have everything of the bottom bar in one side panel, its icons on the side you like, and go between running games by their cards | TV | `src/app/side_panel.cpp`, `src/ui/side_panel.hpp` | `interface` | **added**, off as it comes |
 | UC-173 | Find a game, collection, place, setting or friend in one search and act on it: play, details, collection, favourites | TV, D | `src/app/finder.cpp`, `src/app/desktop_quick.cpp` | `interface`, `tv-shots` | **added** |
+| UC-177 | Go through the library by one list on the left: recent, collections, stores, consoles (Catalogue) | TV | `src/app/library_catalog.cpp`, `src/ui/catalog_renderer.cpp` | `new-views` | **added** |
 | UC-174 | Open a game's details as a card over the home | TV | `src/app/details_media.cpp`, `src/ui/details_modal_renderer.cpp` | `interface` | **added**, off as it comes |
 | UC-175 | Settings with their categories as tiles on top; a tint over the glass | TV | `src/ui/settings_top_renderer.cpp`, `src/ui/glass_renderer.cpp` | `interface`, user_settings_tests | **added**, off as it comes |
 
@@ -153,8 +154,10 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | UC-128 | Sounds of the interface: own sets, AudioLoader's themes | TV, D | `src/app/sound_themes.cpp` | `system`, sound_packs_tests | **added** |
 | UC-129 | The assistant: chat, memory, voice, backup | TV, D | `src/app/companion.cpp` | `companion`, companion_tests | ✓; on macOS a backup knows its computer by its hardware ID, as its name may change |
 | UC-130 | Plugins: install, settings, their store tabs | TV, D | `src/app/plugins.cpp` | `plugin-library`, plugin_tests | ✓ |
+| UC-178 | See a plugin's lists as collections of the library (Backlog) | TV, D | `src/app/plugin_badges.cpp`, `src/app/collections.cpp` | `new-views`, plugin_catalogue_tests | **added** |
 | UC-131 | Move settings to another computer, import a backup | TV, D | `src/app/transfer.cpp` | `transfer` | ✓ |
 | UC-169 | Use the phone as a remote, a library and a second screen beside the game | web | `src/app/phone.cpp`, `res/phone/index.html`, [PHONE.md](PHONE.md) | `phone`, phone_access_tests, phone_live_tests | **added**. *Limit*: the computer has to be on; no streaming of the game itself |
+| UC-179 | Play a game with its second screen on the phone: a mod's picture there, taps and drags back to the game | web | `src/net/second_screen.cpp`, `src/app/phone_live_pages.cpp`, [SECOND_SCREEN.md](SECOND_SCREEN.md) | second_screen_tests, `phone` | **added**, a proof of concept: tried with a made-up game and Balatro's bridge under LÖVE, not yet in Balatro with a real phone |
 
 ## Everywhere
 

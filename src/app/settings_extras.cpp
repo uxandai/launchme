@@ -180,7 +180,7 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
-    if (row.id == Id::metro_light || row.id == Id::menu_dialog || row.id == Id::snitch_colour_icons ||
+    if (row.id == Id::metro_light || row.id == Id::snitch_colour_icons ||
         row.id == Id::glassy_large_tiles || row.id == Id::glassy_title || row.id == Id::glassy_list_meta ||
         row.id == Id::glassy_visualizer || row.id == Id::glassy_video || row.id == Id::glassy_clock ||
         row.id == Id::qe_categories) {
@@ -191,8 +191,7 @@ bool Launcher::settingsExtraToggle(const Row& row) {
                      row.id == Id::glassy_list_meta ? settings_.glassy_list_meta :
                      row.id == Id::glassy_visualizer ? settings_.glassy_visualizer :
                      row.id == Id::glassy_video ? settings_.glassy_video :
-                     row.id == Id::glassy_clock ? settings_.glassy_clock :
-                     row.id == Id::qe_categories ? settings_.qe_categories : settings_.menu_dialog;
+                     row.id == Id::glassy_clock ? settings_.glassy_clock : settings_.qe_categories;
         flag = !flag;
         if (row.id == Id::glassy_video && !settings_.glassy_video && glassyActive()) stopVideo();
         settingsChanged(); audio_.context(); // Visual only.

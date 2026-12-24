@@ -167,6 +167,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/phone_more.cpp
     src/net/phone_access.cpp
     src/net/phone_live.cpp
+    src/net/second_screen.cpp
+    src/net/web_socket.cpp
     src/net/remote_server.cpp
     src/app/description_translation.cpp
     src/app/desktop.cpp
@@ -320,6 +322,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/music.cpp
     src/app/crop.cpp
     src/app/library_view.cpp
+    src/app/library_catalog.cpp
     src/app/library_collections.cpp
     src/app/library_preview.cpp
     src/app/xmb.cpp
@@ -368,6 +371,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/friends_renderer.cpp
     src/ui/quick_menu_renderer.cpp
     src/ui/grid_renderer.cpp
+    src/ui/catalog_renderer.cpp
     src/ui/collection_band_renderer.cpp
     src/ui/boot_logo_renderer.cpp
     src/ui/exit_renderer.cpp

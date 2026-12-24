@@ -52,6 +52,13 @@
             "gameKey": {"type": "string", "minLength": 1, "maxLength": 1000}, "label": {"type": "string", "minLength": 1, "maxLength": 40},
             "tip": {"type": "string", "maxLength": 120}, "installed": {"type": "boolean", "default": false}
         }}},
+        "collections": {"type": "array", "maxItems": 12, "description": "SDK 4: lists beside the badges, shown as collections of the library.", "items": {
+          "type": "object", "required": ["id", "title", "games"], "properties": {
+            "id": {"$ref": "#/$defs/token"}, "title": {"type": "string", "minLength": 1, "maxLength": 40},
+            "games": {"type": "array", "maxItems": 5000, "items": {"type": "string", "minLength": 1, "maxLength": 1000}}
+        }}},
+        "changed": {"type": "boolean", "description": "SDK 4: ask for the badges and collections again."},
+        "close": {"type": "boolean", "description": "SDK 4: close the plugin's window."},
         "queued": {"type":"object", "required":["count","title"], "properties":{
           "count":{"type":"integer","minimum":1,"maximum":1000}, "title":{"type":"string","minLength":1,"maxLength":1024}
         }},

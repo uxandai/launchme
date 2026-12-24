@@ -705,7 +705,7 @@ void Launcher::controllerInput(const PadReading& state) {
         (homeShoulderCategories() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_);
     const bool main_shoulders = mainTabsReady();
     const bool shoulders_page = main_shoulders || settingsOpen() || artworkOpen() || cropOpen() || devicesOpen() || home_shoulders ||
-                                (libraryTabsShown() && !menu_open_) || (storeTabsShown() && !pluginPageTyping()) || finderShown();
+                                ((libraryTabsShown() || catalogShown()) && !menu_open_) || (storeTabsShown() && !pluginPageTyping()) || finderShown();
     const int shoulder = pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) ? -1 : pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) ? 1 : 0;
     if (main_shoulders) { // The launcher's tabs; the triggers step the library's category.
         if (shoulder) { noteUserInput(); mainTabStep(shoulder); controller_buttons_ = buttons; return; }
@@ -721,7 +721,7 @@ void Launcher::controllerInput(const PadReading& state) {
     if (shoulder && devicesOpen()) deviceColumn(shoulder);
     if (shoulder && finderShown() && !menu_open_ && !friends_open_ && !quick_open_) { noteUserInput(); finderGroupStep(shoulder); }
     if (shoulder && storeTabsShown() && !pluginPageTyping()) { noteUserInput(); switchStoreTab(shoulder); }
-    if (shoulder && libraryTabsShown() && !menu_open_) { noteUserInput(); switchLibraryTab(shoulder); } // Kinowy / Przegląd categories.
+    if (shoulder && (libraryTabsShown() || catalogShown()) && !menu_open_) { noteUserInput(); switchLibraryTab(shoulder); } // Kinowy / Przegląd categories.
     if (shoulder && home_shoulders) { noteUserInput(); homePage(shoulder); } // Metro pages, PSfive tabs, the other layouts' categories.
     if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls widgets that do not fit.
     if (libraryBigBox()) bigBoxStick(state.rx, state.ry); // It turns the box.

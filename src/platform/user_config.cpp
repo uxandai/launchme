@@ -230,6 +230,7 @@ constexpr FlagSetting flag_settings[] = {
     {"details_media", &AppSettings::details_media},
     {"details_window", &AppSettings::details_window},
     {"menu_dialog", &AppSettings::menu_dialog},
+    {"menu_side", &AppSettings::menu_side},
     {"metro_light", &AppSettings::metro_light},
     {"snitch_colour_icons", &AppSettings::snitch_colour_icons},
     {"glassy_large_tiles", &AppSettings::glassy_large_tiles},
@@ -860,7 +861,7 @@ AppSettings parseAppSettings(std::string_view text) {
             continue;
         }
         if (key == "default_view_all" || key == "default_view_console" || key == "default_view_collection" || key == "default_view_studio" || key == "default_view_pc") {
-            // library_view::View's saved numbers, 0..15 (library_view::persisted_view_count).
+            // library_view::View's saved numbers, 0..16 (library_view::persisted_view_count).
             if (!value.empty() && value.size() <= 2 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
                 const int view = value.size() == 2 ? (value[0] - '0') * 10 + (value[1] - '0') : value[0] - '0';
                 if (view < 16) (key == "default_view_all" ? settings.default_view_all : key == "default_view_console" ? settings.default_view_console :

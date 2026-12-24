@@ -661,7 +661,7 @@ private:
     bool refreshPluginPage(bool background);
     void pluginPageClick(float x, float y);
     void requestPluginPageArt();
-    json::Value pluginLibrary() const;
+    json::Value pluginLibrary(int sdk) const;
     bool storeEnabled() const;
     void initializeArtworkBrowser();
     void openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial = std::nullopt, std::string tile_key = {});

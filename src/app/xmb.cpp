@@ -279,6 +279,7 @@ void Launcher::wheel(int amount, float mouse_x) {
     if (screen_ == ScreenMode::details && !menu_open_ && !desktop_mode_ && detailsMediaWheel(amount)) return; // Down to the strips.
     // An open filter menu or view drawer scrolls its rows, never picks one.
     if (libraryControls() && library_controls_.open()) { libraryVertical(amount); return; }
+    if (catalogShown() && mouse_x >= 0 && catalogWheel(mouse_x / renderer_.viewport().scale, pointer_last_y_ / renderer_.viewport().scale, amount)) return;
     if (categoryRailActive() && !pending_launch_ && !friends_open_ && !quick_open_) {
         const auto view = renderer_.viewport();
         const bool over_rail = mouse_x >= 0 ? mouse_x / view.scale < category_rail::Layout{view.width, view.height}.contentClip() : category_rail_focus_;

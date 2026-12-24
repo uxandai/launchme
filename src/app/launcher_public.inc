@@ -806,6 +806,22 @@
     bool libraryBandReturn();
     void requestBandArt();
     void libraryBandContext(ViewContext& context);
+    // Katalog (src/app/library_catalog.cpp): the library's collections, stores and consoles as a list on the left.
+    bool catalogShown() const;
+    bool catalogFocused() const;
+    const std::vector<catalog_layout::Entry>& catalogEntries() const;
+    int catalogActive() const;
+    void catalogFocus(int index);
+    void catalogOpen(int index);
+    bool catalogMove(int amount);
+    void catalogEnter();
+    void catalogStep(int amount);
+    int catalogHit(float x, float y) const;
+    bool catalogClick(float x, float y);
+    bool catalogWheel(float x, float y, int amount);
+    bool tickCatalog(float dt);
+    void catalogContext(ViewContext& context);
+    void keepLibraryView(library_view::View view);
     // Stores: every "menu" plugin shares one dock entry / desktop tool. Its page carries a tab strip (as the
     // library's) that switches between the plugins; with none it is a page saying so.
     void openStores();
@@ -1055,8 +1071,10 @@
     std::wstring keyboardPreview() const;
     bool keyboardClick(float x, float y); // Logical coordinates; true when the keyboard took it.
     bool menuOpen() const { return menu_open_; }
-    // Okna i podpowiedzi → Duże menu gry: the home screen's game menu is the large dialog.
-    bool menuDialog() const { return (settings_.menu_dialog || !tile_menu_.empty()) && !desktop_mode_; } // Every TV screen's game menu (home, Szczegóły, libraries).
+    // Menu gry: beside the cover (0), the large window (1), a column from the right with the same rows (2).
+    int menuLook() const { return settings_.menu_side ? 2 : settings_.menu_dialog ? 1 : 0; }
+    void setMenuLook(int look) { settings_.menu_side = look == 2; settings_.menu_dialog = look != 0; }
+    bool menuDialog() const { return (settings_.menu_dialog || settings_.menu_side || !tile_menu_.empty()) && !desktop_mode_; } // Every TV screen's game menu (home, Szczegóły, libraries).
     void menuMove(int amount);
     void menuAccept();
     void openContextMenu();

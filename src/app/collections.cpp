@@ -323,8 +323,9 @@ void Launcher::rebuildCollectionDialog() {
         std::map<std::string, size_t> counts;
         for (const auto& shelf : managedShelves(account_, settings_collections_, library_state_.collections, public_library_, private_shelf_, &smart_members_)) counts[shelf.id] = shelf.games.size();
         for (const auto& c : settings_collections_) {
+            if (ui.page == Page::membership && pluginCollection(c)) continue; // The plugin decides.
             const auto count = counts[c.id];
-            auto origin = smartCollection(library_state_.collections, c) ? std::wstring(tr(L"Kolekcja dynamiczna")) :
+            auto origin = pluginCollection(c) ? std::wstring(tr(L"Kolekcja z pluginu")) : smartCollection(library_state_.collections, c) ? std::wstring(tr(L"Kolekcja dynamiczna")) :
                           localCollection(c) ? std::wstring(tr(L"Własna kolekcja")) : favoriteCollection(c) ? std::wstring{} : std::wstring(tr(L"Kolekcja Steam"));
             if (library_state_.collections.creates.contains(collectionKey(account_, c))) origin += L" · " + std::wstring(tr(L"Oczekuje na synchronizację"));
             bool member = ui.page == Page::membership && collectionContains(library_state_.collections, account_, c, ui.game, &smart_members_);
@@ -342,14 +343,14 @@ void Launcher::rebuildCollectionDialog() {
             add(tr(L"Reguły"), "@rules", rules.empty() ? std::wstring(tr(L"Brak reguł: dodaj pierwszą")) :
                 rules.size() == 1 ? smart_filter::describe(rules.front()) : smart_filter::describe(rules.front()) + L" (+" + std::to_wstring(rules.size() - 1) + L")");
         }
-        add(smart ? tr(L"Dodaj lub usuń gry ręcznie") : tr(L"Zarządzaj grami"), "@games");
-        if (!favoriteCollection(c)) add(tr(L"Zmień nazwę"), "@rename");
+        if (!pluginCollection(c)) add(smart ? tr(L"Dodaj lub usuń gry ręcznie") : tr(L"Zarządzaj grami"), "@games");
+        if (!favoriteCollection(c) && !pluginCollection(c)) add(tr(L"Zmień nazwę"), "@rename");
         if (localCollection(c) && !smart) add(tr(L"Przenieś do Steam"), "@steam");
         add(tr(L"Pokaż na ekranie głównym"), "@visible", {}, true, !settings_.hidden_collections.contains(collectionKey(account_, c)));
         add(tr(L"Przenieś wyżej"), "@up");
         add(tr(L"Przenieś niżej"), "@down");
         if (localCollection(c)) add(ui.confirm ? tr(L"Potwierdź usunięcie") : tr(L"Usuń kolekcję"), "@delete");
-        else add(ui.confirm ? tr(L"Potwierdź") : tr(L"Przywróć przypisania Steam"), "@reset");
+        else if (!pluginCollection(c)) add(ui.confirm ? tr(L"Potwierdź") : tr(L"Przywróć przypisania Steam"), "@reset");
     } else if (ui.page == Page::games) {
         ui.title = found->name;
         const auto query = foldGameTitle(ui.input);

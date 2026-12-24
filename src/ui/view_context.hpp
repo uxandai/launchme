@@ -17,6 +17,7 @@
 #include "device_panel.hpp"
 #include "crop_editor.hpp"
 #include "library_controls.hpp"
+#include "catalog_layout.hpp"
 #include "achievements_view.hpp"
 #include "gog_install_view.hpp"
 #include "recomps_view.hpp"
@@ -369,6 +370,12 @@ struct ViewContext {
     // Siatka's "Kolekcje jako kafle" (collection_band): the tiles (name, games, three covers), the focused and
     // pointed ones, the row's sideways slide, the line under them ("Wszystkie gry: 513", the order).
     struct BandTile { std::wstring name, count; std::array<ImageBytes, 4> covers; size_t games = 0; std::wstring logo; };
+    // Katalog's list (catalog_layout.hpp): what is in it, the shown entry, the focused and the pointer's (-1: none).
+    bool catalog_shown = false;
+    std::vector<catalog_layout::Entry> catalog;
+    int catalog_active = -1, catalog_focus = -1, catalog_hover = -1;
+    float catalog_scroll = 0;
+    std::optional<float> catalog_glide;
     bool band = false;
     std::vector<BandTile> band_tiles;
     // Guide over a game, Przełącz grę: the running and suspended games rising from its button (the game in
@@ -742,8 +749,9 @@ struct ViewContext {
     bool snitch_colour_icons = false; // Snitch: a few dock discs in colour.
     ImageBytes snitch_avatar;         // Snitch: the Steam account's picture in the profile shortcut (empty: the silhouette).
     float snitch_profile_progress = 0; // 0..1, eased: the shortcut gains the focus (a lift and the dock's travelling ring).
-    // The game menu as the large dialog with icons (Okna i podpowiedzi → Duże menu gry).
+    // The game menu as the large dialog with icons (the setting "Menu gry").
     bool menu_dialog = false;
+    bool menu_side = false; // The dialog's rows in a panel from the right.
     const Notification* notification = nullptr; // Borrowed for the duration of paint().
     const VolumeNotice* volume_notice = nullptr;
     float volume_level = -1; // Unknown until the first system audio reading.

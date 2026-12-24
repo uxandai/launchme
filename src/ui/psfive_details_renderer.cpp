@@ -179,7 +179,7 @@ void Renderer::drawPsfiveDetails() {
         case psfive_details::Card::facts: {
             card(r, tr(L"Informacje"), alpha, 3, hv);
             const auto& rows = details.facts;
-            float first = r.top + 58;
+            float first = r.top + 47; // Its first row beside the first line of Opis.
             if (!context_->tech_badges.empty() && alpha > 0.05f) {
                 drawModBadges(context_->tech_badges, r.left + 24, r.top + 58, r.right - 20, friend_status_font_.Get(), 22);
                 first = r.top + 78;

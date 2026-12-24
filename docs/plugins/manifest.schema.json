@@ -21,7 +21,7 @@
     "iconText": {"type": "string", "pattern": "^[A-Za-z0-9]{1,3}$", "description": "Optional monogram; also used if the icon cannot be loaded."},
     "library": {"type": "boolean", "default": false},
     "thumbnail": {"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9_./-]+\\.(png|jpg)$", "description": "Optional package-local 16:9 picture for the catalogue, up to 2 MiB."},
-    "sdk": {"type": "integer", "minimum": 1, "maximum": 3, "default": 1, "description": "2: network, gameFiles, platform or a page contribution is used; 3: a badges contribution or tiles with covers (API.md)."},
+    "sdk": {"type": "integer", "minimum": 1, "maximum": 4, "default": 1, "description": "2: network, gameFiles, platform or a page contribution is used; 3: a badges contribution or tiles with covers; 4: collections, changed or close in an answer (API.md)."},
     "network": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 200, "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"}, "description": "Sites Launchme may fetch from for the plugin, with what is below them; https only."},
     "gameFiles": {"type": "boolean", "default": false, "description": "Told an emulated Switch game's title ID and the plugin's own mods there; may add and remove its own."},
     "tags": {"type": "array", "maxItems": 6, "uniqueItems": true, "items": {"enum": ["widget", "screen", "integration", "menu", "context", "drawer", "details"]}},

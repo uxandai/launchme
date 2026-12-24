@@ -333,6 +333,7 @@ private:
     void drawFlixRail();  // Flix (AppSettings::flix_rail): the icons at the left edge (src/ui/flix_rail_renderer.cpp).
     void drawEmptyLibrary(); // The TV home without games: why, and its three buttons (empty_library.hpp).
     void drawGrid();
+    void drawCatalog(); // Katalog's list (src/ui/catalog_renderer.cpp).
     void drawCollectionBand(); // Siatka's collection tiles above the games (src/ui/collection_band_renderer.cpp).
     void drawPluginPage(float left = 0, bool drawer = false);
     void drawStoreField(float left, float top, float right, float bottom, const std::wstring& query, const std::wstring& placeholder, bool typing, size_t caret, float alpha = 1.0f);
@@ -469,6 +470,7 @@ private:
     void drawSettingsTopRail(const settings_ui::Layout& layout, float solid);
     void drawSettingsPictures(const settings_ui::Layout& layout, int row, float scroll, bool focused);
     void drawDetailsScene(int option, D2D1_RECT_F picture);
+    void drawMenuScene(int option, D2D1_RECT_F picture, float time, float emphasis);
     void drawPanelScene(int option, D2D1_RECT_F picture, float time, float emphasis);
     void drawSettingsLayouts(const settings_ui::Layout& layout, int row, float scroll, bool focused);
     // Settings 2.0 (src/ui/settings_tiles_renderer.cpp): the sound source tiles and the controller
@@ -748,6 +750,7 @@ private:
     bool frostCapture(ID2D1Geometry* shape, float blur);
     void frostDraw(ID2D1Geometry* shape, float opacity = 1);
     // The scene under a side drawer, frosted at `opacity`; false without glass.
+    void drawDrawerGround(float x, float width, float progress);
     bool frostPane(D2D1_RECT_F pane, float opacity);
     // A dialog or menu panel on frosted glass: glassPanel before the dim, glassFill after it (the
     // blurred scene, then `tint`, lighter with glass). Without glass the tint is drawn as given.

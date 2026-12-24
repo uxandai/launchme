@@ -41,6 +41,13 @@ int badgeCases() {
     const auto back = badges::read(badges::write({{"test.one", known}}));
     if (back.size() != 1 || back.at("test.one").badges != known.badges || back.at("test.one").told != known.told || !back.at("test.one").asked) return 115;
     if (!badges::read("broken").empty()) return 116;
+    // SDK 4: lists of games, each game once; a list without a proper id or a title is left out.
+    known.collections = badges::parseCollections(*json::parse(R"({"collections":[{"id":"want","title":"Chcę\nzagrać","games":["a","b","a",""]},{"id":"want","title":"Twice"},{"id":"a/b","title":"Path"},{"id":"done","title":""},{"id":"none","title":"Empty"}]})"));
+    if (known.collections.size() != 2 || known.collections[0].title != L"Chcę zagrać" || known.collections[0].games != std::vector<std::string>{"a", "b"}) return 117;
+    if (badges::read(badges::write({{"test.one", known}})).at("test.one").collections != known.collections) return 118;
+    Game played; played.name = L"A"; played.last_played = 1700000000;
+    const auto sent = [&](int sdk) { return json::parse(plugins::gameJson(played, sdk)); };
+    if (sent(3)->get("lastPlayed") || !sent(4)->get("lastPlayed") || sent(4)->get("lastPlayed")->numeric != 1700000000) return 119;
     return 0;
 }
 int catalogueCases(const fs::path& root) {

@@ -119,6 +119,55 @@ void Renderer::drawDetailsScene(int option, D2D1_RECT_F picture) {
     target_->PopLayer();
 }
 
+// Menu gry: beside the cover (0), a large window (1), a column from the right (2). Scene space is 240 x 135.
+void Renderer::drawMenuScene(int option, D2D1_RECT_F picture, float time, float emphasis) {
+    const OwnColours own(*this);
+    const float scale = (picture.right - picture.left) / 240.0f;
+    const auto rect = [&](float x, float y, float w, float h, D2D1_COLOR_F ink, float radius = 2.5f) {
+        brush(ink);
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(picture.left + x * scale, picture.top + y * scale, picture.left + (x + w) * scale, picture.top + (y + h) * scale), radius * scale, radius * scale), solid_.Get());
+    };
+    Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> rounded;
+    if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(picture, 14, 14), rounded.GetAddressOf()))) return;
+    target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), rounded.Get()), nullptr);
+    // At rest the menu stands open; with the focus it comes in again and its choice steps down.
+    const bool moving = emphasis > 0.5f && time > 0;
+    const float loop = std::fmod(time, 5.0f), t = std::clamp(loop / 0.45f, 0.0f, 1.0f), in = moving ? t * t * (3 - 2 * t) : 1.0f;
+    const int lit = moving ? static_cast<int>(loop / 1.0f) % 4 : 0;
+    const auto quiet = [](float v) { return D2D1::ColorF(v * 0.95f, v, v * 1.08f); };
+    rect(0, 0, 240, 135, D2D1::ColorF(0.045f, 0.055f, 0.07f), 0);
+    for (int i = 0; i < 5; ++i) rect(12 + static_cast<float>(i) * 45, 34, 40, 56, quiet(i == 1 ? 0.34f : 0.17f), 4);
+    rect(12, 98, 70, 6, quiet(0.3f), 2); rect(12, 109, 46, 4, quiet(0.2f), 2);
+    if (option) rect(0, 0, 240, 135, D2D1::ColorF(0, 0, 0, (option == 1 ? 0.55f : 0.34f) * in), 0);
+    const auto plate = D2D1::ColorF(0.13f, 0.143f, 0.17f, in);
+    const auto rows = [&](float x, float y, float w, float h, float step, bool icons) {
+        for (int i = 0; i < 4; ++i) {
+            const float top = y + static_cast<float>(i) * step;
+            const bool here = i == lit;
+            rect(x, top, w, h, here ? gray(0.92f, in) : gray(1, 0.06f * in), h * 0.5f);
+            const auto ink = here ? D2D1::ColorF(0.1f, 0.11f, 0.13f, in) : gray(0.6f, in);
+            if (icons) rect(x + 5, top + h * 0.5f - 2.5f, 5, 5, ink, 2.5f);
+            rect(x + (icons ? 15.0f : 6.0f), top + h * 0.5f - 1.3f, w * (i % 2 ? 0.34f : 0.46f), 2.6f, ink, 1.3f);
+        }
+    };
+    if (option == 0) {
+        const float y = 30 + (1 - in) * 5;
+        rect(100, y, 62, 58, plate, 5);
+        rows(104, y + 5, 54, 10, 12.6f, false);
+    } else if (option == 1) {
+        const float y = 14 + (1 - in) * 6;
+        rect(62, y, 116, 107, plate, 7);
+        rect(70, y + 8, 17, 17, quiet(0.42f), 3); rect(92, y + 11, 46, 5, gray(0.9f, in), 1.5f); rect(92, y + 19, 26, 3, gray(0.55f, in), 1.5f);
+        rows(70, y + 32, 100, 14, 17, true);
+    } else {
+        const float x = 240 - 84 * in;
+        rect(x, -4, 90, 143, D2D1::ColorF(0.10f, 0.112f, 0.135f), 0);
+        rect(x + 8, 10, 17, 17, quiet(0.42f), 3); rect(x + 30, 13, 40, 5, gray(0.9f), 1.5f); rect(x + 30, 21, 24, 3, gray(0.55f), 1.5f);
+        rows(x + 8, 36, 68, 14, 18, true);
+    }
+    target_->PopLayer();
+}
+
 // A row of pictures to choose from (Control::pictures): its words at the top, a picture with a title and a line for
 // each value under them.
 void Renderer::drawSettingsPictures(const settings_ui::Layout& layout, int row, float scroll, bool focused) {
@@ -130,6 +179,7 @@ void Renderer::drawSettingsPictures(const settings_ui::Layout& layout, int row, 
         const float picture_h = (r.right - r.left) * 9.0f / 16.0f;
         const auto picture = D2D1::RectF(r.left, r.top, r.right, r.top + picture_h);
         if (item.id == settings_ui::Id::details_mode) drawDetailsScene(i, picture);
+        else if (item.id == settings_ui::Id::menu_dialog) drawMenuScene(i, picture, chosen && focused ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
         else if (item.id == settings_ui::Id::panel_mode) drawPanelScene(i, picture, chosen && focused ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
         const auto shape = corners::rect(picture, 14, 14);
         brush(gray(1, 0.14f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1);

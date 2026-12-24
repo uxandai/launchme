@@ -153,12 +153,13 @@ bool matches(const Contribution& c, const Game& game) {
     return isGame(game) && game.kind != GameKind::catalog && (c.source.empty() ||
         (c.source == sourceSlug(game.source) && (c.source != "steam" || (game.kind == GameKind::steam && game.app_id))));
 }
-std::string gameJson(const Game& game) {
+std::string gameJson(const Game& game, int sdk) {
     return "{\"key\":" + quote(gameKey(game)) + ",\"name\":" + quote(text_encoding::utf8(game.name)) +
         ",\"source\":" + quote(sourceSlug(game.source)) + ",\"appId\":" + std::to_string(steamArtwork(game) ? game.app_id : 0) +
         ",\"platform\":" + quote(text_encoding::utf8Lenient(game.platform)) +
         ",\"shortcut\":" + (game.kind == GameKind::nonsteam ? "true" : "false") +
-        ",\"installed\":" + (game.installed ? "true" : "false") + ",\"available\":" + (game.catalog_available ? "true" : "false") + '}';
+        ",\"installed\":" + (game.installed ? "true" : "false") + ",\"available\":" + (game.catalog_available ? "true" : "false") +
+        (sdk >= 4 ? ",\"lastPlayed\":" + std::to_string(game.last_played) : std::string{}) + '}';
 }
 std::string achievementGameJson(const Game& game) {
     // Achievements alone need to find the game outside the store: its platform, the ROM an

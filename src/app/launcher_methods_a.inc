@@ -767,6 +767,7 @@ private:
     bool libraryList() const;
     library_view::View libraryView() const;
     library_view::Options libraryPresentation() const;
+    bool libraryGrid() const;
     bool libraryGridPosters() const;
     bool libraryGridLandscape() const; // Siatka (or the search results) with 920:430 landscape tiles.
     bool libraryGridBackdrop() const; // TV library grid: the focused game's background behind the covers.
@@ -801,6 +802,7 @@ private:
     mutable TabsMemo library_tabs_memo_, home_tabs_memo_;
     std::vector<uint64_t> tabsKey(bool home) const;
     std::vector<LibraryTab> countLibraryTabs() const;
+    std::vector<LibraryTab> collectionTabs() const;
     std::vector<LibraryTab> countHomeTabs() const;
     int libraryTabIndex(const std::vector<LibraryTab>& tabs) const;
     bool libraryListPlus() const;

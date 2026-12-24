@@ -29,7 +29,7 @@ void Renderer::drawSearchGlyph(float cx, float cy, float radius, D2D1_COLOR_F in
 float Renderer::libraryBarAlpha() const {
     if (!context_->library_controls) return 1;
     const auto& state = *context_->library_controls;
-    return state.focus >= 0 || state.open() || state.search || library_view::pinnedHeader(context_->library_mode) || context_->screen == ScreenMode::platform_games ?
+    return state.focus >= 0 || state.open() || state.search || library_view::pinnedHeader(context_->library_mode) || context_->catalog_shown || context_->screen == ScreenMode::platform_games ?
            1.0f : std::clamp(1.0f - context_->grid_scroll / 165.0f, 0.72f, 1.0f);
 }
 
@@ -310,6 +310,11 @@ void Renderer::drawViewDrawer() {
                 const float cx = gx + (cell % 2 ? 2.0f : -11.0f), cy = gy + (cell / 2 ? 2.0f : -11.0f);
                 target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx, cy, cx + 9, cy + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
             }
+        } else if (row_view == library_view::View::catalog) {
+            // A list's rows beside two tiles.
+            for (const float row : {-9.0f, -3.0f, 3.0f, 9.0f}) line(gx - 13, gy + row, gx - 5, gy + row, ink, 2.0f);
+            for (const float side : {-11.0f, 2.0f}) for (const float left : {0.0f, 8.0f})
+                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx + left, gy + side, gx + left + 6, gy + side + 9), 1.5f, 1.5f), solid_.Get(), 1.5f);
         } else if (row_view == library_view::View::wall) {
             // Posters with one unfolded across the top.
             target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx - 13, gy - 12, gx + 4, gy + 1), 2.5f, 2.5f), solid_.Get(), 1.8f);

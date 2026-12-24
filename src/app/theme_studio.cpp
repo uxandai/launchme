@@ -310,7 +310,7 @@ void Launcher::themeBuildOptions() {
         cards(Id::search_art, Look::art, L"Grafiki w wyszukiwarce", static_cast<int>(s.search_art), {{tr(artName(0))}, {tr(artName(1))}, {tr(artName(2))}});
         toggle(Id::panel_borders, L"Ramki okien", s.panel_borders);
         toggle(Id::screen_transitions, L"Animacje przejść ekranów", s.screen_transitions);
-        toggle(Id::menu_dialog, L"Duże menu gry", s.menu_dialog);
+        if (!desktop_mode_) cards(Id::menu_dialog, Look::menu, L"Menu gry", menuLook(), names(menu_looks, menu_looks.size()));
         if (desktop_mode_) {
             toggle(Id::desktop_platform_badges, L"Ikona platformy na okładkach", s.desktop_platform_badges);
             options.back().section = tr(L"Okładki");

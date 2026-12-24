@@ -4,12 +4,18 @@
 #include "phone_internal.hpp"
 #include "../library/search.hpp"
 #include "../net/http.hpp"
+#include "../net/second_screen.hpp"
+#include "../platform/embedded_resources.hpp"
 #include "../platform/unix_time.hpp"
 
 using namespace phone;
 namespace {
 constexpr const char* open_path = "/launchme-open";
 constexpr size_t most_page = 24 * 1024 * 1024;
+constexpr const char* screen_policy = "default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' ws:; "
+                                      "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+constexpr int screen_resource = 65003; // res/phone/screen.html.
+std::shared_ptr<second_screen::Hub> screenOf(const phone::Context& context) { std::lock_guard lock(context.shelf->mutex); return context.shelf->screen; }
 struct Found { std::wstring name; uint16_t port = 0; std::string path; };
 std::wstring address(uint16_t port, std::string_view target) { return L"http://127.0.0.1:" + std::to_wstring(port) + text_encoding::wideLenient(target); }
 }
@@ -18,11 +24,15 @@ std::optional<remote::Response> phone::live(const Context& context, const remote
     const bool post = request.method == "POST";
     const auto id = post ? fieldOf(body, "id") : request.param("id");
     struct Ask { std::vector<Found> pages; int port = 0; };
-    const auto ask = onUi<std::optional<Ask>>(context, stopping, [id](Launcher& app) -> std::optional<Ask> {
+    const auto screen = screenOf(context);
+    const auto playing = screen ? screen->game() : std::nullopt; // A game's mod sends its second screen now.
+    const auto ask = onUi<std::optional<Ask>>(context, stopping, [id, playing](Launcher& app) -> std::optional<Ask> {
         const auto game = app.phoneGame(id);
         const int port = app.phoneLivePort();
         if (!game || !port) return std::nullopt;
         Ask out{{}, port};
+        if (playing && (foldGameTitle(playing->name) == foldGameTitle(game->name) || (game->source == GameSource::steam && playing->app == std::to_string(game->app_id))))
+            out.pages.push_back({{}, second_screen::game_port, "/"});
         for (const auto* page : phone_live::pagesOf(foldGameTitle(game->name))) out.pages.push_back({page->name, page->port, page->path});
         if (const int own = app.settingsForPhone().phone_live_port) out.pages.push_back({{}, static_cast<uint16_t>(own), "/"});
         return out;
@@ -45,9 +55,11 @@ std::optional<remote::Response> phone::live(const Context& context, const remote
     auto out = json::object();
     auto list = json::array();
     for (const auto& page : pages) {
-        if (stopping || !httpLocal(address(page.port, page.path), L"", nullptr, most_page, 900).status) continue; // Nobody there: the mod or the game is not running.
+        const bool second = page.port == second_screen::game_port;
+        if (stopping || (!second && !httpLocal(address(page.port, page.path), L"", nullptr, most_page, 900).status)) continue; // Nobody there: the mod or the game is not running.
         auto one = json::object();
         one.properties["name"] = text(page.name); one.properties["port"] = json::string(std::to_string(page.port));
+        one.properties["screen"] = flag(second);
         list.elements.push_back(std::move(one));
     }
     out.properties["pages"] = std::move(list);
@@ -75,6 +87,17 @@ remote::Response phone::livePage(const Context& context, const remote::Request& 
     std::optional<uint16_t> port;
     { std::lock_guard lock(context.shelf->mutex); port = context.shelf->live.port(phone_live::cookieOf(request.header("cookie"), phone_live::cookie_name), now); }
     if (!port) return refuse(401);
+    if (*port == second_screen::game_port) { // Ours: the page and its WebSocket.
+        if (request.path == "/launchme-screen") {
+            const auto screen = screenOf(context);
+            return !screen ? refuse(503) : !phone_access::originAllowed(request.header("origin"), request.header("host"), true) ? refuse(403) : screen->watch(request);
+        }
+        const auto page = embedded_resources::find(screen_resource);
+        if (!get || request.path != "/" || !page || page->empty()) return refuse(404);
+        remote::Response out{200, "text/html; charset=utf-8", std::string(reinterpret_cast<const char*>(page->data()), page->size())};
+        out.headers.emplace_back("Content-Security-Policy", screen_policy);
+        return out;
+    }
     std::wstring headers;
     if (const auto type = request.header("content-type"); post && !type.empty()) headers = L"Content-Type: " + text_encoding::wideLenient(type) + L"\r\n";
     const auto page = httpLocal(address(*port, request.target), headers, post ? &request.body : nullptr, most_page, 15000);

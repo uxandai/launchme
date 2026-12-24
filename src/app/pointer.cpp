@@ -278,7 +278,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         }
         // Duże menu gry: a row runs its action, a click outside the dialog closes it.
         const auto rows = menuRows();
-        const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(rows), rows};
+        const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(rows), rows, 0, settings_.menu_side};
         if (const int row = dialog.hit(x, y, dialog.first(menu_selected_)); row >= 0) { menu_selected_ = row; menuAccept(); return; }
         if (!dialog.panel.contains(x, y)) dismissMenu();
         return;
@@ -349,6 +349,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
             if (card.game.kind == GameKind::back) { back(); return; }
             if (i == selected_ && double_click) accept();
             else if (i != selected_) {
+                catalog_.focus = -1;
                 focusCard(i, libraryWall()); // Ściana: the card unfolds, all of it in view.
                 audio_.navigate();
             }
@@ -445,7 +446,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
             homeTabIndex() + *offset >= 0 && homeTabIndex() + *offset < static_cast<int>(homeTabs().size())) return true;
     }
     if (screen_ == ScreenMode::plugin_page && !friends_open_) {
-        const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialog, plugin_page_.showSearchBar()};
+        const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialogShape(), plugin_page_.showSearchBar()};
         if (plugin_page_.menu_open) {
             int mg = 0, mr = 0;
             return layout.filterMenuHit(plugin_page_, x, y, mg, mr) || layout.hitTopBar(plugin_page_, x, y) != -2;
@@ -539,7 +540,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         if (grid_scroll_ < 80 || screen_ == ScreenMode::platform_games || library_controls_.search || library_view::pinnedHeader(libraryView()))
             for (const int i : {library_ui::filters_button, library_ui::search_button, library_ui::views_button})
                 if ((i == library_ui::filters_button || screen_ == ScreenMode::library) && layout.button(i).contains(x, y)) return true;
-        if (libraryBandHit(x, y) >= 0) return true; // Siatka's collection tiles.
+        if (libraryBandHit(x, y) >= 0 || catalogHit(x, y) >= 0) return true; // Siatka's collection tiles, Katalog's list.
         if (!menu_open_ && libraryActions() && !cards_.empty()) {
             const int action = library_presentation::Layout{view.width, view.height, libraryView()}.hitAction(x, y);
             if (action >= 0) return action != 0 || actionEnabled(cards_[selected_].game);
@@ -563,7 +564,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     }
     if (menu_open_ && !cards_.empty() && menuDialog()) {
         const auto rows = menuRows();
-        const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(rows), rows};
+        const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(rows), rows, 0, settings_.menu_side};
         if (moving_tile_) return context_menu::TileStrip{view.width, view.height}.hit(x, y) != 2;
         return dialog.hit(x, y, dialog.first(menu_selected_)) >= 0;
     }
@@ -741,6 +742,8 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         // Siatka's collection tiles: the one under the pointer lights up.
         const int band = libraryBandHit(mouse_x / glance_view.scale, mouse_y / glance_view.scale);
         if (band_hover_ != band) { band_hover_ = band; InvalidateRect(hwnd_, nullptr, FALSE); }
+        const int entry = catalogHit(mouse_x / glance_view.scale, mouse_y / glance_view.scale); // Katalog's list.
+        if (catalog_.hover != entry) { catalog_.hover = entry; InvalidateRect(hwnd_, nullptr, FALSE); }
     }
     if (glanceOpen() && !friends_open_ && !power_menu_ && !exit_prompt_) {
         const int hover = glance_ui::Layout{glance_view.width,glance_view.height}.hit(mouse_x/glance_view.scale,mouse_y/glance_view.scale,glance_);

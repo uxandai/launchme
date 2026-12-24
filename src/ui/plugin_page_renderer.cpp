@@ -295,7 +295,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
         }
     }
     const float unfold = (!drawer && !page.dialog) ? smoothFade(store_search_progress_) : 0.0f;
-    const plugin_ui::Layout layout{width, viewport_.height, drawer, page.dialog, unfold};
+    const plugin_ui::Layout layout{width, viewport_.height, drawer, page.dialogShape(), unfold};
 
     // Real frosted translucent backdrop (identical to Pobierania / Ustawienia!)
     if (!drawer && !layout.dialog) {

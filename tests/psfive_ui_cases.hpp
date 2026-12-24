@@ -313,6 +313,16 @@ int LauncherUiTest::psfive(HWND window) {
         app.menu_selected_ = 3; frame(); frame();
         if (!app.menu_glide_.valid || !capture(L"menu-dialog-glide.png")) return 5136;
         app.menu_selected_ = 0; settle();
+        app.settings_.menu_side = true; // Panel z prawej: the same rows in a column along the right edge.
+        app.menu_selected_ = 2; settle();
+        if (!app.menuDialog() || app.menuLook() != 2 || !capture(L"menu-side.png")) return 5137;
+        const auto side_rows = app.menuRows();
+        const context_menu::Dialog column{view.width, view.height, context_menu::rows(side_rows), side_rows, 0, true};
+        if (column.panel.right != view.width || column.hit(column.panel.left + 60, column.row(1, 0).top + 5, 0) != 1 || column.hit(200, 300, 0) != -1) return 5138;
+        app.menu_progress_ = 0.45f;
+        if (!capture(L"menu-side-coming.png")) return 5139;
+        app.menu_progress_ = 1; app.menu_selected_ = 0;
+        app.settings_.menu_side = false; settle();
         app.settings_.menu_dialog = false;
     }
     app.dismissMenu(); app.menu_progress_ = 0;

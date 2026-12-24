@@ -322,7 +322,9 @@ void Launcher::phoneSync() {
     if (!phoneAllowed()) {
         if (phone.server) { phone.server->stop(); phone.server.reset(); }
         if (phone.live) { phone.live->stop(); phone.live.reset(); }
-        { std::lock_guard shelf(phone.shelf->mutex); phone.shelf->live.clear(); }
+        std::shared_ptr<second_screen::Hub> screen;
+        { std::lock_guard shelf(phone.shelf->mutex); phone.shelf->live.clear(); screen = std::exchange(phone.shelf->screen, nullptr); }
+        if (screen) screen->stop();
         phone.failed = false; phone.pin.clear();
         std::lock_guard lock(phone.gate->mutex);
         phone.gate->access.close();
@@ -345,6 +347,11 @@ void Launcher::phoneSync() {
     phone.failed = !phone.server->start(port, [context](const remote::Request& request, const std::atomic_bool& stopping) { return serve(context, request, stopping); }, phone.loopback);
     if (!phone.live) phone.live = std::make_unique<remote::Server>();
     if (phone.failed || !phone.live->start(static_cast<uint16_t>(port + 1), [context](const remote::Request& request, const std::atomic_bool&) { return livePage(context, request); }, phone.loopback)) phone.live.reset();
+    if (!phone.shelf->screen && !phone.failed) { // Set here only, on the UI thread.
+        auto screen = std::make_shared<second_screen::Hub>();
+        if (screen->start(phone.loopback ? static_cast<uint16_t>(port + 2) : second_screen::game_port)) { std::lock_guard lock(phone.shelf->mutex); phone.shelf->screen = std::move(screen); }
+        else diagnostics::log("error", "Phone: the second screen's port is taken");
+    }
     if (phone.failed) diagnostics::log("error", "Phone: port " + std::to_string(port) + " is taken");
 }
 
@@ -416,6 +423,8 @@ void Launcher::phoneSettingsRows() {
     }
     settings_rows_.push_back({Id::phone_live_port, Control::text, tr(L"Strona z moda"),
         tr(L"Mapa na żywo albo ekwipunek z moda: port, na którym mod pokazuje swoją stronę. Zobaczysz ją na telefonie przy grze."), settings_.phone_live_port ? std::to_wstring(settings_.phone_live_port) : std::wstring(tr(L"Brak"))});
+    settings_rows_.push_back({Id::phone_second_screen, Control::action, tr(L"Drugi ekran gry"),
+        tr(L"Mod w grze może pokazać na telefonie swój drugi obraz i reagować na dotyk. Na początek Balatro."), tr(L"Jak to działa")});
     std::lock_guard lock(phone.gate->mutex);
     bool first = true;
     for (const auto& one : phone.gate->access.phones()) {
@@ -441,6 +450,11 @@ bool Launcher::phoneSettingsActivate(const Row& row) {
             settingsChanged();
             return true;
         }, true);
+        return true;
+    }
+    if (row.id == Id::phone_second_screen) {
+        execute_(hwnd_, GameAction{L"https://github.com/uxandai/launchme-plugins/tree/main/mods/balatro-second-screen", {}, {}, ActionKind::open_client});
+        audio_.context();
         return true;
     }
     if (row.id == Id::phone) { settings_.phone = !settings_.phone; phoneSync(); }

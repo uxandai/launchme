@@ -163,7 +163,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // the other systems' fold; a system's page: its emulator, how it was found, the program
                    // chosen by hand and its reset, the launch arguments and the command they make.
                    show_battery, show_wifi, home_inside, home_top, settings_basic, settings_hidden,
-                   phone, phone_live_port, phone_pin, phone_paired, // System → Telefon (src/app/phone.cpp).
+                   phone, phone_live_port, phone_second_screen, phone_pin, phone_paired, // System → Telefon (src/app/phone.cpp).
                    romm_address, romm_code, romm_refresh, romm_logout, // Emulacja → Serwer RomM (src/app/romm.cpp).
                    emulation_system, emulation_more, platforms_more, emulation_emulator, emulation_detected, emulation_program,
                     emulation_program_reset, emulation_arguments, emulation_preview,
@@ -404,6 +404,8 @@ inline constexpr std::array<const wchar_t*, 11> desktop_button_names{
     trKey(L"Różowy"), trKey(L"Czerwony"), trKey(L"Złoty"), L"Xbox Green"};
 inline constexpr std::array<const wchar_t*, 3> button_idles{trKey(L"Szare szkło (domyślne)"), trKey(L"W kolorze przycisku"), trKey(L"Ciemne")};
 // Indexed like AppSettings::TileEntrance.
+inline constexpr std::array<const wchar_t*, 3> menu_looks{trKey(L"Przy okładce"), trKey(L"Duże okno"), trKey(L"Panel z prawej")}; // Launcher::menuLook.
+inline constexpr std::array<const wchar_t*, 3> menu_look_hints{trKey(L"Małe menu obok gry"), trKey(L"Na środku ekranu, z ikonami"), trKey(L"Wysuwa się z boku jak widżety")};
 inline constexpr std::array<const wchar_t*, 2> corner_shapes{trKey(L"Zaokrąglone"), trKey(L"Kwadratowe")}; // AppSettings::tv_square, desktop_square.
 inline constexpr std::array<const wchar_t*, 3> schemes{trKey(L"Jak w systemie"), trKey(L"Ciemne"), trKey(L"Jasne")}; // AppSettings::Scheme.
 // Animacja wyłączenia: none, then AppSettings::ExitStyle.

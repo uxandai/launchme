@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>launchme</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #f2f3f6; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #screen { position: fixed; inset: 0; display: grid; place-items: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  canvas { display: block; touch-action: none; }
+  #note { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 32px; text-align: center; background: radial-gradient(120% 90% at 50% 0, #1d2130, #0b0c10 70%); transition: opacity .25s; }
+  #note[hidden] { display: grid; opacity: 0; pointer-events: none; }
+  #note b { font-size: 21px; font-weight: 600; }
+  #note span { color: #a9adba; max-width: 30em; }
+  #ring { width: 34px; height: 34px; margin-bottom: 14px; border-radius: 50%; border: 3px solid #ffffff26; border-top-color: #fff; animation: turn 1s linear infinite; }
+  @keyframes turn { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { #ring { animation: none; } }
+  #full { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); width: 44px; height: 44px; border: 0; border-radius: 50%; color: #fff; background: #0009; display: grid; place-items: center; transition: opacity .3s; }
+  #full.idle { opacity: 0; pointer-events: none; }
+  #full svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<div id="screen"><canvas id="game" width="1" height="1"></canvas></div>
+<div id="note" role="status"><div id="ring"></div><b id="title"></b><span id="about"></span></div>
+<button id="full" class="idle"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+<script>
+"use strict";
+const words = {
+  pl: ["Czekam na grę", "Obraz pojawi się sam, gdy gra go wyśle.", "Brak połączenia z launchme", "Łączę ponownie. Jeśli to trwa, otwórz drugi ekran jeszcze raz z telefonu.", "Pełny ekran"],
+  en: ["Waiting for the game", "The picture appears by itself once the game sends one.", "No connection to launchme", "Connecting again. If this takes long, open the second screen from the phone once more.", "Full screen"],
+  de: ["Warte auf das Spiel", "Das Bild erscheint von selbst, sobald das Spiel es sendet.", "Keine Verbindung zu launchme", "Verbinde erneut. Falls es dauert, öffne den zweiten Bildschirm noch einmal am Handy.", "Vollbild"],
+  es: ["Esperando al juego", "La imagen aparece sola cuando el juego la envía.", "Sin conexión con launchme", "Conectando de nuevo. Si tarda, abre otra vez la segunda pantalla en el teléfono.", "Pantalla completa"],
+  fr: ["En attente du jeu", "L’image apparaît d’elle-même dès que le jeu l’envoie.", "Pas de connexion à launchme", "Nouvelle tentative. Si cela dure, rouvrez le second écran depuis le téléphone.", "Plein écran"],
+  pt: ["Aguardando o jogo", "A imagem aparece sozinha quando o jogo a envia.", "Sem conexão com o launchme", "Conectando de novo. Se demorar, abra a segunda tela outra vez no celular.", "Tela cheia"],
+};
+const language = (navigator.language || "en").slice(0, 2), t = words[language] || words.en;
+document.documentElement.lang = words[language] ? language : "en";
+const $ = id => document.getElementById(id), canvas = $("game"), pen = canvas.getContext("2d", { alpha: false, desynchronized: true });
+let socket = null, game = null, last = 0, wait = 500, queue = Promise.resolve();
+const fingers = new Map(); // The pointer's id -> the finger's number.
+
+const say = (title, about) => { $("title").textContent = title; $("about").textContent = about; $("note").hidden = false; };
+const send = message => { if (socket?.readyState === 1) socket.send(JSON.stringify(message)); };
+function fit() { // As large as it goes, in its own proportions.
+  if (!game) return;
+  const box = $("screen"), style = getComputedStyle(box);
+  const width = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), height = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const scale = Math.min(width / game.width, height / game.height);
+  canvas.style.width = game.width * scale + "px"; canvas.style.height = game.height * scale + "px";
+}
+const tellSize = () => send({ size: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)] });
+async function draw(data) {
+  try {
+    const number = new DataView(data).getUint32(0), picture = await createImageBitmap(new Blob([new Uint8Array(data, 4)]));
+    if (game) {
+      if (canvas.width !== picture.width || canvas.height !== picture.height) { canvas.width = picture.width; canvas.height = picture.height; }
+      pen.drawImage(picture, 0, 0);
+      last = number; $("note").hidden = true;
+    }
+    picture.close();
+  } catch { /* A broken picture: the next one. */ }
+  send({ seen: true });
+}
+function connect() {
+  socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/launchme-screen");
+  socket.binaryType = "arraybuffer";
+  socket.onopen = () => { wait = 500; tellSize(); };
+  socket.onmessage = event => {
+    if (typeof event.data !== "string") { queue = queue.then(() => draw(event.data)); return; }
+    const told = JSON.parse(event.data);
+    game = told.game ? told : null; fingers.clear();
+    if (game) { document.title = game.name; fit(); }
+    say(game ? game.name : t[0], t[1]);
+  };
+  socket.onclose = () => { game = null; fingers.clear(); say(t[2], t[3]); setTimeout(connect, wait); wait = Math.min(wait * 2, 8000); };
+}
+function touch(phase, event) {
+  if (!game) return;
+  event.preventDefault();
+  if (phase === 0) {
+    let finger = 0; while ([...fingers.values()].includes(finger)) ++finger;
+    if (finger > 9) return;
+    fingers.set(event.pointerId, finger); canvas.setPointerCapture?.(event.pointerId);
+  }
+  const finger = fingers.get(event.pointerId);
+  if (finger === undefined) return;
+  const box = canvas.getBoundingClientRect(), along = (value, from, length, most) => Math.max(0, Math.min(most - 1, Math.round((value - from) / length * most)));
+  send({ touch: [phase, finger, along(event.clientX, box.left, box.width, game.width), along(event.clientY, box.top, box.height, game.height), last] });
+  if (phase > 1) fingers.delete(event.pointerId);
+}
+for (const [name, phase] of [["pointerdown", 0], ["pointermove", 1], ["pointerup", 2], ["pointercancel", 3]]) canvas.addEventListener(name, event => touch(phase, event));
+document.addEventListener("contextmenu", event => event.preventDefault());
+
+const full = $("full"), root = document.documentElement; full.title = t[4]; full.setAttribute("aria-label", t[4]);
+let quiet = 0;
+const show = () => { if (!root.requestFullscreen || document.fullscreenElement) { full.classList.add("idle"); return; } full.classList.remove("idle"); clearTimeout(quiet); quiet = setTimeout(() => full.classList.add("idle"), 4000); };
+full.onclick = () => root.requestFullscreen({ navigationUI: "hide" }).then(() => full.classList.add("idle")).catch(() => {});
+document.addEventListener("fullscreenchange", show); $("note").addEventListener("pointerdown", show); show();
+addEventListener("resize", () => { fit(); tellSize(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) navigator.wakeLock?.request("screen").catch(() => {}); }); navigator.wakeLock?.request("screen").catch(() => {});
+say(t[0], t[1]); connect();
+</script>
+</html>

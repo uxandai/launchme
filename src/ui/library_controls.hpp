@@ -124,6 +124,7 @@ inline OptionList options(library_view::View view) {
     case View::overview: return {{Option::variant, Option::overview_columns}, 2};
     case View::stage: return {{Option::stage_summary, Option::stage_dim}, 2}; // Przyciemnij tło: every Scena's.
     case View::album: return {{Option::stage_summary, Option::album_slant}, 2}; // Ukośnie: every Album's.
+    case View::catalog: return {{Option::grid_art}, 1};
     case View::wall: return {{Option::stage_summary}, 1};
     case View::detailed: case View::big_box: return {}; // Nothing to choose.
     case View::bookshelf: return {{Option::variant, Option::bookshelf_gray, Option::bookshelf_platform}, 3};

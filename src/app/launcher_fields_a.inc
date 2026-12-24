@@ -774,7 +774,11 @@
     } plugin_badges_;
     struct PluginBadge { std::string plugin; const plugins::badges::Badge* badge; };
     struct DetailTip { std::wstring title, text; std::string plugin; bool empty() const { return text.empty(); } }; // plugin: empty for the mods.
+    void loadPluginBadges();
     void refreshPluginBadges(bool force = false);
+    // The plugins' lists as collections of the library (SDK 4), and the games of each; none for a child's profile.
+    std::vector<SteamCollection> pluginCollections() const;
+    void pluginCollectionMembers();
     void receivePluginBadges(plugins::Result& message);
     std::vector<PluginBadge> pluginBadges(const Game& game) const;
     DetailTip detailTip(const Game& game) const;
@@ -881,6 +885,17 @@
     float band_scroll_ = 0;
     float band_slide_ = 0, band_slide_target_ = 0;
     std::string band_return_;
+    // Katalog's list (src/app/library_catalog.cpp): its focus (-1: the games have it), when the entry under it opens,
+    // its scroll, and the entries kept while what they read is the same.
+    struct CatalogState {
+        int focus = -1, hover = -1, shown = -1;
+        uint64_t open_at = 0;
+        float scroll = 0, scroll_target = 0;
+        bool settled = false, wheeled = false;
+        mutable std::vector<catalog_layout::Entry> entries;
+        mutable std::vector<uint64_t> key;
+        mutable uint64_t built = 0;
+    } catalog_;
     std::wstring search_query_;
     size_t search_after_ = 0; // Characters after the search field's insertion point.
     size_t searchCaret() const { return search_query_.size() - std::min(search_after_, search_query_.size()); }

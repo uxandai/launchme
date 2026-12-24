@@ -486,6 +486,29 @@ A page with `"tiled": true, "posters": true` shows items with `"tile": true` as 
 `"thumbnail": "thumbnail.jpg"`: a PNG or JPEG in the package, 16:9 (960x540 is enough), up to 2 MB. The catalogue shows it on the
 plugin's tile and page, with the `description`; the catalogue takes descriptions of up to 160 characters.
 
+## SDK 4
+
+Added in launchme 1.2.4. `"sdk": 4` in the manifest; everything of SDK 3 stays.
+
+### Lists as collections
+
+The answer of a `badges` command may carry `collections` beside `badges` (either may be empty). The library shows them among the
+player's collections, with the plugin's name:
+
+```json
+{"badges":[],"collections":[{"id":"playing","title":"Playing","games":["steam:620","gog:1207658924"]}]}
+```
+
+- Up to 12. `id` (the form of a `command`) is the plugin's own and should stay the same: the player's order and what is hidden are kept by it.
+- `games` are keys from `params.library`; a key that is not there, a hidden or a private game is left out.
+- They are not on the home screen until the player puts them there, and cannot be edited by hand. They go away with the plugin.
+- With SDK 4 each game in `params.library` also has `lastPlayed`: Unix time, 0 when never. The command is then also asked again after a game was played.
+
+### Answers which change something
+
+- `"changed": true` in the answer of a command: launchme asks for the badges and collections again at once.
+- `"close": true`: closes the plugin's window, for a choice made from a game's menu. Goes well with `message`.
+
 ## Compatibility
 
 The plugin's semantic version (`version`) is package metadata; installing the same

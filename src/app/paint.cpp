@@ -124,7 +124,7 @@ void Launcher::paint(bool overlay) {
         context.detail_favorite = isFavorite(cards_[0].game);
         int collections = 0;
         for (const auto& c : settings_collections_) {
-            if (favoriteCollection(c) || (srmCollectionsHidden() && srmCollection(c))) continue;
+            if (favoriteCollection(c) || pluginCollection(c) || (srmCollectionsHidden() && srmCollection(c))) continue;
             if (desktopMember(cards_[0].game, c)) ++collections;
         }
         context.detail_collection_count = collections;
@@ -161,12 +161,13 @@ void Launcher::paint(bool overlay) {
     context.library_dropdown_progress = library_dropdown_progress_;
     context.library_panel = library_controls_.open() ? library_controls_.panel : library_panel_shown_;
     context.library_list = libraryList();
-    context.library_mode = libraryView();
+    context.library_mode = catalogShown() ? library_view::View::grid : libraryView(); // Katalog's games are Siatka.
     context.hide_game_background = hideGameBackground();
     context.home_background_pending = !context.hide_game_background && (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games) && selectedHeroPending();
     context.library_options = libraryPresentation();
     context.library_search_progress = library_search_progress_;
     libraryBandContext(context); // Siatka's collection tiles.
+    catalogContext(context); // Katalog's list.
     if ((library_view::metadata(context.library_options) || finderShown()) && !cards_.empty()) {
         const auto& game = cards_[selected_].game;
         context.preview = preview_.find(game);
@@ -1020,6 +1021,7 @@ void Launcher::paint(bool overlay) {
     context.metro_title_corner = settings_.metro_title_corner;
     context.snitch_colour_icons = settings_.snitch_colour_icons;
     context.menu_dialog = menuDialog();
+    context.menu_side = settings_.menu_side;
     context.friends_progress = friends_progress_;
     context.friends = &friends_;
     context.friends_loading = friends_loading_;

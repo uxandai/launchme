@@ -120,7 +120,7 @@ void Launcher::companionApplyCollections(const std::vector<companion::tools::Col
         if (name.empty() || name.size() > 200) continue;
         const auto wanted = game_index::fold(name);
         auto existing = std::find_if(settings_collections_.begin(), settings_collections_.end(),
-                                     [&](const SteamCollection& c) { return !favoriteCollection(c) && game_index::fold(c.name) == wanted; });
+                                     [&](const SteamCollection& c) { return !favoriteCollection(c) && !pluginCollection(c) && game_index::fold(c.name) == wanted; });
         SteamCollection col;
         if (existing != settings_collections_.end()) {
             col = *existing;

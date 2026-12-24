@@ -16,9 +16,11 @@ struct SteamCollection {
 inline bool steamShortcutId(uint32_t id) { return (id & 0x80000000u) != 0; }
 // Written by Steam ROM Manager (one per parser category); the Emulacja row covers them.
 inline bool srmCollection(const SteamCollection& collection) { return collection.id.starts_with("user-collections.srm-"); }
+// A plugin's list ("plugin:<plugin>/<list>", src/plugins/badges.hpp): its games are the plugin's to choose.
+inline bool pluginCollection(const SteamCollection& collection) { return collection.id.starts_with("plugin:"); }
 // Settings key of a collection (order, hidden): collection IDs are per Steam account.
 inline std::string collectionKey(uint64_t account, const SteamCollection& collection) {
-    if (collection.id.starts_with("local:")) return collection.id;
+    if (collection.id.starts_with("local:") || pluginCollection(collection)) return collection.id;
     return std::to_string(account) + ':' + collection.id;
 }
 

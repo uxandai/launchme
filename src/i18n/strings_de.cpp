@@ -2733,8 +2733,6 @@ constexpr Entry entries[] = {
     {L"Opis, informacje, zrzuty ekranu i podobne gry pod przyciskiem Graj.", L"Beschreibung, Infos, Screenshots und ähnliche Spiele unter der Taste „Spielen“."},
     {L"Zrzuty ekranu", L"Screenshots"},
     {L"Podobne gry", L"Ähnliche Spiele"},
-    {L"Duże menu gry", L"Großes Spielmenü"},
-    {L"Menu gry jako duże okno z ikoną przy każdej opcji.", L"Das Spielmenü als großes Fenster mit einem Symbol pro Option."},
     {L"Jasny motyw", L"Helles Design"},
     {L"Kolorowe ikony", L"Farbige Symbole"},
     {L"Na dolnym pasku, jak w Switchu.", L"In der unteren Leiste, wie auf der Switch."},
@@ -5525,6 +5523,17 @@ constexpr Entry entries[] = {
     {L"Klip", L"Clip"},
     {L"Ostatnie 30 s", L"Letzte 30 s"},
     {L"Zapisz ostatnie 30 sekund", L"Die letzten 30 Sekunden speichern"},
+    {L"Przy okładce", L"Neben dem Cover"},
+    {L"Duże okno", L"Großes Fenster"},
+    {L"Panel z prawej", L"Leiste rechts"},
+    {L"Małe menu obok gry", L"Kleines Menü neben dem Spiel"},
+    {L"Na środku ekranu, z ikonami", L"In der Mitte, mit Symbolen"},
+    {L"Wysuwa się z boku jak widżety", L"Kommt von der Seite wie die Widgets"},
+    {L"Gdzie pojawiają się opcje gry w trybie TV.", L"Wo die Optionen eines Spiels im TV-Modus erscheinen."},
+    {L"Katalog", L"Katalog"},
+    {L"Kolekcja z pluginu", L"Sammlung aus einem Plugin"},
+    {L"Drugi ekran gry", L"Zweiter Bildschirm eines Spiels"},
+    {L"Mod w grze może pokazać na telefonie swój drugi obraz i reagować na dotyk. Na początek Balatro.", L"Eine Mod im Spiel kann ein zweites Bild auf dem Telefon zeigen und auf Berührungen reagieren. Den Anfang macht Balatro."},
 };
 } // namespace
 

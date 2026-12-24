@@ -56,6 +56,7 @@ void Launcher::refreshSmartMembers() {
     smart_members_.clear();
     for (const auto& [id, encoded] : library_state_.collections.rules)
         if (const auto rules = smart_filter::decode(encoded)) smart_members_[id] = smartMatches(*rules, public_library_);
+    pluginCollectionMembers();
 }
 
 void Launcher::applySmartRules(std::vector<Game>& games, const smart_filter::Rules& rules) const {

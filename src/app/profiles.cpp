@@ -226,6 +226,7 @@ std::vector<Row> Launcher::profileSettingsRows() {
 
     if (settings_state_.at(Page::profile_collections) && person) {
         for (const auto& collection : settings_collections_) {
+            if (pluginCollection(collection)) continue;
             const auto id = collectionKey(account_, collection);
             Row row{Id::profile_collection, Control::toggle, collection.name, {}, {},
                     std::find(person->rules.collections.begin(), person->rules.collections.end(), id) != person->rules.collections.end()};
