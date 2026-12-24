@@ -1,5 +1,6 @@
 #include "launcher.hpp"
 #include "../platform/unix_time.hpp"
+#include "../platform/dir_walk.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../ui/quick_menu.hpp"
 #include "../library/steam_stats.hpp"
@@ -8,7 +9,6 @@
 #include <shellapi.h>
 #ifdef __APPLE__
 #include "../platform/process_spawn.hpp"
-#include "../platform/dir_walk.hpp"
 #elif !defined(_WIN32)
 #include <gio/gio.h>
 #endif
