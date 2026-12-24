@@ -224,8 +224,7 @@ void Launcher::showPluginShop(bool refreshed) {
     if (!refreshed && !catalogue.loading && (!catalogue.read || GetTickCount64() - catalogue.read_at > catalogue_age)) loadPluginCatalogue();
     // A plugin just installed changes its section: the focus goes with it.
     const bool shown = refreshed && storeHubPage() && plugin_page_.plugin == store_hub::plugins_id && plugin_page_.focus >= 0 && plugin_page_.focus < static_cast<int>(plugin_page_.rows.size());
-    const bool listed = shown && catalogue.listed; // The first list to arrive starts at its first tile.
-    catalogue.listed = catalogue.read;
+    const bool listed = shown && plugin_page_.status.empty(); // The first list to arrive (until then a line says so) starts at its first tile.
     const auto held = listed && plugin_page_.rows[static_cast<size_t>(plugin_page_.focus)].tile ? plugin_page_.rows[static_cast<size_t>(plugin_page_.focus)].id : std::string{};
     catalogue.page.clear();
     showPluginPage(store_hub::plugins_id, pluginShopPage(), false, refreshed);
@@ -504,6 +503,8 @@ void Launcher::pluginListRows() {
         }
         if (settings_rows_.size() > first) settings_rows_[first].section = active ? tr(L"Aktywne pluginy") : tr(L"Wyłączone");
     }
+    if (!plugins_.contributions("badges").empty())
+        settings_rows_.push_back({Id::plugin_notices, Control::toggle, tr(L"Powiadomienia o dodatkach do gier"), tr(L"Gdy plugin ma coś nowego do gry z Twojej biblioteki, np. tłumaczenie."), {}, settings_.plugin_notices});
     Row zip{Id::plugin_install, Control::action, tr(L"Zainstaluj plugin z ZIP"), tr(L"Plik od autora, którego znasz. Launchme sprawdza jego budowę, ale nie to, co robi."), plugins_busy_ ? tr(L"Przetwarzanie…") : tr(L"Zainstaluj")};
     zip.section = tr(L"Własne pluginy");
     settings_rows_.push_back(std::move(zip));
@@ -532,6 +533,7 @@ bool Launcher::pluginRemoveRow(const std::string& id) {
 bool Launcher::pluginCatalogueActivate(const Row& row) {
     if (row.id == Id::plugin_shop) { openPluginShop(true); return true; }
     if (row.id == Id::plugin_install) { installPluginZip(); return true; }
+    if (row.id == Id::plugin_notices) { settings_.plugin_notices = !settings_.plugin_notices; saveSettings(); buildSettingsRows(); InvalidateRect(hwnd_, nullptr, FALSE); return true; }
     if (row.id == Id::plugin_offer_install) { installPluginOffer(row.key); return true; }
     if (row.id == Id::plugin_open_page) {
         if (const auto* plugin = plugins_.find(row.key))

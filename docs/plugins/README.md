@@ -7,17 +7,14 @@ Plugin code communicates through a small C ABI using UTF-8 JSON messages.
 
 ## Usage
 
-**Settings → Plugins → Plugin catalogue**: plugins to download from
-[launchme-plugins](https://github.com/uxandai/launchme-plugins), each with its author, licence and the projects it uses. A
-package is opened only when its SHA-256 agrees with the catalogue. One installed there is switched on at once; when the
-catalogue has a newer version, the plugin's settings offer it. Plugins are native code with your own rights: the
+**Stores → Plugins**, also reached from **Settings → Plugins → Plugin catalogue**, is the catalogue: plugins to download from
+[launchme-plugins](https://github.com/uxandai/launchme-plugins), with a search, and for each a picture, a description, its author, licence,
+the sites it connects to and the projects it uses. A package is opened only when its SHA-256 agrees with the catalogue. One installed there is
+switched on at once, and a newer version shows as an update. Plugins are native code with your own rights: the
 catalogue holds only those built from public source by its own workflow.
 
-**Settings → Plugins** also has an “Install plugin from ZIP” button, and below it the
-“Installed” section. Each plugin has a single row: name, description, toggle and **⚙**.
-The icon opens a separate page with that plugin's settings and the uninstall option; no keys
-or commands are interleaved with the plugin list. Esc/B returns to the list. A plugin without
-settings has only the uninstall option on that page.
+**Settings → Plugins** lists the active plugins, then those switched off. Each has a toggle, **⚙** for its own settings, and
+uninstall, right on the list; a plugin with a page of its own has "Open" beneath it. "Install plugin from ZIP" is at the bottom.
 
 A plugin newly installed manually from a ZIP is disabled; enable it with the toggle next to its name.
 Settings are also available while the plugin is disabled.

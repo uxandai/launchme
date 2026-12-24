@@ -417,6 +417,10 @@ inline Page parse(const json::Value& input, std::string plugin) {
         if (tiled->type != json::Value::Type::boolean) throw std::runtime_error("Invalid plugin tiled flag");
         page.tiled = tiled->flag && !page.dialog;
     }
+    if (const auto* posters = input.get("posters")) { // SDK 3: tall covers.
+        if (posters->type != json::Value::Type::boolean) throw std::runtime_error("Invalid plugin posters flag");
+        page.posters = posters->flag && page.tiled;
+    }
     if (const auto* loading = input.get("loading")) {
         if (loading->type != json::Value::Type::boolean) throw std::runtime_error("Invalid plugin loading flag");
         page.loading = loading->flag;

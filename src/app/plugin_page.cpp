@@ -65,7 +65,7 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
             const auto found = std::find_if(public_library_.begin(), public_library_.end(), [&](const auto& g) {
                 return g.visibility == GameVisibility::public_game && gameKey(g) == row.game_key;
             });
-            if (found != public_library_.end()) game = *found;
+            if (found != public_library_.end()) { game = *found; if (row.tile) row.artwork_name = game.name; }
             // Unknown/private keys never grant a plugin access to artwork or games.
         } else if (row.download_id.empty() && !row.artwork_name.empty()) {
             game.kind = GameKind::store; game.source = GameSource::custom; game.installed = false;
@@ -74,6 +74,7 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
             download_art::Target target;
             target.name = row.artwork_name; target.platform = row.platform;
             target.pc = row.platform.empty() || download_art::pcPlatform(row.platform);
+            target.poster = row.tile && page.posters;
             download_art_targets_[gameKey(game)] = std::move(target);
         }
         games.push_back(std::move(game));
@@ -233,7 +234,7 @@ void Launcher::pluginPageMove(int direction) {
 }
 // A command of the open page for its owner. The opening contribution stays the page's: F5 and
 // the periodic refresh repeat it, never a row's mutation. query: the search field's text.
-void Launcher::pluginPageCommand(const std::string& command, const std::wstring* query) {
+void Launcher::pluginPageCommand(const std::string& command, const std::wstring* query, const Game* game) {
     if (storeHubPage()) {
         if (plugin_page_.plugin == store_hub::recomps_id || plugin_page_.plugin == store_hub::switch_id) recompsCommand(command, query);
         else if (plugin_page_.plugin == store_hub::romm_id) rommCommand(command, query);
@@ -246,7 +247,7 @@ void Launcher::pluginPageCommand(const std::string& command, const std::wstring*
     if (!owner || !owner->enabled || plugins_busy_ || plugin_command_pending_) return;
     plugins::Action action; action.plugin = plugin_page_.plugin;
     action.item.id = plugin_page_action_; action.item.command = command;
-    pluginAction(action, plugin_page_game_, false, query);
+    pluginAction(action, game ? *game : plugin_page_game_, false, query);
 }
 // Left and right on a grid page (or across the top bar buttons / multi-column filter menu).
 void Launcher::pluginPageSide(int direction) {
@@ -345,7 +346,13 @@ void Launcher::pluginPageAccept() {
     const auto& row = plugin_page_.rows.at(plugin_page_.focus);
     if (!row.actionable() || plugin_command_pending_) return;
     if (row.input) { closeKeyboard(); const auto query = plugin_page_.query; pluginPageCommand(row.command, &query); return; }
-    if (!row.command.empty()) { pluginPageCommand(row.command); return; }
+    if (!row.command.empty()) {
+        if (!row.tile || storeHubPage()) { pluginPageCommand(row.command); return; }
+        const auto index = static_cast<size_t>(plugin_page_.focus); // A tile's command is about its own game, or about none.
+        const Game game = !row.game_key.empty() && index < plugin_page_games_.size() && isGame(plugin_page_games_[index]) ? plugin_page_games_[index] : Game{};
+        pluginPageCommand(row.command, nullptr, &game);
+        return;
+    }
     if (!row.uri.empty() && execute_(hwnd_, GameAction{row.uri}) <= 32)
         showNotification(NotificationKind::error, tr(L"Nie można wykonać akcji pluginu"), owner->manifest.name.localized());
 }
@@ -519,8 +526,10 @@ void Launcher::requestPluginPageArt() {
             const bool visible = tile.bottom >= layout.top - 120 && tile.top <= layout.bottom() + 120;
             if (!visible) continue;
             const auto& game = plugin_page_games_[i];
-            const auto key = downloadArtTarget(game).key();
-            requestDownloadArt(game);
+            const bool own = !row.game_key.empty(); // In the library: the cover it has there.
+            const auto key = own ? row.game_key : downloadArtTarget(game).key();
+            if (!own) requestDownloadArt(game);
+            else if (const auto* art = art_.find(key); !art || !art->cover) requestArt(game, CoverMessage::Kind::cover);
             if (const auto* art = art_.find(key); art && art->cover && i < cards_.size() && !renderer_.hasCover(i)) {
                 renderer_.setCover(i, art->cover, art->focus, 400);
                 cards_[i].cover_opacity = 1;

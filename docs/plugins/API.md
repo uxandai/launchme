@@ -439,6 +439,53 @@ launchme copies it into the emulator's folder for that game, replaces the plugin
 shows it among the game's mods, where the player can switch it off. `{"action":"remove","name":"My mod"}` takes it away. A mod of the same name which
 the plugin did not put there is never touched. The emulator must be closed. After either, launchme repeats the page's first command.
 
+## SDK 3
+
+Added in launchme 1.1.2. `"sdk": 3` in the manifest; everything of SDK 2 stays.
+
+### Badges: something for the player's games
+
+A contribution of the kind `badges` tells launchme which games of the library the plugin has something for:
+
+```json
+{"id":"news","kind":"badges","command":"news","platform":"Switch"}
+```
+
+It needs no `title`. launchme calls the command quietly after the start, when the library changes, after the plugin's own mod
+was installed or removed, and otherwise at most every 12 hours. `params.library` holds only the public games which fit the contribution
+(`platform`, `source`); hidden and private ones are never sent. `requests` work here as well, without anything on the screen. The answer:
+
+```json
+{"badges":[{"gameKey":"…","label":"Polish translation","tip":"Translation available: Polish","installed":false}]}
+```
+
+- `gameKey` is the `key` of a game in `params.library`.
+- `label` (up to 40 characters) is a badge on the game's page. `tip` (up to 120) is the line under the buttons, which opens the
+  plugin's first `context` contribution for that game; without one of these there is no line. The player can close the line for good.
+- `installed`: the game has it already. The badge stays, the line does not show.
+- A game that was not in an earlier answer is told in a notification, once; several at a time make one notification. The player can
+  switch these off in the plugins' settings.
+- Every answer replaces the last one. Errors are not shown; launchme asks again another time.
+
+### Tiles with covers
+
+A page with `"tiled": true, "posters": true` shows items with `"tile": true` as tall covers:
+
+```json
+{"title":"Translations","tiled":true,"posters":true,"sections":[{"title":"All games","items":[
+  {"tile":true,"title":"Game A","subtitle":"1.0.1 · 12 MB","command":"show.1","gameKey":"…","badge":"Installed"},
+  {"tile":true,"title":"Game B","command":"show.2","artworkName":"Game B","platform":"Switch"}]}]}
+```
+
+- With `gameKey` the tile has the cover the game has in the library. With `artworkName` and `platform` launchme looks one up
+  by the title, in the sources the player has set up and then in Steam's store.
+- A tile's `command` gets the tile's own game as `params.game` (with `gameFiles`, its mods too), and no game without `gameKey`.
+
+### A picture for the catalogue
+
+`"thumbnail": "thumbnail.jpg"`: a PNG or JPEG in the package, 16:9 (960x540 is enough), up to 2 MB. The catalogue shows it on the
+plugin's tile and page, with the `description`; the catalogue takes descriptions of up to 160 characters.
+
 ## Compatibility
 
 The plugin's semantic version (`version`) is package metadata; installing the same

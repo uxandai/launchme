@@ -50,6 +50,7 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     app.store_hub_image_ = [](const std::string& image) {
         std::filesystem::path folder = "plugins"; // The test runs in the repository or in its build folder.
         if (std::error_code ec; !std::filesystem::exists(folder / "achievements" / "thumbnail.jpg", ec)) folder = std::filesystem::path("..") / "plugins";
+        if (const char* own = std::getenv("LAUNCHME_UI_PLUGIN_PICTURES"); own && image.find("nxtranslate") != image.npos) return file_io::readBytes(std::filesystem::path(own) / "nxtranslate" / "thumbnail.jpg", 4 * 1024 * 1024); // Its repository's.
         return file_io::readBytes(folder / (image.find("nxtranslate") != image.npos ? "achievements" : "howlongtobeat") / "thumbnail.jpg", 4 * 1024 * 1024);
     };
 
@@ -99,6 +100,13 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     if (!capture(L"plugin-shop-search.png")) return 23033;
     app.back();
     if (!shop() || tile("test.newer") < 0 || !app.plugin_page_.query.empty()) return 23034;
+    const auto desktopCapture = [&](const wchar_t* name) { // The same moment in the window.
+        app.desktop_mode_ = true; app.buildDesktopSidebar();
+        const bool saved = capture(name);
+        app.desktop_mode_ = false;
+        return saved;
+    };
+    if (!desktopCapture(L"plugin-shop-desktop.png")) return 23054;
 
     // ---- One that needs a newer launchme cannot be installed; the pages open in the browser.
     choose(tile("test.newer"));
@@ -107,6 +115,7 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     if (!shop() || app.plugin_page_.rows[static_cast<size_t>(app.plugin_page_.focus)].id != "test.newer") return 23007;
     choose(tile("test.translations"));
     if (!button(Act::install) || app.recomps_.ui.rows.size() != 2 || !capture(L"plugin-offer.png")) return 23008;
+    if (!desktopCapture(L"plugin-offer-desktop.png")) return 23055;
     app.browse_ = [](const std::wstring& url) { opened.push_back(url); };
     app.recompAct(Act::issue, 0); app.recompAct(Act::page, -1);
     if (opened.size() != 2 || opened[0] != L"https://github.com/TieruYT/NXTranslate" || opened[1] != L"https://github.com/uxandai/launchme-plugins") return 23009;
@@ -127,8 +136,8 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
 
     // ---- Installed from here: on at once. An update keeps the switch as the player left it.
     plugins::Plugin plugin;
-    plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"sdk":2,"architecture":")" + system + R"(","id":"test.translations","version":"1.0.0","entry":"fixture)" + std::string(plugins::library_extension) +
-        R"(","name":"NXTranslate","network":["github.com"],"settings":[{"id":"quiet","type":"boolean","title":"Bez powiadomień","default":false}],"contributions":[{"id":"translate","kind":"context","platform":"Switch","title":"Polskie tłumaczenie","command":"open"},{"id":"list","kind":"page","title":"Wszystkie tłumaczenia","command":"list"}]})");
+    plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"sdk":3,"architecture":")" + system + R"(","id":"test.translations","version":"1.0.0","entry":"fixture)" + std::string(plugins::library_extension) +
+        R"(","name":"NXTranslate","network":["github.com"],"settings":[{"id":"quiet","type":"boolean","title":"Bez powiadomień","default":false}],"contributions":[{"id":"translate","kind":"context","platform":"Switch","title":"Polskie tłumaczenie","command":"open"},{"id":"list","kind":"page","title":"Wszystkie tłumaczenia","command":"list"},{"id":"news","kind":"badges","platform":"Switch","command":"news"}]})");
     const auto finish = [&](plugins::Job::Kind kind, bool enabled, bool present = true) {
         auto message = std::make_unique<PluginsMessage>();
         message->job.kind = kind; message->job.plugin = plugin.manifest.id; message->job.epoch = app.plugin_epoch_;
@@ -161,6 +170,7 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     if (own != 1 || app.settings_rows_[0].badge.find(L"1") == std::wstring::npos || app.settings_rows_[1].section != tr(L"Aktywne pluginy") || !settings_ui::Layout::hasDangerBadge(app.settings_rows_[1])) return 23014;
     app.settings_state_.options = true; app.settings_state_.selected[app.settings_state_.category] = own;
     if (!capture(L"plugin-settings-list.png")) return 23015;
+    if (!desktopCapture(L"plugin-settings-list-desktop.png")) return 23056;
     app.settingsAdjust(1);
     if (!app.settings_state_.editing || settings_ui::dangerFocused(app.settings_state_, app.settings_rows_[static_cast<size_t>(own)])) return 23039;
     app.settingsAdjust(1);
@@ -176,7 +186,74 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     if (find(Id::plugin_enabled) >= 0) return 23044;
     finish(plugins::Job::Kind::enable, true);
 
+    // ---- What it has for the player's games: asked with the games it is for, told once, on the game's page until it is there.
+    {
+        Game stela; stela.kind = GameKind::nonsteam; stela.source = GameSource::custom; stela.name = L"Stela"; stela.platform = L"Switch"; stela.rom = L"/roms/Stela.nsp"; stela.installed = true; stela.app_id = 0x9100001;
+        auto gris = stela; gris.name = L"Gris"; gris.rom = L"/roms/Gris.nsp"; gris.app_id = 0x9100002;
+        auto other = stela; other.name = L"Halo"; other.platform.clear(); other.rom.clear(); other.app_id = 0x9100003;
+        const auto library = app.public_library_;
+        app.public_library_ = {stela, gris, other};
+        const auto ask = [&](bool force) {
+            app.plugin_jobs_->jobs.clear(); app.refreshPluginBadges(force);
+            std::vector<plugins::Job> asked;
+            for (const auto& one : app.plugin_jobs_->jobs) if (one.kind == plugins::Job::Kind::badges) asked.push_back(one);
+            app.plugin_jobs_->jobs.clear();
+            return asked;
+        };
+        const auto said = [&](const plugins::Job& to, const std::string& body) {
+            auto message = std::make_unique<PluginsMessage>(); message->job = to; message->asked = to.value; message->job.value = {};
+            message->snapshot = app.plugins_; message->response = *json::parse(body); app.onPlugins(std::move(message));
+        };
+        const auto badge = [&](const Game& game, bool installed) { return R"({"gameKey":")" + gameKey(game) + R"(","label":"Polskie tłumaczenie","tip":"Dostępne tłumaczenie: polski","installed":)" + (installed ? "true}" : "false}"); };
+        auto asked = ask(true);
+        if (asked.size() != 1 || plugins::wire::text(asked[0].value, "command") != "news" || plugins::wire::field(asked[0].value, "library").elements.size() != 2) return 23046;
+        if (!ask(false).empty()) return 23047; // The same library: not again.
+        asked = ask(true);
+        app.notifications_.clear();
+        said(asked[0], R"({"badges":[)" + badge(stela, false) + "," + badge(gris, true) + "]}");
+        if (app.notifications_.size() != 1 || app.notifications_[0].title != L"Stela" || app.detailTip(stela).empty() || !app.detailTip(gris).empty() || !app.detailTip(other).empty() || app.pluginBadges(gris).size() != 1) return 23048;
+        app.notifications_.clear();
+        asked = ask(true); said(asked[0], R"({"badges":[)" + badge(stela, false) + "]}");
+        if (!app.notifications_.empty()) return 23049;
+        app.openDetails(stela);
+        settle();
+        app.detail_action_ = details_layout::mods_action;
+        if (!app.detailsActions().mod_tip || !app.detailsActions().badges || !capture(L"plugin-badge-details.png")) return 23050;
+        app.desktop_mode_ = true; const bool desktop = capture(L"plugin-badge-details-desktop.png"); app.desktop_mode_ = false;
+        if (!desktop) return 23051;
+        app.plugin_jobs_->jobs.clear(); app.launch();
+        if (std::none_of(app.plugin_jobs_->jobs.begin(), app.plugin_jobs_->jobs.end(), [](const auto& one) { return one.kind == plugins::Job::Kind::command && plugins::wire::text(one.value, "command") == "open"; })) return 23052;
+        app.plugin_command_pending_ = false; app.plugin_jobs_->jobs.clear();
+        app.detail_action_ = details_layout::dismiss_mods_action; app.launch();
+        if (!app.detailTip(stela).empty() || app.pluginBadges(stela).size() != 1) return 23053; // ✕ leaves the badge.
+        app.back();
+
+        // Its list: covers of the library's own games and of the others by their titles; a tile's command goes with its game.
+        std::vector<std::wstring> looked;
+        app.download_art_fetch_ = [&](const download_art::Target& target) { looked.push_back(target.name); return target.poster ? app.store_hub_image_("howlongtobeat") : std::vector<uint8_t>{}; };
+        const auto tiles = [&](const Game* own, const char* name) {
+            return R"({"tile":true,"title":")" + std::string(name) + R"(","subtitle":"Tieru · gra 1.0.1 · 12 MB","command":"show.1",)" +
+                (own ? R"("gameKey":")" + gameKey(*own) + R"(","badge":"Zainstalowane"})" : R"("artworkName":")" + std::string(name) + R"(","platform":"Switch"})");
+        };
+        app.plugin_page_action_ = "list";
+        app.openPluginPage("test.translations", *json::parse(R"({"title":"NXTranslate","tiled":true,"posters":true,"search":{"command":"list","placeholder":"Szukaj gry"},"sections":[{"title":"Twoje gry","items":[)" +
+            tiles(&stela, "Stela") + R"(]},{"title":"Wszystkie","items":[)" + tiles(nullptr, "Celeste") + "," + tiles(nullptr, "Hades") + "," + tiles(nullptr, "Hollow Knight") + "]}]}"));
+        app.plugin_page_action_ = "list";
+        if (!app.plugin_page_.posters || app.plugin_page_.tile_height <= app.plugin_page_.tile_width) return 23057;
+        const bool found = pumpFor([&] { app.pollDownloadArt(); MSG message{}; while (PeekMessageW(&message, window, download_art_message, download_art_message, PM_REMOVE)) app.onDownloadArt(std::unique_ptr<DownloadArtMessage>(reinterpret_cast<DownloadArtMessage*>(message.lParam))); return looked.size() >= 3 && app.download_art_active_.empty(); });
+        if (!found || std::find(looked.begin(), looked.end(), L"Stela") != looked.end() || !capture(L"plugin-tiles.png")) return 23058;
+        app.plugin_jobs_->jobs.clear();
+        app.plugin_page_.focus = app.plugin_page_.firstTile(); app.pluginPageAccept();
+        if (app.plugin_jobs_->jobs.size() != 1 || app.plugin_jobs_->jobs[0].game.name != L"Stela" || plugins::wire::text(plugins::wire::field(app.plugin_jobs_->jobs[0].value, "game"), "name") != "Stela") return 23059;
+        app.dropPluginCommand(); app.plugin_jobs_->jobs.clear();
+        app.plugin_page_.focus = app.plugin_page_.step(0, 1); app.pluginPageAccept();
+        if (app.plugin_jobs_->jobs.size() != 1 || !app.plugin_jobs_->jobs[0].game.name.empty()) return 23060;
+        app.dropPluginCommand(); app.plugin_jobs_->jobs.clear();
+        app.download_art_fetch_ = {}; app.back(); app.public_library_ = library; app.plugin_badges_.known.clear();
+    }
+
     // ---- Its page, from its settings; the plugin asks for a file first.
+    if (!app.settingsOpen()) app.openSettings();
     app.openSettingsPage(Page::plugin, "test.translations");
     const int page = find(Id::plugin_open_page);
     if (page < 0 || !capture(L"plugin-settings-page.png")) return 23016;

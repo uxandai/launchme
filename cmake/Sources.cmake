@@ -219,6 +219,7 @@ set(LAUNCHME_APP_SOURCES
     src/net/audioloader.cpp
     src/app/plugin_catalogue.cpp
     src/app/plugin_requests.cpp
+    src/app/plugin_badges.cpp
     src/app/sound_themes.cpp
     src/net/protondb.cpp
     src/net/pcgamingwiki.cpp

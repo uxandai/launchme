@@ -378,7 +378,7 @@ void Launcher::paint(bool overlay) {
         for (auto& badge : modBadges(cards_[0].game)) context.mod_badges.push_back(std::move(badge)); // Asks for its folder's scan the first time.
         context.tech_badges = techBadges(cards_[0].game);
         if (!settings_.mod_badges && !mods_.scanned.contains(gameKey(cards_[0].game))) requestModScan(cards_[0].game);
-        context.mod_tip = modTip(cards_[0].game);
+        { auto tip = detailTip(cards_[0].game); context.mod_tip = std::move(tip.text); context.mod_tip_title = std::move(tip.title); }
         if (cards_[0].game.last_played) context.detail_last_played = desktopPlayedWhen(cards_[0].game.last_played);
         context.detail_text_view = details_text_view_;
         context.detail_text_scroll = psfive_modal_scroll_;

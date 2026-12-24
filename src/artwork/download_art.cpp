@@ -59,7 +59,7 @@ std::wstring cleanName(std::wstring name) {
     return trimmed(std::move(name));
 }
 std::string Target::key() const {
-    return "download-art:" + std::string(pc ? "sgdb:" : "ss:") + std::to_string(steam_app_id) + ':' +
+    return "download-art:" + std::string(poster ? "poster:" : pc ? "sgdb:" : "ss:") + std::to_string(steam_app_id) + ':' +
         framed(text_encoding::utf8(lower(normalizePlatform(platform)))) + framed(title_id) + framed(text_encoding::utf8(lower(cleanName(name))));
 }
 Target forGame(const Game& game) {

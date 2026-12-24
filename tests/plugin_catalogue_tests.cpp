@@ -1,4 +1,5 @@
 // The plugin catalogue, what a plugin asks Launchme to fetch, and its mods for emulated games.
+#include "../src/plugins/badges.hpp"
 #include "../src/plugins/catalogue.hpp"
 #include "../src/plugins/game_mods.hpp"
 #include "../src/plugins/host_requests.hpp"
@@ -14,6 +15,34 @@ namespace {
 void write(const fs::path& file, std::string_view text) { fs::create_directories(file.parent_path()); std::ofstream(file, std::ios::binary) << text; }
 std::string sum(std::string_view text) { return hashing::bytesHex(hashing::Algorithm::sha256, std::span(reinterpret_cast<const uint8_t*>(text.data()), text.size())); }
 
+// The shop's picture comes from the plugins' own repository, or not at all; the sites are listed for the player.
+int pictureCases() {
+    const auto entry = [](const std::string& image) {
+        const auto list = catalogue::parse(R"({"format":1,"plugins":[{"id":"one","version":"1","name":"Name","image":")" + image + R"(","network":["github.com","api.github.com"]}]})", "linux-x64");
+        return list && list->size() == 1 ? list->front() : catalogue::Entry{};
+    };
+    const std::string good = std::string(catalogue::pictures) + "one/thumbnail.jpg";
+    if (entry(good).image != good || entry(good).network.size() != 2) return 100;
+    if (!entry("https://example.org/a.jpg").image.empty() || !entry(std::string(catalogue::pictures) + "../../a.jpg").image.empty()) return 101;
+    return 0;
+}
+int badgeCases() {
+    const auto answer = [](const char* text) { return badges::parse(*json::parse(text)); };
+    if (answer(R"({"message":"no"})")) return 110;
+    const auto list = answer(R"({"badges":[{"gameKey":"rom:a","label":"Polskie\ntłumaczenie","tip":"Dostępne"},{"gameKey":"rom:b","label":"PL","installed":true},{"gameKey":"","label":"x"},{"gameKey":"rom:c","label":""}]})");
+    if (!list || list->size() != 2 || list->at("rom:a").label != L"Polskie tłumaczenie" || !list->at("rom:b").installed) return 111;
+    // Told once; what the game had already is no news, and neither is one that goes and comes back.
+    badges::Known known;
+    if (badges::receive(known, *list) != std::vector<std::string>{"rom:a"} || !known.asked) return 112;
+    if (!badges::receive(known, *list).empty()) return 113;
+    badges::receive(known, {});
+    auto more = *list; more["rom:d"] = {L"PL", {}, false};
+    if (badges::receive(known, more) != std::vector<std::string>{"rom:d"}) return 114;
+    const auto back = badges::read(badges::write({{"test.one", known}}));
+    if (back.size() != 1 || back.at("test.one").badges != known.badges || back.at("test.one").told != known.told || !back.at("test.one").asked) return 115;
+    if (!badges::read("broken").empty()) return 116;
+    return 0;
+}
 int catalogueCases(const fs::path& root) {
     const std::string zip = "the package";
     const auto entry = [&](const std::string& id, const std::string& url, const std::string& digest, int sdk = 2) {
@@ -101,6 +130,8 @@ int main() {
     fs::remove_all(root, ec);
     fs::create_directories(root);
     int failed = catalogueCases(root);
+    if (!failed) failed = pictureCases();
+    if (!failed) failed = badgeCases();
     if (!failed) failed = requestCases(root);
     if (!failed) failed = modCases(root);
     fs::remove_all(root, ec);

@@ -355,6 +355,7 @@ struct AppSettings {
     std::map<std::string, std::string> mod_methods;
     std::string reshade_key = "home";
     bool mod_badges = true;
+    bool plugin_notices = true; // A plugin has something new for a game of the player's (src/plugins/badges.hpp).
     // A Steam game installed by another account remembered on this PC: Steam restarts signed in to
     // that account, then the game starts (src/library/steam_accounts.hpp).
     bool steam_account_switch = true;

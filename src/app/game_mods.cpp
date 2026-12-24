@@ -156,6 +156,7 @@ std::vector<GameBadge> Launcher::modBadges(const Game& game) {
     if (has_hdr) badges.emplace_back(L"HDR", GameBadge::Mark::hdr);
     if (!nfcTagForGame(key).empty()) badges.push_back(L"NFC");
     if (aureliaManaged(game)) badges.emplace_back(L"Aurelia", GameBadge::Mark::aurelia);
+    for (const auto& one : pluginBadges(game)) badges.push_back(one.badge->label);
     return badges;
 }
 
@@ -183,7 +184,7 @@ bool Launcher::modBadgesShown(const Game& game) const {
     const auto key = gameKey(game);
     if (key.empty()) return false;
     if (aureliaManaged(game)) return true;
-    if (!nfcTagForGame(key).empty()) return true;
+    if (!nfcTagForGame(key).empty() || !pluginBadges(game).empty()) return true;
     if (settings_.pcgw_enabled && settings_.pcgw_badges) {
         if (const auto pcgw = pcgw_facts_.find(key); pcgw != pcgw_facts_.end() &&
             (pcgw->second.hdr == pcgamingwiki::Support::full || pcgw->second.hdr == pcgamingwiki::Support::limited))

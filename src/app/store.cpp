@@ -240,7 +240,7 @@ details_layout::Actions Launcher::detailsActions() const {
         actions.playtime = game.last_played || game.store_playtime_minutes || (details_.playtime_minutes && *details_.playtime_minutes);
         if (reading || hasFacts(details_)) actions.facts = details_layout::facts_action;
         if (reading || !details_.description.empty() || (actions.facts < 0 && !actions.playtime)) actions.description = details_layout::description_action;
-        actions.mod_tip = !modTip(game).empty();
+        actions.mod_tip = !detailTip(game).empty();
         actions.badges = modBadgesShown(game); // As drawn: the facts above the line of badges.
     }
     if (actions.rating >= 0 && screen_ == ScreenMode::details) actions.rating_rect = renderer_.ratingLink(); // As last drawn.

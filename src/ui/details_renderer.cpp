@@ -220,7 +220,7 @@ void Renderer::drawDetails() {
             const float cy = (a.top + a.bottom) * .5f;
             const auto ink = buttonInk(focused(details_layout::mods_action));
             desktopGlyph(0xE734, a.left + 26, cy, 18, focused(details_layout::mods_action) ? ink : uiAccent());
-            textLine(std::wstring(tr(L"Polecane mody")) + L"   ·   " + context_->mod_tip, a.left + 48, cy, a.right - a.left - 100, settings_body_font_.Get(), ink);
+            textLine(context_->mod_tip_title + L"   ·   " + context_->mod_tip, a.left + 48, cy, a.right - a.left - 100, settings_body_font_.Get(), ink);
             desktopGlyph(0xE76C, a.right - 25, cy, 14, ink);
             desktopGlyph(0xE711, close.left + 23, cy, 15, buttonInk(focused(details_layout::dismiss_mods_action)));
         }

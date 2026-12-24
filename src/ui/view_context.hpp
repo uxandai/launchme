@@ -493,7 +493,7 @@ struct ViewContext {
     // The details page's game: its mods found in its folder (Opcje uruchamiania → Mody), a badge each on a
     // line of their own under the facts; empty: none, not scanned yet, or the badges are off.
     std::vector<GameBadge> mod_badges;
-    std::wstring mod_tip;
+    std::wstring mod_tip, mod_tip_title; // The line under the buttons: recommended mods, or what a plugin has for the game.
     std::vector<GameBadge> tech_badges; // PCGamingWiki + Anti-Cheat chips drawn at the top of Information.
     int detail_close_action = -2; // "Zamknij grę" beside Wróć while the game runs; -2 = none.
     bool menu_beside = false;  // The game menu opens beside the card (XMB, Flix, list view).

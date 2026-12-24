@@ -123,6 +123,10 @@ void Launcher::initializePlugins() {
                     result->response = manager.invoke(job.plugin, "library", job.value, job.locale); break;
                 case Kind::downloads:
                     result->response = manager.invoke(job.plugin, "downloads", job.value, job.locale); break;
+                case Kind::badges:
+                    result->response = manager.invoke(job.plugin, "command", job.value, job.locale);
+                    if (result->response.get("requests")) result->asked = job.value;
+                    break;
                 case Kind::achievements:
                     result->response = pluginAchievementRounds(manager, job, *gateway); break;
                 default: break;
@@ -162,7 +166,7 @@ void Launcher::submitPlugin(plugins::Job job) {
             std::erase_if(plugin_jobs_->jobs, [&](const auto& j) { return j.kind == job.kind && j.plugin == job.plugin && j.key == job.key; });
         if (job.kind == plugins::Job::Kind::details || job.kind == plugins::Job::Kind::achievements)
             std::erase_if(plugin_jobs_->jobs, [&](const auto& j) { return j.kind == job.kind && j.plugin == job.plugin && gameKey(j.game) == gameKey(job.game); });
-        if (job.kind == plugins::Job::Kind::library)
+        if (job.kind == plugins::Job::Kind::library || job.kind == plugins::Job::Kind::badges)
             std::erase_if(plugin_jobs_->jobs, [&](const auto& j) { return j.kind == job.kind && j.plugin == job.plugin; });
         plugin_jobs_->jobs.push_back(std::move(job));
     }
@@ -191,6 +195,7 @@ void Launcher::refreshPluginContributions() {
     });
     if (removed) { rebuildUninstalledSteamGames(); refreshRecentGames(); }
     refreshPluginLibraries();
+    refreshPluginBadges();
     plugin_comparisons_.clear(); plugin_achievements_.clear(); ++plugin_widget_generation_;
     for (auto& [key, sample] : plugin_playtimes_) sample.pending = false; // Stats belong to the session, not an enabled plugin.
     plugin_widget_scope_.clear(); next_plugin_widget_refresh_ = 0;
@@ -334,6 +339,7 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
     // quarantined plugin must not stay shown as enabled until the next management job.
     if (!job.management() && !message->error.empty() && job.epoch == plugin_epoch_) apply_snapshot();
     if (job.kind == plugins::Job::Kind::launch) { onPluginLaunch(*message); return; }
+    if (job.kind == plugins::Job::Kind::badges) { receivePluginBadges(*message); return; }
     if (job.kind == plugins::Job::Kind::downloads) {
         const auto pending = plugin_download_pending_.find(job.plugin);
         if (pending != plugin_download_pending_.end() && pending->second == job.epoch) plugin_download_pending_.erase(pending);

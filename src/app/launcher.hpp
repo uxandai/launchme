@@ -70,6 +70,7 @@
 #include "../ui/bulk_covers_view.hpp"
 #include "../ui/achievements_view.hpp"
 #include "../platform/file_dialog.hpp"
+#include "../plugins/badges.hpp"
 #include "../plugins/catalogue.hpp"
 #include "../plugins/host_requests.hpp"
 #include "../plugins/jobs.hpp"

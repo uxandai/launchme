@@ -740,6 +740,20 @@
     plugins::host_requests::Transport plugin_transport_ = pluginTransport();
     static plugins::host_requests::Transport pluginTransport();
     std::shared_ptr<std::atomic_bool> plugin_requests_cancel_;
+    // What the plugins have for the player's games: badges, a line on the game's page, notifications (plugin_badges.cpp).
+    struct PluginBadgesState {
+        struct Asked { uint64_t at = 0; size_t mark = 0; uint32_t generation = 0; };
+        std::map<std::string, plugins::badges::Known> known; // By the plugin's ID; kept in plugins/badges.json.
+        std::map<std::string, Asked> asked;
+        uint32_t generation = 0;
+        bool loaded = false;
+    } plugin_badges_;
+    struct PluginBadge { std::string plugin; const plugins::badges::Badge* badge; };
+    struct DetailTip { std::wstring title, text; std::string plugin; bool empty() const { return text.empty(); } }; // plugin: empty for the mods.
+    void refreshPluginBadges(bool force = false);
+    void receivePluginBadges(plugins::Result& message);
+    std::vector<PluginBadge> pluginBadges(const Game& game) const;
+    DetailTip detailTip(const Game& game) const;
     const plugins::catalogue::Entry* pluginOffer(const std::string& id) const;
     void loadPluginCatalogue();
     bool pluginCatalogueActivate(const settings_ui::Row& row);

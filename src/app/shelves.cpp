@@ -104,6 +104,7 @@ void Launcher::onLibrary(std::unique_ptr<LibraryMessage> library) {
     if (refresh) syncGlanceLibrary();
     requestSteamSync();
     refreshPluginLibraries();
+    refreshPluginBadges();
     if (refresh) {
         // "Pokaż ukryte/prywatne gry" switched off: games hidden again leave the views open on them.
         const auto hidden = [&](const Game& game) {

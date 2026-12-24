@@ -227,7 +227,7 @@ void Renderer::drawDesktopDetails() {
         desktopFill(bar, 12, uiAccent(.09f + hover(open) * .07f));
         desktopStroke(bar, 12, uiAccent(.24f));
         desktopGlyph(0xE734, left + 24, cy, 17, uiAccent());
-        textLine(std::wstring(tr(L"Polecane mody")) + L"   ·   " + context_->mod_tip, left + 44, cy, right - left - 194, desktop_strong_font_.Get(), palette::text());
+        textLine(context_->mod_tip_title + L"   ·   " + context_->mod_tip, left + 44, cy, right - left - 194, desktop_strong_font_.Get(), palette::text());
         textLine(tr(L"Zobacz"), right - 148, cy, 80, desktop_font_.Get(), uiAccent(), DWRITE_TEXT_ALIGNMENT_TRAILING);
         desktopGlyph(0xE76C, right - 56, cy, 11, uiAccent());
         desktopGlyph(0xE711, right - 22, cy, 13, hover(dismiss) ? palette::text() : palette::muted());

@@ -47,6 +47,11 @@
           "properties": {"appId": {"type": "integer", "minimum": 1, "maximum": 4294967295}, "name": {"type": "string", "minLength": 1, "maxLength": 512}, "available": {"type": "boolean"}}
         }},
         "page": {"$ref": "#/$defs/page"},
+        "badges": {"type": "array", "maxItems": 5000, "description": "SDK 3: the answer of a badges contribution.", "items": {
+          "type": "object", "required": ["gameKey", "label"], "properties": {
+            "gameKey": {"type": "string", "minLength": 1, "maxLength": 1000}, "label": {"type": "string", "minLength": 1, "maxLength": 40},
+            "tip": {"type": "string", "maxLength": 120}, "installed": {"type": "boolean", "default": false}
+        }}},
         "queued": {"type":"object", "required":["count","title"], "properties":{
           "count":{"type":"integer","minimum":1,"maximum":1000}, "title":{"type":"string","minLength":1,"maxLength":1024}
         }},
@@ -94,6 +99,7 @@
         "title": {"type": "string", "minLength": 1, "maxLength": 256}, "status": {"type": "string", "maxLength": 1024},
         "back": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_.-]+$"},
         "dialog": {"type":"boolean","default":false},
+        "tiled": {"type":"boolean","default":false}, "posters": {"type":"boolean","default":false,"description":"SDK 3, with tiled: tall covers."},
         "refresh": {"type": "integer", "minimum": 1, "maximum": 60},
         "search": {"type": "object", "required": ["command"], "properties": {
           "command": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_.-]+$"},
@@ -105,6 +111,8 @@
             "items": {"type": "array", "maxItems": 4000, "items": {
               "type": "object", "required": ["title"], "allOf": [{"not": {"required": ["uri", "command"]}}, {"not": {"required": ["gameKey", "downloadId"]}}], "properties": {
                 "title": {"type": "string", "minLength": 1, "maxLength": 512}, "subtitle": {"type": "string", "maxLength": 1024},
+                "tile": {"type": "boolean", "default": false}, "badge": {"type": "string"},
+                "artworkName": {"type": "string"}, "platform": {"type": "string"},
                 "gameKey": {"type": "string"}, "uri": {"type": "string", "maxLength": 2048, "pattern": "^https?://[^\\s\\u0000\\\"]+$"},
                 "downloadId": {"type":"string","minLength":1,"maxLength":64,"pattern":"^[a-zA-Z0-9_.-]+$"},
                 "command": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_.-]+$"},

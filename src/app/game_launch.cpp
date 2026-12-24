@@ -150,9 +150,17 @@ void Launcher::launch() {
     if (screen_ == ScreenMode::details && (detail_action_ == details_layout::mods_action || detail_action_ == details_layout::dismiss_mods_action)) {
         const bool open = detail_action_ == details_layout::mods_action;
         detail_action_ = 0;
-        if (modTip(active).empty()) return;
-        const auto key = gameKey(active);
-        if (open) {
+        const auto tip = detailTip(active);
+        if (tip.empty()) return;
+        auto key = gameKey(active);
+        if (!tip.plugin.empty()) { // The plugin's own page of this game; the line goes once the game has it, or with ✕.
+            if (open) {
+                for (const auto& action : plugins_.contributions("context", &active)) if (action.plugin == tip.plugin) { pluginAction(action, active); break; }
+                return;
+            }
+            key = "plugin:" + tip.plugin + ":" + key;
+        }
+        if (open && tip.plugin.empty()) {
             openLaunchEditor(active);
             if (!custom_editor_.open || !custom_editor_.mods_offered) return;
             customEditorTab(custom_game_ui::Tab::mods);

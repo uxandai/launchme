@@ -10,6 +10,7 @@ struct Target {
     std::string title_id;
     uint32_t steam_app_id = 0;
     bool pc = false;
+    bool poster = false; // A plugin's tile: the tall cover of the game by its title (artworkForGame), when the console's own is not to be had.
     std::string key() const;
 };
 Target forGame(const Game& game);

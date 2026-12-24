@@ -7,6 +7,7 @@
 #include "launcher.hpp"
 #include "../i18n/size_text.hpp"
 #include "../library/storage.hpp"
+#include "../platform/hashing.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../ui/install_card.hpp"
 
@@ -653,6 +654,11 @@ void Launcher::pollDownloadArt() {
                 if (!gameKey(local).empty()) message->bytes = cachedArtwork(local, ArtworkKind::cover, cache);
                 if (message->bytes.empty()) message->bytes = download_art::fetch(target, cache, userConfigDirectory() / L"metadata",
                     userSecret(L"STEAMGRIDDB_API_KEY", L"steamgriddb_api_key.txt"), screenscraper::load(), language);
+                if (message->bytes.empty() && target.poster) {
+                    Game named; named.kind = GameKind::nonsteam; named.source = GameSource::custom; named.name = target.name;
+                    named.source_id = "plugin-art:" + hashing::bytesHex(hashing::Algorithm::sha256, std::span(reinterpret_cast<const uint8_t*>(key.data()), key.size()));
+                    message->bytes = artworkForGame(named, ArtworkKind::poster, cache, {});
+                }
             }
         } catch (...) { message->bytes.clear(); }
         if (alive->load() && PostMessageW(hwnd, download_art_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();

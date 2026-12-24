@@ -114,6 +114,7 @@ int main() {
         if (!saveAppSettings(feed, file) || !loadAppSettings(file).companion_photo_folder.empty() || !loadAppSettings(file).companion_feed_folder.empty()) return 154;
     }
     if (!parseAppSettings("").glance || !parseAppSettings("glance=bad\n").glance || parseAppSettings("glance=0\n").glance) return 90;
+    if (!parseAppSettings("").plugin_notices || parseAppSettings("plugin_notices=0\n").plugin_notices) return 90;
     for (bool enabled : {false,true}) {
         auto chosen = config; chosen.glance = enabled;
         if (!saveAppSettings(chosen,file) || loadAppSettings(file).glance != enabled) return 91;

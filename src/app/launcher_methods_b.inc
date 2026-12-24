@@ -609,7 +609,7 @@ private:
     void pluginPageMove(int direction);
     void pluginPageSide(int direction);
     void pluginPageAccept();
-    void pluginPageCommand(const std::string& command, const std::wstring* query = nullptr);
+    void pluginPageCommand(const std::string& command, const std::wstring* query = nullptr, const Game* game = nullptr); // game: the row's own (SDK 3).
     bool pluginPageBack();
     void pluginPageType(wchar_t character);
     void pluginPageErase();

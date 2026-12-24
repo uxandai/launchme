@@ -176,6 +176,7 @@ constexpr FlagSetting flag_settings[] = {
     {"keep_achievements", &AppSettings::keep_achievements},
     {"close_to_tray", &AppSettings::close_to_tray}, {"close_to_tray_told", &AppSettings::close_to_tray_told},
     {"mod_badges", &AppSettings::mod_badges},
+    {"plugin_notices", &AppSettings::plugin_notices},
     {"mist_top", &AppSettings::mist_top},
     {"mist_expand", &AppSettings::mist_expand},
     {"mist_text", &AppSettings::mist_text},

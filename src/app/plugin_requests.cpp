@@ -153,6 +153,8 @@ void Launcher::pluginModDone(const plugins::Result& message) {
         showNotification(NotificationKind::error, name, why, 0, {NoticeTarget::Action::temporary});
     }
     // The page as it is now: its first command again (never a refresh, which would fetch everything anew).
+    // Asked after the page below, which tells the plugin what the game has now.
+    struct Again { Launcher& app; ~Again() { app.refreshPluginBadges(true); } } again{*this};
     const bool shown = (plugin_drawer_active_ ? friends_open_ : screen_ == ScreenMode::plugin_page) && plugin_page_.plugin == job.plugin;
     if (!shown) return;
     for (const auto& c : plugin->manifest.contributions) if (c.id == job.key) {

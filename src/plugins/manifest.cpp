@@ -121,7 +121,7 @@ Manifest parseManifest(std::string_view bytes) {
     ids.clear();
     for (const auto& v : array(field(*root, "contributions"), 12)) {
         Contribution c; c.id = text(v, "id"); c.command = text(v, "command"); c.kind = text(v, "kind");
-        c.source = text(v, "source"); c.title = label(field(v, "title")); c.text = label(field(v, "text"), true);
+        c.source = text(v, "source"); c.title = label(field(v, "title"), text(v, "kind") == "badges"); c.text = label(field(v, "text"), true);
         c.glyph = text(v, "glyph");
         require(!v.get("glyph") || (c.kind == "menu" && (c.glyph == "store" || c.glyph == "server-download")), "Invalid menu glyph");
         if (v.get("activeGame")) {
@@ -132,7 +132,7 @@ Manifest parseManifest(std::string_view bytes) {
         require(identifier(c.id) && ids.insert(c.id).second && identifier(c.command), "Invalid contribution ID or command");
         require(c.kind == "menu" || c.kind == "context" || c.kind == "catalog" || c.kind == "widget" || c.kind == "details" || c.kind == "library" || c.kind == "downloads" || c.kind == "achievements" || c.kind == "launch" || (out.sdk >= 2 && c.kind == "page") || (out.sdk >= 3 && c.kind == "badges"), "Unknown contribution kind");
         c.platform = text(v, "platform");
-        require(c.platform.empty() || (out.sdk >= 2 && c.platform.size() <= 60 && (c.kind == "context" || c.kind == "details")), "Invalid platform filter");
+        require(c.platform.empty() || (out.sdk >= 2 && c.platform.size() <= 60 && (c.kind == "context" || c.kind == "details" || c.kind == "badges")), "Invalid platform filter");
         require(c.kind != "library" || c.source == "steam", "Library supplements require a Steam source");
         require(c.kind != "launch" || !c.source.empty(), "Launch providers require a game source");
         require(c.source.empty() || c.source == "steam" || c.source == "gog" || c.source == "epic" || c.source == "ea" ||
