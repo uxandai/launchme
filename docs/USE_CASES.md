@@ -28,6 +28,11 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | UC-166 | Open a console or a store in its own row on the home screen and come back to its tile | TV | `src/app/home_inside.cpp` | `home-inside` | **added**, off as it comes |
 | UC-167 | See the battery and the Wi-Fi on a handheld | TV | `src/app/device_status.cpp` | `home-inside` | **added**; each can be hidden |
 | UC-168 | Keep Settings short once all is set: basic or advanced; the search finds a hidden option and leads to it | TV, D | `src/app/settings_mode.cpp`, `src/ui/settings_basic.hpp` | `settings-modes` | **added**; advanced as it comes |
+| UC-171 | A home with recent games on top, tiles of the places under them and a blade for every category (Blades); Back closes one blade at a time | TV | `src/app/hub.cpp`, `src/app/places.cpp`, `src/ui/hub_renderer.cpp` | `blades` | **added** |
+| UC-172 | Have everything of the bottom bar in one side panel, its icons on the side you like, and go between running games by their cards | TV | `src/app/side_panel.cpp`, `src/ui/side_panel.hpp` | `interface` | **added**, off as it comes |
+| UC-173 | Find a game, collection, place, setting or friend in one search and act on it: play, details, collection, favourites | TV, D | `src/app/finder.cpp`, `src/app/desktop_quick.cpp` | `interface`, `tv-shots` | **added** |
+| UC-174 | Open a game's details as a card over the home | TV | `src/app/details_media.cpp`, `src/ui/details_modal_renderer.cpp` | `interface` | **added**, off as it comes |
+| UC-175 | Settings with their categories as tiles on top; a tint over the glass | TV | `src/ui/settings_top_renderer.cpp`, `src/ui/glass_renderer.cpp` | `interface`, user_settings_tests | **added**, off as it comes |
 
 ## Library
 

@@ -17,13 +17,15 @@ int LauncherUiTest::bladesHome(HWND window) {
     static constexpr Title titles[] = {{1245620, L"ELDEN RING", 7320}, {1091500, L"Cyberpunk 2077", 5100}, {1145360, L"Hades", 2640}, {1174180, L"Red Dead Redemption 2", 4200},
         {292030, L"Wiedźmin 3: Dziki Gon", 9060}, {367520, L"Hollow Knight", 1980}, {413150, L"Stardew Valley", 6300}, {504230, L"Celeste", 1260}, {588650, L"Dead Cells", 1500},
         {1086940, L"Baldur's Gate 3", 8400}, {620, L"Portal 2", 900}, {632470, L"Disco Elysium", 2100}};
+    const char* const language = std::getenv("LAUNCHME_UI_LANGUAGE"); // The README's pictures.
+    const bool english = language && std::string_view(language) == "en";
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
     for (const auto& title : titles) {
-        Game game{title.id, title.name};
+        Game game{title.id, english && title.id == 292030 ? L"The Witcher 3: Wild Hunt" : title.name};
         game.last_played = 1000 - static_cast<uint32_t>(&title - titles); game.installed = true; game.store_playtime_minutes = title.minutes;
         library->games.push_back(std::move(game));
     }
-    library->collections.push_back(SteamCollection{L"Na kanapę", {1145360, 504230, 588650}, "couch"});
+    library->collections.push_back(SteamCollection{english ? L"Couch co-op" : L"Na kanapę", {1145360, 504230, 588650}, "couch"});
     library->collections.push_back(SteamCollection{L"RPG", {1245620, 1091500, 292030, 1086940}, "rpg"});
     app.onLibrary(std::move(library));
     const auto file = [&](uint32_t id, const wchar_t* name) {

@@ -1230,6 +1230,7 @@ void Launcher::paint(bool overlay) {
         context.trailer_fullscreen_title = game.name;
     }
     inputHints(context);
+    if (friends_open_ && panelCombined()) context.hints_inset = side_panel::width(true) - 26; // Beside the panel, not over its foot.
     desktop_ui::View desktop_view; // Borrowed by the context until the frame is painted.
     desktop_ui::SheetView sheet_view;
     desktop_ui::View chrome_view;

@@ -10,7 +10,7 @@ interface, and the patterns new code follows. User-facing documentation is in th
 Launchme is a single native process (C++20). The same `Launcher` object drives both faces:
 
 - **Tryb TV** (TV mode): full screen, pad first, with the home layouts (shelves, XMB, Flix, Metro,
-  PSfive, snitch), the library views and every TV screen and dialog.
+  PSfive, snitch, Blades, Glassy), the library views and every TV screen and dialog.
 - **The desktop window**: a library window with a sidebar, a poster grid and a details pane; dialogs
   open as sheets over it.
 

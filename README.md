@@ -22,12 +22,13 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 | ![List+ library view](docs/screenshots/list-plus.jpg) **List+** | ![Coverflow library view](docs/screenshots/coverflow.jpg) **Coverflow** |
 | ![Search anywhere](docs/screenshots/search.jpg) **Search** | ![Widgets drawer](docs/screenshots/widgets.jpg) **Widgets** |
 | ![launchme on a phone](docs/screenshots/phone.jpg) **On your phone** | ![Tabs at the top of the home screen](docs/screenshots/tabs.jpg) **Tabs at the top** |
+| ![Blades home layout](docs/screenshots/blades.jpg) **Blades** | ![The side panel](docs/screenshots/panel.jpg) **Side panel** |
 | ![Glance news hub](docs/screenshots/glance.jpg) **Glance** | ![AI companion](docs/screenshots/companion.jpg) **AI companion** |
 
 ## Features
 
-- **Two faces**: TV mode for a pad (Mist, XMB, Flix, Metro, PSfive, Strips, Snitch and Glassy layouts, a glass bottom bar,
-  an in-game overlay) and a desktop window (sidebar, game pane, Glass or Classic style, 17 colour themes).
+- **Two faces**: TV mode for a pad (Mist, XMB, Flix, Metro, PSfive, Strips, Snitch, Blades and Glassy layouts, a glass
+  bottom bar or one side panel with everything in it, an in-game overlay) and a desktop window (sidebar, game pane, Glass or Classic style, 17 colour themes).
 - **On your phone** (Settings → System → Phone): scan a code, type the PIN and add the page to your phone's home screen.
   Start and install games, use it as a remote, touchpad and keyboard, chat with the assistant, see friends, Glance,
   screenshots and achievements, and beside a running game its walkthroughs, guides, soundtrack or a mod's own live page.
@@ -39,6 +40,8 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 - **Looks**: ready-made Steam-ish, Xbox-ish, PS5-ish, PS3-ish and Switch-ish looks, your own saved looks, a CRT
   filter, wallpapers and interface sound sets: your own (WAV, MP3 or FLAC) or AudioLoader's themes.
   Keep a still or animated wallpaper visible on the home screen and in the library, in game details, or both.
+- **Search that acts**: games, collections, settings, places and friends in one search; play, open the details or add to a
+  collection right there. Ctrl+K does the same in the window.
 - **One library for every store**: Steam, GOG, Epic, EA, Battle.net, Ubisoft, Amazon, Xbox / Game Pass, itch.io,
   Prism Launcher, a Gacha catalog (HoYoPlay, Kuro, Yostar, Gryphline and more, 22 titles), DRM-free folders and your
   own programs; one tile per game across stores and emulators.

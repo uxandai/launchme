@@ -390,7 +390,7 @@ void Launcher::finderTarget(size_t card, float& x, float& y, float& size, float&
     const auto layout = finderLayout();
     aspect = libraryGridLandscape() ? landscape_grid::aspect : libraryGridPosters() ? 2.0f / 3.0f : 1.0f;
     const auto row = std::find_if(finder_.rows.begin(), finder_.rows.end(), [&](const auto& one) { return one.card == static_cast<int>(card); });
-    const auto art = layout.art(row == finder_.rows.end() ? static_cast<int>(card) : static_cast<int>(row - finder_.rows.begin()), finder_.scroll, aspect);
+    const auto art = layout.art(row == finder_.rows.end() ? static_cast<int>(card) : static_cast<int>(row - finder_.rows.begin()), finder_.scroll, aspect, std::max(1.0f, aspect));
     x = art.left; y = art.top; size = art.bottom - art.top;
 }
 

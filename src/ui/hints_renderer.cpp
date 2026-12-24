@@ -203,7 +203,7 @@ void Renderer::drawHints() {
     const auto pill_rect = D2D1::RectF(pill_left - 14, cy - pill_height * 0.5f, right + 14, cy + pill_height * 0.5f);
     const auto shape = corners::rect(pill_rect, pill_height * 0.5f, pill_height * 0.5f);
     const auto glass = glassPanel(shape, 14);
-    glassFill(glass, D2D1::ColorF(0.04f, 0.045f, 0.055f, 0.62f), alpha);
+    glassFill(glass, D2D1::ColorF(0.04f, 0.045f, 0.055f, flipped() ? 0.86f : 0.62f), alpha);
     target_->PushAxisAlignedClip(D2D1::RectF(pill_left - 6, cy - pill_height * 0.5f, right + 6, cy + pill_height * 0.5f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     float x = right - total;
     for (size_t i = 0; i < context_->hints.size(); ++i) {

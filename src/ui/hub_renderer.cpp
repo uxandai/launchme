@@ -149,8 +149,12 @@ void Renderer::drawBlades() {
     const float width = viewport_.width, height = viewport_.height;
     const auto& page = context_->hub_page;
     drawPsfiveBackdrop(0);
-    brush(flipped() ? D2D1::ColorF(0.96f, 0.965f, 0.975f, 0.45f) : D2D1::ColorF(0.02f, 0.024f, 0.03f, 0.42f));
-    target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
+    {
+        const bool light = flipped();
+        const OwnColours own(*this);
+        brush(light ? D2D1::ColorF(0.955f, 0.96f, 0.97f, 0.62f) : D2D1::ColorF(0.02f, 0.024f, 0.03f, 0.42f));
+        target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
+    }
     beginScreenForeground();
     drawQuickShade();
     drawHubPage();
@@ -194,6 +198,7 @@ void Renderer::drawBlades() {
         sink->AddLine(D2D1::Point2F(outside, height + 4));
         sink->EndFigure(D2D1_FIGURE_END_CLOSED); line_sink->EndFigure(D2D1_FIGURE_END_OPEN);
         if (FAILED(sink->Close()) || FAILED(line_sink->Close())) return;
+        std::optional<OwnColours> own(std::in_place, *this); // Its shades are chosen for each theme.
         for (int layer = 6; layer >= 1; --layer) { brush(D2D1::ColorF(0, 0, 0, light ? 0.02f : 0.055f)); target_->DrawGeometry(rim.Get(), solid_.Get(), 5.0f * static_cast<float>(layer)); }
         if (frosted) frostDraw(shape.Get(), 1);
         // Lighter towards its edge, as a sheet bent towards the light; the ones further out lie deeper.
@@ -211,6 +216,7 @@ void Renderer::drawBlades() {
             target_->FillGeometry(shape.Get(), sheet.Get());
         glassColour(shape.Get(), 1);
         brush(light ? D2D1::ColorF(1, 1, 1, 0.9f) : D2D1::ColorF(1, 1, 1, 0.30f)); target_->DrawGeometry(rim.Get(), solid_.Get(), 1.4f);
+        own.reset();
         // Its name along it, its icon under the name; both stand on the bulge.
         const float cx = base + (left ? 1.0f : -1.0f) * (blade_layout::bulge * 0.5f - blade_layout::strip * 0.5f + (corners::square ? -12.0f : 6.0f)), cy = height * 0.43f;
         D2D1_MATRIX_3X2_F upright{};

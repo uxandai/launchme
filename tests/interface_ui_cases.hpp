@@ -16,6 +16,9 @@ int LauncherUiTest::interfacePack(HWND window) {
     const auto count = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
     const bool captures = count && count < 4096, real = GetEnvironmentVariableW(L"LAUNCHME_UI_ART_LIBRARY", from, 4096) > 0;
     const auto settle = [&] { for (int i = 0; i < 60; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); } };
+    // The README's pictures: the same library in English (LAUNCHME_UI_LANGUAGE=en).
+    const char* const language = std::getenv("LAUNCHME_UI_LANGUAGE");
+    const bool english = language && std::string_view(language) == "en";
     struct Title { uint32_t id; const wchar_t* name; const wchar_t* date; const wchar_t* genres; uint32_t minutes; const wchar_t* about; };
     static constexpr Title titles[] = {
         {1245620, L"ELDEN RING", L"2022-02-24", L"Akcja, RPG", 7320, L"Powstań, Zmatowiały, i podążaj drogą ku potędze Kręgu."}, {1091500, L"Cyberpunk 2077", L"2020-12-10", L"RPG", 5100, L"Przygoda w otwartym świecie Night City."},
@@ -24,21 +27,27 @@ int LauncherUiTest::interfacePack(HWND window) {
         {413150, L"Stardew Valley", L"2016-02-26", L"Symulacje, RPG", 6300, L"Odziedziczyłeś starą farmę dziadka."}, {504230, L"Celeste", L"2018-01-25", L"Platformowe", 1260, L"Pomóż Madeline przetrwać wewnętrzne demony w drodze na szczyt góry Celeste. Setki ręcznie zaprojektowanych wyzwań, ukryte sekrety i historia o tym, że warto się wspinać dalej."},
         {588650, L"Dead Cells", L"2018-08-06", L"Akcja", 1500, L"Zamek, który za każdym razem wygląda inaczej."}, {1086940, L"Baldur's Gate 3", L"2023-08-03", L"RPG", 8400, L"Zbierz drużynę i wróć do Zapomnianych Krain."},
         {620, L"Portal 2", L"2011-04-18", L"Logiczne", 900, L"Dalszy ciąg testów w Aperture Science."}, {632470, L"Disco Elysium", L"2019-10-15", L"RPG", 2100, L"Zostań bohaterem albo kompletną katastrofą."}};
+    std::vector<Title> shown_titles(std::begin(titles), std::end(titles));
+    if (english) for (auto& title : shown_titles) {
+        if (title.id == 292030) title.name = L"The Witcher 3: Wild Hunt";
+        title.genres = title.id == 504230 ? L"Platformer, Indie" : L"Action, RPG";
+        title.about = title.id == 504230 ? L"Help Madeline survive her inner demons on her journey to the top of Celeste Mountain." : L"";
+    }
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
-    for (const auto& title : titles) {
+    for (const auto& title : shown_titles) {
         Game game{title.id, title.name};
-        game.last_played = 1000 - static_cast<uint32_t>(&title - titles); game.installed = title.id != 588650; game.store_playtime_minutes = title.minutes;
+        game.last_played = 1000 - static_cast<uint32_t>(&title - shown_titles.data()); game.installed = title.id != 588650; game.store_playtime_minutes = title.minutes;
         library->games.push_back(std::move(game));
     }
-    library->collections.push_back(SteamCollection{L"Na kanapę", {1145360, 504230, 588650}, "couch"});
-    library->collections.push_back(SteamCollection{L"Celownik i spust", {1245620, 1091500, 292030, 1086940}, "aim"});
+    library->collections.push_back(SteamCollection{english ? L"Couch co-op" : L"Na kanapę", {1145360, 504230, 588650}, "couch"});
+    library->collections.push_back(SteamCollection{english ? L"Cel-shaded" : L"Celownik i spust", {1245620, 1091500, 292030, 1086940}, "aim"});
     app.onLibrary(std::move(library));
     const auto file = [&](uint32_t id, const wchar_t* name) {
         std::ifstream input(std::filesystem::path(from) / (std::to_wstring(id) + L"_" + name), std::ios::binary);
         return std::vector<uint8_t>{std::istreambuf_iterator<char>(input), {}};
     };
     const auto art = [&](uint32_t id, const wchar_t* name, uint32_t w, uint32_t h) { return shareImage(real ? file(id, name) : pngFixture(static_cast<uint8_t>(60 + id % 150), w, h)); };
-    for (const auto& title : titles) {
+    for (const auto& title : shown_titles) {
         const Game game{title.id, title.name};
         for (const auto& [kind, name, w, h] : {std::tuple{CoverMessage::Kind::poster, L"library_600x900_2x.jpg", 200u, 300u}, std::tuple{CoverMessage::Kind::cover, L"library_600x900_2x.jpg", 200u, 200u},
                                                std::tuple{CoverMessage::Kind::hero, L"library_hero.jpg", 620u, 200u}, std::tuple{CoverMessage::Kind::logo, L"logo.png", 200u, 80u}}) {
@@ -50,7 +59,7 @@ int LauncherUiTest::interfacePack(HWND window) {
     }
     const auto told = [&] { // What the store's page says about the focused game.
         if (app.selected_ >= app.cards_.size()) return;
-        for (const auto& title : titles) if (title.id == app.cards_[app.selected_].game.app_id) {
+        for (const auto& title : shown_titles) if (title.id == app.cards_[app.selected_].game.app_id) {
             auto message = std::make_unique<PreviewMessage>();
             message->generation = app.preview_.generation(); message->app_id = title.id;
             message->details.release_date = title.date; message->details.genres = title.genres; message->details.playtime_minutes = title.minutes; message->details.description = title.about;
@@ -123,7 +132,7 @@ int LauncherUiTest::interfacePack(HWND window) {
                 if (app.renderer_.finderChip(x, y) == finder::everything) { app.click((x + 4) * view.scale, (y + 4) * view.scale, false); break; }
         if (app.finder_.group != finder::everything) return 29017;
     }
-    app.back(); app.openSearch(); type(L"dźwięk");
+    app.back(); app.openSearch(); type(english ? L"sound" : L"dźwięk");
     if (rowOf(Kind::setting) < 0) return 29018;
     app.finderFocus(rowOf(Kind::setting), false);
     if (!capture(L"search-settings.png")) return 29019;

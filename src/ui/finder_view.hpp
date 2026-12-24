@@ -62,10 +62,11 @@ struct Layout {
         return {margin, y, listRight(), y + row_height};
     }
     // The picture at the row's left; the words start in one column whatever its shape.
-    Rect art(int index, float scroll, float aspect) const {
+    Rect art(int index, float scroll, float aspect, float column) const { // In the middle of a column that wide.
         const auto r = row(index, scroll);
         const float side = row_height - 16;
-        return {r.left + 14, r.top + 8, r.left + 14 + side * aspect, r.top + 8 + side};
+        const float left = r.left + 14 + side * (std::max(column, aspect) - aspect) * 0.5f;
+        return {left, r.top + 8, left + side * aspect, r.top + 8 + side};
     }
     float maxScroll(int count) const { return std::max(0.0f, static_cast<float>(count) * (row_height + row_gap) - row_gap - (listBottom() - listTop())); }
     // The least scroll with this row whole on the screen.

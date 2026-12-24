@@ -87,17 +87,19 @@ void Renderer::drawFinder() {
         return at < covers_.size() && covers_[at].bitmap ? &covers_[at] : nullptr;
     };
     const float reach = 26;
-    beginEdgeFade(D2D1::RectF(finder::Layout::margin - 6, layout.listTop() - 8, layout.listRight() + 6, layout.listBottom()), reach);
+    beginEdgeFade(D2D1::RectF(finder::Layout::margin - 6, layout.listTop() - (state.scroll > 1 ? 8.0f : 34.0f), layout.listRight() + 6, layout.listBottom()), reach);
     for (int i = 0; i < static_cast<int>(state.rows.size()); ++i) {
         const auto& row = state.rows[static_cast<size_t>(i)];
         const auto r = layout.row(i, state.scroll);
         if (r.bottom < layout.listTop() - 10 || r.top > layout.listBottom()) continue;
         const bool focused = i == state.focus && state.action < 0, held = i == state.focus && state.action >= 0;
         draw(ui::Card{.r = r, .radius = 18, .lit = focused ? 1.0f : held ? 0.45f : 0.0f});
+        if (flipped() && (focused || held)) { brush(gray(1, focused ? 0.13f : 0.06f)); target_->FillRoundedRectangle(corners::rect(box(r), 18, 18), solid_.Get()); }
         const float mid = (r.top + r.bottom) * 0.5f;
         const bool game = row.card >= 0 || (row.picture && !row.round);
-        const auto art = box(layout.art(i, state.scroll, game ? state.aspect : 1.0f));
-        const float column = layout.art(i, state.scroll, std::max(1.0f, state.aspect)).right + 18; // The words start in one column.
+        const float widest = std::max(1.0f, state.aspect); // Pictures and icons stand in the middle of one column, the words start after it.
+        const auto art = box(layout.art(i, state.scroll, game ? state.aspect : 1.0f, widest));
+        const float column = layout.art(i, state.scroll, widest, widest).right + 18;
         if (auto* image = cardPicture(row.card)) fillPoster(*image, art, corners::square ? 0.0f : 8.0f, reveal(*image), false, nullptr);
         else if (auto* own = placeImage(rows_at + static_cast<size_t>(i % 40), row.picture)) fillImage(*own, art, corners::square ? 0.0f : row.round ? (art.bottom - art.top) * 0.5f : 8.0f, reveal(*own));
         else if (row.person) friendPicture(row.person, row.title, FriendNetwork::steam, D2D1::RectF(art.left + 6, art.top + 6, art.right - 6, art.bottom - 6), 1);
