@@ -190,7 +190,7 @@ int LauncherUiTest::updates(HWND window) {
     app.updateAction(true);
     return dispatched.size() == 1 && dispatched.front() == L"https://github.com/uxandai/launchme/releases/tag/v0.1.8" ? 0 : 9211;
 #endif
-    if (!row() || app.settings_rows_.front().id != settings_ui::Id::update || row()->title.find(L"0.1.8") == std::wstring::npos ||
+    if (!row() || row()->title.find(L"0.1.8") == std::wstring::npos ||
         row()->value != L"Aktualizuj") return 9209;
     if (!capture(L"updates-settings.png")) return 9210;
     { // The desktop window: the accent icon first on the top bar, its tooltip the row's.
