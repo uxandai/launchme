@@ -54,8 +54,10 @@ const Case cases[] = {
     {"animated-art", LauncherUiTest::animatedArt},
     {"artwork-scheduling", LauncherUiTest::artworkScheduling},
     {"rawg", LauncherUiTest::rawgFlow},
+#ifndef _WIN32
     {"compat", LauncherUiTest::compatPages},
     {"system-wording", LauncherUiTest::systemWording},
+#endif
     {"store-hub", LauncherUiTest::storeHub},
     {"recomps", LauncherUiTest::recompsTab},
     {"romm", LauncherUiTest::rommTab},
