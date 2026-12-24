@@ -290,12 +290,12 @@ void Renderer::sceneHome(int option, float moved, float ring) {
     }
     case 1: { // XMB: categories across, the open one's games down.
         sceneBackdrop(tidebound, orbit, moved, 0.45f, true);
-        constexpr int column[7] = {sugar_hills, neon_run, tidebound, ashgate, emberfall, sunscar, mosswood};
+        static constexpr int column[7] = {sugar_hills, neon_run, tidebound, ashgate, emberfall, sunscar, mosswood};
         for (int k = 0; k < 7; ++k) {
             const float size = k == 2 ? 46.0f : 34.0f;
             sceneCover(column[k], 20 + static_cast<float>(k) * 58 + (k > 2 ? 10.0f : k == 2 ? -2.0f : 0.0f), 57 - size * 0.5f, size, size, 8, 0, false, k == 2 ? 1.0f : 0.72f);
         }
-        constexpr int list[5] = {tidebound, orbit, mosswood, emberfall, sunscar};
+        static constexpr int list[5] = {tidebound, orbit, mosswood, emberfall, sunscar};
         for (int k = 0; k < 5; ++k) {
             const float offset = static_cast<float>(k) - moved, focus = closeness(offset), size = std::lerp(30.0f, 40.0f, focus), y = 122 + along(offset, 0, 44, 39, 39);
             const float alpha = offset < 0 ? std::max(0.0f, 1 + offset * 1.6f) : 1 - 0.17f * offset;
@@ -313,7 +313,7 @@ void Renderer::sceneHome(int option, float moved, float ring) {
         for (int k = 0; k < 3; ++k) sceneBar(216 + static_cast<float>(k) * 39, 20, 26, 0.55f, 4);
         title(ashgate, neon_run, 24, 121, 36);
         sceneText(tr(L"Ostatnio grane"), 25, 156, 10, strong, white(0.95f));
-        constexpr int first[4] = {ashgate, neon_run, sunscar, sugar_hills}, second[4] = {mosswood, tidebound, emberfall, orbit};
+        static constexpr int first[4] = {ashgate, neon_run, sunscar, sugar_hills}, second[4] = {mosswood, tidebound, emberfall, orbit};
         for (int k = 0; k < 4; ++k) {
             const float x = 24 + static_cast<float>(k) * 132;
             scenePicture(first[k], x, 168, 124, 72, 8);
@@ -334,7 +334,7 @@ void Renderer::sceneHome(int option, float moved, float ring) {
             x += textAdvance(tabs[k], menu_font_.Get()) * 17 * 1.22f / std::max(1.0f, typeMetrics(menu_font_.Get()).line) + 15;
         }
         scenePicture(neon_run, 24, 50, 164, 164, 3); sceneName(neon_run, 36, 194, 20);
-        constexpr int two[2] = {sunscar, mosswood};
+        static constexpr int two[2] = {sunscar, mosswood};
         for (int k = 0; k < 2; ++k) scenePicture(two[k], 196, 50 + static_cast<float>(k) * 84, 80, 80, 3);
         struct Tile { float tone; wchar_t icon; const wchar_t* label; };
         const Tile tiles[4] = {{0.47f, desktop_ui::glyph::library, tr(L"Biblioteka")}, {0.36f, desktop_ui::glyph::settings, tr(L"Ustawienia")},
@@ -357,7 +357,7 @@ void Renderer::sceneHome(int option, float moved, float ring) {
         sceneShade(D2D1::RectF(0, 0, 330, 270), dark(0.85f), dark(0), true);
         sceneText(tr(L"Gry"), 24, 18, 11, strong, white(1)); sceneBar(58, 16, 28, 0.5f, 4); sceneBar(96, 16, 34, 0.5f, 4);
         sceneText(L"20:41", 434, 18, 11, strong, white(0.9f));
-        constexpr int row[8] = {orbit, neon_run, tidebound, sugar_hills, sunscar, mosswood, ashgate, emberfall};
+        static constexpr int row[8] = {orbit, neon_run, tidebound, sugar_hills, sunscar, mosswood, ashgate, emberfall};
         for (int k = 0; k < 8; ++k) {
             const float offset = static_cast<float>(k) - moved, focus = closeness(offset), size = std::lerp(36.0f, 58.0f, focus);
             sceneCover(row[k], along(offset, 24, 68, 42, 68), 38, size, size, std::lerp(7.0f, 9.0f, focus), focus * ring, false, std::clamp(1 + offset * 1.4f, 0.0f, 1.0f));
@@ -371,17 +371,17 @@ void Renderer::sceneHome(int option, float moved, float ring) {
     case 5: { // Snitch: even covers, round shortcuts under them.
         sceneShade(all, sceneTone(0.30f), sceneTone(0.09f));
         sceneBox(24, 14, 20, 20, 10, white(0.5f)); sceneText(L"20:41", 428, 24, 11, strong, white(0.95f));
-        constexpr int row[7] = {sugar_hills, neon_run, emberfall, tidebound, mosswood, orbit, ashgate};
+        static constexpr int row[7] = {sugar_hills, neon_run, emberfall, tidebound, mosswood, orbit, ashgate};
         sceneText(arts()[static_cast<size_t>(row[moved < 0.5f ? 0 : 1])].name, 73 + 106 * (moved < 0.5f ? 0.0f : 1.0f), 72, 13, strong, white(std::abs(moved - 0.5f) * 2), true);
         for (int k = 0; k < 5; ++k) sceneCover(row[k], 24 + static_cast<float>(k) * 106, 88, 98, 98, 5, closeness(static_cast<float>(k) - moved) * ring, true);
-        constexpr wchar_t icons[6] = {desktop_ui::glyph::library, desktop_ui::glyph::shop, desktop_ui::glyph::picture, desktop_ui::glyph::game, desktop_ui::glyph::settings, desktop_ui::glyph::power};
+        static constexpr wchar_t icons[6] = {desktop_ui::glyph::library, desktop_ui::glyph::shop, desktop_ui::glyph::picture, desktop_ui::glyph::game, desktop_ui::glyph::settings, desktop_ui::glyph::power};
         for (int k = 0; k < 6; ++k) { sceneBox(126 + static_cast<float>(k) * 40, 212, 30, 30, 15, white(k ? 0.16f : 0.30f)); sceneGlyph(icons[k], 141 + static_cast<float>(k) * 40, 227, 16, 0.95f); }
         break;
     }
     case 6: { // Blades: pages lying over each other, their edges at the side.
         sceneBackdrop(sunscar, sunscar, 0, 0.62f, true);
         sceneText(tr(L"Gry"), 24, 26, 16, menu_font_.Get(), white(1));
-        constexpr int row[5] = {sunscar, tidebound, mosswood, ashgate, orbit};
+        static constexpr int row[5] = {sunscar, tidebound, mosswood, ashgate, orbit};
         float x = 24;
         for (int k = 0; k < 5; ++k) {
             const float focus = closeness(static_cast<float>(k) - moved), w = std::lerp(64.0f, 166.0f, focus);
@@ -392,7 +392,7 @@ void Renderer::sceneHome(int option, float moved, float ring) {
             if (x + w > 408) target_->PopAxisAlignedClip();
             x += w + 7;
         }
-        constexpr wchar_t icons[8] = {desktop_ui::glyph::library, desktop_ui::glyph::star, desktop_ui::glyph::download, desktop_ui::glyph::picture, desktop_ui::glyph::music, desktop_ui::glyph::history, desktop_ui::glyph::shop, desktop_ui::glyph::settings};
+        static constexpr wchar_t icons[8] = {desktop_ui::glyph::library, desktop_ui::glyph::star, desktop_ui::glyph::download, desktop_ui::glyph::picture, desktop_ui::glyph::music, desktop_ui::glyph::history, desktop_ui::glyph::shop, desktop_ui::glyph::settings};
         for (int k = 0; k < 8; ++k) {
             const float left = 24 + static_cast<float>(k % 4) * 95, top = 154 + static_cast<float>(k / 4) * 50;
             sceneGlass(left, top, 88, 44, 8, 0.55f); sceneGlyph(icons[k], left + 15, top + 14, 13, 0.9f); sceneBar(left + 9, top + 30, 30 + static_cast<float>(k * 7 % 28), 0.7f, 4);
@@ -417,7 +417,7 @@ void Renderer::sceneHome(int option, float moved, float ring) {
     case 7: { // Glassy: a list, the poster and the words on glass.
         sceneBackdrop(mosswood, emberfall, moved, 0.25f, true);
         sceneGlass(18, 20, 128, 230, 12, 0.45f);
-        constexpr int list[5] = {mosswood, emberfall, neon_run, tidebound, orbit};
+        static constexpr int list[5] = {mosswood, emberfall, neon_run, tidebound, orbit};
         sceneBox(25, 30 + moved * 43, 114, 37, 8, white(0.20f));
         for (int k = 0; k < 5; ++k) {
             const float y = 30 + static_cast<float>(k) * 43;
@@ -436,7 +436,7 @@ void Renderer::sceneHome(int option, float moved, float ring) {
     }
     case 8: { // Strips: slanted strips of the whole height, the focused one wide.
         sceneBox(0, 0, 480, 270, 0, dark(1));
-        constexpr int row[8] = {ashgate, neon_run, emberfall, tidebound, mosswood, sunscar, orbit, sugar_hills};
+        static constexpr int row[8] = {ashgate, neon_run, emberfall, tidebound, mosswood, sunscar, orbit, sugar_hills};
         constexpr float tilt = 19;
         float x = -52;
         for (int k = 0; k < 8 && x < 500; ++k) {
@@ -469,8 +469,8 @@ void Renderer::drawMenuScene(int option, D2D1_RECT_F picture, float time, float 
     const int lit = moving ? static_cast<int>(loop) % 4 : 0;
     sceneIn(picture, 14, [&] {
         sceneHome(0, 0, 1);
-        constexpr wchar_t icons[6] = {desktop_ui::glyph::play, desktop_ui::glyph::star, desktop_ui::glyph::library, desktop_ui::glyph::folder, desktop_ui::glyph::settings, desktop_ui::glyph::remove};
-        constexpr float widths[6] = {46, 64, 54, 70, 40, 58};
+        static constexpr wchar_t icons[6] = {desktop_ui::glyph::play, desktop_ui::glyph::star, desktop_ui::glyph::library, desktop_ui::glyph::folder, desktop_ui::glyph::settings, desktop_ui::glyph::remove};
+        static constexpr float widths[6] = {46, 64, 54, 70, 40, 58};
         const auto rows = [&](int count, float x, float y, float w, float h, float step) {
             for (int k = 0; k < count; ++k) {
                 const float top = y + static_cast<float>(k) * step;
@@ -512,7 +512,7 @@ void Renderer::drawPanelScene(int option, D2D1_RECT_F picture, float time, float
         const float w = option ? 176.0f : 148.0f, x = 480 - (w + 8) * panel_in;
         sceneGlass(x, 8, w, 254, 14, 0.90f);
         sceneText(L"20:41", x + 13, 30, 19, menu_font_.Get(), gray(1));
-        constexpr wchar_t icons[8] = {desktop_ui::glyph::music, desktop_ui::glyph::game, desktop_ui::glyph::picture, desktop_ui::glyph::download, desktop_ui::glyph::people, desktop_ui::glyph::cloud, desktop_ui::glyph::bell, desktop_ui::glyph::settings};
+        static constexpr wchar_t icons[8] = {desktop_ui::glyph::music, desktop_ui::glyph::game, desktop_ui::glyph::picture, desktop_ui::glyph::download, desktop_ui::glyph::people, desktop_ui::glyph::cloud, desktop_ui::glyph::bell, desktop_ui::glyph::settings};
         const float inside = option ? w - 34 : w;
         scenePicture(emberfall, x + 10, 48, inside - 20, 54, 8); sceneName(emberfall, x + 18, 90, 11);
         for (int k = 0; k < 6; ++k) {
@@ -557,7 +557,7 @@ void Renderer::drawDetailsScene(int option, D2D1_RECT_F picture) {
             sceneGlyph(desktop_ui::glyph::star, 138, 138, 14, 0.95f); sceneGlyph(desktop_ui::glyph::picture, 174, 138, 14, 0.95f); sceneGlyph(desktop_ui::glyph::more, 210, 138, 14, 0.95f);
             sceneGlass(28, 176, 204, 74, 10, 0.6f);
             sceneBar(42, 190, 60, 0.9f, 5); sceneBar(42, 204, 172, 0.5f, 4); sceneBar(42, 214, 160, 0.5f, 4); sceneBar(42, 224, 116, 0.5f, 4);
-            constexpr wchar_t icons[2] = {desktop_ui::glyph::history, desktop_ui::glyph::star};
+            static constexpr wchar_t icons[2] = {desktop_ui::glyph::history, desktop_ui::glyph::star};
             const wchar_t* values[2] = {L"24 h", L"31/48"};
             for (int k = 0; k < 2; ++k) {
                 const float x = 242 + static_cast<float>(k) * 108;

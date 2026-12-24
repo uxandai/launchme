@@ -41,7 +41,7 @@ void Renderer::drawPhonePicture(int game, float x, float y, float width, float t
     scenePlay(20, 236, 72, 26, 0);
     for (int i = 0; i < 3; ++i) scenePicture((game + 1 + i) % 8, 20.0f + static_cast<float>(i) * 55, 284, 50, 68, 7);
     sceneGlass(20, 368, phone_w - 40, 32, 16, 0.75f);
-    constexpr wchar_t tabs[]{glyph::play, glyph::library, glyph::phone, glyph::people};
+    static constexpr wchar_t tabs[]{glyph::play, glyph::library, glyph::phone, glyph::people};
     for (int i = 0; i < 4; ++i) sceneGlyph(tabs[i], 44.0f + static_cast<float>(i) * 37.5f, 384, 14, i ? 0.55f : 1.0f);
     target_->SetTransform(previous);
 }

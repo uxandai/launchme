@@ -190,38 +190,61 @@ int LauncherUiTest::screenTransitions(HWND window) {
     return 0;
 }
 
-// Szczegóły w oknie on its way in, frame by frame: Direct2D refuses a frame whose layer is closed on another surface
-// than it was opened on (1.2.0 to 1.2.4 on Windows: the picture stood still and flickered until the transition ended).
+// Szczegóły w oknie on its way in and once it stands, frame by frame, over the Snitch and the plain home: Direct2D
+// refuses a frame whose layer is closed on another surface than it was opened on (1.2.0 to 1.2.4 on Windows).
+// With LAUNCHME_UI_CAPTURE_DIR every frame's result and time are written, and pictures of some of them.
 int LauncherUiTest::detailsWindowFrames(HWND window) {
-    Launcher app;
-    app.hwnd_ = window; app.execute_ = fakeExecute;
-    app.settings_.details_window = true;
-    if (!app.renderer_.initialize(window)) return 5300;
-    auto library = std::make_unique<LibraryMessage>(); library->account = 1;
-    for (uint32_t i = 0; i < 3; ++i) { Game game{5300 + i, L"Window fixture " + std::to_wstring(i)}; game.last_played = 100; library->games.push_back(game); }
-    app.onLibrary(std::move(library));
-    app.focusCard(1); app.detail_ = 1; app.paint();
-    if (FAILED(app.renderer_.draw_result_for_test)) return 5301;
-    const auto game = app.cards_[app.selected_].game;
-    app.screen_motion_for_test_ = true;
-    for (int turn = 0; turn < 2; ++turn) {
-        app.renderer_.armScene(); app.paint(); // The home it lies over, as openDetails keeps it in the running program.
-        app.openDetails(game);
-        if (!app.detailsWindow()) return 5302;
-        bool moving = false;
-        for (int frame = 0; frame < 40; ++frame) {
-            app.paint(); // The first one starts the transition.
-            moving |= app.screen_transition_ < 1;
+    wchar_t folder[4096]{};
+    const auto count = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
+    const bool captures = count && count < 4096;
+    int code = 0;
+    for (const auto layout : {AppSettings::HomeLayout::snitch, AppSettings::HomeLayout::shelves}) {
+        const bool snitch = layout == AppSettings::HomeLayout::snitch;
+        Launcher app;
+        app.hwnd_ = window; app.execute_ = fakeExecute;
+        app.settings_.details_window = true; app.settings_.home_layout = layout;
+        if (!app.renderer_.initialize(window)) return 5300;
+        auto library = std::make_unique<LibraryMessage>(); library->account = 1;
+        for (uint32_t i = 0; i < 3; ++i) { Game game{5300 + i, L"Window fixture " + std::to_wstring(i)}; game.last_played = 100; library->games.push_back(game); }
+        app.onLibrary(std::move(library));
+        app.focusCard(1); app.detail_ = 1; app.paint();
+        if (FAILED(app.renderer_.draw_result_for_test)) return 5301;
+        const auto game = app.cards_[app.selected_].game;
+        app.screen_motion_for_test_ = true;
+        const auto frame = [&](const char* what, int number) {
+            const auto begun = std::chrono::steady_clock::now();
+            app.paint();
+            const auto result = app.renderer_.draw_result_for_test;
+            if (captures) std::cout << (snitch ? "snitch " : "plain ") << what << ' ' << number << ": 0x" << std::hex << static_cast<unsigned long>(result) << std::dec << ' '
+                                    << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begun).count()
+                                    << " ms, transition " << app.screen_transition_ << ", device " << app.renderer_.deviceGeneration() << '\n';
             app.last_frame_ -= std::chrono::milliseconds(16); app.tick();
-            if (FAILED(app.renderer_.draw_result_for_test)) return 5310 + turn;
+            return SUCCEEDED(result);
+        };
+        const auto opened = [&] { // The home it lies over is kept first, as openDetails does in the running program.
+            app.renderer_.armScene(); app.paint(); app.openDetails(game);
+        };
+        for (int turn = 0; turn < 2; ++turn) {
+            opened();
+            if (!app.detailsWindow()) return 5302;
+            bool moving = false;
+            for (int i = 0; i < 40; ++i) {
+                if (!frame("open", i) && !code) code = 5310 + turn;
+                moving |= app.screen_transition_ < 1;
+            }
+            if (!moving || app.screen_transition_ < 1 || app.details_window_progress_ < 1) return 5303;
+            app.back();
+            for (int i = 0; i < 40; ++i) if (!frame("back", i) && !code) code = 5320 + turn;
+            if (app.screen_ == ScreenMode::details) return 5304;
         }
-        if (!moving || app.screen_transition_ < 1 || app.details_window_progress_ < 1) return 5303;
-        app.back();
-        for (int frame = 0; frame < 40; ++frame) {
-            app.last_frame_ -= std::chrono::milliseconds(16); app.tick(); app.paint();
-            if (FAILED(app.renderer_.draw_result_for_test)) return 5320 + turn;
+        if (captures) for (const int frames : {1, 4, 8, 12, 16, 20, 24, 30, 31, 32, 60, 61}) {
+            const auto name = std::wstring(snitch ? L"details-window-snitch-" : L"details-window-plain-") + (frames < 10 ? L"0" : L"") + std::to_wstring(frames) + L".png";
+            if (!app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] {
+                    app.paint(); opened();
+                    for (int i = 0; i < frames; ++i) frame("capture", i);
+                }) && !code) code = 5330;
+            app.back(); for (int i = 0; i < 40; ++i) app.tick();
         }
-        if (app.screen_ == ScreenMode::details) return 5304;
     }
-    return 0;
+    return code;
 }
