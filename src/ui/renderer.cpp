@@ -595,6 +595,24 @@ float Renderer::ringReveal(uint32_t id, float share) {
 #endif
 }
 
+float Renderer::smoothFlow(int page, float target) {
+#ifdef LAUNCHME_UI_TEST
+    (void)page;
+    return target;
+#else
+    const auto now = std::chrono::steady_clock::now();
+    if (flow_page_ != page || flow_last_frame_ + 2 < frame_seq_) flow_at_ = target;
+    const float dt = std::clamp(std::chrono::duration<float>(now - flow_stamp_).count(), 0.0f, 0.05f);
+    flow_page_ = page;
+    flow_stamp_ = now;
+    flow_last_frame_ = frame_seq_;
+    flow_at_ += (target - flow_at_) * (1.0f - std::exp(-dt * 18.0f));
+    if (std::abs(flow_at_ - target) <= 0.4f) flow_at_ = target;
+    else ui_animating_ = true;
+    return flow_at_;
+#endif
+}
+
 float Renderer::smoothHintsWidth(float target) {
 #ifdef LAUNCHME_UI_TEST
     return target;

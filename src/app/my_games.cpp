@@ -351,6 +351,7 @@ void Launcher::openLaunchEditor(const Game& game, custom_game_ui::Tab initial_ta
         ui.caret = ui.fields[custom_game_ui::arguments_field].size();
     }
     customEditorFlags(ui, game);
+    if (const int row = custom_game_ui::field(ui.focus); row >= 0 && !ui.shows(row)) ui.focus = Item::option; // Its Proton options have a page of their own.
     ui.open = true;
     custom_editor_ = std::move(ui);
     modsPanelOpen(game);
@@ -368,6 +369,7 @@ std::wstring Launcher::launchArguments(const Game& game) const {
 }
 
 void Launcher::closeCustomEditor() {
+    varsClose(); // A Steam game's launch options go to Steam.
     if (custom_editor_.music_offered) musicTabClose(); // A track listened to stops, the previews go.
     const auto& ui = custom_editor_;
     if (ui.open) { // Drawn while it fades away (editor_motion_).
@@ -417,6 +419,7 @@ void Launcher::customEditorInsert(std::wstring_view text) {
     ui.caret = std::min(ui.caret, value.size());
     value.insert(ui.caret, clean);
     ui.caret += clean.size();
+    if (index == custom_game_ui::wine_field) varsFill();
     if (!clean.empty()) { ui.error.clear(); ui.dirty |= custom_game_ui::field(ui.focus) != custom_game_ui::music_query_field; ui.confirm_discard = false; }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -482,11 +485,12 @@ void Launcher::customEditorSave() {
     const auto fail = [&](std::wstring message, Item focus) {
         ui.error = std::move(message);
         if (const int row = custom_game_ui::row(focus); ui.tabs() && row < field_count && !ui.shows(row))
-            for (const auto page : {Tab::launch, Tab::scripts}) { ui.tab = page; if (ui.shows(row)) break; } // The field's own page.
+            for (const auto page : {Tab::launch, Tab::variables, Tab::scripts}) { ui.tab = page; if (ui.shows(row)) break; } // The field's own page.
         customEditorFocus(focus);
         InvalidateRect(hwnd_, nullptr, FALSE);
     };
     if (!customEditorScriptsValid()) return;
+    varsTyped();
     if (ui.launchOptions()) { launchEditorSave(); return; }
     // Linux, a Windows game: its Wine/Proton fields are checked before anything is saved.
     std::wstring compat_error;
@@ -569,7 +573,7 @@ void Launcher::launchEditorSave() {
     const auto fail = [&](std::wstring message, Item focus) {
         ui.error = std::move(message);
         if (const int row = custom_game_ui::row(focus); ui.tabs() && row < field_count && !ui.shows(row))
-            for (const auto page : {Tab::launch, Tab::scripts}) { ui.tab = page; if (ui.shows(row)) break; } // The field's own page.
+            for (const auto page : {Tab::launch, Tab::variables, Tab::scripts}) { ui.tab = page; if (ui.shows(row)) break; } // The field's own page.
         customEditorFocus(focus);
         InvalidateRect(hwnd_, nullptr, FALSE);
     };

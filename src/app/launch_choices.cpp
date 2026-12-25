@@ -162,6 +162,7 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
         ui.options.push_back({Kind::dualsense, tr(L"Pełna obsługa DualSense po BT"), {}, (bits & launch_flag::dualsense_off) == 0});
     launchChoicesGpu(ui);
     launchChoicesShow(ui);
+    varsOpen(ui, game);
 }
 
 // The graphics card's profile for the time of the game, under the FPS limit. Afterburner does not say which one was
@@ -411,7 +412,8 @@ void Launcher::customEditorDropdown(Item owner, int index) {
         if (!ui.mods() || mods_.busy || ui.mod_row < 0 || ui.mod_row >= ui.modCount()) return;
         list.index = ui.mod_row;
         list.items = modsPanelMethodLabels(&list.chosen);
-    } else {
+    } else if (owner == Item::var_tool || owner == Item::var_card) varsDropdown(list);
+    else {
         if (!ui.optionOn(index)) return;
         const auto& choices = launch_choices_;
         const auto kind = ui.options[static_cast<size_t>(index)].kind;
@@ -505,6 +507,7 @@ void Launcher::customEditorDropdownChoose(int item) {
         customEditorFocus(Item::mod_action);
         return;
     }
+    if (list.owner == Item::var_tool || list.owner == Item::var_card) { varsChoose(list.owner, list.index, item); return; }
     if (!ui.optionOn(list.index)) return;
     auto& choices = launch_choices_;
     const auto kind = ui.options[static_cast<size_t>(list.index)].kind;

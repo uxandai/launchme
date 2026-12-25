@@ -322,6 +322,7 @@ struct AppSettings {
     // Their key caps (and the small ones beside the category strips): light glass, or white with dark ink.
     enum class HintStyle { glass, white };
     HintStyle hint_style = HintStyle::glass;
+    bool hints_clean = true; // The bottom-right hints without the glass pill behind them.
     // The starting game's background and picture for a few seconds (src/ui/launch_animation.hpp). Always
     // on and no longer saved or shown in Ustawienia; tests switch it off to launch without it.
     bool launch_animation = true;

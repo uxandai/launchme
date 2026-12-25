@@ -80,9 +80,9 @@ int LauncherUiTest::customGames(HWND window) {
     {
         ui::State all;
         all.open = true; all.flags = true; all.compat = true;
-        all.general_offered = all.artwork_offered = all.music_offered = all.mods_offered = all.nfc_offered = true;
+        all.general_offered = all.artwork_offered = all.music_offered = all.mods_offered = all.nfc_offered = all.vars_offered = all.vars_ready = true;
         all.nfc_reader = L"Czytnik"; all.nfc_uid = L"04:A2"; // The card part shows with a reader or a card.
-        all.mod_rows.resize(2); all.extra_rows.resize(9);
+        all.mod_rows.resize(2); all.var_rows.resize(3); all.extra_rows.resize(9);
         for (int kind = 0; kind <= static_cast<int>(ui::Option::Kind::detected_file); ++kind) all.options.push_back({static_cast<ui::Option::Kind>(kind), L"Opcja"});
         std::array<bool, ui::field_count> fields{};
         std::vector<int> options(all.options.size(), 0);
@@ -114,7 +114,7 @@ int LauncherUiTest::customGames(HWND window) {
         // The title of a game with a page "Gra" is that page's; name_field is a new game's.
         for (int field = 1; field < ui::field_count; ++field) if (!fields[static_cast<size_t>(field)]) { std::cerr << "no page has field " << field << '\n'; return 6013; }
         for (const auto item : {Item::file_browse, Item::directory_browse, Item::test_before, Item::test_started, Item::test_exited, Item::wine_page, Item::chip, Item::page_link,
-                                Item::page_back, Item::mods_folder, Item::extra_row, Item::nfc_bind, Item::nfc_suspend, Item::save})
+                                Item::page_back, Item::mods_folder, Item::mods_open, Item::var_tool, Item::var_card, Item::extra_row, Item::nfc_bind, Item::nfc_suspend, Item::save})
             if (!items.contains(item)) { std::cerr << "no page has item " << static_cast<int>(item) << '\n'; return 6014; }
         // A pill writes its option among those typed and takes out only its own.
         std::wstring typed = L"-v -dx11 +map e1";
@@ -561,6 +561,152 @@ int LauncherUiTest::customGames(HWND window) {
         if (editor.fields[ui::arguments_field] != L"-gog -windowed" || editor.fields[ui::file_field] != exe.wstring()) return 664;
         app.closeCustomEditor();
     }
+#ifndef _WIN32
+    // "Proton i zmienne" (Proton's set and the Mac's): a page behind Uruchamianie, the options as text over one column of
+    // switches and lists that write that text; the full Proton / Wine settings hold the same thing.
+    for (const bool proton : {true, false}) {
+        app.vars_proton_ = proton;
+        const auto game = drm_free::makeGame(app.drm_catalog_.games.back());
+        const auto key = gameKey(game);
+        app.openLaunchEditor(game, ui::Tab::launch);
+        const auto links = editor.links();
+        if (!editor.compat || !editor.vars_offered || editor.vars_steam || editor.shows(ui::wine_field) || links.empty() || links.front() != ui::Link::variables) return 6750;
+        if (!capture(proton ? L"launch-with-variables.png" : L"launch-with-variables-mac.png")) return 6751;
+        app.customEditorSpot(Item::page_link, 0); app.customEditorAccept();
+        if (!editor.variables() || !editor.subpage() || !editor.shows(ui::wine_field) || editor.var_rows.size() < 8 || editor.vars_title.empty()) return 6752;
+        app.vars_.programs = {"gamemoderun", "mangohud"};
+        app.varsFill();
+        const auto text = [&] { return editor.fields[ui::wine_field]; };
+        const auto rowOf = [&](const char* id) { return static_cast<int>(std::find(app.vars_.cards.begin(), app.vars_.cards.end(), id) - app.vars_.cards.begin()); };
+        const auto accept = [&](const char* id) { app.customEditorSpot(Item::var_card, rowOf(id)); app.customEditorAccept(); };
+        const auto stored = [&] { return launch_options_store::gameOptions(key).value_or(LaunchOptions{}); };
+        const char* const flip = proton ? "wayland" : "dlss";
+        accept(flip);
+        if (text() != (proton ? L"PROTON_ENABLE_WAYLAND=1 %command%" : L"D3DM_ENABLE_METALFX=1 %command%") || !editor.var_rows[static_cast<size_t>(rowOf(flip))].on || editor.note_failed) {
+            std::cerr << text_encoding::utf8Lenient(text()) << " | " << text_encoding::utf8Lenient(editor.error) << '\n';
+            return 6753;
+        }
+        if (proton ? !stored().wayland || !stored().environment.empty() : stored().environment.size() != 1) return 6754;
+        // A list: its values under the row; one writes its variable and "Automatycznie" takes it out.
+        const char* const list = proton ? "hdr" : "engine";
+        accept(list);
+        if (!editor.dropdown.open || editor.dropdown.items.size() != 3 || editor.dropdown.chosen != 0) return 6755;
+        app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_DOWN, false);
+        if (!capture(proton ? L"variables-tv-list.png" : L"variables-mac-tv-list.png")) return 6756;
+        app.customEditorKey(VK_RETURN, false);
+        if (text().find(proton ? L"DXVK_NO_HDR=1" : L"CX_GRAPHICS_BACKEND=dxmt") == std::wstring::npos) return 6757;
+        accept(list); app.customEditorKey(VK_UP, false); app.customEditorKey(VK_UP, false); app.customEditorKey(VK_RETURN, false);
+        if (text().find(proton ? L"HDR" : L"CX_") != std::wstring::npos) return 6758;
+        // Down goes row by row to the end of the column, which follows, and on to "Gotowe".
+        app.customEditorSpot(Item::var_card, 0);
+        if (editor.flow_scroll != 0) return 6759;
+        for (size_t i = 1; i < editor.var_rows.size(); ++i) app.customEditorKey(VK_DOWN, false);
+        if (editor.focus != Item::var_card || editor.var_row != static_cast<int>(editor.var_rows.size()) - 1 || editor.flow_scroll <= 0) return 6760;
+        if (!capture(proton ? L"variables-tv-end.png" : L"variables-mac-tv-end.png")) return 6761;
+        app.customEditorKey(VK_DOWN, false);
+        if (editor.focus == Item::var_card) return 6762;
+        app.customEditorSpot(Item::var_card, 1);
+        if (!capture(proton ? L"variables-tv.png" : L"variables-mac-tv.png")) return 6763;
+        if (proton) {
+            // A value of the user's own shows, goes with its switch and comes back with it; the other words stay.
+            app.customEditorFocus(Item::wine);
+            editor.fields[ui::wine_field] = L"PROTON_DLSS_UPGRADE=310.2 gamemoderun %command% -dx11";
+            app.varsFill();
+            const auto dlss = static_cast<size_t>(rowOf("dlss"));
+            if (!editor.var_rows[dlss].on || editor.var_rows[dlss].value != L"310.2") return 6764;
+            accept("dlss");
+            if (text() != L"gamemoderun %command% -dx11") return 6765;
+            accept("dlss");
+            if (text() != L"PROTON_DLSS_UPGRADE=310.2 gamemoderun %command% -dx11") return 6766;
+            // One the chosen Proton does not know cannot be switched on.
+            compat_tools::Tool tool; tool.id = "launchme:GE-Proton11-11"; tool.name = L"GE-Proton11-11"; tool.kind = compat_tools::Kind::proton;
+            app.compat_.tools.push_back(tool);
+            app.varsChoose(Item::var_tool, 0, static_cast<int>(app.vars_.tools.size()) - 1); app.varsFill();
+            for (size_t i = 0; i < app.vars_.tools.size(); ++i) if (app.vars_.tools[i].first == tool.id) app.varsChoose(Item::var_tool, 0, static_cast<int>(i));
+            if (stored().compat_tool != tool.id || editor.vars_tool != tool.name || editor.var_rows[static_cast<size_t>(rowOf("low_latency"))].known) return 6767;
+            accept("low_latency");
+            if (!editor.note_failed || text().find(L"LATENCY") != std::wstring::npos) return 6768;
+        }
+        app.desktop_mode_ = editor.desktop = true;
+        app.customEditorSpot(Item::var_card, 0);
+        bool window_shots = capture(proton ? L"variables-window.png" : L"variables-mac-window.png");
+        window_shots = window_shots && app.customEditorScroll(-4) && editor.flow_scroll > 0 && capture(proton ? L"variables-window-scrolled.png" : L"variables-mac-window-scrolled.png");
+        const auto click = [&](Item item, int sub) {
+            app.paint();
+            const desktop_ui::SheetHit wanted{desktop_ui::SheetHit::Kind::action, static_cast<int>(item), sub};
+            const auto& spots = app.renderer_.desktopModalHotspots();
+            const auto spot = std::find_if(spots.begin(), spots.end(), [&](const auto& s) { return s.hit == wanted; });
+            if (spot == spots.end()) return false;
+            const float scale = app.renderer_.desktopViewport().scale;
+            app.desktopModalClick((spot->rect.left + spot->rect.right) * 0.5f * scale, (spot->rect.top + spot->rect.bottom) * 0.5f * scale, false);
+            return true;
+        };
+        const auto hud = rowOf("hud");
+        app.customEditorSpot(Item::var_card, hud);
+        window_shots = window_shots && click(Item::var_card, hud) && editor.var_rows[static_cast<size_t>(hud)].on;
+        // Mody as they look here with a game's rows: the folder is read by Launchme for Windows only.
+        editor.mods_offered = true; editor.tab = ui::Tab::mods; editor.note.clear(); editor.flow_scroll = 0;
+        editor.mod_folder = L"C:\\Gry\\Cyberpunk 2077\\bin\\x64";
+        editor.mod_warning = proton ? L"Easy Anti-Cheat" + std::wstring(tr(L" w tej grze: mody tylko w trybie offline, online grozi blokada konta.")) : std::wstring{};
+        const auto row = [&](const wchar_t* heading, wchar_t icon, const wchar_t* name, const wchar_t* detail, std::wstring state, const wchar_t* method, const wchar_t* action, bool installed, bool current, bool methods) {
+            ui::ModRow line; line.heading = heading; line.icon = icon; line.name = name; line.detail = detail; line.state = std::move(state); line.method = method; line.action = action;
+            line.installed = installed; line.current = current; line.methods = methods; line.available = true; line.removable = installed;
+            editor.mod_rows.push_back(std::move(line));
+        };
+        editor.mod_rows.clear(); editor.mod_row = 0;
+        row(tr(L"Grafika i HDR"), 0xE771, L"ReShade", tr(L"Filtry obrazu i dodatki do gry."), std::wstring(tr(L"Najnowsza wersja")) + L" · 6.8.0", L"DirectX 11 / 12", L"", true, true, true);
+        row(L"", 0xE8B9, L"RenoDX", tr(L"Prawdziwy HDR. Działa przez ReShade."), tr(L"Zainstalowany"), L"", tr(L"Aktualizuj"), true, false, false);
+        row(tr(L"Skalowanie i generowanie klatek"), 0xE740, L"OptiScaler", tr(L"Zamienia DLSS, FSR i XeSS między sobą."), L"", L"dxgi.dll", tr(L"Zainstaluj"), false, false, true);
+        row(L"", 0xE896, L"DLSS", tr(L"Nowsze pliki DLSS zamiast plików gry."), std::wstring(tr(L"Pliki gry")) + L" 310.1", L"", tr(L"Aktualizuj"), false, false, false);
+        row(L"", 0xE945, L"DLSS 5", tr(L"Obraz poprawiany przez sieć neuronową."), L"", L"", tr(L"Zainstaluj"), false, false, false);
+        row(L"", 0xEC4A, L"ANR FG", tr(L"Generowanie klatek w grach 64-bitowych."), L"", L"", tr(L"Zainstaluj"), false, false, false);
+        editor.focus = Item::mod_action; editor.mod_row = 1;
+        window_shots = window_shots && capture(proton ? L"mods-window-anticheat.png" : L"mods-window.png");
+        app.desktop_mode_ = editor.desktop = false;
+        if (!window_shots) return 6769;
+        if (!capture(proton ? L"mods-tv-anticheat.png" : L"mods-tv.png")) return 6770;
+        editor.mod_row = 5; app.customEditorReveal();
+        if (!capture(proton ? L"mods-tv-end-anticheat.png" : L"mods-tv-end.png")) return 6771;
+        app.closeCustomEditor();
+        launch_options_store::setGameOptions(key, {});
+    }
+    // A Steam game: the text is Steam's launch options, read when the page opens and kept for the panel's end. What Steam
+    // says is set here and the game is forgotten before the panel closes: nothing is written to a real Steam.
+    {
+        app.vars_proton_ = true;
+        Game steam_game{9100, L"Steam fixture"}; steam_game.kind = GameKind::steam; steam_game.installed = true;
+        app.openLaunchEditor(steam_game, ui::Tab::launch);
+        if (!editor.vars_offered || !editor.vars_steam || editor.compat || editor.shows(ui::wine_field) || !editor.shows(ui::arguments_field)) return 6780;
+        app.customEditorTab(ui::Tab::variables);
+        auto& state = app.steam_game_;
+        ++state.generation; // The real answer is not waited for.
+        if (editor.vars_ready || app.vars_.loaded || editor.browses(ui::wine_field)) return 6781;
+        app.customEditorSpot(Item::var_card, 0); app.customEditorAccept();
+        if (!editor.fields[ui::wine_field].empty() && editor.fields[ui::wine_field] != L"%command%") return 6782; // Not before Steam's are here.
+        state.loading = state.failed = false; state.pending.reset();
+        state.settings.launch_options = "mangohud %command% -novid"; state.settings.compat_tool = "proton_9";
+        state.settings.tools = {{"proton_9", L"Proton 9.0"}, {"GE-Proton11-11", L"GE-Proton11-11"}};
+        app.varsSteamLoaded();
+        const auto rowOf = [&](const char* id) { return static_cast<int>(std::find(app.vars_.cards.begin(), app.vars_.cards.end(), id) - app.vars_.cards.begin()); };
+        if (!editor.vars_ready || editor.fields[ui::wine_field] != L"mangohud %command% -novid" || editor.vars_tool != L"Proton 9.0" ||
+            editor.var_rows[static_cast<size_t>(rowOf("wayland"))].known || rowOf("preload") == static_cast<int>(app.vars_.cards.size())) return 6783;
+        for (int i = 0; i < static_cast<int>(app.vars_.tools.size()); ++i) if (app.vars_.tools[static_cast<size_t>(i)].first == "GE-Proton11-11") app.varsChoose(Item::var_tool, 0, i);
+        if (!editor.var_rows[static_cast<size_t>(rowOf("wayland"))].known || app.vars_.tool != "GE-Proton11-11") return 6784;
+        app.customEditorSpot(Item::var_card, rowOf("preload")); app.customEditorAccept();
+        if (app.vars_.text != "LD_PRELOAD=\"\" mangohud %command% -novid" || app.vars_.opened_text != "mangohud %command% -novid") return 6785;
+        if (!capture(L"variables-steam-tv.png")) return 6786;
+        app.varsDiscard();
+        if (app.vars_.text != app.vars_.opened_text || app.vars_.tool != app.vars_.opened_tool) return 6787;
+        state.app = 0;
+        app.closeCustomEditor();
+        if (state.saving) return 6788;
+    }
+#ifdef __APPLE__
+    app.vars_proton_ = false;
+#else
+    app.vars_proton_ = true;
+#endif
+#endif
     // Another store's game: FPS limit + Zapisuj logi and HDR na czas gry. A launch with them writes
     // logs/games/<slug>/<time>.log and switches HDR on (a fake display), back off when it ends.
     {

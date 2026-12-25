@@ -28,6 +28,9 @@
 // game_mods*.cpp): its folder with "Zmień…", then one row per mod (ReShade, RenoDX, OptiScaler, DLSS,
 // DLSS 5, ANR FG; an emulator ReShade alone): its state, the method (‹ › / Left-Right), install or update,
 // and remove. They act at once; Zapisz / Anuluj keep their meaning for the other tabs.
+// "Proton i zmienne" (macOS: "Wine i zmienne"; Launcher's game_variables.cpp), a page behind Uruchamianie: the
+// Proton version, the launch options as text and a switch or a list per variable, all writing that text.
+// Its rows and the mods are one scrolling column (State::flow): headings and rows of one height.
 namespace custom_game_ui {
 // pick_file / pick_folder: a new game's two pills above the fields ("Wskaż plik", "Wskaż folder"); they
 // take the file row's "Wybierz…" place.
@@ -44,7 +47,8 @@ enum class Item { name, file, file_browse, arguments, directory, directory_brows
                   art_cover, art_poster, art_landscape, art_hero, art_logo, art_disc, art_crop_cover, art_crop_hero, art_retry,
                   extra_row,
                   tab_music, music_current, music_forget, music_query, music_search, music_row, music_use,
-                  chip, page_link, page_back };
+                  chip, page_link, page_back,
+                  tab_variables, var_tool, var_card, mods_open };
 // limit_ring: a circle of the frame limit's row, for the window's clicks (the focus stays on its option, State::ring).
 // chip (State::chip): a common launch option switched on or off in the options' text. page_link (State::link): a page of its own
 // behind the tab's (Link); page_back: from there back to the tab.
@@ -53,6 +57,7 @@ enum class Item { name, file, file_browse, arguments, directory, directory_brows
 inline bool musicItem(Item item) {
     return item == Item::music_current || item == Item::music_forget || item == Item::music_query || item == Item::music_search || item == Item::music_row || item == Item::music_use;
 }
+// var_tool: the Proton version's list; var_card: a variable (State::var_row). mods_open: the mods' folder in the system's file window.
 // mod_method, mod_action, mod_remove: the focused mod row's (State::mod_row) method, its install/update button and "Usuń".
 inline bool modItem(Item item) { return item == Item::mod_method || item == Item::mod_action || item == Item::mod_remove; }
 inline bool nfcItem(Item item) { return item == Item::nfc_bind || item == Item::nfc_unbind || item == Item::nfc_suspend; }
@@ -64,7 +69,7 @@ inline bool artActionItem(Item item) { return item == Item::art_crop_cover || it
 inline bool artItem(Item item) { return artSlotItem(item) || artActionItem(item); }
 inline bool tabItem(Item item) {
     return item == Item::tab_general || item == Item::tab_artwork || item == Item::tab_launch ||
-           item == Item::tab_scripts || item == Item::tab_mods || item == Item::tab_extras || item == Item::tab_music;
+           item == Item::tab_scripts || item == Item::tab_mods || item == Item::tab_extras || item == Item::tab_music || item == Item::tab_variables;
 }
 // platform_field: an emulated game's console (Left/Right or Enter pick another; never typed). With it the
 // file is the ROM, the options an emulator command of its own and the working directory has no use.
@@ -78,16 +83,16 @@ enum Field { name_field, file_field, arguments_field, directory_field, dll_field
              field_count };
 inline bool scriptField(int index) { return index >= before_field && index <= exited_field; }
 inline bool metaField(int index) { return index >= meta_title_field && index <= meta_playtime_field; }
-enum class Tab { general, artwork, launch, scripts, mods, extras, music };
-inline constexpr int max_tabs = 7;
+enum class Tab { general, artwork, launch, scripts, mods, extras, music, variables };
+inline constexpr int max_tabs = 8;
 // Gra, Media, Uruchamianie, Mody (where there are any for the game), Pliki i dodatki. Each shows its first page; its others
-// open from a row there (Link): Muzyka from Media, "Dla zaawansowanych" (Tab::scripts) from Uruchamianie.
+// open from a row there (Link): Muzyka from Media, "Proton i zmienne" and "Dla zaawansowanych" (Tab::scripts) from Uruchamianie.
 enum class Group { game, media, launch, mods, files };
 inline Group groupOf(Tab tab) {
     return tab == Tab::general ? Group::game : tab == Tab::artwork || tab == Tab::music ? Group::media :
-           tab == Tab::launch || tab == Tab::scripts ? Group::launch : tab == Tab::mods ? Group::mods : Group::files;
+           tab == Tab::launch || tab == Tab::scripts || tab == Tab::variables ? Group::launch : tab == Tab::mods ? Group::mods : Group::files;
 }
-enum class Link { collections, music, screenshots, advanced };
+enum class Link { collections, music, screenshots, variables, advanced };
 // Launch options many games know; switched in the options' text. The same `one_of` (not 0): one takes the other's place.
 struct Chip { const wchar_t* label; const wchar_t* option; int one_of; };
 inline constexpr std::array<Chip, 6> chips{{{trKey(L"Bez intra"), L"-skipintro", 0}, {trKey(L"W oknie"), L"-windowed", 1}, {trKey(L"Bez ramki"), L"-borderless", 1},
@@ -162,7 +167,27 @@ struct ModRow {
     bool available = true;  // Greyed when it cannot go into this game (no DLSS, 32-bit…).
     bool installed = false;
     bool confirm_remove = false; // "Usuń" pressed once.
+    // A game's own mods (not an emulator's): the heading over the row, its icon, what it does and, short, where it stands.
+    wchar_t icon = 0;
+    std::wstring heading, detail, state;
+    bool current = false; // The newest version by the method chosen: nothing to install.
 };
+// "Proton i zmienne": one variable (launch_variables::Card) as it stands in the launch options.
+struct VarRow {
+    std::wstring heading;  // Over the row; empty: the section goes on.
+    std::wstring title, detail;
+    std::wstring variable; // "PROTON_ENABLE_WAYLAND"
+    std::wstring value;    // A list's value, or a value of the user's own beside the switch.
+    wchar_t icon = 0;
+    bool on = false;
+    bool list = false;     // A opens its values; else a switch.
+    bool known = true;     // The chosen Proton knows it (else greyed; still can be switched off).
+};
+// The scrolling column's lines: headings and rows, by where each stands. Both windows, each with its own heights.
+struct FlowLine { bool heading = false; int row = 0; float top = 0, bottom = 0; };
+struct FlowSizes { float row, gap, heading; };
+inline constexpr FlowSizes tv_flow{58, 8, 36}, desktop_flow{50, 6, 32};
+inline constexpr float desktop_page = 486; // The desktop window's pages with a column: their height, and of it the column's own part.
 // An option under the launch tab's fields, a row each: a choice opens a list of its values (Left/Right step
 // it), a switch flips. emulator: an emulated game's own emulator (Launcher's game_emulator.cpp);
 // steam_account: the remembered account it starts from; fps_limit: per-game frame rate cap;
@@ -280,6 +305,16 @@ struct State {
     std::wstring mod_folder;  // The program's folder ("" while unknown).
     std::wstring mod_target;  // "Emulator: PCSX2" for an emulated game; empty for a game.
     bool mod_busy = false;    // An install or removal runs (the note says what).
+    std::wstring mod_warning; // The game's anti-cheat, over the list.
+    // "Proton i zmienne": offered (a Windows game where Wine or Proton runs it), its words for this system, the version
+    // chosen, what is wrong or awaited, the rows and the one focused.
+    bool vars_offered = false;
+    bool vars_steam = false; // Steam keeps this game's options: saved there once, when the panel closes.
+    bool vars_ready = false; // They are here (Steam's are read by a worker).
+    std::wstring vars_title, vars_about, vars_label, vars_hint, vars_tool, vars_tool_title, vars_tool_note;
+    std::vector<VarRow> var_rows;
+    int var_row = 0;
+    float flow_scroll = 0; // The column's, in its window's own units.
     // The NFC / Zapisy i skróty tab: saves (Ludusavi, Aurelia Cloud), system/Steam shortcuts, and NFC tags.
     bool nfc_offered = false;
     std::wstring nfc_reader;   // Connected PC/SC reader name; empty when none.
@@ -317,6 +352,37 @@ struct State {
     bool artwork() const { return tabs() && artwork_offered && tab == Tab::artwork; }
     bool scripts() const { return tabs() && tab == Tab::scripts; }
     bool mods() const { return tabs() && mods_offered && tab == Tab::mods; }
+    bool variables() const { return tabs() && vars_offered && tab == Tab::variables; }
+    // The page's scrolling column, not scrolled; empty on the other pages.
+    std::vector<FlowLine> flow(const FlowSizes& sizes) const {
+        std::vector<FlowLine> lines;
+        float top = 0;
+        const auto add = [&](const std::wstring& heading, int row) {
+            if (!heading.empty()) { lines.push_back({true, row, top, top + sizes.heading}); top += sizes.heading; }
+            lines.push_back({false, row, top, top + sizes.row});
+            top += sizes.row + sizes.gap;
+        };
+        if (variables()) for (int row = 0; row < static_cast<int>(var_rows.size()); ++row) add(var_rows[static_cast<size_t>(row)].heading, row);
+        if (mods()) for (int row = 0; row < modCount(); ++row) add(mod_rows[static_cast<size_t>(row)].heading, row);
+        return lines;
+    }
+    int flowRow() const { return variables() ? var_row : mod_row; }
+    // Where the column scrolls to for the focused row (its heading too) to be seen whole in `view`.
+    float flowShowing(const FlowSizes& sizes, float view, bool focused) const {
+        const auto lines = flow(sizes);
+        if (lines.empty()) return 0;
+        const float end = std::max(0.0f, lines.back().bottom - view);
+        float scroll = std::clamp(flow_scroll, 0.0f, end);
+        if (!focused) return scroll;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (lines[i].heading || lines[i].row != flowRow()) continue;
+            const float top = i && lines[i - 1].heading ? lines[i - 1].top : lines[i].top;
+            scroll = std::clamp(scroll, std::min(std::max(0.0f, lines[i].bottom + sizes.gap - view), top), top);
+        }
+        return std::min(scroll, end);
+    }
+    bool onFlow() const { return focus == Item::var_card || modItem(focus); }
+    float desktopFlowView() const { return desktop_page - 8 - (variables() ? 126.0f : mod_warning.empty() ? 66.0f : 100.0f); }
     bool extras() const { return tabs() && (nfc_offered || !extra_rows.empty()) && tab == Tab::extras; }
     bool music() const { return tabs() && music_offered && tab == Tab::music; }
     int musicCount() const { return music() ? std::min(static_cast<int>(music_rows.size()), music_results) : 0; }
@@ -332,13 +398,14 @@ struct State {
         case Tab::mods: return mods_offered;
         case Tab::extras: return nfc_offered || !extra_rows.empty();
         case Tab::music: return music_offered;
+        case Tab::variables: return vars_offered;
         default: return true;
         }
     }
     int pages(std::array<Tab, max_tabs>& out) const { // Every page there is.
         if (!tabs()) return 0;
         int n = 0;
-        for (const auto page : {Tab::general, Tab::artwork, Tab::music, Tab::launch, Tab::scripts, Tab::mods, Tab::extras})
+        for (const auto page : {Tab::general, Tab::artwork, Tab::music, Tab::launch, Tab::variables, Tab::scripts, Tab::mods, Tab::extras})
             if (offered(page)) out[static_cast<size_t>(n++)] = page;
         return n;
     }
@@ -370,7 +437,7 @@ struct State {
         std::vector<Link> result;
         if (general()) result.push_back(Link::collections);
         if (artwork()) { if (music_offered) result.push_back(Link::music); result.push_back(Link::screenshots); }
-        if (tab == Tab::launch) result.push_back(Link::advanced);
+        if (tab == Tab::launch) { if (vars_offered) result.push_back(Link::variables); result.push_back(Link::advanced); }
         return result;
     }
     std::vector<Section> sections() const {
@@ -400,6 +467,7 @@ struct State {
         case Tab::mods: return Item::tab_mods;
         case Tab::extras: return Item::tab_extras;
         case Tab::music: return Item::tab_music;
+        case Tab::variables: return Item::tab_variables;
         }
         return Item::tab_launch;
     }
@@ -444,7 +512,7 @@ struct State {
     int modCount() const { return static_cast<int>(mod_rows.size()); }
     bool folderButton() const { return target == Target::custom && !editing() && desktop && tab == Tab::launch; }
     // The file row's "Wybierz…" (a game being edited; a new one has the pills).
-    bool browses(int index) const { return index != file_field || !pills(); }
+    bool browses(int index) const { return index == wine_field ? !vars_steam : index != file_field || !pills(); }
     bool posterShown() const { return target == Target::custom && !general_offered; }
     bool posterVisible() const { return posterShown() && tab == Tab::launch; }
     const std::string& gameId() const { return editing() ? id : pending_id; }
@@ -456,9 +524,9 @@ struct State {
         // Dla zaawansowanych: the working directory and the game's own DLLs, above the scripts.
         if (index == directory_field) return scripts() && !emulated() && (target == Target::custom || target == Target::drm_free);
         if (index == dll_field) return compat && scripts();
+        if (index == wine_field) return vars_offered ? variables() : compat && tab == Tab::launch;
         if (tab != Tab::launch) return false;
         if (index == name_field && general_offered) return false; // Edited game's title lives on Gra.
-        if (index == wine_field) return compat;
         if (index == platform_field) return emulated();
         if (target == Target::other) return false;
         return target == Target::custom || (target == Target::drm_free ? index != name_field : index == arguments_field);
@@ -531,7 +599,7 @@ inline int field(Item item) {
 // Rows 0..field_count-1 hold the fields, then buttons and specialised tabs.
 inline constexpr int buttons_row = field_count, identify_row = field_count + 1, tabs_row = field_count + 2, mods_row = field_count + 3,
                      nfc_row = field_count + 4, meta_actions_row = field_count + 5, art_row = field_count + 6, extras_row = field_count + 7,
-                     music_rows_row = field_count + 8;
+                     music_rows_row = field_count + 8, vars_row = field_count + 9;
 inline int row(Item item) {
     switch (item) {
     case Item::name: return 0;
@@ -559,8 +627,9 @@ inline int row(Item item) {
     case Item::extra_row: return extras_row;
     case Item::identify: return identify_row;
     case Item::tab_general: case Item::tab_artwork: case Item::tab_launch: case Item::tab_scripts: case Item::tab_mods: case Item::tab_extras:
-    case Item::tab_music: return tabs_row;
-    case Item::mods_folder: case Item::mod_method: case Item::mod_action: case Item::mod_remove: return mods_row;
+    case Item::tab_music: case Item::tab_variables: return tabs_row;
+    case Item::var_tool: case Item::var_card: return vars_row;
+    case Item::mods_open: case Item::mods_folder: case Item::mod_method: case Item::mod_action: case Item::mod_remove: return mods_row;
     case Item::nfc_bind: case Item::nfc_unbind: case Item::nfc_suspend: return nfc_row;
     case Item::chip: return arguments_field;
     default: return buttons_row;
@@ -629,7 +698,13 @@ struct Layout {
     bool music_has = false, music_forget = false;
     bool instant = false, subpage = false, editing = false, chips_shown = false, folder_button = false;
     int mod_count = 0;
-    std::vector<bool> mod_headers, mod_methods;
+    std::vector<bool> mod_headers, mod_methods, mod_actions;
+    bool mod_emulator = false, mod_warning = false;
+    bool variables = false; // State::variables(): "Proton i zmienne" is shown.
+    bool vars_steam = false;
+    std::vector<FlowLine> flow_lines;
+    float flow_scroll = 0;
+    bool flat = false; // The whole column under the page's fixed rows, the buttons after its end: how the arrows and Tab walk it.
     std::vector<int> options;          // The page's own, as their places in State::options.
     std::vector<Link> link_list;
     std::vector<Section> section_list; // Pliki i dodatki.
@@ -645,11 +720,11 @@ struct Layout {
                            cover_width = 108, cover_height = 144,
                            poster_width = 200, poster_gap = 24, button_width = 170, tabbed_label_width = 270, value_width = 360,
                            method_width = 260, remove_width = 110, more_width = 46, bottom_space = 104, hints_space = 60, drop_row = 50;
-    static constexpr int drop_visible = 7, grid_rows = 6, picture_rows = 8;
+    static constexpr int drop_visible = 7, grid_rows = 6, picture_rows = 8, flow_rows = 8;
     static int rowsOf(const State& s) {
         if (s.general()) return grid_rows + 1;
         if (s.artwork()) return picture_rows;
-        if (s.mods()) return 1 + s.modCount();
+        if (s.mods() || s.variables()) return flow_rows;
         if (s.extras()) return static_cast<int>(s.sectionLines() + 0.5f);
         if (s.music()) return 2 + music_results;
         int count = s.pills() ? 1 : 0;
@@ -674,6 +749,11 @@ struct Layout {
         layout.music_count = state.musicCount();
         layout.music_has = state.music_has;
         layout.music_forget = state.music_has || state.music_silenced;
+        layout.variables = state.variables();
+        layout.vars_steam = state.vars_steam;
+        layout.mod_emulator = !state.mod_target.empty();
+        layout.mod_warning = !state.mod_warning.empty();
+        layout.flow_lines = state.flow(tv_flow);
         layout.instant = state.instantTab();
         layout.subpage = state.subpage();
         layout.editing = state.editing();
@@ -688,6 +768,7 @@ struct Layout {
             layout.removable.push_back(row.removable);
             layout.mod_headers.push_back(row.group != ModGroup::none);
             layout.mod_methods.push_back(row.methods);
+            layout.mod_actions.push_back(!row.action.empty());
         }
         for (const auto& option : state.options) layout.more.push_back(option.more);
         layout.dropdown = state.dropdown;
@@ -703,9 +784,38 @@ struct Layout {
         if (layout.rows > 0) layout.step = std::clamp((room + row_gap) / static_cast<float>(layout.rows), 50.0f, 76.0f);
         const int own = rowsOf(state);
         layout.page_step = own > 0 ? std::clamp((layout.bodyHeight() + row_gap) / static_cast<float>(own), layout.step, 76.0f) : layout.step;
+        if (layout.flows()) layout.page_step = 72; // Its column takes what is left.
         for (int i = 0; i < layout.tab_count; ++i) // By its name, in any language.
             layout.tab_widths[static_cast<size_t>(i)] = std::clamp(84.0f + 10.4f * static_cast<float>(tabLabel(state, layout.tab_order[static_cast<size_t>(i)]).size()), 124.0f, 290.0f);
+        const auto view = layout.flowView();
+        layout.flow_scroll = state.flowShowing(tv_flow, view.bottom - view.top, false);
         return layout;
+    }
+    // The column between the page's fixed rows and the buttons; what is out of it is neither drawn nor clicked.
+    bool flows() const { return variables || mods; }
+    settings_ui::Rect flowView() const {
+        const float top = card(variables ? 2 : 1).top + (mods && mod_warning ? 44.0f : 0.0f);
+        return {bodyLeft(), top, rowsRight(), bodyTop() + bodyHeight()};
+    }
+    float flowOver() const { // How far it reaches past its view.
+        if (!flows() || flow_lines.empty()) return 0;
+        const auto view = flowView();
+        return std::max(0.0f, flow_lines.back().bottom - (view.bottom - view.top));
+    }
+    settings_ui::Rect flowLine(const FlowLine& line) const {
+        const float top = flowView().top - (flat ? 0.0f : flow_scroll);
+        return {bodyLeft(), top + line.top, rowsRight(), top + line.bottom};
+    }
+    settings_ui::Rect flowRect(int row) const {
+        for (const auto& line : flow_lines) if (!line.heading && line.row == row) return flowLine(line);
+        return {};
+    }
+    settings_ui::Rect warningRow() const { const auto r = card(1); return {r.left, r.top, r.right, r.top + 36}; }
+    settings_ui::Rect varTool() const { return control(card(0), 0, value_width); }
+    settings_ui::Rect varControl(int row) const { return control(flowRect(row), 0, 240); }
+    int varAt(float x, float y) const {
+        if (variables && flowView().contains(x, y)) for (const auto& line : flow_lines) if (!line.heading && flowLine(line).contains(x, y)) return line.row;
+        return -1;
     }
     float bodyOffset() const { return band ? band_height : tabs ? plain_height : 128.0f; }
     float rowHeight() const { return page_step - row_gap; }
@@ -719,9 +829,10 @@ struct Layout {
         return {(width - w) * 0.5f, top, (width + w) * 0.5f, top + h};
     }
     bool shown(int index) const { return !(hidden & (1u << index)); }
-    bool browses(int index) const { return browseRow(index) && (index != file_field || !pills); }
+    bool browses(int index) const { return browseRow(index) && (index == wine_field ? !vars_steam : index != file_field || !pills); }
     int slot(int index) const { // A field's row among the shown ones (after the pills; the chips under the options).
         if (music && index == music_query_field) return 1; // Under the game's track.
+        if (variables && index == wine_field) return 1;    // Under the Proton version.
         int result = (pills ? 1 : 0) + (chips_shown && index > arguments_field ? 1 : 0);
         for (int i = 0; i < index; ++i) result += shown(i);
         return result;
@@ -884,13 +995,14 @@ struct Layout {
     // the left; its method (a list), "Usuń" for Launchme's own, and install at the row's end.
     settings_ui::Rect modsFolderRow() const { return card(0); }
     settings_ui::Rect modsFolderButton() const { return control(card(0), 0, button_width); }
-    settings_ui::Rect modRow(int row) const { return card(1 + row); }
+    settings_ui::Rect modsOpenButton() const { return control(card(0), button_width + gap, button_width + 20); } // A game's; an emulator's folder only opens.
+    settings_ui::Rect modRow(int row) const { return flowRect(row); }
     settings_ui::Rect modAction(int row) const { return control(modRow(row), 0, button_width); }
     settings_ui::Rect modRemove(int row) const { return control(modRow(row), button_width + gap, remove_width); }
     settings_ui::Rect modMethod(int row) const { return control(modRow(row), remove_width + button_width + 2 * gap, method_width); }
     settings_ui::Rect modName(int row) const { const auto r = modRow(row); return {r.left + 24, r.top, modMethod(row).left - gap, r.bottom}; }
     int modAt(float x, float y) const {
-        if (!mods) return -1;
+        if (!mods || !flowView().contains(x, y)) return -1;
         for (int row = 0; row < mod_count; ++row) if (modRow(row).contains(x, y)) return row;
         return -1;
     }
@@ -946,7 +1058,7 @@ struct Layout {
         return -1;
     }
     settings_ui::Rect button(Item item) const {
-        const auto p = panel(); const float bottom = p.bottom - 26, top = bottom - 50;
+        const auto p = panel(); const float bottom = p.bottom - 26 + (flat ? flowOver() : 0.0f), top = bottom - 50;
         if (item == Item::pick_folder) return {bodyLeft(), top, bodyLeft() + button_width + 90, bottom};      // The desktop window's.
         if (item == Item::pick_installer) return {bodyLeft() + button_width + 100, top, bodyLeft() + 2 * button_width + 140, bottom};
         if (item == Item::remove || item == Item::page_back) return {bodyLeft(), top, bodyLeft() + button_width + 70, bottom}; // "Usuń z biblioteki" is longer.
@@ -954,7 +1066,10 @@ struct Layout {
         return {right - button_width, top, right, bottom};
     }
     // The list a choice or a method opens: under its control (above when it would not fit), as wide as it.
-    settings_ui::Rect dropdownAnchor() const { return dropdown.owner == Item::mod_method ? modMethod(dropdown.index) : optionValue(dropdown.index); }
+    settings_ui::Rect dropdownAnchor() const {
+        return dropdown.owner == Item::mod_method ? modMethod(dropdown.index) : dropdown.owner == Item::var_tool ? varTool() :
+               dropdown.owner == Item::var_card ? varControl(dropdown.index) : optionValue(dropdown.index);
+    }
     int dropdownFirst() const {
         const int count = static_cast<int>(dropdown.items.size());
         return std::clamp(dropdown.focus - drop_visible / 2, 0, std::max(0, count - drop_visible));
@@ -989,6 +1104,7 @@ struct Layout {
             if (music_has) add(Item::music_current, musicPlay());
             if (music_forget) add(Item::music_forget, musicForget());
         }
+        if (variables) add(Item::var_tool, varTool());
         for (int index = 0; index < field_count; ++index) {
             if (!shown(index)) continue;
             add(fieldItem(index), input(index));
@@ -1021,12 +1137,14 @@ struct Layout {
                 if (nfc_bound) add(Item::nfc_suspend, nfcSuspendRow());
             }
         }
+        if (variables) for (const auto& line : flow_lines) if (!line.heading) add(Item::var_card, flowLine(line), line.row);
         if (mods) {
+            if (!mod_emulator) add(Item::mods_open, modsOpenButton());
             add(Item::mods_folder, modsFolderButton());
             for (int row = 0; row < mod_count; ++row) {
                 if (mod_methods[static_cast<size_t>(row)]) add(Item::mod_method, modMethod(row), row);
                 if (removable[static_cast<size_t>(row)]) add(Item::mod_remove, modRemove(row), row);
-                add(Item::mod_action, modAction(row), row);
+                if (mod_actions[static_cast<size_t>(row)]) add(Item::mod_action, modAction(row), row);
             }
         }
         if (music) for (int row = 0; row < music_count; ++row) {
@@ -1046,16 +1164,20 @@ struct Layout {
     }
     // Which row of its kind the focus is on.
     static int subOf(const State& s, Item item) {
-        return item == Item::option || item == Item::option_more ? s.option : item == Item::extra_row ? s.extra_row : modItem(item) ? s.mod_row :
+        return item == Item::option || item == Item::option_more ? s.option : item == Item::extra_row ? s.extra_row : modItem(item) ? s.mod_row : item == Item::var_card ? s.var_row :
                item == Item::music_row || item == Item::music_use ? s.music_row : item == Item::chip ? s.chip : item == Item::page_link ? s.link : 0;
     }
     std::optional<Item> hit(float x, float y) const {
-        const auto all = spots();
+        auto all = spots();
+        if (flows()) { // Of the scrolling column only what shows.
+            const auto view = flowView();
+            std::erase_if(all, [&](const auto& spot) { return (spot.item == Item::var_card || modItem(spot.item)) && !view.contains(x, y); });
+        }
         // A button inside a row before the row; a row's own card anywhere on it.
         for (const auto& spot : all)
             if (spot.item != Item::option && spot.item != Item::extra_row && spot.item != Item::music_row && field(spot.item) < 0 && spot.r.contains(x, y)) return spot.item;
         for (const auto& spot : all) if (spot.r.contains(x, y)) return spot.item;
-        if (mods) for (int row = 0; row < mod_count; ++row) if (mod_headers[static_cast<size_t>(row)] && modRow(row).contains(x, y)) return Item::mod_action;
+        if (mods && flowView().contains(x, y)) for (int row = 0; row < mod_count; ++row) if (mod_headers[static_cast<size_t>(row)] && modRow(row).contains(x, y)) return Item::mod_action;
         for (int index = 0; index < field_count; ++index) if (shown(index) && fieldRow(index).contains(x, y)) return fieldItem(index);
         if (poster && posterBox().contains(x, y)) return Item::identify;
         return std::nullopt;

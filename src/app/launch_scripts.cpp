@@ -211,6 +211,7 @@ void Launcher::customEditorTab(custom_game_ui::Tab tab) {
     if (tab == custom_game_ui::Tab::mods && !ui.mods_offered) return;
     if (tab == custom_game_ui::Tab::extras && !ui.nfc_offered && ui.extra_rows.empty()) return;
     if (tab == custom_game_ui::Tab::music && !ui.music_offered) return;
+    if (tab == custom_game_ui::Tab::variables && !ui.vars_offered) return;
     const auto item = ui.tabItemOf(tab);
     if (ui.tab == tab && ui.focus == item) return;
     const bool changed = ui.tab != tab;
@@ -225,6 +226,9 @@ void Launcher::customEditorTab(custom_game_ui::Tab tab) {
     ui.focus = item;
     ui.selected = ui.confirm_remove = ui.meta_confirm_restore = false;
     if (changed) {
+        ui.flow_scroll = 0;
+        ui.var_row = 0;
+        if (tab == custom_game_ui::Tab::variables) varsShow();
         if (tab == custom_game_ui::Tab::mods) modsPanelRefresh(true);
         if (tab == custom_game_ui::Tab::extras) { propsRefreshExtras(); nfcPanelRefresh(); }
         if (tab != custom_game_ui::Tab::music) musicTabStop(); // A track listened to stops with its tab.

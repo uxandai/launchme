@@ -278,6 +278,7 @@ void Launcher::themeBuildOptions() {
         cards(Id::button_idle, Look::idle, L"Pozostałe przyciski", static_cast<int>(s.button_idle), {{tr(idleName(0))}, {tr(idleName(1))}, {tr(idleName(2))}});
         colors(Id::accent, L"Kolor akcentu okładek", s.cover_accent_rgb, accents, accent_names);
         cards(Id::hint_style, Look::hint, L"Wygląd podpowiedzi", static_cast<int>(s.hint_style), names(hint_styles, hint_styles.size()));
+        toggle(Id::hints_clean, L"Podpowiedzi bez tła", s.hints_clean);
         {
         std::vector<theme_ui::Card> list;
         int chosen = 0;

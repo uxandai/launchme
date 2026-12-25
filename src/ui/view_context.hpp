@@ -414,6 +414,7 @@ struct ViewContext {
     bool home_tabs_focus = false;
     bool strip_hints = false; // The small LB/RB (PgUp/PgDn) caps beside a category strip (Podpowiedzi przycisków on).
     bool hint_white = false;  // Interfejs → Wygląd podpowiedzi: white key caps with dark ink instead of glass.
+    bool hints_clean = true;  // Interfejs → Podpowiedzi bez tła: the bottom-right hints without their glass pill.
     bool qe_categories = false; // Interfejs → Tryb TV: Q / E in place of PgUp / PgDn.
     bool grid_back = false; // Library, Search, Store: Back (top left) has the keyboard/pad focus.
     const downloads_ui::State* downloads = nullptr; // ScreenMode::downloads; rows match the cards.

@@ -389,6 +389,7 @@ void Launcher::settingsAppearanceRows() {
             hints.value = hints.choices[hints.choice].label;
             add(std::move(hints));
         }
+        add({Id::hints_clean, Control::toggle, tr(L"Podpowiedzi bez tła"), tr(L"Same symbole i napisy, bez szklanego paska pod nimi."), {}, settings_.hints_clean});
         add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
             L"",
             {}, settings_.details_media});
@@ -540,6 +541,7 @@ void Launcher::settingsAppearanceRows() {
     choiceRow(Id::hint_style, tr(L"Wygląd podpowiedzi"),
               tr(L"Wygląd klawiszy i przycisków pada: szklane albo białe."),
               hint_styles, static_cast<int>(settings_.hint_style));
+    add({Id::hints_clean, Control::toggle, tr(L"Podpowiedzi bez tła"), tr(L"Same symbole i napisy, bez szklanego paska pod nimi."), {}, settings_.hints_clean});
     if (device_battery_) {
         add({Id::show_battery, Control::toggle, tr(L"Stan baterii"), tr(L"W pasku podpowiedzi na ekranie głównym."), {}, settings_.show_battery});
         add({Id::show_wifi, Control::toggle, tr(L"Zasięg Wi-Fi"), tr(L"W pasku podpowiedzi na ekranie głównym."), {}, settings_.show_wifi});

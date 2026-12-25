@@ -204,6 +204,7 @@ void Launcher::paint(bool overlay) {
         context.preview_waiting = steamArtwork(game) && game.app_id && !preview_.find(game);
     }
     context.hint_white = settings_.hint_style == AppSettings::HintStyle::white;
+    context.hints_clean = settings_.hints_clean;
     context.qe_categories = settings_.qe_categories;
     context.album_slanted = settings_.album_slanted;
     context.stage_dim = settings_.stage_dim; // Scena's Przyciemnij tło (its background and its row in Opcje widoku).

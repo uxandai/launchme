@@ -16,6 +16,7 @@
 #include "../library/steam_accounts.hpp"
 #include "../library/xdg_paths.hpp"
 #include "../model/launch_options_catalog.hpp"
+#include "../model/launch_variables.hpp"
 #include "../platform/command_line.hpp"
 #include "../platform/process_spawn.hpp"
 #include "../platform/system.hpp"
@@ -123,7 +124,7 @@ std::string launchText(const LaunchOptions& options) {
 // (gamemoderun, mangohud, game-performance and dlss-swapper are their switches); after it the game's
 // arguments as typed. Without %command% (Steam: arguments only) leading VAR=value words are still
 // variables. The error, else nullopt.
-std::optional<std::wstring> applyLaunchText(LaunchOptions& options, const std::string& text) {
+std::optional<std::wstring> applyLaunchText(LaunchOptions& options, const std::string& text, bool fields) {
     const auto words = wine_runner::shellWords(text);
     const auto command = std::find(words.begin(), words.end(), std::string("%command%"));
     const bool has_command = command != words.end();
@@ -158,6 +159,10 @@ std::optional<std::wstring> applyLaunchText(LaunchOptions& options, const std::s
     for (const auto& word : wrappers) wrapper += (wrapper.empty() ? "" : " ") + launchWord(word);
     auto next = options;
     next.environment = std::move(environment);
+    if (fields) { // The settings of their own the text shows (compatEditorFill): what is no longer there is off.
+        launch_variables::clearFields(next);
+        launch_variables::foldFields(next);
+    }
     next.gamemode = gamemode;
     next.mangohud = mangohud;
     next.game_performance = performance;
@@ -172,7 +177,11 @@ std::optional<std::wstring> applyLaunchText(LaunchOptions& options, const std::s
 void Launcher::compatEditorFill(custom_game_ui::State& ui, const Game& game) const {
     const auto key = gameKey(game);
     if (key.empty() || !compatGame(game)) return;
-    const auto options = store::gameOptions(key).value_or(gameDefaults());
+    auto options = store::gameOptions(key).value_or(gameDefaults());
+    if (vars_proton_) { // The full settings' switches as the variables they set: one text for both.
+        const auto fields = launch_variables::fieldVariables(options);
+        options.environment.insert(options.environment.end(), fields.begin(), fields.end());
+    }
     ui.compat = true;
     ui.game_key = key;
     ui.fields[custom_game_ui::dll_field] = ui.dll_opened = wide(options.dll_overrides);
@@ -191,7 +200,7 @@ bool Launcher::compatEditorApply(const custom_game_ui::State& ui, bool write, st
             return false;
         }
         if (launch_changed)
-            if (const auto problem = applyLaunchText(options, narrow(launch))) {
+            if (const auto problem = applyLaunchText(options, narrow(launch), vars_proton_)) {
                 error = *problem;
                 field = custom_game_ui::Item::wine;
                 return false;

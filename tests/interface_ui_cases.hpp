@@ -342,6 +342,12 @@ int LauncherUiTest::interfacePack(HWND window) {
     app.settingsShoulder(1); settle();
     if (app.settings_state_.category == category || !capture(L"settings-icons-top-next.png")) return 29066;
     app.settings_.settings_icons_top = false; app.settingsChanged();
+    // The bottom hints stand on the picture; with the option off, on their glass pill.
+    app.settings_state_.selectCategory(category); app.buildSettingsRows(); settle();
+    if (!app.settings_.hints_clean || !app.revealSetting(settings_ui::Id::hints_clean) || !capture(L"hints-clean.png")) return 29195;
+    app.settingsActivate(); settle();
+    if (app.settings_.hints_clean || !capture(L"hints-pill.png")) return 29196;
+    app.settings_.hints_clean = true; app.settingsChanged();
     app.settings_.glass_rgb = 0x2A6FB0; app.settings_.glass_rgb_level = 0.6f; app.settingsChanged();
     app.back(); app.back(); app.showCategory(0); settle();
     if (!capture(L"glass-tint.png")) return 29067;

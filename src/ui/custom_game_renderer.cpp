@@ -95,7 +95,7 @@ wchar_t tabIcon(const State& ui, Tab tab) {
     }
 }
 std::wstring pageTitle(const State& ui) {
-    return !ui.subpage() ? std::wstring{} : ui.music() ? std::wstring(tr(L"Muzyka")) : std::wstring(tr(L"Dla zaawansowanych"));
+    return !ui.subpage() ? std::wstring{} : ui.variables() ? ui.vars_title : ui.music() ? std::wstring(tr(L"Muzyka")) : std::wstring(tr(L"Dla zaawansowanych"));
 }
 // A link's row: its icon, what it opens, what is there now.
 LinkText linkText(const State& ui, Link link) {
@@ -103,6 +103,10 @@ LinkText linkText(const State& ui, Link link) {
     switch (link) {
     case Link::collections: return {glyph::library, tr(L"Kolekcje"), ui.collections.empty() ? std::wstring(tr(L"W żadnej kolekcji")) : ui.collections, tr(L"Zmień")};
     case Link::music: return {glyph::music, tr(L"Muzyka"), ui.music_title, tr(L"Zmień")};
+    case Link::variables: { // The options themselves say the most.
+        const auto& text = ui.fields[static_cast<size_t>(wine_field)];
+        return {wchar_t{0xE90F}, ui.vars_title, text.empty() || text == L"%command%" ? ui.vars_about : text, tr(L"Pokaż")};
+    }
     case Link::screenshots: return {glyph::picture, tr(L"Zrzuty i klipy"), tr(L"Z tej gry"), tr(L"Pokaż")};
     default: {
         std::wstring what = tr(L"Folder roboczy, własne DLL, skrypty przed grą i po niej, logi");
@@ -126,7 +130,8 @@ void Renderer::drawCustomGameEditor() {
     using namespace custom_game_ui;
     using Rect = settings_ui::Rect;
     const auto& ui = *context_->custom_editor;
-    const auto layout = Layout::of(ui, viewport_.width, viewport_.height);
+    auto layout = Layout::of(ui, viewport_.width, viewport_.height);
+    if (layout.flows()) layout.flow_scroll = smoothFlow(static_cast<int>(ui.tab), layout.flow_scroll);
     const auto accent = uiAccent();
     const auto gray = [](float value, float alpha = 1.0f) { return D2D1::ColorF(value, value, value, alpha); };
     const auto rect = [](Rect r) { return D2D1::RectF(r.left, r.top, r.right, r.bottom); };
@@ -255,7 +260,7 @@ void Renderer::drawCustomGameEditor() {
             continue;
         }
         // Its label; a note in brackets goes under it ("Launchme czeka, aż skończy").
-        std::wstring title = emulatedLabel(ui, index, labels[index]), note;
+        std::wstring title = index == wine_field && !ui.vars_label.empty() ? ui.vars_label : std::wstring(emulatedLabel(ui, index, labels[index])), note;
         if (const auto open = title.find(L" ("); open != std::wstring::npos && title.back() == L')') {
             note = title.substr(open + 2, title.size() - open - 3);
             title.resize(open);
@@ -291,7 +296,7 @@ void Renderer::drawCustomGameEditor() {
                 if (index == directory_field) hint = tr(L"Domyślnie: folder pliku");
                 else if (index == arguments_field && ui.launchOptions()) hint = tr(L"Np. -windowed -skipintro");
                 else if (index == dll_field) hint = tr(L"Np. dinput8=n,b;winhttp=n,b");
-                else if (index == wine_field) hint = tr(L"Np. PROTON_USE_WINED3D=1 gamemoderun %command% -dx11");
+                else if (index == wine_field) hint = !ui.vars_hint.empty() ? ui.vars_hint.c_str() : tr(L"Np. PROTON_USE_WINED3D=1 gamemoderun %command% -dx11");
                 else if (index == meta_release_field) hint = L"RRRR-MM-DD";
                 else if (index == meta_playtime_field) hint = ui.meta_playtime_note.empty() ? tr(L"Np. 12,5 albo 12:30") : ui.meta_playtime_note.c_str();
                 else if (scriptField(index)) hint = scriptHint(index);
@@ -379,22 +384,106 @@ void Renderer::drawCustomGameEditor() {
         textLine(option.label, r.left + 24, y, right - r.left - 24, title_font, gray(0.93f));
     }
 
+    // "Proton i zmienne" and Mody: under the page's fixed rows one column that scrolls; its headings here, its rows below.
+    const auto flowBegin = [&] {
+        const auto view = layout.flowView();
+        target_->PushAxisAlignedClip(D2D1::RectF(view.left - 6, view.top - 1, view.right + 6, view.bottom + 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    };
+    const auto flowEnd = [&] {
+        target_->PopAxisAlignedClip();
+        const auto view = layout.flowView();
+        draw(ui::Scrollbar{.x = view.right + 18, .top = view.top, .bottom = view.bottom, .offset = layout.flow_scroll, .range = layout.flowOver(), .page = view.bottom - view.top});
+    };
+    const auto flowHeading = [&](Rect r, const std::wstring& text) { textLine(text, r.left + 4, middle(r), r.right - r.left - 8, body, gray(0.66f)); };
+    const auto flowSeen = [&](Rect r) { const auto view = layout.flowView(); return r.bottom > view.top && r.top < view.bottom; };
+    const auto disc = [&](Rect r, wchar_t icon, float ink, bool on) {
+        const Rect box{r.left + 12, middle(r) - 20, r.left + 52, middle(r) + 20};
+        fill(box, on ? uiAccent(0.20f) : gray(1, 0.05f), 11);
+        desktopGlyph(icon, (box.left + box.right) * 0.5f, middle(box), 19, gray(ink));
+    };
+    if (layout.variables) {
+        const auto tool = layout.card(0);
+        card(tool);
+        const auto value = layout.varTool();
+        textGroup(ui.vars_tool_title, ui.vars_tool_note, tool.left + 24, middle(tool), value.left - tool.left - 40, title_font, gray(0.93f), body, gray(0.58f), 1);
+        picker(value, ui.vars_tool, ui.vars_ready);
+        flowBegin();
+        for (const auto& item : layout.flow_lines) {
+            const auto r = layout.flowLine(item);
+            if (!flowSeen(r)) continue;
+            const auto& row = ui.var_rows[static_cast<size_t>(item.row)];
+            if (item.heading) { flowHeading(r, row.heading); continue; }
+            card(r);
+            const bool able = ui.vars_ready && (row.known || row.on);
+            disc(r, row.icon, able ? 0.94f : 0.42f, row.on);
+            float right = r.right - 24;
+            if (row.list) {
+                const auto box = layout.varControl(item.row);
+                picker(box, row.value, able);
+                right = box.left;
+            } else {
+                toggle(right, middle(r), row.on, false);
+                right -= 52;
+                if (!row.value.empty()) { // A value of the user's own.
+                    const float w = std::min(150.0f, textAdvance(row.value, body) + 28);
+                    const Rect pill{right - 14 - w, middle(r) - 16, right - 14, middle(r) + 16};
+                    fill(pill, uiAccent(0.16f), 16);
+                    labelLine(row.value, pill.left + 6, middle(r), w - 12, body, gray(0.94f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                    right = pill.left;
+                }
+            }
+            const float name_w = std::min(330.0f, textAdvance(row.variable, body) + 2);
+            textLine(row.variable, right - 18 - name_w, middle(r), name_w, body, gray(able ? 0.46f : 0.34f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            textGroup(row.title, row.detail, r.left + 68, middle(r), right - 34 - name_w - r.left - 68, title_font, gray(able ? 0.95f : 0.50f), body, gray(able ? 0.58f : 0.42f), 1);
+        }
+        flowEnd();
+    }
+
     if (layout.mods) {
         // Mody: where they go (an emulator's folder is its own), then a card per mod.
         const auto folder = layout.modsFolderRow();
         card(folder);
         const bool emulator = !ui.mod_target.empty();
-        const float text_right = layout.modsFolderButton().left - 20;
+        const float text_right = (emulator ? layout.modsFolderButton() : layout.modsOpenButton()).left - 20;
         textGroup(emulator ? ui.mod_target : std::wstring(tr(L"Folder programu gry")), elideStart(ui.mod_folder, text_right - folder.left - 24, body),
                   folder.left + 24, middle(folder), text_right - folder.left - 24, title_font, gray(0.93f), body, gray(0.58f), 1);
         button(layout.modsFolderButton(), emulator ? tr(L"Otwórz folder") : tr(L"Zmień…"), !ui.mod_busy);
-        for (int row = 0; row < ui.modCount(); ++row) {
+        if (!emulator) button(layout.modsOpenButton(), tr(L"Otwórz folder"));
+        if (layout.mod_warning) { // Its anti-cheat: before anything is installed.
+            const auto strip = layout.warningRow();
+            const D2D1_COLOR_F amber = D2D1::ColorF(0xffcf82);
+            fill(strip, {amber.r, amber.g, amber.b, 0.13f}, 12);
+            desktopGlyph(wchar_t{0xE946}, strip.left + 24, middle(strip), 17, amber);
+            textLine(ui.mod_warning, strip.left + 46, middle(strip), strip.right - strip.left - 60, body, amber);
+        }
+        flowBegin();
+        for (const auto& item : layout.flow_lines) {
+            const int row = item.row;
+            const auto at = layout.flowLine(item);
+            if (!flowSeen(at)) continue;
+            if (item.heading) { flowHeading(at, ui.mod_rows[static_cast<size_t>(row)].heading); continue; }
             const D2D1_COLOR_F featured = D2D1::ColorF(0xffcf82);
             const D2D1_COLOR_F detected = D2D1::ColorF(0x7fe0c3);
             const auto& mod = ui.mod_rows[static_cast<size_t>(row)];
             const auto r = layout.modRow(row);
             card(r);
             auto name = layout.modName(row);
+            if (mod.icon) { // A game's mod: what it is, where it stands beside its name, what it does under it.
+                const bool able = mod.available || mod.installed || mod.recommended;
+                disc(r, mod.icon, able ? 0.94f : 0.42f, mod.installed);
+                const auto method = layout.modMethod(row);
+                const float left = r.left + 68, end = mod.methods ? method.left - 16 : mod.removable ? layout.modRemove(row).left - 16 : mod.action.empty() ? r.right - 24 : layout.modAction(row).left - 16;
+                const float title_w = std::min(end - left, textAdvance(mod.name, title_font) + 2);
+                textLine(mod.name, left, middle(r) - 11, title_w, title_font, gray(able ? 0.95f : 0.50f));
+                float x = left + title_w + 14;
+                if (mod.current && end - x > 40) { desktopGlyph(wchar_t{0xE73E}, x + 7, middle(r) - 11, 14, detected); x += 22; }
+                if (!mod.state.empty() && end - x > 40) textLine(mod.state, x, middle(r) - 11, end - x, body, mod.installed ? detected : gray(0.55f));
+                textLine(mod.detail, left, middle(r) + 14, end - left, body, gray(able ? 0.58f : 0.42f));
+                if (mod.methods) picker(method, mod.method, !ui.mod_busy);
+                if (!mod.action.empty()) button(layout.modAction(row), mod.action, mod.available && !ui.mod_busy);
+                if (mod.removable) button(layout.modRemove(row), mod.confirm_remove ? tr(L"Potwierdź") : tr(L"Usuń"), !ui.mod_busy, true);
+                continue;
+            }
             if (mod.group != custom_game_ui::ModGroup::none || mod.recommended) {
                 const auto color = mod.recommended ? D2D1_COLOR_F{featured.r, featured.g, featured.b, .085f} : gray(1, .055f);
                 brush(color);
@@ -419,6 +508,7 @@ void Renderer::drawCustomGameEditor() {
             button(layout.modAction(row), mod.action, mod.available && !ui.mod_busy);
             if (mod.removable) button(layout.modRemove(row), mod.confirm_remove ? tr(L"Potwierdź") : tr(L"Usuń"), !ui.mod_busy, true);
         }
+        flowEnd();
     }
 
     if (layout.general && (layout.meta_identify || layout.meta_overridden)) {
@@ -663,9 +753,11 @@ void Renderer::drawCustomGameEditor() {
         // Round by focused control kind (never by oscillating spring height) so the corner radius never flickers.
         const bool card_focus = !ui.dropdown.open && (
             (ui.focus == Item::option && !ui.onLimit()) || ui.focus == Item::extra_row || ui.focus == Item::music_row ||
-            ui.focus == Item::nfc_suspend || ui.focus == Item::page_link || metaField(field(ui.focus)) || custom_game_ui::artSlotItem(ui.focus));
+            ui.focus == Item::nfc_suspend || ui.focus == Item::page_link || ui.focus == Item::var_card || metaField(field(ui.focus)) || custom_game_ui::artSlotItem(ui.focus));
         const bool text_focus = !ui.dropdown.open && ui.fieldEditable();
         const float h = ring->bottom - ring->top;
+        const bool inside = !ui.dropdown.open && layout.flows() && ui.onFlow(); // Scrolled away by the wheel, it goes with its row.
+        if (inside) { const auto view = layout.flowView(); target_->PushAxisAlignedClip(D2D1::RectF(view.left - 7, view.top - 7, view.right + 7, view.bottom + 7), D2D1_ANTIALIAS_MODE_ALIASED); }
         const float radius = ui.dropdown.open ? 12.0f : card_focus ? std::min(16.0f, h * 0.5f) : h * 0.5f;
         if (text_focus && !ui.field_editing) {
             outline({ring->left - 3, ring->top - 3, ring->right + 3, ring->bottom + 3}, gray(0.96f, 0.75f), 1.6f, radius + 3);
@@ -674,5 +766,6 @@ void Renderer::drawCustomGameEditor() {
         } else {
             outline({ring->left - 4, ring->top - 4, ring->right + 4, ring->bottom + 4}, gray(0.96f), 2.5f, radius + 4);
         }
+        if (inside) target_->PopAxisAlignedClip();
     }
 }

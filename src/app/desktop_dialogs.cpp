@@ -127,6 +127,7 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
             if (item == Item::extra_row && hit.sub >= 0 && hit.sub < ui.extraCount()) ui.extra_row = hit.sub;
             if ((item == Item::music_row || item == Item::music_use) && hit.sub >= 0 && hit.sub < ui.musicCount()) ui.music_row = hit.sub;
             if (item == Item::chip) ui.chip = hit.sub;
+            if (item == Item::var_card) ui.var_row = hit.sub;
             if (item == Item::page_link) ui.link = hit.sub;
             ui.focus = item;
             if (ui.focus != Item::remove) ui.confirm_remove = false;

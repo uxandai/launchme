@@ -253,6 +253,8 @@
     std::vector<std::wstring> modsPanelMethodLabels(int* chosen) const; // The focused row's methods, for its list.
     void modsPanelChooseMethod(int index);
     void modsPanelAction(bool remove);        // Its install/update, or "Usuń" (twice).
+    void modsPanelNewest();                   // The mods' newest versions, once.
+    void modsPanelOpenFolder();               // "Otwórz folder".
     void modsPanelFolder();                   // "Zmień…": another folder for this game's mods.
     void customEditorTabStep(int step);       // LB / RB, Q / E, Left / Right on a tab: the next tab shown.
     void customEditorSpot(custom_game_ui::Item item, int sub); // The focus on row `sub`'s item.

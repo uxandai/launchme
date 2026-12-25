@@ -64,7 +64,8 @@ private:
     recap_ui::State recap_;
     std::vector<play_recap::Period> recap_periods_; // By recap_.choices.
     std::unordered_set<std::string> recap_shown_;   // The games that may appear in it.
-    struct RecapImage { std::string key; bool upright = false; };
+    struct RecapImage { std::string key; bool upright = false; std::wstring icon = {}; }; // icon: an achievement's, instead of the game's.
+    std::map<std::wstring, ImageBytes> recap_icons_;
     std::vector<RecapImage> recap_images_;          // Renderer::setRecapImage indices.
     struct FilmQueue;                               // Frames on their way to the file (recap.cpp).
     std::shared_ptr<FilmQueue> recap_film_;
@@ -76,6 +77,7 @@ private:
     void closeRecap();
     void buildRecap();
     void bindRecapArt();
+    void rebuildRecap();                            // New achievements came in: the same moment of the new film.
     void recapArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image);
     bool tickRecap(float dt);
     void recapStep(int amount);

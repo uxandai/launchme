@@ -224,7 +224,7 @@ void Launcher::openProfile() {
 void Launcher::closeProfile() {
     if (!profile_.open) return;
     recapFilmStop();
-    if (recap_.open || recap_.alpha > 0) { recap_ = {}; renderer_.resetRecapImages(0); recap_images_.clear(); }
+    if (recap_.open || recap_.alpha > 0) { recap_ = {}; renderer_.resetRecapImages(0); recap_images_.clear(); recap_icons_.clear(); }
     profile_.open = false;
     if (desktop_mode_) {
         profile_.alpha = 0.0f;
@@ -620,6 +620,7 @@ void Launcher::profileScanned(uint32_t generation, bool steam, ProfileScanResult
     if (profile_icons_.size() > 64) profile_icons_.clear(); // Only the page's own few.
     if (!profile_.open) return;
     if (changed) rebuildProfile();
+    if (changed && steam && recap_.open) rebuildRecap();
     // The unlocks just read may have icons not fetched yet.
     if (steam) startProfileScan(false);
     InvalidateRect(hwnd_, nullptr, FALSE);

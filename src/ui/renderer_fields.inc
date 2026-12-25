@@ -419,6 +419,7 @@
     float ringReveal(uint32_t id, float share);
     // Smooth width interpolation for bottom-right hints pill.
     float smoothHintsWidth(float target);
+    float smoothFlow(int page, float target);
     // A screenshot full screen (PSfive's sheet, Szczegóły): its full picture, else the strip's.
     void drawShotViewer(size_t shot, size_t shots);
     // Szczegóły's strips under the cards (details_media_renderer.cpp): Tryb TV's, and the desktop
@@ -540,6 +541,11 @@
     struct RingAnim { float share = -1; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
     std::unordered_map<uint32_t, RingAnim> ring_anims_;
     // Bottom-right hints pill smooth width interpolation.
+    // The game's panel, its scrolling column (custom_game_ui::State::flow_scroll) on its way; another page starts at its place.
+    int flow_page_ = -1;
+    float flow_at_ = 0;
+    std::chrono::steady_clock::time_point flow_stamp_{};
+    uint64_t flow_last_frame_ = 0;
     float hints_width_ = 0;
     std::chrono::steady_clock::time_point hints_stamp_{};
     uint64_t hints_last_frame_ = 0;

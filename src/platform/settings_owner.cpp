@@ -45,7 +45,7 @@ constexpr std::string_view personal_keys[] = {
     "game_action", "game_fps", "game_fps_low", "game_music", "game_music_normalize", "game_music_volume", "game_videos", "glance", "glass", "glass_color", "glass_color_level", "glass_sweep",
     "glassy_clock", "glassy_dim", "glassy_large_tiles", "glassy_list_meta", "glassy_tint", "glassy_title", "glassy_video", "glassy_visualizer",
     "glow_level", "glow_pulse", "glow_trace", "hidden_band", "hidden_collections", "hidden_home_sections", "hidden_library_tabs", "hidden_sidebar",
-    "hidden_studios", "hide_details_game_background", "hide_home_game_background", "hint_glyphs", "hint_style", "home_inside", "home_layout", "home_row_order",
+    "hidden_studios", "hide_details_game_background", "hide_home_game_background", "hint_glyphs", "hint_style", "hints_clean", "home_inside", "home_layout", "home_row_order",
     "home_rows_migrated", "home_tab_icons", "home_tiles", "home_top", "hud_enabled", "hud_label_colors", "hud_layout", "hud_pins", "hud_size", "input_hints",
     "keep_achievements", "language", "launch_centre", "launch_status", "less_motion", "menu_dialog", "menu_side", "merge_versions", "metro_3d", "metro_category_tabs", "metro_light", "metro_title_corner", "mist_compact", "mist_expand",
     "mist_text", "mist_top", "mod_badges", "music_bar", "music_file", "music_mute_on_game", "music_path", "music_player_volume", "music_resume_desktop",

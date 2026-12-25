@@ -2,12 +2,10 @@
 // method chosen per row, and the one install or removal at a time on a worker (src/library/game_mods_install.hpp),
 // whose progress is the panel's note and whose outcome is a toast too (the panel may be closed by then).
 #include "launcher.hpp"
+#include "../library/game_mods_sources.hpp"
 #include "../library/openbnet.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unicode_text.hpp"
-#ifdef _WIN32
-#include <shellapi.h>
-#endif
 
 #include <algorithm>
 
@@ -36,6 +34,19 @@ std::wstring profileWarning(const emulator_mods::Profile& profile, size_t index)
             return std::wstring(tr(L"Możliwy konflikt z modem „")) + other.name.substr(0, 40) + tr(L"”. Włączyć oba?");
     return {};
 }
+// What each mod does, in a line, and its icon.
+struct About { wchar_t icon; const wchar_t* text; };
+About about(Mod mod) {
+    switch (mod) {
+    case Mod::reshade: return {0xE771, tr(L"Filtry obrazu i dodatki do gry.")};
+    case Mod::renodx: return {0xE8B9, tr(L"Prawdziwy HDR. Działa przez ReShade.")};
+    case Mod::optiscaler: return {0xE740, tr(L"Zamienia DLSS, FSR i XeSS między sobą.")};
+    case Mod::dlss: return {0xE896, tr(L"Nowsze pliki DLSS zamiast plików gry.")};
+    case Mod::dlss5: return {0xE945, tr(L"Obraz poprawiany przez sieć neuronową.")};
+    case Mod::anr: return {0xEC4A, tr(L"Generowanie klatek w grach 64-bitowych.")};
+    default: return {0xE950, tr(L"Szybsza fizyka PhysX na procesorze.")};
+    }
+}
 std::wstring categoryLabel(game_mods::Category group) {
     using game_mods::Category;
     switch (group) {
@@ -56,6 +67,7 @@ void Launcher::modsPanelOpen(const Game& game) {
     mods_.profile_page = 0;
     ui.mod_target.clear();
     ui.mod_folder.clear();
+    ui.mod_warning.clear();
     mods_.anticheat_row = mods_.remove_row = -1;
     mods_.adopted = false;
     ui.mods_offered = false;
@@ -157,6 +169,8 @@ void Launcher::modsPanelRefresh(bool scan) {
         line.action = tr(L"Otwórz link");
         line.recommended = true;
         line.url = rec.url;
+        line.icon = 0xE734;
+        line.detail = line.status;
         ui.mod_rows.push_back(std::move(line));
     }
     const auto group = [&](ModGroup id, const wchar_t* name, std::wstring summary, bool installed) {
@@ -211,29 +225,19 @@ void Launcher::modsPanelRefresh(bool scan) {
             ui.mod_rows.push_back(std::move(line));
         }
     }
-    const auto addCategory = [&](ModGroup id, const wchar_t* title, const wchar_t* contents, std::initializer_list<Mod> members) {
-        std::wstring summary;
-        if (scanned) for (const auto member : members) {
-            const auto& installed = scanned->state[member];
-            if (!installed.present) continue;
-            if (!summary.empty()) summary += L"  ·  ";
-            summary += game_mods::name(member);
-            if (member == Mod::dlss && !installed.ours) summary += L" (" + std::wstring(tr(L"Pliki gry")) + L")";
-        }
-        group(id, title, !scanned ? tr(L"Sprawdzanie…") : summary.empty() ? std::wstring(contents) :
-            std::wstring(tr(L"Wykryto")) + L"   " + summary, !summary.empty());
-    };
+    if (!ui.mod_rows.empty() && !mods_.emulator) ui.mod_rows.front().heading = tr(L"Polecane do tej gry");
+    std::wstring over = ui.mod_rows.empty() ? std::wstring{} : ui.mod_rows.front().heading; // The heading the last row stands under.
     for (size_t row = 0; row < mods.size(); ++row) {
         const auto mod = mods[row];
-        if (mod == Mod::reshade && !mods_.emulator)
-            addCategory(ModGroup::graphics, tr(L"Grafika i HDR"), L"ReShade  ·  RenoDX", {Mod::reshade, Mod::renodx});
-        if (mod == Mod::optiscaler)
-            addCategory(ModGroup::scaling, tr(L"Skalowanie i generowanie klatek"), game_mods::offered(Mod::dlss5) ? L"OptiScaler  ·  DLSS  ·  DLSS 5  ·  ANR FG" : L"OptiScaler  ·  DLSS",
-                        {Mod::optiscaler, Mod::dlss, Mod::dlss5, Mod::anr});
-        if (!mods_.emulator && mod != Mod::unhobblex &&
-            ui.mod_group != (mod == Mod::reshade || mod == Mod::renodx ? ModGroup::graphics : ModGroup::scaling)) continue;
         custom_game_ui::ModRow line;
         line.name = game_mods::name(mod);
+        if (!mods_.emulator) { // A game's: every mod in one column, by what it is for.
+            const auto what = about(mod);
+            line.icon = what.icon;
+            line.detail = what.text;
+            const std::wstring heading = mod == Mod::unhobblex ? tr(L"Polecane do tej gry") : mod == Mod::reshade || mod == Mod::renodx ? tr(L"Grafika i HDR") : tr(L"Skalowanie i generowanie klatek");
+            if (heading != over) line.heading = over = heading;
+        }
         line.install_index = static_cast<int>(row);
         line.recommended = mod == Mod::unhobblex;
         const auto list = game_mods::methods(mod);
@@ -241,6 +245,7 @@ void Launcher::modsPanelRefresh(bool scan) {
         if (const auto* method = game_mods::findMethod(mod, mods_.methods[modIndex(mod)])) line.method = tr(std::wstring(method->label).c_str());
         if (!scanned) {
             line.status = tr(L"Sprawdzanie folderu…");
+            line.state = tr(L"Sprawdzanie…");
             line.action = tr(L"Zainstaluj");
             line.available = false;
             ui.mod_rows.push_back(std::move(line));
@@ -265,11 +270,23 @@ void Launcher::modsPanelRefresh(bool scan) {
         if (mod == Mod::dlss && !state.has_dlss) { line.available = false; status = tr(L"Gra nie ma plików DLSS"); }
         if ((mod == Mod::dlss5 || mod == Mod::anr) && state.x86 && !installed.present) { line.available = false; status = tr(L"Tylko gry 64-bitowe"); }
         line.status = std::move(status);
+        // The same, short: beside the name.
+        line.state = !line.available ? line.status : !installed.present ? std::wstring{} : own_dlss ? line.status :
+                     installed.ours ? std::wstring(tr(L"Zainstalowany")) : std::wstring(tr(L"Inne narzędzie"));
+        if (installed.present && line.available && !own_dlss && !installed.version.empty() && mod != Mod::renodx) line.state += L" · " + installed.version;
+        const auto& newest = mods_.newest[modIndex(mod)];
+        const bool same_method = installed.method == mods_.methods[modIndex(mod)];
+        line.current = installed.present && !newest.empty() && installed.version == newest && same_method;
+        if (line.current && !mods_.emulator) line.state = std::wstring(tr(L"Najnowsza wersja")) + L" · " + newest;
         line.action = !installed.present ? tr(L"Zainstaluj") : installed.ours || own_dlss ? tr(L"Aktualizuj") : tr(L"Zastąp");
         if (line.recommended) {
             line.method = tr(L"Polecane");
             if (!installed.present) line.status = L"CPU PhysX · 0.0.1";
             else { line.available = false; line.action = tr(L"Zainstalowany"); }
+        }
+        if (!mods_.emulator && !line.recommended) {
+            if (line.current) line.action.clear();
+            else if (installed.present && installed.ours && !same_method && installed.version == newest) line.action = tr(L"Zmień");
         }
         if (mods_.anticheat_row == ui.modCount()) line.action = tr(L"Potwierdź");
         line.confirm_remove = mods_.remove_row == ui.modCount();
@@ -291,14 +308,49 @@ void Launcher::modsPanelRefresh(bool scan) {
             ui.note_failed = true;
         }
         ui.mod_target = scanned->emulator ? std::wstring(tr(L"Emulator: ")) + scanned->emulator_name + tr(L" · ReShade dotyczy wszystkich gier") : std::wstring{};
-        if (ui.mods() && !mods_.busy && ui.note.empty() && !scanned->state.anticheat.empty()) {
-            std::wstring names;
-            for (const auto& name : scanned->state.anticheat) names += (names.empty() ? L"" : L", ") + name;
-            ui.note = std::wstring(tr(L"Zabezpieczenie przed oszustwami: ")) + names + tr(L". Mody tylko w trybie offline.");
-            ui.note_failed = true;
-        }
+        std::wstring names;
+        for (const auto& name : scanned->state.anticheat) names += (names.empty() ? L"" : L", ") + name;
+        ui.mod_warning = names.empty() ? std::wstring{} : names + tr(L" w tej grze: mody tylko w trybie offline, online grozi blokada konta.");
     } else ui.mod_folder = tr(L"Sprawdzanie…");
+    if (ui.mods()) {
+        modsPanelNewest();
+        // The button it stood on is gone (installed, up to date): on what the row has now.
+        if (custom_game_ui::modItem(ui.focus) && ui.mod_row < ui.modCount()) {
+            const auto& line = ui.mod_rows[static_cast<size_t>(ui.mod_row)];
+            const auto has = [&](Item item) { return item == Item::mod_action ? !line.action.empty() : item == Item::mod_remove ? line.removable : line.methods; };
+            if (!has(ui.focus)) ui.focus = has(Item::mod_action) ? Item::mod_action : has(Item::mod_method) ? Item::mod_method : has(Item::mod_remove) ? Item::mod_remove : Item::mods_folder;
+        }
+        customEditorReveal();
+    }
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::modsPanelNewest() {
+    if (mods_.newest_asked || mods_.emulator) return;
+    mods_.newest_asked = true;
+    const auto alive = alive_;
+    auto services = mod_services_ ? mod_services_(std::make_shared<std::atomic_bool>(false)) : game_mods::defaultServices([alive] { return !alive->load(); }, {});
+    runOnWorker([fetch = std::move(services.fetch)] {
+        namespace sources = game_mods::sources;
+        std::array<std::wstring, game_mods::mod_count> newest;
+        const auto text = [&](std::wstring_view url) {
+            const auto response = fetch(std::wstring(url));
+            return response.status == 200 ? std::string(response.body.begin(), response.body.end()) : std::string{};
+        };
+        const auto keep = [&](Mod mod, std::string version, std::string_view prefix = {}) {
+            if (version.starts_with(prefix)) version.erase(0, prefix.size());
+            if (game_mods::offered(mod)) newest[modIndex(mod)] = text_encoding::wideLenient(version);
+        };
+        keep(Mod::reshade, sources::reshadeSetup(text(sources::reshade_page)).version);
+        if (const auto opti = sources::release(text(sources::optiscaler_latest))) keep(Mod::optiscaler, opti->tag, "v");
+        keep(Mod::dlss, sources::dlss(text(sources::dlss_manifest), "dlss").version);
+        if (game_mods::offered(Mod::anr)) if (const auto anr = sources::release(text(sources::anr_latest))) keep(Mod::anr, anr->tag, "FG-");
+        return newest;
+    }, [](Launcher& app, std::optional<std::array<std::wstring, game_mods::mod_count>> newest) {
+        if (!newest) return;
+        app.mods_.newest = std::move(*newest);
+        app.modsPanelRefresh(false);
+    });
 }
 
 std::vector<std::wstring> Launcher::modsPanelMethodLabels(int* chosen) const {
@@ -340,6 +392,7 @@ void Launcher::modsPanelAction(bool remove) {
     if (found == mods_.scanned.end()) { navigationBoundary(); return; } // Still scanning.
     const auto& line = ui.mod_rows[static_cast<size_t>(row)];
     if (remove && !line.removable) return;
+    if (!remove && line.action.empty()) { navigationBoundary(); return; }
     if (line.group != ModGroup::none) {
         const auto selected = line.group;
         ui.mod_group = ui.mod_group == selected ? ModGroup::none : selected;
@@ -534,27 +587,28 @@ void Launcher::modsJobDone(uint64_t generation, Mod mod, bool remove, game_mods:
     modsPanelRefresh(false);
 }
 
+void Launcher::modsPanelOpenFolder() {
+    auto& ui = custom_editor_;
+    const auto found = mods_.scanned.find(mods_.key);
+    if (!ui.mods() || found == mods_.scanned.end()) return;
+    const auto& profile = found->second.profile;
+    const auto& folder = profile.folder.empty() ? found->second.target.folder : profile.folder;
+    std::error_code ec;
+    bool shown = false;
+    if (folder.is_absolute() && !profile.folder.empty()) std::filesystem::create_directories(folder, ec);
+    if (!ec && folder.is_absolute() && std::filesystem::is_directory(folder, ec)) {
+        if (reveal_download_) shown = reveal_download_(folder);
+        else shown = execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) > 32;
+    }
+    if (!shown) { ui.note = tr(L"Nie można otworzyć folderu"); ui.note_failed = true; }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 void Launcher::modsPanelFolder() {
     auto& ui = custom_editor_;
     if (!ui.mods() || mods_.busy || mods_.key.empty()) return;
+    if (mods_.emulator) { modsPanelOpenFolder(); return; }
     const auto found = mods_.scanned.find(mods_.key);
-    if (mods_.emulator) {
-        if (found == mods_.scanned.end()) return;
-        const auto& profile = found->second.profile;
-        const auto& folder = profile.folder.empty() ? found->second.target.folder : profile.folder;
-        std::error_code ec;
-        bool shown = false;
-        if (folder.is_absolute() && !profile.folder.empty()) std::filesystem::create_directories(folder, ec);
-        if (!ec && folder.is_absolute() && std::filesystem::is_directory(folder, ec)) {
-            if (reveal_download_) shown = reveal_download_(folder);
-#ifdef _WIN32
-            else shown = reinterpret_cast<INT_PTR>(ShellExecuteW(hwnd_, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
-#endif
-        }
-        if (!shown) { ui.note = tr(L"Nie można otworzyć folderu"); ui.note_failed = true; }
-        InvalidateRect(hwnd_, nullptr, FALSE);
-        return;
-    }
     const auto initial = found == mods_.scanned.end() ? std::filesystem::path{} : found->second.target.folder;
     const auto apply = [this, key = mods_.key](const std::filesystem::path& picked) {
         if (picked.empty() || key != mods_.key) { InvalidateRect(hwnd_, nullptr, FALSE); return; }

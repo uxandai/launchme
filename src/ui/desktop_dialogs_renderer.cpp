@@ -242,7 +242,7 @@ void Renderer::drawDesktopCustomEditor() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
     const float field_step = 74;
     // The fields and switches of a tab; with tabs the taller one sizes the sheet, so switching keeps it.
-    const float mod_step = 54, option_step = 48, limit_extra = 18; // The frame limit's circles want a higher row.
+    const float option_step = 48, limit_extra = 18; // The frame limit's circles want a higher row.
     // A list's control (a choice, a mod's method): its value, a chevron pointing down; the open list hangs under it.
     std::optional<Rect> drop_anchor;
     const auto picker = [&](Rect r, const std::wstring& value, float hv, bool enabled) {
@@ -252,7 +252,7 @@ void Renderer::drawDesktopCustomEditor() {
         const float link_rows = static_cast<float>(state.links().size()) * 58.0f;
         if (state.general()) return 5.0f * 68.0f + 50.0f;
         if (state.artwork()) return 412.0f + 60.0f;
-        if (state.mods()) return 66.0f + static_cast<float>(state.modCount()) * mod_step;
+        if (state.mods() || state.variables()) return custom_game_ui::desktop_page; // What does not fit scrolls.
         if (state.extras()) return state.sectionLines() * 58.0f;
         if (state.music()) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
         int fields = 0;
@@ -548,7 +548,20 @@ void Renderer::drawDesktopCustomEditor() {
                      desktop_small_font_.Get(), palette::muted());
     } else for (int index = 0; index < custom_game_ui::field_count; ++index) {
         if (!ui.shows(index)) continue;
-        textLine(custom_game_ui::emulatedLabel(ui, index, tr(labels[static_cast<size_t>(index)])), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));
+        if (ui.variables()) { // The Proton version over its variables.
+            const Rect r{content_left, y, fields_right, y + 46};
+            const Rect value{r.right - 8 - 330, r.top + 6, r.right - 8, r.bottom - 6};
+            const SheetHit hit{Kind::action, static_cast<int>(Item::var_tool)};
+            draw(ui::Plate{.r = r});
+            textLine(ui.vars_tool_title, r.left + 12, r.top + 15, value.left - r.left - 24, desktop_strong_font_.Get(), palette::text());
+            textLine(ui.vars_tool_note, r.left + 12, r.top + 33, value.left - r.left - 24, desktop_small_font_.Get(), palette::muted());
+            picker(value, ui.vars_tool, hover == hit ? 1.0f : 0.0f, ui.vars_ready);
+            if (ui.focus == Item::var_tool) desktopFocusRing(value, 8);
+            if (ui.vars_ready) desktopModalHot(hit, value);
+            if (ui.dropdown.open && ui.dropdown.owner == Item::var_tool) drop_anchor = value;
+            y += 52;
+        }
+        textLine(index == custom_game_ui::wine_field && !ui.vars_label.empty() ? ui.vars_label : std::wstring(custom_game_ui::emulatedLabel(ui, index, tr(labels[static_cast<size_t>(index)]))), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));
         const bool browse = custom_game_ui::browseRow(index) && ui.browses(index);
         const bool page = index == custom_game_ui::wine_field; // "Proton / Wine…": the game's page.
         const bool test = custom_game_ui::scriptField(index);  // "Testuj": the script runs now.
@@ -557,7 +570,7 @@ void Renderer::drawDesktopCustomEditor() {
         const wchar_t* placeholder = custom_game_ui::emulatedHint(ui, index) ? custom_game_ui::emulatedHint(ui, index) : index == custom_game_ui::directory_field ? tr(L"Domyślnie: folder pliku") :
             index == custom_game_ui::arguments_field && ui.launchOptions() ? tr(L"Np. -windowed -skipintro") :
             index == custom_game_ui::dll_field ? tr(L"Np. dinput8=n,b;winhttp=n,b") :
-            page ? tr(L"Np. PROTON_USE_WINED3D=1 gamemoderun %command% -dx11") : test ? custom_game_ui::scriptHint(index) : L"";
+            page && !ui.vars_hint.empty() ? ui.vars_hint.c_str() : page ? tr(L"Np. PROTON_USE_WINED3D=1 gamemoderun %command% -dx11") : test ? custom_game_ui::scriptHint(index) : L"";
         desktopTextField(f, ui.fields[static_cast<size_t>(index)], placeholder,
                          ui.caret, focused_field == index, ui.selected, hover == SheetHit{Kind::field, index} ? 1.0f : 0.0f);
         desktopModalHot({Kind::field, index}, f);
@@ -586,23 +599,100 @@ void Renderer::drawDesktopCustomEditor() {
             y += 40;
         }
     }
+    // "Proton i zmienne" and Mody: one column under the page's fixed rows, clipped and scrolled; clicks only where it shows.
+    const auto flowing = [&](const auto& row) {
+        constexpr auto& sizes = custom_game_ui::desktop_flow;
+        const Rect list{content_left, y, fields_right, y + ui.desktopFlowView()};
+        const auto lines = ui.flow(sizes);
+        const float page_h = list.bottom - list.top, over = lines.empty() ? 0.0f : std::max(0.0f, lines.back().bottom - page_h);
+        const float scroll = smoothFlow(static_cast<int>(ui.tab), ui.flowShowing(sizes, page_h, false));
+        target_->PushAxisAlignedClip(D2D1::RectF(list.left - 4, list.top - 1, list.right + 4, list.bottom + 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        for (const auto& item : lines) {
+            const Rect r{list.left, list.top + item.top - scroll, list.right, list.top + item.bottom - scroll};
+            if (r.bottom <= list.top || r.top >= list.bottom) continue;
+            if (item.heading) {
+                const auto& text = ui.variables() ? ui.var_rows[static_cast<size_t>(item.row)].heading : ui.mod_rows[static_cast<size_t>(item.row)].heading;
+                textLine(text, r.left + 2, middle(r) + 1, r.right - r.left, desktop_label_font_.Get(), gray(0.66f));
+                continue;
+            }
+            row(item.row, r, [&](SheetHit hit, Rect hot) {
+                hot.top = std::max(hot.top, list.top); hot.bottom = std::min(hot.bottom, list.bottom);
+                if (hot.bottom > hot.top) desktopModalHot(hit, hot);
+            });
+        }
+        target_->PopAxisAlignedClip();
+        draw(ui::Scrollbar{.x = list.right + 9, .top = list.top, .bottom = list.bottom, .offset = scroll, .range = over, .page = page_h});
+        y = list.bottom;
+    };
+    const auto disc = [&](Rect r, wchar_t icon, bool able, bool on) {
+        const Rect box{r.left + 9, middle(r) - 16, r.left + 41, middle(r) + 16};
+        desktopFill(box, 8, on ? uiAccent(0.18f) : gray(1, 0.05f));
+        desktopGlyph(icon, r.left + 25, middle(r), 15, able ? palette::text() : palette::muted());
+    };
+    if (ui.variables()) flowing([&](int index, Rect r, const auto& hot) {
+        const auto& row = ui.var_rows[static_cast<size_t>(index)];
+        const SheetHit hit{Kind::action, static_cast<int>(Item::var_card), index};
+        const float hv = hover == hit ? 1.0f : 0.0f;
+        const bool able = ui.vars_ready && (row.known || row.on);
+        draw(ui::Plate{.r = r, .hover = able ? hv : 0.0f});
+        disc(r, row.icon, able, row.on);
+        float right = r.right - 10;
+        if (row.list) {
+            const Rect value{right - 190, r.top + 8, right, r.bottom - 8};
+            picker(value, row.value, hv, able);
+            if (ui.dropdown.open && ui.dropdown.owner == Item::var_card && ui.dropdown.index == index) drop_anchor = value;
+            right = value.left;
+        } else {
+            desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, row.on ? 1.0f : 0.0f, !able, hv);
+            right -= 40;
+            if (!row.value.empty()) { // A value of the user's own.
+                const float w = std::min(130.0f, textAdvance(row.value, desktop_small_font_.Get()) + 20);
+                const Rect pill{right - 12 - w, middle(r) - 11, right - 12, middle(r) + 11};
+                desktopFill(pill, 11, uiAccent(0.16f));
+                textLine(row.value, pill.left + 4, middle(r), w - 8, desktop_small_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+                right = pill.left;
+            }
+        }
+        const float name_w = std::min(280.0f, textAdvance(row.variable, desktop_small_font_.Get()) + 2), text_w = right - 30 - name_w - r.left - 53;
+        textLine(row.variable, right - 16 - name_w, middle(r), name_w, desktop_small_font_.Get(), gray(able ? 0.50f : 0.36f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        textLine(row.title, r.left + 53, r.top + 17, text_w, desktop_strong_font_.Get(), able ? palette::text() : palette::muted());
+        textLine(row.detail, r.left + 53, r.top + 35, text_w, desktop_small_font_.Get(), palette::muted());
+        if (ui.focus == Item::var_card && ui.var_row == index) desktopFocusRing(r, 8);
+        hot(hit, r);
+    });
     if (ui.mods()) {
         // Mody: the program's folder ("Zmień…"; an emulator's is fixed), then a row per mod: its name and
         // state, the method (‹ › halves step it), install/update, and "Usuń" for Launchme's own.
         const bool emulator = !ui.mod_target.empty();
         textLine(emulator ? ui.mod_target : std::wstring(tr(L"Folder programu gry")), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));
-        const float folder_right = fields_right - (emulator ? 162.f : 130.f);
+        const float folder_right = fields_right - (emulator ? 162.f : 292.f);
         const Rect f{content_left, y + 20, folder_right, y + 56};
         draw(ui::Plate{.r = f});
         textLine(elideStart(ui.mod_folder, f.right - f.left - 24, desktop_font_.Get()), f.left + 12, middle(f), f.right - f.left - 24, desktop_font_.Get(), palette::text());
         {
-            const Rect b{folder_right + 10, f.top, fields_right, f.bottom};
-            desktopButton(b, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mods_folder)} ? 1.0f : 0.0f, false, !ui.mod_busy, glyph::folder_open, emulator ? tr(L"Otwórz folder") : tr(L"Zmień…"));
+            if (!emulator) {
+                const Rect open{folder_right + 10, f.top, folder_right + 162, f.bottom};
+                const SheetHit hit{Kind::action, static_cast<int>(Item::mods_open)};
+                desktopButton(open, 1, hover == hit ? 1.0f : 0.0f, false, true, glyph::folder_open, tr(L"Otwórz folder"));
+                if (ui.focus == Item::mods_open) desktopFocusRing(open, 8);
+                desktopModalHot(hit, open);
+            }
+            const Rect b{emulator ? folder_right + 10 : folder_right + 172, f.top, fields_right, f.bottom};
+            desktopButton(b, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mods_folder)} ? 1.0f : 0.0f, false, !ui.mod_busy, emulator ? glyph::folder_open : wchar_t{0}, emulator ? tr(L"Otwórz folder") : tr(L"Zmień…"));
             if (ui.focus == Item::mods_folder) desktopFocusRing(b, 8);
             desktopModalHot({Kind::action, static_cast<int>(Item::mods_folder)}, b);
         }
         y += 66;
-        for (int row = 0; row < ui.modCount(); ++row) {
+        if (!ui.mod_warning.empty()) { // Its anti-cheat: before anything is installed.
+            const D2D1_COLOR_F amber = D2D1::ColorF(0xffcf82);
+            const Rect strip{content_left, y, fields_right, y + 28};
+            desktopFill(strip, 8, {amber.r, amber.g, amber.b, 0.13f});
+            desktopGlyph(glyph::info, strip.left + 18, middle(strip), 13, amber);
+            textLine(ui.mod_warning, strip.left + 34, middle(strip), strip.right - strip.left - 44, desktop_small_font_.Get(), amber);
+            y += 34;
+        }
+        flowing([&](int row, Rect line_r, const auto& hot) {
+            const float y = line_r.top - 2; // The row's own, two units of air over it.
             const D2D1_COLOR_F featured = D2D1::ColorF(0xffcf82);
             const D2D1_COLOR_F detected = D2D1::ColorF(0x7fe0c3);
             const auto& mod = ui.mod_rows[static_cast<size_t>(row)];
@@ -612,6 +702,38 @@ void Renderer::drawDesktopCustomEditor() {
             const Rect action{fields_right - action_w, y + 10, fields_right, y + 44};
             const Rect remove{action.left - 10 - remove_w, y + 10, action.left - 10, y + 44};
             const Rect method{remove.left - 10 - method_w, y + 10, remove.left - 10, y + 44};
+            if (mod.icon) { // A game's mod: what it is, where it stands beside its name, what it does under it.
+                const bool able = mod.available || mod.installed || mod.recommended;
+                draw(ui::Plate{.r = line_r});
+                disc(line_r, mod.icon, able, mod.installed);
+                float right = fields_right - 10;
+                const auto rowButton = [&](Item item, float w, int style, wchar_t icon, bool enabled, const std::wstring& label) {
+                    const Rect b{right - w, line_r.top + 8, right, line_r.bottom - 8};
+                    const SheetHit hit{Kind::action, static_cast<int>(item), row};
+                    desktopButton(b, style, hover == hit ? 1.0f : 0.0f, false, enabled, icon, label);
+                    if (current && ui.focus == item) desktopFocusRing(b, 8);
+                    hot(hit, b);
+                    right = b.left - 8;
+                };
+                if (!mod.action.empty()) rowButton(Item::mod_action, 140, 1, 0, mod.available && !ui.mod_busy, mod.action);
+                if (mod.removable) rowButton(Item::mod_remove, 104, mod.confirm_remove ? 5 : 4, glyph::remove, !ui.mod_busy, mod.confirm_remove ? tr(L"Potwierdź") : tr(L"Usuń"));
+                if (mod.methods) {
+                    const Rect box{right - 200, line_r.top + 8, right, line_r.bottom - 8};
+                    const SheetHit hit{Kind::action, static_cast<int>(Item::mod_method), row};
+                    picker(box, mod.method, hover == hit ? 1.0f : 0.0f, !ui.mod_busy);
+                    if (current && ui.focus == Item::mod_method) desktopFocusRing(box, 8);
+                    hot(hit, box);
+                    if (ui.dropdown.open && ui.dropdown.owner == Item::mod_method && ui.dropdown.index == row) drop_anchor = box;
+                    right = box.left - 8;
+                }
+                const float left = content_left + 53, title_w = std::min(right - left, textAdvance(mod.name, desktop_strong_font_.Get()) + 2);
+                textLine(mod.name, left, line_r.top + 17, title_w, desktop_strong_font_.Get(), able ? palette::text() : palette::muted());
+                float x = left + title_w + 12;
+                if (mod.current && right - x > 40) { desktopGlyph(glyph::check, x + 5, line_r.top + 17, 11, detected); x += 17; }
+                if (!mod.state.empty() && right - x > 40) textLine(mod.state, x, line_r.top + 17, right - x, desktop_small_font_.Get(), mod.installed ? detected : palette::muted());
+                textLine(mod.detail, left, line_r.top + 35, right - left, desktop_small_font_.Get(), palette::muted());
+                return;
+            }
             const bool header = mod.group != custom_game_ui::ModGroup::none;
             const float start = content_left + 36;
             if (header || mod.recommended) {
@@ -626,7 +748,7 @@ void Renderer::drawDesktopCustomEditor() {
                 const SheetHit hit{Kind::action, static_cast<int>(Item::mod_method), row};
                 picker(method, mod.method, hover == hit ? 1.0f : 0.0f, !ui.mod_busy);
                 if (current && ui.focus == Item::mod_method) desktopFocusRing(method, 8);
-                desktopModalHot(hit, method);
+                hot(hit, method);
                 if (ui.dropdown.open && ui.dropdown.owner == Item::mod_method && ui.dropdown.index == row) drop_anchor = method;
             } else if (mod.profile_index >= 0) {
                 const Rect badge{action.left - 134, y + 14, action.left - 18, y + 40};
@@ -638,16 +760,15 @@ void Renderer::drawDesktopCustomEditor() {
             desktopButton(action, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mod_action), row} ? 1.0f : 0.0f, false,
                           mod.available && !ui.mod_busy, 0, mod.action);
             if (current && ui.focus == Item::mod_action) desktopFocusRing(action, 8);
-            desktopModalHot({Kind::action, static_cast<int>(Item::mod_action), row}, header ?
-                Rect{content_left, y, fields_right, y + mod_step} : action);
+            hot({Kind::action, static_cast<int>(Item::mod_action), row}, header ?
+                line_r : action);
             if (mod.removable) {
                 const auto label = mod.confirm_remove ? std::wstring(tr(L"Potwierdź")) : std::wstring(tr(L"Usuń"));
                 desktopButton(remove, mod.confirm_remove ? 5 : 4, hover == SheetHit{Kind::action, static_cast<int>(Item::mod_remove), row} ? 1.0f : 0.0f, false, !ui.mod_busy, glyph::remove, label);
                 if (current && ui.focus == Item::mod_remove) desktopFocusRing(remove, 8);
-                desktopModalHot({Kind::action, static_cast<int>(Item::mod_remove), row}, remove);
+                hot({Kind::action, static_cast<int>(Item::mod_remove), row}, remove);
             }
-            y += mod_step;
-        }
+        });
     }
     const auto heading = [&](float cy, const std::wstring& title) { // A section: its name.
         textLine(title, content_left + 2, cy, half_w, desktop_strong_font_.Get(), gray(0.78f));

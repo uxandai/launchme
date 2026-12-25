@@ -219,6 +219,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "panel_combined=" << settings.panel_combined << '\n';
     output << "panel_icons_left=" << settings.panel_icons_left << '\n';
     output << "settings_icons_top=" << settings.settings_icons_top << '\n';
+    output << "hints_clean=" << settings.hints_clean << '\n';
     output << "strips_slanted=" << settings.strips_slanted << '\n';
     output << "album_slanted=" << settings.album_slanted << '\n';
     output << "psfive_text=" << settings.psfive_text << '\n';

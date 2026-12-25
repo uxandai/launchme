@@ -347,6 +347,11 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         settingsChanged(false); buildSettingsRows(); ensureSettingVisible(); audio_.context();
         return true;
     }
+    if (row.id == Id::hints_clean) {
+        settings_.hints_clean = !settings_.hints_clean;
+        settingsChanged(false); buildSettingsRows(); audio_.context();
+        return true;
+    }
     if (row.id == Id::show_battery || row.id == Id::show_wifi || row.id == Id::home_inside) {
         auto& flag = row.id == Id::show_battery ? settings_.show_battery : row.id == Id::show_wifi ? settings_.show_wifi : settings_.home_inside;
         flag = !flag;

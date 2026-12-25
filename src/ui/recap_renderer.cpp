@@ -208,6 +208,28 @@ void Renderer::recapBody(const std::vector<Scene>& scenes, size_t index, float s
         }
         break;
     }
+    case Kind::trophies: {
+        recapBackdrop(art, seconds, 0.32f);
+        const auto number = std::to_wstring(static_cast<int>(std::lround(static_cast<float>(scene.number) * out3((seconds - 0.2f) / 1.5f))));
+        recapLine(number, bold, recapFit(std::to_wstring(scene.number), bold, 380, room), middle, 420, 0.5f, white, out5((seconds - 0.1f) / 0.8f));
+        recapLine(scene.text, semi, recapFit(scene.text, semi, 92, room), middle, 660, 0.5f, uiAccent(), out5((seconds - 0.4f) / 0.7f));
+        recapLine(scene.note, plain, recapFit(scene.note, plain, 54, room), middle, 772, 0.5f, soft, out5((seconds - 0.8f) / 0.7f));
+        recapLine(scene.title, semi, recapFit(scene.title, semi, 58, room), 90, 930, 0, white, out5((seconds - 1.0f) / 0.7f));
+        const float step = 208, first = 1010;
+        for (size_t i = 0; i < scene.lines.size(); ++i) {
+            const auto& won = scene.lines[i];
+            const float t = seconds - 1.15f - 0.18f * static_cast<float>(i), come = out5(t / 0.8f), y = first + step * static_cast<float>(i) + (1 - come) * 700;
+            if (t <= 0) continue;
+            recapPicture(won, D2D1::RectF(90, y, 254, y + 164), 26, false);
+            const float left = 304, wide = canvas_w - 90 - left;
+            target_->PushAxisAlignedClip(D2D1::RectF(left, y - 10, canvas_w - 60, y + 180), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            recapLine(won.title, semi, std::max(44.0f, recapFit(won.title, semi, 60, wide)), left, y + 34, 0, white, 1);
+            recapLine(won.value, plain, std::max(38.0f, recapFit(won.value, plain, 46, wide)), left, y + 94, 0, soft, 1);
+            recapLine(won.extra, semi, 42, left, y + 146, 0, uiAccent(), 1);
+            target_->PopAxisAlignedClip();
+        }
+        break;
+    }
     case Kind::days: {
         recapBackdrop(art, seconds, 0.32f);
         recapWords(scene.title, bold, 100, 440, 1, room, seconds - 0.1f, white);

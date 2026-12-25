@@ -43,15 +43,40 @@ int LauncherUiTest::recap(HWND window) {
         }
         play_journal::played(app.journal_, date, "steam:999", L"Sekret", 600 * minute);
     }
+    // Achievements of both months; a secret game's never show.
+    using achievement_history::Unlock;
+    const auto unlock = [&](const wchar_t* name, float rarity, int day) {
+        uint64_t at = unix_time::now();
+        while (play_journal::dateOf(at) > play_journal::addDays(back, day)) at -= 43200;
+        return Unlock{{}, std::to_string(day) + "-" + std::to_string(rarity), name, {}, fixturePath(L"C:\\Fixture\\trophy") + std::to_wstring(day) + L".png",
+                      at, rarity};
+    };
+    achievement_history::merge(app.history_, keyOf(1245620), games[0].name, {unlock(L"Władca Kręgu", 9.4f, 4), unlock(L"Pogromczyni półbogów", 1.8f, 9), unlock(L"Pierwsza łaska", 71, 1)}, {30, 42});
+    achievement_history::merge(app.history_, keyOf(504230), games[4].name, {unlock(L"Truskawkowy mistrz", 3.1f, 12), unlock(L"Na szczyt", 40, 13)}, {32, 32});
+    achievement_history::merge(app.history_, "steam:999", L"Sekret", {unlock(L"Tajne", 0.1f, 6)}, {5, 5});
+    app.profile_reader_ = [icon = pngFixture(163, 64, 64)](const ProfileScanRequest& request, const std::function<bool()>&) {
+        ProfileScanResult result;
+        for (const auto& [url, folder] : request.icons) { (void)folder; result.icons[url] = icon; }
+        return result;
+    };
     app.openRecap(); settle(0.5f);
     auto& recap = app.recap_;
-    if (recap.choices.size() < 2 || recap.scenes.size() != 7 || app.recap_images_.empty()) return 31506;
+    if (recap.choices.size() < 2 || recap.scenes.size() != 8 || app.recap_images_.empty()) return 31506;
     for (const auto& scene : recap.scenes) for (const auto& line : scene.lines) if (line.title == L"Sekret" || line.title.empty()) return 31507;
     if (recap.scenes[2].lines[0].title != games[0].name) return 31508;
+    const auto& trophies = recap.scenes[4];
+    if (trophies.kind != recap_ui::Kind::trophies || trophies.number != 5 || trophies.lines.size() != 3 || trophies.lines[0].title != L"Pogromczyni półbogów" ||
+        trophies.note.find(games[4].name) == std::wstring::npos) return 31522;
+    for (const auto end = GetTickCount64() + 5000; app.recap_icons_.size() < 3 && GetTickCount64() < end; Sleep(5)) {
+        MSG message{};
+        while (PeekMessageW(&message, window, remote_message, remote_message, PM_REMOVE)) app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(message.lParam)));
+    }
+    if (app.recap_icons_.size() != 3) return 31523;
     // The pictures, as the artwork would bring them.
     wchar_t art[4096]{};
     const auto art_length = GetEnvironmentVariableW(L"LAUNCHME_UI_ART_LIBRARY", art, 4096);
     const auto bringPictures = [&] { for (const auto& image : std::vector(app.recap_images_)) {
+        if (!image.icon.empty()) continue;
         std::vector<uint8_t> bytes;
         if (art_length && art_length < 4096) {
             std::ifstream input(std::filesystem::path(art) / (image.key.substr(6) + "_library_600x900_2x.jpg"), std::ios::binary);
@@ -78,6 +103,18 @@ int LauncherUiTest::recap(HWND window) {
             if (!capture(L"recap-" + std::to_wstring(i) + L"-" + name + L".png")) return 31511;
         }
     }
+    // By hand: every scene in every language.
+    if (GetEnvironmentVariableW(L"LAUNCHME_UI_ALL_LANGUAGES", nullptr, 0))
+        for (const auto& [language, code] : {std::pair{i18n::Language::en, L"en"}, {i18n::Language::de, L"de"}, {i18n::Language::es, L"es"}, {i18n::Language::fr, L"fr"}, {i18n::Language::pt_br, L"pt"}, {i18n::Language::pl, L"pl"}}) {
+            i18n::setLanguage(language);
+            app.closeRecap(); settle(1); app.openRecap(); settle(0.5f); app.profileKey(VK_RETURN, false); bringPictures();
+            for (size_t i = 0; i < recap.scenes.size(); ++i)
+                for (const bool card : {true, false}) {
+                    if (card && recap.scenes[i].card.empty()) continue;
+                    recap.time = recap_ui::starts(recap.scenes, i) + (card ? 1.2f : recap_ui::length(recap.scenes[i]) - 0.6f);
+                    if (!capture(L"recap-" + std::wstring(code) + L"-" + std::to_wstring(i) + (card ? L"a" : L"b") + L".png")) return 31524;
+                }
+        }
     // Scenes by Right and Left, months by Up and Down, a click stops it.
     recap.time = 0;
     app.profileKey(VK_RIGHT, false);

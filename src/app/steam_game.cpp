@@ -130,6 +130,7 @@ void Launcher::steamGameLoad() {
             if (settings) state.settings = *settings;
             state.pending = pending;
             if (launcher.settingsOpen() && launcher.settings_state_.at(Page::steam_game)) launcher.buildSettingsRows();
+            launcher.varsSteamLoaded();
             InvalidateRect(launcher.hwnd_, nullptr, FALSE);
         };
         if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
@@ -138,6 +139,7 @@ void Launcher::steamGameLoad() {
         if (state.generation != generation) return;
         state.loading = false; state.failed = true;
         if (app.settingsOpen()) app.buildSettingsRows();
+        app.varsSteamLoaded();
     }));
 }
 
@@ -289,6 +291,22 @@ void Launcher::steamGamePendingWatch() {
 
 // ---- Rows ------------------------------------------------------------------------------------------
 
+// Steam's own list when it gave one; else the Proton builds Steam can see here, by their internal names. The one chosen always.
+std::vector<config::Tool> Launcher::steamGameTools(const std::string& tool) const {
+    std::vector<config::Tool> tools = steam_game_.settings.tools;
+    if (tools.empty())
+        for (const auto& item : compat_.tools) {
+            if (item.kind != compat_tools::Kind::proton || item.path.empty()) continue;
+            if (item.origin != compat_tools::Origin::steam_compat && item.origin != compat_tools::Origin::steam_official && item.origin != compat_tools::Origin::steam_system) continue;
+            const auto name = config::internalName(item.path);
+            if (!name.empty() && std::none_of(tools.begin(), tools.end(), [&](const config::Tool& known) { return known.name == name; }))
+                tools.push_back({name, item.name});
+        }
+    if (!tool.empty() && std::none_of(tools.begin(), tools.end(), [&](const config::Tool& known) { return known.name == tool; }))
+        tools.push_back({tool, wide(tool)});
+    return tools;
+}
+
 void Launcher::steamGameRows() {
     const auto& state = steam_game_;
     const auto launch = state.pending && state.pending->launch_options ? *state.pending->launch_options : state.settings.launch_options;
@@ -320,18 +338,7 @@ void Launcher::steamGameRows() {
     status.lines = 3;
     settings_rows_.push_back(std::move(status));
 
-    // Steam's own list when it gave one; else the Proton builds Steam can see here, by their internal names.
-    std::vector<config::Tool> tools = state.settings.tools;
-    if (tools.empty())
-        for (const auto& item : compat_.tools) {
-            if (item.kind != compat_tools::Kind::proton || item.path.empty()) continue;
-            if (item.origin != compat_tools::Origin::steam_compat && item.origin != compat_tools::Origin::steam_official && item.origin != compat_tools::Origin::steam_system) continue;
-            const auto name = config::internalName(item.path);
-            if (!name.empty() && std::none_of(tools.begin(), tools.end(), [&](const config::Tool& known) { return known.name == name; }))
-                tools.push_back({name, item.name});
-        }
-    if (!tool.empty() && std::none_of(tools.begin(), tools.end(), [&](const config::Tool& known) { return known.name == tool; }))
-        tools.push_back({tool, wide(tool)});
+    const auto tools = steamGameTools(tool);
     Row version{Id::steam_game_tool, Control::choice, tr(L"Wersja Protona"), tr(L"Warstwa zgodności, której Steam używa dla tej gry."), {}};
     version.choices.push_back({tr(L"Domyślna Steama"), 0, false, L""});
     for (const auto& item : tools) {

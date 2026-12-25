@@ -14,15 +14,16 @@ namespace recap_ui {
 using settings_ui::Rect;
 inline constexpr float canvas_w = 1080, canvas_h = 1920; // What a phone shows whole.
 inline constexpr size_t no_image = static_cast<size_t>(-1);
-inline constexpr size_t max_top = 5;
+inline constexpr size_t max_top = 5, max_trophies = 3;
 
-enum class Kind { opening, hours, first, top, days, facts, closing };
+enum class Kind { opening, hours, first, top, trophies, days, facts, closing };
 // The coloured cards between the scenes: paper and ink.
 struct Paint { float r, g, b, ink; }; // ink: 0 dark, 1 white.
 inline constexpr std::array<Paint, 5> paints{{{0.957f, 0.957f, 0.945f, 0}, {0.969f, 0.902f, 0.102f, 0}, {1.0f, 0.290f, 0.180f, 1}, {0.361f, 0.345f, 1.0f, 1}, {0.180f, 0.839f, 0.549f, 0}}};
 
 struct Line {
     std::wstring title, value;
+    std::wstring extra;                          // trophies: how many players have it.
     float share = 0;                             // Its bar, of the longest.
     size_t poster = no_image, cover = no_image;  // Pictures: the upright one, else the square one.
 };
@@ -31,8 +32,8 @@ struct Scene {
     std::wstring card;         // The words on the coloured card before it; empty: no card.
     int paint = 0;             // Of the card.
     std::wstring title, text, note;
-    int number = 0;            // hours: counts up to it.
-    std::vector<Line> lines;   // Games, or numbers with their names.
+    int number = 0;            // hours, trophies: counts up to it.
+    std::vector<Line> lines;   // Games, achievements, or numbers with their names.
     std::vector<float> bars;   // days: each one's share of the longest.
     int best = -1;             // The highlighted bar.
 };
@@ -43,6 +44,7 @@ inline float body(Kind kind) {
     switch (kind) {
     case Kind::opening: return 2.9f;
     case Kind::top: case Kind::facts: return 4.4f;
+    case Kind::trophies: return 5.2f;
     case Kind::days: return 4.2f;
     default: return 3.8f;
     }

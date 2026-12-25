@@ -961,6 +961,21 @@
     CompatSettings compat_;
     // A Steam game's own Proton page (steam_game.cpp).
     launcher_state::SteamGameSettings steam_game_;
+    // "Proton i zmienne" of the panel's game (game_variables.cpp).
+    struct GameVariables {
+        std::string text, opened_text, tool, opened_tool; // Steam's: as the panel has them now and as they were.
+        bool loaded = false;
+        std::vector<std::pair<std::string, std::wstring>> tools; // The versions: id, name.
+        std::vector<std::string> cards;                          // launch_variables::Card::id by row.
+        std::map<std::string, std::string> kept;                 // A value of the user's own while its switch is off.
+        bool programs_known = false;
+        std::set<std::string> programs; // The wrappers this system has.
+    } vars_;
+#ifdef __APPLE__
+    bool vars_proton_ = false; // Which set of variables: Proton's, or Wine's on a Mac. Tests show either.
+#else
+    bool vars_proton_ = true;
+#endif
     void steamGameLoad();
     void steamGameRows();
     bool steamGameActivate(const settings_ui::Row& row);

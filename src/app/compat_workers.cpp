@@ -166,6 +166,7 @@ void Launcher::compatLoadTools() {
             app.compat_.tools_loading = false;
             app.compat_.tools_loaded = true;
             if (app.settingsOpen()) app.buildSettingsRows(); // Also the overview's summary of the default tool.
+            app.varsFill();
         });
     }, workFailed([](Launcher& app) { app.compat_.tools_loading = false; }))) compat_.tools_loading = false;
 }

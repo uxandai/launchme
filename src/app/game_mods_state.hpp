@@ -40,6 +40,9 @@ struct GameModsState {
     int remove_row = -1;    // The row whose "Usuń" was pressed once: the next press removes.
     bool emulator = false;  // The panel's target is an emulator: ReShade alone, its folder fixed.
     bool adopted = false;   // The installed mods' methods were taken over from the first scan.
+    // The newest versions, looked up once: empty while unknown.
+    std::array<std::wstring, game_mods::mod_count> newest;
+    bool newest_asked = false;
     bool busy = false;
     uint64_t job_generation = 0;
     std::string job_key;    // The game the running job is for (its panel may have closed).

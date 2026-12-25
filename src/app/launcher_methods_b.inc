@@ -348,6 +348,8 @@ private:
     void customEditorLimitKey(WPARAM key, bool repeated);
     // The list a choice or a mod's method opens (custom_game_ui::Dropdown): its items, a step, a pick.
     void customEditorDropdown(custom_game_ui::Item owner, int index);
+    bool customEditorScroll(float notches); // The scrolling column of "Proton i zmienne" and Mody; false: the page has none.
+    void customEditorReveal();              // ...to the focused row.
     void customEditorDropdownMove(int step);
     void customEditorDropdownChoose(int item);
     void customEditorDropdownClose();
@@ -489,6 +491,22 @@ private:
     // field left as it opened is not saved. No-ops on Windows.
     void compatEditorFill(custom_game_ui::State& ui, const Game& game) const;
     bool compatEditorApply(const custom_game_ui::State& ui, bool write, std::wstring& error, custom_game_ui::Item& field);
+    // Właściwości gry → "Proton i zmienne" (game_variables.cpp): offered with the panel, read when its page opens; a
+    // switch or a list writes the shared text. varsTyped, varsDiscard, varsClose: a Steam game's, applied once at the end.
+    void varsOpen(custom_game_ui::State& ui, const Game& game);
+    void varsShow();
+    void varsFill();
+    void varsAccept();
+    void varsDropdown(custom_game_ui::Dropdown& list) const;
+    void varsChoose(custom_game_ui::Item owner, int index, int item);
+    void varsTyped();
+    void varsDiscard();
+    void varsClose();
+#ifndef _WIN32
+    void varsSteamLoaded();
+    void varsWrite(const std::string& text);
+    std::vector<steam_game_config::Tool> steamGameTools(const std::string& chosen) const;
+#endif
 #ifndef _WIN32
     // Ustawienia → Proton i Wine: the tools, their downloads, the prefix manager and the Wine/Proton
     // options as an accordion (compat_settings.cpp; workers and installers: compat_workers.cpp;

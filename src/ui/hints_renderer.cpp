@@ -202,15 +202,16 @@ void Renderer::drawHints() {
     const float right = viewport_.width - margin - context_->hints_inset, pill_left = right - drawn_width;
     const auto pill_rect = D2D1::RectF(pill_left - 14, cy - pill_height * 0.5f, right + 14, cy + pill_height * 0.5f);
     const auto shape = corners::rect(pill_rect, pill_height * 0.5f, pill_height * 0.5f);
-    const auto glass = glassPanel(shape, 14);
-    glassFill(glass, D2D1::ColorF(0.04f, 0.045f, 0.055f, flipped() ? 0.86f : 0.62f), alpha);
+    const bool clean = context_->hints_clean; // A shadow under the labels in place of the pill, as in drawHintRow().
+    if (!clean) glassFill(glassPanel(shape, 14), D2D1::ColorF(0.04f, 0.045f, 0.055f, flipped() ? 0.86f : 0.62f), alpha);
     target_->PushAxisAlignedClip(D2D1::RectF(pill_left - 6, cy - pill_height * 0.5f, right + 6, cy + pill_height * 0.5f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     float x = right - total;
     for (size_t i = 0; i < context_->hints.size(); ++i) {
         const float item_alpha = context_->hints[i].disabled ? alpha * 0.36f : alpha;
         drawHintGlyph(context_->hints[i], x, cy, item_alpha);
         x += glyphs[i] + gap;
-        textLine(context_->hints[i].label, x, cy, labels[i] + 4, label_font, gray(0.86f, item_alpha));
+        if (clean) textLine(context_->hints[i].label, x + 1, cy + 1, labels[i] + 4, label_font, D2D1::ColorF(0, 0, 0, (flipped() ? 0.0f : 0.55f) * item_alpha));
+        textLine(context_->hints[i].label, x, cy, labels[i] + 4, label_font, gray(clean ? 0.92f : 0.86f, item_alpha));
         x += labels[i] + spacing;
     }
     target_->PopAxisAlignedClip();

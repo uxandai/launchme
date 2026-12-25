@@ -421,6 +421,7 @@ bool Launcher::desktopWheel(float mouse_x, float mouse_y, int delta, bool contro
         customEditorDropdownWheel(delta > 0 ? -1 : 1);
         return true;
     }
+    if (topModal() == Modal::custom_editor && customEditorScroll(static_cast<float>(delta) / WHEEL_DELTA)) return true;
     if ((desktop_quick_.open || desktop_meta_.open) && desktopActive()) return true; // The list under them stays put.
     if (musicDesktopBarShown() && topModal() == Modal::none && !friends_open_) {
         const auto bar_view = renderer_.desktopViewport();

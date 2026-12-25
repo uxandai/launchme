@@ -3,6 +3,8 @@
 // games count for nothing. It lives over the profile, within its modal: the profile hands it the keys and the pointer.
 #include "launcher.hpp"
 #include "../library/play_recap.hpp"
+#include "../ui/achievements_view.hpp"
+#include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
 #include "../platform/film_writer.hpp"
 #include "../library/screenshots.hpp"
@@ -14,6 +16,7 @@
 #include <cwctype>
 #include <deque>
 #include <mutex>
+#include <set>
 
 namespace {
 std::wstring dateText(int date, const wchar_t* format) {
@@ -75,7 +78,7 @@ void Launcher::closeRecap() {
     if (!recap_.open) return;
     recapFilmStop();
     recap_.open = false;
-    if (desktop_mode_ || !settings_.screen_transitions) { recap_ = {}; renderer_.resetRecapImages(0); recap_images_.clear(); }
+    if (desktop_mode_ || !settings_.screen_transitions) { recap_ = {}; renderer_.resetRecapImages(0); recap_images_.clear(); recap_icons_.clear(); }
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -95,8 +98,8 @@ void Launcher::buildRecap() {
         else if (const auto name = journal_.names.find(key); name != journal_.names.end()) line.title = name->second;
         line.value = hoursOf(ms);
         line.share = static_cast<float>(static_cast<double>(ms) / static_cast<double>(recap.top.front().second));
-        line.poster = recap_images_.size(); recap_images_.push_back({key, true});
-        line.cover = recap_images_.size(); recap_images_.push_back({key, false});
+        line.poster = recap_images_.size(); recap_images_.push_back({key, true, {}});
+        line.cover = recap_images_.size(); recap_images_.push_back({key, false, {}});
         return line;
     };
     int paint = 0;
@@ -132,28 +135,67 @@ void Launcher::buildRecap() {
             if (recap.top[i].second >= 60000) scene.lines.push_back(lineOf(i));
         if (scene.lines.empty()) { r.scenes.pop_back(); --paint; }
     }
+    const int from = play_recap::firstDay(period), to = play_recap::lastDay(period);
+    std::vector<const achievement_history::Unlock*> won; // Newest first.
+    for (const auto& unlock : history_.unlocks)
+        if (const int date = play_journal::dateOf(unlock.at); date >= from && date <= to && recap_shown_.contains(unlock.game)) won.push_back(&unlock);
+    if (!won.empty()) {
+        const auto nameOf = [&](const std::string& key) {
+            if (const auto* game = recapGame(key)) return std::wstring(game->name);
+            const auto name = history_.names.find(key);
+            return name == history_.names.end() ? std::wstring{} : name->second;
+        };
+        auto& scene = add(Kind::trophies, tr(L"A trofea?"));
+        scene.number = static_cast<int>(won.size());
+        scene.text = won.size() == 1 ? tr(L"Osiągnięcie") : tr(L"Osiągnięcia");
+        // Games finished to the last achievement, the last of it now.
+        std::vector<std::wstring> whole;
+        std::set<std::string> seen;
+        for (const auto* unlock : won)
+            if (seen.insert(unlock->game).second)
+                if (const auto counts = history_.progress.find(unlock->game); counts != history_.progress.end() && counts->second.total && counts->second.unlocked >= counts->second.total &&
+                    std::none_of(history_.unlocks.begin(), history_.unlocks.end(), [&](const auto& later) { return later.game == unlock->game && play_journal::dateOf(later.at) > to; }))
+                    if (auto name = nameOf(unlock->game); !name.empty()) whole.push_back(std::move(name));
+        if (!whole.empty()) scene.note = L"100%:  " + whole.front() + (whole.size() > 1 ? L"  +" + std::to_wstring(whole.size() - 1) : std::wstring{});
+        // The rarest; the latest where nobody counts how rare they are.
+        auto best = won;
+        std::erase_if(best, [](const auto* unlock) { return unlock->name.empty(); });
+        const auto known = std::count_if(best.begin(), best.end(), [](const auto* unlock) { return unlock->rarity >= 0; });
+        const bool rare = known && static_cast<size_t>(known) >= std::min(best.size(), recap_ui::max_trophies);
+        if (rare) {
+            std::erase_if(best, [](const auto* unlock) { return unlock->rarity < 0; });
+            std::stable_sort(best.begin(), best.end(), [](const auto* a, const auto* b) { return a->rarity < b->rarity; });
+        }
+        if (best.size() > recap_ui::max_trophies) best.resize(recap_ui::max_trophies);
+        if (!best.empty()) scene.title = rare ? tr(L"Najrzadsze") : tr(L"Ostatnio zdobyte");
+        for (const auto* unlock : best) {
+            auto& line = scene.lines.emplace_back();
+            line.title = unlock->name;
+            line.value = nameOf(unlock->game);
+            if (unlock->rarity >= 0) line.extra = achievements_ui::players(unlock->rarity);
+            if (!unlock->icon.empty()) { line.cover = recap_images_.size(); recap_images_.push_back({unlock->game, false, unlock->icon}); }
+            line.poster = recap_images_.size(); recap_images_.push_back({unlock->game, false, {}}); // Until the icon comes, or without one.
+        }
+    }
     if (recap.active_days > 1) {
         const auto top = std::max_element(recap.bars.begin(), recap.bars.end());
         auto& scene = add(Kind::days, month ? tr(L"Dzień po dniu.") : tr(L"Miesiąc po miesiącu."));
         scene.title = r.choices[static_cast<size_t>(r.choice)];
         scene.best = static_cast<int>(top - recap.bars.begin());
         for (const auto ms : recap.bars) scene.bars.push_back(static_cast<float>(static_cast<double>(ms) / static_cast<double>(std::max<uint64_t>(1, *top))));
-        scene.text = tr(L"Rekord: ") + (month ? dateText(recap.best_day, L"d MMMM") : dateText(period.year * 10000 + (scene.best + 1) * 100 + 1, L"MMMM")) + L", " +
+        auto day = dateText(recap.best_day, L"d MMMM");
+        std::replace(day.begin(), day.end(), L' ', L'\u00a0'); // The day and its month stay on one line.
+        scene.text = tr(L"Rekord: ") + (month ? day : dateText(period.year * 10000 + (scene.best + 1) * 100 + 1, L"MMMM")) + L", " +
                      hoursOf(month ? recap.best_day_ms : *top);
     }
     {
         auto& scene = add(Kind::facts, tr(L"I jeszcze liczby."));
         const auto fact = [&](std::wstring value, const wchar_t* title) { if (scene.lines.size() < 4) scene.lines.push_back({title, std::move(value)}); };
-        const int from = play_recap::firstDay(period), to = play_recap::lastDay(period);
-        const auto unlocks = std::count_if(history_.unlocks.begin(), history_.unlocks.end(), [&](const auto& unlock) {
-            const int date = play_journal::dateOf(unlock.at);
-            return date >= from && date <= to && recap_shown_.contains(unlock.game); });
         if (recap.compared && recap.previous_ms >= 3'600'000) {
             const auto change = static_cast<int>(std::lround((static_cast<double>(recap.total_ms) / static_cast<double>(recap.previous_ms) - 1) * 100));
             fact((change > 0 ? L"+" : L"") + std::to_wstring(change) + L"%", month ? tr(L"Wobec poprzedniego miesiąca") : tr(L"Wobec poprzedniego roku"));
         }
         if (recap.longest_run > 1) fact(std::to_wstring(recap.longest_run), tr(L"Dni z rzędu"));
-        if (unlocks) fact(std::to_wstring(unlocks), tr(L"Osiągnięcia"));
         if (recap.fresh) fact(std::to_wstring(recap.fresh), tr(L"Nowe gry"));
         if (recap.launches) fact(std::to_wstring(recap.launches), tr(L"Uruchomienia"));
         fact(std::to_wstring(recap.top.size()), tr(L"Zagrane gry"));
@@ -168,19 +210,57 @@ void Launcher::buildRecap() {
 
 void Launcher::bindRecapArt() {
     renderer_.resetRecapImages(recap_images_.size());
+    ProfileScanRequest icons;
+    icons.icon_cache = userConfigDirectory() / L"achievements";
     for (size_t i = 0; i < recap_images_.size(); ++i) {
-        const auto& [key, upright] = recap_images_[i];
+        const auto& [key, upright, icon] = recap_images_[i];
+        if (!icon.empty()) {
+            if (const auto here = recap_icons_.find(icon); here != recap_icons_.end()) renderer_.setRecapImage(i, here->second);
+            else if (const auto known = profile_icons_.find(icon); known != profile_icons_.end()) renderer_.setRecapImage(i, shareImage(known->second));
+            else {
+                const auto* game = recapGame(key);
+                icons.icons.emplace_back(icon, game && !steamArtwork(*game) ? text_encoding::wideLenient(gameCacheKey(*game)) :
+                                               text_encoding::wideLenient(key.substr(key.find(':') + 1)));
+            }
+            continue;
+        }
         const auto* art = art_.find(key);
         if (const auto& picture = art ? upright ? art->poster : art->cover : ImageBytes{}; picture) { renderer_.setRecapImage(i, picture); continue; }
         const auto kind = upright ? CoverMessage::Kind::poster : CoverMessage::Kind::cover;
         if (const auto* game = recapGame(key)) requestArt(*game, kind);
         else if (const auto past = past_games_.find(key); past != past_games_.end()) requestArt(past_games::game(past->second), kind);
     }
+    if (icons.icons.empty() || (!runtime_started_ && !profile_reader_)) return;
+    // The achievements' icons: kept already, or fetched once.
+    work_.start([request = std::move(icons), reader = profile_reader_ ? profile_reader_ : ProfileReader(readProfile), alive = alive_, window = hwnd_] {
+        auto result = reader(request, [&] { return !alive->load(); });
+        if (!alive->load() || result.icons.empty()) return;
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [found = std::move(result.icons)](Launcher& app) mutable {
+            if (!app.recap_.open) return;
+            for (auto& [url, bytes] : found) {
+                const auto picture = app.recap_icons_[url] = shareImage(std::move(bytes));
+                for (size_t i = 0; i < app.recap_images_.size(); ++i) if (app.recap_images_[i].icon == url) app.renderer_.setRecapImage(i, picture);
+            }
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        };
+        if (PostMessageW(window, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    }, [](std::exception_ptr) {});
+}
+void Launcher::rebuildRecap() {
+    auto& r = recap_;
+    if (recap_film_) return; // The one being written stays as it is.
+    const auto at = recap_ui::place(r.scenes, r.time);
+    const bool any = !r.scenes.empty(), paused = r.paused;
+    const auto kind = any ? r.scenes[at.scene].kind : recap_ui::Kind::opening;
+    buildRecap();
+    const auto same = std::find_if(r.scenes.begin(), r.scenes.end(), [&](const auto& scene) { return scene.kind == kind; });
+    if (any && same != r.scenes.end()) { r.time = recap_ui::starts(r.scenes, static_cast<size_t>(same - r.scenes.begin())) + at.time; r.paused = paused; }
 }
 void Launcher::recapArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image) {
     if (!recap_.open || !image || (kind != CoverMessage::Kind::cover && kind != CoverMessage::Kind::poster)) return;
     for (size_t i = 0; i < recap_images_.size(); ++i)
-        if (recap_images_[i].key == key && recap_images_[i].upright == (kind == CoverMessage::Kind::poster)) { renderer_.setRecapImage(i, image); InvalidateRect(hwnd_, nullptr, FALSE); }
+        if (recap_images_[i].icon.empty() && recap_images_[i].key == key && recap_images_[i].upright == (kind == CoverMessage::Kind::poster)) { renderer_.setRecapImage(i, image); InvalidateRect(hwnd_, nullptr, FALSE); }
 }
 
 bool Launcher::tickRecap(float dt) {
@@ -191,7 +271,7 @@ bool Launcher::tickRecap(float dt) {
     if (r.alpha != target) {
         r.alpha = settings_.screen_transitions ? std::clamp(r.alpha + (r.open ? dt : -dt) / 0.28f, 0.0f, 1.0f) : target;
         moving = true;
-        if (r.alpha <= 0) { r = {}; renderer_.resetRecapImages(0); recap_images_.clear(); return true; }
+        if (r.alpha <= 0) { r = {}; renderer_.resetRecapImages(0); recap_images_.clear(); recap_icons_.clear(); return true; }
     }
     const float whole = recap_ui::total(r.scenes);
     if (r.open && !r.paused && r.time < whole) { r.time = std::min(whole, r.time + dt); moving = true; }
