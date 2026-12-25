@@ -1125,6 +1125,7 @@ void Launcher::tick() {
     tickGogComet();
     pollEpic();
     pollGiveaways();
+    if (profiles_.art_due && runtime_started_ && GetTickCount64() >= profiles_.art_next) rememberSignInArt();
     if (store_updates_at_ && last_tick_ms_ >= store_updates_at_) checkStoreUpdates();
     pollAmazon();
     pollXbox();

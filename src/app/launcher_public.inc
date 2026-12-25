@@ -605,6 +605,7 @@
     bool signInOpen() const { return profiles_.sign_in.open; }
     void openSignIn(bool start = false);
     void showSignIn(bool start);
+    void rememberSignInArt();
     void askAdministrator(std::function<void()> approved);
     void closeSignIn();
     void signInChoose();

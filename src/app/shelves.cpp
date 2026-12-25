@@ -278,6 +278,7 @@ void Launcher::buildShelves() {
     const bool has_drm_pc_games = std::any_of(public_library_.begin(), public_library_.end(),
                                               [](const Game& g) { return effectivePcSource(g) == GameSource::drmfree; });
     recent_games::apply(public_library_, library_state_.last_played, account_, gog_state_.account, epic_state_.account);
+    profiles_.art_due = true;
     recordLibraryGames(); // Record fallbacks before sorting and grouping this snapshot.
     indexVersions();
     grouped_library_ = collapsedLibrary();

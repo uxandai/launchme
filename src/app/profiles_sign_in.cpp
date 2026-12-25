@@ -3,6 +3,8 @@
 // one has loaded cannot leak to them.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
+#include "../artwork/cover_cache.hpp"
+#include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
@@ -12,6 +14,8 @@
 
 namespace {
 constexpr const char* first_avatar = "robot";
+constexpr const wchar_t* sign_in_art_file = L"sign-in-art.txt"; // The picture's path, in the person's folder.
+constexpr size_t longest_path = 32768;
 }
 
 void Launcher::openSignIn(bool start) {
@@ -27,7 +31,32 @@ void Launcher::openSignIn(bool start) {
     showSignIn(start);
 }
 
+// The background of the game this person played last, for everybody to see on the sign-in screen: never one of a
+// hidden or a private game, and gone from there as soon as it becomes one.
+void Launcher::rememberSignInArt() {
+    profiles_.art_due = false;
+    profiles_.art_next = GetTickCount64() + 5000;
+    std::vector<const Game*> played;
+    bool any = false;
+    for (const auto& game : public_library_) {
+        if (!isGame(game) || appEntry(game) || launcherTile(game) || game.giveaway_ends) continue;
+        any = true;
+        if (game.last_played && game.visibility == GameVisibility::public_game && !locallyHidden(game) && !privateInSteam(game) && !excludedGame(game)) played.push_back(&game);
+    }
+    if (!any) return; // The library is not read yet.
+    constexpr size_t looked = 12; // The last ones; without a picture the one before is as good.
+    const auto end = played.begin() + static_cast<std::ptrdiff_t>(std::min(looked, played.size()));
+    std::partial_sort(played.begin(), end, played.end(), [](const Game* a, const Game* b) { return a->last_played > b->last_played; });
+    const auto root = userConfigDirectory();
+    std::string line;
+    for (auto game = played.begin(); game != end && line.empty(); ++game)
+        line = text_encoding::utf8Lenient(cachedArtworkFile(**game, ArtworkKind::hero, coverCacheDirectory()).wstring());
+    const auto file = profiles::folder(root, profiles_.current) / sign_in_art_file;
+    if (file_io::readText(file, longest_path) != line) atomic_file::write(file, line);
+}
+
 void Launcher::showSignIn(bool start) {
+    if (!start) rememberSignInArt();
     dismissMenu(); closeQuick(); closeCategoryMenu(); closeFriends(); cancelEnterHold();
     auto& s = profiles_.sign_in;
     s = {};
@@ -41,7 +70,9 @@ void Launcher::showSignIn(bool start) {
         const auto theirs = here ? settings_ : owner ? loadAppSettings(root / L"settings.ini")
                                              : loadPersonSettings(root / L"settings.ini", profiles::folder(root, person.id) / L"settings.ini");
         const bool has = theirs.wallpaper != AppSettings::WallpaperKind::none && file_io::isFile(theirs.wallpaper_file);
-        s.backdrops.push_back({has && theirs.wallpaper == AppSettings::WallpaperKind::video, has ? theirs.wallpaper_file : std::filesystem::path{}, theirs.ui_accent_rgb});
+        auto picture = has ? theirs.wallpaper_file : std::filesystem::path(text_encoding::wideLenient(file_io::readText(profiles::folder(root, person.id) / sign_in_art_file, longest_path)));
+        if (!has && !file_io::isFile(picture)) picture.clear();
+        s.backdrops.push_back({has && theirs.wallpaper == AppSettings::WallpaperKind::video, std::move(picture), theirs.ui_accent_rgb});
     }
     for (size_t i = 0; i < people.size(); ++i) if (people[i].id == profiles_.current) s.selected = static_cast<int>(i);
     // One person, or one who comes in by themselves: only their PIN is left to ask for.

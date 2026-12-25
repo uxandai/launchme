@@ -42,5 +42,9 @@ struct ProfilesState {
         int backdrop = -1;       // Whose is shown.
         float backdrop_mix = 0;
     } sign_in;
+    // Without a wallpaper the background of the game last played is behind a person: which one is kept beside
+    // their data (Launcher::rememberSignInArt), looked at again after the library changed.
+    bool art_due = false;
+    uint64_t art_next = 0;
 };
 } // namespace launcher_state

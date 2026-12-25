@@ -1,5 +1,6 @@
 // Included after LauncherUiTest: Ustawienia → Profile, "Kto gra?" with its PIN pad, and what a child's profile sees
 // and may do (src/app/profiles.cpp, profiles_sign_in.cpp). Captures: profiles-*.png.
+#include "../src/ui/boot_logo.hpp"
 int LauncherUiTest::profiles(HWND window) {
     using namespace settings_ui;
     using Modal = Launcher::Modal;
@@ -121,12 +122,60 @@ int LauncherUiTest::profiles(HWND window) {
         app.closeSignIn();
         for (int i = 0; i < 400 && app.profiles_.sign_in.alpha > 0; ++i) { Sleep(5); app.tick(); }
     }
+    {
+        // Without a wallpaper: the background of the game last played, and never a hidden one's.
+        const auto remembered = [&] { return file_io::readText(::profiles::folder(root, app.profiles_.current) / L"sign-in-art.txt", 32768); };
+        const auto art = [&](uint32_t id, uint8_t tint) {
+            const auto file = gameArtworkPath(Game{id, L""}, ArtworkKind::hero, coverCacheDirectory());
+            const auto bytes = pngFixture(tint, 960, 310);
+            std::error_code ec; std::filesystem::create_directories(file.parent_path(), ec);
+            return atomic_file::write(file, std::span<const uint8_t>(bytes)) ? text_encoding::utf8Lenient(file.wstring()) : std::string{};
+        };
+        std::vector<Game> played;
+        for (const auto& game : app.public_library_) if (isGame(game) && game.app_id && game.last_played) played.push_back(game);
+        std::sort(played.begin(), played.end(), [](const Game& a, const Game& b) { return a.last_played > b.last_played; });
+        if (played.size() < 2) return 9960;
+        const auto first = art(played[0].app_id, 90), second = art(played[1].app_id, 200);
+        app.rememberSignInArt();
+        if (first.empty() || remembered() != first) return 9961;
+        const auto key = app.hiddenKey(played[0]);
+        app.library_state_.hidden.insert(key); app.buildShelves();
+        if (!app.profiles_.art_due) return 9962;
+        app.rememberSignInArt();
+        if (remembered() != second) return 9963;
+        app.library_state_.hidden.erase(key); app.buildShelves(); app.rememberSignInArt();
+        app.showSignIn(true);
+        const auto& backdrops = app.profiles_.sign_in.backdrops;
+        const auto mine = static_cast<size_t>(app.profiles_.sign_in.selected);
+        if (mine >= backdrops.size() || backdrops[mine].video || text_encoding::utf8Lenient(backdrops[mine].file.wstring()) != first) return 9964;
+        for (int i = 0; i < 400 && app.profiles_.sign_in.backdrop_mix < 1; ++i) { Sleep(5); app.tick(); app.paint(); }
+        if (app.profiles_.sign_in.backdrop_mix < 1 || !capture(L"profiles-sign-in-last-game.png")) return 9965;
+        app.closeSignIn();
+        for (int i = 0; i < 400 && app.profiles_.sign_in.alpha > 0; ++i) { Sleep(5); app.tick(); }
+        std::error_code ec;
+        for (const auto& path : {first, second}) std::filesystem::remove(text_encoding::wideLenient(path), ec);
+        app.rememberSignInArt();
+        if (!remembered().empty()) return 9966; // No picture left: only the light.
+        std::filesystem::remove(::profiles::folder(root, app.profiles_.current) / L"sign-in-art.txt", ec);
+    }
     app.showSignIn(true);
     if (!capture(L"profiles-sign-in.png")) return 9922;
     // The logo at the start goes to black and this comes out of it (src/ui/boot_logo.hpp).
     app.boot_logo_seconds_ = 1.60f;
     if (!capture(L"profiles-sign-in-from-logo.png")) return 9922;
     app.boot_logo_seconds_ = -1;
+    // LAUNCHME_UI_START_FRAMES=<folder>: the first five seconds of a start as frames for a clip, 60 a second.
+    if (wchar_t frames[32768]{}; GetEnvironmentVariableW(L"LAUNCHME_UI_START_FRAMES", frames, static_cast<DWORD>(std::size(frames)))) {
+        for (int i = 0; i < 300; ++i) {
+            app.last_frame_ = std::chrono::steady_clock::now() - std::chrono::microseconds(16667);
+            app.tick();
+            const float seconds = static_cast<float>(i) / 60;
+            app.boot_logo_seconds_ = seconds < boot_logo::total ? seconds : -1;
+            wchar_t name[32]; swprintf(name, std::size(name), L"start-%03d.png", i);
+            if (!app.renderer_.captureForTest(std::filesystem::path(frames) / name, [&] { app.paint(); })) return 9922;
+        }
+        app.boot_logo_seconds_ = -1;
+    }
     app.modalKey(VK_ESCAPE, false);
     if (!app.signInOpen()) return 9923; // At the start somebody has to come in.
     if (app.profileAllows(::profiles::Action::play)) return 9924; // Nothing is done for nobody.
