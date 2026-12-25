@@ -109,7 +109,7 @@ inline int allowed(size_t length) { return length < 4 ? 0 : length < 9 ? 1 : 2; 
 // apart (3). Numbers must be right: "fifa 22" is not FIFA 23.
 inline constexpr int kinds = 3;
 inline int nearness(int mistakes, int kind) { return (mistakes - 1) * kinds + kind; }
-inline int mistakesIn(int near) { return near ? (near - 1) / kinds + 1 : 0; }
+inline int mistakesIn(int closeness) { return closeness ? (closeness - 1) / kinds + 1 : 0; }
 inline int similar(std::wstring_view title, uint64_t bits, const Query& query, int most = 2) {
     if (query.compact.size() < 4 || title.empty() || most < 1) return 0;
     // Each mistake brings at most one letter that the title does not have.

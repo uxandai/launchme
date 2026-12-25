@@ -45,25 +45,25 @@ int main() {
     }
     // Titles typed with mistakes: a word or two off, letters swapped, words together; never another number.
     using namespace title_finder;
-    const auto near = [](const wchar_t* title, const wchar_t* typed) {
+    const auto alike = [](const wchar_t* title, const wchar_t* typed) {
         const auto folded = foldGameTitle(title);
         const auto text = query(typed);
         return match(folded, letters(folded), text) ? -1 : similar(folded, letters(folded), text);
     };
-    if (near(L"Wiedźmin 3: Dziki Gon", L"wiedzmn") <= 0 || near(L"The Elder Scrolls V: Skyrim", L"skyirm") <= 0 || near(L"ELDEN RING", L"eldenrng") <= 0 ||
-        near(L"DARK SOULS III", L"dak souls") <= 0 || near(L"Assassin's Creed Valhalla", L"asasins creed") <= 0 || near(L"Pokémon Legends", L"pokmon") <= 0 ||
-        near(L"Stardew Valley", L"stardw vally") <= 0) {
+    if (alike(L"Wiedźmin 3: Dziki Gon", L"wiedzmn") <= 0 || alike(L"The Elder Scrolls V: Skyrim", L"skyirm") <= 0 || alike(L"ELDEN RING", L"eldenrng") <= 0 ||
+        alike(L"DARK SOULS III", L"dak souls") <= 0 || alike(L"Assassin's Creed Valhalla", L"asasins creed") <= 0 || alike(L"Pokémon Legends", L"pokmon") <= 0 ||
+        alike(L"Stardew Valley", L"stardw vally") <= 0) {
         std::cerr << "A mistyped title was missed\n";
         return 6;
     }
-    if (near(L"FIFA 23", L"fifa 22") != 0 || near(L"Portal", L"qqqq") != 0 || near(L"Hades", L"doom") != 0 || near(L"MadWorld", L"palworld") != 0 || near(L"Ico", L"icp") != 0 ||
-        near(L"Hades", L"hades") != -1) {
+    if (alike(L"FIFA 23", L"fifa 22") != 0 || alike(L"Portal", L"qqqq") != 0 || alike(L"Hades", L"doom") != 0 || alike(L"MadWorld", L"palworld") != 0 || alike(L"Ico", L"icp") != 0 ||
+        alike(L"Hades", L"hades") != -1) {
         std::cerr << "An unrelated title passed for a mistyped one\n";
         return 7;
     }
     // One mistake is nearer than two, a whole word than the beginning of one.
-    if (near(L"Hades", L"hadse") >= near(L"Hansen Golf", L"hadse") && near(L"Hansen Golf", L"hadse")) return 8;
-    if (mistakesIn(near(L"Celeste", L"celste")) != 1 || mistakesIn(near(L"Stardew Valley", L"stardw vally")) != 2) return 9;
+    if (alike(L"Hades", L"hadse") >= alike(L"Hansen Golf", L"hadse") && alike(L"Hansen Golf", L"hadse")) return 8;
+    if (mistakesIn(alike(L"Celeste", L"celste")) != 1 || mistakesIn(alike(L"Stardew Valley", L"stardw vally")) != 2) return 9;
     // Folded once for each place in a list; another title there is folded again.
     Titles titles;
     if (titles.at(1, L"Żółw").text != foldGameTitle(L"Żółw") || titles.at(0, L"DOOM™").text != L"doom" || titles.at(1, L"Żółw").text != foldGameTitle(L"Żółw") ||

@@ -57,11 +57,11 @@ Launcher::FoundGames Launcher::findGames(const std::wstring& typed, std::span<co
         for (size_t i = 0; i < games.size(); ++i) {
             if (!offered(games[i])) continue;
             const auto title = folded_titles_.at(i, games[i].name);
-            const int near = title_finder::similar(title.text, title.bits, query, title_finder::mistakesIn(nearest));
-            if (!near || near > nearest || (!hits.empty() && title_finder::match(title.text, title.bits, query))) continue;
+            const int closeness = title_finder::similar(title.text, title.bits, query, title_finder::mistakesIn(nearest));
+            if (!closeness || closeness > nearest || (!hits.empty() && title_finder::match(title.text, title.bits, query))) continue;
             // Two mistakes are of no interest next to one.
-            nearest = std::min(nearest, title_finder::nearness(title_finder::mistakesIn(near), title_finder::kinds));
-            alike.push_back({near, i});
+            nearest = std::min(nearest, title_finder::nearness(title_finder::mistakesIn(closeness), title_finder::kinds));
+            alike.push_back({closeness, i});
         }
         for (const auto& one : alike) {
             if (one.rank > nearest || out.reasons.contains(gameKey(games[one.index]))) continue;
@@ -90,24 +90,24 @@ void Launcher::keepFound(std::vector<Game>& games, const std::wstring& typed) co
     if (query.empty()) return;
     titles_used_ = GetTickCount64();
     const auto reasons = searchReasons(typed);
-    std::vector<int> near(games.size());
+    std::vector<int> closeness(games.size());
     bool any = false;
     for (size_t i = 0; i < games.size(); ++i) {
         const auto title = folded_titles_.at(i, games[i].name);
-        near[i] = title_finder::match(title.text, title.bits, query) || reasons.contains(gameKey(games[i])) ? 1 : 0;
-        any = any || near[i];
+        closeness[i] = title_finder::match(title.text, title.bits, query) || reasons.contains(gameKey(games[i])) ? 1 : 0;
+        any = any || closeness[i];
     }
     if (!any) {
         int nearest = title_finder::nearness(2, title_finder::kinds);
         for (size_t i = 0; i < games.size(); ++i) {
             const auto title = folded_titles_.at(i, games[i].name);
-            near[i] = title_finder::similar(title.text, title.bits, query, title_finder::mistakesIn(nearest));
-            if (near[i]) nearest = std::min(nearest, title_finder::nearness(title_finder::mistakesIn(near[i]), title_finder::kinds));
+            closeness[i] = title_finder::similar(title.text, title.bits, query, title_finder::mistakesIn(nearest));
+            if (closeness[i]) nearest = std::min(nearest, title_finder::nearness(title_finder::mistakesIn(closeness[i]), title_finder::kinds));
         }
-        for (auto& one : near) if (one > nearest) one = 0;
+        for (auto& one : closeness) if (one > nearest) one = 0;
     }
     size_t at = 0;
-    std::erase_if(games, [&](const Game&) { return !near[at++]; });
+    std::erase_if(games, [&](const Game&) { return !closeness[at++]; });
 }
 
 // Why a game stands in the results, when its title does not show it.
