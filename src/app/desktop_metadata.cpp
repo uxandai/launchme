@@ -251,7 +251,7 @@ void Launcher::refreshShownNames() {
     const auto rename = [&](Game& game) {
         if (const auto found = names.find(gameKey(game)); found != names.end()) game.name = found->second;
     };
-    for (auto* games : {&detail_games_, &nested_games_, &search_results_, &crop_games_, &downloads_games_})
+    for (auto* games : {&detail_games_, &nested_games_, &search_results_, &search_library_, &crop_games_, &downloads_games_})
         for (auto& game : *games) rename(game);
     for (auto& card : cards_) if (isGame(card.game)) rename(card.game);
 }

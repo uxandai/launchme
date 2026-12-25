@@ -233,10 +233,12 @@ json::Value Launcher::phoneLibrary(const std::string& list, const std::wstring& 
         if (category.id == list) chosen = &category;
     }
     std::vector<const Game*> found;
-    const auto phrase = foldGameTitle(query);
-    for (const auto& game : chosen ? chosen->games : public_library_)
-        if (shown(game) && !locallyHidden(game) && (phrase.empty() || titleMatch(foldGameTitle(game.name), phrase) > 0)) found.push_back(&game);
-    if (!chosen) std::sort(found.begin(), found.end(), [](const Game* a, const Game* b) { return compareTitles(a->name, b->name) < 0; });
+    const auto& source = chosen ? chosen->games : public_library_;
+    const auto offered = [&](const Game& game) { return shown(game) && !locallyHidden(game); };
+    const bool searched = !foldGameTitle(query).empty();
+    if (searched) found = findGames(query, source, offered, library_most).games; // The nearest first, as on the big screen.
+    else for (const auto& game : source) if (offered(game)) found.push_back(&game);
+    if (!chosen && !searched) std::sort(found.begin(), found.end(), [](const Game* a, const Game* b) { return compareTitles(a->name, b->name) < 0; });
     for (size_t i = 0; i < found.size() && i < library_most; ++i) games.elements.push_back(phoneTile(*found[i]));
     out.properties["lists"] = std::move(lists);
     out.properties["games"] = std::move(games);

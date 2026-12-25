@@ -30,7 +30,7 @@ inline constexpr std::array advanced_ids{
     Id::phone_live_port, Id::phone_remote, Id::phone_keyboard, Id::phone_games, Id::phone_friends, Id::phone_shots,
     // The look, beyond Dostosuj wygląd.
     Id::desktop_poster_glow, Id::sidebar_music, Id::sidebar_store, Id::sidebar_platforms, Id::sidebar_studios, Id::qe_categories, Id::launch_centre,
-    Id::launch_status, Id::emulation_launch_intro, Id::emulation_intros_folder, Id::search_art, Id::home_tiles, Id::add_game_tile, Id::friends_bar,
+    Id::launch_status, Id::emulation_launch_intro, Id::emulation_intros_folder, Id::search_art, Id::search_look, Id::home_tiles, Id::add_game_tile, Id::friends_bar,
     Id::quick_bar_fold, Id::button_idle, Id::panel_borders, Id::console_colors, Id::screen_transitions, Id::tile_entrance, Id::hint_style,
     Id::boot_video_random, Id::boot_video_fill, Id::boot_video_preview, Id::desktop_platform_badges, Id::desktop_gray_uninstalled};
 inline constexpr std::array advanced_pages{Page::service_keys, Page::appearance_all, Page::sound_themes, Page::artwork_sources, Page::prefixes, Page::compat_source,

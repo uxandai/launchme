@@ -351,6 +351,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/tray.cpp
     src/app/quick_resume.cpp
     src/app/recent_searches.cpp
+    src/app/smart_search.cpp
     src/store/game_details.cpp
     src/store/itch.cpp
     src/store/itch_install.cpp

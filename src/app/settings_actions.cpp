@@ -178,6 +178,8 @@ void Launcher::settingsChoose(const Row& row) {
     }
     else if (row.id == Id::artwork_fit)
         settings_.artwork_fit = static_cast<AppSettings::ArtworkFit>(std::clamp(settings_state_.choice, 0, static_cast<int>(artwork_fits.size()) - 1));
+    else if (row.id == Id::search_look)
+        settings_.search_look = settings_state_.choice > 0 ? AppSettings::SearchLook::covers : AppSettings::SearchLook::list;
     else if (row.id == Id::search_art)
         settings_.search_art = static_cast<AppSettings::SearchArt>(std::clamp(settings_state_.choice, 0, static_cast<int>(search_arts.size()) - 1));
     else if (row.id == Id::overlay_key)

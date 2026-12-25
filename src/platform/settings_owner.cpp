@@ -52,7 +52,7 @@ constexpr std::string_view personal_keys[] = {
     "music_resume_tv", "music_theme", "music_tile", "music_track", "music_volume", "notifications_dnd", "overlay_style", "panel_borders", "panel_combined", "panel_icons_left", "pcgw_badges",
     "phone", "phone_friends", "phone_games", "phone_keyboard", "phone_live_port", "phone_port", "phone_remote", "phone_shots", "plugin_notices", "psfive_category_tabs", "psfive_clock", "psfive_compact", "psfive_details", "psfive_dim", "psfive_hide_meta", "psfive_lower", "psfive_size",
     "psfive_summary", "psfive_text", "qe_categories", "quick_bar_fold", "quick_bar_mask", "recent_uninstalled", "screen_transitions",
-    "screensaver", "screensaver_minutes", "screensaver_style", "screenshots_bar", "screenshots_tile", "search_art", "settings_basic", "settings_icons_top", "shelves_category_all",
+    "screensaver", "screensaver_minutes", "screensaver_style", "screenshots_bar", "screenshots_tile", "search_art", "search_look", "settings_basic", "settings_icons_top", "shelves_category_all",
     "shelves_hero_facts", "shelves_lift", "shelves_logo_center", "shelves_posters", "shelves_size", "shelves_steam", "show_battery", "show_categories", "show_companies", "show_developers", "show_discovery_row",
     "show_emulation", "show_launchers", "show_private", "show_publishers", "show_store", "show_uninstalled", "show_updated_row", "show_wifi", "sidebar_order",
     "snitch_colour_icons", "stage_dim", "steam_achievement_toasts", "steam_trailers", "strips_slanted", "studio_libraries", "studio_min_games", "studio_order", "tile_backgrounds",

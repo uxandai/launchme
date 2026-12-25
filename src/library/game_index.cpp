@@ -1,4 +1,5 @@
 #include "game_index.hpp"
+#include "title_finder.hpp"
 #include "../net/json.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unicode_text.hpp"
@@ -292,8 +293,8 @@ std::wstring fold(std::wstring_view text) {
     return result;
 }
 
-std::wstring canonicalGenre(std::wstring_view name) {
-    static const std::pair<std::wstring_view, std::wstring_view> polish[]{
+namespace {
+constexpr std::pair<std::wstring_view, std::wstring_view> polish_genres[]{
         {L"akcja", L"Action"}, {L"akcji", L"Action"}, {L"przygodowa", L"Adventure"}, {L"przygodowe", L"Adventure"}, {L"przygodowka", L"Adventure"},
         {L"przygodowki", L"Adventure"}, {L"strategia", L"Strategy"}, {L"strategie", L"Strategy"}, {L"strategiczna", L"Strategy"}, {L"strategiczne", L"Strategy"},
         {L"symulacja", L"Simulation"}, {L"symulacje", L"Simulation"}, {L"symulator", L"Simulation"}, {L"symulatory", L"Simulation"},
@@ -307,10 +308,30 @@ std::wstring canonicalGenre(std::wstring_view name) {
         {L"karcianka", L"Card Game"}, {L"karcianki", L"Card Game"}, {L"taktyczna", L"Tactical"}, {L"taktyczne", L"Tactical"},
         {L"turowa", L"Turn-Based"}, {L"turowe", L"Turn-Based"}, {L"rytmiczna", L"Rhythm"}, {L"muzyczna", L"Music"}, {L"wczesnydostep", L"Early Access"},
         {L"darmowa", L"Free To Play"}, {L"darmowe", L"Free To Play"}, {L"mmo", L"Massively Multiplayer"}, {L"fantastykanaukowa", L"Sci-fi"},
-        {L"budowanie", L"Building"}, {L"ekonomiczna", L"Economy"}, {L"edukacyjna", L"Education"}, {L"sandboks", L"Sandbox"}};
+        {L"budowanie", L"Building"}, {L"ekonomiczna", L"Economy"}, {L"edukacyjna", L"Education"}, {L"sandboks", L"Sandbox"},
+        {L"edukacyjne", L"Education"}, {L"zrecznosciowa", L"Arcade"}, {L"zrecznosciowe", L"Arcade"}, {L"rodzinna", L"Family"}, {L"rodzinne", L"Family"},
+        {L"planszowka", L"Board Game"}, {L"planszowe", L"Board Game"}, {L"karciana", L"Card Game"}, {L"karciane", L"Card Game"},
+        {L"jednoosobowa", L"Singleplayer"}, {L"jednoosobowe", L"Singleplayer"}, {L"lokalnakooperacja", L"Local Co-Op"}, {L"podzielonyekran", L"Split Screen"},
+        {L"klimatyczna", L"Atmospheric"}, {L"klimatyczne", L"Atmospheric"}, {L"fabularna", L"Story Rich"}, {L"fabularne", L"Story Rich"},
+        {L"relaksujaca", L"Relaxing"}, {L"relaksujace", L"Relaxing"}, {L"trudna", L"Difficult"}, {L"trudne", L"Difficult"}, {L"smieszna", L"Funny"},
+        {L"smieszne", L"Funny"}, {L"sredniowieczna", L"Medieval"}, {L"sredniowieczne", L"Medieval"}, {L"kosmos", L"Space"}, {L"kosmiczna", L"Space"},
+        {L"kosmiczne", L"Space"}, {L"wojenna", L"War"}, {L"wojenne", L"War"}, {L"detektywistyczna", L"Detective"}, {L"detektywistyczne", L"Detective"},
+        {L"postapokaliptyczna", L"Post-apocalyptic"}, {L"postapokaliptyczne", L"Post-apocalyptic"}, {L"rolnicza", L"Farming Sim"}, {L"rolnicze", L"Farming Sim"},
+        {L"budowaniemiasta", L"City Builder"}, {L"pilkanozna", L"Football (Soccer)"}};
+}
+
+std::wstring canonicalGenre(std::wstring_view name) {
     const auto key = fold(name);
-    for (const auto& [word, english] : polish) if (key == word) return std::wstring(english);
+    for (const auto& [word, english] : polish_genres) if (key == word) return std::wstring(english);
     return std::wstring(name);
+}
+
+bool genreMatches(std::wstring_view label, std::wstring_view word) {
+    if (word.size() < 3) return false;
+    if (label.starts_with(word)) return true;
+    for (const auto& [polish, english] : polish_genres)
+        if ((polish == word || (word.size() > 3 && polish.starts_with(word))) && fold(english) == label) return true;
+    return false;
 }
 
 std::wstring genreLabel(std::wstring_view name, bool english) {
@@ -471,15 +492,58 @@ std::vector<std::string> Index::keys() const {
     return result;
 }
 
-std::vector<std::string> Index::withLabel(std::wstring_view word) const {
-    const auto typed = fold(word), english = fold(canonicalGenre(word));
-    if (typed.size() < 3) return {};
-    std::vector<std::string> result;
+std::unordered_map<std::string, Reason> Index::reasons(std::wstring_view typed) const {
+    std::unordered_map<std::string, Reason> result;
+    const auto query = title_finder::query(typed);
+    if (query.text.size() < 2) return result;
+    // "gry logiczne", "horror games": the word for a game says nothing.
+    auto words = query.words;
+    std::erase_if(words, [](const std::wstring& word) { return word == L"gry" || word == L"gra" || word == L"games" || word == L"game"; });
+    if (words.size() > 8) words.clear();
+    const uint32_t every = (1u << words.size()) - 1;
+    // Names repeat from game to game: each is compared once.
+    std::unordered_map<std::wstring_view, int> names;
+    const auto named = [&](const std::wstring& name) {
+        const auto [found, fresh] = names.try_emplace(name, 0);
+        if (fresh) found->second = titleMatch(foldGameTitle(name), query.text);
+        return found->second;
+    };
+    std::unordered_map<std::wstring_view, uint32_t> labels; // Which of the words each means.
+    const auto covers = [&](const std::wstring& label) {
+        const auto [found, fresh] = labels.try_emplace(label, 0);
+        if (!fresh) return found->second;
+        for (size_t from = 0; from < words.size(); ++from) {
+            std::wstring joined; // "open world" is one tag.
+            for (size_t to = from; to < words.size(); ++to) {
+                joined += words[to];
+                if (genreMatches(label, joined)) found->second |= ((1u << (to - from + 1)) - 1) << from;
+            }
+        }
+        return found->second;
+    };
     for (const auto& [key, entry] : entries_) {
-        if (!entry.record.owned) continue;
-        if (std::any_of(entry.folded_labels.begin(), entry.folded_labels.end(), [&](const std::wstring& label) {
-                return label.starts_with(typed) || label == english; }))
-            result.push_back(key);
+        const auto& record = entry.record;
+        if (!record.owned) continue;
+        Reason reason;
+        for (const auto& alias : record.aliases) if (const int score = named(alias); score > reason.score) reason = {Because::alias, alias, score};
+        if (!reason.score && query.text.size() > 2 && !record.franchise.empty())
+            if (const int score = named(record.franchise); score > 1) reason = {Because::series, record.franchise, score};
+        if (!reason.score && every) {
+            uint32_t covered = 0;
+            std::wstring text;
+            // folded_labels: the genres, then the tags.
+            for (size_t i = 0; i < entry.folded_labels.size() && covered != every; ++i) {
+                const auto more = covers(entry.folded_labels[i]) & ~covered;
+                if (!more) continue;
+                covered |= more;
+                text += (text.empty() ? L"" : L" · ") + (i < record.genres.size() ? record.genres[i] : record.tags[i - record.genres.size()]);
+            }
+            if (covered == every) reason = {Because::label, std::move(text), 2};
+        }
+        if (!reason.score)
+            for (const auto* list : {&record.developers, &record.publishers})
+                for (const auto& name : *list) if (const int score = named(name); score > 1 && score > reason.score) reason = {Because::studio, name, score};
+        if (reason.score) result.emplace(key, std::move(reason));
     }
     return result;
 }

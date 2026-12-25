@@ -491,15 +491,15 @@ int main() {
         // round trip, junk keeps the defaults, "accent" means the interface accent.
         const AppSettings defaults;
         if (defaults.button_rgb != 0xF5F5F5 || defaults.button_idle != AppSettings::ButtonIdle::gray ||
-            defaults.tile_entrance != AppSettings::TileEntrance::grow || defaults.focus_gap != AppSettings::FocusGap::none || defaults.search_art != AppSettings::SearchArt::square ||
+            defaults.tile_entrance != AppSettings::TileEntrance::grow || defaults.focus_gap != AppSettings::FocusGap::none || defaults.search_art != AppSettings::SearchArt::square || defaults.search_look != AppSettings::SearchLook::list ||
             defaults.shelves_hero_facts) return 110;
         auto looks = config;
         looks.button_rgb = 0x0070D1; looks.button_idle = AppSettings::ButtonIdle::tinted; looks.tile_entrance = AppSettings::TileEntrance::none;
-        looks.focus_gap = AppSettings::FocusGap::inside; looks.search_art = AppSettings::SearchArt::landscape; looks.shelves_hero_facts = true;
+        looks.focus_gap = AppSettings::FocusGap::inside; looks.search_art = AppSettings::SearchArt::landscape; looks.search_look = AppSettings::SearchLook::covers; looks.shelves_hero_facts = true;
         if (!saveAppSettings(looks, file)) return 111;
         const auto read = loadAppSettings(file);
         if (read.button_rgb != 0x0070D1 || read.button_idle != AppSettings::ButtonIdle::tinted || read.tile_entrance != AppSettings::TileEntrance::none ||
-            read.focus_gap != AppSettings::FocusGap::inside || read.search_art != AppSettings::SearchArt::landscape || !read.shelves_hero_facts) return 112;
+            read.focus_gap != AppSettings::FocusGap::inside || read.search_art != AppSettings::SearchArt::landscape || read.search_look != AppSettings::SearchLook::covers || !read.shelves_hero_facts) return 112;
         looks.button_rgb = 0;
         if (!saveAppSettings(looks, file) || loadAppSettings(file).button_rgb != 0) return 113;
         // 0.5.8: Wydawcy and Developerzy each on its own (the old switch sets both), Najmniej gier (1, 2, 3 or
@@ -520,9 +520,9 @@ int main() {
         // The first version's focus_gap=1 was the outline moved outward.
         if (parseAppSettings("focus_gap=1\n").focus_gap != AppSettings::FocusGap::outside ||
             parseAppSettings("focus_gap=outside\n").focus_gap != AppSettings::FocusGap::outside) return 115;
-        const auto junk = parseAppSettings("button_color=#XYZ123\nbutton_idle=neon\ntile_entrance=spin\nsearch_art=round\nfocus_gap=yes\n");
+        const auto junk = parseAppSettings("button_color=#XYZ123\nbutton_idle=neon\ntile_entrance=spin\nsearch_art=round\nsearch_look=pile\nfocus_gap=yes\n");
         if (junk.button_rgb != defaults.button_rgb || junk.button_idle != defaults.button_idle || junk.tile_entrance != defaults.tile_entrance ||
-            junk.search_art != defaults.search_art || junk.focus_gap != AppSettings::FocusGap::none || !saveAppSettings(config, file)) return 114;
+            junk.search_art != defaults.search_art || junk.search_look != defaults.search_look || junk.focus_gap != AppSettings::FocusGap::none || !saveAppSettings(config, file)) return 114;
     }
     metro.metro_3d = true; // Its 3D effect: off by default, strict 0/1.
     if (AppSettings{}.metro_3d || !parseAppSettings("metro_3d=1\n").metro_3d || parseAppSettings("metro_3d=yes\n").metro_3d ||

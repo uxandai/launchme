@@ -434,6 +434,7 @@ bool parseLookSetting(AppSettings& settings, std::string_view key, std::string_v
         settings.device_menu = value == "full" ? AppSettings::DeviceMenu::full : AppSettings::DeviceMenu::compact;
         return true;
     }
+    if (key == "search_look") settings.search_look = value == "covers" ? AppSettings::SearchLook::covers : AppSettings::SearchLook::list;
     if (key == "search_art") {
         if (value == "square") settings.search_art = AppSettings::SearchArt::square;
         if (value == "poster") settings.search_art = AppSettings::SearchArt::poster;

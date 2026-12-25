@@ -232,7 +232,7 @@ void Launcher::applyGogInstallProgress() {
             game.installation.phase = InstallPhase::allocating;
         if (game.installation.active()) game.installed = false;
     };
-    for (auto* list : {&store_library_, &itch_library_, &store_private_library_, &public_library_, &grouped_library_, &pc_library_, &search_results_, &detail_games_, &store_results_, &private_category_.games})
+    for (auto* list : {&store_library_, &itch_library_, &store_private_library_, &public_library_, &grouped_library_, &pc_library_, &search_results_, &search_library_, &detail_games_, &store_results_, &private_category_.games})
         for (auto& game : *list) update(game);
     for (auto* list : {&categories_, &library_categories_}) for (auto& category : *list) for (auto& game : category.games) update(game);
     for (auto& card : cards_) update(card.game);

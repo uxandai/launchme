@@ -625,8 +625,9 @@ void Launcher::tick() {
         std::chrono::duration<float>(now - settings_edited_).count() >= 0.35f) saveSettings();
     if (searching() && !pluginPageTyping() && !companionTyping() && search_dirty_ && // A plugin's field searches on Enter.
         std::chrono::duration<float>(now - search_edited_).count() >= (screen_ == ScreenMode::store ? 0.40f : 0.16f)) {
-        if (screen_ == ScreenMode::store) searchStore(); else updateSearch();
+        if (screen_ == ScreenMode::store) searchStore(); else updateSearch(true);
     }
+    releaseSearch();
     if (screen_ == ScreenMode::details && !details_loading_ && GetTickCount64() >= next_install_poll_) requestDetails();
     pollPluginPageRefresh();
     pollStoreHub();

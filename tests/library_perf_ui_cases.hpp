@@ -65,6 +65,16 @@ int LauncherUiTest::libraryPerf(HWND window) {
                   << step.worst << " paint=" << draw.mean() << "/" << draw.worst << " still tick=" << still.mean() << " paint=" << still_draw.mean() << " ms, picture slots=" << app.renderer_.pictureSlots() << "\n" << std::flush;
         return step.mean() + draw.mean();
     };
+    if (only == 200) { // Szukaj: what a letter costs, the first over a fresh library and the next ones.
+        for (const wchar_t* typed : {L"s", L"sh", L"shadow", L"shadow star", L"shdaow", L"qqqqqqq"}) {
+            app.openSearch(); app.search_query_ = L"x"; app.updateSearch();
+            Cost letter; app.search_query_ = typed;
+            for (int i = 0; i < 10; ++i) time(letter, [&] { app.updateSearch(true); });
+            std::cout << "perf search " << text_encoding::utf8(typed) << ": " << std::fixed << std::setprecision(2) << letter.mean() << "/" << letter.worst << " ms, " << app.search_total_ << " found\n" << std::flush;
+            app.back();
+        }
+        return 0;
+    }
     // Two backgrounds cross-fading go through the sharpening shader once each, whatever their shapes: once for every
     // strip of a fading edge (0.9.24) brought this view down to a few frames a second.
     app.library_controls_.options.view = library_view::View::overview; app.applyLibraryOptions();

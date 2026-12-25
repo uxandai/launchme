@@ -42,7 +42,7 @@ void Renderer::drawRecentSearches() {
 
 void Renderer::drawFinder() {
     const auto& state = *context_->finder;
-    const finder::Layout layout{viewport_.width, viewport_.height};
+    const finder::Layout layout{viewport_.width, viewport_.height, state.covers, state.aspect};
     target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
     drawBackground();
     drawFrostedBackdrop(1);
@@ -64,7 +64,7 @@ void Renderer::drawFinder() {
     for (size_t i = 0; i < state.groups.size(); ++i) {
         const auto& group = state.groups[i];
         if (i && !group.count) continue;
-        const auto label = group.title + L"  " + std::to_wstring(group.count);
+        const auto label = group.title + L"  " + std::to_wstring(group.count) + (group.more ? L"+" : L"");
         const float w = std::ceil(textAdvance(label, friend_status_font_.Get())) + 34;
         const settings_ui::Rect r{x, chips - 18, x + w, chips + 18};
         finder_chips_[i] = r;
@@ -87,8 +87,35 @@ void Renderer::drawFinder() {
         return at < covers_.size() && covers_[at].bitmap ? &covers_[at] : nullptr;
     };
     const float reach = 26;
-    beginEdgeFade(D2D1::RectF(finder::Layout::margin - 6, layout.listTop() - (state.scroll > 1 ? 8.0f : 34.0f), layout.listRight() + 6, layout.listBottom()), reach);
-    for (int i = 0; i < static_cast<int>(state.rows.size()); ++i) {
+    const float outside = layout.grid() ? 14.0f : 6.0f; // The focused cover and its outline reach past the column.
+    beginEdgeFade(D2D1::RectF(finder::Layout::margin - outside, layout.listTop() - (state.scroll > 1 ? 8.0f : 34.0f), layout.listRight() + outside, layout.listBottom()), reach);
+    // Okładki: the focused one last, over its neighbours.
+    const auto drawCover = [&](int i) {
+        const auto& row = state.rows[static_cast<size_t>(i)];
+        const auto r = layout.row(i, state.scroll);
+        if (r.bottom < layout.listTop() - 10 || r.top > layout.listBottom()) return;
+        const bool focused = i == state.focus && state.action < 0, held = i == state.focus && state.action >= 0;
+        const float lift = focused ? 7.0f : 0.0f, radius = corners::square ? 0.0f : 14.0f;
+        auto art = box(layout.art(i, state.scroll, state.aspect, state.aspect));
+        art = D2D1::RectF(art.left - lift, art.top - lift, art.right + lift, art.bottom + lift);
+        if (auto* image = cardPicture(row.card)) fillPoster(*image, art, radius, reveal(*image), false, nullptr);
+        else draw(ui::IconTile{.r = {art.left, art.top, art.right, art.bottom}, .icon = desktop_ui::glyph::game, .radius = 14});
+        if (focused || held) {
+            brush(uiAccent(focused ? 1.0f : 0.55f));
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(art.left - 4, art.top - 4, art.right + 4, art.bottom + 4), radius + 4, radius + 4), solid_.Get(), 3.0f);
+        }
+        if (!row.kind.empty()) { // Why it was found: over the picture's foot.
+            const float w = std::min(art.right - art.left - 16, std::ceil(textAdvance(row.kind, toast_sub_font_.Get())) + 22), y = art.bottom - 24;
+            const OwnColours own(*this);
+            brush(D2D1::ColorF(0.02f, 0.024f, 0.03f, 0.84f));
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(art.left + 8, y - 14, art.left + 8 + w, y + 14), 14, 14), solid_.Get());
+            labelLine(row.kind, art.left + 19, y, w - 20, toast_sub_font_.Get(), gray(0.95f));
+        }
+        labelLine(row.title, r.left + 2, r.bottom - finder::Layout::cover_title * 0.5f + 5 + lift * 0.5f, r.right - r.left - 4, settings_body_font_.Get(), gray(focused || held ? 0.98f : 0.70f));
+    };
+    for (int i = 0; i < std::min(state.covers, static_cast<int>(state.rows.size())); ++i) if (i != state.focus) drawCover(i);
+    if (layout.cover(state.focus) && state.focus < static_cast<int>(state.rows.size())) drawCover(state.focus);
+    for (int i = std::max(0, state.covers); i < static_cast<int>(state.rows.size()); ++i) {
         const auto& row = state.rows[static_cast<size_t>(i)];
         const auto r = layout.row(i, state.scroll);
         if (r.bottom < layout.listTop() - 10 || r.top > layout.listBottom()) continue;
@@ -97,7 +124,7 @@ void Renderer::drawFinder() {
         if (flipped() && (focused || held)) { brush(gray(1, focused ? 0.13f : 0.06f)); target_->FillRoundedRectangle(corners::rect(box(r), 18, 18), solid_.Get()); }
         const float mid = (r.top + r.bottom) * 0.5f;
         const bool game = row.card >= 0 || (row.picture && !row.round);
-        const float widest = std::max(1.0f, state.aspect); // Pictures and icons stand in the middle of one column, the words start after it.
+        const float widest = layout.grid() ? 1.0f : std::max(1.0f, state.aspect); // Pictures and icons stand in the middle of one column, the words start after it.
         const auto art = box(layout.art(i, state.scroll, game ? state.aspect : 1.0f, widest));
         const float column = layout.art(i, state.scroll, widest, widest).right + 18;
         if (auto* image = cardPicture(row.card)) fillPoster(*image, art, corners::square ? 0.0f : 8.0f, reveal(*image), false, nullptr);
@@ -119,6 +146,28 @@ void Renderer::drawFinder() {
     const auto& preview = state.preview;
     const auto pane = layout.preview();
     draw(ui::Card{.r = pane, .radius = 20});
+    const int count = static_cast<int>(preview.actions.size());
+    const auto drawActions = [&](bool listed) { // A list has its icons and words in one column, two in a row stand centred.
+        for (int i = 0; i < count; ++i) {
+            const auto& action = preview.actions[static_cast<size_t>(i)];
+            const auto r = box(layout.action(i, count));
+            const auto ink = drawButton(r, state.action == i ? 1.0f : 0.0f, 1, false);
+            const float mid = (r.top + r.bottom) * 0.5f, label = std::min(r.right - r.left - 64, std::ceil(textAdvance(action.title, settings_body_font_.Get())) + 2);
+            const float start = listed ? r.left + 20 : (r.left + r.right - label - 30) * 0.5f;
+            desktopGlyph(action.icon, start + 9, mid, 19, action.on && state.action != i ? uiAccent() : ink);
+            labelLine(action.title, start + (listed ? 36.0f : 30.0f), mid, label, settings_body_font_.Get(), ink);
+        }
+    };
+    if (layout.grid()) { // The covers are the picture: here only words and what can be done.
+        const float left = pane.left + 22, width = pane.right - pane.left - 44;
+        textGroup(preview.title, preview.facts, left, pane.top + 20, width, category_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.64f), 1, true);
+        drawActions(true);
+        float words = (count ? layout.action(count - 1, count).bottom : pane.top + 80) + 22;
+        if (!preview.note.empty()) { draw(ui::Chip{.text = preview.note, .left = left, .y = words + 14, .font = toast_sub_font_.Get()}); words += 44; }
+        const float room = pane.bottom - 18 - words;
+        if (room > 44) paragraph(preview.text, left, words, width, settings_body_font_.Get(), gray(0.70f), static_cast<int>(room / 22));
+        return;
+    }
     const auto picture = box(layout.picture());
     const auto at = static_cast<size_t>(std::max(0, preview.card));
     Cover* scene = preview.card >= 0 ? (at < heroes_.size() && heroes_[at].bitmap ? &heroes_[at] : nullptr) : placeImage(preview_at, preview.picture);
@@ -147,16 +196,7 @@ void Renderer::drawFinder() {
     }
     textGroup(preview.title, preview.facts, left, picture.bottom + 18, width, category_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.64f), 1, true);
     const float words = picture.bottom + 78;
-    const int count = static_cast<int>(preview.actions.size());
     const float room = layout.action(0, count).top - 14 - words;
     if (room > 22) paragraph(preview.text, left, words, width, settings_body_font_.Get(), gray(0.74f), std::max(1, static_cast<int>(room / 22)));
-    for (int i = 0; i < count; ++i) {
-        const auto& action = preview.actions[static_cast<size_t>(i)];
-        const auto r = box(layout.action(i, count));
-        const auto ink = drawButton(r, state.action == i ? 1.0f : 0.0f, 1, false);
-        const float mid = (r.top + r.bottom) * 0.5f, label = std::min(r.right - r.left - 64, std::ceil(textAdvance(action.title, settings_body_font_.Get())) + 2);
-        const float start = (r.left + r.right - label - 30) * 0.5f;
-        desktopGlyph(action.icon, start + 9, mid, 19, action.on && state.action != i ? uiAccent() : ink);
-        labelLine(action.title, start + 30, mid, label, settings_body_font_.Get(), ink);
-    }
+    drawActions(false);
 }

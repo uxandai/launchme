@@ -25,8 +25,14 @@ constexpr float wheel_step = 92;
 bool Launcher::finderShown() const { return screen_ == ScreenMode::search && !desktopActive(); }
 finder::Layout Launcher::finderLayout() const {
     const auto view = renderer_.viewport();
-    return {view.width, view.height};
+    finder::Layout layout{view.width, view.height};
+    if (settings_.search_look == AppSettings::SearchLook::covers) {
+        layout.aspect = finderAspect();
+        layout.covers = finder_.covers;
+    }
+    return layout;
 }
+float Launcher::finderAspect() const { return libraryGridLandscape() ? landscape_grid::aspect : libraryGridPosters() ? 2.0f / 3.0f : 1.0f; }
 // The focused row, when it is not a game.
 const QuickItem* Launcher::finderItem() const {
     if (!finderShown() || recentSearchesShown() || finder_.focus < 0 || finder_.focus >= static_cast<int>(finder_.rows.size())) return nullptr;
@@ -42,14 +48,21 @@ void Launcher::finderOpened() {
 }
 
 // What matches besides the games, best first within each group.
-std::vector<QuickItem> Launcher::finderItems(const std::wstring& typed) {
+// `alike`: names typed with mistakes too.
+std::vector<QuickItem> Launcher::finderItems(const std::wstring& typed, bool alike) {
     std::vector<QuickItem> items;
-    const auto query = foldGameTitle(typed);
+    const auto words = title_finder::query(typed);
+    const auto& query = words.text;
     if (query.empty()) return items;
     struct Found { int score; QuickItem item; };
     std::vector<Found> found;
+    const auto matched = [&](const std::wstring& title) {
+        const auto folded = foldGameTitle(title);
+        if (const int score = titleMatch(folded, query)) return score;
+        return alike && title_finder::similar(folded, title_finder::letters(folded), words, 1) ? 1 : 0;
+    };
     const auto offer = [&](QuickItem::Kind kind, const std::wstring& title, std::wstring detail, wchar_t icon, std::string target) {
-        const int score = titleMatch(foldGameTitle(title), query);
+        const int score = matched(title);
         if (!score || std::any_of(found.begin(), found.end(), [&](const Found& one) { return one.item.target == target; })) return;
         QuickItem item;
         item.kind = kind; item.title = title; item.detail = std::move(detail); item.icon = icon; item.target = std::move(target);
@@ -103,7 +116,7 @@ std::vector<QuickItem> Launcher::finderItems(const std::wstring& typed) {
     }
     if (profileAllows(profiles::Action::friends)) {
         for (const auto& person : friends_.friends) {
-            const int score = titleMatch(foldGameTitle(person.name), query);
+            const int score = matched(person.name);
             if (!score) continue;
             QuickItem item;
             item.kind = QuickItem::Kind::person; item.title = person.name; item.detail = friend_networks::statusText(person); item.icon = glyph::people; item.target = std::to_string(person.id);
@@ -160,17 +173,25 @@ void Launcher::finderBuild() {
     if (const auto* item = finderItem()) kept = item->target;
     const bool had = !finder_.rows.empty() && !typed;
     finder_.query = search_shown_query_;
-    finder_.items = finderItems(search_shown_query_);
+    finder_.items = finderItems(search_shown_query_, false);
+    const auto found = [&] { return std::count_if(finder_.items.begin(), finder_.items.end(), [](const QuickItem& item) { return item.kind != QuickItem::Kind::store; }); };
+    if (cards_.empty() && !found()) finder_.items = finderItems(search_shown_query_, true); // Nothing at all: a mistake in the name of a place, a collection or a friend.
     finder_.counts = {};
-    finder_.counts[finder::games] = static_cast<int>(cards_.size());
+    finder_.counts[finder::games] = static_cast<int>(cards_.size()); // Those listed; search_total_ may be more.
     for (const auto& item : finder_.items) ++finder_.counts[static_cast<size_t>(groupOf(item.kind))];
     for (int i = 1; i < finder::group_count; ++i) finder_.counts[0] += finder_.counts[static_cast<size_t>(i)];
     if (finder_.group && !finder_.counts[static_cast<size_t>(finder_.group)]) finder_.group = 0;
     finder_.rows.clear();
     std::array<size_t, finder::group_count> taken{};
     const bool only = std::count_if(finder_.counts.begin() + 1, finder_.counts.end(), [](int count) { return count > 0; }) < 2; // One group: nothing to leave room for.
-    const auto room = [&](int group) { return finder_.group == group || (!finder_.group && only) || (!finder_.group && taken[static_cast<size_t>(group)]++ < shown_of[static_cast<size_t>(group)]); };
+    // Okładki: two rows of them. Their number belongs to the layout, which is asked how many stand in a row.
+    const bool covers = settings_.search_look == AppSettings::SearchLook::covers;
+    finder_.covers = 0;
+    auto shown = shown_of;
+    if (covers) shown[finder::games] = static_cast<size_t>(finderLayout().columns()) * 2;
+    const auto room = [&](int group) { return finder_.group == group || (!finder_.group && only) || (!finder_.group && taken[static_cast<size_t>(group)]++ < shown[static_cast<size_t>(group)]); };
     for (size_t i = 0; i < cards_.size() && room(finder::games); ++i) finder_.rows.push_back({static_cast<int>(i), -1});
+    if (covers) finder_.covers = static_cast<int>(finder_.rows.size());
     for (size_t i = 0; i < finder_.items.size(); ++i) if (room(groupOf(finder_.items[i].kind))) finder_.rows.push_back({-1, static_cast<int>(i)});
     if (!had) { finder_.focus = 0; finder_.action = -1; finder_.scroll = finder_.scroll_target = 0; }
     else for (size_t i = 0; i < finder_.rows.size(); ++i) {
@@ -217,14 +238,27 @@ std::vector<finder::Act> Launcher::finderActionList() const {
 void Launcher::finderMove(int amount) {
     const int count = static_cast<int>(finder_.rows.size());
     const int step = amount < 0 ? -1 : 1;
-    if (finder_.action >= 0) { // Among the preview's actions, two in a row.
-        const int next = finder_.action + 2 * step, actions = static_cast<int>(finderActionList().size());
+    const auto layout = finderLayout();
+    if (finder_.action >= 0) { // Among the preview's actions, two in a row (Okładki: a list).
+        const int next = finder_.action + (layout.grid() ? step : 2 * step), actions = static_cast<int>(finderActionList().size());
         if (next < 0 || next >= actions) { navigationBoundary(); return; }
         finder_.action = next; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
     if (grid_back_focus_) {
         if (step > 0 && count) { grid_back_focus_ = false; finderFocus(0, true); } else navigationBoundary();
+        return;
+    }
+    if (layout.grid() && finder_.focus <= finder_.covers && finder_.covers) { // Up and down the rows of covers, and to the rows under them.
+        const int columns = layout.columns(), at = finder_.focus;
+        int next = at + step;
+        if (at == finder_.covers) { if (step < 0) next = (finder_.covers - 1) / columns * columns; }
+        else if (step < 0) next = at < columns ? -1 : at - columns;
+        else if (at / columns == (finder_.covers - 1) / columns) next = finder_.covers;
+        else next = std::min(at + columns, finder_.covers - 1);
+        if (next < 0) { grid_back_focus_ = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else if (next >= count) navigationBoundary();
+        else finderFocus(next, true);
         return;
     }
     if (step < 0 && finder_.focus <= 0) { grid_back_focus_ = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
@@ -235,7 +269,15 @@ void Launcher::finderMove(int amount) {
 void Launcher::finderSide(int amount) {
     const int actions = finderLayout().wide() ? static_cast<int>(finderActionList().size()) : 0;
     int next = finder_.action;
-    if (finder_.action < 0) next = amount > 0 && actions && !grid_back_focus_ ? 0 : -2;
+    if (const auto layout = finderLayout(); layout.grid()) { // Along a row of covers, then to the actions; Left from them back.
+        if (grid_back_focus_) { navigationBoundary(); return; }
+        if (finder_.action < 0 && layout.cover(finder_.focus)) {
+            const int column = finder_.focus % layout.columns();
+            if (amount < 0 && !column) { navigationBoundary(); return; }
+            if (amount < 0 || (column + 1 < layout.columns() && finder_.focus + 1 < finder_.covers)) { finderFocus(finder_.focus + (amount < 0 ? -1 : 1), true); return; }
+        }
+        next = amount < 0 ? (finder_.action < 0 ? -2 : -1) : finder_.action < 0 && actions ? 0 : -2;
+    } else if (finder_.action < 0) next = amount > 0 && actions && !grid_back_focus_ ? 0 : -2;
     else if (amount < 0) next = finder_.action % 2 ? finder_.action - 1 : -1;
     else next = finder_.action % 2 == 0 && finder_.action + 1 < actions ? finder_.action + 1 : -2;
     if (next == -2) { navigationBoundary(); return; }
@@ -329,7 +371,7 @@ bool Launcher::finderClick(float x, float y, bool double_click) {
     if (layout.back().contains(x, y)) { back(); return true; }
     if (recentSearchesShown() || double_click) return false;
     if (layout.field().contains(x, y)) {
-        if (!search_query_.empty() && x > layout.field().right - 52) { search_query_.clear(); search_after_ = 0; updateSearch(); }
+        if (!search_query_.empty() && x > layout.field().right - 52) { search_query_.clear(); search_after_ = 0; updateSearch(true); }
         return true;
     }
     if (const int chip = renderer_.finderChip(x, y); chip >= 0) { finderGroup(chip); return true; }
@@ -408,7 +450,7 @@ const Launcher::CardsInstalling& Launcher::cardsInstalling() {
 // Where a card stands: its picture in the row (the game's menu and its launch start from it).
 void Launcher::finderTarget(size_t card, float& x, float& y, float& size, float& aspect) const {
     const auto layout = finderLayout();
-    aspect = libraryGridLandscape() ? landscape_grid::aspect : libraryGridPosters() ? 2.0f / 3.0f : 1.0f;
+    aspect = finderAspect();
     const auto row = std::find_if(finder_.rows.begin(), finder_.rows.end(), [&](const auto& one) { return one.card == static_cast<int>(card); });
     const auto art = layout.art(row == finder_.rows.end() ? static_cast<int>(card) : static_cast<int>(row - finder_.rows.begin()), finder_.scroll, aspect, std::max(1.0f, aspect));
     x = art.left; y = art.top; size = art.bottom - art.top;
@@ -422,9 +464,9 @@ void Launcher::finderContext(ViewContext& context) {
     view.query = search_query_; view.placeholder = tr(L"Gra, kolekcja, ustawienie, znajomy…"); view.caret = searchCaret();
     view.back = grid_back_focus_;
     if (!recentSearchesShown() && !search_shown_query_.empty()) {
-        for (int i = 0; i < finder::group_count; ++i) view.groups.push_back({tr(group_names[i]), finder_.counts[static_cast<size_t>(i)]});
+        for (int i = 0; i < finder::group_count; ++i) view.groups.push_back({tr(group_names[i]), finder_.counts[static_cast<size_t>(i)], i <= finder::games && search_total_ > cards_.size()});
         view.group = finder_.group; view.focus = grid_back_focus_ ? -1 : finder_.focus; view.action = finder_.action; view.scroll = finder_.scroll;
-        view.aspect = libraryGridLandscape() ? landscape_grid::aspect : libraryGridPosters() ? 2.0f / 3.0f : 1.0f;
+        view.aspect = finderAspect();
         const auto facts = [&](const Game& game) {
             std::wstring text = activePlatformName(game);
             const auto add = [&](const std::wstring& part) { if (!part.empty()) text += (text.empty() ? L"" : L"  ·  ") + part; };
@@ -433,6 +475,7 @@ void Launcher::finderContext(ViewContext& context) {
             return text;
         };
         const auto layout = finderLayout();
+        view.covers = layout.covers;
         for (size_t i = 0; i < finder_.rows.size(); ++i) {
             const auto& row = finder_.rows[i];
             finder::Row shown;
@@ -440,7 +483,7 @@ void Launcher::finderContext(ViewContext& context) {
             if (r.bottom < layout.listTop() - 10 || r.top > layout.listBottom()) { view.rows.push_back(std::move(shown)); continue; } // Out of sight: only its place.
             if (row.card >= 0) {
                 const auto& game = cards_[static_cast<size_t>(row.card)].game;
-                shown.title = game.name; shown.text = facts(game); shown.card = row.card; shown.icon = glyph::game;
+                shown.title = game.name; shown.text = facts(game); shown.card = row.card; shown.icon = glyph::game; shown.kind = searchNote(game);
             } else {
                 const auto& item = finder_.items[static_cast<size_t>(row.item)];
                 shown.title = item.title; shown.text = item.detail; shown.icon = item.icon;
@@ -487,6 +530,7 @@ void Launcher::finderContext(ViewContext& context) {
             if (details) { add(gameReleaseYear(details->release_date)); add(details->genres.substr(0, details->genres.find(L','))); }
             add(facts(game));
             preview.text = gameSummary(game);
+            preview.note = searchNote(game);
         }
     }
     context.finder = &view;

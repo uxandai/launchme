@@ -443,7 +443,7 @@ private:
     void hideStudio(const std::string& key);
     void moveStudio(const std::string& key, int direction);
     void desktopFilterStudio(const std::wstring& name, std::optional<studios::Role> role = std::nullopt);
-    std::unordered_set<std::string> studioSearch(const std::wstring& typed, std::vector<std::pair<std::wstring, size_t>>* names = nullptr) const;
+    std::vector<std::pair<std::wstring, size_t>> studioSearch(const std::wstring& typed) const;
     bool studioBoard() const { return screen_ == ScreenMode::library && studioCategory(library_category_); }
     static bool studioCategory(const std::string& id) { return id == "publishers" || id == "developers"; }
     // Szukaj gier: the last searches that opened a game (recent_searches.txt), listed under the empty field.
@@ -922,7 +922,19 @@ private:
     void bindSimilarCovers(bool& needs_paint);
     void tickDetailsMedia(float dt, bool& needs_paint);
     float details_scroll_ = 0; // Szczegóły moved up to the strips (details_layout::Layout::scroll).
-    void updateSearch();
+    // The games a typed text finds (src/app/smart_search.cpp).
+    struct FoundGames {
+        std::vector<const Game*> games; // The nearest first, at most as many as asked for.
+        size_t total = 0;
+        std::unordered_map<std::string, game_index::Reason> reasons; // Those whose title does not say why, by key.
+        std::unordered_set<std::string> similar;                     // Titles typed with mistakes.
+    };
+    FoundGames findGames(const std::wstring& typed, std::span<const Game> games, const std::function<bool(const Game&)>& offered, size_t most, bool recent_first = false) const;
+    std::unordered_map<std::string, game_index::Reason> searchReasons(const std::wstring& typed) const;
+    void keepFound(std::vector<Game>& games, const std::wstring& typed) const;
+    std::wstring searchNote(const Game& game) const;
+    void updateSearch(bool typed = false); // typed: only the text changed, not the library.
+    void releaseSearch();
     void buildShelves();
     void buildSettingsRows();
     void settingsAppearanceRows();
@@ -979,6 +991,7 @@ private:
     std::vector<SettingsHit> settings_hits_;
     // Szukaj in the TV mode (src/app/finder.cpp).
     finder::Layout finderLayout() const;
+    float finderAspect() const; // Of the games' pictures.
     // Szczegóły w oknie (src/ui/details_modal.hpp): the page's canvas, and a point of the screen on it.
     bool detailsWindow() const;
     Viewport detailsView() const;
@@ -986,7 +999,7 @@ private:
     const desktop_ui::QuickItem* finderItem() const; // The focused row, when it is not a game.
     bool finderActions() const;                      // The focus is on what can be done with it.
     void finderOpened();
-    std::vector<desktop_ui::QuickItem> finderItems(const std::wstring& typed);
+    std::vector<desktop_ui::QuickItem> finderItems(const std::wstring& typed, bool alike);
     std::vector<std::pair<size_t, const SettingsHit*>> quickSettings(const std::wstring& typed, size_t most);
     void finderBuild();
     void finderFocus(int row, bool sound);

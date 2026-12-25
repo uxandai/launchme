@@ -217,35 +217,33 @@ void Launcher::moveStudio(const std::string& key, int direction) {
 }
 
 // Search by who made it ("capcom", "ubisoft montreal"), with a logo or not: the games whose
-// developer or publisher has every typed word at a word's start; `names` gets each such name
-// (as the index spells it) with its number of games, most first.
-std::unordered_set<std::string> Launcher::studioSearch(const std::wstring& typed, std::vector<std::pair<std::wstring, size_t>>* names) const {
-    std::unordered_set<std::string> keys;
+// developer or publisher has every typed word at a word's start: each such name (as the index spells it) with its
+// number of games, most first.
+std::vector<std::pair<std::wstring, size_t>> Launcher::studioSearch(const std::wstring& typed) const {
+    std::vector<std::pair<std::wstring, size_t>> names;
     const auto query = foldGameTitle(typed);
-    if (query.size() < 2 || !game_index_) return keys;
+    if (query.size() < 2 || !game_index_) return names;
     std::map<std::wstring, std::pair<std::wstring, size_t>> found; // Folded → spelling, games.
     game_index_->read([&](const game_index::Index& index) {
+        std::unordered_map<std::wstring_view, std::wstring> known; // A name → folded when it matches, else empty. Compared once.
         for (const auto& key : index.keys()) {
             const auto* record = index.get(key);
             if (!record) continue;
-            bool hit = false;
             std::set<std::wstring> counted; // A studio both made and published it: one game.
             for (const auto* list : {&record->developers, &record->publishers})
                 for (const auto& name : *list) {
-                    if (titleMatch(foldGameTitle(name), query) < 2) continue;
-                    hit = true;
-                    auto& entry = found[studios::fold(name)];
+                    const auto [at, fresh] = known.try_emplace(name);
+                    if (fresh && titleMatch(foldGameTitle(name), query) > 1) at->second = studios::fold(name);
+                    if (at->second.empty()) continue;
+                    auto& entry = found[at->second];
                     if (entry.first.empty()) entry.first = name;
-                    if (counted.insert(studios::fold(name)).second) ++entry.second;
+                    if (counted.insert(at->second).second) ++entry.second;
                 }
-            if (hit) keys.insert(key);
         }
     });
-    if (names) {
-        for (auto& [folded, entry] : found) names->push_back(std::move(entry));
-        std::sort(names->begin(), names->end(), [](const auto& a, const auto& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
-    }
-    return keys;
+    for (auto& [folded, entry] : found) names.push_back(std::move(entry));
+    std::sort(names.begin(), names.end(), [](const auto& a, const auto& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
+    return names;
 }
 // The desktop window: a studio's games. With a logo, its own section (unfolded); otherwise every
 // game with that developer or publisher, through the search field.

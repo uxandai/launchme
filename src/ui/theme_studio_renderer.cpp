@@ -179,6 +179,23 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         brush(gray(1, chosen ? 0.8f : 0.25f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f);
         break;
     }
+    case Look::finder: { // The field, then rows with a preview or large covers with a list beside them.
+        const float x0 = left + 14, x1 = right - 14, y0 = top + 14, y1 = bottom - 36, side = index == 0 ? (x1 - x0) * 0.40f : (x1 - x0) * 0.26f;
+        const OwnColours own(*this);
+        sceneColours(chosen ? 1.0f : 0.0f, light_);
+        sceneSlab(x0, y0, x1 - x0, 9, 4.5f, 0.7f);
+        const float split = x1 - side, body = y0 + 15;
+        if (index == 0) {
+            const float h = (y1 - body - 8) / 3;
+            for (int i = 0; i < 3; ++i) sceneSlab(x0, body + static_cast<float>(i) * (h + 4), split - x0 - 6, h, 3, i ? 0.55f : 1.0f);
+            sceneSlab(split, body, side, y1 - body, 5, 0.8f);
+        } else {
+            const float w = (split - x0 - 6 - 8) / 3;
+            for (int i = 0; i < 3; ++i) sceneSlab(x0 + static_cast<float>(i) * (w + 4), body, w, y1 - body, 4, i ? 0.6f : 1.0f);
+            for (int i = 0; i < 4; ++i) sceneSlab(split, body + static_cast<float>(i) * 13, side, 9, 3, i ? 0.55f : 0.9f);
+        }
+        break;
+    }
     case Look::place: { // A row of tiles; the special ones floating, first or last.
         const float side = std::min(art_w / 6.0f, art_h * 0.6f), y = art_cy - side * 0.5f;
         for (int tile = 0; tile < 5; ++tile) {

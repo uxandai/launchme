@@ -49,7 +49,7 @@ void Launcher::updateSteamInstallations(const LibraryMessage& library) {
             if (catalog) { game.kind = GameKind::catalog; game.catalog_available = available; }
         } else { game.installed = false; game.installation = {}; }
     };
-    for (auto* list : {&public_library_, &grouped_library_, &pc_library_, &search_results_, &detail_games_, &store_results_, &uninstalled_library_})
+    for (auto* list : {&public_library_, &grouped_library_, &pc_library_, &search_results_, &search_library_, &detail_games_, &store_results_, &uninstalled_library_})
         for (auto& game : *list) update(game);
     for (auto* list : {&categories_, &library_categories_}) for (auto& category : *list) for (auto& game : category.games) update(game);
     for (auto& card : cards_) update(card.game);

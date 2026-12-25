@@ -158,6 +158,7 @@
         std::array<int, finder::group_count> counts{};
         std::vector<Row> rows;
         int group = 0, focus = 0, action = -1;
+        int covers = 0; // Okładki: the first rows, as large covers.
         float scroll = 0, scroll_target = 0;
         finder::State view; // Drawn.
     } finder_;

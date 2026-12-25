@@ -819,7 +819,15 @@
     std::shared_ptr<WakeSignal> steam_rescan_ = std::make_shared<WakeSignal>();
     // Wakes the PC store watcher (shutdown); it rescans only after a store's data changed.
     std::shared_ptr<WakeSignal> pc_watch_wake_ = std::make_shared<WakeSignal>();
+    static constexpr size_t search_most = 500; // Games listed; a letter alone finds most of a library.
     std::vector<Game> search_results_;
+    std::vector<Game> search_library_; // With the apps in it; empty: grouped_library_ is what is searched.
+    bool search_library_ready_ = false;
+    size_t search_total_ = 0;
+    std::unordered_map<std::string, game_index::Reason> search_reasons_;
+    std::unordered_set<std::string> search_similar_;
+    mutable title_finder::Titles folded_titles_; // Of the list searched last.
+    mutable uint64_t titles_used_ = 0;
     std::wstring search_shown_query_; // The query search_results_ answer: another one starts from the top.
     std::vector<std::wstring> category_titles_;
     Category private_category_; // Title follows the language in buildShelves().

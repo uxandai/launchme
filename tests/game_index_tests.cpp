@@ -311,6 +311,18 @@ int index() {
     if (hits.empty() || hits[0]->key != "steam:620") return 73;
     if (index.lookup(L"Wiedzmin 3").empty() || index.lookup(L"Doom").front()->key != "steam:2280" || index.lookup(L"Portal 2 GOTY Edition").front()->key != "steam:620" ||
         !index.lookup(L"Zelda").empty()) return 74;
+    // Why a game answers a search: tags and genres (all the words, in Polish too), its studio, its series.
+    const auto why = [&](const wchar_t* typed, const char* key) -> std::optional<Reason> {
+        auto found_for = index.reasons(typed);
+        const auto at = found_for.find(key);
+        return at == found_for.end() ? std::nullopt : std::optional<Reason>(at->second);
+    };
+    if (const auto one = why(L"open world rpg", "gog:1"); !one || one->by != Because::label || index.reasons(L"open world rpg").size() != 1) return 170;
+    if (const auto one = why(L"przygodowe", "gog:1"); !one || one->by != Because::label || one->name != L"Adventure" || !why(L"przygod", "steam:620")) return 171;
+    if (const auto one = why(L"metroidv", "shortcut:7"); !one || one->name != L"Metroidvania" || !why(L"gry metroidvania", "shortcut:7")) return 172;
+    if (const auto one = why(L"cd projekt", "gog:1"); !one || one->by != Because::studio || one->name != L"CD PROJEKT RED") return 173;
+    if (const auto one = why(L"portal", "steam:620"); !one || one->by != Because::series) return 174;
+    if (!index.reasons(L"rpg qqqq").empty() || !index.reasons(L"").empty() || !index.reasons(L"gry").empty() || why(L"open world retro", "gog:1")) return 175;
     // Statistics.
     auto stats = index.stats(Group::genre, 3);
     if (stats.total != 5 || stats.played != 3 || stats.never_played != 2 || stats.dated != 4 || stats.buckets.empty() || stats.buckets[0].name != L"Action" ||

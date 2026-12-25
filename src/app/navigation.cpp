@@ -228,7 +228,7 @@ void Launcher::openSearch() {
     grid_back_focus_ = false;
     search_query_.clear(); search_after_ = 0;
     loadRecentSearches(); recent_search_focus_ = -1; clear_history_confirm_ = false;
-    search_results_.clear(); search_shown_query_.clear();
+    search_results_.clear(); search_shown_query_.clear(); search_library_ready_ = false;
     search_dirty_ = false;
     grid_scroll_ = 0;
     closeQuick();
@@ -562,23 +562,6 @@ void Launcher::eraseSearchCharacter(bool repeated) {
     search_dirty_ = true;
     search_edited_ = std::chrono::steady_clock::now();
     InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-void Launcher::updateSearch() {
-    search_dirty_ = false;
-    indexVersions();
-    grouped_library_ = collapsedLibrary();
-    if (appsShown()) { // The apps are found too, though Wszystkie gry leaves them out.
-        auto searched = grouped_library_;
-        for (const auto& game : public_library_) if (appEntry(game)) searched.push_back(game);
-        search_results_ = searchPublicGames(searched, search_query_, private_shelf_);
-    } else search_results_ = searchPublicGames(grouped_library_, search_query_, private_shelf_);
-    // A typed change starts from the top; a rebuild in the background (scans, resolved names, art)
-    // keeps the cards, the scroll and the focus on its game (rebuildCards keys them by the query).
-    if (search_query_ != search_shown_query_) grid_scroll_ = 0;
-    search_shown_query_ = search_query_;
-    rebuildCards(false);
-    finderBuild();
 }
 
 // Details as laid out on screen (ui/game_details_layout.hpp): Back at the top left, the rating,

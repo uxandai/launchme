@@ -229,6 +229,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "shelves_logo_center=" << settings.shelves_logo_center << '\n';
     output << "shelves_size=" << settings.shelves_size << '\n';
     output << "shelves_lift=" << settings.shelves_lift << '\n';
+    output << "search_look=" << (settings.search_look == AppSettings::SearchLook::covers ? "covers" : "list") << '\n';
     output << "search_art=" << (settings.search_art == AppSettings::SearchArt::poster ? "poster" :
                                 settings.search_art == AppSettings::SearchArt::landscape ? "landscape" : "square") << '\n';
     {

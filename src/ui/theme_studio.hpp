@@ -24,7 +24,7 @@ inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tapeta"
 // cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button.
 enum class Kind { cards, toggle, slider, action };
 // How a card is drawn.
-enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, hint, art, place, idle, overlay, scheme, corners, top, backdrop, menu };
+enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, hint, art, place, idle, overlay, scheme, corners, top, backdrop, menu, finder };
 
 struct Card { std::wstring label; uint32_t color = 0; };
 struct Option {
@@ -129,7 +129,7 @@ struct Layout {
     // Cards: width and height by look; they wrap to more lines when the list is too narrow.
     static float cardWidth(Look look) {
         switch (look) {
-        case Look::layout: case Look::menu: return 178;
+        case Look::layout: case Look::menu: case Look::finder: return 178;
         case Look::overlay: return 190;
         case Look::swatch: return 56;
         case Look::font: return 140;
@@ -138,7 +138,7 @@ struct Layout {
     }
     static float cardHeight(Look look) {
         switch (look) {
-        case Look::layout: case Look::menu: return 126;
+        case Look::layout: case Look::menu: case Look::finder: return 126;
         case Look::overlay: return 100;
         case Look::swatch: return 56;
         case Look::font: return 84;

@@ -5643,6 +5643,12 @@ constexpr Entry entries[] = {
     {L"Stabilny: sprawdzone wydania. Beta dostaje nowości wcześniej.", L"Stabil: geprüfte Versionen. Beta bekommt Neues früher."},
     {L"Stabilny", L"Stabil"},
     {L"Beta", L"Beta"},
+    {L"Z serii: ", L"Reihe: "},
+    {L"Podobny tytuł", L"Ähnlicher Titel"},
+    {L"Układ wyszukiwarki", L"Aufbau der Suche"},
+    {L"Lista z podglądem albo duże okładki z listą opcji obok.", L"Eine Liste mit Vorschau oder große Cover mit den Optionen als Liste daneben."},
+    {L"Lista z podglądem", L"Liste mit Vorschau"},
+    {L"Duże okładki", L"Große Cover"},
 };
 } // namespace
 

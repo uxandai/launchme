@@ -670,14 +670,7 @@ void Launcher::rebuildCards(bool preserve_background) {
             const auto& typed = library_controls_.query;
             const auto first = typed.find_first_not_of(L' ');
             const auto trimmed = first == std::wstring::npos ? std::wstring{} : typed.substr(first, typed.find_last_not_of(L' ') - first + 1);
-            const auto query = foldGameTitle(trimmed);
-            std::unordered_set<std::string> labelled;
-            if (!query.empty() && game_index_) {
-                for (auto& key : game_index_->read([&](const game_index::Index& index) { return index.withLabel(trimmed); })) labelled.insert(std::move(key));
-                labelled.merge(studioSearch(trimmed)); // Its developer or publisher.
-            }
-            if (!query.empty())
-                std::erase_if(arranged, [&](const Game& game) { return !titleMatch(foldGameTitle(game.name), query) && !labelled.contains(gameKey(game)); });
+            keepFound(arranged, trimmed);
         }
     }
     const auto& visible = libraryControls() ? arranged : source;

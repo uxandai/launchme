@@ -85,7 +85,7 @@ void Launcher::useRecentSearch() {
     search_after_ = 0;
     recent_search_focus_ = -1;
     audio_.navigate();
-    updateSearch();
+    updateSearch(true);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

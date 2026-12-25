@@ -29,6 +29,7 @@
 #include "../friends/steam_friends.hpp"
 #include "../library/collections.hpp"
 #include "../library/versions.hpp"
+#include "../library/title_finder.hpp"
 #include "../library/shortcuts.hpp"
 #include "../library/store_adapter.hpp"
 #include "../library/pc_platforms.hpp"

@@ -389,14 +389,7 @@ std::vector<Game> Launcher::desktopGames() const {
     applyLibraryFilters(games, options.filters);
     applySmartRules(games, desktop_rules_); // Zaawansowany filtr.
     // Search: the title, a genre/tag the game index knows ("rpg", "roguelike") or its developer or publisher.
-    const auto typed = trimmed(desktop_query_);
-    const auto query = foldGameTitle(typed);
-    if (!query.empty()) {
-        std::unordered_set<std::string> labelled;
-        if (game_index_) for (auto& key : game_index_->read([&](const game_index::Index& index) { return index.withLabel(typed); })) labelled.insert(std::move(key));
-        labelled.merge(studioSearch(typed)); // Or who made it: "capcom", "devolver".
-        std::erase_if(games, [&](const Game& game) { return !titleMatch(foldGameTitle(game.name), query) && !labelled.contains(gameKey(game)); });
-    }
+    keepFound(games, trimmed(desktop_query_));
     return games;
 }
 

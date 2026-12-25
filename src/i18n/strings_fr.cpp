@@ -5643,6 +5643,12 @@ constexpr Entry entries[] = {
     {L"Stabilny: sprawdzone wydania. Beta dostaje nowości wcześniej.", L"Stable : versions éprouvées. La bêta reçoit les nouveautés plus tôt."},
     {L"Stabilny", L"Stable"},
     {L"Beta", L"Bêta"},
+    {L"Z serii: ", L"Série de jeux : "},
+    {L"Podobny tytuł", L"Titre proche"},
+    {L"Układ wyszukiwarki", L"Disposition de la recherche"},
+    {L"Lista z podglądem albo duże okładki z listą opcji obok.", L"Une liste avec aperçu, ou de grandes jaquettes avec les options en liste à côté."},
+    {L"Lista z podglądem", L"Liste avec aperçu"},
+    {L"Duże okładki", L"Grandes jaquettes"},
 };
 } // namespace
 

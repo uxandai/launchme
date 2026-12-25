@@ -287,7 +287,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     key(VK_RETURN); // Bin: the wallpaper goes.
     if (app.settings_.wallpaper != AppSettings::WallpaperKind::none || app.theme_.options[static_cast<size_t>(find(Id::wallpaper_pick))].trash) return 8142;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::other));
-    if (find(Id::panel_borders) < 0 || find(Id::search_art) < 0) return 8123;
+    if (find(Id::panel_borders) < 0 || find(Id::search_art) < 0 || find(Id::search_look) < 0) return 8123;
     if (!capture(L"theme-studio-other.png")) return 8124;
 
     // Save this look, change it, load it back; delete it (twice: the first press asks).

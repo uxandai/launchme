@@ -74,7 +74,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // Interfejs → Zaznaczona okładka: the outline an empty ring away from its tile.
                    focus_gap,
                    // Interfejs → Tryb TV: how tiles appear; the artwork of search results.
-                   tile_entrance, search_art,
+                   tile_entrance, search_art, search_look,
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
                    theme_studio, ready_look,
                    // Opcje układu: the default home's facts under the logo.
@@ -428,6 +428,7 @@ inline constexpr std::array<const wchar_t*, 6> achievement_place_names{trKey(L"P
                                                                        trKey(L"Prawy górny róg"), trKey(L"Na górze pośrodku"), trKey(L"Lewy górny róg")};
 // Indexed like AppSettings::ArtworkFit.
 inline constexpr std::array<const wchar_t*, 3> artwork_fits{trKey(L"Automatycznie"), trKey(L"Cały obraz"), trKey(L"Wypełnij ekran")};
+inline constexpr std::array<const wchar_t*, 2> search_looks{trKey(L"Lista z podglądem"), trKey(L"Duże okładki")}; // AppSettings::SearchLook.
 inline constexpr std::array<const wchar_t*, 3> search_arts{trKey(L"Kwadratowe okładki"), trKey(L"Pionowe plakaty"), trKey(L"Poziome kafle")};
 // Indexed like AppSettings::OverlayKey and AppSettings::OverlayPad.
 inline constexpr std::array<const wchar_t*, 5> overlay_keys{L"Shift+Tab", L"Ctrl+Tab", L"Shift+F1", L"Ctrl+Shift+O", trKey(L"Wyłączony")};

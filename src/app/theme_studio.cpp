@@ -310,6 +310,7 @@ void Launcher::themeBuildOptions() {
     }
     case theme_ui::Tab::looks: break; // Its rows are Cofnij, Zapisz and the saved looks (theme_studio.hpp).
     case theme_ui::Tab::other:
+        if (!desktop_mode_) cards(Id::search_look, Look::finder, L"Układ wyszukiwarki", static_cast<int>(s.search_look), names(search_looks, search_looks.size()));
         cards(Id::search_art, Look::art, L"Grafiki w wyszukiwarce", static_cast<int>(s.search_art), {{tr(artName(0))}, {tr(artName(1))}, {tr(artName(2))}});
         toggle(Id::panel_borders, L"Ramki okien", s.panel_borders);
         toggle(Id::screen_transitions, L"Animacje przejść ekranów", s.screen_transitions);

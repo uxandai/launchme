@@ -48,20 +48,18 @@ void Launcher::desktopQuickUpdate() {
     const auto query = lower(quick.query);
     std::vector<QuickItem> items;
     // Games: the best matches (most recently played first among equals); with no query, the latest played.
-    std::vector<std::pair<int, const Game*>> games;
-    for (const auto& game : grouped_library_) {
-        if (!isGame(game) || (game.visibility != GameVisibility::public_game && !private_shelf_)) continue;
-        if (query.empty() && !game.last_played) continue;
-        if (const int score = matchScore(game.name, query)) games.push_back({score, &game});
-    }
-    const size_t shown = std::min(games.size(), query.empty() ? size_t{4} : max_games);
-    std::partial_sort(games.begin(), games.begin() + static_cast<std::ptrdiff_t>(shown), games.end(), [](const auto& a, const auto& b) {
-        if (a.first != b.first) return a.first > b.first;
-        if (a.second->last_played != b.second->last_played) return a.second->last_played > b.second->last_played;
-        return a.second < b.second; // Same grouped_library_ vector: keep library order for ties.
-    });
-    for (size_t i = 0; i < shown; ++i) {
-        const auto& game = *games[i].second;
+    std::vector<const Game*> games;
+    const auto offered = [&](const Game& game) { return isGame(game) && (game.visibility == GameVisibility::public_game || private_shelf_); };
+    if (query.empty()) {
+        for (const auto& game : grouped_library_) if (game.last_played && offered(game)) games.push_back(&game);
+        const size_t shown = std::min(games.size(), size_t{4});
+        std::partial_sort(games.begin(), games.begin() + static_cast<std::ptrdiff_t>(shown), games.end(), [](const Game* a, const Game* b) {
+            return a->last_played != b->last_played ? a->last_played > b->last_played : a < b; // Same vector: the library's order for ties.
+        });
+        games.resize(shown);
+    } else games = findGames(quick.query, grouped_library_, offered, max_games, true).games;
+    for (const auto* found : games) {
+        const auto& game = *found;
         QuickItem item;
         item.kind = QuickItem::Kind::game;
         item.title = game.name;
@@ -91,8 +89,7 @@ void Launcher::desktopQuickUpdate() {
             ++sections;
         }
         // Who made them, with a logo or not: every game of that developer or publisher (the search field).
-        std::vector<std::pair<std::wstring, size_t>> studios_found;
-        studioSearch(quick.query, &studios_found);
+        const auto studios_found = studioSearch(quick.query);
         size_t studios_shown = 0;
         for (const auto& [name, count] : studios_found) {
             if (studios_shown >= max_sections) break;

@@ -119,8 +119,19 @@ struct Stats {
 std::wstring fold(std::wstring_view text);
 // The English name of a Polish genre/tag word ("przygodowa" → "adventure"); the input when unknown.
 std::wstring canonicalGenre(std::wstring_view name);
+// Whether a typed word, folded, means this genre or tag (folded too): the beginning of its English name or of a
+// Polish one ("roguel", "przygod").
+bool genreMatches(std::wstring_view label, std::wstring_view word);
 // A genre's name for the UI ("Adventure" → "Przygodowe" in Polish).
 std::wstring genreLabel(std::wstring_view name, bool english);
+
+// Why a game answers a search although its title does not.
+enum class Because : uint8_t { alias, series, label, studio }; // The nearest first.
+struct Reason {
+    Because by = Because::label;
+    std::wstring name; // The other title, the series, the genres and tags (English, by " · "), the studio.
+    int score = 0;     // As titleMatch: 4 the best.
+};
 
 class Index {
 public:
@@ -139,9 +150,9 @@ public:
     // Owned games most like `key`: weighted Jaccard over genres, tags, studios and series.
     std::vector<std::pair<const Record*, float>> similar(std::string_view key, size_t limit) const;
     std::vector<std::string> keys() const; // Owned games.
-    // Owned games with a genre or tag that starts with the typed word ("rpg", "strateg",
-    // "przygodowe"); at least three letters. The library's search field uses it.
-    std::vector<std::string> withLabel(std::wstring_view word) const;
+    // Owned games which the typed words mean by something else than their title: another name of theirs, their series,
+    // genres and tags ("roguelike", "horror kooperacja": every word) or who made them. By key.
+    std::unordered_map<std::string, Reason> reasons(std::wstring_view typed) const;
     // Every owned game's release date as yyyymmdd (Date::sortKey) by key; undated ones left out.
     std::unordered_map<std::string, int> releases() const;
     size_t size() const { return entries_.size(); }

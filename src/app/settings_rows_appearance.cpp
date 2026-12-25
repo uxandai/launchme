@@ -462,6 +462,9 @@ void Launcher::settingsAppearanceRows() {
     add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
             L"",
             {}, settings_.details_media});
+    choiceRow(Id::search_look, tr(L"Układ wyszukiwarki"),
+              tr(L"Lista z podglądem albo duże okładki z listą opcji obok."),
+              search_looks, static_cast<int>(settings_.search_look));
     choiceRow(Id::search_art, tr(L"Grafiki w wyszukiwarce"),
               L"",
               search_arts, static_cast<int>(settings_.search_art));
