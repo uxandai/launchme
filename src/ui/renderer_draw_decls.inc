@@ -126,6 +126,17 @@ private:
         Renderer& renderer_;
         bool before_;
     };
+    // What is drawn while it lives is moved (over the transform there is) and see-through.
+    struct Moved {
+        Moved(Renderer& renderer, const D2D1_MATRIX_3X2_F& way, float alpha);
+        ~Moved();
+        Moved(const Moved&) = delete;
+        Moved& operator=(const Moved&) = delete;
+    private:
+        Renderer& renderer_;
+        D2D1_MATRIX_3X2_F before_{};
+        bool layer_ = false;
+    };
     // Shadows and dims are black in both; on a light page a lighter one does the same.
     float shadowAlpha(float alpha) const { return light_ ? alpha * 0.42f : alpha; }
     float dimAlpha(float alpha) const { return light_ ? alpha * 0.26f : alpha; } // What lies under a dialog.

@@ -241,6 +241,7 @@ public:
     static int versionMerge(HWND window);
     static int launchSets(HWND window);
     static int setupWindow(HWND window);
+    static int microMotion(HWND window);
     static int descriptionTranslation(HWND window);
     static int companionAssets(HWND window);
     static int companionOllama(HWND window);

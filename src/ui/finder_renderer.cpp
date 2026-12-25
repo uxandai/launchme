@@ -89,16 +89,64 @@ void Renderer::drawFinder() {
     const float reach = 26;
     const float outside = layout.grid() ? 14.0f : 6.0f; // The focused cover and its outline reach past the column.
     beginEdgeFade(D2D1::RectF(finder::Layout::margin - outside, layout.listTop() - (state.scroll > 1 ? 8.0f : 34.0f), layout.listRight() + outside, layout.listBottom()), reach);
+    // Another letter: what is still found glides to its new place, what is new fades in, the rest fades where it stood.
+    std::vector<uint64_t> keys;
+    if (moves()) {
+        std::unordered_map<uint64_t, uint64_t> twins; // The same title twice (two stores): each its own.
+        for (const auto& row : state.rows) {
+            const uint64_t key = std::hash<std::wstring>{}(row.title) ^ (row.card >= 0 ? 0x9E3779B97F4A7C15ull : row.person + row.icon);
+            keys.push_back(key + 0x5851F42D4C957F2Dull * twins[key]++);
+        }
+    }
+    if (!moves() || finder_frame_ + 2 < frame_seq_) { finder_from_.clear(); finder_gone_.clear(); finder_moved_at_ = {}; }
+    else if (keys != finder_keys_) {
+        finder_from_.clear(); finder_gone_.clear();
+        for (auto& seen : finder_seen_) {
+            finder_from_[seen.key] = D2D1::Point2F(seen.at.left, seen.at.top);
+            if (std::find(keys.begin(), keys.end(), seen.key) == keys.end()) finder_gone_.push_back(std::move(seen));
+        }
+        finder_moved_at_ = std::chrono::steady_clock::now();
+    }
+    finder_keys_ = std::move(keys);
+    finder_frame_ = frame_seq_;
+    finder_seen_.clear();
+    const bool moving = moves() && finder_moved_at_ != std::chrono::steady_clock::time_point{} && motionAge(finder_moved_at_) < 0.2f;
+    const auto eased = [&](float seconds) { return 1 - std::pow(1 - std::min(1.0f, motionAge(finder_moved_at_) / seconds), 3.0f); };
+    const float come = moving ? eased(0.2f) : 1.0f, gone = moving ? eased(0.12f) : 1.0f;
+    if (moving) ui_animating_ = true; else finder_gone_.clear();
+    // On its way for as long as `way` lives; remembers where it stands.
+    const auto place = [&](int i, settings_ui::Rect r, std::optional<Moved>& way) {
+        if (!moves()) return;
+        auto& seen = finder_seen_.emplace_back();
+        seen.key = finder_keys_[static_cast<size_t>(i)]; seen.row = state.rows[static_cast<size_t>(i)]; seen.at = r;
+        if (come >= 1) return;
+        const auto from = finder_from_.find(seen.key);
+        if (from == finder_from_.end()) { way.emplace(*this, D2D1::IdentityMatrix(), come); return; }
+        const float x = (from->second.x - r.left) * (1 - come), y = (from->second.y - r.top) * (1 - come);
+        seen.at = {r.left + x, r.top + y, r.right + x, r.bottom + y};
+        way.emplace(*this, D2D1::Matrix3x2F::Translation(x, y), 1.0f);
+    };
+    // What the row looks like, should it be gone from the next list.
+    const auto keep = [&](const D2D1_RECT_F& art, float column, const Cover* image, bool cover, bool from_card) {
+        if (finder_seen_.empty() || !moves()) return;
+        auto& seen = finder_seen_.back();
+        seen.art = art; seen.column = column; seen.cover = cover; seen.from_card = from_card;
+        if (image) seen.picture = *image;
+    };
     // Okładki: the focused one last, over its neighbours.
     const auto drawCover = [&](int i) {
         const auto& row = state.rows[static_cast<size_t>(i)];
         const auto r = layout.row(i, state.scroll);
         if (r.bottom < layout.listTop() - 10 || r.top > layout.listBottom()) return;
         const bool focused = i == state.focus && state.action < 0, held = i == state.focus && state.action >= 0;
+        std::optional<Moved> way;
+        place(i, r, way);
         const float lift = focused ? 7.0f : 0.0f, radius = corners::square ? 0.0f : 14.0f;
         auto art = box(layout.art(i, state.scroll, state.aspect, state.aspect));
         art = D2D1::RectF(art.left - lift, art.top - lift, art.right + lift, art.bottom + lift);
-        if (auto* image = cardPicture(row.card)) fillPoster(*image, art, radius, reveal(*image), false, nullptr);
+        auto* const image = cardPicture(row.card);
+        keep(art, 0, image, true, true);
+        if (image) fillPoster(*image, art, radius, reveal(*image), false, nullptr);
         else draw(ui::IconTile{.r = {art.left, art.top, art.right, art.bottom}, .icon = desktop_ui::glyph::game, .radius = 14});
         if (focused || held) {
             brush(uiAccent(focused ? 1.0f : 0.55f));
@@ -113,22 +161,13 @@ void Renderer::drawFinder() {
         }
         labelLine(row.title, r.left + 2, r.bottom - finder::Layout::cover_title * 0.5f + 5 + lift * 0.5f, r.right - r.left - 4, settings_body_font_.Get(), gray(focused || held ? 0.98f : 0.70f));
     };
-    for (int i = 0; i < std::min(state.covers, static_cast<int>(state.rows.size())); ++i) if (i != state.focus) drawCover(i);
-    if (layout.cover(state.focus) && state.focus < static_cast<int>(state.rows.size())) drawCover(state.focus);
-    for (int i = std::max(0, state.covers); i < static_cast<int>(state.rows.size()); ++i) {
-        const auto& row = state.rows[static_cast<size_t>(i)];
-        const auto r = layout.row(i, state.scroll);
-        if (r.bottom < layout.listTop() - 10 || r.top > layout.listBottom()) continue;
-        const bool focused = i == state.focus && state.action < 0, held = i == state.focus && state.action >= 0;
+    const auto drawRow = [&](const finder::Row& row, settings_ui::Rect r, D2D1_RECT_F art, float column, Cover* image, bool from_card, bool focused, bool held) {
         draw(ui::Card{.r = r, .radius = 18, .lit = focused ? 1.0f : held ? 0.45f : 0.0f});
         if (flipped() && (focused || held)) { brush(gray(1, focused ? 0.13f : 0.06f)); target_->FillRoundedRectangle(corners::rect(box(r), 18, 18), solid_.Get()); }
         const float mid = (r.top + r.bottom) * 0.5f;
         const bool game = row.card >= 0 || (row.picture && !row.round);
-        const float widest = layout.grid() ? 1.0f : std::max(1.0f, state.aspect); // Pictures and icons stand in the middle of one column, the words start after it.
-        const auto art = box(layout.art(i, state.scroll, game ? state.aspect : 1.0f, widest));
-        const float column = layout.art(i, state.scroll, widest, widest).right + 18;
-        if (auto* image = cardPicture(row.card)) fillPoster(*image, art, corners::square ? 0.0f : 8.0f, reveal(*image), false, nullptr);
-        else if (auto* own = placeImage(rows_at + static_cast<size_t>(i % 40), row.picture)) fillImage(*own, art, corners::square ? 0.0f : row.round ? (art.bottom - art.top) * 0.5f : 8.0f, reveal(*own));
+        if (image && from_card) fillPoster(*image, art, corners::square ? 0.0f : 8.0f, reveal(*image), false, nullptr);
+        else if (image) fillImage(*image, art, corners::square ? 0.0f : row.round ? (art.bottom - art.top) * 0.5f : 8.0f, reveal(*image));
         else if (row.person) friendPicture(row.person, row.title, FriendNetwork::steam, D2D1::RectF(art.left + 6, art.top + 6, art.right - 6, art.bottom - 6), 1);
         else if (row.icon) draw(ui::IconTile{.r = {art.left + (game ? 0.0f : 4.0f), art.top + 4, art.right - (game ? 0.0f : 4.0f), art.bottom - 4}, .icon = row.icon, .radius = 14});
         float right = r.right - 20;
@@ -138,6 +177,31 @@ void Renderer::drawFinder() {
             right -= w + 14;
         }
         textGroup(row.title, row.text, column, mid, right - column, menu_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.62f), 1);
+    };
+    for (auto& seen : finder_gone_) {
+        const Moved going(*this, D2D1::IdentityMatrix(), 1 - gone);
+        auto* const image = seen.picture.bitmap ? &seen.picture : nullptr;
+        if (!seen.cover) drawRow(seen.row, seen.at, seen.art, seen.column, image, seen.from_card, false, false);
+        else if (image) fillPoster(*image, seen.art, corners::square ? 0.0f : 14.0f, 1, false, nullptr);
+    }
+    for (int i = 0; i < std::min(state.covers, static_cast<int>(state.rows.size())); ++i) if (i != state.focus) drawCover(i);
+    if (layout.cover(state.focus) && state.focus < static_cast<int>(state.rows.size())) drawCover(state.focus);
+    for (int i = std::max(0, state.covers); i < static_cast<int>(state.rows.size()); ++i) {
+        const auto& row = state.rows[static_cast<size_t>(i)];
+        const auto r = layout.row(i, state.scroll);
+        if (r.bottom < layout.listTop() - 10 || r.top > layout.listBottom()) continue;
+        const bool focused = i == state.focus && state.action < 0, held = i == state.focus && state.action >= 0;
+        const bool game = row.card >= 0 || (row.picture && !row.round);
+        const float widest = layout.grid() ? 1.0f : std::max(1.0f, state.aspect); // Pictures and icons stand in the middle of one column, the words start after it.
+        const auto art = box(layout.art(i, state.scroll, game ? state.aspect : 1.0f, widest));
+        const float column = layout.art(i, state.scroll, widest, widest).right + 18;
+        auto* image = cardPicture(row.card);
+        const bool from_card = image != nullptr;
+        if (!image) image = placeImage(rows_at + static_cast<size_t>(i % 40), row.picture);
+        std::optional<Moved> way;
+        place(i, r, way);
+        keep(art, column, image, false, from_card);
+        drawRow(row, r, art, column, image, from_card, focused, held);
     }
     endEdgeFade();
     if (!layout.wide()) return;

@@ -209,11 +209,33 @@ void Renderer::drawCustomGameEditor() {
         } else {
             textGroup(heading, subtitle, left, panel.top + 52, panel.right - left - Layout::pad, settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1);
         }
+        int chosen = -1;
+        for (int which = 0; which < layout.tab_count; ++which) if (layout.tab_order[static_cast<size_t>(which)] == ui.tab) chosen = which;
+        auto& slide = tab_slide_;
+        if (!moves() || chosen < 0 || slide.tab < 0 || slide.count != layout.tab_count || slide.last_frame + 2 < frame_seq_) slide = {chosen, layout.tab_count};
+        else if (slide.tab != chosen) {
+            slide.way = chosen > slide.tab ? 24.0f : -24.0f;
+            slide.tab = chosen; slide.from_left = slide.left; slide.from_right = slide.right; slide.started = std::chrono::steady_clock::now();
+        }
+        slide.last_frame = frame_seq_;
+        const float slid = slide.way == 0 ? 1.0f : std::min(1.0f, motionAge(slide.started) / 0.18f), eased = 1 - std::pow(1 - slid, 3.0f);
+        if (slid >= 1) slide.way = 0;
+        if (chosen >= 0) { slide.left = std::lerp(slide.from_left, layout.tab(chosen).left, eased); slide.right = std::lerp(slide.from_right, layout.tab(chosen).right, eased); }
+        if (slid < 1) { // The lit one on its way, the names it passes turning dark under it.
+            ui_animating_ = true;
+            const auto to = layout.tab(chosen);
+            drawButtonFocus(D2D1::RectF(slide.left, to.top, slide.right, to.bottom), 1);
+        }
         for (int which = 0; which < layout.tab_count; ++which) {
             const auto r = layout.tab(which);
             const auto tab = layout.tab_order[static_cast<size_t>(which)];
             const bool on = ui.tab == tab;
-            const auto ink = on ? drawButton(rect(r), 1, 1, false) : gray(0.80f);
+            auto ink = on && slid >= 1 ? drawButton(rect(r), 1, 1, false) : gray(0.80f);
+            if (slid < 1) {
+                const float under = std::clamp(1 - std::abs(slide.left + slide.right - r.left - r.right) * 0.5f / 90, 0.0f, 1.0f);
+                const auto lit = buttonInk(1);
+                ink = D2D1::ColorF(std::lerp(ink.r, lit.r, under), std::lerp(ink.g, lit.g, under), std::lerp(ink.b, lit.b, under), ink.a);
+            }
             const auto name = tabLabel(ui, tab);
             const float text = std::min(textAdvance(name, menu_font_.Get()), r.right - r.left - 62), x = (r.left + r.right - text - 30) * 0.5f;
             desktopGlyph(tabIcon(ui, tab), x + 10, middle(r), 19, ink);
@@ -225,6 +247,11 @@ void Renderer::drawCustomGameEditor() {
         }
     } else {
         tvDialogFrame(panel, heading, subtitle);
+    }
+    std::optional<Moved> page_in; // Another tab: its page comes from the side the tab lies on.
+    if (layout.tabs && tab_slide_.way != 0) {
+        const float left = std::pow(1 - std::min(1.0f, motionAge(tab_slide_.started) / 0.17f), 3.0f);
+        page_in.emplace(*this, D2D1::Matrix3x2F::Translation(tab_slide_.way * left, 0), 1 - left);
     }
 
     if (layout.pills) {
@@ -730,6 +757,7 @@ void Renderer::drawCustomGameEditor() {
         const auto error = layout.error();
         textLine(ui.error.empty() ? ui.note : ui.error, error.left, middle(error), error.right - error.left, body, ui.error.empty() && !ui.note_failed ? gray(0.70f) : palette::danger());
     }
+    page_in.reset();
     if (ui.subpage()) {
         const auto r = layout.button(Item::page_back);
         const auto ink = drawButton(rect(r), 0, 1, false, false, true);

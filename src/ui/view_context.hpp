@@ -315,6 +315,7 @@ struct ViewContext {
     std::wstring settings_title;
     std::wstring settings_parent; // A page opened from a page: that page's title (its way back); empty: the category.
     int settings_hover_row = -1, settings_preview_option = -1;
+    float enter_hold = 0;    // 0..1 while A / Enter is held on a tile: its frame charging until the menu opens.
     float settings_hold = 0; // 0..1 while A / Enter is held on a home row (Ekran główny i kolekcje): its lift charging.
     int settings_flash_row = -1; // Row flashed 3 times after jumping from Settings search.
     float settings_flash_level = 0;

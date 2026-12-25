@@ -324,6 +324,11 @@ void Launcher::paint(bool overlay) {
         context.settings_picker_choice = settings_picker_choice_;
     }
     context.settings_hover_row = settings_hover_row_;
+    if (enter_held_ && !menu_open_ && !overlay && !cards_.empty()) { // A tap opens the game and shows nothing of it.
+        constexpr float tap = 0.09f;
+        const float held = std::chrono::duration<float>(std::chrono::steady_clock::now() - enter_started_).count();
+        context.enter_hold = std::clamp((held - tap) / (enter_hold_seconds - tap), 0.0f, 1.0f);
+    }
     if (settings_hold_)
         context.settings_hold = std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - settings_hold_started_).count() / enter_hold_seconds, 0.0f, 1.0f);
     if (const float flash = settingsFlashLevel(std::chrono::steady_clock::now()); flash > 0.001f) {

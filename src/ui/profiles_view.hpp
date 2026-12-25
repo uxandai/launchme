@@ -24,6 +24,10 @@ struct View {
     bool opaque = false; // At the start: nothing of the last person's launcher shows through.
     float alpha = 1, pick = 0; // pick: 0 the row of people … 1 the PIN pad.
     float time = 0;
+    float wrong = -1;    // Seconds since a wrong PIN.
+    int wrong_dots = 0;  // How many digits it had.
+    bool refused = false; // The message says that the PIN was not taken.
+    bool still = false;  // Without animations: red, no shake.
     float backdrop = 0;  // The pointed person's own wallpaper (Renderer::setSignInImage, or the preview video), 0..1.
     bool video = false;
     uint32_t accent = 0; // Their colour; 0: this interface's.

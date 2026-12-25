@@ -73,7 +73,8 @@ void Renderer::drawCropEditor() {
         drawGrid(pr, grid_alpha);
         if (state.control == -1 && !context_->desktop_window) // Unified cover outline on the preview.
             drawPreviewOutline(D2D1::RectF(preview.left - 4, preview.top - 4, preview.right + 4, preview.bottom + 4), 16.0f);
-    } else text(state.loading || state.error.empty() ? std::wstring(tr(L"Wczytywanie…")) : state.error, preview.left, preview.top + layout.size() * 0.4f,
+    } else if (state.loading || state.error.empty()) drawSkeletonRect(D2D1::RectF(preview.left, preview.top, preview.right, preview.bottom), 16);
+    else text(state.error, preview.left, preview.top + layout.size() * 0.4f,
                 preview.right - preview.left, 110, menu_font_.Get(), muted);
     const auto title = layout.title();
     settings_heading_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);

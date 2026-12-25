@@ -453,11 +453,13 @@ void Renderer::drawLogo(const Cover& logo, D2D1_RECT_F dest, float opacity, cons
 
 void Renderer::drawHero() {
     if (cards_->empty()) return;
-    if (gameKey((*cards_)[selected_].game).empty()) return;
     // A store's, console's or studio's tile is its own logo: no name over the row as well.
     const auto kind = (*cards_)[selected_].game.kind;
-    if (kind == GameKind::platform || kind == GameKind::pc_platform) return;
-    const float fade = smoothFade(detail_) * (1.0f - smoothFade(context_->category_menu_progress));
+    const auto key = kind == GameKind::platform || kind == GameKind::pc_platform ? std::string{} : gameKey((*cards_)[selected_].game);
+    const float menu = 1.0f - smoothFade(context_->category_menu_progress), fade = smoothFade(detail_) * menu;
+    const float named = std::max(fade, heroNameChange(key) * menu); // The name is there before the background has changed.
+    drawLeavingHeroName(menu);
+    if (key.empty()) return;
     const float inset = context_->category_rail ? category_rail::Layout{viewport_.width, viewport_.height}.right() : 0;
     const auto& logo = logos_[selected_];
     // With the facts under it (Opcje układu → Informacje pod logo) the logo stands on a raised line.
@@ -482,14 +484,18 @@ void Renderer::drawHero() {
         const float factor = std::min(510.0f / ink_width, most_height / ink_height);
         const float width = ink_width * factor, height = ink_height * factor;
         if (centered) left = middle - width * 0.5f;
-        const float top = (context_->mist_top ? context_->mist_bottom + 32 : facts ? facts_base - height : box_bottom - box_height + (box_height - height) / 2) + (1.0f - fade) * 8.0f;
-        drawLogo(logo, D2D1::RectF(left, top, left + width, top + height), fade * reveal(logo), source);
+        const float top = (context_->mist_top ? context_->mist_bottom + 32 : facts ? facts_base - height : box_bottom - box_height + (box_height - height) / 2) + (1.0f - named) * 8.0f;
+        drawLogo(logo, D2D1::RectF(left, top, left + width, top + height), named * reveal(logo), source);
+        if (hero_name_.logo.bitmap != logo.bitmap) hero_name_.logo = logo;
+        hero_name_.at = D2D1::RectF(left, top, left + width, top + height); hero_name_.source = source; hero_name_.alpha = named * reveal(logo);
         center = left + width * 0.5f;
     } else if (context_->mist_top || context_->title_text || (!context_->logo_pending && !logo.decoding)) { // Wait for the lookup/download as well as decoding.
         const auto& name = (*cards_)[selected_].game.name;
         const float box = viewport_.width - inset - 185;
         if (centered) left = middle - std::min(box, textAdvance(name, hero_font_.Get())) * 0.5f;
-        text(name, left - 2, (context_->mist_top ? context_->mist_bottom + 28 : (facts ? 165.0f : 205.0f) - pushed) + (1 - fade) * 12, box, 92, hero_font_.Get(), color(0.93f, 0.96f, 0.95f, fade));
+        const float top = (context_->mist_top ? context_->mist_bottom + 28 : (facts ? 165.0f : 205.0f) - pushed) + (1 - named) * 12;
+        text(name, left - 2, top, box, 92, hero_font_.Get(), color(0.93f, 0.96f, 0.95f, named));
+        hero_name_.logo = {}; hero_name_.text = name; hero_name_.at = D2D1::RectF(left - 2, top, left - 2 + box, top + 92); hero_name_.alpha = named;
         center = left - 2 + std::min(box, textAdvance(name, hero_font_.Get())) * 0.5f;
     }
     if (facts) {

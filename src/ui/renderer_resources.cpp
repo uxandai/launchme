@@ -411,6 +411,7 @@ void Renderer::discardTarget() {
     // An achievement toast's bitmaps: a new target may reuse the old one's address, so the pointer check alone is not enough.
     toast_icon_.Reset(); toast_icon_target_ = nullptr; toast_backdrop_.Reset(); toast_backdrop_source_ = nullptr;
     kept_hero_.bitmap.Reset(); kept_hero_.brush.Reset();
+    dropMovingPictures();
     art_frames_.clear(); // The slots lose their bitmaps below; the launcher hands frames in again.
     for (auto& animation : artwork_animations_) { animation.bitmap.Reset(); animation.brush.Reset(); }
     hero_shown_.bitmap.Reset(); hero_leaving_ = {}; hero_mix_ = 1; // The shown picture comes back from its slot.

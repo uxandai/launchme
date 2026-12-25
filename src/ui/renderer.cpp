@@ -284,6 +284,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             if (scanning_ || cards.empty()) drawEmptyState();
             else if (context.xmb) drawXmb();
             else {
+                drawLeavingCards();
                 for (size_t i = 0; i < cards.size(); ++i) if (i != selected_) drawCard(cards[i], i);
                 const float focus = smoothFade(context.launch_progress);
                 if (focus > 0.001f) {

@@ -736,6 +736,11 @@ void Launcher::rebuildCards(bool preserve_background) {
             if (screen_ == ScreenMode::shelves) categories_[category_].selected = selected_;
         }
     stampMacBuilds();
+    // A game or a few gone (hidden, no longer a favourite): they fade, then the others close up.
+    if (same_list && !previous.empty() && previous.size() <= 4 && fadesWanted()) {
+        for (const auto& [key, index] : previous) renderer_.leaveCard(old_cards[index], index);
+        cards_wait_ = 0.06f;
+    }
     if (same_list) renderer_.remapCovers(from, preserve_background);
     else renderer_.resetCovers(cards_.size(), preserve_background);
     shelf_cards_category_ = shelf_id;

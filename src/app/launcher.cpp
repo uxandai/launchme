@@ -1036,9 +1036,11 @@ void Launcher::tick() {
             card.parked = false;
             card.x = target_x; card.y = target_y + (grid ? grid_lag_ : 0); card.size = target_size; card.emphasis = emphasis;
         }
-        card.x += (target_x - card.x) * ease_x;
-        card.y += (target_y - card.y) * ease_y;
-        card.size += (target_size - card.size) * ease_size;
+        if (cards_wait_ <= 0) {
+            card.x += (target_x - card.x) * ease_x;
+            card.y += (target_y - card.y) * ease_y;
+            card.size += (target_size - card.size) * ease_size;
+        }
         card.emphasis += (emphasis - card.emphasis) * ease_size;
         if (std::abs(card.emphasis - emphasis) > 0.002f) needs_paint = true;
         const bool steelbook = libraryCoverflow() || (libraryListPlus() && libraryPresentation().list_plus_steelbook);
@@ -1072,6 +1074,8 @@ void Launcher::tick() {
             std::abs(card.size - target_size) > 0.12f || card.opacity < 0.995f)
             needs_paint = true;
     }
+    if (cards_wait_ > 0) { cards_wait_ -= dt; needs_paint = true; }
+    if (enter_held_ && !menu_open_ && !cards_.empty()) needs_paint = true; // The held tile charges.
     // The fresh screen's wave has played: later rebuilds (another shelf, a filter) start at once.
     if (entrance_lead_ && !desktop && !cards_.empty() && arrived_ > 2.2f) entrance_lead_ = false;
     // The start-up intro plays once: on the first PSfive row, not after another screen or category.

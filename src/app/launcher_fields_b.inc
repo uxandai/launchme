@@ -63,6 +63,7 @@
     bool volume_initialized_ = false;
     VolumeLevel last_volume_;
     bool enter_held_ = false;
+    float cards_wait_ = 0; // Seconds the row still stands while a game that left it fades (rebuildCards).
     bool pad_enter_hold_ = false; // enter_held_ was started by A on the pad; its release ends it.
     osk::State keyboard_;
     float keyboard_progress_ = 0; // Slide-in of the on-screen keyboard.

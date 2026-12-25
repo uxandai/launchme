@@ -123,3 +123,114 @@ void Renderer::rollCount(uint64_t key, const std::wstring& text, float left, flo
     textLine(text, left, cy + height * (1 - t), width, font, in, DWRITE_TEXT_ALIGNMENT_CENTER);
     target_->PopAxisAlignedClip();
 }
+
+// ---- Things on their way -------------------------------------------------------------------------------------------
+float Renderer::motionAge(std::chrono::steady_clock::time_point from) const {
+#ifdef LAUNCHME_UI_TEST
+    (void)from;
+    return motion_at_for_test >= 0 ? motion_at_for_test : 10.0f;
+#else
+    return since(from);
+#endif
+}
+
+Renderer::Moved::Moved(Renderer& renderer, const D2D1_MATRIX_3X2_F& way, float alpha) : renderer_(renderer), layer_(alpha < 0.999f) {
+    renderer_.target_->GetTransform(&before_);
+    renderer_.target_->SetTransform(way * before_);
+    if (layer_) renderer_.target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), std::max(0.0f, alpha)), nullptr);
+}
+Renderer::Moved::~Moved() {
+    if (layer_) renderer_.target_->PopLayer();
+    renderer_.target_->SetTransform(before_);
+}
+
+// A / Enter held on a tile: it gives way a little and its frame is drawn round it, closed when the menu opens.
+float Renderer::holdScale(bool held) {
+    if (!moves()) return 1;
+    return 1 - 0.04f * smoothHover(0x7A01u, held && context_->enter_hold > 0);
+}
+
+void Renderer::drawHoldCharge(ID2D1Geometry* shape, float alpha) {
+    const float share = context_->enter_hold;
+    float length = 0;
+    if (!shape || share <= 0 || alpha < 0.004f || FAILED(shape->ComputeLength(nullptr, &length)) || length <= 0) return;
+    ui_animating_ = true;
+    ComPtr<ID2D1PathGeometry> path;
+    ComPtr<ID2D1GeometrySink> sink;
+    if (FAILED(factory_->CreatePathGeometry(path.GetAddressOf())) || FAILED(path->Open(sink.GetAddressOf()))) return;
+    const int steps = std::max(2, static_cast<int>(length * share / 5));
+    for (int i = 0; i <= steps; ++i) {
+        D2D1_POINT_2F point{}, tangent{};
+        shape->ComputePointAtLength(length * share * static_cast<float>(i) / static_cast<float>(steps), nullptr, &point, &tangent);
+        if (i) sink->AddLine(point); else sink->BeginFigure(point, D2D1_FIGURE_BEGIN_HOLLOW);
+    }
+    sink->EndFigure(D2D1_FIGURE_END_OPEN);
+    if (FAILED(sink->Close())) return;
+    brush(uiAccent(alpha));
+    target_->DrawGeometry(path.Get(), solid_.Get(), 5.0f, roundStroke());
+}
+
+// Another game: the name shown so far is let go; how far the new one has come (0: only with the background, as after a screen change).
+float Renderer::heroNameChange(const std::string& key) {
+    const bool fresh = !moves() || hero_name_frame_ + 2 < frame_seq_;
+    hero_name_frame_ = frame_seq_;
+    if (fresh) { hero_name_ = {key}; hero_name_left_ = {}; hero_name_quick_ = false; }
+    else if (key != hero_name_.key) {
+        hero_name_left_ = std::exchange(hero_name_, HeroName{key});
+        hero_name_at_ = std::chrono::steady_clock::now();
+        hero_name_quick_ = true;
+    }
+    if (!hero_name_quick_) return 0;
+    const float age = motionAge(hero_name_at_);
+    if (age < 0.28f) ui_animating_ = true;
+    return easeOut((age - 0.04f) / 0.24f);
+}
+
+void Renderer::drawLeavingHeroName(float alpha) {
+    auto& name = hero_name_left_;
+    if (name.alpha <= 0) return;
+    const float gone = easeOut(motionAge(hero_name_at_) / 0.12f), ink = name.alpha * (1 - gone) * alpha;
+    if (gone >= 0.999f) { name = {}; return; }
+    ui_animating_ = true;
+    auto at = name.at; at.top -= 6 * gone; at.bottom -= 6 * gone;
+    if (name.logo.bitmap) drawLogo(name.logo, at, ink, name.source);
+    else text(name.text, at.left, at.top, at.right - at.left, at.bottom - at.top, hero_font_.Get(), D2D1::ColorF(0.93f, 0.96f, 0.95f, ink));
+}
+
+void Renderer::leaveCard(const GameCard& card, size_t index) {
+    if (index >= covers_.size() || card.opacity < 0.3f || card.size <= 0 || card.parked) return;
+    std::erase_if(leaving_cards_, [&](const auto& gone) { return motionAge(gone.started) >= 0.14f; }); // Where no row draws them they only wait here.
+    const bool square = std::abs(card.aspect - 1) < 0.01f;
+    const Cover* picture = index < posters_.size() && posters_[index].bitmap && !square ? &posters_[index] : covers_[index].bitmap ? &covers_[index] : nullptr;
+    if (!picture) return;
+    leaving_cards_.push_back({D2D1::RectF(card.x, card.y, card.x + card.width(), card.y + card.size), *picture, card.opacity, std::chrono::steady_clock::now()});
+}
+
+void Renderer::drawLeavingCards() {
+    std::erase_if(leaving_cards_, [&](const auto& card) { return !moves() || motionAge(card.started) >= 0.14f; });
+    for (auto& card : leaving_cards_) {
+        ui_animating_ = true;
+        const float left = 1 - easeOut(motionAge(card.started) / 0.14f), scale = 0.86f + 0.14f * left;
+        const float x = (card.at.right - card.at.left) * (1 - scale) * 0.5f, y = (card.at.bottom - card.at.top) * (1 - scale) * 0.5f;
+        const auto r = D2D1::RectF(card.at.left + x, card.at.top + y, card.at.right - x, card.at.bottom - y);
+        if (const auto shape = tileShape(r, tile_shape_)) fillImage(card.picture, r, 0, left * card.alpha, false, shape.Get());
+    }
+}
+
+std::pair<float, float> Renderer::listWait(uint32_t key, bool loading) {
+    auto& wait = list_waits_[key];
+    if (!wait.last_frame || wait.last_frame + 2 < frame_seq_) wait = {};
+    wait.last_frame = frame_seq_;
+    if (loading != wait.loading) { wait.loading = loading; wait.at = std::chrono::steady_clock::now(); }
+    const float age = motionAge(wait.at);
+    if (loading) {
+        const float in = age < 0.15f ? 0.0f : moves() ? easeOut((age - 0.15f) / 0.16f) : 1.0f;
+        wait.shown |= in > 0;
+        ui_animating_ = true;
+        return {in, 0.0f};
+    }
+    if (!wait.shown || !moves() || age >= 0.16f) { wait.shown = false; return {0.0f, 1.0f}; }
+    ui_animating_ = true;
+    const float in = easeOut(age / 0.16f);
+    return {1 - in, in};
+}

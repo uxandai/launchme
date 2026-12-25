@@ -469,9 +469,21 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
     } else {
         y += 8;
     }
+    const bool fetching = list.items.empty() && list.all_items.empty() && list.loading;
+    const auto [outline, shown] = listWait(0x7831u, fetching);
+    constexpr int outlined = 6;
+    if (outline > 0) // The list's outline until it is here.
+        for (int i = 0; i < outlined; ++i) {
+            const float at = y + 60.0f * static_cast<float>(i), words = left + 62;
+            drawSkeletonRect(D2D1::RectF(left + 8, at + 7, left + 48, at + 47), 6, outline);
+            drawSkeletonRect(D2D1::RectF(words, at + 11, words + 170 + 40 * static_cast<float>(i % 3), at + 23), 6, outline);
+            drawSkeletonRect(D2D1::RectF(words, at + 31, words + 300 - 50 * static_cast<float>(i % 2), at + 41), 5, outline);
+        }
+    if (fetching) { desktop_sheet_height_ = y + 60.0f * outlined - top + 20; return; }
+    std::optional<Moved> arriving;
+    if (shown < 1) arriving.emplace(*this, D2D1::IdentityMatrix(), shown);
     if (list.items.empty()) {
         const std::wstring empty = !list.all_items.empty() ? std::wstring(tr(L"Brak osiągnięć w tej kategorii."))
-                                 : list.loading ? std::wstring(tr(L"Wczytywanie…"))
                                  : !list.message.empty() ? list.message
                                  : std::wstring(tr(L"Lista osiągnięć nie jest dostępna."));
         textLine(empty, left, y + 10, right - left, desktop_font_.Get(), palette::muted());

@@ -35,6 +35,9 @@ struct ProfilesState {
         std::wstring message;
         std::function<void()> approved; // An administrator's PIN is asked for this instead of a person.
         float alpha = 0, time = 0;
+        float wrong = -1;       // Seconds since a wrong PIN: its dots shake, red, and go.
+        int wrong_dots = 0;
+        std::wstring refused;   // What was said then: that message is red, others are not.
         // Each person's own wallpaper (their settings): the pointed one's is behind them. One at a time: it goes
         // dark, then the next one comes up.
         struct Backdrop { bool video = false; std::filesystem::path file; uint32_t accent = 0; };

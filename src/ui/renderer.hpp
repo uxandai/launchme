@@ -464,6 +464,11 @@ public:
     bool screenSnapshotForTest() const { return screen_frame_ != nullptr || screen_ui_target_ != nullptr; }
     bool frame_fade_for_test = false; // Fades run in tests that ask for them.
     float fade_at_for_test = -1;      // 0…1: a fade stands there.
+    float motion_at_for_test = -1;    // Seconds: what moves by motionAge stands there.
+    void leaveCard(const GameCard& card, size_t index); // Gone from the row: it fades where it stood. Before remapCovers.
+    size_t leavingCardsForTest() const { return leaving_cards_.size(); }
+    size_t leavingRowsForTest() const { return finder_gone_.size(); }
+    bool leavingLogoForTest() const { return hero_name_left_.alpha > 0; }
     bool frameFadingForTest() const { return fading_frame_ != nullptr; }
     Microsoft::WRL::ComPtr<ID2D1Bitmap>& fadingFrameForTest() { return fading_frame_; } // A capture draws on a target of its own.
     bool captureForTest(const std::filesystem::path& file, const std::function<void()>& draw);

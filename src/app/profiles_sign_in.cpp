@@ -154,6 +154,7 @@ void Launcher::signInTry() {
     const std::string id = s.approved ? std::string{} : store.people[static_cast<size_t>(s.selected)].id;
     const auto result = s.approved ? profiles::tryAdministrator(store, s.typed, now)
                                    : profiles::tryPin(store, store.people[static_cast<size_t>(s.selected)].pin, s.typed, now);
+    const int digits = static_cast<int>(s.typed.size());
     s.typed.clear();
     if (!profiles_.damaged) saveProfiles(); // The count of wrong tries outlives a restart.
     if (result == profiles::Try::right) {
@@ -169,6 +170,7 @@ void Launcher::signInTry() {
         const auto seconds = std::max<int64_t>(1, store.locked_until - now);
         s.message = std::wstring(tr(L"Za dużo prób. Spróbuj za ")) + (seconds >= 60 ? std::to_wstring((seconds + 59) / 60) + L" min" : std::to_wstring(seconds) + L" s");
     } else s.message = tr(L"Zły PIN");
+    s.wrong = 0; s.wrong_dots = digits; s.refused = s.message;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -252,6 +254,7 @@ void Launcher::tickSignIn(float dt, bool& needs_paint) {
     const float target = s.open ? 1.0f : 0.0f;
     if (std::abs(target - s.alpha) > 0.003f) { s.alpha += (target - s.alpha) * ease(dt, 12.0f); needs_paint = true; }
     else s.alpha = target;
+    if (s.wrong >= 0) { s.wrong = s.wrong + dt < 0.42f && s.pin && s.typed.empty() ? s.wrong + dt : -1.0f; needs_paint = true; }
     if (s.open && !desktop_mode_) { s.time += dt; needs_paint = true; } // The slow light.
     // The pointed person's wallpaper: the last one goes dark, then theirs comes up.
     const int count = static_cast<int>(s.backdrops.size());
@@ -293,6 +296,9 @@ sign_in::View Launcher::signInView() const {
     view.tv = !desktop_mode_;
     view.opaque = s.start || s.leaving;
     view.alpha = s.alpha; view.time = s.time;
+    if (s.typed.empty()) { view.wrong = s.wrong; view.wrong_dots = s.wrong_dots; }
+    view.refused = !s.message.empty() && s.message == s.refused;
+    view.still = !settings_.screen_transitions;
     if (s.backdrop >= 0 && s.backdrop < static_cast<int>(s.backdrops.size())) {
         view.backdrop = s.backdrop_mix;
         view.video = s.backdrops[static_cast<size_t>(s.backdrop)].video;

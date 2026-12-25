@@ -182,6 +182,7 @@ void Renderer::drawGrid() {
         if (pinned)
             target_->PushAxisAlignedClip(D2D1::RectF(0, grid_clip_top, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         drawCollectionBand(); // Siatka's collection tiles above the rows.
+        drawLeavingCards();
         for (size_t i = 0; i < cards_->size(); ++i) {
             if (i == selected_) continue;
             drawCard((*cards_)[i], i);

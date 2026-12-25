@@ -554,6 +554,38 @@
     std::optional<std::chrono::steady_clock::time_point> fade_started_;
     struct CountAnim { std::wstring text, old; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
     std::unordered_map<uint64_t, CountAnim> count_anims_;
+    // What moves only when Animacje przejść ekranów is on (ViewContext::keep_frame); how long ago it began.
+    bool moves() const { return context_ && context_->keep_frame; }
+    float motionAge(std::chrono::steady_clock::time_point from) const;
+    // The home's logo or title: the last game's goes out while the new one comes in.
+    struct HeroName { std::string key; Cover logo; std::wstring text; D2D1_RECT_F at{}, source{}; float alpha = 0; };
+    HeroName hero_name_, hero_name_left_;
+    std::chrono::steady_clock::time_point hero_name_at_{};
+    uint64_t hero_name_frame_ = 0;
+    bool hero_name_quick_ = false;
+    float heroNameChange(const std::string& key);
+    void drawLeavingHeroName(float alpha);
+    struct LeavingCard { D2D1_RECT_F at{}; Cover picture; float alpha = 1; std::chrono::steady_clock::time_point started{}; };
+    std::vector<LeavingCard> leaving_cards_;
+    void drawLeavingCards();
+    // Szukaj: where each row stood in the last frame, so that it glides to its new place.
+    struct FinderSeen { uint64_t key = 0; finder::Row row; Cover picture; settings_ui::Rect at{}; D2D1_RECT_F art{}; float column = 0; bool cover = false, from_card = false; };
+    std::vector<FinderSeen> finder_seen_, finder_gone_;
+    std::vector<uint64_t> finder_keys_;
+    std::unordered_map<uint64_t, D2D1_POINT_2F> finder_from_;
+    std::chrono::steady_clock::time_point finder_moved_at_{};
+    uint64_t finder_frame_ = 0;
+    // The game's properties: the lit tab on its way, the page coming in from the same side.
+    struct TabSlide { int tab = -1, count = 0; float left = 0, right = 0, from_left = 0, from_right = 0, way = 0; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
+    TabSlide tab_slide_;
+    // A list that has to be fetched: its outline after 150 ms, then the list fading in over it. {outline, list}.
+    struct ListWait { bool loading = false, shown = false; std::chrono::steady_clock::time_point at{}; uint64_t last_frame = 0; };
+    std::unordered_map<uint32_t, ListWait> list_waits_;
+    std::pair<float, float> listWait(uint32_t key, bool loading);
+    float holdScale(bool held);
+    float holdDim() const { return 1 - 0.65f * std::min(1.0f, context_->enter_hold * 8); }
+    void drawHoldCharge(ID2D1Geometry* shape, float alpha);
+    void dropMovingPictures() { hero_name_ = {}; hero_name_left_ = {}; leaving_cards_.clear(); finder_seen_.clear(); finder_gone_.clear(); }
     struct RingAnim { float share = -1; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
     std::unordered_map<uint32_t, RingAnim> ring_anims_;
     // Bottom-right hints pill smooth width interpolation.

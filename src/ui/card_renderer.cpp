@@ -79,7 +79,9 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
     const float size = card.size * focus_zoom;
     const float x = card.x - (size - card.size) * 0.5f;
     const float y = card.y - (size - card.size) * 0.5f;
-    const auto base = canvasBase();
+    const float held = selected ? holdScale(true) : 1.0f;
+    const auto base = held < 1 ? D2D1::Matrix3x2F::Scale(held, held, D2D1::Point2F(x + size * 0.5f, y + size * 0.5f)) * canvasBase() : canvasBase();
+    struct Restore { Renderer& self; ~Restore() { self.target_->SetTransform(self.canvasBase()); } } restore{*this};
     float rail_alpha = 1;
     bool rail_layer = false;
     if (context_->category_rail) {
@@ -262,8 +264,8 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
     // The quick bar takes the focus: the selected cover keeps its place (its size is the layout's)
     // but its outline fades into the plain edge while the bar is open.
     // PSfive: the eased focus weight, which also lets the outline go while "Graj" / "…" have the focus.
-    const float emphasis = context_->psfive ? (selected ? card.emphasis : 0.0f) :
-                           selected ? 1.0f - smoothFade(std::max(context_->quick_progress, context_->snitch_profile_progress)) : 0.0f;
+    const float emphasis = (context_->psfive ? (selected ? card.emphasis : 0.0f) :
+                            selected ? 1.0f - smoothFade(std::max(context_->quick_progress, context_->snitch_profile_progress)) : 0.0f) * (selected ? holdDim() : 1.0f);
     // Experimental spring focus: the card keeps a plain edge, the outline is drawn on its own rectangle.
     // PSfive frames the focused tile outside its edge instead (drawPsfiveFrame) and has no plain edge.
     const float edge = context_->focus_ring || context_->psfive ? 0.0f : emphasis;
@@ -291,6 +293,10 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
     target_->SetTransform(base);
     if (selected && context_->focus_ring && emphasis > 0.004f) drawFocusRing(tint, emphasis * transparency, focus_zoom, true);
     else if (selected && context_->psfive && emphasis > 0.004f) drawPsfiveFrame(x, y, size, tint, emphasis * transparency);
+    if (selected && !context_->focus_ring && context_->enter_hold > 0) {
+        const float out = context_->psfive ? psfive_layout::frame_gap + psfive_layout::frame_width * 0.5f : outset;
+        if (const auto shape = tileShape(D2D1::RectF(x - out, y - out, x + size + out, y + size + out), tile_shape_)) drawHoldCharge(shape.Get(), transparency);
+    }
     own.emplace(*this); // Its state is written on the picture.
     if (card.game.installation.active()) {
         const auto& install = card.game.installation;
@@ -443,6 +449,7 @@ void Renderer::drawFocusRing(D2D1_COLOR_F tint, float transparency, float zoom, 
             target_->FillGeometry(shape.Get(), glow.Get());
     }
     drawCoverOutline(shape.Get(), tint, transparency, middle_glow);
+    if (context_->enter_hold > 0) drawHoldCharge(shape.Get(), std::min(1.0f, transparency / holdDim()));
 }
 
 void Renderer::drawCoverOutline(ID2D1Geometry* shape, D2D1_COLOR_F tint, float transparency, bool middle_glow) {

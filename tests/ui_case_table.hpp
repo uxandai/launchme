@@ -41,6 +41,7 @@ const Case cases[] = {
     {"version-merge", LauncherUiTest::versionMerge},
     {"launch-sets", LauncherUiTest::launchSets},
     {"setup-window", LauncherUiTest::setupWindow},
+    {"micro-motion", LauncherUiTest::microMotion},
     {"details-media", LauncherUiTest::detailsMedia},
     {"hltb-details", LauncherUiTest::hltbDetails},
     {"game-lengths", LauncherUiTest::gameLengths},

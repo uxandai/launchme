@@ -682,9 +682,11 @@ int LauncherUiTest::customGames(HWND window) {
         const auto key = gameKey(game);
         app.openLaunchEditor(game, ui::Tab::launch);
         const auto links = editor.links();
-        if (!editor.compat || !editor.vars_offered || editor.vars_steam || editor.shows(ui::wine_field) || links.empty() || links.front() != ui::Link::variables) return 6750;
+        if (!editor.compat || !editor.vars_offered || editor.vars_steam || editor.shows(ui::wine_field)) return 6750;
+        const auto variables = std::find(links.begin(), links.end(), ui::Link::variables); // After Wersje, where the game has them.
+        if (variables == links.end()) return 6750;
         if (!capture(proton ? L"launch-with-variables.png" : L"launch-with-variables-mac.png")) return 6751;
-        app.customEditorSpot(Item::page_link, 0); app.customEditorAccept();
+        app.customEditorSpot(Item::page_link, static_cast<int>(variables - links.begin())); app.customEditorAccept();
         if (!editor.variables() || !editor.subpage() || !editor.shows(ui::wine_field) || editor.var_rows.size() < 8 || editor.vars_title.empty()) return 6752;
         app.vars_.programs = {"gamemoderun", "mangohud"};
         app.varsFill();

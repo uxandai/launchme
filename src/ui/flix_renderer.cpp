@@ -122,6 +122,8 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
     if (!frame_shape) return;
     // "Grafika do środka" (focus gap inside): the focused picture shrinks inside its outline, an empty
     // band between them; everything else fills the whole tile.
+    std::optional<Moved> held;
+    if (focused) if (const float give = holdScale(true); give < 1) held.emplace(*this, D2D1::Matrix3x2F::Scale(give, give, D2D1::Point2F(x + tile_w * 0.5f, y + tile_h * 0.5f)), 1.0f);
     const float inner = focused ? focusInset(3.2f) * emphasis : 0.0f;
     const auto rect = inner > 0.05f ? D2D1::RectF(x + inner, y + inner, x + tile_w - inner, y + tile_h - inner) : frame_rect;
     ComPtr<ID2D1Geometry> shape = frame_shape;
@@ -252,7 +254,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         drawCardStatusShade(x, y, tile_w, tile_h, transparency * status_fade, shape.Get());
     // The accent outline fades into the plain edge of the other tiles as `emphasis` drops; with the
     // focus gap it stands an empty ring away from the tile.
-    const float ring = context_->focus_ring ? 0.0f : emphasis;
+    const float dim = focused ? holdDim() : 1.0f, ring = context_->focus_ring ? 0.0f : emphasis * dim;
     ComPtr<ID2D1Geometry> outline = frame_shape;
     if (ring > 0.004f) if (const float out = focusOutset(3.2f); out > 0)
         if (auto wider = tileShape(D2D1::RectF(frame_rect.left - out, frame_rect.top - out, frame_rect.right + out, frame_rect.bottom + out), tile_shape_)) outline = wider;
@@ -271,8 +273,9 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         brush(gray(1, (1.0f - ring) * 0.16f * transparency));
         target_->DrawGeometry(frame_shape.Get(), solid_.Get(), 1.0f);
     }
+    if (focused && !context_->focus_ring) drawHoldCharge(outline.Get(), emphasis * transparency);
     // Experimental spring focus: the outline on its own rectangle, zoomed like the tile.
-    if (focused && context_->focus_ring && emphasis > 0.004f) drawFocusRing(accent, emphasis * transparency, scale, false);
+    if (focused && context_->focus_ring && emphasis > 0.004f) drawFocusRing(accent, emphasis * dim * transparency, scale, false);
     if (game.installation.active()) {
         const auto& install = game.installation;
         const float radius = std::clamp(std::min(tile_w, tile_h) * 0.064f, 11.0f, 22.0f);

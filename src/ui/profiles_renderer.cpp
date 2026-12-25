@@ -99,13 +99,20 @@ void Renderer::drawSignIn() {
     }
     const auto& person = view->people[static_cast<size_t>(std::clamp(view->selected, 0, static_cast<int>(view->people.size()) - 1))];
     drawAvatar(person.avatar, box(layout.face()), alpha);
-    centred(view->message.empty() ? person.name : view->message, middle, layout.face().bottom + (view->tv ? 34.0f : 22.0f), width - 80, name_font, gray(0.97f, alpha));
-    const int dots = std::max(4, view->typed);
+    const bool wrong = view->wrong >= 0;
+    const float told = wrong && !view->still ? std::clamp(view->wrong / 0.16f, 0.0f, 1.0f) : 1.0f, name_y = layout.face().bottom + (view->tv ? 34.0f : 22.0f);
+    if (view->message.empty() || told < 1) centred(person.name, middle, name_y, width - 80, name_font, gray(0.97f, alpha * (view->message.empty() ? 1.0f : 1 - told)));
+    if (!view->message.empty()) centred(view->message, middle, name_y, width - 80, name_font, view->refused ? palette::danger(alpha * told) : gray(0.97f, alpha * told));
+    const int dots = std::max(4, wrong ? view->wrong_dots : view->typed);
+    // A wrong PIN: what was typed shakes its head, red, and goes.
+    const float shake = wrong && !view->still ? 16.0f * std::sin(view->wrong * 46) * (1 - std::min(1.0f, view->wrong / 0.34f)) * (view->tv ? 1.0f : 0.6f) : 0.0f;
+    const float red = wrong ? 1 - std::clamp((view->wrong - 0.22f) / 0.18f, 0.0f, 1.0f) : 0.0f;
     const float step = view->tv ? 30.0f : 20.0f, radius = view->tv ? 7.0f : 5.0f;
     for (int i = 0; i < dots; ++i) {
-        const float x = middle + (static_cast<float>(i) - static_cast<float>(dots - 1) * 0.5f) * step;
+        const float x = middle + (static_cast<float>(i) - static_cast<float>(dots - 1) * 0.5f) * step + shake;
         brush(i < view->typed ? uiAccent(alpha) : gray(1, 0.22f * alpha));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, layout.dotsY()), radius, radius), solid_.Get());
+        if (red > 0 && i < view->wrong_dots) { brush(palette::dangerStrong(red * alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, layout.dotsY()), radius, radius), solid_.Get()); }
     }
     for (int i = 0; i < sign_in::key_count; ++i) {
         const auto r = layout.key(i);

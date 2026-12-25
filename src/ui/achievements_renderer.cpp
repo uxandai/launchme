@@ -58,9 +58,22 @@ void Renderer::drawAchievements() {
             draw(ui::Pick{.r = pill, .text = achievements_ui::filterLabel(filter), .selected = active, .hover = hv, .tone = rare_tab ? ui::Tone::gold : ui::Tone::accent});
         }
     }
+    const bool fetching = state.items.empty() && state.all_items.empty() && state.loading;
+    const auto [outline, list] = listWait(0x7830u, fetching);
+    if (outline > 0) // The list's outline until it is here.
+        for (size_t i = 0; layout.row(i, 0).top < layout.bottom() - layout.row_height * 0.5f; ++i) {
+            const auto r = layout.row(i, 0);
+            const float icon_top = r.top + (layout.row_height - layout.icon) * 0.5f, words = r.left + 32 + layout.icon, middle = (r.top + r.bottom) * 0.5f;
+            drawSkeletonRect(D2D1::RectF(r.left + 12, icon_top, r.left + 12 + layout.icon, icon_top + layout.icon), 10, outline);
+            drawSkeletonRect(D2D1::RectF(words, middle - 21, words + 230 + 50 * static_cast<float>(i % 3), middle - 5), 8, outline);
+            drawSkeletonRect(D2D1::RectF(words, middle + 8, words + 400 - 60 * static_cast<float>(i % 2), middle + 21), 6, outline);
+            drawSkeletonRect(D2D1::RectF(r.right - 128, middle - 7, r.right - 18, middle + 7), 7, outline);
+        }
+    if (fetching) return;
+    std::optional<Moved> arriving;
+    if (list < 1) arriving.emplace(*this, D2D1::IdentityMatrix(), list);
     if (state.items.empty()) {
         const std::wstring empty = !state.all_items.empty() ? std::wstring(tr(L"Brak osiągnięć w tej kategorii."))
-                                 : state.loading ? std::wstring(tr(L"Wczytywanie…"))
                                  : !state.message.empty() ? state.message
                                  : std::wstring(tr(L"Lista osiągnięć nie jest dostępna."));
         textLine(empty, left, layout.top() + 30, right - left, menu_font_.Get(), gray(0.6f));

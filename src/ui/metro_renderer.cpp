@@ -305,7 +305,7 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
     // focus gap it stands an empty ring away from the tile.
     // On the light page a white outline would vanish: it turns dark.
     if (metroLight() && scheme::luminance(accent) > 0.5f) accent = D2D1::ColorF(0.08f, 0.09f, 0.11f);
-    const float ring = context_->focus_ring ? 0.0f : emphasis;
+    const float dim = focused ? holdDim() : 1.0f, ring = context_->focus_ring ? 0.0f : emphasis * dim;
     auto outline = frame_shape;
     if (ring > 0.004f) if (const float out = focusOutset(3.2f); out > 0)
         if (auto wider = tileShape(D2D1::RectF(frame_rect.left - out, frame_rect.top - out, frame_rect.right + out, frame_rect.bottom + out), tile_shape_)) outline = wider;
@@ -324,5 +324,6 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
         brush(metroLight() ? gray(0, (1.0f - ring) * 0.12f * transparency) : gray(1, (1.0f - ring) * 0.14f * transparency));
         target_->DrawGeometry(frame_shape.Get(), solid_.Get(), 1.0f);
     }
-    if (focused && context_->focus_ring && emphasis > 0.004f) drawFocusRing(accent, emphasis * transparency, scale, false);
+    if (focused && !context_->focus_ring) drawHoldCharge(outline.Get(), emphasis * transparency);
+    if (focused && context_->focus_ring && emphasis > 0.004f) drawFocusRing(accent, emphasis * dim * transparency, scale, false);
 }
