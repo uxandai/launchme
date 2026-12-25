@@ -232,7 +232,7 @@ std::span<const Outlet> outlets(i18n::Language language) {
 bool articleUrl(std::wstring_view url) { return steamNewsUrl(url) || outletHost(host(url), &Outlet::site); }
 bool imageUrl(std::wstring_view url) {
     const auto h = host(url);
-    return h.ends_with(L".steamstatic.com") || h == L"steamcdn-a.akamaihd.net" || h == L"steamuserimages-a.akamaihd.net" || outletHost(h, &Outlet::images);
+    return h.ends_with(L".steamstatic.com") || h == L"steamcdn-a.akamaihd.net" || h == L"steamuserimages-a.akamaihd.net" || h == L"cdn1.epicgames.com" || h == L"cdn2.epicgames.com" || outletHost(h, &Outlet::images);
 }
 uint64_t parsePublished(std::wstring_view date) {
     std::wistringstream stream{std::wstring(date)};

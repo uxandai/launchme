@@ -221,6 +221,7 @@ void Launcher::xboxOfflineAction() {
 
 std::vector<std::wstring> Launcher::xboxBadges(const Game& game) const {
     std::vector<std::wstring> badges;
+    if (game.giveaway_ends) return {std::wstring(tr(L"Za darmo")) + L", " + promos::untilText(static_cast<int64_t>(game.giveaway_ends), static_cast<int64_t>(unix_time::now()))};
     if (game.source != GameSource::xbox) { // Other stores: only their update (store_updates.cpp).
         if (gameUpdateAvailable(game)) badges.push_back(game.source == GameSource::steam ? tr(L"Aktualizacja czeka w Steamie") :
             game.client_update_waiting ? tr(L"Aktualizacja czeka w Battle.net") : tr(L"Dostępna aktualizacja"));

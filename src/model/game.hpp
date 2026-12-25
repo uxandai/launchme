@@ -131,6 +131,8 @@ struct Game {
     // "PS2", "PC") for DRM-free, custom PC games and Steam non-Steam shortcuts. Leaves platform,
     // kind, source and gameKey() untouched so launching, art cache and origin badge stay intact.
     SharedWideText display_platform;
+    // Epic hands it out until then (Unix seconds) and the player does not have it yet: "Odbierz" (src/app/giveaways.cpp).
+    uint64_t giveaway_ends = 0;
     bool past = false; // Profil → Dawniej grane: a page of a game that left the library (src/library/past_games.hpp).
     MacBuild mac_build = MacBuild::unknown; // Display only (Launcher::macBuildFor): never saved.
 };
@@ -201,6 +203,11 @@ inline const wchar_t* missingFileLabel(const Game& game) { return fileNotChosen(
 // On the tile: nothing for a game without its file yet (its button and the hints say „Wskaż plik”).
 inline const wchar_t* missingFileBadge(const Game& game) { return fileNotChosen(game) ? L"" : tr(L"Brak pliku"); }
 
+// The words on a tile of a game that is not here.
+inline const wchar_t* uninstalledBadge(const Game& game) {
+    return game.giveaway_ends ? tr(L"Za darmo") : localFileGame(game.source) ? missingFileBadge(game) : tr(L"Do instalacji");
+}
+
 // Stand-in names of Steam titles whose name is not known yet. They are stored in
 // Game::name in the active language, so checks accept either language.
 inline constexpr const wchar_t* loading_game_name = trKey(L"Ładowanie nazwy…");
@@ -251,6 +258,7 @@ inline std::string gameCacheKey(const Game& game) {
 
 inline const wchar_t* primaryActionLabel(const Game& game) {
     if (goneGame(game)) return tr(L"Brak w bibliotece");
+    if (game.giveaway_ends) return tr(L"Odbierz");
     if (game.openbnet_managed && !game.installed) {
         if (game.installation.playable) return tr(L"Graj");
         if (game.installation.phase == InstallPhase::paused) return tr(L"Wznów");

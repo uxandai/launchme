@@ -111,6 +111,7 @@ void Launcher::paint(bool overlay) {
     CompanionView companion_view; // Borrowed by the context until the frame is painted.
     if (settings_.companion) { companionView(companion_view); context.companion = &companion_view; }
     const auto glance_device = hintDevice();
+    context.glance_note = giveawayNote();
     context.glance_key = glance_device == HintDevice::keyboard ? L"G" : glance_device == HintDevice::playstation ? L"R2" :
                         glance_device == HintDevice::nintendo ? L"ZR" : L"RT";
     context.screen_transition = screen_transition_;
@@ -774,7 +775,7 @@ void Launcher::paint(bool overlay) {
                 context.xmb_subcaption_platform.clear();
             }
         }
-        else if (tile.kind == GameKind::glance) context.xmb_subcaption = tr(L"Newsy i premiery");
+        else if (tile.kind == GameKind::glance) context.xmb_subcaption = context.glance_note.empty() ? std::wstring(tr(L"Newsy i premiery")) : context.glance_note;
         else if (tile.kind == GameKind::companion && context.companion) {
             context.xmb_caption = context.companion->name;
             context.xmb_subcaption = context.companion->persona;
@@ -865,7 +866,7 @@ void Launcher::paint(bool overlay) {
             else if (role == Role::library) tile.sub = gamesLabel(public_library_.size());
             else if (role == Role::install) tile.sub = game.installation.active() ? tr(L"Instalacja") : tr(L"Ostatnio dodana");
             else if (role == Role::all) tile.sub = gamesLabel(games(game.app_id));
-            else if (role == Role::glance) tile.sub = tr(L"Newsy i premiery");
+            else if (role == Role::glance) tile.sub = context.glance_note.empty() ? std::wstring(tr(L"Newsy i premiery")) : context.glance_note;
             else if (role == Role::companion && context.companion) { tile.caption = context.companion->name; tile.sub = context.companion->persona; }
             context.metro_tiles.push_back(std::move(tile));
         }

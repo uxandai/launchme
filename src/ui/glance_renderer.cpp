@@ -3,6 +3,7 @@
 #include "components.hpp"
 #include "desktop_view.hpp"
 #include "quick_menu.hpp"
+#include "../net/promos.hpp"
 #include "../platform/unix_time.hpp"
 #include <chrono>
 #include <cmath>
@@ -69,6 +70,7 @@ std::wstring glance_ui::releaseText(const glance::ReleaseDate& date) {
 }
 
 std::wstring glance_ui::caption(const glance::Item& item, Section section, uint64_t now) {
+    if (item.gift) return tr(L"Za darmo w Epic Games") + (L"  ·  " + promos::untilText(item.until, static_cast<int64_t>(now)));
     if (section != Section::upcoming) {
         const auto when = ago(item.published, now);
         return item.source + (when.empty() ? L"" : L"  ·  " + when);
@@ -173,7 +175,7 @@ void Renderer::drawGlanceCard(const glance::Item& item, size_t index, settings_u
 std::wstring Renderer::glanceNotice() const {
     const auto& state = *context_->glance;
     if (state.loading) return {};
-    if (state.section == static_cast<int>(glance::Section::owned) && !state.feed.games_total) return tr(L"Brak gier Steam w bibliotece launchera.");
+    if (state.section == static_cast<int>(glance::Section::owned) && !state.feed.games_total && state.feed.items.empty()) return tr(L"Brak gier Steam w bibliotece launchera.");
     if (state.feed.unavailable && state.feed.items.empty()) return tr(L"Nie udało się pobrać treści. Spróbuj odświeżyć.");
     if (state.feed.unavailable) return tr(L"Brak połączenia, ostatnio zapisane treści");
     if (state.feed.items.empty()) return state.section == static_cast<int>(glance::Section::owned) ? tr(L"Brak ogłoszeń twórców dla wybranych gier.") : tr(L"Brak nowych treści w tym źródle.");
@@ -229,7 +231,7 @@ void Renderer::drawGlanceShortcut() {
     brush(gray(1,(0.035f + hover*0.075f)*alpha)); target_->FillGeometry(shape.Get(),solid_.Get());
     brush(gray(1,(0.13f+hover*0.42f)*alpha)); target_->DrawGeometry(shape.Get(),solid_.Get(),1.0f);
     const float cx = r.right-47, cy = (r.top+r.bottom)*0.5f;
-    textGroup(L"Glance",tr(L"Aktualności Twoich gier i świata gamingu"),r.left+24,cy,r.right-r.left-118,
+    textGroup(L"Glance",context_->glance_note.empty() ? std::wstring(tr(L"Aktualności Twoich gier i świata gamingu")) : context_->glance_note,r.left+24,cy,r.right-r.left-118,
         category_font_.Get(),gray(0.98f,alpha),settings_body_font_.Get(),gray(0.85f,alpha),2,false,6);
     brush(gray(0.98f,alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx,cy),23,23),solid_.Get());
     textLine(context_->glance_key,cx-23,cy,46,friend_section_font_.Get(),gray(0.08f,alpha),DWRITE_TEXT_ALIGNMENT_CENTER);

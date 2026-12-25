@@ -1124,6 +1124,7 @@ void Launcher::tick() {
     pollGog();
     tickGogComet();
     pollEpic();
+    pollGiveaways();
     if (store_updates_at_ && last_tick_ms_ >= store_updates_at_) checkStoreUpdates();
     pollAmazon();
     pollXbox();

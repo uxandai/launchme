@@ -71,7 +71,7 @@ void Launcher::pollEpic() {
             epic_enable_on_connect_ = false;
             if (settings_.enabled_pc_sources.insert("epic").second) settingsChanged(true);
         }
-        if (changed) { pc_token_->fetch_add(1); refreshPcLibraries(); }
+        if (changed) { pc_token_->fetch_add(1); refreshPcLibraries(); giveawayOwned(); }
         if (settingsOpen()) {
             buildSettingsRows();
             if (open_callback && epic_state_.state == epic::State::signing_in && settings_state_.category == static_cast<int>(settings_ui::Category::library) && settings_state_.platform() == GameSource::epic) {
@@ -123,6 +123,7 @@ void Launcher::pollEpic() {
     }
 }
 void Launcher::openEpicInstall(const Game& game) {
+    if (game.giveaway_ends) { claimGiveaway(game); return; } // Not owned yet.
     if (!epic_service_ || epic_state_.account.empty()) return;
     if ((gog_install_ui_.snapshot.busy() && gog_install_ui_.game.source != GameSource::epic) ||
         (gog_service_ && gog_service_->installBusy()) || (epic_service_->busy() && (gog_install_ui_.game.source != GameSource::epic || gog_install_ui_.game.source_id != game.source_id))) {

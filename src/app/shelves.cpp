@@ -212,6 +212,7 @@ void Launcher::buildShelves() {
     for (const auto& game : store_library_)
         if (!excludedGame(game) && settings_.enabled_pc_sources.contains(sourceSlug(game.source)) && !user_hidden(game) &&
             (game.installed || game.installation.active() || settings_.show_uninstalled)) public_library_.push_back(game);
+    for (auto& game : giveawayGames()) if (!excludedGame(game) && !user_hidden(game)) public_library_.push_back(std::move(game));
     if (settings_.enabled_pc_sources.contains(sourceSlug(GameSource::itch)))
         for (const auto& game : itch_library_)
             if (!excludedGame(game) && !user_hidden(game) && (game.installed || settings_.show_uninstalled)) public_library_.push_back(game);

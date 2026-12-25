@@ -1121,7 +1121,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
             pane.status = tr(L"Instalacja w toku");
         }
     } else pane.status = pane.frozen ? tr(L"Wstrzymana") : pane.running ? tr(L"W grze") :
-                         game.installed ? tr(L"Zainstalowana") : localFileGame(game.source) ? missingFileLabel(game) : tr(L"Niezainstalowana");
+                         game.installed ? tr(L"Zainstalowana") : localFileGame(game.source) ? missingFileLabel(game) : game.giveaway_ends ? activePlatformName(game) : std::wstring(tr(L"Niezainstalowana"));
     if (game.installed) if (const uint64_t sz = gameSizeBytes(game); sz > 0) pane.status += L" · " + size_text::of(sz);
     if (game.family_shared) pane.status += std::wstring(L" · ") + tr(L"Udostępniona rodzinnie"); // Borrowed from the account's Steam Family.
     for (const auto& badge : xboxBadges(game)) pane.status += L" · " + badge; // Game Pass, Offline do, Dostępna aktualizacja.

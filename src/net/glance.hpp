@@ -44,6 +44,8 @@ struct Item {
     ReleaseDate release;
     std::wstring summary; // Headlines: the first words of the article, for the large card.
     std::string outlet;   // Headlines: Outlet::id.
+    bool gift = false;    // A game Epic hands out until `until`: `url` is its page, `id` its offer.
+    int64_t until = 0;
     int rank = 0;         // The calendar: the place on Steam's list of the most wanted, 0: not on it.
     // Steam search rows only: the review summary (share positive, count).
     std::optional<int> review_percent;

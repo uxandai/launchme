@@ -222,6 +222,7 @@ StoreLibrary scanStoreLibraries(const std::filesystem::path& directory) {
 
 GameAction primaryGameAction(const Game& game) {
     if (!isGame(game)) return {};
+    if (game.giveaway_ends) return game.install_action; // Its page (src/app/giveaways.cpp).
     if (game.source == GameSource::steam)
         return {steamActionUrl(game), {}, {}, game.installation.active() || game.preloaded ? ActionKind::open_client :
                                               game.installed ? ActionKind::play : ActionKind::install};

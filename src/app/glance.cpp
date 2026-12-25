@@ -2,6 +2,7 @@
 #include "../library/steam.hpp"
 #include "../store/steam_app_match.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/unix_time.hpp"
 
 #include <climits>
 
@@ -9,7 +10,7 @@ std::vector<glance::OwnedGame> Launcher::glanceGames() const {
     std::vector<glance::OwnedGame> games;
     // Other stores' games: their news is Steam's too, by a verified link or the title (trailerByTitle's rules).
     for (const auto& game : public_library_) {
-        if (game.source == GameSource::steam || appEntry(game) || !trailerByTitle(game) || excludedGame(game) || locallyHidden(game)) continue;
+        if (game.source == GameSource::steam || game.giveaway_ends || appEntry(game) || !trailerByTitle(game) || excludedGame(game) || locallyHidden(game)) continue;
         glance::OwnedGame entry{0, game.name, game.last_played, game.installed, gameKey(game), artworkTitle(game)};
         if (const auto found = rawg_metadata_.find(entry.key); found != rawg_metadata_.end()) entry.app_id = found->second.steam_app_id;
         games.push_back(std::move(entry));
@@ -95,6 +96,10 @@ void Launcher::requestGlance(bool refresh) {
     const bool english = i18n::english(); // Steam's announcements come in Polish and English.
     const auto cache = userConfigDirectory() / L"glance";
     const auto titles = userConfigDirectory() / L"metadata"; // Where a title's match on Steam is kept.
+    // Your games lead with what Epic hands out now and you do not have (giveaways.cpp).
+    std::optional<promos::Owned> have;
+    if (owned && profileAllows(profiles::Action::stores)) have = ownedTitles();
+    const auto region = promos_region_ ? promos_region_() : promos::systemRegion(i18n::steamLanguage(), i18n::localeName());
     // A chip of a page just read narrows down what is kept: no new question to a site that did not answer.
     const bool kept = !refresh && glance_chip_only_;
     glance_chip_only_ = false;
@@ -102,7 +107,7 @@ void Launcher::requestGlance(bool refresh) {
         message->generation = generation; message->section = section;
         if (alive->load() && PostMessageW(hwnd, glance_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     };
-    work_.start([post, cancel, image_focus, section, owned, games = glance_roster_, english, language, cache, titles, refresh, kept, chip = glance_chip_, get = glance_get_] {
+    work_.start([post, cancel, image_focus, section, owned, games = glance_roster_, english, language, cache, titles, refresh, kept, have = std::move(have), region, promos_cache = userConfigDirectory() / L"store-hub" / L"promos", chip = glance_chip_, get = glance_get_] {
         HttpCancellation cancellation(*cancel);
         const glance::Get source = kept ? glance::Get([](const std::wstring&, const std::wstring&, size_t) { return HttpResponse{}; }) : get;
         auto result = owned ? glance::loadOwned(games,english,cache,refresh,source,[&](const glance::OwnedGame& game) {
@@ -110,6 +115,18 @@ void Launcher::requestGlance(bool refresh) {
             }) :
             section == static_cast<int>(glance::Section::upcoming) ? glance::loadUpcoming(cache,refresh,source,chip) :
             section == static_cast<int>(glance::Section::news) ? glance::loadNews(language,cache,refresh,source,chip) : glance::loadSteam(language,cache,refresh,source);
+        if (have && !cancel->load()) {
+            const auto now = static_cast<int64_t>(unix_time::now());
+            const auto offers = promos::loadEpic(promos_cache, region, refresh, now, [&](const std::wstring& url) { return get(url, L"Accept: application/json\r\n", 4 * 1024 * 1024); });
+            std::vector<glance::Item> gifts;
+            if (offers) for (const auto& offer : *offers) {
+                if (offer.starts > now || offer.kind != promos::Kind::game || offer.id.empty() || have->has(offer)) continue;
+                glance::Item gift; gift.gift = true; gift.until = offer.ends;
+                gift.title = offer.title; gift.url = offer.url; gift.id = offer.id; gift.image = promos::tilePicture(offer.image, true);
+                gifts.push_back(std::move(gift));
+            }
+            result.items.insert(result.items.begin(), std::make_move_iterator(gifts.begin()), std::make_move_iterator(gifts.end()));
+        }
         auto message = std::make_unique<GlanceMessage>(); message->feed = result;
         if (!cancel->load()) post(std::move(message));
         glance::ImageSession images;
@@ -240,7 +257,11 @@ void Launcher::glanceAccept() {
     if (glance_.focus == -1 || glance_.focus == -4) { glanceMove(0,1); return; }
     if (glance_.focus < 0 || glance_.focus >= glance_.count()) return;
     const auto& item = glance_.feed.items[static_cast<size_t>(glance_.focus)];
-    if (glance::articleUrl(item.url)) openGlanceBrowser(item.url);
+    if (item.gift) {
+        promos::Offer offer; offer.store = promos::Store::epic; offer.free = true;
+        offer.title = item.title; offer.url = item.url; offer.id = item.id; offer.ends = item.until;
+        claimGiveaway(offer);
+    } else if (glance::articleUrl(item.url)) openGlanceBrowser(item.url);
 }
 
 void Launcher::openGlanceBrowser(const std::wstring& url, bool embedded) {
@@ -258,7 +279,10 @@ void Launcher::openGlanceBrowser(const std::wstring& url, bool embedded) {
     browser_->setLowMemory(settings_.low_memory);
     BrowserWindow::Options options;
     options.light = renderer_.light();
-    options.closed=[this] { noteUserInput(); cancelEnterHold(); cancelTabHold(); InvalidateRect(hwnd_,nullptr,FALSE); };
+    options.closed=[this] {
+        noteUserInput(); cancelEnterHold(); cancelTabHold(); InvalidateRect(hwnd_,nullptr,FALSE);
+        giveawayFocus(false); giveawayFocus(true); // The page was over the launcher: closing it is coming back.
+    };
     options.external=[this](const std::wstring& target) {
         if (execute_(hwnd_,GameAction{target,{}, {},ActionKind::open_client})<=32)
             showNotification(NotificationKind::error,tr(L"Nie można otworzyć strony"),L"WebView2");

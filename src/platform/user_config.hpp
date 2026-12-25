@@ -373,6 +373,8 @@ struct AppSettings {
     // A GOG game started here gets comet (an open GOG Galaxy service) with the linked account:
     // achievements, stats and leaderboards without Galaxy (src/store/gog_comet.hpp).
     bool gog_comet = true;
+    // The paid games Epic hands out until a day, as games of the library to claim (src/app/giveaways.cpp).
+    bool epic_free_games = false;
     // Linux: GOG Galaxy's stand-in service added to a GOG game's Wine/Proton prefix before it starts
     // (src/store/gog_galaxy_service.hpp). On Windows the service is installed once, by hand.
     bool gog_galaxy_service = true;

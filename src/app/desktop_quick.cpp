@@ -63,7 +63,7 @@ void Launcher::desktopQuickUpdate() {
         QuickItem item;
         item.kind = QuickItem::Kind::game;
         item.title = game.name;
-        item.detail = game.installed ? activePlatformName(game) : std::wstring(tr(L"Niezainstalowana"));
+        item.detail = game.installed ? activePlatformName(game) : std::wstring(game.giveaway_ends ? tr(L"Za darmo") : tr(L"Niezainstalowana"));
         if (item.detail.empty()) item.detail = tr(L"Gra");
         item.icon = glyph::game;
         item.brand = std::string(brand_icons::gameKey(game));

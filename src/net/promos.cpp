@@ -1,6 +1,7 @@
 #include "promos.hpp"
 #include "url_encoding.hpp"
 #include "json.hpp"
+#include "../i18n/i18n.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/text_encoding.hpp"
@@ -8,6 +9,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
+#include <cwctype>
 #include <future>
 #include <map>
 #include <set>
@@ -119,6 +122,65 @@ std::wstring titleKey(std::wstring_view title) {
     return key;
 }
 
+// Noon of the time's local day, for counting days between two times.
+static std::time_t noonOf(int64_t time) {
+    const std::time_t value = static_cast<std::time_t>(time);
+    std::tm local{};
+#ifdef _WIN32
+    if (localtime_s(&local, &value) != 0) return value;
+#else
+    if (!localtime_r(&value, &local)) return value;
+#endif
+    local.tm_hour = 12; local.tm_min = local.tm_sec = 0; local.tm_isdst = -1;
+    return std::mktime(&local);
+}
+// "12.11": the day an offer ends or begins, in local time.
+std::wstring dayOf(int64_t time) {
+    const std::time_t value = static_cast<std::time_t>(time);
+    std::tm local{};
+#ifdef _WIN32
+    if (localtime_s(&local, &value) != 0) return {};
+#else
+    if (!localtime_r(&value, &local)) return {};
+#endif
+    wchar_t text[16];
+    swprintf(text, std::size(text), L"%d.%02d", local.tm_mday, local.tm_mon + 1);
+    return text;
+}
+// "kończy się dziś", "jeszcze 3 dni", "do 12.11"; empty without an end.
+std::wstring untilText(int64_t ends, int64_t now) {
+    if (ends <= now) return {};
+    const auto days = std::lround(std::difftime(noonOf(ends), noonOf(now)) / 86400.0);
+    if (days <= 0) return tr(L"kończy się dziś");
+    if (days == 1) return tr(L"kończy się jutro");
+    if (days <= 14) return std::wstring(tr(L"jeszcze ")) + std::to_wstring(days) + tr(L" dni");
+    return std::wstring(tr(L"do ")) + dayOf(ends);
+}
+
+std::wstring withoutEdition(std::wstring_view title) {
+    std::wstring text(title), lower = text;
+    for (auto& c : lower) c = static_cast<wchar_t>(std::towlower(c));
+    constexpr std::wstring_view last = L" edition";
+    if (!lower.ends_with(last)) return text;
+    for (const std::wstring_view mark : {L": ", L" - ", L" – "}) if (const auto at = lower.rfind(mark); at != lower.npos && at) return text.substr(0, at);
+    // "Control Ultimate Edition": the words such an edition is called by.
+    auto end = lower.size() - last.size();
+    static constexpr std::wstring_view kinds[]{L" standard", L" deluxe", L" digital", L" complete", L" gold", L" ultimate", L" definitive", L" enhanced", L" special",
+                                               L" premium", L" anniversary", L" goty", L" game of the year", L" legendary", L" royal", L" collector's"};
+    for (bool cut = true; cut;) {
+        cut = false;
+        for (const auto kind : kinds) if (end > kind.size() && lower.substr(0, end).ends_with(kind)) { end -= kind.size(); cut = true; }
+    }
+    return end == lower.size() - last.size() ? text : text.substr(0, end);
+}
+void Owned::add(std::wstring_view title, const std::string& space) {
+    for (auto key : {titleKey(title), titleKey(withoutEdition(title))}) if (!key.empty()) titles_.insert(std::move(key));
+    if (!space.empty()) spaces_.insert(space);
+}
+bool Owned::has(const Offer& offer) const {
+    return titles_.contains(titleKey(offer.title)) || titles_.contains(titleKey(withoutEdition(offer.title))) || (!offer.space.empty() && spaces_.contains(offer.space));
+}
+
 // Epic's own locales: "pl", "de" and "fr" without a country, the rest with one.
 static std::wstring epicLocale(const Region& region) {
     return region.locale.starts_with(L"pl") || region.locale.starts_with(L"de") || region.locale.starts_with(L"fr") ? region.locale.substr(0, 2) : region.locale;
@@ -150,7 +212,11 @@ std::vector<Offer> parseEpic(std::string_view body, int64_t now, const Region& r
         const auto& promotions = at(element, "promotions");
         const bool current = window(at(promotions, "promotionalOffers"), false);
         if (!current && !window(at(promotions, "upcomingPromotionalOffers"), true)) continue;
+        offer.since = offer.starts;
         if (current) offer.starts = 0;
+        const auto word = [](std::string text) { return !text.empty() && text.size() <= 64 && text.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == text.npos ? text : std::string{}; };
+        offer.id = word(at(element, "id").stringOr()); offer.space = word(at(element, "namespace").stringOr());
+        if (const auto type = at(element, "offerType").stringOr(); type == "ADD_ON" || type == "DLC") offer.kind = Kind::addon;
         offer.free = true; offer.discount = 100;
         const auto& total = at(at(element, "price"), "totalPrice");
         if (at(total, "originalPrice").type == json::Value::Type::number && at(total, "originalPrice").numeric > 0)
@@ -167,6 +233,8 @@ std::vector<Offer> parseEpic(std::string_view body, int64_t now, const Region& r
                 if (offer.image.empty() && at(image, "type").stringOr() == wanted && https(text(image, "url"))) offer.image = text(image, "url");
             if (!offer.image.empty()) break;
         }
+        for (const auto& image : at(element, "keyImages").elements)
+            if (const auto type = at(image, "type").stringOr(); offer.tall.empty() && (type == "OfferImageTall" || type == "DieselStoreFrontTall") && https(text(image, "url"))) offer.tall = text(image, "url");
         if (!offer.title.empty() && result.size() < max_offers) result.push_back(std::move(offer));
     }
     return result;
@@ -399,7 +467,7 @@ Feed combine(Sources sources, int64_t now) {
         into.push_back(std::move(offer));
     };
     // The stores' own listings first: a giveaway the aggregator repeats is the same game.
-    for (auto& offer : sources.epic) add(offer.starts > now ? feed.free_soon : feed.free_now, std::move(offer));
+    for (auto& offer : sources.epic) add(offer.starts > now ? feed.free_soon : offer.kind == Kind::addon ? feed.addons : feed.free_now, std::move(offer));
     for (auto* list : {&sources.steam, &sources.gog, &sources.shops, &sources.itch}) {
         for (auto& offer : *list) if (offer.free && offer.kind == Kind::game) add(feed.free_now, offer);
     }
@@ -573,16 +641,25 @@ std::wstring tilePicture(std::wstring url, bool large) {
     return url;
 }
 
+static std::wstring epicUrl(const Region& region) {
+    const auto country = text_encoding::wideLenient(code(region.country, 2) ? region.country : "US");
+    return L"https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=" + epicLocale(region) + L"&country=" + country + L"&allowCountries=" + country;
+}
+std::optional<std::vector<Offer>> loadEpic(const std::filesystem::path& cache, const Region& region, bool refresh, int64_t now, const Get& get) {
+    const auto answer = body(cache, L"epic", epicUrl(region), refresh, now, get);
+    if (answer.empty()) return {};
+    return parseEpic(answer, now, region);
+}
+
 Feed load(const std::filesystem::path& cache, const Region& region, bool refresh, int64_t now, const Get& get) {
     const auto country = text_encoding::wideLenient(code(region.country, 2) ? region.country : "US");
     const auto currency = text_encoding::wideLenient(code(region.currency, 3) ? region.currency : "USD");
-    const auto language = epicLocale(region);
     const auto& steam_language = region.steam_language;
     const std::string context = "\"context\":{\"language\":\"" + text_encoding::utf8Lenient(steam_language) + "\",\"country_code\":\"" + text_encoding::utf8Lenient(country) + "\",\"steam_realm\":1}";
     const auto ask = [&](const wchar_t* name, std::wstring url, bool feed = false) {
         return std::async(get ? std::launch::deferred : std::launch::async, [&cache, &get, name, url = std::move(url), refresh, now, feed] { return body(cache, name, url, refresh, now, get, feed); });
     };
-    auto epic = ask(L"epic", L"https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=" + language + L"&country=" + country + L"&allowCountries=" + country);
+    auto epic = ask(L"epic", epicUrl(region));
     auto best = ask(L"steam-query", L"https://api.steampowered.com/IStoreQueryService/Query/v1/?input_json=" + url_encoding::component(
         "{\"query\":{\"start\":0,\"count\":100,\"sort\":10,\"filters\":{\"type_filters\":{\"include_games\":true},\"price_filters\":{\"exclude_free_items\":true,\"min_discount_percent\":20}}}," +
         context + ",\"data_request\":{\"include_assets\":true,\"include_reviews\":true}}"));

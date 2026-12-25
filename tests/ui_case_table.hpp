@@ -81,6 +81,7 @@ const Case cases[] = {
     {"dashboard", LauncherUiTest::dashboard},
     {"profile", LauncherUiTest::profilePage},
     {"recap", LauncherUiTest::recap},
+    {"giveaways", LauncherUiTest::giveaways},
     {"music-player", LauncherUiTest::musicPlayer},
     {"game-music", LauncherUiTest::gameMusic},
     {"screenshots", LauncherUiTest::screenshots},

@@ -198,6 +198,12 @@ void Launcher::pcSettingsRows() {
             [&](const auto& entry) { return entry.first.starts_with(prefix); });
         add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
             tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        if (!is_gog) {
+            Row gifts{Id::epic_free_games, Control::toggle, tr(L"Darmowe gry w bibliotece"),
+                tr(L"Gry, które Epic rozdaje do wybranego dnia. „Odbierz” otwiera stronę gry i dodajesz ją do swojego konta."), {}, settings_.epic_free_games};
+            gifts.lines = 3;
+            add(std::move(gifts));
+        }
         if (is_gog) {
             // Comet: the games' Galaxy features with this account, without the Galaxy client.
             Row comet{Id::gog_comet, Control::toggle, tr(L"Osiągnięcia bez Galaxy"),

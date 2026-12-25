@@ -24,6 +24,7 @@
 #include "../platform/nfc_reader.hpp"
 #include "game_changes_state.hpp"
 #include "game_mods_state.hpp"
+#include "giveaways_state.hpp"
 #include "music_player_state.hpp"
 #include "nfc_state.hpp"
 #include "dualsense_bt_state.hpp"

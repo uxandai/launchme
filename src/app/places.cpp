@@ -37,7 +37,7 @@ bool Launcher::refreshPlaces(bool now) {
         if (tile.pictures.size() == 1) tile.pictures.clear(); // One alone would fill the tile.
     }
     if (settings_.blades_stores && storeTabCount() > 0 && profileAllows(profiles::Action::stores)) {
-        const auto free = store_hub_.feed.free_now.size();
+        const auto free = std::max(store_hub_.feed.free_now.size(), giveaways_.offers.size());
         add(Id::stores, tr(L"Sklepy"), free ? std::wstring(tr(L"Darmowe gry: ")) + std::to_wstring(free) : std::wstring(tr(L"Gry, promocje, pluginy")), glyph::shop);
     }
     if (settings_.blades_downloads && profileAllows(profiles::Action::install)) {
@@ -57,7 +57,10 @@ bool Launcher::refreshPlaces(bool now) {
         if (place_shot_) tile.pictures = {place_shot_};
         requestPlaceShot();
     }
-    if (settings_.blades_glance && settings_.glance) add(Id::glance, L"Glance", tr(L"Newsy i premiery"), 0xE787);
+    if (settings_.blades_glance && settings_.glance) {
+        const auto note = giveawayNote();
+        add(Id::glance, L"Glance", note.empty() ? std::wstring(tr(L"Newsy i premiery")) : note, 0xE787);
+    }
     if (settings_.blades_assistant && settings_.companion) add(Id::assistant, companion::name(companionLook()), tr(L"Zapytaj ją o grę"), 0xE8F2);
     const auto taken = [&] { int cells = 0; for (const auto& tile : tiles) cells += tile.columns; return cells; };
     const int room = hubLayout().placeColumns() * hub_layout::Layout::place_rows;

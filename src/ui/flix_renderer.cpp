@@ -284,7 +284,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         drawCardStatus(x, y, tile_w, tile_h, transparency * status_fade, frozen ? tr(L"Wstrzymana") : tr(L"W grze"));
     } else if (game.mac_build == MacBuild::apple_silicon) drawNativeMark(game, {x, y, x + tile_w, y + tile_h}, toast_font_.Get(), 26, transparency);
     else if (emphasis > 0.004f && isGame(game) && !game.installed && game.kind != GameKind::catalog && !cinematic) // Library tiles: the dimming says it.
-        text(localFileGame(game.source) ? missingFileBadge(game) : tr(L"Do instalacji"), x + 8, y + tile_h - 36, tile_w - 16, 28,
+        text(uninstalledBadge(game), x + 8, y + tile_h - 36, tile_w - 16, 28,
              button_font_.Get(), gray(0.95f, emphasis * transparency));
 }
 

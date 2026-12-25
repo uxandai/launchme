@@ -475,6 +475,12 @@ void Launcher::settingsToggle(const Row& row) {
         if (!settings_.glance) { glance_cancel_->store(true); glance_pending_ = false; }
         settingsChanged(homeWidgets() == home_widgets::Placement::tiles); audio_.context(); return;
     }
+    else if (row.id == Id::epic_free_games) {
+        settings_.epic_free_games = !settings_.epic_free_games;
+        if (settings_.epic_free_games) settings_.enabled_pc_sources.insert("epic"); // They are Epic's games of the library.
+        giveaways_.next = 0;
+        settingsChanged(true); audio_.context(); return;
+    }
     else if (row.id == Id::store_hub) {
         settings_.store_hub = !settings_.store_hub;
         store_tab_ = 0;

@@ -230,6 +230,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     if (goneGame(active)) { showNotification(NotificationKind::error, tr(L"Tej gry nie ma już w bibliotece"), active.name); navigationBoundary(); return; }
     // Graj on a game that is not here installs it, whatever its store.
     if (!active.installed && !active.preloaded && !active.installation.playable && !profileMay(profiles::Action::install)) return;
+    if (active.giveaway_ends) { claimGiveaway(active); return; }
     if (launcherTile(active)) { openLauncher(active.source_id.substr(9)); return; } // A client opens; it is not a played game.
     if (appEntry(active)) { openApp(active); return; }
     if (switchToGame(active)) { focusPlayedGame(gameKey(active)); return; }

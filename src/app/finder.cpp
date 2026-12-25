@@ -470,7 +470,7 @@ void Launcher::finderContext(ViewContext& context) {
         const auto facts = [&](const Game& game) {
             std::wstring text = activePlatformName(game);
             const auto add = [&](const std::wstring& part) { if (!part.empty()) text += (text.empty() ? L"" : L"  ·  ") + part; };
-            if (!game.installed && !appEntry(game)) add(tr(L"Niezainstalowana"));
+            if (!game.installed && !appEntry(game)) add(game.giveaway_ends ? tr(L"Za darmo") : tr(L"Niezainstalowana"));
             if (const auto minutes = gamePlaytime(game); minutes && *minutes) add(formatPlaytime(*minutes));
             return text;
         };

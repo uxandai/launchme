@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -44,6 +45,10 @@ struct Offer {
     int rating = 0;        // Percent of good reviews; 0: unknown.
     std::wstring hero;     // A large picture for a big tile (https); empty: `image`.
     uint32_t steam_app = 0; // Its Steam number, where another store's deal names it (art).
+    // Epic's giveaways: the offer, the game's namespace (its holiday gifts share one), the box art, since when it is free.
+    std::string id, space;
+    std::wstring tall;
+    int64_t since = 0;
     bool operator==(const Offer&) const = default;
 };
 
@@ -65,6 +70,12 @@ struct Region {
 Region systemRegion(std::wstring steam_language, std::wstring locale);
 // A smaller copy of a store picture where its CDN makes one (Epic, GOG); other addresses unchanged. large: for a big tile.
 std::wstring tilePicture(std::wstring url, bool large = false);
+
+// "kończy się dziś", "jeszcze 3 dni", "do 12.11"; empty without an end. dayOf: "12.11", in local time.
+std::wstring untilText(int64_t ends, int64_t now);
+std::wstring dayOf(int64_t time);
+// A giveaway in its first two days.
+inline bool fresh(const Offer& offer, int64_t now) { return offer.free && offer.since && offer.since <= now && now - offer.since < 2 * 86400; }
 
 std::vector<Offer> parseEpic(std::string_view body, int64_t now, const Region& region);
 std::vector<Offer> parseSteam(std::string_view body);
@@ -112,9 +123,23 @@ std::wstring money(int64_t cents, std::string_view currency);
 // Titles compared across stores: lowercase letters and digits only.
 std::wstring titleKey(std::wstring_view title);
 
+// "Sea of Stars: Sunset Edition" → "Sea of Stars": the account lists the game, the giveaway its edition.
+std::wstring withoutEdition(std::wstring_view title);
+// The player's games, to know a giveaway of one.
+class Owned {
+public:
+    void add(std::wstring_view title, const std::string& space);
+    bool has(const Offer& offer) const;
+private:
+    std::set<std::wstring> titles_;
+    std::set<std::string> spaces_;
+};
+
 using Get = std::function<HttpResponse(const std::wstring& url)>;
 inline constexpr int64_t cache_seconds = 30 * 60;
 // Blocking (a worker's): each source from its fresh cached body, else the network, else its stale copy.
 // The sources are asked side by side; one after another through a given `get`.
 Feed load(const std::filesystem::path& cache, const Region& region, bool refresh, int64_t now, const Get& get = {});
+// Epic's giveaways alone, now and next, out of the same cache; nullopt without an answer.
+std::optional<std::vector<Offer>> loadEpic(const std::filesystem::path& cache, const Region& region, bool refresh, int64_t now, const Get& get = {});
 }

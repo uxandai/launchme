@@ -13,7 +13,7 @@ constexpr std::string_view computer_keys[] = {
     "clips", "close_to_tray", "close_to_tray_told", "companion_ollama_host", "companion_remote", "companion_remote_key", "companion_remote_port",
     "compat_auto_update", "cpu_temp_source", "desktop_maximized", "desktop_window", "discord_program", "dualsense_bt_bridge", "dualsense_bt_haptics",
     "dualsense_bt_mic", "dualsense_bt_prompt_dismissed", "dualsense_bt_speaker", "dualsense_dsx_udp", "dualsense_game_light", "emulation_names", "emulation_rom_art",
-    "emulation_roms", "emulation_roms_extra", "emulation_source", "file_browser_folder", "fps_game_limit", "fps_limit", "fps_limit_mode",
+    "emulation_roms", "emulation_roms_extra", "emulation_source", "epic_free_games", "file_browser_folder", "fps_game_limit", "fps_limit", "fps_limit_mode",
     "fps_limit_precise", "fps_limiter", "gacha_folder", "gacha_hoyo", "gacha_kuro", "game_music_space_mb", "gog_comet", "gog_galaxy_service",
     "gog_overlay", "guide_menu", "guide_open_widgets", "guide_overlay", "handheld_detected", "handheld_mode", "hide_while_playing", "hq_effects",
     "identify_in_background", "launch_tv_mode", "low_memory", "low_memory_bc1", "multimc_path", "openbnet_enabled", "openbnet_folder", "overlay_key",

@@ -259,6 +259,7 @@ struct ViewContext {
     float glance_hover = 0;
     float glance_alpha = 1;
     std::wstring glance_key = L"G";
+    std::wstring glance_note; // "Za darmo: Sea of Stars", in place of what Glance is.
     const glance_ui::State* glance = nullptr;
     uint64_t glance_now = 0; // Tests: what "2 h ago" counts from.
     const screenshots_ui::State* screenshots = nullptr;

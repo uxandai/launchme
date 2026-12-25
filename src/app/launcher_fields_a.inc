@@ -499,6 +499,7 @@
     std::unique_ptr<gog::Service> gog_service_;
     std::unique_ptr<epic::Service> epic_service_;
     epic::Snapshot epic_state_;
+    launcher_state::Giveaways giveaways_; // Epic's free games in the library (giveaways.cpp).
     bool epic_initial_ready_ = false, epic_enable_on_connect_ = false, epic_launch_pending_ = false;
     std::unique_ptr<amazon::Service> amazon_service_;
     amazon::Snapshot amazon_state_;

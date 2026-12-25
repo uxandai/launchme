@@ -5785,6 +5785,13 @@ constexpr Entry entries[] = {
     {L"Każde cofniesz jednym przyciskiem", L"Cada uma se desfaz num toque"},
     {L"Własne ustawienia: ", L"Configurações próprias: "},
     {L"Zmienne", L"Variáveis"},
+    {L"Darmowe gry w bibliotece", L"Jogos grátis na biblioteca"},
+    {L"Gra jest już Twoja", L"O jogo já é seu"},
+    {L"Gry, które Epic rozdaje do wybranego dnia. „Odbierz” otwiera stronę gry i dodajesz ją do swojego konta.", L"Jogos que a Epic dá até um dia marcado. “Resgatar” abre a página do jogo, onde você o adiciona à sua conta."},
+    {L"Nowość", L"Novo"},
+    {L"Odbierz", L"Resgatar"},
+    {L"Za darmo w Epic Games", L"Grátis na Epic Games"},
+    {L"Za darmo: ", L"Grátis: "},
 };
 } // namespace
 

@@ -190,6 +190,7 @@ void Launcher::windowPlacementChanged() {
 
 void Launcher::windowActivated(bool active) {
     desktop_window_active_ = active;
+    giveawayFocus(active);
     if (!active) { desktop_hover_ = {}; desktop_strip_hover_ = -1; desktop_max_hover_ = false; }
     if (desktop_mode_) InvalidateRect(hwnd_, nullptr, FALSE);
 }

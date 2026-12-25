@@ -35,18 +35,6 @@ plugin_ui::Row chip(std::wstring title, std::string command, bool selected) {
     return row;
 }
 
-// Noon of the time's local day, for counting days between two times.
-std::time_t noonOf(int64_t time) {
-    const std::time_t value = static_cast<std::time_t>(time);
-    std::tm local{};
-#ifdef _WIN32
-    if (localtime_s(&local, &value) != 0) return value;
-#else
-    if (!localtime_r(&value, &local)) return value;
-#endif
-    local.tm_hour = 12; local.tm_min = local.tm_sec = 0; local.tm_isdst = -1;
-    return std::mktime(&local);
-}
 // A limit as a shop writes it: "20 zł", "$5".
 std::wstring roundMoney(int64_t cents, std::string_view currency) {
     auto text = promos::money(cents, currency);
@@ -54,28 +42,8 @@ std::wstring roundMoney(int64_t cents, std::string_view currency) {
     return text;
 }
 
-// "12.11": the day an offer ends or begins, in local time.
-std::wstring dayOf(int64_t time) {
-    const std::time_t value = static_cast<std::time_t>(time);
-    std::tm local{};
-#ifdef _WIN32
-    if (localtime_s(&local, &value) != 0) return {};
-#else
-    if (!localtime_r(&value, &local)) return {};
-#endif
-    wchar_t text[16];
-    swprintf(text, std::size(text), L"%d.%02d", local.tm_mday, local.tm_mon + 1);
-    return text;
-}
-// "kończy się dziś", "jeszcze 3 dni", "do 12.11"; empty without an end.
-std::wstring untilText(int64_t ends, int64_t now) {
-    if (ends <= now) return {};
-    const auto days = std::lround(std::difftime(noonOf(ends), noonOf(now)) / 86400.0);
-    if (days <= 0) return tr(L"kończy się dziś");
-    if (days == 1) return tr(L"kończy się jutro");
-    if (days <= 14) return std::wstring(tr(L"jeszcze ")) + std::to_wstring(days) + tr(L" dni");
-    return std::wstring(tr(L"do ")) + dayOf(ends);
-}
+using promos::dayOf;
+using promos::untilText;
 
 std::string fnv(std::string_view text) {
     uint64_t hash = 1469598103934665603ull;
@@ -166,7 +134,7 @@ plugin_ui::Page Launcher::launchersPage() const {
 
     std::map<GameSource, size_t> owned; // How many of the library's games each store brought.
     for (const auto& game : public_library_)
-        if (game.visibility == GameVisibility::public_game && (game.kind == GameKind::steam || game.kind == GameKind::store)) ++owned[game.source];
+        if (!game.giveaway_ends && game.visibility == GameVisibility::public_game && (game.kind == GameKind::steam || game.kind == GameKind::store)) ++owned[game.source];
     static constexpr std::pair<std::string_view, GameSource> sources[]{{"steam", GameSource::steam}, {"gog", GameSource::gog}, {"epic", GameSource::epic}, {"ea", GameSource::ea},
         {"ubisoft", GameSource::ubisoft}, {"battlenet", GameSource::battlenet}, {"amazon", GameSource::amazon}, {"prism", GameSource::multimc}};
 
@@ -269,8 +237,9 @@ plugin_ui::Page Launcher::promosPage() {
 
     std::set<std::wstring> owned;
     for (const auto& game : public_library_)
-        if (game.visibility == GameVisibility::public_game && (game.kind == GameKind::steam || game.kind == GameKind::store || game.kind == GameKind::nonsteam)) owned.insert(promos::titleKey(game.name));
+        if (!game.giveaway_ends && game.visibility == GameVisibility::public_game && (game.kind == GameKind::steam || game.kind == GameKind::store || game.kind == GameKind::nonsteam)) owned.insert(promos::titleKey(game.name));
     owned.erase(std::wstring{});
+    const auto have = ownedTitles();
     const auto shops = promos::shops(hub.feed);
     const auto currency = promos::priceLimit(hub.currency, 1) ? hub.currency : std::string("USD");
     const auto limit = [&](int level) { return std::wstring(tr(L"Do ")) + roundMoney(promos::priceLimit(currency, level), currency); };
@@ -301,7 +270,8 @@ plugin_ui::Page Launcher::promosPage() {
         const bool soon = offer.starts > now;
         row.badge = soon ? tr(L"Wkrótce") : offer.free ? tr(L"Za darmo") : L"-" + std::to_wstring(offer.discount) + L"%";
         row.badge_strong = !soon;
-        if (owned.contains(promos::titleKey(offer.title))) row.corner = tr(L"W bibliotece");
+        if (owned.contains(promos::titleKey(offer.title)) || (offer.free && offer.store == promos::Store::epic && have.has(offer))) row.corner = tr(L"W bibliotece");
+        else if (promos::fresh(offer, now)) row.corner = tr(L"Nowość");
         else if (offer.rating) row.corner = L"★ " + std::to_wstring(offer.rating) + L"%";
         if (!offer.free) row.price = offer.price;
         row.was = offer.regular;
@@ -605,7 +575,9 @@ void Launcher::storeHubAccept() {
     if (row.command == "offer") {
         size_t index = 0;
         try { index = static_cast<size_t>(std::stoul(row.id)); } catch (...) { return; }
-        if (index < store_hub_.offers.size()) openGlanceBrowser(store_hub_.offers[index].url);
+        if (index >= store_hub_.offers.size()) return;
+        const auto offer = store_hub_.offers[index];
+        if (offer.free && !offer.id.empty() && offer.starts <= static_cast<int64_t>(unix_time::now())) claimGiveaway(offer); else openGlanceBrowser(offer.url);
         return;
     }
     if (plugin_page_.dialog) storeHubChoice(row.command);

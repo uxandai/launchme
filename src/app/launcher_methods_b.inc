@@ -141,6 +141,18 @@ private:
     void initializeEpic();
     void epicCommand(epic::Command command);
     void pollEpic();
+    // Epic's giveaways: in the library, Glance and the Stores (giveaways.cpp).
+    bool giveawaysWanted() const;
+    promos::Owned ownedTitles() const;
+    std::vector<Game> giveawayGames() const;
+    void pollGiveaways();
+    void giveawaysArrived(std::optional<std::vector<promos::Offer>> offers);
+    void giveawaysChanged();
+    std::wstring giveawayNote() const;
+    void claimGiveaway(const promos::Offer& offer);
+    void claimGiveaway(const Game& game);
+    void giveawayFocus(bool active);
+    void giveawayOwned();
     void openEpicInstall(const Game& game);
     void epicInstallAccept();
     void syncGogExtras();

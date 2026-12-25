@@ -297,7 +297,7 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
             } else if (!isGame(game)) labelLine(info.caption, left, bottom - 8, width, title_font, gray(0.98f, transparency * shown));
             else textLine(info.caption, left, bottom - 8, width, title_font, gray(0.98f, transparency * shown));
             if (!game.installed && isGame(game) && game.kind != GameKind::catalog && role == Role::game)
-                textLine(localFileGame(game.source) ? missingFileBadge(game) : tr(L"Do instalacji"), left, y + 24, width, button_font_.Get(), gray(0.95f, transparency * shown));
+                textLine(uninstalledBadge(game), left, y + 24, width, button_font_.Get(), gray(0.95f, transparency * shown));
         }
     }
     own.reset();

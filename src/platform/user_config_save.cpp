@@ -453,6 +453,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "steam_account_switch=" << settings.steam_account_switch << '\n';
     output << "steam_install_dialog=" << settings.steam_install_dialog << '\n';
     output << "gog_comet=" << settings.gog_comet << '\n';
+    output << "epic_free_games=" << settings.epic_free_games << '\n';
     output << "gog_galaxy_service=" << settings.gog_galaxy_service << '\n';
     output << "gog_overlay=" << settings.gog_overlay << '\n';
     output << "aurelia=" << settings.aurelia << '\n' << "aurelia_intro_done=" << settings.aurelia_intro_done << '\n';

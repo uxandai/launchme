@@ -227,6 +227,7 @@ public:
     static int switchTab(HWND window); // switch_ui_cases.hpp, macOS.
     static int profilePage(HWND window);
     static int recap(HWND window);
+    static int giveaways(HWND window);
     static int aureliaIntegration(HWND window);
     static int amazonGames(HWND window);
     static int transferSettings(HWND window);

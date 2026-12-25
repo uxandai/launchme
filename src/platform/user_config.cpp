@@ -356,6 +356,7 @@ constexpr FlagSetting flag_settings[] = {
     {"steam_account_switch", &AppSettings::steam_account_switch},
     {"steam_install_dialog", &AppSettings::steam_install_dialog},
     {"gog_comet", &AppSettings::gog_comet},
+    {"epic_free_games", &AppSettings::epic_free_games},
     {"gog_galaxy_service", &AppSettings::gog_galaxy_service},
     {"gog_overlay", &AppSettings::gog_overlay},
     {"game_videos", &AppSettings::game_videos},

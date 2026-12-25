@@ -109,6 +109,15 @@ int promotions(const std::filesystem::path& root) {
     if (e.size() != 2 || e[0].title != L"Wolna Gra" || !e[0].free || e[0].starts != 0 || e[0].ends != 1794499200 || e[0].regular != L"142,00 zł" ||
         e[0].url != L"https://store.epicgames.com/pl/p/wolna-gra" || e[0].image != L"https://cdn1.epicgames.com/wide.jpg") return 5;
     if (e[1].title != L"Za Tydzień" || e[1].starts != 1794499200 || e[1].url != L"https://store.epicgames.com/pl/p/za-tydzien" || !e[1].image.empty()) return 6;
+    // A giveaway of an edition is of the game the account lists; what it is free since says whether it is new.
+    if (withoutEdition(L"Sea of Stars: Sunset Edition") != L"Sea of Stars" || withoutEdition(L"Control Ultimate Edition") != L"Control" || withoutEdition(L"Limited Edition") != L"Limited Edition" ||
+        withoutEdition(L"Wied\u017amin 3 Game of the Year Edition") != L"Wied\u017amin 3" || withoutEdition(L"Hades") != L"Hades") return 8001;
+    Owned owned; owned.add(L"Sea of Stars", {}); owned.add(L"Inna", "space1");
+    Offer gift; gift.free = true; gift.title = L"Sea of Stars: Sunset Edition"; gift.since = now - 3600;
+    Offer other = gift; other.title = L"Hades"; other.space = "space2";
+    if (!owned.has(gift) || owned.has(other)) return 8002;
+    other.space = "space1";
+    if (!owned.has(other) || !fresh(gift, now) || fresh(gift, now + 3 * 86400) || !untilText(now, now).empty() || untilText(now + 3 * 86400, now).find(L"3") == std::wstring::npos) return 8003;
     region.steam_language = L"english"; region.locale = L"en-US";
     if (parseEpic(epic, now, region)[0].url != L"https://store.epicgames.com/en-US/p/wolna-gra") return 7;
 
