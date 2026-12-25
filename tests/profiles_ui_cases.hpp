@@ -28,7 +28,7 @@ int LauncherUiTest::profiles(HWND window) {
         for (int i = 0; i < 200 && app.profiles_.sign_in.alpha > 0 && app.profiles_.sign_in.alpha < 1; ++i) { Sleep(5); app.tick(); }
         wchar_t folder[32768]{};
         if (!GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, static_cast<DWORD>(std::size(folder)))) return true;
-        return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
+        return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); }) && SUCCEEDED(app.renderer_.draw_result_for_test);
     };
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
     library->games = {Game{620, L"Portal 2"}, Game{413150, L"Stardew Valley"}, Game{292030, L"The Witcher 3"}, Game{504230, L"Celeste"}};
@@ -149,7 +149,22 @@ int LauncherUiTest::profiles(HWND window) {
         const auto mine = static_cast<size_t>(app.profiles_.sign_in.selected);
         if (mine >= backdrops.size() || backdrops[mine].video || text_encoding::utf8Lenient(backdrops[mine].file.wstring()) != first) return 9964;
         for (int i = 0; i < 400 && app.profiles_.sign_in.backdrop_mix < 1; ++i) { Sleep(5); app.tick(); app.paint(); }
-        if (app.profiles_.sign_in.backdrop_mix < 1 || !capture(L"profiles-sign-in-last-game.png")) return 9965;
+        if (app.profiles_.sign_in.backdrop_mix < 1) return 9965;
+        // A capture draws on a target of its own, as after a sleep or a lost graphics card: the picture has to come back
+        // on it, and no frame may fail on a bitmap of the old one.
+        if (wchar_t folder[32768]{}; GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, static_cast<DWORD>(std::size(folder)))) {
+            bool failed = false, back = false;
+            const bool saved = app.renderer_.captureForTest(std::filesystem::path(folder) / L"profiles-sign-in-last-game.png", [&] {
+                for (int i = 0; i < 400 && !failed && !back; ++i) {
+                    back = app.renderer_.signInImageReady();
+                    app.paint();
+                    failed = FAILED(app.renderer_.draw_result_for_test);
+                    if (!back) Sleep(5);
+                }
+            });
+            if (!saved || failed) return 9967;
+            if (!back) return 9968;
+        }
         app.closeSignIn();
         for (int i = 0; i < 400 && app.profiles_.sign_in.alpha > 0; ++i) { Sleep(5); app.tick(); }
         std::error_code ec;

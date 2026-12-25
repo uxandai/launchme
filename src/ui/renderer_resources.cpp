@@ -416,6 +416,7 @@ void Renderer::discardTarget() {
     hero_shown_.bitmap.Reset(); hero_leaving_ = {}; hero_mix_ = 1; // The shown picture comes back from its slot.
     video_bitmap_.Reset(); video_blur_.Reset(); // The next video frame creates them again.
     wallpaper_.bitmap.Reset(); wallpaper_.brush.Reset(); wallpaper_video_.Reset(); wallpaper_preview_video_.Reset(); boot_video_.Reset();
+    sign_in_picture_.bitmap.Reset(); sign_in_picture_.brush.Reset(); // Decoded again from its bytes; the old one would fail every frame.
     psfive_shot_full_.bitmap.Reset(); psfive_shot_full_.brush.Reset();
     shot_prev_bitmap_.Reset(); shot_last_index_ = SIZE_MAX;
     for (auto* list : {&psfive_shots_, &psfive_similar_}) for (auto& image : *list) { image.bitmap.Reset(); image.brush.Reset(); }
