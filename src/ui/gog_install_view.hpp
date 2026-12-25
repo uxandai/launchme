@@ -27,9 +27,13 @@ struct State {
     int row = 0, variant = 0;
     int hover = -1;        // The row under the pointer.
     bool can_play = false; // Installed, and the library already has it.
-    // Steam (src/app/steam_install.cpp): the library folders with their free space, the chosen one,
-    // and the restart under way.
-    bool steam = false, steam_busy = false;
+    // Steam (src/app/steam_install.cpp): the library folders with their free space and the chosen one.
+    // steam_busy: the game is being handed to Steam; steam_sent: Steam has it, and steam_progress is what
+    // its manifest says; steam_done: installed. steam_download, steam_disk: about how much, 0 unknown.
+    bool steam = false, steam_busy = false, steam_sent = false, steam_done = false;
+    bool steam_late = false; // Handed over a while ago, and Steam has not started.
+    Installation steam_progress;
+    uint64_t steam_since = 0, steam_download = 0, steam_disk = 0;
     std::vector<steam_accounts::Folder> libraries;
     int library = 0;
     // The optional parts (store/epic_extras.hpp): Epic's textures, voices and DLC, asked for when the dialog opens;
@@ -91,9 +95,38 @@ inline std::wstring spaceText(uint64_t free, uint64_t total) {
     if (!total) return tr(L"wolne miejsce nieznane");
     return size_text::of(free) + tr(L" wolne z ") + size_text::of(total);
 }
+// Steam's own work, told as the other stores' (install_card.hpp shows both alike).
+inline gog::InstallSnapshot steamSnapshot(const State& ui) {
+    using gog::InstallState;
+    gog::InstallSnapshot out;
+    if (ui.steam_done) { out.state = InstallState::completed; return out; }
+    if (!ui.steam_busy && !ui.steam_sent) { out.state = InstallState::ready; return out; }
+    switch (ui.steam_busy ? InstallPhase::none : ui.steam_progress.phase) {
+    case InstallPhase::downloading: case InstallPhase::paused: out.state = InstallState::downloading; break;
+    case InstallPhase::verifying: out.state = InstallState::verifying; break;
+    case InstallPhase::staging: out.state = InstallState::installing; break;
+    default: out.state = InstallState::loading; break;
+    }
+    out.done = ui.steam_progress.done; out.total = ui.steam_progress.total;
+    return out;
+}
 inline std::wstring steamInstallStatus(const State& ui) {
-    if (ui.steam_busy) return tr(L"Steam zamyka się i uruchamia ponownie w tle, potem zaczyna pobieranie…");
-    return tr(L"Steam pobierze grę do wybranej biblioteki. Jeśli działa, uruchomi się ponownie w tle.");
+    if (ui.steam_busy) return tr(L"Przekazuję grę do Steama. W razie potrzeby uruchomi się ponownie w tle.");
+    if (ui.steam_sent && !ui.steam_done) switch (ui.steam_progress.phase) {
+    case InstallPhase::paused: return tr(L"Wstrzymano w Steamie");
+    case InstallPhase::queued: return tr(L"W kolejce");
+    case InstallPhase::downloading: case InstallPhase::verifying: case InstallPhase::staging: return gog::installStatusText(steamSnapshot(ui));
+    case InstallPhase::allocating: return tr(L"Przygotowywanie…");
+    default: return ui.steam_late ? tr(L"Steam jeszcze nie zaczął pobierania. Zajrzyj do jego okna.") : tr(L"Steam zaraz zacznie pobieranie…");
+    }
+    std::wstring text;
+    if (ui.steam_disk) {
+        if (ui.steam_download) text = std::wstring(tr(L"Do pobrania ")) + L"~" + size_text::of(ui.steam_download) + L" · ";
+        text += std::wstring(tr(L"na dysku ")) + L"~" + size_text::of(ui.steam_disk) + L".  ";
+        if (ui.library >= 0 && ui.library < static_cast<int>(ui.libraries.size()))
+            if (const auto& folder = ui.libraries[static_cast<size_t>(ui.library)]; folder.total && folder.free < ui.steam_disk) return text + tr(L"Za mało miejsca na dysku.");
+    }
+    return text + tr(L"Steam pobierze grę do wybranej biblioteki. Jeśli działa, uruchomi się ponownie w tle.");
 }
 inline std::wstring steamLibraryText(const State& ui) {
     if (ui.library < 0 || ui.library >= static_cast<int>(ui.libraries.size())) return tr(L"Brak bibliotek Steam");
@@ -197,7 +230,7 @@ inline std::wstring sourceValue(const State& ui) {
 }
 // How far the download is, in bytes; Legendary's own percent (hundredths of 10000) until it tells the size. Empty: nothing to say yet.
 inline std::wstring progressText(const State& ui) {
-    const auto& state = ui.snapshot;
+    const auto state = ui.steam ? steamSnapshot(ui) : ui.snapshot;
     if (ui.game.source == GameSource::epic && state.total <= 10000) return state.total ? std::to_wstring(state.done / 100) + L"%" : std::wstring{};
     return size_text::of(state.done) + L" / " + size_text::of(state.total);
 }
@@ -206,7 +239,7 @@ inline std::wstring action(const State& ui) {
         if (ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::installing) return tr(L"Wstrzymaj");
         if (ui.resuming && !ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed) return tr(L"Wznów");
     }
-    if (ui.steam) return ui.steam_busy ? tr(L"Przygotowywanie…") : tr(L"Zainstaluj");
+    if (ui.steam) return ui.steam_done ? tr(L"Gotowe") : ui.steam_busy || ui.steam_sent ? tr(L"Pokaż w Steamie") : tr(L"Pobierz i zainstaluj");
     if (updateReady(ui)) return tr(L"Aktualizuj");
     if (ui.extras_only && !ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed) return tr(L"Zastosuj");
     return action(ui.snapshot);

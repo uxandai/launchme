@@ -97,6 +97,12 @@
     std::wstring steamAccountLabel(const Game& game) const;
     void cycleSteamAccount(const Game& game);
     std::function<std::vector<steam_accounts::Folder>()> steam_libraries_ = [] { return steam_accounts::libraryFolders(findSteamRoot()); };
+    // The game's record in Steam's app cache: its folder's name and its size (a worker thread; the file is large).
+    std::function<std::optional<steam_appinfo::App>(uint32_t)> steam_app_record_ = [](uint32_t id) -> std::optional<steam_appinfo::App> {
+        auto apps = steam_appinfo::read(findSteamRoot(), [id](uint32_t app) { return app == id; });
+        if (!apps || apps->empty()) return {};
+        return std::move(apps->front());
+    };
     // Closes Steam and makes it sign in to `account` when it next starts (a worker thread).
     std::function<bool(const steam_accounts::Account&)> steam_switcher_ = [](const steam_accounts::Account& account) {
         const auto root = findSteamRoot();

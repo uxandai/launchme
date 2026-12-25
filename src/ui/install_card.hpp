@@ -57,11 +57,11 @@ inline int step(InstallPhase phase) {
 inline recomps_ui::State of(const gog_install_ui::State& ui) {
     using recomps_ui::Act;
     using recomps_ui::Stage;
-    const auto& state = ui.snapshot;
-    const bool finished = !ui.steam && (state.state == gog::InstallState::completed || state.error == gog::InstallError::cleanup);
+    const auto state = ui.steam ? gog_install_ui::steamSnapshot(ui) : ui.snapshot;
+    const bool finished = (state.state == gog::InstallState::completed || state.error == gog::InstallError::cleanup);
     // Choosing the version while GOG lists them is not an installation yet.
-    const bool listing = state.state == gog::InstallState::loading && state.choices.empty();
-    const bool working = ui.steam ? ui.steam_busy : state.busy() && !listing;
+    const bool listing = !ui.steam && state.state == gog::InstallState::loading && state.choices.empty();
+    const bool working = state.busy() && (ui.steam || !listing);
     recomps_ui::State card;
     card.open = ui.open;
     card.id = gameKey(ui.game);
@@ -75,7 +75,7 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
         card.buttons.push_back({Act::start, std::move(label), primary, false, enabled, index});
     };
     const auto facts = [&] { // Under the steps.
-        if (const auto what = gog_install_ui::sourceValue(ui); !what.empty()) card.facts.emplace_back(gog_install_ui::sourceLabel(ui), what);
+        if (const auto what = ui.steam ? std::wstring{} : gog_install_ui::sourceValue(ui); !what.empty()) card.facts.emplace_back(gog_install_ui::sourceLabel(ui), what);
         if (!ui.request.install_directory.empty()) card.facts.emplace_back(tr(L"Folder gry"), ui.request.install_directory.wstring());
     };
     // OpenBNet: playable before its last files are in.
@@ -88,16 +88,20 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
         if (ui.can_play) button(play, tr(L"Graj"), true);
         button(action, tr(L"Gotowe"), !ui.can_play);
     } else if (working) {
-        card.subtitle = ui.steam ? std::wstring{} : std::wstring(tr(L"Możesz schować to okno i grać dalej. Postęp zobaczysz w zakładce Pobieranie i instalacja."));
-        if (!ui.steam) { card.steps = steps(step(state.state)); facts(); }
-        const bool share = state.state == gog::InstallState::downloading && state.total;
+        card.subtitle = tr(L"Możesz schować to okno i grać dalej. Postęp zobaczysz w zakładce Pobieranie i instalacja.");
+        card.steps = steps(step(state.state));
+        facts();
+        // Steam also tells how much of the download it has put in place.
+        const bool share = (state.state == gog::InstallState::downloading || (ui.steam && state.state == gog::InstallState::installing)) && state.total;
         card.progress = share ? static_cast<float>(static_cast<double>(std::min(state.done, state.total)) / static_cast<double>(state.total)) : -2;
         card.status = gog_install_ui::statusText(ui);
         // Epic's helper may have told only a percent, which the ring says already.
-        if (share && !ui.steam && (ui.game.source != GameSource::epic || state.total > 10000)) card.status += L"  ·  " + gog_install_ui::progressText(ui);
+        if (share && (ui.game.source != GameSource::epic || state.total > 10000)) card.status += L"  ·  " + gog_install_ui::progressText(ui);
         if (early) button(0, tr(L"Graj"), true);
         button(close, tr(L"Ukryj, instaluj w tle"), !early);
-        button(action, gog_install_ui::action(ui), false, !ui.steam && state.state != gog::InstallState::installing);
+        if (ui.steam && !ui.steam_busy) card.caption = tr(L"Steam pobiera także po zamknięciu launchera");
+        if (ui.steam) button(action, gog_install_ui::action(ui), false, !ui.steam_busy); // Paused and stopped in Steam itself.
+        else button(action, gog_install_ui::action(ui), false, state.state != gog::InstallState::installing);
     } else {
         card.subtitle = card.failed ? std::wstring(tr(L"Nie udało się")) : std::wstring{};
         card.status = gog_install_ui::statusText(ui);
@@ -125,7 +129,7 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
                 button(pick_all, std::all_of(ui.extras.items.begin(), ui.extras.items.end(), [](const auto& item) { return item.on; }) ? tr(L"Odznacz wszystko") : tr(L"Zaznacz wszystko"), false);
         } else if (ui.steam) {
             row(0, tr(L"Biblioteka Steam"), gog_install_ui::steamLibraryText(ui), ui.libraries.size() > 1, of_count(ui.library, ui.libraries.size()));
-            row(1, tr(L"Okno instalacji Steam"), tr(L"Wybór biblioteki i instalacja w samym Steamie"), true);
+            row(1, tr(L"Okno instalacji Steam"), tr(L"Wybór biblioteki i instalacja w samym Steamie"), true, {tr(L"Otwórz")});
         } else {
             if (early) button(0, tr(L"Graj"), true);
             row(0, gog_install_ui::sourceLabel(ui), listing ? std::wstring(tr(L"Sprawdzam dostępne wersje…")) : gog_install_ui::sourceValue(ui), state.choices.size() > 1, of_count(ui.variant, state.choices.size()));
@@ -166,6 +170,14 @@ inline int rowAt(const recomps_ui::State& card, int place) {
 inline int hit(const gog_install_ui::State& ui, float width, float height, float x, float y) {
     const auto card = of(ui);
     return rowAt(card, recomps_ui::Layout{width, height}.hit(card, x, y));
+}
+// The dialog's row that Enter presses: the way forward once the chosen one went away with its stage.
+inline int current(const gog_install_ui::State& ui) {
+    const auto card = of(ui);
+    const auto here = [&](const auto& list) { return std::any_of(list.begin(), list.end(), [&](const auto& item) { return item.index == ui.row; }); };
+    if (here(card.buttons) || here(card.rows)) return ui.row;
+    const int row = rowAt(card, card.focus);
+    return row < 0 ? ui.row : row;
 }
 // The list's first row once the chosen one is on the screen.
 inline int first(const gog_install_ui::State& ui, float width, float height) {

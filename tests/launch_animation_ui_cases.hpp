@@ -280,12 +280,45 @@ int LauncherUiTest::launchAnimation(HWND window) {
             constexpr uint64_t gb = 1024ull * 1024 * 1024;
             return std::vector<Folder>{{L"C:\\Program Files (x86)\\Steam", 40 * gb, 500 * gb}, {L"D:\\SteamLibrary", 812 * gb, 1800 * gb}};
         };
+        app.steam_app_record_ = [](uint32_t id) -> std::optional<steam_appinfo::App> {
+            constexpr uint64_t gb = 1024ull * 1024 * 1024;
+            steam_appinfo::App record; record.app_id = id; record.name = L"Game"; record.depots.push_back({"", "", "", 38 * gb, 61 * gb});
+            return record;
+        };
+        const auto arrive = [&](const auto& ready) { // The workers' answers.
+            for (const auto until = GetTickCount64() + 5000; !ready() && GetTickCount64() < until; Sleep(5)) {
+                MSG m{};
+                while (PeekMessageW(&m, window, remote_message, remote_message, PM_REMOVE))
+                    app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(m.lParam)));
+            }
+            return ready();
+        };
+        // What Steam's manifest says of the game, as its library scan brings it.
+        const auto manifest = [&](uint32_t id, std::optional<Installation> work, bool installed) {
+            LibraryMessage scan; scan.installation_update = true; scan.account = app.account_; scan.excluded = app.excluded_ids_;
+            for (const auto& known : app.installed_library_) if (known.app_id != id) scan.games.push_back(known);
+            for (const auto& known : app.private_category_.games) if (known.source == GameSource::steam && known.kind == GameKind::steam) scan.private_games.push_back(known);
+            if (work || installed) {
+                Game copy = app.gog_install_ui_.game; copy.app_id = id; copy.installed = installed; copy.installation = work.value_or(Installation{});
+                copy.install_directory = L"D:\\SteamLibrary\\steamapps\\common\\Game";
+                scan.games.push_back(copy);
+            }
+            app.updateSteamInstallations(scan); app.followSteamInstall();
+        };
+        const auto shot = [&](const wchar_t* name) { for (int i = 0; i < 12; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); } return app.renderer_.captureForTest(captures / name, [&] { app.paint(); }); };
         app.steam_installer_ = [](const Game&, const std::filesystem::path& library, uint64_t) { installs.push_back(library.wstring()); return true; };
         const auto absent = prepare(0, false);
         app.launch();
         if (!app.gogInstallOpen() || !app.gog_install_ui_.steam || app.gog_install_ui_.library != 1 || app.gog_install_ui_.row != 3 ||
             app.pending_launch_ || !dispatched.empty()) return 5118;
-        if (!app.renderer_.captureForTest(captures / L"steam-install.png", [&] { app.paint(); })) return 5119;
+        app.notifications_.clear();
+        // Pictures for people: a game with its real cover (LAUNCHME_UI_ART_LIBRARY, as in new_views_ui_cases.hpp).
+        if (wchar_t art[4096]{}; GetEnvironmentVariableW(L"LAUNCHME_UI_ART_LIBRARY", art, 4096))
+            if (std::ifstream input(std::filesystem::path(art) / L"1145360_library_600x900_2x.jpg", std::ios::binary); input) {
+                app.gog_install_ui_.game.name = L"Hades";
+                app.art_.at(gameKey(app.gog_install_ui_.game)).cover = shareImage(std::vector<uint8_t>{std::istreambuf_iterator<char>(input), {}});
+            }
+        if (!arrive([&] { return app.gog_install_ui_.steam_disk != 0; }) || !shot(L"steam-install.png")) return 5119;
         app.gog_install_ui_.row = 0; app.gogInstallKey(VK_RIGHT, false);
         if (app.gog_install_ui_.library != 0) return 5120;
         app.gogInstallKey(VK_LEFT, false); app.gogInstallKey(VK_DOWN, false); app.gogInstallKey(VK_DOWN, false); // Library → Steam's window → Install.
@@ -294,8 +327,50 @@ int LauncherUiTest::launchAnimation(HWND window) {
         if (!app.gog_install_ui_.steam_busy) return 5122;
         for (int i = 0; i < 200 && installs.empty(); ++i) Sleep(5);
         if (installs != std::vector<std::wstring>{L"D:\\SteamLibrary"}) return 5123;
+        const auto library_before = app.installed_library_;
+        std::erase_if(app.installed_library_, [&](const Game& game) { return game.app_id == absent; }); // The fixture library has it installed.
         app.steamInstallFinished(app.steam_install_generation_, true);
-        if (app.gogInstallOpen() || app.gog_install_ui_.steam) return 5124;
+        // The card stays and follows Steam's own work, step by step, to Graj.
+        {
+            constexpr uint64_t gb = 1024ull * 1024 * 1024;
+            const auto& ui = app.gog_install_ui_;
+            const auto card = [&] { return install_card::of(app.gog_install_ui_); };
+            if (!app.gogInstallOpen() || !ui.steam_sent || card().stage != recomps_ui::Stage::running || card().steps.size() != 4 || card().steps[0].state != 1) return 5130;
+            manifest(absent, Installation{InstallPhase::downloading, 17 * gb, 38 * gb}, false);
+            if (card().steps[1].state != 1 || std::abs(card().progress - 17.0f / 38) > 0.001f || card().facts.empty() || !shot(L"steam-install-running.png")) return 5131;
+            app.desktop_mode_ = true;
+            const bool desktop = shot(L"steam-install-running-desktop.png");
+            app.desktop_mode_ = false;
+            if (!desktop || !app.gogInstallOpen()) return 5132;
+            // Hidden, then opened again from the game: the same card. Paused in Steam says so.
+            app.gogInstallKey(VK_RETURN, false);
+            if (app.gogInstallOpen()) return 5133;
+            Game going = ui.game; going.installation = {InstallPhase::paused, 17 * gb, 38 * gb};
+            manifest(absent, going.installation, false);
+            if (!app.steamInstallDialogWanted(going) || !app.openSteamInstall(going) || card().status.find(tr(L"Wstrzymano w Steamie")) != 0) return 5134;
+            // Pokaż w Steamie: its own downloads.
+            dispatched.clear();
+            app.gog_install_ui_.row = install_card::action; app.gogInstallAccept();
+            if (app.gogInstallOpen() || dispatched.empty() || dispatched.back() != L"steam://nav/downloads") return 5135;
+            // Cancelled in Steam: the choice is back.
+            if (!app.openSteamInstall(going)) return 5136;
+            manifest(absent, {}, false);
+            if (!app.gogInstallOpen() || ui.steam_sent || card().stage != recomps_ui::Stage::files) return 5137;
+            going.installation = {InstallPhase::staging, 50 * gb, 61 * gb};
+            manifest(absent, going.installation, false);
+            if (!app.openSteamInstall(going)) return 5138;
+            if (card().steps.size() != 4 || card().steps[3].state != 1) return 5139;
+            manifest(absent, {}, true);
+            if (!ui.steam_done || card().stage != recomps_ui::Stage::done || !shot(L"steam-install-done.png") || card().buttons.empty() || card().buttons[0].index != install_card::play) return 5140;
+            app.gogInstallKey(VK_ESCAPE, false);
+            LibraryMessage scan; scan.installation_update = true; scan.account = app.account_; scan.excluded = app.excluded_ids_; scan.games = library_before;
+            app.updateSteamInstallations(scan);
+            app.showCategory(0); app.openLibrary();
+            const auto again = std::find_if(app.cards_.begin(), app.cards_.end(), [&](const GameCard& item) { return item.game.app_id == absent; });
+            if (again == app.cards_.end()) return 5141;
+            app.focusCard(static_cast<size_t>(again - app.cards_.begin())); app.notifications_.clear();
+        }
+        if (app.gogInstallOpen()) return 5124;
         // "Okno instalacji Steam": Steam's own install window, as with the switch off.
         prepare(0, false);
         app.launch();

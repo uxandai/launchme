@@ -1,12 +1,14 @@
 // Steam games in Launchme's own hands (src/library/steam_accounts.hpp), each behind its switch in
 // Ustawienia → Biblioteka → Uruchamianie:
 // - Instalacja Steam w launcherze: Install opens Launchme's dialog (gog_install_ui_ with `steam`)
-//   with the library folders and their free space; the chosen one gets the game's install stub and
-//   Steam, restarted in its tray, downloads it there. "Okno instalacji Steam" keeps Steam's own.
+//   with the library folders and their free space; Steam gets the game for the chosen one and downloads
+//   it there. The dialog then follows Steam's own progress (followSteamInstall), as GOG's and Epic's
+//   follow theirs. "Okno instalacji Steam" keeps Steam's own.
 // - Przełączanie kont Steam: Play on a game another remembered account installed (its manifest's
 //   LastOwner) closes Steam and makes it sign in to that account; the game starts once it has.
 #include "launcher.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../ui/install_card.hpp"
 
 #include <algorithm>
 
@@ -16,52 +18,85 @@ bool steamGame(const Game& game) { return game.source == GameSource::steam && ga
 
 // ---- Instalacja Steam w launcherze --------------------------------------------------------------
 
+// A game to install, or one Steam is installing now: the same card then shows how far it is.
 bool Launcher::steamInstallDialogWanted(const Game& game) const {
-    return settings_.steam_install_dialog && steamGame(game) && !game.installed && !game.installation.active();
+    return settings_.steam_install_dialog && steamGame(game) && !game.installed && !game.preloaded &&
+           !game.installation.update && !game.installation.aurelia && game.installation.phase != InstallPhase::unknown;
 }
 
 bool Launcher::openSteamInstall(const Game& game) {
+    auto& ui = gog_install_ui_;
     // The dialog is GOG's and Epic's too: never over their running install.
-    if (gog_install_ui_.snapshot.busy() && !gog_install_ui_.steam) return false;
-    auto folders = steam_libraries_();
-    if (folders.empty()) return false;
+    if (ui.snapshot.busy() && !ui.steam) return false;
+    const bool same = ui.steam && ui.game.app_id == game.app_id && steamInstallWorking() && !ui.steam_late;
+    if (!same) {
+        // Another game is being handed to Steam: its answer still comes back to its own dialog.
+        if (ui.steam && ui.steam_busy) return false;
+        auto folders = steam_libraries_();
+        if (folders.empty() && !game.installation.active()) return false;
+        ui = {};
+        ui.game = game;
+        ui.steam = true;
+        // The library with the most free space first; Install is focused.
+        const auto roomiest = std::max_element(folders.begin(), folders.end(), [](const auto& a, const auto& b) { return a.free < b.free; });
+        ui.library = folders.empty() ? 0 : static_cast<int>(roomiest - folders.begin());
+        ui.libraries = std::move(folders);
+        ui.row = install_card::action;
+        if (game.installation.active()) {
+            ui.steam_sent = true;
+            ui.steam_since = GetTickCount64();
+            ui.steam_progress = game.installation;
+            ui.request.install_directory = game.install_directory;
+            ui.row = install_card::close;
+        }
+        askSteamInstallSize();
+    }
     dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
-    gog_install_ui_ = {};
-    gog_install_ui_.game = game;
-    gog_install_ui_.steam = true;
-    // The library with the most free space first; Install is focused.
-    const auto roomiest = std::max_element(folders.begin(), folders.end(), [](const auto& a, const auto& b) { return a.free < b.free; });
-    gog_install_ui_.library = static_cast<int>(roomiest - folders.begin());
-    gog_install_ui_.libraries = std::move(folders);
-    gog_install_ui_.row = 3;
-    gog_install_ui_.open = true;
+    ui.open = true;
+    followSteamInstall();
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
     return true;
 }
 
+void Launcher::askSteamInstallSize() {
+    const auto id = gog_install_ui_.game.app_id;
+    runOnWorker([id, record = steam_app_record_] { return record(id); },
+                [id](Launcher& app, std::optional<std::optional<steam_appinfo::App>> found) {
+                    auto& ui = app.gog_install_ui_;
+                    if (!found || !*found || !ui.steam || ui.game.app_id != id) return;
+                    const auto size = steam_appinfo::installSize(**found, hostGameSystem());
+                    ui.steam_download = size.download; ui.steam_disk = size.disk;
+                    InvalidateRect(app.hwnd_, nullptr, FALSE);
+                });
+}
+
 void Launcher::steamInstallAccept() {
     auto& ui = gog_install_ui_;
     if (!ui.open || !ui.steam) return;
-    switch (ui.row) {
-    case 0: gogInstallKey(VK_RIGHT, false); return; // The next library.
-    case 1: { // Steam's own install window, as without this dialog.
-        if (ui.steam_busy) return;
+    if (ui.steam_done || ui.row == install_card::close) { gogInstallKey(VK_ESCAPE, false); return; }
+    if (ui.steam_busy) return;
+    if (ui.steam_sent) { // Steam's own downloads: paused, stopped and put in order there.
+        gogInstallKey(VK_ESCAPE, false);
+        if (execute_(hwnd_, GameAction{L"steam://nav/downloads", {}, {}, ActionKind::open_client}) <= 32)
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć klienta"), L"Steam");
+        return;
+    }
+    if (ui.row == 0) { gogInstallKey(VK_RIGHT, false); return; } // The next library.
+    if (ui.row == 1) { // Steam's own install window, as without this dialog.
         const auto id = std::to_wstring(ui.game.app_id);
         ui.open = false;
         if (execute_(hwnd_, GameAction{L"steam://install/" + id, {}, {}, ActionKind::install}) <= 32)
             showNotification(NotificationKind::error, tr(L"Nie udało się rozpocząć instalacji"), ui.game.name);
         return;
     }
-    case 4: gogInstallKey(VK_ESCAPE, false); return;
-    default: break;
-    }
-    if (ui.steam_busy || ui.library < 0 || ui.library >= static_cast<int>(ui.libraries.size())) return;
+    if (ui.library < 0 || ui.library >= static_cast<int>(ui.libraries.size())) return;
     if (blockingGame(true)) {
         askCloseBlockingGames(BlockedAction::steam_install);
         return;
     }
     ui.steam_busy = true;
+    ui.row = install_card::close;
     const auto generation = ++steam_install_generation_;
     const auto game = ui.game;
     const auto library = ui.libraries[static_cast<size_t>(ui.library)].path;
@@ -79,14 +114,50 @@ void Launcher::steamInstallFinished(uint32_t generation, bool ok) {
     ui.steam_busy = false;
     if (!ok) {
         // The dialog stays: another library, or Steam's own window.
+        ui.row = install_card::action;
         showNotification(NotificationKind::error, tr(L"Nie udało się przygotować instalacji Steam"), ui.game.name);
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    const auto name = ui.game.name;
-    ui = {};
-    downloadQueued(name); // Steam's manifest now says it downloads: the library scan follows its progress.
+    // Steam's manifest now says it downloads: the library scan follows its progress, and the dialog with it.
+    ui.steam_sent = true;
+    ui.steam_since = GetTickCount64();
+    downloadQueued(ui.game.name);
+    followSteamInstall();
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::followSteamInstall() {
+    constexpr uint64_t late_ms = 60000;
+    auto& ui = gog_install_ui_;
+    if (!ui.steam || !ui.steam_sent || ui.steam_done) return;
+    const Game* now = nullptr;
+    for (const auto* list : {&installed_library_, &private_category_.games})
+        for (const auto& game : *list) if (!now && steamGame(game) && game.app_id == ui.game.app_id) now = &game;
+    if (now && now->installed) {
+        ui.steam_done = true;
+        ui.request.install_directory = now->install_directory;
+        ui.row = install_card::play;
+        if (ui.open) InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (now && now->installation.active()) {
+        ui.steam_progress = now->installation;
+        ui.steam_late = false;
+        if (!now->install_directory.empty()) ui.request.install_directory = now->install_directory;
+        return;
+    }
+    if (!now && ui.steam_progress.active()) {
+        // Its manifest is gone: the installation was cancelled in Steam. The choice comes back.
+        ui.steam_sent = false;
+        ui.steam_progress = {};
+        ui.request.install_directory.clear();
+        ui.row = install_card::action;
+        if (ui.open && ui.libraries.empty()) ui.open = false;
+        if (ui.open) InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    ui.steam_late = GetTickCount64() - ui.steam_since > late_ms;
 }
 
 // ---- Przełączanie kont Steam --------------------------------------------------------------------

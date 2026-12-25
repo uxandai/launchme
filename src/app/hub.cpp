@@ -267,7 +267,7 @@ bool Launcher::tickBlades(float dt) {
         return motion.width == layout.width && motion.tabs.size() == tabs.size() && motion.open == open &&
             std::equal(tabs.begin(), tabs.end(), motion.tabs.begin(), [](const auto& a, const auto& b) { return a.key == b.key; });
     };
-    if (motion.tabs.empty() || motion.width != layout.width || !settings_.launch_animation) motion = {std::move(tabs), {}, open, layout.width, 1};
+    if (motion.tabs.empty() || motion.width != layout.width || settings_.less_motion) motion = {std::move(tabs), {}, open, layout.width, 1};
     else if (!same()) {
         const auto was = std::exchange(motion.tabs, {});
         const auto at = [&](const std::string& key) { return std::find_if(was.begin(), was.end(), [&](const auto& tab) { return tab.key == key; }); };

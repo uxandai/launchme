@@ -1353,7 +1353,12 @@ int LauncherUiTest::run(HWND window) {
         if (app.actionLabel(app.cards_[0].game) != L"Pobieranie w Steam") return 135;
         if (!capture(L"steam-install-details.png")) return 136;
         const auto dispatch_count = dispatched.size();
+        app.launch(); // The install card with Steam's progress, as GOG's and Epic's; Steam's own page is a button there.
+        if (!app.gogInstallOpen() || !app.gog_install_ui_.steam_sent || app.pending_launch_ || dispatched.size() != dispatch_count) return 137;
+        app.gogInstallKey(VK_ESCAPE, false);
+        app.settings_.steam_install_dialog = false;
         app.launch(); app.finishLaunch();
+        app.settings_.steam_install_dialog = true;
         if (dispatched.size() != dispatch_count + 1 || dispatched.back() != L"steam://nav/downloads") return 137;
         // Pobierania (the quick bar after the plugins' pages): the download and its share; the
         // private one stays hidden. Enter opens Steam's downloads; the share follows in place.
@@ -1368,7 +1373,8 @@ int LauncherUiTest::run(HWND window) {
             if (!capture(L"downloads.png")) return 162;
             const auto opened = dispatched.size();
             app.enterDown(false);
-            if (dispatched.size() != opened + 1 || dispatched.back() != L"steam://nav/downloads") return 163;
+            if (dispatched.size() != opened || !app.gogInstallOpen() || !app.gog_install_ui_.steam_sent) return 163;
+            app.gogInstallKey(VK_ESCAPE, false);
             progress.games.back().installation.done = 800;
             app.updateSteamInstallations(progress); app.refreshDownloads();
             if (!app.downloadsOpen() || app.downloads_state_.rows.empty() || std::abs(*app.downloads_state_.rows[0].fraction - 0.8f) > 0.001f) return 164;

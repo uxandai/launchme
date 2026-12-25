@@ -71,7 +71,7 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
     else if ((key == VK_LEFT || key == VK_RIGHT) && gog_install_ui_.row == 0 && gog_install_ui_.steam) {
         // Steam: the next library folder.
         const int count = static_cast<int>(gog_install_ui_.libraries.size());
-        if (count > 1 && !gog_install_ui_.steam_busy) gog_install_ui_.library = (gog_install_ui_.library + count + (key == VK_LEFT ? -1 : 1)) % count;
+        if (count > 1 && !gog_install_ui_.steam_busy && !gog_install_ui_.steam_sent) gog_install_ui_.library = (gog_install_ui_.library + count + (key == VK_LEFT ? -1 : 1)) % count;
     }
     else if ((key == VK_LEFT || key == VK_RIGHT) && gog_install_ui_.row == 0 && !gog_install_ui_.snapshot.busy() && !gog_install_ui_.snapshot.choices.empty()) {
         const int count = static_cast<int>(gog_install_ui_.snapshot.choices.size());
@@ -91,11 +91,12 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
 void Launcher::gogInstallAccept() {
     auto& ui = gog_install_ui_;
     if (!ui.open) return;
-    if (ui.steam) { steamInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; } // src/app/steam_install.cpp
+    ui.row = install_card::current(ui);
     if (ui.row == install_card::play) {
         if (const auto* game = installedCopy(ui.game)) { const auto ready = *game; gogInstallKey(VK_ESCAPE, false); launchGame(ready); }
         return;
     }
+    if (ui.steam) { steamInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; } // src/app/steam_install.cpp
     const bool amazon = ui.game.source == GameSource::amazon, xbox = ui.game.source == GameSource::xbox;
     const bool bnet = ui.game.source == GameSource::battlenet, itch = ui.game.source == GameSource::itch;
     if (bnet && ui.row == 0 && ui.snapshot.playable && !ui.snapshot.waiting_for_game) {

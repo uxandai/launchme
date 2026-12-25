@@ -64,6 +64,7 @@ void Launcher::downloadQueued(const std::wstring& title) {
         return;
     }
     download_announced_[title] = now;
+    if (gogInstallOpen() && gog_install_ui_.game.name == title) return; // Its card is on the screen and says so itself.
     showNotification(NotificationKind::launch, tr(L"Dodano do kolejki pobierania"), title);
 }
 
@@ -804,6 +805,7 @@ void Launcher::openDownloadSource(const Game& game, const downloads_ui::Row& row
     switch (game.source) {
     case GameSource::steam:
         if (aurelia_active_) { openAurelia(&game); break; }
+        if (steamInstallDialogWanted(game) && openSteamInstall(game)) break;
         if (execute_(hwnd_, GameAction{L"steam://nav/downloads", {}, {}, ActionKind::open_client}) <= 32)
             showNotification(NotificationKind::error, tr(L"Nie można otworzyć klienta"), L"Steam");
         break;

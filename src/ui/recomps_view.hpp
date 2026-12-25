@@ -75,6 +75,7 @@ struct State {
     std::vector<Row> rows;
     std::vector<Step> steps;
     std::wstring status;       // One or two lines: the work under way, or what went wrong.
+    std::wstring caption;      // Under the disc while the work runs; empty: not to close the launcher.
     bool failed = false;
     float progress = -1;       // 0…1; -1: no bar; -2: under way without a share.
     uint32_t tone = 0x3A5BA0;

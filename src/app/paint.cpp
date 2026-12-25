@@ -1189,7 +1189,7 @@ void Launcher::paint(bool overlay) {
     if (recompOpen()) context.recomp = &recomps_.ui;
     if (emuSetupOpen()) context.emulator_setup = &emu_setup_.ui;
     if (gogInstallOpen()) {
-        gog_install_ui_.can_play = gog_install_ui_.snapshot.state == gog::InstallState::completed && installedCopy(gog_install_ui_.game);
+        gog_install_ui_.can_play = (gog_install_ui_.steam ? gog_install_ui_.steam_done : gog_install_ui_.snapshot.state == gog::InstallState::completed) && installedCopy(gog_install_ui_.game);
         context.gog_install = &gog_install_ui_;
         const auto* art = art_.find(downloadArtTarget(gog_install_ui_.game).key());
         if (!art || !art->cover) art = art_.find(gameKey(gog_install_ui_.game));

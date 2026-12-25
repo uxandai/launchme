@@ -47,6 +47,7 @@
 #include "../ui/achievement_toast_view.hpp"
 #include "../library/steam.hpp"
 #include "../library/steam_accounts.hpp"
+#include "../library/steam_appinfo.hpp"
 #include "../platform/steam_library_sync.hpp"
 #include "../library/rawg.hpp"
 #include "../library/game_index_service.hpp"

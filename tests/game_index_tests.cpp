@@ -76,6 +76,28 @@ void appRecord(KvWriter& kv, uint32_t id, const std::string& name, int64_t relea
         kv.open("steam_deck_compatibility"); kv.text("category", "3"); kv.close();
     }
     kv.close();
+    if (rich) {
+        // The parts: shared files, Windows in two architectures, a Linux build, a language, a DLC, an old form.
+        const auto depot = [&](const char* name, const char* systems, const char* arch, const char* language, const char* disk, const char* download, bool dlc = false) {
+            kv.open(name);
+            kv.open("config"); if (*systems) kv.text("oslist", systems); if (*arch) kv.text("osarch", arch); if (*language) kv.text("language", language); kv.close();
+            if (dlc) kv.text("dlcappid", "700");
+            kv.open("manifests"); kv.open("public"); kv.text("gid", "1"); kv.text("size", disk); kv.text("download", download); kv.close(); kv.close();
+            kv.close();
+        };
+        kv.open("depots");
+        kv.text("baselanguages", "english,polish");
+        depot("621", "", "", "", "1000", "600");
+        depot("622", "windows", "32", "", "70", "50");
+        depot("623", "windows", "64", "", "80", "60");
+        depot("624", "linux", "", "", "90", "40");
+        depot("625", "", "", "polish", "500", "400");
+        depot("626", "", "", "english", "300", "200");
+        depot("627", "", "", "", "9000", "8000", true);
+        kv.open("628"); kv.open("manifests"); kv.text("public", "123456"); kv.close(); kv.close();
+        kv.open("branches"); kv.open("public"); kv.text("buildid", "1"); kv.close(); kv.close();
+        kv.close();
+    }
     if (!rich) { kv.open("extended"); kv.text("developer", "id Software, Raven"); kv.close(); }
     kv.close();
     kv.close();
@@ -160,6 +182,10 @@ int appinfo() {
             portal.controller_support != L"full" || portal.deck != 3) return 23;
         const auto& doom = (*apps)[1];
         if (doom.app_id != 2280 || doom.original_release != 755481600 || doom.developers != std::vector<std::wstring>{L"id Software", L"Raven"}) return 24;
+        // What an installation takes: this system's parts in English, without DLC; no Mac build: Windows' own.
+        const auto size = [&](GameSystem system) { const auto value = steam_appinfo::installSize(portal, system); return std::pair{value.disk, value.download}; };
+        if (size(GameSystem::windows) != std::pair<uint64_t, uint64_t>{1380, 860} || size(GameSystem::gnu_linux) != std::pair<uint64_t, uint64_t>{1390, 840} ||
+            size(GameSystem::mac) != size(GameSystem::windows) || steam_appinfo::installSize(doom, GameSystem::windows).disk) return 27;
         // Torn files and other formats are not an empty cache.
         auto torn = file; torn.resize(torn.size() / 2);
         if (steam_appinfo::parse(torn, wanted) || steam_appinfo::parse(std::vector<uint8_t>{1, 2, 3, 4, 5, 6, 7, 8}, wanted)) return 25;

@@ -451,7 +451,7 @@ void Renderer::drawRecompCard(const State& ui, const Layout& layout, float ease,
         const float under = cy + radius, middle = zone.right - zone.left - 48;
         const auto big = running && ui.progress >= 0 ? std::to_wstring(static_cast<int>(std::floor(std::clamp(ui.progress, 0.0f, 1.0f) * 100))) + L"%" : std::wstring{};
         if (!big.empty()) textLine(big, zone.left + 24, under + 48, middle, settings_heading_font_.Get(), palette::text(ease), DWRITE_TEXT_ALIGNMENT_CENTER);
-        const auto caption = running ? tr(L"Nie zamykaj launchera, dopóki trwa instalacja") : done ? tr(L"Gotowe do gry") :
+        const auto caption = running ? (ui.caption.empty() ? std::wstring(tr(L"Nie zamykaj launchera, dopóki trwa instalacja")) : ui.caption) : done ? tr(L"Gotowe do gry") :
                              ui.stage == Stage::settings || ui.notice ? std::wstring{} : ui.failed ? tr(L"Czegoś jeszcze brakuje") : ui.loaded ? tr(L"Wszystko się zgadza") :
                              ui.medium == Medium::package ? std::wstring{} : tr(L"Twoja kopia zostaje na dysku, w swoim miejscu");
         if (!caption.empty()) textLine(caption, zone.left + 24, under + (big.empty() ? 48.0f : 88.0f), middle, toast_sub_font_.Get(), done ? rgba(good_ink.r, good_ink.g, good_ink.b, ease) : palette::muted(ease), DWRITE_TEXT_ALIGNMENT_CENTER);

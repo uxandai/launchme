@@ -99,6 +99,27 @@ App decode(uint32_t id, const binary_kv::Node& root) {
         app.parent_app_id = static_cast<uint32_t>(parent);
     if (const auto* config = info->child("config"))
         app.install_dir = wide(config->child("installdir"));
+    if (const auto* depots = info->child("depots"); depots && depots->object)
+        for (const auto& entry : depots->children) {
+            if (!entry.object || entry.name.empty() || entry.name.find_first_not_of("0123456789") != std::string::npos) continue; // "branches", "baselanguages".
+            if (entry.child("dlcappid") || entry.child("sharedinstall") || integer(entry.child("optional")) > 0) continue;
+            const auto* manifests = entry.child("manifests");
+            const auto* branch = manifests ? manifests->child("public") : nullptr;
+            if (!branch || !branch->object) continue; // The old form names only the manifest.
+            const auto disk = integer(branch->child("size")), download = integer(branch->child("download"));
+            constexpr int64_t most = 1ll << 50; // A petabyte: a torn number, not a game.
+            if (disk <= 0 || disk > most) continue;
+            App::Depot depot;
+            depot.disk = static_cast<uint64_t>(disk);
+            depot.download = download > 0 && download <= most ? static_cast<uint64_t>(download) : 0;
+            if (const auto* rules = entry.child("config")) {
+                if (integer(rules->child("lowviolence")) > 0) continue;
+                const auto text = [&](const char* key) { const auto* node = rules->child(key); return node && !node->object ? node->text : std::string{}; };
+                depot.systems = text("oslist"); depot.language = text("language");
+                if (const auto* arch = rules->child("osarch")) depot.arch = arch->numeric ? std::to_string(arch->number) : arch->text;
+            }
+            app.depots.push_back(std::move(depot));
+        }
     return app;
 }
 }
@@ -219,6 +240,28 @@ std::optional<std::vector<App>> read(const std::filesystem::path& steam_root, co
         }
     }
     return parsed_any ? std::optional(std::move(combined)) : std::nullopt;
+}
+
+InstallSize installSize(const App& app, GameSystem system) {
+    const auto pick = [&](std::string_view name) {
+        const auto fits = [&](const App::Depot& depot) {
+            return (depot.systems.empty() || depot.systems.find(name) != std::string::npos) && (depot.language.empty() || depot.language == "english");
+        };
+        const bool own = std::any_of(app.depots.begin(), app.depots.end(), [&](const auto& depot) { return depot.systems.find(name) != std::string::npos; });
+        const bool wide = std::any_of(app.depots.begin(), app.depots.end(), [&](const auto& depot) { return fits(depot) && depot.arch == "64"; });
+        InstallSize sum;
+        bool known = true;
+        for (const auto& depot : app.depots) {
+            if (!fits(depot) || (wide && depot.arch == "32")) continue;
+            sum.disk += depot.disk; sum.download += depot.download;
+            known = known && depot.download;
+        }
+        if (!known) sum.download = 0; // A part of it would mislead.
+        return std::pair{sum, own};
+    };
+    if (system == GameSystem::windows) return pick("windows").first;
+    const auto [native, own] = pick(system == GameSystem::mac ? "macos" : "linux");
+    return own ? native : pick("windows").first;
 }
 
 const wchar_t* genreName(uint32_t id) {

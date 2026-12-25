@@ -1115,7 +1115,6 @@ constexpr Entry entries[] = {
     {L"wolne miejsce nieznane", L"espace libre inconnu"},
     {L" wolne z ", L" libre sur "},
     {L"Brak bibliotek Steam", L"Aucune bibliothèque Steam"},
-    {L"Steam zamyka się i uruchamia ponownie w tle, potem zaczyna pobieranie…", L"Steam se ferme et redémarre en arrière-plan, puis lance le téléchargement…"},
     {L"Steam pobierze grę do wybranej biblioteki. Jeśli działa, uruchomi się ponownie w tle.", L"Steam téléchargera le jeu dans la bibliothèque choisie. S'il est ouvert, il redémarre en arrière-plan."},
     {L"Przygotowywanie…", L"Préparation…"},
     {L"Biblioteka Steam", L"Bibliothèque Steam"},
@@ -5792,6 +5791,12 @@ constexpr Entry entries[] = {
     {L"Odbierz", L"Récupérer"},
     {L"Za darmo w Epic Games", L"Gratuit sur Epic Games"},
     {L"Za darmo: ", L"Gratuit : "},
+    {L"Przekazuję grę do Steama. W razie potrzeby uruchomi się ponownie w tle.", L"Le jeu est transmis à Steam. Si besoin, il redémarre en arrière-plan."},
+    {L"Steam zaraz zacznie pobieranie…", L"Steam va bientôt lancer le téléchargement…"},
+    {L"Steam jeszcze nie zaczął pobierania. Zajrzyj do jego okna.", L"Steam n’a pas encore lancé le téléchargement. Jetez un œil à sa fenêtre."},
+    {L"Wstrzymano w Steamie", L"En pause dans Steam"},
+    {L"Pokaż w Steamie", L"Afficher dans Steam"},
+    {L"Steam pobiera także po zamknięciu launchera", L"Steam continue le téléchargement même si vous fermez le lanceur"},
 };
 } // namespace
 
