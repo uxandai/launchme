@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.3.8 LANGUAGES C CXX)
+project(launchme VERSION 1.3.9 LANGUAGES C CXX)
 # Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
 set(LAUNCHME_PRERELEASE "beta")
 set(LAUNCHME_VERSION "${PROJECT_VERSION}")
@@ -527,7 +527,7 @@ if(BUILD_TESTING)
             src/platform/user_config.cpp
         LIBS advapi32 shell32 ole32 winhttp)
     launchme_executable(launcher_ui_tests TEST native_settings_store_details_flow
-        SOURCES tests/launcher_ui_tests.cpp ${LAUNCHME_APP_SOURCES}
+        SOURCES tests/launcher_ui_tests.cpp installer/ui/setup_screen.cpp ${LAUNCHME_APP_SOURCES}
         LIBS ${LAUNCHME_APP_LIBS}
         DEFINES LAUNCHME_UI_TEST)
     target_precompile_headers(launcher_ui_tests PRIVATE src/app/launcher.hpp)

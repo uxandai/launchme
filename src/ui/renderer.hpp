@@ -508,6 +508,9 @@ public:
     bool swapChainForTest() const { return static_cast<bool>(swap_); }
 #endif
     bool targetForTest() const { return target_ != nullptr; }
+    ID2D1RenderTarget* targetOfTest() const { return target_.Get(); }
+    ID2D1Factory* factoryForTest() const { return factory_.Get(); }
+    IDWriteFactory* writeForTest() const { return dwrite_.Get(); }
     void discardTargetForTest() { discardTarget(); } // As on device loss.
     uint32_t coverEdgeForTest() const { return coverEdge(); }
     void wantEdgeForTest(size_t index, float magnify) { if (index < covers_.size()) wantEdge(covers_[index], magnify); }

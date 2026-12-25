@@ -31,7 +31,18 @@ $iscc = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Sel
 if (!$iscc) { $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
 if (!$iscc) { throw 'Inno Setup 6.6+ not found (winget install JRSoftware.InnoSetup, or set $env:ISCC)' }
 
-$arguments = @("/DAppVersion=$version", "/DAppNumbers=$numbers", "/DSourceDir=$runtime", "/DOutputDir=$output")
+# The window Setup shows (installer/ui), of Setup's own architecture: 32-bit up to Inno Setup 6.
+$major = (Get-Item -LiteralPath $iscc).VersionInfo.FileMajorPart
+if (!$major) { $major = if ($iscc -match 'Inno Setup 7') { 7 } else { 6 } }
+$arch = if ($major -ge 7) { 'x64' } else { 'Win32' }
+$ui = Join-Path $root "build\temp\setup-ui-$arch"
+cmake -S (Join-Path $root 'installer\ui') -B $ui -A $arch
+if ($LASTEXITCODE -ne 0) { throw "The installer's window: cmake failed ($LASTEXITCODE)" }
+cmake --build $ui --config Release
+if ($LASTEXITCODE -ne 0) { throw "The installer's window: the build failed ($LASTEXITCODE)" }
+$window = Join-Path $ui 'Release\launchme-setup-ui.dll'
+
+$arguments = @("/DAppVersion=$version", "/DAppNumbers=$numbers", "/DSourceDir=$runtime", "/DOutputDir=$output", "/DUiDll=$window")
 if ($Sign) {
     $command = if ($env:LAUNCHME_SIGN_COMMAND) { $env:LAUNCHME_SIGN_COMMAND } else { 'signtool.exe sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f' }
     $arguments += @('/DSign', "/Slaunchme=$command")

@@ -7,6 +7,7 @@
 #include "../src/library/screenscraper_config.hpp"
 #include "../src/library/system_logos.hpp"
 #include "../src/ui/game_details_layout.hpp"
+#include "../installer/ui/setup_screen.hpp"
 #include "../src/ui/context_menu.hpp"
 #include "../src/ui/exit_prompt.hpp"
 #include "../src/ui/xmb_layout.hpp"
@@ -239,6 +240,7 @@ public:
     static int storeUpdates(HWND window);
     static int versionMerge(HWND window);
     static int launchSets(HWND window);
+    static int setupWindow(HWND window);
     static int descriptionTranslation(HWND window);
     static int companionAssets(HWND window);
     static int companionOllama(HWND window);

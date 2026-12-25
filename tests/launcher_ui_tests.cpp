@@ -1570,6 +1570,7 @@ int LauncherUiTest::run(HWND window) {
 #include "store_updates_ui_cases.hpp"
 #include "versions_ui_cases.hpp"
 #include "launch_sets_ui_cases.hpp"
+#include "setup_window_ui_cases.hpp"
 #include "description_translation_ui_cases.hpp"
 #include "companion_assets_ui_cases.hpp"
 #include "companion_ollama_ui_cases.hpp"

@@ -1,0 +1,32 @@
+# The Windows installer alone (installer/), with a small stand-in for launchme: built, then clicked through from the
+# first screen to the started program, for an update, for everyone, silent and as the plain wizard. Minutes instead of
+# the whole release's half an hour. Its pictures are kept as an artifact.
+
+name: Installer
+
+on:
+  push:
+    branches: [beta, main]
+    paths: ["installer/**", "tools/build-installer.ps1", "tools/test-installer.ps1", ".github/workflows/installer.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: Installer from start to end
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Inno Setup
+        run: choco upgrade innosetup -y --no-progress
+      - name: Build it around a stand-in, then click through it
+        shell: pwsh
+        run: ./tools/test-installer.ps1 -Shots shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-screens
+          path: shots

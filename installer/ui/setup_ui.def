@@ -1,0 +1,14 @@
+; The names Inno Setup asks for, without the decoration 32-bit stdcall adds.
+LIBRARY launchme-setup-ui
+EXPORTS
+    SetupUiText
+    SetupUiStart
+    SetupUiWait
+    SetupUiElevate
+    SetupUiOptions
+    SetupUiFolder
+    SetupUiProgress
+    SetupUiHide
+    SetupUiNext
+    SetupUiDone
+    SetupUiClose
