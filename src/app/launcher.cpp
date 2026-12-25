@@ -468,7 +468,7 @@ void Launcher::onAudio(std::unique_ptr<AudioMessage> message) {
         if (preview) audio_.boot();
         else if (!boot_played_) {
             if (desktop_mode_) audio_.skipBoot();
-            else if (!bootVideoActive()) audio_.boot();
+            else if (!bootVideoActive() || boot_logo_seconds_ >= 0) audio_.boot(); // Over the logo; a video has its own sound.
         } // The desktop window starts silently; boot video holds music until it ends.
         boot_played_ = true;
     } else if (preview) {

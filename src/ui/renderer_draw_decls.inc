@@ -265,7 +265,7 @@ private:
     void drawExitTransition(float progress); // Frozen frame, subtle bow and one descending light.
     // The other ways out (exit_effects.hpp): `frame` leaving the box, which is black behind it.
     void drawExitEffect(ID2D1Bitmap* frame, D2D1_RECT_F box, AppSettings::ExitStyle style, float t);
-    void drawBootLogo(float seconds); // launchme's logo drawing itself, then the way through its gate (boot_logo_renderer.cpp).
+    void drawBootLogo(float seconds); // launchme's logo drawing itself, then black and the screen out of it (boot_logo_renderer.cpp).
     void drawExitPreview(D2D1_RECT_F box);   // Dostosuj wygląd → Start: looping exit preview inside the monitor.
     void drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop = {0.0f, 0.0f, 0.0f});
     void drawPowerMenu(); // Zasilanie in Tryb TV (power_menu::Geometry).

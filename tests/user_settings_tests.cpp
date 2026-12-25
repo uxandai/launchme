@@ -308,7 +308,14 @@ int main() {
         if (!saveAppSettings(chosen, file) || loadAppSettings(file).flix_size != size) return 32;
     }
     if (parseAppSettings("exit_style=spin\ntv_text=3\nless_motion=x\n").exit_style != AppSettings::ExitStyle::trail || parseAppSettings("tv_text=3\n").tv_text ||
-        parseAppSettings("less_motion=900\n").less_motion != 255 || parseAppSettings("").boot_logo || !parseAppSettings("").ui_sound_jingles) return 72;
+        parseAppSettings("less_motion=900\n").less_motion != 511 || !parseAppSettings("").boot_logo || !parseAppSettings("").ui_sound_jingles) return 72;
+    // The logo at the start: on once for everybody but those with a video or less motion; a later choice stays.
+    if (!parseAppSettings("boot_logo=0\n").boot_logo || parseAppSettings("boot_logo=0\nboot_logo_offered=1\n").boot_logo || parseAppSettings("boot_logo=0\nless_motion=1\n").boot_logo ||
+        parseAppSettings("boot_logo=0\nboot_video_random=1\n").boot_logo || !parseAppSettings("boot_logo=1\nboot_logo_offered=1\nless_motion=1\n").boot_logo) return 74;
+    {
+        auto chosen = config; chosen.boot_logo = false;
+        if (!saveAppSettings(chosen, file) || loadAppSettings(file).boot_logo) return 74;
+    }
     for (const auto style : {AppSettings::ExitStyle::trail, AppSettings::ExitStyle::smear, AppSettings::ExitStyle::tv, AppSettings::ExitStyle::tiles}) {
         auto chosen = config; chosen.exit_style = style; chosen.tv_text = 2; chosen.less_motion = 5;
         chosen.boot_logo = chosen.quick_bar_fold = chosen.dualsense_game_light = true; chosen.ui_sound_keys = chosen.ui_sound_jingles = false;
@@ -717,7 +724,7 @@ int main() {
                 key == "desktop_sort" || key == "desktop_theme" || key == "video_volume" || key == "crt_mask" || key == "music_theme" ||
                 key == "studio_min_games" || key == "video_delay" || key == "start_done" || key == "desktop_pane" ||
                 key == "screensaver_minutes" || key == "ui_sound" || key == "toast_sound" || key == "boot_sound" || key == "fps_limit" || key == "ui_volume" ||
-                key == "stage_dim" || key == "phone_live_port") continue; // Numbers, not switches.
+                key == "stage_dim" || key == "phone_live_port" || key == "boot_logo_offered") continue; // Numbers and a mark, not switches.
             const std::string flipped = key + '=' + (line.back() == '1' ? '0' : '1');
             const auto again = text(parseAppSettings(saved + flipped + '\n'));
             if (again.find('\n' + flipped + '\n') == std::string::npos && !again.starts_with(flipped + '\n')) {

@@ -339,9 +339,23 @@ int LauncherUiTest::newViews(HWND window) {
         }
     }
     app.closing_ = false; app.exit_progress_ = 0;
-    for (int i = clip ? 0 : 20; i < static_cast<int>(boot_logo::total * 30); i += clip ? 1 : 22) {
+    for (int i = clip ? 0 : 5; i < static_cast<int>(boot_logo::total * 30); i += clip ? 1 : 7) {
         app.boot_logo_seconds_ = static_cast<float>(i) / 30;
         if (!frame(L"arrive-logo" + number(i))) return 26041;
+    }
+    // A frame that hung does not cut into it; the picture behind is waited for, but not for long; a press ends it early.
+    const auto run = [&](int stall_ms, int press_at) {
+        app.startBootLogo(); app.boot_logo_running_ = true; app.boot_logo_frame_ = std::chrono::steady_clock::now();
+        int frames = 0;
+        for (; app.boot_logo_seconds_ >= 0 && frames < 1000; ++frames) {
+            if (frames == press_at) app.dismissBootVideo();
+            app.boot_logo_frame_ -= std::chrono::milliseconds(stall_ms); app.tickBootLogo();
+        }
+        return frames;
+    };
+    {
+        const int whole = run(5000, -1), pressed = run(5000, 6), least = static_cast<int>(boot_logo::total / boot_logo::longest_frame);
+        if (whole < least || whole > least + 2 + static_cast<int>(boot_logo::longest_hold / boot_logo::longest_frame) + 1 || pressed >= 30 || !app.boot_logo_opened_ || app.bootInputHeld()) return 26043;
     }
     app.boot_logo_seconds_ = -1;
     // ---- The tabs at the top over the same library, and Settings in both modes ----

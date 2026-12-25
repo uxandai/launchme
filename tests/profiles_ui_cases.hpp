@@ -123,6 +123,10 @@ int LauncherUiTest::profiles(HWND window) {
     }
     app.showSignIn(true);
     if (!capture(L"profiles-sign-in.png")) return 9922;
+    // The logo at the start goes to black and this comes out of it (src/ui/boot_logo.hpp).
+    app.boot_logo_seconds_ = 1.60f;
+    if (!capture(L"profiles-sign-in-from-logo.png")) return 9922;
+    app.boot_logo_seconds_ = -1;
     app.modalKey(VK_ESCAPE, false);
     if (!app.signInOpen()) return 9923; // At the start somebody has to come in.
     if (app.profileAllows(::profiles::Action::play)) return 9924; // Nothing is done for nobody.

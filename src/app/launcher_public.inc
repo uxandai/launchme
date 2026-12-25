@@ -1172,6 +1172,8 @@
         return !background_mode_ && std::chrono::steady_clock::now() - last_input_ < std::chrono::milliseconds(500) ? 240 : frame_limit_;
     }
     bool bootVideoActive() const { return !boot_video_pending_.empty() || boot_video_playing_ || boot_logo_seconds_ >= 0; }
+    // Keys, clicks and the pad only end it; once the screen comes out of the logo's black they are that screen's.
+    bool bootInputHeld() const { return bootVideoActive() && !(boot_logo_seconds_ >= 0 && boot_logo_opened_); }
     void startBootLogo(bool preview = false);
     void tickBootLogo();
     bool bootVideoVisible() const { return bootVideoActive() || boot_video_alpha_ > 0.001f; }

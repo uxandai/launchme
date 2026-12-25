@@ -632,7 +632,7 @@ struct AppSettings {
     bool exit_animation = true;
     enum class ExitStyle { trail, smear, tv, tiles };
     ExitStyle exit_style = ExitStyle::trail;
-    bool boot_logo = false; // Tryb TV starts with launchme's logo and its tune, instead of a video.
+    bool boot_logo = true; // Tryb TV starts with launchme's logo and its tune, instead of a video.
     // Mniej ruchu: 0 off; otherwise what it switched off, to bring back (settings_actions.cpp, setLessMotion).
     int less_motion = 0;
     bool quick_bar_fold = false; // Tryb TV's bottom bar: beyond six items the rest under Więcej.

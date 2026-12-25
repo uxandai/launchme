@@ -28,6 +28,7 @@ inline void CoUninitialize() {}
 
 inline std::vector<uint8_t> pngFixture(uint8_t tint = 40, UINT width = 32, UINT height = 32, bool transparent = false,
                                      std::optional<WICRect> ink = {}) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED); // A worker may ask: WIC needs it there. No effect where it was done.
     std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
     for (size_t i = 0; i < pixels.size(); i += 4) {
         pixels[i] = static_cast<uint8_t>((i / 4) % 32 * 7);
@@ -72,6 +73,7 @@ inline std::vector<uint8_t> pngFixture(uint8_t tint = 40, UINT width = 32, UINT 
 // A photographic-sized JPEG (gradients, shapes and grain, ~100–200 KB at 600×900) for benchmarks;
 // `seed` varies the picture so equal sizes still decode as distinct images.
 inline std::vector<uint8_t> jpegFixture(UINT width, UINT height, uint32_t seed, float quality = 0.9f) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED); // A worker may ask: WIC needs it there. No effect where it was done.
     std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 3);
     uint32_t state = seed * 2654435761u + 12345u;
     const auto next = [&] { state ^= state << 13; state ^= state >> 17; state ^= state << 5; return state; };

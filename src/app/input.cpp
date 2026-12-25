@@ -546,7 +546,7 @@ void Launcher::controllerInput(const PadReading& state) {
         }
         return;
     }
-    if (bootVideoActive()) {
+    if (bootInputHeld()) {
         constexpr WORD skip_mask = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y |
                                    XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK;
         if ((buttons & skip_mask) & ~controller_buttons_) dismissBootVideo();

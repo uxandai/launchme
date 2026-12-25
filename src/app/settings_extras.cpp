@@ -203,6 +203,7 @@ bool Launcher::settingsExtraToggle(const Row& row) {
                      row.id == Id::launch_status ? settings_.launch_status :
                      row.id == Id::wallpaper_upscale ? settings_.wallpaper_upscale : settings_.boot_logo;
         flag = !flag;
+        if (row.id == Id::boot_video_random && flag) settings_.boot_logo = false; // A video starts now.
         settingsChanged(); audio_.context();
         if (row.id == Id::boot_logo && flag) startBootLogo(true); // Seen and heard once switched on.
         return true;

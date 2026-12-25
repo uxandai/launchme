@@ -157,7 +157,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)) return 0;
         if (message == WM_SETCURSOR && LOWORD(lparam) == HTCLIENT) { SetCursor(nullptr); return TRUE; }
     }
-    if (app && app->bootVideoActive()) {
+    if (app && app->bootInputHeld()) {
         if ((message == WM_KEYDOWN && (wparam == VK_ESCAPE || wparam == VK_BACK || wparam == VK_RETURN || wparam == VK_SPACE) && !(lparam & (1LL << 30))) ||
             message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_XBUTTONUP)
             app->dismissBootVideo();

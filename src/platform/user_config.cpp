@@ -651,7 +651,7 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
     }
     if (key == "less_motion") {
         int kept = 0;
-        if (std::from_chars(value.data(), value.data() + value.size(), kept).ec == std::errc{}) settings.less_motion = std::clamp(kept, 0, 255);
+        if (std::from_chars(value.data(), value.data() + value.size(), kept).ec == std::errc{}) settings.less_motion = std::clamp(kept, 0, 511);
         return true;
     }
     if (key == "tv_text") {
@@ -727,6 +727,7 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
 AppSettings parseAppSettings(std::string_view text) {
     if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
     AppSettings settings;
+    const bool logo_offered = text.find("boot_logo_offered=1") != text.npos;
     settings.drawer = parseDrawerStyle(text);
     bool music_track = false;
     // A companion's key: her folder under res/companion/ (lowercase letters, digits, _ or -).
@@ -1313,6 +1314,8 @@ AppSettings parseAppSettings(std::string_view text) {
     if (settings.glow_trace) settings.glow_pulse = false;
     if (settings.xmb_landscape) settings.xmb_posters = false;
     if (!settings.companion_import_folder.empty()) settings.setCompanionImportFolder(settings.companion_import_folder);
+    // The logo at the start was off until 1.3.6 and nobody was told of it: on once, unless a video or less motion was chosen.
+    if (!logo_offered) settings.boot_logo = settings.boot_video_file.empty() && !settings.boot_video_random && !settings.less_motion;
     return settings;
 }
 

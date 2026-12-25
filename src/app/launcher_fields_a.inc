@@ -329,7 +329,8 @@
     std::chrono::steady_clock::time_point close_started_{};
     float boot_logo_seconds_ = -1; // The logo's start animation (boot_video.cpp); < 0: none.
     bool boot_logo_preview_ = false, boot_logo_running_ = false, boot_logo_opened_ = false;
-    std::chrono::steady_clock::time_point boot_logo_started_{};
+    float boot_logo_held_ = 0; // Seconds the logo waited for the home screen behind it.
+    std::chrono::steady_clock::time_point boot_logo_frame_{};
     float exit_progress_ = 0; // One second, independent of the capped animation dt.
     std::wstring music_status_;
     uint32_t sound_generation_[4]{};

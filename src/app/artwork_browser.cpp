@@ -667,6 +667,7 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
             return;
         }
         settings_.boot_video_file = message->file;
+        settings_.boot_logo = false; // The video is what starts now.
         settings_.boot_video_id = message->asset_id;
         settings_.boot_video_title = message->title;
         state.applied_id = message->asset_id;

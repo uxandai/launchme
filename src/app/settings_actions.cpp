@@ -693,8 +693,9 @@ void Launcher::setLessMotion(bool on) {
     auto& s = settings_;
     if (on) {
         s.less_motion = 1 | (s.screen_transitions ? 2 : 0) | (s.glow_pulse ? 4 : 0) | (s.glow_trace ? 8 : 0) | (s.glass_sweep ? 16 : 0) |
-            (s.tile_entrance == Entrance::grow ? 32 : 0) | (s.tile_entrance == Entrance::rise ? 64 : 0) | (s.focus_spring ? 128 : 0);
-        s.screen_transitions = s.glow_pulse = s.glow_trace = s.glass_sweep = s.focus_spring = false;
+            (s.tile_entrance == Entrance::grow ? 32 : 0) | (s.tile_entrance == Entrance::rise ? 64 : 0) | (s.focus_spring ? 128 : 0) |
+            (s.boot_logo ? 256 : 0);
+        s.screen_transitions = s.glow_pulse = s.glow_trace = s.glass_sweep = s.focus_spring = s.boot_logo = false;
         s.tile_entrance = Entrance::none;
         screen_transition_ = 1.0f;
         return;
@@ -705,5 +706,6 @@ void Launcher::setLessMotion(bool on) {
     if (kept & 8) s.glow_trace = !s.glow_pulse;
     if (kept & 16) s.glass_sweep = true;
     if (kept & 128) s.focus_spring = true;
+    if ((kept & 256) && s.boot_video_file.empty() && !s.boot_video_random) s.boot_logo = true;
     if (s.tile_entrance == Entrance::none && (kept & 96)) s.tile_entrance = kept & 32 ? Entrance::grow : Entrance::rise;
 }

@@ -47,26 +47,25 @@ inline std::vector<int16_t> samples(Tune tune, double volume = 1.0) {
                  {0.86, 2 * d6, 0.8, 0.08}, {0.96, 2 * e6, 0.7, 0.06}, {1.06, 4 * f5, 0.7, 0.06}, {1.18, 4 * a5, 0.9, 0.05}};
         seconds = 3.0;
     } else {
-        // The arch is drawn (a rising sweep), the threshold lands, the name comes letter by letter, the gate opens.
-        notes = {{0.72, d3, 2.4, 0.60}, {0.72, d4, 2.2, 0.50}, {0.74, a4, 2.0, 0.40}, {0.92, d5, 1.6, 0.36}, {1.06, e5, 1.5, 0.30}, {1.20, f5, 1.6, 0.38}, {2.05, a5, 1.2, 0.26}, {2.13, 2 * d5, 1.1, 0.20}};
-        seconds = 3.4;
+        // The arch is drawn (a rising sweep), the threshold lands, the name comes letter by letter (src/ui/boot_logo.hpp).
+        notes = {{0.49, d3, 2.0, 0.60}, {0.49, d4, 1.8, 0.50}, {0.51, a4, 1.7, 0.40}, {0.64, d5, 1.4, 0.36}, {0.74, e5, 1.3, 0.30}, {0.84, f5, 1.5, 0.38}};
+        seconds = 2.6;
     }
     std::vector<double> out(static_cast<size_t>(seconds * rate), 0.0);
     for (const auto& note : notes) detail::bell(out, note);
     if (tune == Tune::logo) {
-        // Air through a filter that opens with the arch, and again as the gate is passed.
+        // Air through a filter that opens with the arch.
         uint32_t noise = 0x9E3779B9u;
         double low = 0, band = 0;
         for (size_t i = 0; i < out.size(); ++i) {
             const double t = static_cast<double>(i) / rate;
-            const double arch = t < 0.76 ? std::pow(t / 0.76, 1.6) : std::exp(-(t - 0.76) * 14.0);
-            const double gate = t < 2.05 ? 0.0 : std::exp(-std::pow((t - 2.55) / 0.30, 2.0));
-            const double open = std::max(arch, gate), cutoff = 220.0 + 2600.0 * open;
+            const double arch = t < 0.52 ? std::pow(t / 0.52, 1.6) : std::exp(-(t - 0.52) * 14.0);
+            const double cutoff = 220.0 + 2600.0 * arch;
             noise ^= noise << 13; noise ^= noise >> 17; noise ^= noise << 5;
             const double air = static_cast<double>(noise) / 2147483648.0 - 1.0, f = 2.0 * std::sin(std::numbers::pi * cutoff / rate);
             low += f * band;
             band += f * (air - low - 0.55 * band);
-            out[i] += band * open * (gate > arch ? 0.10 : 0.16);
+            out[i] += band * arch * 0.16;
         }
     }
     // A small room: two quiet echoes.

@@ -263,7 +263,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "emulation_launch_intro=" << settings.emulation_launch_intro << '\n';
     output << "exit_animation=" << settings.exit_animation << '\n';
     output << "exit_style=" << exit_style_names[static_cast<size_t>(settings.exit_style)] << '\n';
-    output << "boot_logo=" << settings.boot_logo << '\n';
+    output << "boot_logo=" << settings.boot_logo << "\nboot_logo_offered=1\n";
     output << "less_motion=" << settings.less_motion << "\nquick_bar_fold=" << settings.quick_bar_fold << '\n';
     output << "tv_text=" << std::clamp(settings.tv_text, 0, 2) << '\n';
     output << "launch_centre=" << launch_centre_names[static_cast<size_t>(settings.launch_centre)] << '\n';

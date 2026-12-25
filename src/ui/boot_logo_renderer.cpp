@@ -1,6 +1,6 @@
 // launchme's logo at the start of Tryb TV (boot_logo.hpp has its times): the arch is drawn by a point of
-// light, the threshold slides in, the letters come one by one; then the name goes and the way leads
-// through the gate, the home screen behind it.
+// light, the threshold slides in, the letters come one by one; then it goes to black and the screen behind
+// comes out of it.
 #include "renderer.hpp"
 #include "boot_logo.hpp"
 #include "exit_effects.hpp"
@@ -34,56 +34,41 @@ void Renderer::drawBootLogo(float seconds) {
     const auto screen = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
     target_->SetTransform(screen);
     const float width = viewport_.width, height = viewport_.height;
-    const float leaving = ease((seconds - b::leaves) / b::name_goes);
-    const float walk = std::clamp((seconds - b::gate) / (b::total - b::gate), 0.0f, 1.0f);
-    const float zoom = std::exp(std::log(34.0f) * walk * walk * (2 - walk));
-
-    // The symbol alone in the middle, then the whole logo (28..1053 units), then the symbol again.
+    // Black, and out of it: nothing of the logo is left by then.
+    if (seconds >= b::opens) {
+        brush(D2D1::ColorF(0, 0, 0, 1 - ease((seconds - b::opens) / (b::total - b::opens))));
+        target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
+        return;
+    }
+    // The symbol alone in the middle, then the whole logo (28..1053 units).
     const float unit = std::min(height * 0.17f / 200, width * 0.6f / 1025);
-    const float named = ease((seconds - b::letters + 0.06f) / 0.5f) * (1 - leaving);
+    const float named = ease((seconds - b::letters + 0.06f) / 0.36f);
     const float middle = std::lerp(128.0f, 540.0f, named);
     const float x = width * 0.5f - middle * unit, y = height * 0.5f - 128 * unit;
-    const auto placed = D2D1::Matrix3x2F::Scale(unit, unit) * D2D1::Matrix3x2F::Translation(x, y) *
-                        D2D1::Matrix3x2F::Scale(zoom, zoom, D2D1::Point2F(width * 0.5f, height * 0.5f)) * screen;
+    const auto placed = D2D1::Matrix3x2F::Scale(unit, unit) * D2D1::Matrix3x2F::Translation(x, y) * screen;
 
-    // The dark around it, with the gate's opening in it once the way leads out.
-    const auto dark = [&](float alpha) { return D2D1::ColorF(0.020f, 0.022f, 0.030f, alpha); };
-    if (leaving <= 0) {
-        brush(dark(1));
-        target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
-    } else {
-        ComPtr<ID2D1PathGeometry> walls, opening;
-        const auto gate = [&](ID2D1GeometrySink* sink) {
-            sink->BeginFigure({84, 172}, D2D1_FIGURE_BEGIN_FILLED);
-            constexpr int steps = 40;
-            for (int i = 0; i <= steps; ++i) {
-                const float angle = pi_f - pi_f * static_cast<float>(i) / steps;
-                sink->AddLine({128 + 44 * std::cos(angle), 128 - 44 * std::sin(angle)});
-            }
-            sink->AddLine({172, foot}); sink->AddLine({128, foot}); sink->AddLine({128, 172});
-            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-        };
-        ComPtr<ID2D1GeometrySink> sink;
-        target_->SetTransform(placed);
-        if (SUCCEEDED(factory_->CreatePathGeometry(walls.GetAddressOf())) && SUCCEEDED(walls->Open(sink.GetAddressOf()))) {
-            sink->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
-            const float far_x = width / unit, far_y = height / unit;
-            sink->BeginFigure({128 - far_x, 128 - far_y}, D2D1_FIGURE_BEGIN_FILLED);
-            sink->AddLine({128 + far_x, 128 - far_y}); sink->AddLine({128 + far_x, 128 + far_y}); sink->AddLine({128 - far_x, 128 + far_y});
-            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-            gate(sink.Get());
-            if (SUCCEEDED(sink->Close())) { brush(dark(1)); target_->FillGeometry(walls.Get(), solid_.Get()); }
-        }
-        sink.Reset();
-        if (leaving < 1 && SUCCEEDED(factory_->CreatePathGeometry(opening.GetAddressOf())) && SUCCEEDED(opening->Open(sink.GetAddressOf()))) {
-            gate(sink.Get());
-            if (SUCCEEDED(sink->Close())) { brush(dark(1 - leaving)); target_->FillGeometry(opening.Get(), solid_.Get()); }
-        }
-    }
+    brush(D2D1::ColorF(0.020f, 0.022f, 0.030f));
+    target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
 
     // The arch, as far as the light has come.
     target_->SetTransform(placed);
     const float drawn = arch_length * ease(seconds / b::arch);
+    const auto accent = uiAccent();
+    // The soft light of the point that draws it, under the shape.
+    const auto light = [&](D2D1_POINT_2F at, float radius, float strength, float white) {
+        if (strength <= 0.004f) return;
+        const auto shade = [&](float alpha) {
+            return D2D1::ColorF(std::lerp(accent.r, 1.0f, white), std::lerp(accent.g, 1.0f, white), std::lerp(accent.b, 1.0f, white), alpha * strength);
+        };
+        const D2D1_GRADIENT_STOP data[] = {{0, shade(1)}, {0.18f, shade(0.62f)}, {0.40f, shade(0.25f)}, {0.68f, shade(0.06f)}, {1, shade(0)}};
+        ComPtr<ID2D1GradientStopCollection> stops;
+        ComPtr<ID2D1RadialGradientBrush> glow;
+        if (SUCCEEDED(createStops(data, 5, stops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(at, {}, radius, radius), stops.Get(), glow.GetAddressOf())))
+            target_->FillEllipse(D2D1::Ellipse(at, radius, radius), glow.Get());
+    };
+    const float lit = ease(seconds / 0.12f) * (1 - ease((seconds - b::arch) / 0.35f));
+    light(along(drawn), 170, 0.55f * lit, 0.45f);
     const auto ink = D2D1::ColorF(0.965f, 0.970f, 0.980f);
     if (drawn > 1) {
         ComPtr<ID2D1PathGeometry> path;
@@ -108,24 +93,16 @@ void Renderer::drawBootLogo(float seconds) {
             brush(ink);
             target_->FillRectangle(D2D1::RectF(83, 172, 84 + 44 * slid, foot), solid_.Get());
         }
-        // The light at its head, gone once the arch stands.
-        if (const float lit = ease(seconds / 0.10f) * (1 - ease((seconds - b::arch) / 0.30f)); lit > 0.004f) {
-            const auto head = along(drawn);
-            const auto accent = uiAccent();
-            for (const auto& [radius, strength] : {std::pair{92.0f, 0.05f}, {64.0f, 0.08f}, {44.0f, 0.12f}, {30.0f, 0.20f}}) {
-                brush(D2D1::ColorF(std::lerp(accent.r, 1.0f, 0.35f), std::lerp(accent.g, 1.0f, 0.35f), std::lerp(accent.b, 1.0f, 0.35f), strength * lit));
-                target_->FillEllipse(D2D1::Ellipse(head, radius, radius), solid_.Get());
-            }
-        }
+        light(along(drawn), 62, 0.95f * lit, 1); // The point itself, over the shape's end.
     }
 
     // The name, letter by letter.
     target_->SetTransform(screen);
-    if (named > 0 && seconds > b::letters && leaving < 1) {
+    if (seconds > b::letters) {
         int index = 0;
         for (const auto& [from, to] : letters) {
             const float come = ease((seconds - b::letters - b::letter_step * static_cast<float>(index++)) / b::letter_for);
-            const float alpha = come * (1 - leaving);
+            const float alpha = come;
             if (alpha <= 0.004f) continue;
             const float drop = (1 - come) * 34 * unit;
             target_->PushAxisAlignedClip(D2D1::RectF(x + from * unit, y, x + to * unit, y + 256 * unit), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
@@ -133,5 +110,10 @@ void Renderer::drawBootLogo(float seconds) {
             target_->PopAxisAlignedClip();
         }
     }
+    // Away, all of it at once: its parts overlap, so none is drawn see-through.
     target_->SetTransform(screen);
+    if (const float leaving = ease((seconds - b::leaves) / b::leaves_for); leaving > 0) {
+        brush(D2D1::ColorF(0, 0, 0, leaving));
+        target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
+    }
 }

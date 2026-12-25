@@ -169,7 +169,7 @@ void Launcher::cancelBootVideo() {
 void Launcher::startBootLogo(bool preview) {
     if (desktop_mode_ || closing_) return;
     cancelBootVideo();
-    boot_logo_seconds_ = 0;
+    boot_logo_seconds_ = boot_logo_held_ = 0;
     boot_logo_preview_ = preview;
     boot_logo_running_ = boot_logo_opened_ = false;
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -182,17 +182,27 @@ void Launcher::tickBootLogo() {
     if (!boot_logo_running_) {
         if (!IsWindowVisible(hwnd_)) return;
         boot_logo_running_ = true;
-        boot_logo_started_ = now;
-        audio_.jingle(jingles::Tune::logo);
+        boot_logo_frame_ = now;
+        if (boot_logo_preview_ || settings_.boot_file.empty()) audio_.jingle(jingles::Tune::logo); // The player's own start sound plays instead.
     }
     last_input_ = now;
-    boot_logo_seconds_ = std::max(0.0f, std::chrono::duration<float>(now - boot_logo_started_).count());
-    if (boot_logo_seconds_ >= boot_logo::leaves && !boot_logo_opened_) { // The home screen is seen through the gate: its own entrance starts.
+    // A frame that took long (the library is being read meanwhile) slows it down, never cuts a piece out.
+    const float passed = std::clamp(std::chrono::duration<float>(now - boot_logo_frame_).count(), 0.0f, boot_logo::longest_frame);
+    boot_logo_frame_ = now;
+    boot_logo_seconds_ += passed;
+    // It goes once the home screen behind has its first cover; one that takes too long is not waited for.
+    if (!boot_logo_opened_ && !boot_logo_preview_ && profiles_.sign_in.alpha <= 0.003f && boot_logo_seconds_ >= boot_logo::leaves && boot_logo_held_ < boot_logo::longest_hold &&
+        (cards_.empty() || (isGame(cards_[std::min(selected_, cards_.size() - 1)].game) && !renderer_.hasCover(selected_)))) {
+        boot_logo_held_ += passed;
+        boot_logo_seconds_ = boot_logo::leaves;
+        return;
+    }
+    if (boot_logo_seconds_ >= boot_logo::opens && !boot_logo_opened_) { // All black: the home screen comes out of it, its tiles at once.
         boot_logo_opened_ = true;
         if (!boot_logo_preview_) {
-            audio_.skipBoot();
+            if (settings_.boot_file.empty()) audio_.skipBoot();
             arrived_ = 0.0f;
-            entrance_lead_ = true;
+            entrance_lead_ = false;
             if (settings_.home_layout == AppSettings::HomeLayout::psfive) psfive_intro_ = true;
         }
     }
@@ -201,10 +211,11 @@ void Launcher::tickBootLogo() {
 
 void Launcher::dismissBootVideo() {
     if (!bootVideoActive()) return;
-    if (boot_logo_seconds_ >= 0) { // Straight to the gate.
-        const auto now = std::chrono::steady_clock::now();
-        if (boot_logo_running_ && boot_logo_seconds_ > 0.12f && boot_logo_seconds_ < boot_logo::leaves)
-            boot_logo_started_ = now - std::chrono::milliseconds(static_cast<int>(boot_logo::leaves * 1000));
+    if (boot_logo_seconds_ >= 0) { // Straight to its end.
+        if (boot_logo_running_ && boot_logo_seconds_ > 0.12f && !boot_logo_opened_) {
+            boot_logo_seconds_ = std::max(boot_logo_seconds_, boot_logo::leaves);
+            boot_logo_held_ = boot_logo::longest_hold;
+        }
         return;
     }
     if (boot_video_playing_ && std::chrono::steady_clock::now() - boot_video_started_ < std::chrono::milliseconds(120)) return;
