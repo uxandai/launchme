@@ -46,7 +46,7 @@ struct Bar {
 struct Slider { float left = 0, right = 0, y = 0; float level = 0; bool focused = false; bool available = true; bool muted = false; int steps = 0; float alpha = 1; };
 
 // An on / off switch by its right edge; `on` 0..1 (it slides).
-struct Switch { float right = 0, y = 0; float on = 0; bool locked = false; float hover = 0; };
+struct Switch { float right = 0, y = 0; float on = 0; bool locked = false; float hover = 0; uint64_t key = 0; }; // key: its knob slides (Renderer::rowKey).
 
 // The mark of a chosen or finished thing: a filled disc with a check.
 struct Check { float x = 0, y = 0; float radius = 11; Tone tone = Tone::accent; float alpha = 1; };

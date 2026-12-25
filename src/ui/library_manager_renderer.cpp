@@ -4,6 +4,7 @@
 
 void Renderer::drawLibraryManager() {
     if (!context_->library_manager) return;
+    if (context_->library_manager->page == library_manager_ui::Page::sets) { drawLaunchSets(); return; }
     if (desktopDialogs()) { drawDesktopCollectionsDialog(); return; } // Desktop mode: desktop_dialogs_renderer.cpp.
     const auto& ui = *context_->library_manager;
     const auto layout = library_manager_ui::Layout::of(viewport_.width, viewport_.height, ui);
@@ -117,7 +118,12 @@ void Renderer::drawLibraryManager() {
             } else target_->DrawEllipse(circle, solid_.Get(), 1.6f);
         } else if (ui.page == library_manager_ui::Page::collections && row.key != "@new")
             desktopGlyph(desktop_ui::glyph::chevron_right, x, y, 16, secondary);
-        const float room = r.right - left - 72;
+        float room = r.right - left - 72;
+        if (!row.tag.empty()) {
+            const float wide = std::ceil(textAdvance(row.tag, toast_sub_font_.Get())) + 2;
+            textLine(row.tag, r.right - 28 - wide, y, wide, toast_sub_font_.Get(), secondary);
+            room -= wide;
+        }
         if (row.subtitle.empty()) textLine(row.title, left, y, room, category_font_.Get(), ink);
         else {
             textLine(row.title, left, y - 11, room, menu_font_.Get(), ink);

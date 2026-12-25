@@ -374,6 +374,8 @@ void Launcher::closeCustomEditor() {
     const auto& ui = custom_editor_;
     if (ui.open) { // Drawn while it fades away (editor_motion_).
         editor_closing_ = ui;
+        editor_closing_.saved = std::exchange(editor_saved_, false) && ui.dirty && settings_.screen_transitions;
+        editor_hold_ = editor_closing_.saved ? 0.34f : 0.0f; // Long enough to read; what is under it takes the keys already.
         editor_closing_.dropdown.open = editor_closing_.limit_open = false;
         editor_closing_poster_ = custom_poster_;
     }
@@ -539,6 +541,7 @@ void Launcher::customEditorSave() {
     compatEditorApply(ui, true, compat_error, compat_field);
     if (ui.flags) launchChoicesSave(ui.flags_key); // Its options and scripts.
     else if (ui.tabs()) setLaunchScripts(gameKey(custom_games::makeGame(entry, true)), customEditorScripts()); // A new game: the key it now has.
+    editor_saved_ = true;
     closeCustomEditor();
     applyCustomGames();
     if (settingsOpen() && settings_state_.category == static_cast<int>(settings_ui::Category::library)) {
@@ -585,6 +588,7 @@ void Launcher::launchEditorSave() {
         if (!compatEditorApply(ui, false, compat_error, compat_field)) { fail(compat_error, compat_field); return; }
         compatEditorApply(ui, true, compat_error, compat_field);
         launchChoicesSave(ui.flags_key);
+        editor_saved_ = true;
         closeCustomEditor();
         audio_.context();
         return;
@@ -614,6 +618,7 @@ void Launcher::launchEditorSave() {
         library_state_dirty_ = true;
         launchChoicesSave(ui.flags_key);
         saveLibraryPreferences();
+        editor_saved_ = true;
         closeCustomEditor();
         audio_.context();
         return;
@@ -632,6 +637,7 @@ void Launcher::launchEditorSave() {
     if (!saveDrmFree()) { *entry = previous; fail(tr(L"Nie udało się zapisać katalogu DRM-free"), Item::save); return; }
     compatEditorApply(ui, true, compat_error, compat_field);
     launchChoicesSave(ui.flags_key);
+    editor_saved_ = true;
     closeCustomEditor();
     applyDrmFree();
     if (settingsOpen()) buildSettingsRows();

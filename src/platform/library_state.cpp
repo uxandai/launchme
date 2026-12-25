@@ -234,6 +234,18 @@ bool parseRow(const std::string& line, LibraryState& result) {
             std::string key; unsigned bits = 0;
             if (!field(row, key) || key.empty() || !(row >> bits) || !bits || (bits & ~launch_flag::all)) return {};
             result.launch_flags[std::move(key)] = bits;
+        } else if (kind == "launch-sets") {
+            std::string key, original; int last = 0;
+            if (!field(row, key) || !field(row, original) || !(row >> last) || key.empty() || last < 0 || last > static_cast<int>(launch_sets::most)) return {};
+            auto& sets = result.game_sets[std::move(key)];
+            sets.original = text_encoding::wide(original); sets.last = last;
+        } else if (kind == "launch-set") {
+            std::string key, name, options, program;
+            if (!field(row, key) || !field(row, name) || !field(row, options) || !field(row, program) || key.empty() || name.empty()) return {};
+            launch_sets::Set set{text_encoding::wide(name), text_encoding::wide(options), text_encoding::wide(program)};
+            auto& sets = result.game_sets[std::move(key)].sets;
+            if (set.name.empty() || (!options.empty() && set.options.empty()) || (!program.empty() && set.program.empty()) || sets.size() >= launch_sets::most) return {};
+            sets.push_back(std::move(set));
         } else if (kind == "launch-scripts") {
             std::string key, before, started, exited;
             if (!field(row, key) || !field(row, before) || !field(row, started) || !field(row, exited) || key.empty()) return {};
@@ -401,6 +413,20 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
         const auto text = text_encoding::utf8(options);
         if (key.empty() || !validField(key) || text.empty() || !validField(text)) return false;
         output << "launch-arguments " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(text)) << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& [key, sets] : state.game_sets) {
+        const auto original = text_encoding::utf8(sets.original);
+        if (key.empty() || !validField(key) || !validField(original) || sets.sets.empty() || sets.sets.size() > launch_sets::most || sets.last < 0 ||
+            sets.last > static_cast<int>(sets.sets.size())) return false;
+        output << "launch-sets " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(original)) << ' ' << sets.last << '\n';
+        for (const auto& set : sets.sets) {
+            const auto name = text_encoding::utf8(set.name), options = text_encoding::utf8(set.options), program = text_encoding::utf8(set.program);
+            if (name.empty() || !validField(name) || !validField(options) || !validField(program) || (!set.options.empty() && options.empty()) ||
+                (!set.program.empty() && program.empty())) return false;
+            output << "launch-set " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(name)) << ' ' << std::quoted(encoded(options)) << ' '
+                   << std::quoted(encoded(program)) << '\n';
+        }
         if (!bounded()) return false;
     }
     for (const auto& [key, bits] : state.launch_flags) {

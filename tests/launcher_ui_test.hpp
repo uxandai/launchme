@@ -238,6 +238,7 @@ public:
     static int xboxGamePass(HWND window);
     static int storeUpdates(HWND window);
     static int versionMerge(HWND window);
+    static int launchSets(HWND window);
     static int descriptionTranslation(HWND window);
     static int companionAssets(HWND window);
     static int companionOllama(HWND window);

@@ -72,7 +72,7 @@ void Renderer::draw(const ui::Slider& slider) {
 
 void Renderer::draw(const ui::Switch& s) {
     const float height = desktop_style_ ? 20.0f : 28.0f, width = desktop_style_ ? 36.0f : 52.0f;
-    desktopSwitch({s.right - width, s.y - height * 0.5f, s.right, s.y + height * 0.5f}, s.on, s.locked, s.hover);
+    desktopSwitch({s.right - width, s.y - height * 0.5f, s.right, s.y + height * 0.5f}, s.on, s.locked, s.hover, s.key);
 }
 
 void Renderer::draw(const ui::Check& check) {

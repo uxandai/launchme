@@ -208,6 +208,11 @@ void Renderer::drawDesktopCollectionsDialog() {
                 right = cx - 22;
             }
             const auto ink = confirming || row.key == "@delete" ? palette::danger() : palette::text();
+            if (!row.tag.empty()) {
+                const float wide = std::ceil(textAdvance(row.tag, desktop_small_font_.Get())) + 2;
+                textLine(row.tag, right - 4 - wide, middle(r), wide, desktop_small_font_.Get(), palette::muted());
+                right -= wide + 16;
+            }
             if (row.subtitle.empty()) textLine(row.title, left, middle(r), right - left, desktop_strong_font_.Get(), ink);
             else {
                 textLine(row.title, left, r.top + 18, right - left, desktop_strong_font_.Get(), ink);
@@ -628,7 +633,7 @@ void Renderer::drawDesktopCustomEditor() {
             if (ui.dropdown.open && ui.dropdown.owner == Item::var_card && ui.dropdown.index == index) drop_anchor = value;
             right = value.left;
         } else {
-            desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, row.on ? 1.0f : 0.0f, !able, hv);
+            desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, row.on ? 1.0f : 0.0f, !able, hv, rowKey(row.title, 3));
             right -= 40;
             if (!row.value.empty()) { // A value of the user's own.
                 const float w = std::min(130.0f, textAdvance(row.value, desktop_small_font_.Get()) + 20);
@@ -845,7 +850,7 @@ void Renderer::drawDesktopCustomEditor() {
             const float hv = hover == hit ? 1.0f : 0.0f;
             draw(ui::Plate{.r = r, .hover = ex.toggle ? hv : 0.0f});
             if (ex.toggle) {
-                desktopSwitch({r.right - 50, middle(r) - 11, r.right - 10, middle(r) + 11}, ex.on ? 1.0f : 0.0f, false, hv);
+                desktopSwitch({r.right - 50, middle(r) - 11, r.right - 10, middle(r) + 11}, ex.on ? 1.0f : 0.0f, false, hv, rowKey(ex.label, 4));
                 const float tw = r.right - 64 - (r.left + 12);
                 textLine(ex.label, r.left + 12, r.top + 17, tw, desktop_strong_font_.Get(), palette::text());
                 textLine(ex.status, r.left + 12, r.top + 36, tw, desktop_small_font_.Get(), palette::muted());
@@ -893,7 +898,7 @@ void Renderer::drawDesktopCustomEditor() {
                 const SheetHit suspend_hit{Kind::action, static_cast<int>(Item::nfc_suspend)};
                 const float hv = hover == suspend_hit ? 1.0f : 0.0f;
                 draw(ui::Plate{.r = r_suspend, .hover = hv});
-                desktopSwitch({r_suspend.right - 50, middle(r_suspend) - 11, r_suspend.right - 10, middle(r_suspend) + 11}, ui.nfc_suspend ? 1.0f : 0.0f, false, hv);
+                desktopSwitch({r_suspend.right - 50, middle(r_suspend) - 11, r_suspend.right - 10, middle(r_suspend) + 11}, ui.nfc_suspend ? 1.0f : 0.0f, false, hv, 0xD4053u);
                 const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
                 const std::wstring suspend_hint = ui.nfc_quick_resume
                     ? tr(L"Zdejmij kartę NFC z czytnika, a gra stanie. Przyłóż, a ruszy dalej.")
@@ -1011,7 +1016,7 @@ void Renderer::drawDesktopCustomEditor() {
                     desktopModalHot(more_hit, more);
                     right = more.left - 12;
                 }
-                desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, option.on ? 1.0f : 0.0f, false, hv);
+                desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, option.on ? 1.0f : 0.0f, false, hv, rowKey(L"option", static_cast<uint64_t>(option.kind) + 1));
                 right -= 52;
             }
             const auto dot = option.label.find(L" · "); // Whose it is, under it.
@@ -1045,7 +1050,7 @@ void Renderer::drawDesktopCustomEditor() {
         const float inst_w = std::max(110.0f, textAdvance(inst_label, desktop_button_font_.Get()) + 52);
         button(Item::pick_installer, {inst_left, by, inst_left + inst_w, by + 36}, 1, glyph::download, inst_label);
     }
-    button(Item::save, {p.right - 22 - 120, by, p.right - 22, by + 36}, 2, 0, ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"));
+    button(Item::save, {p.right - 22 - 120, by, p.right - 22, by + 36}, 2, 0, ui.saved ? tr(L"Zapisane") : ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"));
     if (!ui.instantTab())
         button(Item::cancel, {p.right - 22 - 120 - 10 - (ui.flags ? 140 : 110), by, p.right - 22 - 130, by + 36}, 1, 0, ui.flags ? tr(L"Cofnij zmiany") : tr(L"Anuluj"));
     if (ui.subpage()) {
@@ -1218,7 +1223,7 @@ void Renderer::drawDesktopPrompts() {
             float reserve = 0;
             if (i < static_cast<int>(context_->power_switches.size()) && context_->power_switches[static_cast<size_t>(i)] >= 0) {
                 reserve = 56;
-                desktopSwitch({r.right - 54, middle(r) - 11, r.right - 14, middle(r) + 11}, static_cast<float>(context_->power_switches[static_cast<size_t>(i)]), false, ohv);
+                desktopSwitch({r.right - 54, middle(r) - 11, r.right - 14, middle(r) + 11}, static_cast<float>(context_->power_switches[static_cast<size_t>(i)]), false, ohv, rowKey(L"power", static_cast<uint64_t>(i) + 1));
             } else if (i < static_cast<int>(context_->power_values.size()) && !context_->power_values[static_cast<size_t>(i)].empty()) {
                 const auto& value = context_->power_values[static_cast<size_t>(i)];
                 reserve = textAdvance(value, desktop_font_.Get()) + 40;

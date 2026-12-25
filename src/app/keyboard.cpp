@@ -24,6 +24,7 @@ void Launcher::openKeyboard() {
     if (!textFieldActive()) {
         if (libraryDialogOpen()) {
             if (!library_dialog_.textField()) return;
+            if (library_dialog_.page == library_manager_ui::Page::sets) { launchSetsType(library_dialog_.focus == library_manager_ui::focus_options ? 1 : 0); }
             library_dialog_.focus = -2;
         } else if (identifyOpen()) { identifyManual(); identify_state_.query_focus = true; identify_state_.back_focus = false; }
         else if (customEditorOpen()) { customEditorFocus(custom_game_ui::Item::name); custom_editor_.field_editing = true; }
@@ -160,7 +161,7 @@ void Launcher::autoKeyboard() {
     text_field_shown_ = field;
     if (!entered || keyboard_.open || !pad_input_) return; // pad_input_ is only set with the launcher in front.
     if (customEditorOpen() || metadataOpen() || artworkOpen() || identifyOpen() || companionOpen()) return; // Her chat: A or X on the field.
-    if (libraryDialogOpen() && library_dialog_.page != library_manager_ui::Page::name) return;
+    if (libraryDialogOpen() && library_dialog_.page != library_manager_ui::Page::name && library_dialog_.page != library_manager_ui::Page::sets) return;
     if (customEditorOpen() && custom_editor_.fieldEditable()) custom_editor_.field_editing = true;
     osk::open(keyboard_);
     keyboard_erase_repeat_ = UINT64_MAX; // A button still held from before erases nothing.

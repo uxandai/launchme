@@ -403,7 +403,7 @@ bool Renderer::createTargetResources() {
 void Renderer::discardTarget() {
     // Keep exit_capture_attempted_: after device loss use the plain fade fallback.
     exit_frame_.Reset(); exit_line_.Reset(); exit_glow_.Reset();
-    screen_frame_.Reset(); screen_bow_target_.Reset(); screen_ui_target_.Reset(); desktop_backdrop_.Reset();
+    screen_frame_.Reset(); last_frame_.Reset(); fading_frame_.Reset(); screen_ui_target_.Reset(); desktop_backdrop_.Reset();
     main_target_.Reset(); main_realizer_.Reset(); kept_scene_.Reset(); kept_blur_.Reset();
     // Theme Studio's scene target matches the new one's size: kept, it would draw on the lost device
     // and every frame would ask for the target again.

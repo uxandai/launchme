@@ -189,7 +189,7 @@ void Launcher::customEditorLink(int index) {
     if (index < 0 || index >= static_cast<int>(links.size())) return;
     const auto link = links[static_cast<size_t>(index)];
     const auto page = link == Link::music ? Tab::music : link == Link::variables ? Tab::variables : link == Link::changes ? Tab::changes : Tab::scripts;
-    if (link != Link::collections && link != Link::screenshots) {
+    if (link != Link::collections && link != Link::screenshots && link != Link::versions) {
         customEditorTab(page);
         customEditorMove(0, 1); // On its first thing.
         return;
@@ -197,10 +197,10 @@ void Launcher::customEditorLink(int index) {
     const auto game = launch_choices_.game;
     if (!customEditorLeave()) return;
     if (link == Link::screenshots) { openScreenshots(gameKey(game)); return; }
-    openCollectionManager(game);
+    if (link == Link::versions) openLaunchSets(game); else openCollectionManager(game);
     if (!libraryDialogOpen()) return;
     props_return_game_ = game;
-    props_return_tab_ = Tab::general;
+    props_return_tab_ = link == Link::versions ? Tab::launch : Tab::general;
 }
 
 // Back from a page of its own to its tab, on the row that opened it.
@@ -219,6 +219,7 @@ bool Launcher::customEditorLeave() {
     if (!custom_editor_.open) return true;
     if (custom_editor_.instantTab()) closeCustomEditor();
     else customEditorSave();
+    editor_hold_ = 0; // Something else opens over it.
     return !custom_editor_.open;
 }
 

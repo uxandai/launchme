@@ -189,6 +189,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         cover_upscale_used_ = 0;
 #endif
         ui_animating_ = false;
+        if (hover_anims_.size() > 768) std::erase_if(hover_anims_, [&](const auto& one) { return one.second.last_frame + 2 < frame_seq_; }); // Places left behind.
         wallpaper_drawn_ = false; // Set again by whatever draws the wallpaper this frame.
         context_ = &context;
         desktop_style_ = context.desktop_window;
@@ -204,6 +205,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         detail_ = detail;
         beginFrame();
         target_->BeginDraw();
+        beginFrameFade();
         crtBegin(); // Tryb TV's CRT filter: the frame goes into its own bitmap first.
         const float scale = viewport_.scale;
         target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale));
@@ -394,7 +396,11 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         if (context.boot_video_alpha > 0.001f) drawBootVideo(context.boot_video_alpha, context.boot_video_fill, context.boot_video_color);
         if (context.boot_logo_seconds >= 0) drawBootLogo(context.boot_logo_seconds);
         if (context.exit_progress >= 0) drawExitTransition(context.exit_progress);
+        const bool filtered = crt_frame_;
         crtFinish();
+        if (filtered) fading_frame_.Reset(); // The filter ends the frame: a picture over it would go without.
+        else drawFrameFade();
+        keepFrame();
         const auto submitted = std::chrono::steady_clock::now();
         const auto result = finishFrame(target_->EndDraw());
 #ifdef LAUNCHME_UI_TEST

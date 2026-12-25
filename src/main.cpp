@@ -345,6 +345,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             if (app->padKeyEcho(wparam)) return 0; // Steam's echo of a pad press the pad itself already made.
             app->soundKey(wparam, true);
             if (wparam != VK_F8 && wparam != VK_F11) { app->noteUserInput(); app->noteDesktopInput(); }
+            if ((wparam == VK_RETURN || wparam == VK_SPACE) && !(lparam & (1LL << 30))) app->notePress();
             if (app->screenshotsRecordKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             // The topmost modal layer (exit prompt, power menu, walkthrough, dialogs) takes the key first.
             if (app->modalKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
@@ -568,7 +569,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         return 0;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
-        if (app) { app->noteUserInput(); app->noteDesktopInput(); }
+        if (app) { app->noteUserInput(); app->noteDesktopInput(); app->notePress(); }
         if (app) { const auto [x, y] = pointerAt(app, lparam); app->click(x, y, message == WM_LBUTTONDBLCLK); }
         return 0;
     case WM_RBUTTONUP:

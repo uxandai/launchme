@@ -568,6 +568,7 @@ void Launcher::controllerInput(const PadReading& state) {
         artwork_hover_cell_ = -1;
     }
     const auto pressed = [&](WORD button) { return (buttons & button) && !(controller_buttons_ & button); };
+    if (pressed(XINPUT_GAMEPAD_A)) notePress();
     const auto vertical = [&] {
         return (buttons & XINPUT_GAMEPAD_DPAD_UP) || state.y > 16000 ? -2 : (buttons & XINPUT_GAMEPAD_DPAD_DOWN) || state.y < -16000 ? 2 : 0;
     };

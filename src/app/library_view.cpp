@@ -192,6 +192,7 @@ void Launcher::switchLibraryTab(int amount) {
     const auto tabs = libraryTabs();
     const int current = libraryTabIndex(tabs), next = std::clamp(current + amount, 0, static_cast<int>(tabs.size()) - 1);
     if (next == current) { navigationBoundary(); return; }
+    slideRow(next > current ? 1 : -1);
     // The next category in the same view (its own order and filter stay as saved).
     const auto view = library_controls_.options.view;
     const auto& tab = tabs[next];

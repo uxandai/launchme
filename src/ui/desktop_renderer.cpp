@@ -309,11 +309,12 @@ void Renderer::desktopBitmapFill(ID2D1Bitmap* bitmap, D2D1_RECT_F target, float 
 // style 0: ghost (no fill until hovered), 1: outline, 2: primary (accent fill, dark or light ink).
 void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool enabled, wchar_t glyph, const std::wstring& label) {
     D2D1_MATRIX_3X2_F base{};
-    const bool squish = pressed && enabled;
+    const float squeezed = smoothHover(placeKey(D2D1::RectF(r.left, r.top, r.right, r.bottom)) ^ 0x59E55ull, pressed && enabled);
+    const bool squish = squeezed > 0.004f;
     if (squish) {
         target_->GetTransform(&base);
         const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
-        target_->SetTransform(D2D1::Matrix3x2F::Scale(0.982f, 0.982f, D2D1::Point2F(cx, cy)) * base);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(1 - 0.03f * squeezed, 1 - 0.03f * squeezed, D2D1::Point2F(cx, cy)) * base);
     }
     const auto accent = uiAccent(); // Primary buttons follow the desktop accent colour.
     const bool on_light = darkInkOnColor(accent);

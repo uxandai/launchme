@@ -298,6 +298,7 @@
     bool recap_film_failed_ = false;
     D2D1_MATRIX_3X2_F recap_world_ = D2D1::Matrix3x2F::Identity(); // From its canvas to the target.
     std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).
+    Cover aurelia_cover_; // The game whose Aurelia pages are open.
     std::vector<Cover> recomp_images_;  // Recompy's open game: cover, key art, logo.
     Cover install_art_;                 // The stores' install dialog: its game's cover.
     recomps_ui::Motion recomp_motion_, install_motion_, download_motion_;
@@ -415,6 +416,16 @@
     float modalEntrance(uint32_t id, float duration = 0.18f);
     // Smooth hover (0..1) for desktop controls (100 ms ease).
     float smoothHover(uint64_t key, bool hovered);
+    // A control known by its place on the screen: moved, it is another one and starts where it should be.
+    uint64_t placeKey(D2D1_RECT_F r) const;
+    static uint64_t rowKey(std::wstring_view text, uint64_t salt = 0) { return (std::hash<std::wstring_view>{}(text) ^ (salt * 0x9E3779B97F4A7C15ull)) | 1; }
+    float smoothNumber(uint64_t key, float value); // Glides to a new value within about 180 ms.
+    float pressScale(bool target); // The button just pressed: to 97% and back.
+    void beginFrameFade();
+    void drawFrameFade();
+    void keepFrame();
+    // A count in its badge: a new number comes in from below, the old one leaves upwards.
+    void rollCount(uint64_t key, const std::wstring& text, float left, float cy, float width, float height, IDWriteTextFormat* font, D2D1_COLOR_F ink);
     // Smooth fill reveal for achievement ring (420 ms ease-out).
     float ringReveal(uint32_t id, float share);
     // Smooth width interpolation for bottom-right hints pill.
@@ -501,7 +512,6 @@
     const PosterShape* posterShape(float width, float height);
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> desktop_shade_, desktop_fade_top_, desktop_fade_bottom_, desktop_hero_fade_, desktop_continue_fade_;
     ID2D1LinearGradientBrush* desktopGradient(Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush>& cached, D2D1_COLOR_F from, D2D1_COLOR_F to, float y0, float y1);
-    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> screen_bow_target_;
     bool exit_capture_attempted_ = false;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> exit_line_;
     Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> exit_glow_;
@@ -538,6 +548,12 @@
     std::unordered_map<uint32_t, ModalAnim> modal_anims_;
     struct HoverAnim { float value = 0; std::chrono::steady_clock::time_point stamp{}; uint64_t last_frame = 0; };
     std::unordered_map<uint64_t, HoverAnim> hover_anims_;
+    // motion_renderer.cpp: the last frame, the one fading out over the new ones, counts rolling to a new number.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> last_frame_, fading_frame_;
+    uint32_t fade_serial_ = 0;
+    std::optional<std::chrono::steady_clock::time_point> fade_started_;
+    struct CountAnim { std::wstring text, old; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
+    std::unordered_map<uint64_t, CountAnim> count_anims_;
     struct RingAnim { float share = -1; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
     std::unordered_map<uint32_t, RingAnim> ring_anims_;
     // Bottom-right hints pill smooth width interpolation.
@@ -628,6 +644,7 @@
     Microsoft::WRL::ComPtr<IDWriteTextFormat> details_body_font_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> clock_font_, clock_date_font_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> metro_tab_font_; // Metro page tabs.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> install_figure_font_; // An installation's card: how much is there.
     Microsoft::WRL::ComPtr<IDWriteTextFormat> psfive_name_font_; // PSfive: the focused game's name beside its badge.
     Microsoft::WRL::ComPtr<IDWriteTextFormat> psfive_clock_font_; // PSfive: the clock in the top bar.
     Microsoft::WRL::ComPtr<IDWriteTextFormat> psfive_tab_font_, psfive_tab_idle_font_; // PSfive tabs: active, the others.

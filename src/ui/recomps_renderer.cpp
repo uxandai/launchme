@@ -127,7 +127,7 @@ void Renderer::drawTurningDisc(float cx, float cy, float radius, const Motion& m
 }
 
 // The disc, cartridge or box in its ring: a pool of the console's colour behind it, a dashed ring while it
-// waits for the player's file, a ring that fills while the game installs, a whole green one when it is done.
+// waits for the player's file, a ring that fills while the game installs, a whole one when it is done.
 void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float radius, Motion& motion, Cover* art, float alpha, Cover* scan) {
     const auto now = std::chrono::steady_clock::now();
     const float dt = std::clamp(std::chrono::duration<float>(now - motion.at).count(), 0.0f, 0.05f);
@@ -225,37 +225,65 @@ void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float ra
     const auto circle = D2D1::Ellipse(D2D1::Point2F(cx, cy), track, track);
     brush(rgba(1, 1, 1, 0.13f * shown)); target_->DrawEllipse(circle, solid_.Get(), width);
     if (medal.failed || medal.done) {
-        const auto ink = medal.failed ? palette::dangerStrong(shown) : rgba(good_ink.r, good_ink.g, good_ink.b, shown);
+        const auto ink = medal.failed ? palette::dangerStrong(shown) : installInk(art, shown);
         brush(ink); target_->DrawEllipse(circle, solid_.Get(), width);
         return;
     }
-    if (medal.progress < 0) { desktopArc(cx, cy, track, elapsed_ * 2.4f, 1.5f, uiAccent(shown), width); return; } // Under way without a share.
+    if (medal.progress < 0) { desktopArc(cx, cy, track, elapsed_ * 2.4f, 1.5f, installInk(art, shown), width); return; } // Under way without a share.
     if (motion.share > 0.002f) {
         const float end = -pi * 0.5f + 2 * pi * motion.share;
-        desktopArc(cx, cy, track, -pi * 0.5f, 2 * pi * motion.share, uiAccent(shown), width);
+        desktopArc(cx, cy, track, -pi * 0.5f, 2 * pi * motion.share, installInk(art, shown), width);
         brush(rgba(1, 1, 1, (0.65f + 0.35f * std::sin(elapsed_ * 4)) * shown));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + std::cos(end) * track, cy + std::sin(end) * track), width * 0.62f, width * 0.62f), solid_.Get());
     }
 }
 
-// An installation's steps in one line: dots joined by a thread, their names beneath.
-void Renderer::drawInstallSteps(const std::vector<Step>& steps, float left, float right, float y, bool tv, float alpha) {
+// The colour an installation is drawn in: its cover's, light enough to read on the card; without a cover the interface's.
+D2D1_COLOR_F Renderer::installInk(const Cover* art, float alpha) const {
+    if (!art || !art->bitmap) return uiAccent(alpha);
+    auto c = art->accent;
+    for (int i = 0; i < 12 && scheme::luminance(c) < 0.30f; ++i) { c.r += (1 - c.r) * 0.12f; c.g += (1 - c.g) * 0.12f; c.b += (1 - c.b) * 0.12f; }
+    c.a = alpha;
+    return c;
+}
+
+// An installation's steps in one line of pills: the running one is open and is itself the progress bar, those done
+// are closed on a check, those to come on their icon. `share`: 0…1, below 0 the step does not say how far it is.
+void Renderer::drawInstallSteps(const std::vector<Step>& steps, D2D1_RECT_F area, float share, D2D1_COLOR_F ink, uint64_t key, float alpha) {
     if (steps.empty()) return;
-    const float gap = (right - left) / static_cast<float>(steps.size()), radius = tv ? 10.0f : 8.0f;
-    auto* font = tv ? friend_status_font_.Get() : desktop_small_font_.Get();
+    const float height = area.bottom - area.top, gap = height * 0.19f, cy = (area.top + area.bottom) * 0.5f, icon = height * 0.40f;
+    const float room = std::max(0.0f, area.right - area.left - height * static_cast<float>(steps.size()) - gap * static_cast<float>(steps.size() - 1));
+    auto* font = height > 56 ? menu_font_.Get() : height > 38 ? settings_body_font_.Get() : desktop_label_font_.Get();
+    const auto on_ink = palette::gray(darkInkOnColor(ink) ? 0.05f : 0.97f, alpha);
+    float x = area.left;
     for (size_t i = 0; i < steps.size(); ++i) {
         const auto& step = steps[i];
-        const float x = left + gap * static_cast<float>(i), cx = x + radius;
-        const auto dot = corners::round(D2D1::Point2F(cx, y), radius);
-        if (i + 1 < steps.size()) line(cx + radius + 6, y, cx + gap - radius - 6, y, step.state == 2 ? rgba(good_ink.r, good_ink.g, good_ink.b, 0.6f * alpha) : palette::gray(1, 0.14f * alpha), 2);
-        if (step.state == 2) {
-            draw(ui::Check{.x = cx, .y = y, .radius = radius, .tone = ui::Tone::good, .alpha = alpha});
-        } else if (step.state == 1) {
-            const float pulse = 0.5f + 0.5f * std::sin(elapsed_ * 4);
-            brush(uiAccent(0.20f * (1 - pulse) * alpha)); target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, y), radius + 6 * pulse), solid_.Get());
-            brush(uiAccent(alpha)); target_->FillRoundedRectangle(dot, solid_.Get());
-        } else { brush(palette::gray(1, 0.24f * alpha)); target_->DrawRoundedRectangle(dot, solid_.Get(), 2); }
-        fadingLine(step.label, x, y + radius + (tv ? 17.0f : 14.0f), gap - 10, font, step.state == 1 ? palette::text(alpha) : palette::muted((step.state ? 1.0f : 0.7f) * alpha), false);
+        const float open = smoothHover(key + 2 * i, step.state == 1), done = smoothHover(key + 2 * i + 1, step.state == 2);
+        const auto r = D2D1::RectF(x, area.top, x + height + room * open, area.bottom);
+        x = r.right + gap;
+        brush(palette::gray(1, (0.06f + 0.04f * open) * alpha)); target_->FillRoundedRectangle(pill(r), solid_.Get());
+        if (done > 0.004f) { brush(rgba(ink.r, ink.g, ink.b, 0.20f * done * alpha)); target_->FillRoundedRectangle(pill(r), solid_.Get()); }
+        const auto label = [&](D2D1_COLOR_F colour) {
+            desktopGlyph(step.glyph ? step.glyph : desktop_ui::glyph::download, r.left + height * 0.5f, cy, icon, rgba(colour.r, colour.g, colour.b, colour.a * (1 - done)));
+            if (open > 0.5f) textLine(step.label, r.left + height * 0.94f, cy, std::max(1.0f, r.right - r.left - height * 1.3f), font, rgba(colour.r, colour.g, colour.b, colour.a * (open * 2 - 1)));
+        };
+        const float filled = open < 0.004f ? r.left : r.left + (r.right - r.left) * std::clamp(share, 0.0f, 1.0f);
+        if (filled < r.right) {
+            target_->PushAxisAlignedClip(D2D1::RectF(filled, r.top, r.right, r.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            if (share < 0 && open > 0.004f) { // Under way, how far is not known: it breathes.
+                brush(rgba(ink.r, ink.g, ink.b, (0.26f + 0.10f * std::sin(elapsed_ * 3)) * open * alpha)); target_->FillRoundedRectangle(pill(r), solid_.Get());
+                ui_animating_ = true;
+            }
+            label(palette::text((0.42f + 0.58f * open) * alpha));
+            target_->PopAxisAlignedClip();
+        }
+        if (filled > r.left) {
+            target_->PushAxisAlignedClip(D2D1::RectF(r.left, r.top, filled, r.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            brush(rgba(ink.r, ink.g, ink.b, open * alpha)); target_->FillRoundedRectangle(pill(r), solid_.Get());
+            label(on_ink);
+            target_->PopAxisAlignedClip();
+        }
+        if (done > 0.004f) desktopGlyph(desktop_ui::glyph::check, r.left + height * 0.5f, cy, icon * 0.95f, rgba(ink.r, ink.g, ink.b, done * alpha));
     }
 }
 
@@ -301,8 +329,8 @@ void Renderer::drawRecompRows(const State& ui, const Layout& layout, float alpha
             const float mx = x + 15;
             const auto disc = D2D1::Ellipse(D2D1::Point2F(mx, cy), 15, 15);
             if (row.mark == Mark::on || row.mark == Mark::off) {
-                if (desk) desktopSwitch({x, cy - 11, x + 40, cy + 11}, row.mark == Mark::on ? 1.0f : 0.0f, false, hovered ? 1.0f : 0.0f);
-                else drawRowSwitch(x + 52, cy, row.mark == Mark::on);
+                if (desk) desktopSwitch({x, cy - 11, x + 40, cy + 11}, row.mark == Mark::on ? 1.0f : 0.0f, false, hovered ? 1.0f : 0.0f, rowKey(row.title, 1));
+                else drawRowSwitch(x + 52, cy, row.mark == Mark::on, rowKey(row.title, 1));
                 x += 20;
             } else if (row.mark == Mark::waiting) { // Nothing to press: an empty ring.
                 brush(palette::gray(1, 0.24f * alpha)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(mx, cy), 14, 14), solid_.Get(), 2);
@@ -449,41 +477,46 @@ void Renderer::drawRecompCard(const State& ui, const Layout& layout, float ease,
                     ui.shape == media_relief::Shape::floppy35 ? tr(L"Upuść tutaj obraz dyskietki") : ui.medium == Medium::cartridge ? tr(L"Upuść tutaj plik z kartridżem") : tr(L"Upuść tutaj obraz płyty"), ui.shape};
         drawInstallMedal(medal, cx, cy, radius, motion, art, ease);
         const float under = cy + radius, middle = zone.right - zone.left - 48;
-        const auto big = running && ui.progress >= 0 ? std::to_wstring(static_cast<int>(std::floor(std::clamp(ui.progress, 0.0f, 1.0f) * 100))) + L"%" : std::wstring{};
+        const auto big = running && ui.progress >= 0 ? std::to_wstring(static_cast<int>(std::floor(std::clamp(std::min(ui.progress, motion.share), 0.0f, 1.0f) * 100 + 0.001f))) + L"%" : std::wstring{};
         if (!big.empty()) textLine(big, zone.left + 24, under + 48, middle, settings_heading_font_.Get(), palette::text(ease), DWRITE_TEXT_ALIGNMENT_CENTER);
         const auto caption = running ? (ui.caption.empty() ? std::wstring(tr(L"Nie zamykaj launchera, dopóki trwa instalacja")) : ui.caption) : done ? tr(L"Gotowe do gry") :
                              ui.stage == Stage::settings || ui.notice ? std::wstring{} : ui.failed ? tr(L"Czegoś jeszcze brakuje") : ui.loaded ? tr(L"Wszystko się zgadza") :
                              ui.medium == Medium::package ? std::wstring{} : tr(L"Twoja kopia zostaje na dysku, w swoim miejscu");
-        if (!caption.empty()) textLine(caption, zone.left + 24, under + (big.empty() ? 48.0f : 88.0f), middle, toast_sub_font_.Get(), done ? rgba(good_ink.r, good_ink.g, good_ink.b, ease) : palette::muted(ease), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (!caption.empty() && !(done && !ui.steps.empty())) textLine(caption, zone.left + 24, under + (big.empty() ? 48.0f : 88.0f), middle, toast_sub_font_.Get(), done ? rgba(good_ink.r, good_ink.g, good_ink.b, ease) : palette::muted(ease), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     const float x = layout.formLeft(), right = layout.back(ui).left - 16;
     textLine(ui.eyebrow, x, panel.top + 40, right - x, friend_status_font_.Get(), palette::muted(ease));
     fadingLine(ui.title, x, panel.top + 70, right - x, category_font_.Get(), palette::text(ease), false);
     fadingLine(ui.subtitle, x, panel.top + 100, layout.formRight() - x, settings_body_font_.Get(), palette::muted(ease), false);
     if (!ui.steps.empty()) {
-        float y = panel.top + 150;
-        const float gap = std::min(62.0f, (layout.status(ui).top - 16 - y) / static_cast<float>(ui.steps.size()));
-        for (size_t i = 0; i < ui.steps.size(); ++i, y += gap) {
-            const auto& step = ui.steps[i];
-            const float cx = x + 16;
-            if (i + 1 < ui.steps.size()) line(cx, y + 18, cx, y + gap - 18, step.state == 2 ? rgba(good_ink.r, good_ink.g, good_ink.b, 0.6f * ease) : palette::gray(1, 0.14f * ease), 2);
-            const auto dot = D2D1::Ellipse(D2D1::Point2F(cx, y), 14, 14);
-            if (step.state == 2) {
-                draw(ui::Check{.x = cx, .y = y, .radius = 14, .tone = ui::Tone::good, .alpha = ease});
-            } else if (step.state == 1) {
-                const float pulse = 0.5f + 0.5f * std::sin(elapsed_ * 4);
-                ui_animating_ = true;
-                brush(uiAccent(0.20f * (1 - pulse) * ease)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, y), 15 + 8 * pulse, 15 + 8 * pulse), solid_.Get());
-                brush(uiAccent(ease)); target_->FillEllipse(dot, solid_.Get());
-            } else { brush(palette::gray(1, 0.24f * ease)); target_->DrawEllipse(dot, solid_.Get(), 2); }
-            textLine(step.label, x + 48, y, layout.formRight() - x - 48, menu_font_.Get(), palette::text((step.state == 0 ? 0.52f : 1.0f) * ease));
+        // The steps, how far the running one is in large figures, then where the game goes. A low window draws them closer.
+        const float limit = panel.bottom - 32 - layout.buttonsHeight(ui) - 14, wide = layout.formRight() - x, top = panel.top + 150;
+        const float fit = std::clamp((limit - top) / 420.0f, 0.55f, 1.0f);
+        const bool all = std::all_of(ui.steps.begin(), ui.steps.end(), [](const auto& step) { return step.state == 2; });
+        drawInstallSteps(ui.steps, D2D1::RectF(x, top, layout.formRight(), top + 64 * fit), ui.progress < 0 ? -1.0f : motion.share, installInk(art), 0x57E900u, ease);
+        float y = top + 128 * fit;
+        const auto running = std::find_if(ui.steps.begin(), ui.steps.end(), [](const auto& step) { return step.state == 1; });
+        if (!ui.figure.empty()) {
+            auto widest = ui.figure; // What follows stands still while the digits change.
+            for (auto& digit : widest) if (digit >= L'0' && digit <= L'9') digit = L'0';
+            const float taken = std::ceil(std::max(textAdvance(ui.figure, install_figure_font_.Get()), textAdvance(widest, install_figure_font_.Get()))) + 2;
+            textLine(ui.figure, x - 2, y, taken + 2, install_figure_font_.Get(), palette::text(ease));
+            fadingLine(ui.figure_of, x + taken + 12, y + 9, std::max(1.0f, wide - taken - 12), category_font_.Get(), palette::muted(ease), false);
+            // Beneath it the rate; else what the store says beyond the step's own name.
+            const auto& below = ui.pace;
+            if (!below.empty()) fadingLine(below, x, y + 52 * fit, wide, details_body_font_.Get(), palette::text(0.86f * ease), false);
+            else if (running != ui.steps.end() && ui.status.find(running->label) != 0) fadingLine(ui.status, x, y + 52 * fit, wide, details_body_font_.Get(), palette::muted(ease), false);
+            y += 92 * fit;
+        } else {
+            const auto text = !ui.status.empty() ? ui.status : all ? std::wstring(tr(L"Gotowe do gry")) : std::wstring{};
+            if (!text.empty() && textAdvance(text, settings_heading_font_.Get()) <= wide) { const float in = all ? modalEntrance(0x57E9D0u, 0.24f) : 1.0f; textLine(text, x - 1, y + 10 * (1 - in), wide + 1, settings_heading_font_.Get(), palette::text(ease * in)); y += 66 * fit; }
+            else if (!text.empty()) { paragraph(text, x, y - 26 * fit, wide, details_body_font_.Get(), palette::text(0.9f * ease), 3); y += 66 * fit; }
         }
-        // Where it goes and what it is, under the steps.
-        const float limit = (layout.hasStatus(ui) ? layout.status(ui).top : panel.bottom - 32 - layout.buttonsHeight(ui)) - 14;
+        // Where it goes and what it is.
         for (const auto& [name, value] : ui.facts) {
             if (y + 40 > limit) break;
-            textLine(name, x, y + 6, layout.formRight() - x, toast_sub_font_.Get(), palette::muted(ease));
-            fadingLine(value, x, y + 27, layout.formRight() - x, settings_body_font_.Get(), palette::text(0.9f * ease), false);
+            textLine(name, x, y + 6, wide, toast_sub_font_.Get(), palette::muted(ease));
+            fadingLine(value, x, y + 27, wide, settings_body_font_.Get(), palette::text(0.9f * ease), false);
             y += 54;
         }
     }

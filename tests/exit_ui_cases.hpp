@@ -76,7 +76,7 @@ int LauncherUiTest::exitTransition(HWND window) {
     }
 
     // Screen transitions (Library, Settings, Details, Downloads, Devices, Search, and Back):
-    // fade-in, zoom and 4-edge lens bow over 0.35 s, without triggering on same-screen shelf changes.
+    // fade-in from 98% over 0.24 s, without triggering on same-screen shelf changes.
     {
         Launcher screens;
         screens.hwnd_ = window; screens.execute_ = fakeExecute;
@@ -112,13 +112,12 @@ int LauncherUiTest::exitTransition(HWND window) {
         for (const int percent : {25, 60, 100}) {
             screens.screen_transition_ = percent / 100.0f;
             const auto file = captures / (L"screen-library-" + std::to_wstring(percent) + L".png");
-            bool snap = false, bow = false;
+            bool snap = false;
             if (!screens.renderer_.captureForTest(file, [&] {
                 screens.paint();
                 snap = screens.renderer_.screenSnapshotForTest();
-                bow = screens.renderer_.screenBowTargetForTest();
             })) return 1923;
-            if (percent < 100 && (!snap || !bow)) return 1924;
+            if (percent < 100 && !snap) return 1924;
             std::ifstream input(file, std::ios::binary);
             const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{input}, {});
             const auto image = decodeImage(wic.Get(), bytes, {});
@@ -130,7 +129,7 @@ int LauncherUiTest::exitTransition(HWND window) {
             prev_lib_brightness = brightness;
         }
 
-        // Opening Settings starts the transition and settles over ~0.35 s via tick().
+        // Opening Settings starts the transition and settles over ~0.24 s via tick().
         screens.openSettings();
         screens.syncScreenTransition();
         if (screens.screen_ != ScreenMode::settings || screens.screen_transition_ >= 0.2f) return 1927;
@@ -138,13 +137,12 @@ int LauncherUiTest::exitTransition(HWND window) {
         for (const int percent : {25, 60, 100}) {
             screens.screen_transition_ = percent / 100.0f;
             const auto file = captures / (L"screen-settings-" + std::to_wstring(percent) + L".png");
-            bool snap = false, bow = false;
+            bool snap = false;
             if (!screens.renderer_.captureForTest(file, [&] {
                 screens.paint();
                 snap = screens.renderer_.screenSnapshotForTest();
-                bow = screens.renderer_.screenBowTargetForTest();
             })) return 1928;
-            if (percent < 100 && (!snap || !bow)) return 1929;
+            if (percent < 100 && !snap) return 1929;
             std::ifstream input(file, std::ios::binary);
             const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{input}, {});
             const auto image = decodeImage(wic.Get(), bytes, {});
@@ -156,7 +154,7 @@ int LauncherUiTest::exitTransition(HWND window) {
             prev_set_brightness = brightness;
         }
 
-        // Returning to Home via back() starts the transition and settles after ~0.35 s of ticks.
+        // Returning to Home via back() starts the transition and settles after ~0.24 s of ticks.
         screens.back();
         screens.syncScreenTransition();
         if (screens.screen_ != ScreenMode::shelves || screens.screen_transition_ >= 0.2f) return 1932;

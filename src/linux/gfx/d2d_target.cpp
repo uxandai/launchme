@@ -495,6 +495,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE EndDraw(D2D1_TAG* tag1, D2D1_TAG* tag2) override {
         const HRESULT result = RenderTarget::EndDraw(tag1, tag2);
+        previous_.reset();
         if (FAILED(result)) return result;
         return lm_gfx::presentWindow(window_) ? result : D2DERR_RECREATE_TARGET;
     }
@@ -502,12 +503,18 @@ protected:
     void prepareFrame() override {
         const D2D1_SIZE_U size = pixelSize();
         const int width = static_cast<int>(size.width), height = static_cast<int>(size.height);
+        previous_ = shared(); // LaunchmeLastFrame.
         // Detach before the window layer replaces the previous frame's canvas.
         attach(nullptr, width, height);
         attach(lm_gfx::windowCanvas(window_, width, height), width, height);
     }
+    std::shared_ptr<gx::Image> lastFrame() override {
+        const D2D1_SIZE_U size = pixelSize();
+        return previous_ && previous_->width() == static_cast<int>(size.width) && previous_->height() == static_cast<int>(size.height) ? previous_->snapshot() : nullptr;
+    }
 private:
     HWND window_;
+    std::shared_ptr<gx::Canvas> previous_;
 };
 
 // CreateCompatibleRenderTarget: draws into its bitmap's own pixels (GetBitmap shares them): each
@@ -583,6 +590,16 @@ bool LaunchmeFrostCapture(ID2D1RenderTarget* target) {
 bool LaunchmeFrostDraw(ID2D1RenderTarget* target, const D2D1_RECT_F& bounds, float sigma, float opacity) {
     auto* canvas = lm_d2d::Canvas::from(target);
     return canvas && canvas->frostDraw(lm_impeller::Rect::LTRB(bounds.left, bounds.top, bounds.right, bounds.bottom), sigma, opacity);
+}
+
+bool LaunchmeLastFrame(ID2D1RenderTarget* target, ID2D1Bitmap* bitmap) {
+    auto* canvas = lm_d2d::Canvas::from(target);
+    auto* into = lm_d2d::Bitmap::from(bitmap);
+    if (!canvas || !into) return false;
+    auto image = canvas->lastFrame();
+    if (!image) return false;
+    into->setImage(std::move(image));
+    return true;
 }
 
 #ifdef __APPLE__

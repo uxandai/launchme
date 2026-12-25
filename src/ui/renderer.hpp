@@ -462,7 +462,10 @@ public:
     void exitAgainForTest() { exit_capture_attempted_ = false; exit_frame_.Reset(); } // Each capture has a target of its own.
     bool exitSnapshotForTest() const { return exit_frame_ != nullptr; }
     bool screenSnapshotForTest() const { return screen_frame_ != nullptr || screen_ui_target_ != nullptr; }
-    bool screenBowTargetForTest() const { return screen_bow_target_ != nullptr; }
+    bool frame_fade_for_test = false; // Fades run in tests that ask for them.
+    float fade_at_for_test = -1;      // 0…1: a fade stands there.
+    bool frameFadingForTest() const { return fading_frame_ != nullptr; }
+    Microsoft::WRL::ComPtr<ID2D1Bitmap>& fadingFrameForTest() { return fading_frame_; } // A capture draws on a target of its own.
     bool captureForTest(const std::filesystem::path& file, const std::function<void()>& draw);
 #ifdef LAUNCHME_UI_TEST
     std::function<void()> before_capture; // LAUNCHME_UI_SETTLE: every motion ends before the picture is taken.

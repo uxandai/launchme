@@ -305,6 +305,7 @@ void Launcher::rebuildCollectionDialog() {
     if (!ui.open) return;
     if (ui.account != account_) { ui = {}; return; }
     if (ui.page == Page::versions) return;
+    if (ui.page == Page::pick_set || ui.page == Page::sets) { InvalidateRect(hwnd_, nullptr, FALSE); return; } // launch_sets.cpp.
     ui.rows.clear();
     const auto add = [&](std::wstring title, std::string key, std::wstring subtitle = {}, bool toggle = false, bool checked = false) {
         ui.rows.push_back({std::move(title), std::move(subtitle), std::move(key), toggle, checked});
@@ -397,6 +398,7 @@ void Launcher::collectionDialogAccept() {
     auto& ui = library_dialog_;
     if (!ui.open || ui.account != account_) { ui = {}; return; }
     if (ui.page == Page::versions) { chooseVersion(); return; }
+    if (ui.page == Page::sets) { launchSetsAccept(); return; }
     if (ui.focus == -1) { collectionDialogBack(); return; }
     if (ui.focus == -2 && ui.ruleText()) { // Enter in a rule's field: the rule is done.
         const auto done = std::find_if(ui.rows.begin(), ui.rows.end(), [](const auto& row) { return row.key == "@done"; });
@@ -405,6 +407,7 @@ void Launcher::collectionDialogAccept() {
     if (ui.focus == -2) { ui.focus = 0; rebuildCollectionDialog(); return; }
     if (ui.focus < 0 || ui.focus >= static_cast<int>(ui.rows.size())) return;
     const auto row = ui.rows[ui.focus];
+    if (ui.page == Page::pick_set) { launchSetChosen(ui.focus); return; }
     if (ui.page == Page::rules || ui.page == Page::rule || ui.page == Page::rule_field) { ruleDialogAccept(row); return; }
     if (ui.page == Page::merge) { mergeDialogAccept(row.key); return; }
     if (ui.page == Page::excluded) {
@@ -539,6 +542,7 @@ void Launcher::collectionDialogAccept() {
 void Launcher::collectionDialogBack() {
     auto& ui = library_dialog_;
     if (ruleDialogBack()) return;
+    if (ui.page == Page::sets && launchSetsKept()) return;
     // Opened from a collection's page in Settings (its games, its name): Back returns there.
     const bool close = (ui.settings_return && (ui.page == Page::name || ui.page == Page::games)) ||
                        (ui.page != Page::name && ui.page != Page::games && ui.page != Page::collection);
@@ -550,6 +554,7 @@ void Launcher::collectionDialogBack() {
 }
 void Launcher::collectionDialogEdit(wchar_t ch) {
     auto& ui = library_dialog_;
+    if (ui.page == Page::sets) { launchSetsEdit(ch); return; }
     if (!ui.textField() || ui.focus != -2 || ch < L' ' || ch == 127) return;
     if (ui.selected) { ui.input.clear(); ui.selected = false; }
     if (ui.input.size() < 200) ui.input += ch;
@@ -575,6 +580,7 @@ void Launcher::libraryDialogKey(WPARAM key, bool repeated) {
         }
         InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
+    if (ui.page == Page::sets) { launchSetsKey(key, repeated); return; }
     if (key == VK_BACK && ui.focus != -2) { collectionDialogBack(); return; }
     if (ui.textField() && ui.focus == -2) {
         if (key == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) ui.selected = true;
@@ -608,6 +614,7 @@ void Launcher::collectionDialogClick(float x, float y) {
     const auto view = renderer_.viewport();
     const int hit = library_manager_ui::Layout::of(view.width, view.height, library_dialog_).hit(library_dialog_, x, y);
     if (hit == -3) return;
+    if (library_dialog_.page == Page::sets) { launchSetsClick(hit); return; }
     if (hit != library_dialog_.focus) library_dialog_.confirm = false;
     library_dialog_.focus = hit;
     if (hit != -2) collectionDialogAccept(); else InvalidateRect(hwnd_, nullptr, FALSE);

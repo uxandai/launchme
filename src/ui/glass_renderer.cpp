@@ -357,8 +357,8 @@ D2D1_COLOR_F Renderer::buttonFill(float alpha) const { return rgbColor(button_rg
 // PSfive's "Graj": grey over the blur (alone where effects are missing), light on a dark picture,
 // darker on a bright one. Tinted: the focused colour, deepened so it stays a background; dark: an
 // almost black glass.
-D2D1_COLOR_F Renderer::buttonIdleTint(bool hovered, bool enabled, float alpha) const {
-    const float lift = hovered && enabled ? 0.07f : 0.0f, a = (enabled ? 0.56f : 0.34f) * alpha;
+D2D1_COLOR_F Renderer::buttonIdleTint(float hovered, bool enabled, float alpha) const {
+    const float lift = enabled ? 0.07f * hovered : 0.0f, a = (enabled ? 0.56f : 0.34f) * alpha;
     switch (button_idle_) {
     case AppSettings::ButtonIdle::tinted: {
         const auto fill = buttonFill();
@@ -376,7 +376,7 @@ D2D1_COLOR_F Renderer::buttonIdleTint(bool hovered, bool enabled, float alpha) c
 D2D1_COLOR_F Renderer::buttonInk(float focus, bool enabled, float alpha) const {
     // Light on the idle glass unless the tint is light itself; on the focused fill, whichever ink
     // contrasts more (dark on the default white).
-    const auto idle_tint = shown(buttonIdleTint(false, true, 1));
+    const auto idle_tint = shown(buttonIdleTint(0, true, 1));
     const bool idle_dark = !desktop_style_ && scheme::darkInkOn(overScene(idle_tint, flipped() ? 0.945f : 0.06f)) != flipped();
     const bool lit_dark = darkInkOnColor(buttonFill());
     const float idle = idle_dark ? (enabled ? 0.05f : 0.38f) : (enabled ? 0.97f : 0.5f);
@@ -384,14 +384,14 @@ D2D1_COLOR_F Renderer::buttonInk(float focus, bool enabled, float alpha) const {
     return palette::gray(std::lerp(idle, lit, std::clamp(focus, 0.0f, 1.0f)), alpha);
 }
 
-void Renderer::drawButtonGlass(D2D1_RECT_F r, float alpha, bool frosted, bool hovered, bool enabled) {
+void Renderer::drawButtonGlass(D2D1_RECT_F r, float alpha, bool frosted, float hovered, bool enabled) {
     if (alpha <= 0.004f || r.right - r.left < 1 || r.bottom - r.top < 1) return;
     if (desktop_style_) {
         // The desktop window: a quiet outlined button with corners like its own controls.
         const auto shape = corners::rect(r, 8, 8);
-        brush(D2D1::ColorF(1, 1, 1, (enabled ? (hovered ? 0.1f : 0.055f) : 0.03f) * alpha));
+        brush(D2D1::ColorF(1, 1, 1, (enabled ? 0.055f + 0.045f * hovered : 0.03f) * alpha));
         target_->FillRoundedRectangle(shape, solid_.Get());
-        brush(D2D1::ColorF(1, 1, 1, (hovered && enabled ? 0.18f : 0.1f) * alpha));
+        brush(D2D1::ColorF(1, 1, 1, (enabled ? 0.1f + 0.08f * hovered : 0.1f) * alpha));
         target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 7.5f, 7.5f), solid_.Get(), 1);
         return;
     }
@@ -402,7 +402,7 @@ void Renderer::drawButtonGlass(D2D1_RECT_F r, float alpha, bool frosted, bool ho
             frostDraw(geometry.Get(), alpha);
     }
     // On a light panel, white or pale grey, the glass's own tint would not show: a veil of grey does on both.
-    if (flipped() && !frosted && button_idle_ != AppSettings::ButtonIdle::tinted) brush(gray(1, (enabled ? (hovered ? 0.15f : 0.095f) : 0.05f) * alpha));
+    if (flipped() && !frosted && button_idle_ != AppSettings::ButtonIdle::tinted) brush(gray(1, (enabled ? 0.095f + 0.055f * hovered : 0.05f) * alpha));
     else brush(buttonIdleTint(hovered, enabled, alpha));
     target_->FillRoundedRectangle(shape, solid_.Get());
     if (frosted && flipped()) { // White glass over a pale picture: a fine edge keeps it a button.
@@ -419,7 +419,15 @@ void Renderer::drawButtonFocus(D2D1_RECT_F r, float alpha) {
 
 D2D1_COLOR_F Renderer::drawButton(D2D1_RECT_F r, float focus, float alpha, bool frosted, bool hovered, bool enabled) {
     focus = std::clamp(focus, 0.0f, 1.0f);
-    if (focus < 0.999f) drawButtonGlass(r, alpha, frosted, hovered, enabled);
+    // Lit and dimmed over a moment; a focus on its way (a gliding frame) is as it comes.
+    const auto place = placeKey(r);
+    const bool target = focus >= 0.5f;
+    if (focus <= 0 || focus >= 1) focus = smoothHover(place, target);
+    if (const float scale = pressScale(target && enabled); scale < 1) {
+        const float x = (r.right - r.left) * (1 - scale) * 0.5f, y = (r.bottom - r.top) * (1 - scale) * 0.5f;
+        r = D2D1::RectF(r.left + x, r.top + y, r.right - x, r.bottom - y);
+    }
+    if (focus < 0.999f) drawButtonGlass(r, alpha, frosted, smoothHover(place ^ 0x40BE7ull, hovered), enabled);
     drawButtonFocus(r, focus * alpha * (enabled ? 1.0f : 0.55f));
     return buttonInk(focus, enabled, alpha);
 }
@@ -427,6 +435,7 @@ D2D1_COLOR_F Renderer::drawButton(D2D1_RECT_F r, float focus, float alpha, bool 
 D2D1_COLOR_F Renderer::drawPrimary(D2D1_RECT_F r, float focus, float alpha, bool hovered, bool enabled) {
     focus = std::clamp(focus, 0.0f, 1.0f);
     const auto ink = drawButton(r, focus, alpha, false, hovered, enabled);
+    if (focus <= 0 || focus >= 1) focus = smoothHover(placeKey(r), focus >= 0.5f); // As drawButton shows it.
     const float rest = (1 - focus) * alpha * (enabled ? 1.0f : 0.4f);
     if (rest <= 0.004f) return ink;
     const auto shape = desktop_style_ ? corners::rect(r, 8, 8) : pill(r);

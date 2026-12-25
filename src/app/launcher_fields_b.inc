@@ -369,12 +369,21 @@
     bool screen_motion_for_test_ = false; // Captures show screens settled unless a test asks for the transition.
     bool identify_dialog_for_test_ = false; // Tests of the older Identyfikuj grę dialog (where Edytuj metadane cannot open).
 #endif
-    static constexpr float screen_transition_duration = 0.35f;
+    static constexpr float screen_transition_duration = 0.24f;
     void beginScreenTransition();
     void syncScreenTransition();
     void snapCardsForTransition();
     ScreenMode transition_screen_ = ScreenMode::shelves;
     float screen_transition_ = 1.0f;
+    // motion.cpp: the last frame fades out over the next (ViewContext::fade_serial); the windows open in the last
+    // frame; a new row of tiles comes in from the side it lies on; when Enter, A or the mouse was pressed.
+    uint32_t fade_serial_ = 0, fade_windows_ = 0;
+    float slide_x_ = 0, slide_y_ = 0, slide_age_ = 1;
+    int slide_run_ = 0;
+    bool slide_down_ = false;
+    std::chrono::steady_clock::time_point pressed_at_{};
+    bool editor_saved_ = false; // The panel closing now was saved; its last state stays for editor_hold_ seconds.
+    float editor_hold_ = 0;
     float wallpaper_zoom_ = 1.0f;
     bool settingsPicking() const;
     struct BoxGlide { SpringBox box; int key = -1; bool valid = false; };

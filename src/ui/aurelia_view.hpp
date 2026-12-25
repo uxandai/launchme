@@ -7,7 +7,9 @@
 #include "../store/aurelia.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
+#include <vector>
 
 namespace aurelia_ui {
 inline const wchar_t* notice() {
@@ -32,6 +34,7 @@ struct Row {
     std::wstring payload;
     bool checked = false, toggle = false, danger = false, locked = false;
     bool page = false; // Opens a page of its own (a chevron).
+    std::wstring heading; // Said above this row: the group it begins.
     // One of a few ways to choose from, compared side by side as cards above the plain rows: `title`,
     // what it is (`description`), who it is for, then what it gives and what it costs.
     struct Fact { bool good = true; std::wstring text; };
@@ -47,6 +50,7 @@ struct State {
     bool enabled = false, active = false, installed = false, authenticated = false;
     Page page = Page::setup;
     Game game;
+    std::shared_ptr<const std::vector<uint8_t>> cover; // The game's, beside the heading.
     std::wstring title, subtitle, status, input, input_hint, submit;
     std::vector<Row> rows;
     int focus = 0, first = 0, hover = -9;
@@ -75,6 +79,32 @@ struct State {
     bool back_focus = false; // Back (Tryb TV and the desktop's inner pages) or ✕ has the focus.
 };
 
+// How many rows from `first` on fit in `room`, their groups' headings with them; past the last one plain rows are counted.
+inline int fitting(const State& s, int first, float room, float step, float heading) {
+    float y = 0;
+    int i = std::max(0, first);
+    for (;; ++i) {
+        y += step + (i < static_cast<int>(s.rows.size()) && !s.rows[static_cast<size_t>(i)].heading.empty() ? heading : 0.0f);
+        if (y > room + 0.5f) break;
+    }
+    return std::max(1, i - std::max(0, first));
+}
+// Scrolls just enough to show the focused row, and never past the last one. Returns how many rows are shown.
+inline int scrolled(State& s, float room, float step, float heading) {
+    const int count = static_cast<int>(s.rows.size());
+    s.first = std::clamp(s.first, 0, std::max(0, std::min(s.focus, count - 1)));
+    while (s.first < count - 1 && s.focus >= s.first + fitting(s, s.first, room, step, heading)) ++s.first;
+    while (s.first > 0 && s.first - 1 + fitting(s, s.first - 1, room, step, heading) >= count) --s.first;
+    return fitting(s, s.first, room, step, heading);
+}
+// Where a row begins below the first one shown.
+inline float rowOffset(const State& s, int index, float step, float heading) {
+    float y = 0;
+    for (int i = s.first; i <= index && i < static_cast<int>(s.rows.size()); ++i)
+        y += (i < index ? step : 0.0f) + (s.rows[static_cast<size_t>(i)].heading.empty() ? 0.0f : heading);
+    return y;
+}
+
 // Tryb TV: a panel in the middle of the 1600 × 900 canvas, Back and the title at its top, the rows,
 // and at the bottom the status line and an optional field. Hit codes: -1 Back, -2 the field,
 // -3 its button, -4 Anuluj, -5 Potwierdź, a row's index, -9 nothing.
@@ -82,12 +112,14 @@ struct Layout {
     float width = 1600, height = 900;
     int cards = 0; // State::cards(): the panel is wider, with the cards in one line above the rows (layoutFor).
     static constexpr float card_gap = 16, card_height = 372, cards_gap = 22;
-    static constexpr float pad = 40, row_height = 66, row_step = 76, header = 124, status_space = 40;
+    static constexpr float pad = 40, row_height = 64, row_step = 72, heading = 40, header = 136, status_space = 40;
     settings_ui::Rect panel() const {
-        const float w = std::min(cards ? 1480.0f : 960.0f, width - 64), h = std::min(cards ? 852.0f : 780.0f, height - (cards ? 32 : 48));
+        const float w = std::min(cards ? 1480.0f : 960.0f, width - 64), h = std::min(cards ? 852.0f : 808.0f, height - 32);
         return {(width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2};
     }
     settings_ui::Rect back() const { const auto p = panel(); return {p.left + pad, p.top + pad, p.left + pad + 48, p.top + pad + 48}; }
+    // The game's cover after Back, the heading beside it.
+    settings_ui::Rect cover() const { const auto b = back(); const float y = (b.top + b.bottom) * 0.5f; return {b.right + 18, y - 40, b.right + 18 + 54, y + 40}; }
     // The sign-in's QR code (on white, its quiet zone inside) under the note, centred; the rows below it.
     static constexpr float qr_side = 236, qr_block = qr_side + 44;
     float noteBottom(const State& s) const {
@@ -109,9 +141,10 @@ struct Layout {
     // The status line sits just above the field (or the panel's bottom padding).
     float statusY(const State& s) const { return (field(s) ? input().top - 14 : panel().bottom - pad) - status_space * 0.5f; }
     float rowsBottom(const State& s) const { return (field(s) ? input().top - 14 : panel().bottom - pad) - status_space; }
+    float rowsRoom(const State& s) const { return rowsBottom(s) - rowsTop(s) + row_step - row_height; }
     int visible(const State& s) const {
         if (cards) return std::max(1, static_cast<int>(s.rows.size())); // Few rows: they never scroll.
-        return std::max(1, static_cast<int>((rowsBottom(s) - rowsTop(s) + row_step - row_height) / row_step));
+        return fitting(s, s.first, rowsRoom(s), row_step, heading);
     }
     settings_ui::Rect row(const State& s, int index) const {
         const auto p = panel();
@@ -119,7 +152,7 @@ struct Layout {
             const float w = (p.right - p.left - 2 * pad - card_gap * (cards - 1)) / cards, x = p.left + pad + index * (w + card_gap);
             return {x, rowsTop(s), x + w, rowsTop(s) + card_height};
         }
-        const float y = rowsTop(s) + (cards ? card_height + cards_gap : 0.0f) + (index - cards - s.first) * row_step;
+        const float y = rowsTop(s) + (cards ? card_height + cards_gap + (index - cards) * row_step : rowOffset(s, index, row_step, heading));
         return {p.left + pad, y, p.right - pad, y + row_height};
     }
     int hit(const State& s, float x, float y) const {

@@ -47,6 +47,8 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
     auto& choices = launch_choices_;
     choices = {};
     choices.game = game;
+    ui.sets_offered = launchSetsOffered(game);
+    ui.sets_text = launchSetsText(key);
     if (displayPlatformEligible(game)) {
         // First option on the Launch tab: "Pokazuj jako" — original source first, then the most
         // common PC/console targets (recomps, decomps, ports), a divider, and every other system.

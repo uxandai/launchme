@@ -115,6 +115,11 @@ void Launcher::paint(bool overlay) {
     context.glance_key = glance_device == HintDevice::keyboard ? L"G" : glance_device == HintDevice::playstation ? L"R2" :
                         glance_device == HintDevice::nintendo ? L"ZR" : L"RT";
     context.screen_transition = screen_transition_;
+    if (!overlay) fadeWindows();
+    context.fade_serial = fade_serial_;
+    context.keep_frame = !overlay && fadesWanted();
+    if (settings_.screen_transitions && pressed_at_ != std::chrono::steady_clock::time_point{})
+        context.press_seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - pressed_at_).count();
     if (theme_.open && !desktop_mode_) { context.theme_scene = true; context.screen_transition = 1; } // The home behind the studio is drawn into its preview.
     context.wallpaper_zoom = wallpaper_zoom_;
     context.library_manager = libraryDialogOpen() ? &library_dialog_ : nullptr;
@@ -1190,6 +1195,7 @@ void Launcher::paint(bool overlay) {
     if (emuSetupOpen()) context.emulator_setup = &emu_setup_.ui;
     if (gogInstallOpen()) {
         gog_install_ui_.can_play = (gog_install_ui_.steam ? gog_install_ui_.steam_done : gog_install_ui_.snapshot.state == gog::InstallState::completed) && installedCopy(gog_install_ui_.game);
+        gog_install_ui_.speed_bps = download_telemetry_.speedFor(gameKey(gog_install_ui_.game));
         context.gog_install = &gog_install_ui_;
         const auto* art = art_.find(downloadArtTarget(gog_install_ui_.game).key());
         if (!art || !art->cover) art = art_.find(gameKey(gog_install_ui_.game));
@@ -1324,7 +1330,12 @@ void Launcher::paint(bool overlay) {
     // Store games still arriving: "loading" rather than "no games" while nothing is shown yet.
     // Start-up (startupHold): the cards wait behind the loading state until the libraries are in.
     renderer_.setUploadBudget(target_hz_ ? target_hz_ : 60, std::chrono::steady_clock::now() - last_input_ < std::chrono::milliseconds(250));
+    // A new category's tiles on their way in: only as drawn.
+    const auto [slide_x, slide_y] = slideShift();
+    const auto shift = [&](float sign) { for (auto& card : cards_) { card.x += slide_x * sign; card.y += slide_y * sign; } };
+    if (slide_x || slide_y) shift(1);
     renderer_.paint(cards_, selected_, scanning_ || (cards_.empty() && libraryLoading()) || startup_hold_, ambient_time_, detail_, context);
+    if (slide_x || slide_y) shift(-1);
     if (screenshotsOpen()) pumpScreenshotThumbnails(); // The tiles just drawn come first.
     if (recap_film_) recapFilmPainted();
     if (closing_ && exit_progress_ >= 1) exit_black_painted_ = true;

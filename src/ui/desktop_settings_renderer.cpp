@@ -154,8 +154,9 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
 
 // ---- Controls ----------------------------------------------------------------------------------
 
-void Renderer::desktopSwitch(Rect r, float on, bool locked, float hover) {
+void Renderer::desktopSwitch(Rect r, float on, bool locked, float hover, uint64_t key) {
     on = std::clamp(on, 0.0f, 1.0f);
+    if (key && (on <= 0 || on >= 1)) on = smoothHover(key, on >= 1);
     const float radius = (r.bottom - r.top) * 0.5f;
     const auto off_bg = gray(1, locked ? 0.07f : 0.14f + 0.05f * hover);
     const auto on_bg = uiAccent(locked ? 0.45f : 1.0f);

@@ -676,7 +676,9 @@ void Launcher::changeCategory(int amount) {
     if (next == static_cast<int>(category_)) { navigationBoundary(); return; }
     audio_.navigate();
     const bool rail_focus = categoryRailActive() && category_rail_focus_;
+    slide_down_ = true; // The categories lie one under another here.
     showCategory(static_cast<size_t>(next));
+    slide_down_ = false;
     category_rail_focus_ = rail_focus;
 }
 

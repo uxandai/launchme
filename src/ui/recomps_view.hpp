@@ -32,7 +32,7 @@ struct Row {
     std::vector<std::wstring> logos; // Consoles' logos at its right (assets/systems).
     bool actionable() const { return act != Act::none && !heading; }
 };
-struct Step { std::wstring label; int state = 0; }; // 0 waits, 1 runs now, 2 is done.
+struct Step { std::wstring label; int state = 0; wchar_t glyph = 0; }; // 0 waits, 1 runs now, 2 is done.
 // The disc's movement between frames. Each place that shows one keeps its own.
 struct Motion {
     std::string id; // The game it belongs to.
@@ -75,6 +75,8 @@ struct State {
     std::vector<Row> rows;
     std::vector<Step> steps;
     std::wstring status;       // One or two lines: the work under way, or what went wrong.
+    std::wstring figure, figure_of; // Under the steps: how much is there, large, and of how much. Else the status.
+    std::wstring pace;         // Beneath it: the rate and the time left.
     std::wstring caption;      // Under the disc while the work runs; empty: not to close the launcher.
     bool failed = false;
     float progress = -1;       // 0…1; -1: no bar; -2: under way without a share.
@@ -198,7 +200,8 @@ struct Layout {
         const float top = buttonsTop() + buttonsHeight(state) + 18;
         return {contentLeft(), top, textRight(), top + textHeight(state.status, textRight() - contentLeft(), 7.6f, 22, 3) + (state.progress != -1 ? 24.0f : 2.0f)};
     }
-    bool hasStatus(const State& state) const { return !state.status.empty() || state.progress != -1; }
+    // With its steps on it the card says all of this under them.
+    bool hasStatus(const State& state) const { return !(state.panel() && !state.steps.empty()) && (!state.status.empty() || state.progress != -1); }
     Rect description(const State& state) const {
         const float top = hasStatus(state) ? status(state).bottom + 14 : buttonsTop() + buttonsHeight(state) + 26;
         return {contentLeft(), top, textRight(), std::min(top + textHeight(state.description, textRight() - contentLeft(), 8.6f, 25, state.rows.empty() ? 12 : 6), height - 60)};

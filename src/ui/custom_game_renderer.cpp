@@ -103,6 +103,8 @@ LinkText linkText(const State& ui, Link link) {
     namespace glyph = desktop_ui::glyph;
     switch (link) {
     case Link::collections: return {glyph::library, tr(L"Kolekcje"), ui.collections.empty() ? std::wstring(tr(L"W żadnej kolekcji")) : ui.collections, tr(L"Zmień")};
+    case Link::versions: return {wchar_t{0xE8AB}, tr(L"Wersje"), ui.sets_text.empty() ? std::wstring(tr(L"Np. online i z modami, każda z własnymi opcjami")) : ui.sets_text,
+                                 ui.sets_text.empty() ? tr(L"Dodaj") : tr(L"Zmień")};
     case Link::music: return {glyph::music, tr(L"Muzyka"), ui.music_title, tr(L"Zmień")};
     case Link::variables: { // The options themselves say the most.
         const auto& text = ui.fields[static_cast<size_t>(wine_field)];
@@ -738,7 +740,7 @@ void Renderer::drawCustomGameEditor() {
     } else if (ui.editing()) // Only the entry goes; the game's file stays (red: it cannot be undone).
         button(layout.button(Item::remove), ui.confirm_remove ? tr(L"Potwierdź usunięcie") : tr(L"Usuń z biblioteki"), true, true);
     if (!ui.instantTab()) button(layout.button(Item::cancel), ui.flags ? tr(L"Cofnij zmiany") : tr(L"Anuluj"));
-    button(layout.button(Item::save), ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"), true, false, true);
+    button(layout.button(Item::save), ui.saved ? tr(L"Zapisane") : ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"), true, false, true);
 
     if (ui.dropdown.open && !ui.dropdown.items.empty()) {
         // The list a choice or a method opened, over everything: the chosen value ticked.

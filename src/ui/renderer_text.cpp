@@ -72,6 +72,7 @@ bool Renderer::createFonts() {
            font(details_body_font_, 18 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
            font(clock_font_, 64 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
            font(metro_tab_font_, 40 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
+           font(install_figure_font_, 56 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
            font(psfive_name_font_, 29 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
            font(psfive_clock_font_, 29 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
            font(psfive_tab_font_, 30 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
@@ -121,7 +122,7 @@ void Renderer::rebuildFonts() {
     settings_heading_font_.Reset(); settings_body_font_.Reset(); prompt_body_font_.Reset();
     details_body_font_.Reset();
     clock_font_.Reset(); clock_date_font_.Reset(); tile_value_font_.Reset();
-    index_font_.Reset(); metro_tab_font_.Reset(); psfive_name_font_.Reset(); psfive_clock_font_.Reset();
+    index_font_.Reset(); metro_tab_font_.Reset(); install_figure_font_.Reset(); psfive_name_font_.Reset(); psfive_clock_font_.Reset();
     psfive_tab_font_.Reset(); psfive_tab_idle_font_.Reset(); psfive_button_font_.Reset(); psfive_summary_font_.Reset();
     desktop_font_.Reset(); desktop_strong_font_.Reset(); desktop_small_font_.Reset(); desktop_label_font_.Reset();
     desktop_title_font_.Reset(); desktop_heading_font_.Reset(); desktop_button_font_.Reset(); desktop_body_font_.Reset();

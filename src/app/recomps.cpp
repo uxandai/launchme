@@ -62,6 +62,17 @@ std::wstring phaseText(recomp::Phase phase) {
     }
     return {};
 }
+wchar_t phaseGlyph(recomp::Phase phase) {
+    switch (phase) {
+    case recomp::Phase::download: return 0xE896;
+    case recomp::Phase::verify: return 0xEA18;
+    case recomp::Phase::unpack: return 0xE7B8;
+    case recomp::Phase::files: return 0xE8B7;
+    case recomp::Phase::prepare: return 0xE90F;
+    case recomp::Phase::finish: return 0xE9D5;
+    }
+    return 0;
+}
 std::wstring errorText(const recomp::Outcome& outcome) {
     std::wstring text;
     switch (outcome.error) {
@@ -701,7 +712,7 @@ void Launcher::composeRecomp() {
             phases.push_back(recomp::Phase::finish);
             for (const auto phase : phases) {
                 const auto now = nx && (job.progress.phase == recomp::Phase::verify || job.progress.phase == recomp::Phase::unpack) ? recomp::Phase::download : job.progress.phase;
-                ui.steps.push_back({nx ? switchPhase(phase) : phaseText(phase), phase < now ? 2 : phase == now ? 1 : 0});
+                ui.steps.push_back({nx ? switchPhase(phase) : phaseText(phase), phase < now ? 2 : phase == now ? 1 : 0, phaseGlyph(phase)});
             }
             ui.loaded = !job.request.inputs.empty();
             ui.progress = job.progress.total ? static_cast<float>(static_cast<double>(job.progress.done) / static_cast<double>(job.progress.total)) : -2;

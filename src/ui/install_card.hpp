@@ -2,6 +2,7 @@
 // The install dialog of GOG, Epic, Amazon, Xbox, itch.io, Battle.net and Steam games as the same card
 // Recompy uses (recomps_view.hpp): the game's disc at the left, its choices, then the work under way.
 // `row` is gog_install_ui::State::row; what a click or a key reaches comes back as one.
+#include "downloads_view.hpp"
 #include "gog_install_view.hpp"
 #include "recomps_view.hpp"
 
@@ -28,9 +29,10 @@ inline uint32_t tone(GameSource source) {
 // The four steps of every store's installation; `now`: the running one, 4 when all are done.
 inline std::vector<recomps_ui::Step> steps(int now) {
     std::vector<recomps_ui::Step> out;
+    constexpr wchar_t glyphs[]{0xE9D5, 0xE896, 0xEA18, 0xE7B8}; // A list, an arrow down, a shield, a box.
     for (const auto* label : {tr(L"Przygotowanie"), tr(L"Pobieranie"), tr(L"Sprawdzanie plików"), tr(L"Instalowanie")}) {
         const int at = static_cast<int>(out.size());
-        out.push_back({label, at < now ? 2 : at == now ? 1 : 0});
+        out.push_back({label, at < now ? 2 : at == now ? 1 : 0, glyphs[at]});
     }
     return out;
 }
@@ -52,6 +54,15 @@ inline int step(InstallPhase phase) {
     case InstallPhase::staging: return 3;
     default: return -1;
     }
+}
+
+// "17,0" of "38,0 GB": the unit once when both have the same.
+inline void figures(recomps_ui::State& card, uint64_t done, uint64_t total) {
+    card.figure = size_text::of(done);
+    const auto whole = size_text::of(total);
+    const auto unit = [](const std::wstring& text) { return text.substr(std::min(text.size(), text.rfind(L' '))); };
+    if (unit(card.figure) == unit(whole)) card.figure.resize(card.figure.size() - unit(whole).size());
+    card.figure_of = tr(L"z ") + whole;
 }
 
 inline recomps_ui::State of(const gog_install_ui::State& ui) {
@@ -81,7 +92,6 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
     // OpenBNet: playable before its last files are in.
     const bool early = ui.game.source == GameSource::battlenet && state.playable && !state.waiting_for_game;
     if (finished) {
-        card.subtitle = state.error == gog::InstallError::cleanup ? std::wstring{} : std::wstring(tr(L"Zainstalowana i gotowa do gry."));
         if (state.error == gog::InstallError::cleanup) card.status = gog_install_ui::statusText(ui);
         card.steps = steps(4);
         facts();
@@ -96,7 +106,14 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
         card.progress = share ? static_cast<float>(static_cast<double>(std::min(state.done, state.total)) / static_cast<double>(state.total)) : -2;
         card.status = gog_install_ui::statusText(ui);
         // Epic's helper may have told only a percent, which the ring says already.
-        if (share && (ui.game.source != GameSource::epic || state.total > 10000)) card.status += L"  ·  " + gog_install_ui::progressText(ui);
+        if (share && (ui.game.source != GameSource::epic || state.total > 10000)) {
+            card.status += L"  ·  " + gog_install_ui::progressText(ui);
+            figures(card, std::min(state.done, state.total), state.total);
+            if (ui.speed_bps > 1024) {
+                card.pace = downloads_ui::formatSpeed(ui.speed_bps, i18n::language() != i18n::Language::en);
+                if (const auto left = static_cast<uint64_t>(static_cast<double>(state.total - std::min(state.done, state.total)) / ui.speed_bps); left) card.pace += L"  ·  " + downloads_ui::formatLeft(left);
+            }
+        }
         if (early) button(0, tr(L"Graj"), true);
         button(close, tr(L"Ukryj, instaluj w tle"), !early);
         if (ui.steam && !ui.aurelia && !ui.steam_busy) card.caption = tr(L"Steam pobiera także po zamknięciu launchera");

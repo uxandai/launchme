@@ -38,6 +38,7 @@ struct State {
     bool aurelia = false, aurelia_listing = false, aurelia_backlog = false;
     std::wstring aurelia_error;
     uint64_t steam_since = 0, steam_download = 0, steam_disk = 0;
+    double speed_bps = 0; // What Pobierania measured for this game; 0: not known.
     std::vector<steam_accounts::Folder> libraries;
     int library = 0;
     // The optional parts (store/epic_extras.hpp): Epic's textures, voices and DLC, asked for when the dialog opens;

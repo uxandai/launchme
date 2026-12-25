@@ -685,6 +685,9 @@
     uint64_t props_art_generation_ = 0;
     // When Artwork Browser / Crop / Identify was launched from Game Properties, closing it returns here.
     std::optional<Game> props_return_game_;
+    // Wersje: the way picked in W co gramy?, for the launch it leads to; the one starting now.
+    struct LaunchSetChoice { std::string key; int index = -1; };
+    LaunchSetChoice launch_set_choice_, launch_set_now_;
     custom_game_ui::Tab props_return_tab_ = custom_game_ui::Tab::general;
     // Tests: answers a poster request at once instead of the artwork lookup (SteamGridDB, Steam store).
     std::function<std::vector<uint8_t>(const Game& game, bool own)> custom_poster_fetch_;

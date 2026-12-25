@@ -39,6 +39,7 @@ const Case cases[] = {
     {"studios", LauncherUiTest::studioLibraries},
     {"studio-tiles", LauncherUiTest::studioTiles},
     {"version-merge", LauncherUiTest::versionMerge},
+    {"launch-sets", LauncherUiTest::launchSets},
     {"details-media", LauncherUiTest::detailsMedia},
     {"hltb-details", LauncherUiTest::hltbDetails},
     {"game-lengths", LauncherUiTest::gameLengths},

@@ -121,8 +121,8 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
                 const Rect badge{r.right - bw, r.top + 1, r.right, r.top + 17};
                 desktopFill(inflate(badge, 1.5f), 9.5f, app_bg);
                 desktopFill(badge, 8.0f, uiAccent(ink_alpha));
-                textLine(count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, desktop_label_font_.Get(),
-                         inkOn(uiAccent(), ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+                rollCount(0x8E12u, count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, badge.bottom - badge.top, desktop_label_font_.Get(),
+                          inkOn(uiAccent(), ink_alpha));
             } else if (view.notifications_dnd) {
                 brush(app_bg);
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 5.2f, 5.2f), solid_.Get());
@@ -161,8 +161,8 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
                 const Rect badge{r.right - bw, r.top + 1, r.right, r.top + 17};
                 desktopFill(inflate(badge, 1.5f), 9.5f, app_bg);
                 desktopFill(badge, 8.0f, uiAccent(ink_alpha));
-                textLine(count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, desktop_label_font_.Get(),
-                         inkOn(uiAccent(), ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+                rollCount(0x8E13u, count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, badge.bottom - badge.top, desktop_label_font_.Get(),
+                          inkOn(uiAccent(), ink_alpha));
             }
             break;
         }

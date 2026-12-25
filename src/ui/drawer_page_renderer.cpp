@@ -177,7 +177,7 @@ void Renderer::drawDrawerPage(float x) {
                 if (row.lines > 1) sentence(row.text, words, r.top + 42, width, r.bottom - r.top - 44, gray(0.78f));
                 else textLine(row.text, words, r.top + 52, width, toast_sub_font_.Get(), gray(0.62f));
             }
-            draw(ui::Switch{.right = right, .y = mid, .on = row.on ? 1.0f : 0.0f, .locked = !row.enabled});
+            draw(ui::Switch{.right = right, .y = mid, .on = row.on ? 1.0f : 0.0f, .locked = !row.enabled, .key = rowKey(row.title, 5)});
             break;
         }
         case Kind::game: { // The game's cover, its name and how long it has been played.

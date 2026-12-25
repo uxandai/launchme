@@ -80,7 +80,7 @@ void Renderer::drawPowerMenu() {
         float reserve = 0;
         if (has_switch) {
             reserve = 84;
-            drawRowSwitch(box.right - 28, cy, context_->power_switches[static_cast<size_t>(i)] == 1);
+            drawRowSwitch(box.right - 28, cy, context_->power_switches[static_cast<size_t>(i)] == 1, rowKey(L"power", static_cast<uint64_t>(i) + 1));
         } else if (!value.empty()) {
             const float width = textAdvance(value, category_font_.Get());
             const float right = box.right - 48;
@@ -98,8 +98,8 @@ void Renderer::drawPowerMenu() {
 }
 
 // A switch like Settings' (52 x 28), its right edge at `right`.
-void Renderer::drawRowSwitch(float right, float center_y, bool on) {
-    draw(ui::Switch{.right = right, .y = center_y, .on = on ? 1.0f : 0.0f});
+void Renderer::drawRowSwitch(float right, float center_y, bool on, uint64_t key) {
+    draw(ui::Switch{.right = right, .y = center_y, .on = on ? 1.0f : 0.0f, .key = key});
 }
 
 void Renderer::drawExitPrompt() {

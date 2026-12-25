@@ -74,6 +74,7 @@
     // Tryb TV's Edytuj metadane (the game's menu): the desktop window's dialog as a layer.
     bool metadataOpen() const { return desktop_meta_.open && !desktop_mode_; }
     bool libraryDialogOpen() const { return library_dialog_.open; }
+    void notePress() { pressed_at_ = std::chrono::steady_clock::now(); } // Enter, A, the mouse: the button gives way.
     void libraryDialogKey(WPARAM key, bool repeated);
     void customEditorKey(WPARAM key, bool repeated);
     void customEditorPaste();

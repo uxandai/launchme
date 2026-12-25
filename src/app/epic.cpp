@@ -102,11 +102,14 @@ void Launcher::pollEpic() {
     }
     if (auto result = epic_service_->takeLaunch()) {
         const bool requested = epic_launch_pending_; epic_launch_pending_ = false;
+        const auto choice = std::exchange(launch_set_now_, {});
         if (!requested) return;
 #ifndef _WIN32
         // Epic's Windows game: in its own prefix, with the options from its Proton / Wine page.
         if (result->action && compatGame(result->game)) result->action.compat = launch_options_store::compatLaunch(result->game);
 #endif
+        if (const auto* set = launchSet(choice.key, choice.index); set && result->action && choice.key == gameKey(result->game) && !set->options.empty())
+            result->action.arguments += L" " + set->options; // Wersje.
         // Opcje uruchamiania's switches; the action's arguments hold Epic's token: not logged.
         if (result->action) launchFlagsBegin(result->game, nullptr);
         if (result->action && execute_(hwnd_, result->action) > 32) {

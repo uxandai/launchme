@@ -65,161 +65,27 @@ HRESULT Renderer::endScreenForeground() {
 void Renderer::drawScreenTransition(float progress, ID2D1Bitmap* ui_frame) {
     const float t = std::clamp(progress, 0.0f, 1.0f);
     if (t >= 0.999f) return;
-    const float inv = 1.0f - t;
-    const float opacity = 1.0f - std::pow(inv, 2.4f);
-    const float u_zoom = inv * inv * inv;
-    const float u_bend = inv * inv;
+    const float inv = 1.0f - t, ease = 1.0f - inv * inv * inv, zoom = 0.98f + 0.02f * ease;
     const auto pixels = target_->GetPixelSize();
     const auto size = target_->GetSize();
-    if (ui_frame && context_ && context_->desktop_window) {
-        // The desktop window: a page or dialog only fades in, rising from 98%, over the still window
-        // behind it; the TV mode's zoom and bow would distort the whole interface.
-        const float ease = 1.0f - inv * inv * inv;
-        const float zoom = 0.98f + 0.02f * ease;
-        target_->SetTransform(D2D1::Matrix3x2F::Scale(zoom, zoom, D2D1::Point2F(size.width * 0.5f, size.height * 0.5f)));
-        target_->DrawBitmap(ui_frame, D2D1::RectF(0, 0, size.width, size.height), ease, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-        target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
-        return;
-    }
-    if (!ui_frame && pixels.width && pixels.height && (!screen_frame_ ||
-        screen_frame_->GetPixelSize().width != pixels.width ||
-        screen_frame_->GetPixelSize().height != pixels.height)) {
-        screen_frame_.Reset();
-        const auto properties = D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96);
-        target_->CreateBitmap(pixels, properties, screen_frame_.GetAddressOf());
-    }
-    const bool captured = ui_frame || (screen_frame_ && SUCCEEDED(screen_frame_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr)));
-    if (!captured) {
-        target_->SetTransform(D2D1::Matrix3x2F::Identity());
-        brush(D2D1::ColorF(0.014f, 0.017f, 0.022f, 1.0f - opacity));
-        target_->FillRectangle(D2D1::RectF(0, 0, size.width, size.height), solid_.Get());
-        target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
-        return;
-    }
-
-    if (!ui_frame) {
-        // Opaque panels use the original whole-screen entrance. Wallpaper screens
-        // have already drawn their full backdrop and pass a transparent foreground.
-        target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
+    ID2D1Bitmap* frame = ui_frame;
+    if (!frame) { // An opaque page: what it drew, over its ground. A screen with a wallpaper passes its foreground alone.
+        if (pixels.width && pixels.height && (!screen_frame_ || screen_frame_->GetPixelSize().width != pixels.width || screen_frame_->GetPixelSize().height != pixels.height)) {
+            screen_frame_.Reset();
+            target_->CreateBitmap(pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), screen_frame_.GetAddressOf());
+        }
+        if (screen_frame_ && SUCCEEDED(screen_frame_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr))) frame = screen_frame_.Get();
+        if (!frame) {
+            target_->SetTransform(D2D1::Matrix3x2F::Identity());
+            brush(D2D1::ColorF(0.014f, 0.017f, 0.022f, 1.0f - ease));
+            target_->FillRectangle(D2D1::RectF(0, 0, size.width, size.height), solid_.Get());
+            target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
+            return;
+        }
         target_->Clear(shown(D2D1::ColorF(0.014f, 0.017f, 0.022f)));
     }
-
-    target_->SetTransform(D2D1::Matrix3x2F::Identity());
-    if (opacity > 0.001f && size.width >= 4 && size.height >= 4) {
-        ID2D1Bitmap* frame = ui_frame ? ui_frame : screen_frame_.Get();
-        const auto source = frame->GetSize();
-        const float inset_base_x = size.width * 0.036f * u_zoom;
-        const float inset_base_y = size.height * 0.036f * u_zoom;
-        const float bow_x = size.width * 0.018f * u_bend;
-        const float bow_y = size.height * 0.020f * u_bend;
-        const float radial = 0.065f * u_bend;
-        constexpr int strips = 128;
-
-        // Pass 1: vertical strips bend the top and bottom edges and apply horizontal
-        // radial lens foreshortening into a transparent intermediate surface.
-        ComPtr<ID2D1Bitmap> bowed;
-        if (!screen_bow_target_ || screen_bow_target_->GetPixelSize().width != pixels.width ||
-            screen_bow_target_->GetPixelSize().height != pixels.height) {
-            screen_bow_target_.Reset();
-            const auto format = D2D1::PixelFormat(target_->GetPixelFormat().format, D2D1_ALPHA_MODE_PREMULTIPLIED);
-            target_->CreateCompatibleRenderTarget(size, pixels, format,
-                D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE, screen_bow_target_.GetAddressOf());
-        }
-        if (screen_bow_target_) {
-            screen_bow_target_->BeginDraw();
-            screen_bow_target_->SetTransform(D2D1::Matrix3x2F::Identity());
-            screen_bow_target_->Clear(D2D1::ColorF(0, 0, 0, 0));
-            for (int i = 0; i < strips; ++i) {
-                const float a = static_cast<float>(i) / strips, b = static_cast<float>(i + 1) / strips;
-                const float x = a + b - 1.0f;
-                const float xa = 2.0f * a - 1.0f, xb = 2.0f * b - 1.0f;
-                const float inset_y = bow_y * x * x;
-                const float left = std::round(a * size.width), right = std::round(b * size.width);
-                if (right <= left || size.height - inset_y <= inset_y) continue;
-                const float sa = 0.5f + 0.5f * xa * ((1.0f - radial) + radial * xa * xa);
-                const float sb = 0.5f + 0.5f * xb * ((1.0f - radial) + radial * xb * xb);
-                screen_bow_target_->DrawBitmap(frame,
-                    D2D1::RectF(left, inset_y, right, size.height - inset_y),
-                    1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-                    D2D1::RectF(std::clamp(sa, 0.0f, 1.0f) * source.width, 0,
-                                std::clamp(sb, 0.0f, 1.0f) * source.width, source.height));
-            }
-            if (FAILED(screen_bow_target_->EndDraw()) || FAILED(screen_bow_target_->GetBitmap(bowed.GetAddressOf())))
-                bowed.Reset();
-        }
-
-        // Pass 2: horizontal strips apply the zoom, bend the left and right edges,
-        // apply vertical radial foreshortening, and fade the screen in at `opacity`.
-        ID2D1Bitmap* pass2_source = bowed ? bowed.Get() : frame;
-        const auto src_size = pass2_source->GetSize();
-        const float top_edge = inset_base_y, bottom_edge = size.height - inset_base_y;
-        const float drawn_height = std::max(1.0f, bottom_edge - top_edge);
-        for (int i = 0; i < strips; ++i) {
-            const float a = static_cast<float>(i) / strips, b = static_cast<float>(i + 1) / strips;
-            const float y = a + b - 1.0f;
-            const float inset_x = inset_base_x + bow_x * y * y;
-            const float top = std::round(std::lerp(top_edge, bottom_edge, a));
-            const float bottom = std::round(std::lerp(top_edge, bottom_edge, b));
-            if (bottom <= top || size.width - inset_x <= inset_x) continue;
-            const float va = 2.0f * std::clamp((top - top_edge) / drawn_height, 0.0f, 1.0f) - 1.0f;
-            const float vb = 2.0f * std::clamp((bottom - top_edge) / drawn_height, 0.0f, 1.0f) - 1.0f;
-            const float sa = 0.5f + 0.5f * va * ((1.0f - radial) + radial * va * va);
-            const float sb = 0.5f + 0.5f * vb * ((1.0f - radial) + radial * vb * vb);
-            target_->DrawBitmap(pass2_source,
-                D2D1::RectF(inset_x, top, size.width - inset_x, bottom),
-                opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-                D2D1::RectF(0, std::clamp(sa, 0.0f, 1.0f) * src_size.height,
-                            src_size.width, std::clamp(sb, 0.0f, 1.0f) * src_size.height));
-        }
-
-        const float rim_alpha = 0.16f * opacity * u_bend;
-        if (!ui_frame && rim_alpha > 0.004f && factory_) {
-            ComPtr<ID2D1PathGeometry> rim;
-            ComPtr<ID2D1GeometrySink> sink;
-            if (SUCCEEDED(factory_->CreatePathGeometry(rim.GetAddressOf())) && SUCCEEDED(rim->Open(sink.GetAddressOf()))) {
-                constexpr int edge_steps = 32;
-                const float corner_y = bow_y * (drawn_height / size.height);
-                const auto topPoint = [&](int step) {
-                    const float f = static_cast<float>(step) / edge_steps;
-                    const float xn = 2.0f * f - 1.0f;
-                    const float y = top_edge + corner_y * xn * xn;
-                    const float yn = 2.0f * (y - top_edge) / drawn_height - 1.0f;
-                    const float ix = inset_base_x + bow_x * yn * yn;
-                    return D2D1::Point2F(std::lerp(ix, size.width - ix, f), y);
-                };
-                const auto rightPoint = [&](int step) {
-                    const float f = static_cast<float>(step) / edge_steps;
-                    const float y = std::lerp(top_edge + corner_y, bottom_edge - corner_y, f);
-                    const float yn = 2.0f * (y - top_edge) / drawn_height - 1.0f;
-                    return D2D1::Point2F(size.width - (inset_base_x + bow_x * yn * yn), y);
-                };
-                const auto bottomPoint = [&](int step) {
-                    const float f = static_cast<float>(step) / edge_steps;
-                    const float xn = 1.0f - 2.0f * f;
-                    const float y = bottom_edge - corner_y * xn * xn;
-                    const float yn = 2.0f * (y - top_edge) / drawn_height - 1.0f;
-                    const float ix = inset_base_x + bow_x * yn * yn;
-                    return D2D1::Point2F(std::lerp(size.width - ix, ix, f), y);
-                };
-                const auto leftPoint = [&](int step) {
-                    const float f = static_cast<float>(step) / edge_steps;
-                    const float y = std::lerp(bottom_edge - corner_y, top_edge + corner_y, f);
-                    const float yn = 2.0f * (y - top_edge) / drawn_height - 1.0f;
-                    return D2D1::Point2F(inset_base_x + bow_x * yn * yn, y);
-                };
-                sink->BeginFigure(topPoint(0), D2D1_FIGURE_BEGIN_HOLLOW);
-                for (int s = 1; s <= edge_steps; ++s) sink->AddLine(topPoint(s));
-                for (int s = 1; s <= edge_steps; ++s) sink->AddLine(rightPoint(s));
-                for (int s = 1; s <= edge_steps; ++s) sink->AddLine(bottomPoint(s));
-                for (int s = 1; s < edge_steps; ++s) sink->AddLine(leftPoint(s));
-                sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-                if (SUCCEEDED(sink->Close())) {
-                    brush(D2D1::ColorF(0.90f, 0.95f, 0.99f, rim_alpha));
-                    target_->DrawGeometry(rim.Get(), solid_.Get(), 1.2f * viewport_.scale);
-                }
-            }
-        }
-    }
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(zoom, zoom, D2D1::Point2F(size.width * 0.5f, size.height * 0.5f)));
+    target_->DrawBitmap(frame, D2D1::RectF(0, 0, size.width, size.height), ease, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
 }
 

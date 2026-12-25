@@ -97,7 +97,7 @@ inline Group groupOf(Tab tab) {
     return tab == Tab::general ? Group::game : tab == Tab::artwork || tab == Tab::music ? Group::media :
            tab == Tab::launch || tab == Tab::scripts || tab == Tab::variables || tab == Tab::changes ? Group::launch : tab == Tab::mods ? Group::mods : Group::files;
 }
-enum class Link { collections, music, screenshots, variables, advanced, changes };
+enum class Link { collections, music, screenshots, versions, variables, advanced, changes };
 // Launch options many games know; switched in the options' text. The same `one_of` (not 0): one takes the other's place.
 struct Chip { const wchar_t* label; const wchar_t* option; int one_of; };
 inline constexpr std::array<Chip, 6> chips{{{trKey(L"Bez intra"), L"-skipintro", 0}, {trKey(L"W oknie"), L"-windowed", 1}, {trKey(L"Bez ramki"), L"-borderless", 1},
@@ -371,6 +371,9 @@ struct State {
     float flow_scroll = 0; // The column's, in its window's own units.
     // "Co ta gra ma inaczej": its rows, how many still differ, the game whose settings were copied ("" none).
     bool changes_offered = false;
+    bool saved = false; // Closing with what changed saved: its button says so.
+    bool sets_offered = false; // Wersje (launch_sets.hpp).
+    std::wstring sets_text;
     std::vector<ChangeRow> change_rows;
     int change_row = 0, changes_count = 0;
     std::wstring changes_from;
@@ -504,7 +507,7 @@ struct State {
         std::vector<Link> result;
         if (general()) result.push_back(Link::collections);
         if (artwork()) { if (music_offered) result.push_back(Link::music); result.push_back(Link::screenshots); }
-        if (tab == Tab::launch) { if (vars_offered) result.push_back(Link::variables); result.push_back(Link::advanced); if (changes_offered) result.push_back(Link::changes); }
+        if (tab == Tab::launch) { if (sets_offered) result.push_back(Link::versions); if (vars_offered) result.push_back(Link::variables); result.push_back(Link::advanced); if (changes_offered) result.push_back(Link::changes); }
         return result;
     }
     std::vector<Section> sections() const {

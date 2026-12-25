@@ -484,6 +484,7 @@ void Launcher::beginScreenTransition() {
     motion = screen_motion_for_test_ && settings_.screen_transitions;
 #endif
     screen_transition_ = motion ? 0.04f : 1.0f;
+    if (fadesWanted() && !detailsWindow() && details_window_progress_ <= 0) ++fade_serial_; // Szczegóły w oknie move on their own.
     if (motion) {
         arrived_ = 10.0f;
         snapCardsForTransition();
@@ -646,6 +647,8 @@ void Launcher::tick() {
     syncScreenTransition();
     const bool screen_transitioning = screen_transition_ < 1.0f;
     if (screen_transitioning) screen_transition_ = std::min(1.0f, screen_transition_ + dt / screen_transition_duration);
+    const bool row_sliding = slide_age_ < 1;
+    slide_age_ = std::min(1.0f, slide_age_ + dt / 0.24f);
     // The picture keeps its crop across navigation. Details gently approaches 101%
     // over several seconds; leaving eases back from the current scale, never snaps.
     const bool details_wallpaper = screen_ == ScreenMode::details && settings_.screen_transitions;
@@ -680,7 +683,8 @@ void Launcher::tick() {
     meta_motion_ += ((desktop_meta_.open ? 1.0f : 0.0f) - meta_motion_) * ease(dt, 15.0f);
     if (!desktop_meta_.open && meta_motion_ < 0.003f) { meta_motion_ = 0; if (meta_closing_.open) { meta_closing_ = {}; meta_closing_poster_ = {}; } }
     if (desktop_meta_.open && meta_motion_ > 0.997f) meta_motion_ = 1;
-    editor_motion_ += ((custom_editor_.open ? 1.0f : 0.0f) - editor_motion_) * ease(dt, 15.0f);
+    editor_hold_ = custom_editor_.open ? 0.0f : std::max(0.0f, editor_hold_ - dt);
+    if (editor_hold_ <= 0) editor_motion_ += ((custom_editor_.open ? 1.0f : 0.0f) - editor_motion_) * ease(dt, 15.0f);
     if (!custom_editor_.open && editor_motion_ < 0.003f) { editor_motion_ = 0; if (editor_closing_.open) { editor_closing_ = {}; editor_closing_poster_ = {}; } }
     if (custom_editor_.open && editor_motion_ > 0.997f) editor_motion_ = 1;
     aurelia_motion_ += ((aurelia_ui_.open ? 1.0f : 0.0f) - aurelia_motion_) * ease(dt, 15.0f);
@@ -746,7 +750,7 @@ void Launcher::tick() {
     tickEarnedAchievements();
     tickGameLight(dt);
     tickUpdates();
-    bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || profile_motion || case_motion || manual_motion ||
+    bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || row_sliding || editor_hold_ > 0 || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || profile_motion || case_motion || manual_motion ||
                        dashboardEditing() || (friends_open_ && !friends_list_ && media_.playing) ||
                        launch_progress_ > 0.003f || pending_launch_ || launchAnimationMoving(now) ||
                         (friends_progress_ > 0.003f && friends_progress_ < 0.997f) ||

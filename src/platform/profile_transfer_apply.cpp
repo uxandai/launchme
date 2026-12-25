@@ -134,6 +134,7 @@ void mergeLibraryState(LibraryState& local, const LibraryState& imported, Mode m
     missing(local.excluded_games, imported.excluded_games);
     missing(local.game_emulators, imported.game_emulators);
     missing(local.launch_arguments, imported.launch_arguments);
+    missing(local.game_sets, imported.game_sets);
     missing(local.launch_flags, imported.launch_flags);
 }
 

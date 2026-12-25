@@ -861,10 +861,12 @@ void Launcher::showCategory(size_t index) {
     if (index >= categories_.size()) return;
     if (homeInsideOpen() && index != category_ && screen_ == ScreenMode::shelves) homeInsideRestore(); // Another row: that one is itself again.
     rememberPlace();
+    const bool screen_was_home = screen_ == ScreenMode::shelves;
     if (screen_ == ScreenMode::shelves || index != category_) blade_page_ = places::Page::home; // Back from another screen: the page it was opened from.
     screen_ = ScreenMode::shelves;
     category_rail_focus_ = false;
     if (blade_page_ == places::Page::home) place_focus_ = -1;
+    if (index != category_ && screen_was_home) slideRow(index > category_ ? 1 : -1);
     if (index != category_) entrance_lead_ = false; // The start-up pause belongs to the first home only.
     category_ = index;
     rebuildCards();

@@ -261,7 +261,7 @@ private:
     void drawExitPrompt();
     void beginScreenForeground(); // Wallpaper/shading stay on the window; animate only the UI above them.
     HRESULT endScreenForeground();
-    void drawScreenTransition(float progress, ID2D1Bitmap* ui_frame = nullptr); // Screen entrance: fade-in, zoom and subtle 4-edge lens bow.
+    void drawScreenTransition(float progress, ID2D1Bitmap* ui_frame = nullptr); // The new screen fades in, rising from 98%.
     void drawExitTransition(float progress); // Frozen frame, subtle bow and one descending light.
     // The other ways out (exit_effects.hpp): `frame` leaving the box, which is black behind it.
     void drawExitEffect(ID2D1Bitmap* frame, D2D1_RECT_F box, AppSettings::ExitStyle style, float t);
@@ -269,7 +269,7 @@ private:
     void drawExitPreview(D2D1_RECT_F box);   // Dostosuj wygląd → Start: looping exit preview inside the monitor.
     void drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop = {0.0f, 0.0f, 0.0f});
     void drawPowerMenu(); // Zasilanie in Tryb TV (power_menu::Geometry).
-    void drawRowSwitch(float right, float center_y, bool on); // The widget options' switch (Tryb TV).
+    void drawRowSwitch(float right, float center_y, bool on, uint64_t key = 0); // The widget options' switch (Tryb TV).
     void drawEmptyState();
     void drawFooter();
     void drawPlatformBadge();
@@ -563,6 +563,7 @@ private:
     float drawModBadges(const std::vector<GameBadge>& badges, float x, float cy, float right, IDWriteTextFormat* font, float height, bool on_picture = false);
     ui::Chip badgeChip(const GameBadge& badge, IDWriteTextFormat* font, float height, bool on_picture) const;
     void drawLibraryManager();
+    void drawLaunchSets(); // Its page Wersje.
     void drawIdentify();
     void drawSpinner(float cx, float cy, float radius, D2D1_COLOR_F color); // Ten dots chasing each other; keeps frames coming.
     // After a game's name ending at `x`: a small spinner while the game is identified (ViewContext::identifying).
@@ -602,7 +603,8 @@ private:
     void drawInstallMedium(float cx, float cy, float size, media_relief::Shape shape, uint32_t tone, float printed, float lean_x, float lean_y, Cover* art); // medium_renderer.cpp
     void drawRecompBox(float cx, float cy, float size, uint32_t tone, Cover* art); // A game without a medium of its own (PC, arcade).
     void bakeDiscLight(float lean_x, float lean_y); // disc_bare_ and disc_gloss_ (disc_light.hpp).
-    void drawInstallSteps(const std::vector<recomps_ui::Step>& steps, float left, float right, float y, bool tv, float alpha); // In one line.
+    D2D1_COLOR_F installInk(const Cover* art, float alpha = 1) const;
+    void drawInstallSteps(const std::vector<recomps_ui::Step>& steps, D2D1_RECT_F area, float share, D2D1_COLOR_F ink, uint64_t key, float alpha); // In one line.
     void drawRecompButtons(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float alpha);
     void drawRecompRows(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float alpha);
     void drawRecompStatus(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float alpha);
@@ -837,7 +839,7 @@ private:
     bool darkInkOnColor(D2D1_COLOR_F c) const;
     D2D1_COLOR_F inkOn(D2D1_COLOR_F fill, float alpha = 1) const; // The text or icon on a filled shape.
     // The glass of an unfocused button. hovered: a lighter tint under the pointer.
-    void drawButtonGlass(D2D1_RECT_F r, float alpha = 1, bool frosted = true, bool hovered = false, bool enabled = true);
+    void drawButtonGlass(D2D1_RECT_F r, float alpha = 1, bool frosted = true, float hovered = 0, bool enabled = true);
     // The focused button's white pill (it may glide between buttons on its own rectangle).
     void drawButtonFocus(D2D1_RECT_F r, float alpha = 1);
     // Glass, then the white pill faded in by `focus` (0..1). Returns the caption's ink.
@@ -849,7 +851,7 @@ private:
     D2D1_COLOR_F buttonInk(float focus, bool enabled = true, float alpha = 1) const;
     // The focused fill and the idle tint of the button theme (setButtonTheme).
     D2D1_COLOR_F buttonFill(float alpha = 1) const;
-    D2D1_COLOR_F buttonIdleTint(bool hovered, bool enabled, float alpha) const;
+    D2D1_COLOR_F buttonIdleTint(float hovered, bool enabled, float alpha) const;
     // The outward offset of a focus outline `width` wide around its tile: half the stroke keeps it
     // outside, the gap (its width again) leaves an empty ring when focus_gap_ is on.
     float focusOutset(float width) const { return focus_gap_ == AppSettings::FocusGap::outside ? width * 1.5f : 0.0f; }
@@ -945,7 +947,7 @@ private:
     D2D1_COLOR_F cardFill(float alpha = 1) const;
     // A card whose dark veil is its own: `veil` there (and `lift` more under the pointer), the white card in light.
     D2D1_COLOR_F cardLift(float veil, float alpha = 1, float hover = 0, float lift = 0) const;
-    void desktopSwitch(settings_ui::Rect r, float on, bool locked, float hover);
+    void desktopSwitch(settings_ui::Rect r, float on, bool locked, float hover, uint64_t key = 0); // key: its knob slides (rowKey).
     void desktopField(settings_ui::Rect r, const std::wstring& value, wchar_t glyph, float hover, bool open, uint32_t swatch, bool has_swatch);
     // Drawing helpers: an icon-font glyph centred on (cx, cy), filled/stroked rounded rectangles,
     // a soft drop shadow, the keyboard focus ring and a button (0 ghost, 1 outline, 2 primary).

@@ -239,7 +239,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
     } else library_row_glide_.valid = false;
     // Kolekcje / Wersje dialog: Back, a row (scrolled) or a version card; the
     // text field keeps its own accent outline.
-    if (libraryDialogOpen() && library_dialog_.focus != -2) {
+    if (libraryDialogOpen() && library_dialog_.focus != -2 && library_dialog_.page != library_manager_ui::Page::sets) {
         const auto& ui = library_dialog_;
         const auto layout = library_manager_ui::Layout::of(view.width, view.height, ui);
         std::optional<settings_ui::Rect> frame;

@@ -296,7 +296,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             if (hover > 0.005f) desktopFill(chip, 8, gray(1, (view.pressed.target == Target::pane_auto_backup ? 0.04f : 0.07f) * hover));
             desktopGlyph(glyph::sync, left + 8, mid, 14, gray(0.78f + 0.20f * hover));
             textLine(tr(L"Kopia po zamknięciu gry"), left + 26, mid, width - 26 - 42, desktop_small_font_.Get(), gray(0.84f + 0.14f * hover));
-            desktopSwitch({left + width - 34, mid - 9, left + width, mid + 9}, pane.auto_backup ? 1.0f : 0.0f, false, hover);
+            desktopSwitch({left + width - 34, mid - 9, left + width, mid + 9}, pane.auto_backup ? 1.0f : 0.0f, false, hover, 0xD4051u);
             desktop_auto_backup_ = chip;
             y += 30;
         }

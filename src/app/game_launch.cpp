@@ -244,6 +244,11 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
         showNotification(NotificationKind::launch, active.name, tr(L"Pobrana wstępnie - gotowa do gry w dniu premiery."));
         audio_.context(); return;
     }
+    // Wersje: which one, asked every time; a program of its own starts past the store's client.
+    if (askLaunchSet(active, via_steam)) return;
+    const auto choice = std::exchange(launch_set_choice_, {});
+    const auto* set = launchSet(choice.key, choice.index);
+    const bool own_program = set && !set->program.empty();
     // A game Aurelia is downloading: its card with the progress.
     if (aurelia_active_ && aurelia::validGame(active) && !active.installed && aurelia_downloads_.contains(active.app_id) && openAureliaInstall(active)) return;
     if (aurelia_active_ && aurelia::validGame(active) && (aurelia_operations_.contains(active.app_id) || aurelia_playing_.contains(active.app_id))) {
@@ -251,14 +256,14 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     }
     // A game Aurelia manages is installed and launched through it; any other Steam game, or one
     // whose launch through Aurelia was refused, keeps the Steam client (below).
-    if (!via_steam && (aureliaManaged(active) || (aurelia_active_ && aurelia::validGame(active) && aurelia_downloads_.contains(active.app_id)))) {
+    if (!via_steam && !own_program && (aureliaManaged(active) || (aurelia_active_ && aurelia::validGame(active) && aurelia_downloads_.contains(active.app_id)))) {
         // Opcje uruchamiania → Skrypty: the script before the launch first.
         if (!launchScriptBefore(active, [active](Launcher& app) { app.aureliaLaunch(active); })) aureliaLaunch(active);
         return;
     }
     // Opcje uruchamiania → Uruchamianie: an installed game chosen to start through a plugin launch
     // provider goes through it instead of the store's own path (the activity watch follows the process).
-    if (!via_steam && active.installed) {
+    if (!via_steam && !own_program && active.installed) {
         if (const auto provider = selectedLaunchProvider(active)) {
             const auto chosen = *provider;
             if (!launchScriptBefore(active, [active, chosen](Launcher& app) { app.pluginLaunch(active, chosen); })) pluginLaunch(active, chosen);
@@ -271,7 +276,8 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     if (active.source == GameSource::itch && !active.installed && !active.account_id.empty()) { openItchInstall(active); return; }
     if (active.source == GameSource::epic && !active.installed && !epic_state_.account.empty() &&
         (!active.account_id.empty() || active.installation.active())) { openEpicInstall(active); return; }
-    if (active.source == GameSource::epic && active.epic_managed) {
+    if (active.source == GameSource::epic && active.epic_managed && !own_program) {
+        launch_set_now_ = choice; // Its options go behind Epic's own (epic.cpp).
         if (!launchScriptBefore(active, [active](Launcher& app) { app.startEpicGame(active); })) startEpicGame(active);
         return;
     }
@@ -297,7 +303,11 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
         openCustomEditor(active.source_id, desktop_mode_ ? custom_game_ui::Item::file : custom_game_ui::Item::file_browse);
         return;
     }
-    const auto action = primaryGameAction(active);
+    const auto action = launchSetAction(active, set);
+    std::error_code missing;
+    if (own_program && !std::filesystem::is_regular_file(set->program, missing)) {
+        showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry"), set->program); navigationBoundary(); return;
+    }
     if (!action) {
         if (localFileGame(active.source))
             showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry"), active.play_action->target);
@@ -307,15 +317,15 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     }
 #ifndef _WIN32
     // A Windows game and no Proton or Wine on this computer: GE-Proton is downloaded, then it starts.
-    if (action.kind == ActionKind::play && compatGame(active) && !compatToolReady(active)) { dismissMenu(); compatProvision(active); return; }
+    if (action.kind == ActionKind::play && compatGame(active) && !compatToolReady(active)) { dismissMenu(); launch_set_choice_ = choice; compatProvision(active); return; }
     // Its anti-cheat runtime (EAC, BattlEye) without Steam: downloaded as Heroic does, then it starts.
     if (action.kind == ActionKind::play && compatGame(active))
-        if (const auto runtime = compatMissingRuntime(active); !runtime.empty()) { dismissMenu(); compatProvisionRuntime(active, runtime); return; }
+        if (const auto runtime = compatMissingRuntime(active); !runtime.empty()) { dismissMenu(); launch_set_choice_ = choice; compatProvisionRuntime(active, runtime); return; }
     // An Xbox game Launchme installed: Visual C++ into its prefix the first time.
-    if (action.kind == ActionKind::play && compatGame(active) && compatNeedsVcRuntime(active)) { dismissMenu(); compatProvisionVcRuntime(active); return; }
+    if (action.kind == ActionKind::play && compatGame(active) && compatNeedsVcRuntime(active)) { dismissMenu(); launch_set_choice_ = choice; compatProvisionVcRuntime(active); return; }
 #endif
     // A Steam game another remembered account installed: Steam restarts signed in to it first.
-    if (action.kind == ActionKind::play && !beginSteamAccountSwitch(active)) return;
+    if (action.kind == ActionKind::play && !own_program && !beginSteamAccountSwitch(active)) { launch_set_choice_ = choice; return; }
     bool started_emulation_intro = false;
     if (action.kind == ActionKind::play) {
         if (const auto intro = findEmulationIntro(active); !intro.empty())
@@ -327,6 +337,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     }
     if (action.kind == ActionKind::play) { audio_.stopMusic(); companionModelRelease(); } // Her local model makes room first.
     pending_game_ = active;
+    launch_set_now_ = choice;
     pending_launch_ = true;
     launch_age_ = 0;
     // Opcje uruchamiania → Skrypty: finishLaunch waits for the script before the launch (launch_script_wait_).
@@ -338,11 +349,13 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
 }
 
 void Launcher::finishLaunch() {
-    auto action = primaryGameAction(pending_game_);
+    const auto choice = std::exchange(launch_set_now_, {});
+    const auto* set = launchSet(choice.key, choice.index);
+    auto action = launchSetAction(pending_game_, set); // Wersje: its program or options in place of the game's.
     pending_launch_ = false;
     // "Opcje uruchamiania…": a Steam game's own options go through steam.exe -applaunch.
     // Silent Steam launch is always enabled so Steam stays in the tray and never steals focus.
-    if (const auto options = launchArguments(pending_game_); !options.empty() && action.kind == ActionKind::play)
+    if (const auto options = set ? set->options : launchArguments(pending_game_); !options.empty() && action.kind == ActionKind::play)
         action = steamOptionsAction(std::move(action), steam_executable_(), pending_game_.app_id, options, true);
     if (pending_game_.source == GameSource::steam && action.kind == ActionKind::play)
         action = silentSteamAction(std::move(action), steam_executable_());

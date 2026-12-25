@@ -68,8 +68,8 @@ void Renderer::drawDashboard(float x) {
             brush(uiAccent(1)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, by), 8.5f, 8.5f), solid_.Get());
             const auto accent = uiAccent();
             const bool light = accent.r * 0.3f + accent.g * 0.59f + accent.b * 0.11f > 0.6f;
-            textLine(context_->notifications_unread > 9 ? std::wstring(L"9+") : std::to_wstring(context_->notifications_unread), bx - 9, by, 18,
-                     friend_section_font_.Get(), light ? gray(0.05f) : gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            rollCount(0x8E11u, context_->notifications_unread > 9 ? std::wstring(L"9+") : std::to_wstring(context_->notifications_unread), bx - 9, by, 18, 17,
+                      friend_section_font_.Get(), light ? gray(0.05f) : gray(0.98f));
         }
     }
     // A round glass button (the drawer is frosted already), white with the focus; while
@@ -137,7 +137,7 @@ void Renderer::drawDashboard(float x) {
             textLine(label, r.left + 18, cy, r.right - r.left - 100, friend_status_font_.Get(), gray(focused ? 0.99f : 0.9f));
             if (toggle) {
                 // The settings' own switch: accent track with a dark knob when on, dark track with a light knob off.
-                drawRowSwitch(r.right - 16, cy, extra.source == dashboard::quick_installed ? board.show_uninstalled : board.show_private);
+                drawRowSwitch(r.right - 16, cy, extra.source == dashboard::quick_installed ? board.show_uninstalled : board.show_private, rowKey(label, 6));
             } else {
                 line(r.right - 30, cy - 6, r.right - 24, cy, gray(0.85f), 2);
                 line(r.right - 24, cy, r.right - 30, cy + 6, gray(0.85f), 2);

@@ -297,7 +297,12 @@ struct ViewContext {
     const drawer_page::State* drawer_page = nullptr; // Zasilanie or Sieć in the drawer, over its widgets.
     std::wstring performance;
     ScreenMode screen = ScreenMode::shelves;
-    float screen_transition = 1; // 1 = settled; 0..1 = screen fade-in, zoom and edge bow.
+    float screen_transition = 1; // 1 = settled; 0..1 = the new screen fades in, rising from 98%.
+    // motion_renderer.cpp. fade_serial: another number, and the last frame fades out over this one (a closed window,
+    // another screen or category); keep_frame: Windows keeps each frame for that. press_seconds: since the last press.
+    uint32_t fade_serial = 0;
+    bool keep_frame = false;
+    float press_seconds = -1;
     float wallpaper_zoom = 1; // Shared crop: a slow, centred 1% approach in Details, eased back elsewhere.
     std::wstring search_query;
     std::vector<std::wstring> recent_searches; // Shown under the empty search field.

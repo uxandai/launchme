@@ -16,6 +16,7 @@ inline wchar_t rowIcon(Page page, const Row& row) {
     if (row.key == "@reset") return glyph::restore;
     if (row.key == "@steam") return glyph::cloud;
     if (row.key == "@save") return glyph::check;
+    if (page == Page::pick_set) return glyph::play;
     if (page == Page::collections || page == Page::membership)
         return row.key == "user-collections.favorite" ? glyph::star : glyph::folder;
     return 0;

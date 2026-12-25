@@ -15,6 +15,40 @@ using palette::gray;
 using settings_ui::Rect;
 using render_detail::box;
 float middle(Rect r) { return (r.top + r.bottom) * 0.5f; }
+// A row's icon, the same ones the game's properties use.
+wchar_t iconOf(const aurelia_ui::Row& row) {
+    using A = aurelia_ui::Action;
+    namespace glyph = desktop_ui::glyph;
+    switch (row.action) {
+    case A::cloud: case A::cloud_toggle: case A::auto_cloud: case A::resolve_cloud: case A::steam: case A::toggle: return 0xE753;
+    case A::sync: case A::update: case A::reconnect: case A::login_refresh: case A::helper: return 0xE895;
+    case A::dlc: return 0xEA86;
+    case A::versions: return 0xE81C;
+    case A::branches: case A::set_branch: return 0xE8EC;
+    case A::workshop: return 0xE90F;
+    case A::workshop_install: case A::workshop_subscribe: case A::install: return 0xE896;
+    case A::workshop_unsubscribe: case A::uninstall: case A::forget_files: return 0xE74D;
+    case A::enable_dlc: case A::disable_dlc: return 0xEA86;
+    case A::verify: return 0xE73E;
+    case A::move: case A::choose_library: return 0xEDA2;
+    case A::relink: case A::import_files: case A::browse_library: return 0xE838;
+    case A::resolve_local: return 0xE7F4;
+    case A::pin: return 0xE72E;
+    case A::unpin: return 0xE785;
+    case A::pause: return 0xE769;
+    case A::resume: return 0xE768;
+    case A::cancel: case A::forget: case A::login_cancel: return 0xE711;
+    case A::login: case A::login_start: case A::logout: return 0xE77B;
+    case A::default_launch: case A::stand_in: return 0xE8AB;
+    case A::duplicates: return 0xE8C8;
+    case A::repository: return 0xE8A7;
+    case A::windows_page: return 0xE770;
+    case A::windows_builds: return 0xE8FD;
+    case A::close: return 0xE76C;
+    case A::none: return row.id ? wchar_t{0xEA86} : wchar_t{0xE7B8};
+    default: return glyph::settings;
+    }
+}
 }
 
 void Renderer::drawAurelia() {
@@ -41,7 +75,15 @@ void Renderer::drawAurelia() {
     const auto back = layout.back();
     drawBackArrow(box(back), drawButton(box(back), 0, 1, false, s.hover == -1));
     if (s.back_focus && !s.confirmation) focusOn(back, (back.bottom - back.top) * 0.5f);
-    const float title_left = back.right + 20;
+    // A game's pages: its cover beside the heading.
+    const bool art = !s.confirmation && s.page != aurelia_ui::Page::setup && s.page != aurelia_ui::Page::windows && s.game.app_id;
+    if (art) {
+        const auto cover = layout.cover();
+        brush(gray(1, 0.06f)); target_->FillRoundedRectangle(corners::rect(box(cover), 8, 8), solid_.Get());
+        if (auto* image = dialogImage(aurelia_cover_, s.cover)) fillPoster(*image, box(cover), 8, 1, false, nullptr);
+        else desktopGlyph(0xE7FC, (cover.left + cover.right) * 0.5f, middle(cover), 24, gray(0.5f));
+    }
+    const float title_left = art ? layout.cover().right + 20 : back.right + 20;
     textGroup(s.confirmation ? s.confirmation->title : s.title, s.confirmation ? std::wstring{} : s.subtitle, title_left, middle(back),
               p.right - layout.pad - title_left, settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1, false,
               heading_group_gap);
@@ -79,13 +121,9 @@ void Renderer::drawAurelia() {
         textLine(s.qr_scanned ? tr(L"Zatwierdź logowanie w aplikacji Steam Mobile") : tr(L"Zeskanuj kod aplikacją Steam Mobile"), p.left + layout.pad, code.bottom + 16,
                  p.right - p.left - 2 * layout.pad, settings_body_font_.Get(), gray(0.86f), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    s.visible = layout.visible(s);
-    if (s.focus < s.first) s.first = s.focus;
-    if (s.focus >= s.first + s.visible) s.first = s.focus - s.visible + 1;
-    s.first = std::clamp(s.first, 0, std::max(0, static_cast<int>(s.rows.size()) - s.visible));
-    const auto toggle = [&](float right, float y, bool on, bool locked) {
-        draw(ui::Switch{.right = right, .y = y, .on = on ? 1.0f : 0.0f, .locked = locked});
-        textLine(on ? tr(L"Włączone") : tr(L"Wyłączone"), right - 66 - 148, y, 148, settings_body_font_.Get(), palette::stateLabel(locked), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    s.visible = layout.cards ? layout.visible(s) : aurelia_ui::scrolled(s, layout.rowsRoom(s), layout.row_step, layout.heading);
+    const auto toggle = [&](float right, float y, bool on, bool locked, uint64_t key) {
+        draw(ui::Switch{.right = right, .y = y, .on = on ? 1.0f : 0.0f, .locked = locked, .key = key});
     };
     const int last = std::min(static_cast<int>(s.rows.size()), s.first + s.visible);
     for (int i = s.first; i < last; ++i) {
@@ -97,30 +135,31 @@ void Renderer::drawAurelia() {
             if (focused) focusOn(r, 18);
             continue;
         }
+        if (!row.heading.empty()) textLine(row.heading, r.left + 4, r.top - 21, r.right - r.left, settings_body_font_.Get(), gray(0.72f));
         // Rows as the launch options' cards: a faint card, a little lighter under the pointer; the focus is the ring.
         brush(gray(1, hover ? 0.065f : 0.04f));
         target_->FillRoundedRectangle(corners::rect(box(r), 16, 16), solid_.Get());
         if (focused) focusOn(r, 16);
-        const float y = middle(r), left = r.left + 24;
+        const auto ink = row.locked ? gray(0.45f) : row.danger ? palette::danger() : gray(0.95f);
+        const float y = middle(r), left = r.left + 74;
+        desktopGlyph(iconOf(row), r.left + 37, y, 22, ink);
         float right = r.right - 24;
-        if (row.toggle) { toggle(right, y, row.checked, row.locked); right -= 66 + 148 + 12; }
+        if (row.toggle) { toggle(right, y, row.checked, row.locked, rowKey(row.title, 2)); right -= 66 + 16; }
         else if (row.page) {
-            const auto ink = focused ? gray(0.95f) : gray(0.6f);
-            line(right - 10, y - 6, right - 4, y, ink, 1.8f); line(right - 4, y, right - 10, y + 6, ink, 1.8f);
+            desktopGlyph(desktop_ui::glyph::chevron_right, right - 6, y, 14, focused ? gray(0.95f) : gray(0.7f));
             right -= 28;
         }
         if (!row.value.empty() && !row.toggle) {
             const float w = std::min(320.0f, std::ceil(textAdvance(row.value, settings_body_font_.Get())) + 4);
-            textLine(row.value, right - w, y, w, settings_body_font_.Get(), gray(0.62f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            textLine(row.value, right - w, y, w, settings_body_font_.Get(), gray(row.locked ? 0.45f : 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             right -= w + 20;
         }
-        const auto ink = row.locked ? gray(0.45f) : row.danger ? palette::danger() : gray(0.95f);
         textGroup(row.title, row.description, left, y, right - left, menu_font_.Get(), ink, settings_body_font_.Get(), gray(0.58f), 1);
     }
     if (s.rows.empty() && !s.busy)
         textLine(tr(L"Brak pozycji"), p.left + layout.pad + 4, layout.rowsTop(s) + 24, p.right - p.left - 2 * layout.pad, settings_body_font_.Get(), gray(0.58f));
     if (static_cast<int>(s.rows.size()) > s.visible) {
-        const float top = layout.rowsTop(s), track = s.visible * layout.row_step - (layout.row_step - layout.row_height);
+        const float top = layout.rowsTop(s), track = layout.rowsRoom(s) - (layout.row_step - layout.row_height);
         draw(ui::Scrollbar{.x = p.right - 18, .top = top, .bottom = top + track, .offset = static_cast<float>(s.first), .range = static_cast<float>(static_cast<int>(s.rows.size()) - s.visible), .page = static_cast<float>(s.visible)});
     }
     if (!s.status.empty()) textLine(s.status, p.left + layout.pad + 4, layout.statusY(s), p.right - p.left - 2 * layout.pad, settings_body_font_.Get(), gray(0.58f));
@@ -200,11 +239,12 @@ void Renderer::drawDesktopAurelia() {
     using desktop_ui::SheetHit;
     using desktop_ui::sheet_header;
     const int cards = s.confirmation ? 0 : s.cards(); // Side by side, two and two in a narrow window.
-    const float width = cards ? std::min(1080.0f, std::max(600.0f, view.width - 48)) : 600, line_h = 50, field_h = s.input_hint.empty() || s.confirmation ? 0.0f : 56.0f;
+    const float width = cards ? std::min(1080.0f, std::max(600.0f, view.width - 48)) : 640, line_h = 54, heading_h = 32, field_h = s.input_hint.empty() || s.confirmation ? 0.0f : 56.0f;
     const bool inner = s.page != aurelia_ui::Page::setup && s.page != aurelia_ui::Page::game; // Back leads to one of them.
     // The note (setup) and the game's name, measured; then as many rows as the window allows.
     const float text_width = width - 44;
-    const float subtitle = s.subtitle.empty() || s.confirmation ? 0.0f : 24.0f;
+    const bool art = s.page != aurelia_ui::Page::setup && s.page != aurelia_ui::Page::windows && s.game.app_id; // The game: its cover and name.
+    const float subtitle = s.subtitle.empty() || s.confirmation ? 0.0f : art ? 76.0f : 24.0f;
     const float note = s.page == aurelia_ui::Page::setup && !s.confirmation && s.login == aurelia_ui::State::Login::none ?
         paragraph(aurelia_ui::notice(), 0, 0, text_width, desktop_small_font_.Get(), palette::muted(), 9, false) + 14 : 0.0f;
     const float status = s.status.empty() ? 0.0f : 28.0f;
@@ -213,19 +253,23 @@ void Renderer::drawDesktopAurelia() {
     constexpr float qr_side = 196;
     const float qr_h = qr ? qr_side + 40 : 0.0f;
     const float chrome = sheet_header + 12 + subtitle + note + qr_h + field_h + status + 14;
-    const float most = std::min(cards ? 760.0f : 640.0f, view.height - (cards ? 40 : 80));
+    const float most = std::min(cards ? 760.0f : 720.0f, view.height - (cards ? 40 : 64));
     const int columns = cards ? (width >= 900 ? cards : std::min(cards, 2)) : 1, lines = cards ? (cards + columns - 1) / columns : 0;
     constexpr float card_gap = 12;
     const float rows_h = static_cast<float>(static_cast<int>(s.rows.size()) - cards) * line_h;
     const float card_h = cards ? std::clamp((most - chrome - rows_h) / static_cast<float>(lines) - card_gap, 96.0f, 300.0f) : 0.0f;
     const float cards_h = static_cast<float>(lines) * (card_h + card_gap);
-    int capacity = cards ? static_cast<int>(s.rows.size()) : std::max(2, static_cast<int>((most - chrome) / line_h));
+    const float room = most - chrome;
+    int capacity = cards ? static_cast<int>(s.rows.size()) : aurelia_ui::scrolled(s, room, line_h, heading_h);
     if (s.confirmation) capacity = 0;
     const int count = static_cast<int>(s.rows.size());
-    const int shown = s.confirmation ? 0 : std::clamp(count, 1, capacity);
+    // As tall as all the rows with their headings, or as the window allows.
+    float list_h = s.confirmation ? 0.0f : line_h * static_cast<float>(std::max(1, count) - cards);
+    for (const auto& row : s.rows) list_h += row.heading.empty() ? 0.0f : heading_h;
+    if (!cards) list_h = std::min(list_h, room);
     const float confirm_h = s.confirmation ? (s.confirmation->description.empty() ? 0.0f :
         paragraph(s.confirmation->description, 0, 0, text_width, desktop_font_.Get(), palette::muted(), 4, false) + 20) + 72 : 0.0f;
-    const float height = s.confirmation ? sheet_header + 20 + confirm_h : chrome + cards_h + static_cast<float>(shown - cards) * line_h;
+    const float height = s.confirmation ? sheet_header + 20 + confirm_h : chrome + cards_h + list_h;
     const auto p = desktopDialogFrame(view, width, height, s.confirmation ? s.confirmation->title : s.title, inner && !s.confirmation);
     float y = p.top + sheet_header + 12;
     // Back on inner pages, else ✕, with the keyboard's or the pad's focus (Up from the first row).
@@ -252,7 +296,14 @@ void Renderer::drawDesktopAurelia() {
         target_->SetTransform(saved);
         return;
     }
-    if (subtitle > 0) { textLine(s.subtitle, p.left + 22, y + 8, p.right - p.left - 44, desktop_small_font_.Get(), palette::muted()); y += subtitle; }
+    if (subtitle > 0 && art) {
+        const Rect cover{p.left + 22, y + 2, p.left + 22 + 42, y + 2 + 62};
+        desktopFill(cover, 6, gray(1, 0.06f));
+        if (auto* image = dialogImage(aurelia_cover_, s.cover)) fillPoster(*image, box(cover), 6, 1, false, nullptr);
+        else desktopGlyph(0xE7FC, (cover.left + cover.right) * 0.5f, middle(cover), 18, gray(0.5f));
+        textLine(s.subtitle, cover.right + 14, middle(cover), p.right - 22 - cover.right - 14, desktop_strong_font_.Get(), palette::text());
+        y += subtitle;
+    } else if (subtitle > 0) { textLine(s.subtitle, p.left + 22, y + 8, p.right - p.left - 44, desktop_small_font_.Get(), palette::muted()); y += subtitle; }
     if (note > 0) { paragraph(aurelia_ui::notice(), p.left + 22, y + 2, text_width, desktop_small_font_.Get(), palette::muted(), 9); y += note; }
     if (qr) {
         const float cx = (p.left + p.right) * 0.5f;
@@ -262,9 +313,7 @@ void Renderer::drawDesktopAurelia() {
         y += qr_h;
     }
     s.visible = capacity;
-    if (s.focus < s.first) s.first = s.focus;
-    if (s.focus >= s.first + capacity) s.first = s.focus - capacity + 1;
-    s.first = std::clamp(s.first, 0, std::max(0, count - capacity));
+    if (cards) s.first = 0;
     for (int i = s.first; i < std::min(count, s.first + capacity); ++i) {
         const auto& row = s.rows[static_cast<size_t>(i)];
         if (row.card) {
@@ -276,13 +325,14 @@ void Renderer::drawDesktopAurelia() {
             desktopModalHot({Kind::row, i}, card);
             continue;
         }
-        const float top = y + cards_h + static_cast<float>(i - cards - s.first) * line_h;
+        const float top = y + cards_h + (cards ? static_cast<float>(i - cards) * line_h : aurelia_ui::rowOffset(s, i, line_h, heading_h));
         const Rect r{p.left + 12, top, p.right - 12, top + line_h - 4};
+        if (!row.heading.empty()) textLine(row.heading, r.left + 10, r.top - 14, r.right - r.left - 20, desktop_small_font_.Get(), palette::muted());
         const bool focused = !s.input_focus && !s.back_focus && s.focus == i, over = hover == SheetHit{Kind::row, i};
         draw(ui::Entry{.r = r, .focused = focused, .hover = over ? 1.0f : 0.0f});
         float right = r.right - 12;
         if (row.toggle) {
-            desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, row.checked ? 1.0f : 0.0f, row.locked, over ? 1.0f : 0.0f);
+            desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, row.checked ? 1.0f : 0.0f, row.locked, over ? 1.0f : 0.0f, rowKey(row.title, 2));
             right -= 52;
         } else if (row.page) { desktopGlyph(desktop_ui::glyph::chevron_right, right - 8, middle(r), 10, gray(0.6f)); right -= 26; }
         if (!row.value.empty() && !row.toggle) {
@@ -291,18 +341,20 @@ void Renderer::drawDesktopAurelia() {
             right -= w + 14;
         }
         const auto ink = row.locked ? gray(0.45f) : row.danger ? palette::danger() : palette::text();
-        if (row.description.empty()) textLine(row.title, r.left + 12, middle(r), right - r.left - 12, desktop_font_.Get(), ink);
+        const float left = r.left + 44;
+        desktopGlyph(iconOf(row), r.left + 23, middle(r), 17, ink);
+        if (row.description.empty()) textLine(row.title, left, middle(r), right - left, desktop_font_.Get(), ink);
         else {
-            textLine(row.title, r.left + 12, r.top + 16, right - r.left - 12, desktop_font_.Get(), ink);
-            textLine(row.description, r.left + 12, r.top + 34, right - r.left - 12, desktop_small_font_.Get(), palette::muted());
+            textLine(row.title, left, middle(r) - 9, right - left, desktop_font_.Get(), ink);
+            textLine(row.description, left, middle(r) + 9, right - left, desktop_small_font_.Get(), palette::muted());
         }
         if (!row.locked && row.action != aurelia_ui::Action::none) desktopModalHot({Kind::row, i}, r);
     }
     if (count > capacity) {
-        draw(ui::Scrollbar{.x = p.right - 8, .top = y, .bottom = y + static_cast<float>(capacity) * line_h - 8, .offset = static_cast<float>(s.first), .range = static_cast<float>(count - capacity), .page = static_cast<float>(capacity)});
+        draw(ui::Scrollbar{.x = p.right - 8, .top = y, .bottom = y + list_h - 8, .offset = static_cast<float>(s.first), .range = static_cast<float>(count - capacity), .page = static_cast<float>(capacity)});
     }
     if (!count && !s.busy) textLine(tr(L"Brak pozycji"), p.left + 24, y + 22, p.right - p.left - 48, desktop_font_.Get(), palette::muted());
-    y += cards_h + static_cast<float>(shown - cards) * line_h;
+    y += cards_h + list_h;
     if (status > 0) textLine(s.status, p.left + 22, y + 12, p.right - p.left - 44, desktop_small_font_.Get(), palette::muted());
     if (field_h > 0) {
         const float fy = p.bottom - 20 - 40;

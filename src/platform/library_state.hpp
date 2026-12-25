@@ -1,6 +1,7 @@
 #pragma once
 #include "../library/view_options.hpp"
 #include "../library/organization.hpp"
+#include "../model/launch_sets.hpp"
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -61,6 +62,9 @@ struct LibraryState {
     // A Steam game's own launch options ("Opcje uruchamiania…"), by gameKey; passed through
     // steam.exe -applaunch. Row: launch-arguments "<key>" "<options>".
     std::map<std::string, std::wstring> launch_arguments;
+    // Opcje uruchamiania → Wersje, by gameKey. Rows: launch-sets "<key>" "<the original's name>" <last>, then
+    // launch-set "<key>" "<name>" "<options>" "<program>" for each.
+    std::map<std::string, launch_sets::Sets> game_sets;
     // Opcje uruchamiania's switches of any game, by gameKey: launch_flag bits (never 0).
     // Row: launch-flags "<key>" <bits>.
     std::map<std::string, unsigned> launch_flags;

@@ -180,6 +180,7 @@ private:
     void aureliaLaunch(const Game& game, uint64_t join_friend = 0, uint64_t lobby = 0); // Both: into that friend's lobby.
     void aureliaStop(const Game& game);
     void aureliaUninstall(const Game& game);
+    void aureliaCover();
     void aureliaAnswer(bool yes);
     void aureliaBrowseLibrary();
     bool aureliaManaged(const Game& game) const;      // Installed, launched and removed through Aurelia.
@@ -494,6 +495,25 @@ private:
     void collectionDialogAccept();
     void collectionDialogBack();
     void collectionDialogEdit(wchar_t ch);
+    // Wersje: a game's own ways to start (launch_sets.hpp, launch_sets.cpp).
+    bool launchSetsOffered(const Game& game) const;
+    std::wstring launchSetsText(const std::string& key) const;
+    std::wstring launchSetsOriginal(const Game& game) const; // The game's own options.
+    void openLaunchSets(const Game& game);
+    void launchSetsType(int field);
+    void launchSetsEdit(wchar_t ch);
+    void launchSetsPaste();
+    void launchSetsKey(WPARAM key, bool repeated);
+    void launchSetsClick(int hit);
+    void launchSetsAccept();
+    void launchSetsBrowse();
+    void launchSetsSave();
+    bool launchSetsKept(); // Back with something typed: asked for twice.
+    // Before a start: W co gramy? (true: asked), the pick, and what it changes in the game's action.
+    bool askLaunchSet(const Game& game, bool via_steam);
+    void launchSetChosen(int index);
+    const launch_sets::Set* launchSet(const std::string& key, int index) const; // Null: the original.
+    GameAction launchSetAction(const Game& game, const launch_sets::Set* set);
     void collectionDialogClick(float x, float y);
     // Kolekcje dynamiczne and Zaawansowany filtr (src/app/smart_collections.cpp, library/smart_filter.hpp).
     using RuleTarget = library_manager_ui::RuleTarget;
@@ -1116,6 +1136,11 @@ private:
     bool dualSenseBridgeOffered() const;  // Opcje uruchamiania shows "Pełna obsługa DualSense po BT".
     bool dualSensePausedForGame() const;  // A running game turned the bridge off for itself.
     void showCategory(size_t index);
+    // Motion between screens (motion.cpp).
+    bool fadesWanted() const;
+    void fadeWindows();                  // A window closed since the last frame: it fades out.
+    void slideRow(int direction);        // Another category: its tiles come in from there.
+    std::pair<float, float> slideShift() const;
     void rebuildCards(bool preserve_background = true);
     void requestVisibleArt();
     void noteScreen();

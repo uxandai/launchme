@@ -50,7 +50,8 @@ void Renderer::drawDownloadSpeed(D2D1_RECT_F area, const downloads_ui::Telemetry
     auto* fine = tv ? friend_status_font_.Get() : desktop_small_font_.Get();
     auto* large = tv ? settings_heading_font_.Get() : desktop_heading_font_.Get();
     const float width = area.right - area.left;
-    const auto rate = downloads_ui::formatSpeedValue(telemetry.current_bps, comma), unit = downloads_ui::formatSpeedUnit(telemetry.current_bps);
+    const auto current = static_cast<decltype(telemetry.current_bps)>(smoothNumber(0x57EED0u, static_cast<float>(telemetry.current_bps)));
+    const auto rate = downloads_ui::formatSpeedValue(current, comma), unit = downloads_ui::formatSpeedUnit(current);
     const float unit_width = std::ceil(textAdvance(unit, fine)) + 2, y = area.top + (tv ? 18.0f : 13.0f);
     textLine(unit, area.right - unit_width, y + (tv ? 6.0f : 4.0f), unit_width, fine, palette::muted(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
     textLine(rate, area.left, y, width - unit_width - 8, large, palette::text(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -148,11 +149,20 @@ void Renderer::drawDownloadHero(const downloads_ui::State& state, size_t index, 
     y += tv ? 40.0f : 28.0f;
     fadingLine(name, x, y, width, title, palette::text(alpha), focused);
     y += tv ? 52.0f : 38.0f;
-    if (row.step >= 0 || row.finishing) { drawInstallSteps(install_card::steps(row.finishing ? 4 : row.step), x, right, y, tv, alpha); y += tv ? 66.0f : 50.0f; }
+    if (row.step >= 0 || row.finishing) {
+        const float high = tv ? 48.0f : 36.0f;
+        y += tv ? 8.0f : 6.0f;
+        const auto* art = index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
+        drawInstallSteps(install_card::steps(row.finishing ? 4 : row.step), D2D1::RectF(x, y - high * 0.5f, right, y + high * 0.5f),
+                         share ? *share : -1.0f, installInk(art), 0x57EA00u, alpha);
+        y += tv ? 54.0f : 40.0f;
+    }
     else if (!row.destination.empty()) { fadingLine(row.destination, x, y, width, fine, palette::muted(alpha), false); y += tv ? 40.0f : 30.0f; }
     if (!done && (row.moving || share)) {
-        drawDownloadProgressBar(x, right, y, tv ? 9.0f : 6.0f, share, row.moving, static_cast<int>(index), alpha);
-        y += tv ? 30.0f : 22.0f;
+        if (row.step < 0) { // Without steps to fill.
+            drawDownloadProgressBar(x, right, y, tv ? 9.0f : 6.0f, share, row.moving, static_cast<int>(index), alpha);
+            y += tv ? 30.0f : 22.0f;
+        }
         const auto percent = share ? std::to_wstring(static_cast<int>(std::floor(*share * 100 + 0.001f))) + L"%" : std::wstring{};
         const float taken = percent.empty() ? 0 : std::ceil(textAdvance(percent, strong)) + (tv ? 18.0f : 12.0f);
         if (!percent.empty()) textLine(percent, x, y, taken, strong, palette::text(alpha));

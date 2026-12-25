@@ -53,6 +53,9 @@ int main() {
     // Opcje uruchamiania → Skrypty: any of the three may be empty, never all.
     state.launch_scripts = {{"steam:620", {L"& 'C:\\Narzędzia\\przed.bat' -x; Start-Process notepad", {}, L"Stop-Process -Name \"trener\""}},
                             {"gog:77", {{}, L"~/po starcie.sh", {}}}};
+    // Wersje: ways to start one game, by the player's names; the same program, or one of its own.
+    state.game_sets["steam:1790600"] = {L"Online \"1\"", {{L"Mody", L"-fileopenlog \"-ścieżka=C:\\Gry\"", {}}, {L"DX11", {}, L"C:\\Gry\\Sparking\\mody.exe"}}, 2};
+    state.game_sets["gog:77"] = {{}, {{L"Bez intro", L"-skipintro", {}}}, 0};
     state.display_platform = {{"drmfree:0123456789abcdef", L"N64"}, {"shortcut:12716030611542769664", L"Switch"}};
     const auto file = root / L"library-state.ini";
     std::filesystem::create_directories(root);

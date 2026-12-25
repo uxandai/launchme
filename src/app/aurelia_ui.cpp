@@ -5,6 +5,8 @@
 #include "launcher.hpp"
 #include "../i18n/size_text.hpp"
 #include "../library/compat_tools.hpp"
+#include "../artwork/cover_cache.hpp"
+#include "../platform/file_io.hpp"
 #include "../platform/steam_patch.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../ui/install_card.hpp"
@@ -101,8 +103,27 @@ void Launcher::openAurelia(const Game* game, bool intro) {
     dismissMenu(); closeQuick(); closeFriends(); closeKeyboard(); closeCategoryMenu(); cancelEnterHold(); cancelTabHold();
     desktop_menu_.reset();
     aurelia_ui_ = {}; aurelia_ui_.open = true; aurelia_ui_.intro = intro; aurelia_ui_.game = copy;
+    if (game) aureliaCover();
     aureliaPage(game ? P::game : P::setup);
     audio_.context();
+}
+// Its cover for the pages' heading: from memory, else from the cache on disk.
+void Launcher::aureliaCover() {
+    const auto game = aurelia_ui_.game;
+    if (const auto* cached = art_.peek(gameKey(game))) aurelia_ui_.cover = cached->poster ? cached->poster : cached->cover;
+    if (aurelia_ui_.cover || !runtime_started_) return;
+    work_.start([alive = alive_, hwnd = hwnd_, game, cache = coverCacheDirectory()] {
+        auto bytes = file_io::readBytes(cachedArtworkFile(game, ArtworkKind::poster, cache), 32u << 20);
+        if (bytes.empty()) bytes = file_io::readBytes(cachedArtworkFile(game, ArtworkKind::cover, cache), 32u << 20);
+        if (bytes.empty() || !alive->load()) return;
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [app_id = game.app_id, image = shareImage(std::move(bytes))](Launcher& app) {
+            if (!app.aurelia_ui_.open || app.aurelia_ui_.game.app_id != app_id) return;
+            app.aurelia_ui_.cover = image;
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        };
+        if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    });
 }
 // Odinstaluj of a game Aurelia manages (the game's menu): its question alone, then closed.
 void Launcher::aureliaUninstall(const Game& game) {
@@ -249,15 +270,21 @@ void Launcher::aureliaRows() {
             }
         };
         if (!aureliaManaged(s.game)) { if (downloading) transferRows(); break; }
-        if (settings_.aurelia_cloud) add(A::cloud, tr(L"Zapisy w chmurze"), aurelia::cloudShort(cloud_state));
+        // Its content first, then what is done with its files.
+        const size_t content = s.rows.size();
         if (s.game.installed) {
-            add(A::dlc, L"DLC");
-            add(A::versions, tr(L"Wersje"), s.pinned == true ? tr(L"Przypięta") : L"");
-            add(A::workshop, L"Steam Workshop");
+            add(A::dlc, L"DLC").description = tr(L"Dodatki, które masz do tej gry");
+            add(A::versions, tr(L"Wersja ze Steam"), s.pinned == true ? tr(L"Przypięta") : L"").description = tr(L"Beta, starsza albo ta sama na stałe");
+            add(A::workshop, L"Steam Workshop").description = tr(L"Mody i dodatki od graczy");
+        }
+        if (settings_.aurelia_cloud) add(A::cloud, tr(L"Zapisy w chmurze"), aurelia::cloudShort(cloud_state));
+        if (content < s.rows.size()) s.rows[content].heading = tr(L"Zawartość");
+        const size_t files = s.rows.size();
+        if (s.game.installed) {
             if (downloading) transferRows();
             else {
                 add(A::update, tr(L"Aktualizuj"));
-                add(A::verify, tr(L"Sprawdź pliki"));
+                add(A::verify, tr(L"Sprawdź pliki")).description = tr(L"Brakujące i uszkodzone pobierze od nowa");
                 add(A::move, tr(L"Przenieś do innej biblioteki"));
                 add(A::relink, tr(L"Wskaż przeniesione pliki")).description = tr(L"Steam znajdzie grę w innej bibliotece, bez kopiowania.");
             }
@@ -267,6 +294,7 @@ void Launcher::aureliaRows() {
             add(A::install, tr(L"Zainstaluj"));
             add(A::import_files, tr(L"Zarejestruj istniejące pliki")).description = tr(L"Gra już leży w bibliotece Steam; nic nie zostanie pobrane.");
         }
+        if (files < s.rows.size()) s.rows[files].heading = tr(L"Pliki gry");
         break;
     }
     case P::cloud: {
@@ -285,23 +313,27 @@ void Launcher::aureliaRows() {
         s.title = L"DLC";
         if (const auto list = aurelia::dlcs(data)) for (const auto& d : *list) {
             const auto action = d.owned != true ? A::none : d.installed != true ? A::install : d.disabled == true ? A::enable_dlc : A::disable_dlc;
-            auto& row = add(action, d.name, action == A::install ? tr(L"Zainstaluj") : action == A::enable_dlc ? tr(L"Wyłączony") :
-                            action == A::disable_dlc ? tr(L"Włączony") : d.owned == false ? tr(L"Nie posiadasz") : L"", d.app);
+            auto& row = add(action, d.name, action == A::install ? tr(L"Zainstaluj") : d.owned == false ? tr(L"Nie posiadasz") : L"", d.app);
+            row.toggle = action == A::enable_dlc || action == A::disable_dlc;
+            row.checked = action == A::disable_dlc;
             row.locked = !d.owned.has_value() || !d.installed.has_value() || !d.disabled.has_value() || d.owned == false;
         }
         break;
-    case P::versions:
-        s.title = tr(L"Wersje");
-        if (s.pinned != true) add(A::pin, tr(L"Przypnij obecną wersję"));
+    case P::versions: {
+        s.title = tr(L"Wersja ze Steam");
+        if (s.pinned != true) add(A::pin, tr(L"Przypnij obecną wersję")).description = tr(L"Gra zostanie na niej mimo aktualizacji");
         if (s.pinned != false) add(A::unpin, tr(L"Odblokuj aktualizacje"));
         add(A::branches, tr(L"Gałęzie beta"));
+        const size_t depots = s.rows.size();
         for (const auto& m : array(data)) {
             const auto depot = aurelia::integer(m.get("depot_id")).value_or(0), manifest = aurelia::integer(m.get("manifest_id")).value_or(0);
             auto name = wideLenient(aurelia::text(m, "depot_name"));
             if (const auto branch = wideLenient(aurelia::text(m, "branch")); !branch.empty()) name += L" · " + branch;
-            add(A::none, name, std::to_wstring(depot) + L" : " + std::to_wstring(manifest));
+            add(A::none, name).description = L"Depot " + std::to_wstring(depot) + L"  ·  manifest " + std::to_wstring(manifest);
         }
-        s.input_hint = L"depot_id manifest_id"; s.submit = tr(L"Zainstaluj"); break;
+        if (depots < s.rows.size()) s.rows[depots].heading = tr(L"Zainstalowane teraz");
+        s.input_hint = tr(L"Starsza wersja: numer depotu i manifestu"); s.submit = tr(L"Zainstaluj"); break;
+    }
     case P::branches:
         s.title = tr(L"Gałęzie beta");
         for (const auto& b : array(data, "branches")) if (b.type == json::Value::Type::string)
@@ -1041,7 +1073,9 @@ void Launcher::aureliaKey(WPARAM key, bool repeated) {
         if (key == VK_UP && (next == s.focus || s.focus < s.cards())) { s.back_focus = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (next == s.focus) { navigationBoundary(); return; }
         s.focus = next; audio_.navigate();
-        const int visible = aureliaVisibleRows();
+        const auto v = renderer_.viewport();
+        const auto layout = aurelia_ui::layoutFor(s, v.width, v.height);
+        const int visible = desktop_mode_ || layout.cards ? aureliaVisibleRows() : aurelia_ui::scrolled(s, layout.rowsRoom(s), layout.row_step, layout.heading);
         if (s.focus < s.first) s.first = s.focus;
         if (s.focus >= s.first + visible) s.first = s.focus - visible + 1;
     } else if ((key == VK_RETURN || key == VK_SPACE) && !repeated && s.focus >= 0 && s.focus < static_cast<int>(s.rows.size())) aureliaActivate(s.rows[s.focus]);

@@ -24,6 +24,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/library_worker.cpp
     src/app/shelves.cpp
     src/app/collections.cpp
+    src/app/motion.cpp
+    src/app/launch_sets.cpp
     src/app/apps_library.cpp
     src/app/smart_collections.cpp
     src/app/game_switcher.cpp
@@ -34,6 +36,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/steam_sync.cpp
     src/app/versions.cpp
     src/ui/library_manager_renderer.cpp
+    src/ui/launch_sets_renderer.cpp
     src/app/artwork_requests.cpp
     src/app/bulk_covers.cpp
     src/ui/bulk_covers_renderer.cpp
@@ -386,6 +389,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/collection_band_renderer.cpp
     src/ui/boot_logo_renderer.cpp
     src/ui/exit_renderer.cpp
+    src/ui/motion_renderer.cpp
     src/ui/launch_animation_renderer.cpp
     src/ui/overlay_renderer.cpp
     src/ui/overlay_window.cpp

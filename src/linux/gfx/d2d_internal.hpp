@@ -168,6 +168,7 @@ public:
     static Canvas* from(ID2D1RenderTarget* target);
     // What was drawn so far (pushed clips and layers aside), rendered as an image.
     std::shared_ptr<gx::Image> snapshot();
+    virtual std::shared_ptr<gx::Image> lastFrame() { return nullptr; } // LaunchmeLastFrame: a window's.
     // LaunchmeFrostCapture / LaunchmeFrostDraw / LaunchmeUpscaleDraw (launchme_d2d.h).
     bool frostCapture() { return canvas_ && canvas_->frostCapture(); }
     bool frostDraw(const gx::Rect& bounds, float sigma, float opacity) { return canvas_ && canvas_->frostDraw(bounds, sigma, opacity); }
@@ -238,6 +239,7 @@ protected:
     // EndDraw, after the stack is unwound: a bitmap target keeps the frame's result.
     virtual void finishFrame() {}
     gx::Canvas* canvas() const { return canvas_.get(); }
+    const std::shared_ptr<gx::Canvas>& shared() const { return canvas_; }
 
 private:
     struct Layer {
