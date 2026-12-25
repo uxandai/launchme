@@ -244,6 +244,8 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
         showNotification(NotificationKind::launch, active.name, tr(L"Pobrana wstępnie - gotowa do gry w dniu premiery."));
         audio_.context(); return;
     }
+    // A game Aurelia is downloading: its card with the progress.
+    if (aurelia_active_ && aurelia::validGame(active) && !active.installed && aurelia_downloads_.contains(active.app_id) && openAureliaInstall(active)) return;
     if (aurelia_active_ && aurelia::validGame(active) && (aurelia_operations_.contains(active.app_id) || aurelia_playing_.contains(active.app_id))) {
         showNotification(NotificationKind::error, L"Aurelia", tr(L"Operacja dla tej gry już trwa"), 0, {NoticeTarget::Action::temporary}); return;
     }

@@ -66,7 +66,7 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
     card.open = ui.open;
     card.id = gameKey(ui.game);
     card.title = ui.game.name;
-    card.eyebrow = std::wstring(ui.extras_only ? tr(L"Dodatki") : ui.update ? tr(L"Aktualizacja") : tr(L"Instalacja")) + L"  ·  " + (ui.steam ? L"Steam" : sourceName(ui.game.source));
+    card.eyebrow = std::wstring(ui.extras_only ? tr(L"Dodatki") : ui.update ? tr(L"Aktualizacja") : tr(L"Instalacja")) + L"  ·  " + (ui.aurelia ? L"Aurelia" : ui.steam ? L"Steam" : sourceName(ui.game.source));
     card.tone = tone(ui.steam ? GameSource::steam : ui.game.source);
     card.loaded = true;
     card.stage = finished ? Stage::done : working ? Stage::running : Stage::files;
@@ -99,7 +99,7 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
         if (share && (ui.game.source != GameSource::epic || state.total > 10000)) card.status += L"  ·  " + gog_install_ui::progressText(ui);
         if (early) button(0, tr(L"Graj"), true);
         button(close, tr(L"Ukryj, instaluj w tle"), !early);
-        if (ui.steam && !ui.steam_busy) card.caption = tr(L"Steam pobiera także po zamknięciu launchera");
+        if (ui.steam && !ui.aurelia && !ui.steam_busy) card.caption = tr(L"Steam pobiera także po zamknięciu launchera");
         if (ui.steam) button(action, gog_install_ui::action(ui), false, !ui.steam_busy); // Paused and stopped in Steam itself.
         else button(action, gog_install_ui::action(ui), false, state.state != gog::InstallState::installing);
     } else {
@@ -129,7 +129,8 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
                 button(pick_all, std::all_of(ui.extras.items.begin(), ui.extras.items.end(), [](const auto& item) { return item.on; }) ? tr(L"Odznacz wszystko") : tr(L"Zaznacz wszystko"), false);
         } else if (ui.steam) {
             row(0, tr(L"Biblioteka Steam"), gog_install_ui::steamLibraryText(ui), ui.libraries.size() > 1, of_count(ui.library, ui.libraries.size()));
-            row(1, tr(L"Okno instalacji Steam"), tr(L"Wybór biblioteki i instalacja w samym Steamie"), true, {tr(L"Otwórz")});
+            if (ui.aurelia) row(1, tr(L"Inny folder…"), {}, true, {tr(L"Wybierz")});
+            else row(1, tr(L"Okno instalacji Steam"), tr(L"Wybór biblioteki i instalacja w samym Steamie"), true, {tr(L"Otwórz")});
         } else {
             if (early) button(0, tr(L"Graj"), true);
             row(0, gog_install_ui::sourceLabel(ui), listing ? std::wstring(tr(L"Sprawdzam dostępne wersje…")) : gog_install_ui::sourceValue(ui), state.choices.size() > 1, of_count(ui.variant, state.choices.size()));
@@ -142,7 +143,7 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
             if (!gog_install_ui::helperInstall(ui.game.source)) row(2, tr(L"Folder pobierania (tymczasowo)"), ui.request.download_root.wstring(), true, {tr(L"Zmień")});
         }
         if (!ui.picking) {
-            button(action, gog_install_ui::action(ui), !early);
+            button(action, gog_install_ui::action(ui), !early, !ui.aurelia || !ui.libraries.empty());
             button(close, tr(L"Powrót"), false);
         }
     }

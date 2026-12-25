@@ -211,9 +211,14 @@ private:
     bool openSteamInstall(const Game& game); // false: no library known, Steam's own window instead.
     void steamInstallAccept();
     void steamInstallFinished(uint32_t generation, bool ok);
+    bool openAureliaInstall(const Game& game); // The same card, for a game Aurelia downloads (src/app/aurelia_ui.cpp).
+    void aureliaInstallAccept();
+    void aureliaInstallEnded(uint32_t app, const aurelia::Reply& reply);
+    bool followAureliaInstall(const Game* now);
     bool steamInstallWorking() const { return gog_install_ui_.steam && !gog_install_ui_.steam_done && (gog_install_ui_.steam_busy || gog_install_ui_.steam_sent); }
     void followSteamInstall(); // What Steam's manifest says of the open dialog's game.
     void askSteamInstallSize();
+    bool steamInstallMoving() const { return steamInstallWorking() && gog_install_ui_.steam_progress.phase != InstallPhase::paused; }
     std::optional<steam_accounts::Account> steamSwitchTarget(const Game& game, bool& unremembered) const;
     bool beginSteamAccountSwitch(const Game& game); // false: the launch must not go on.
     void steamSwitchFinished(uint32_t generation, bool ok, const std::wstring& persona);

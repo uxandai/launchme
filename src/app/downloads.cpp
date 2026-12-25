@@ -804,7 +804,10 @@ void Launcher::openDownloadSource(const Game& game, const downloads_ui::Row& row
     if (unqueueInstall(game)) return; // A queued game leaves the queue.
     switch (game.source) {
     case GameSource::steam:
-        if (aurelia_active_) { openAurelia(&game); break; }
+        if (aurelia_active_ && aurelia_downloads_.contains(game.app_id)) {
+            if (game.installed || !openAureliaInstall(game)) openAurelia(&game);
+            break;
+        }
         if (steamInstallDialogWanted(game) && openSteamInstall(game)) break;
         if (execute_(hwnd_, GameAction{L"steam://nav/downloads", {}, {}, ActionKind::open_client}) <= 32)
             showNotification(NotificationKind::error, tr(L"Nie można otworzyć klienta"), L"Steam");

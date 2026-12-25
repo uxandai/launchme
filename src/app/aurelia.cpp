@@ -571,8 +571,10 @@ void Launcher::aureliaOperation(aurelia::Request request, const Game& game) {
             if (c.state != aurelia::CloudState::synced) { reply.ok = false; if (reply.error.empty()) reply.error = aurelia::cloudLabel(c.state); }
             else app.aureliaCloudSettled(request.app);
         }
+        if (transfer) app.aureliaInstallEnded(request.app, reply);
+        const bool told = app.gogInstallOpen() && app.gog_install_ui_.aurelia && app.gog_install_ui_.game.app_id == request.app; // Its card says it.
         if (reply.ok && transfer) app.downloadFinished(game.name, &game);
-        else if (!reply.ok && !reply.cancelled && aurelia::text(reply.data, "type") != "cancelled") app.showNotification(NotificationKind::error, L"Aurelia · " + game.name, reply.error);
+        else if (!told && !reply.ok && !reply.cancelled && aurelia::text(reply.data, "type") != "cancelled") app.showNotification(NotificationKind::error, L"Aurelia · " + game.name, reply.error);
         if (aurelia::flag(reply.data, "steam_restart_required")) app.showNotification(NotificationKind::launch, L"Aurelia", tr(L"Uruchom ponownie klienta Steam, aby zobaczył zmianę DLC."), 0, {NoticeTarget::Action::history});
         if (reply.ok && request.command == C::move) {
             if (const auto* warnings = reply.data.get("warnings"); warnings && warnings->type == json::Value::Type::array) {
@@ -640,7 +642,7 @@ void Launcher::aureliaLaunch(const Game& game, uint64_t join_friend, uint64_t lo
         return;
     }
     if (aurelia_operations_.contains(game.app_id)) { showNotification(NotificationKind::error, L"Aurelia", tr(L"Operacja dla tej gry już trwa"), 0, {NoticeTarget::Action::temporary}); return; }
-    if (!game.installed) { openAurelia(&game); aurelia_library_action_ = A::install; aureliaPage(P::libraries); return; }
+    if (!game.installed) { if (openAureliaInstall(game)) return; openAurelia(&game); aurelia_library_action_ = A::install; aureliaPage(P::libraries); return; }
     if (aurelia_downloads_.contains(game.app_id)) { openAurelia(&game); return; }
     aurelia_playing_.insert(game.app_id);
     aurelia::Request request{C::standalone, game.app_id}; request.steam = false;

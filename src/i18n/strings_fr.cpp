@@ -5797,6 +5797,7 @@ constexpr Entry entries[] = {
     {L"Wstrzymano w Steamie", L"En pause dans Steam"},
     {L"Pokaż w Steamie", L"Afficher dans Steam"},
     {L"Steam pobiera także po zamknięciu launchera", L"Steam continue le téléchargement même si vous fermez le lanceur"},
+    {L"Aurelia pobierze grę do wybranej biblioteki.", L"Aurelia téléchargera le jeu dans la bibliothèque choisie."},
 };
 } // namespace
 

@@ -32,7 +32,7 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     };
     struct Fake {
         std::mutex mutex; std::vector<aurelia::Request> calls;
-        std::atomic_bool bare_friends{false}, send_failure{false}, download{false}, stop_download{false}, helper_failure{false}, stop_failure{false};
+        std::atomic_bool bare_friends{false}, send_failure{false}, download{false}, stop_download{false}, backlog{false}, finish_download{false}, fail_download{false}, helper_failure{false}, stop_failure{false};
         std::atomic_int helper_calls{0};
         std::atomic_bool logged_in{true}, bad_health{false}, qr_approve{false}, cloud_ok{false}, game_running{false};
         std::atomic_uint64_t account{76561198000000001ULL};
@@ -97,14 +97,19 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
             while (!cancel()) Sleep(5);
             return aurelia::Reply{false, true};
         case C::chat_send: return fake->send_failure ? aurelia::Reply{false, false, {}, L"Fixture offline"} : ok(R"({"sent":true,"server_timestamp":103})");
-        case C::install:
+        case C::install: case C::install_resume:
+            if (fake->fail_download) return aurelia::Reply{false, false, *json::parse(R"({"error":"Disk full","type":"io"})"), L"Disk full"};
+            fake->stop_download = fake->backlog = false;
             fake->download = true;
             if (event) event(*json::parse(R"({"event":"progress","state":"downloading","bytes_downloaded":500,"total_bytes":1000})"));
-            while (!cancel() && !fake->stop_download) Sleep(5);
+            while (!cancel() && !fake->stop_download && !fake->finish_download) Sleep(5);
             fake->download = false;
+            if (fake->finish_download) return ok(R"({"app_id":902,"status":"installed"})");
             return aurelia::Reply{false, true, {}, L"Cancelled"};
+        case C::install_pause: fake->backlog = true; fake->stop_download = true; return ok(R"({"event":"stopping"})");
         case C::cancel_install: fake->stop_download = true; return ok(R"({"event":"stopping"})");
-        case C::downloads: return fake->download ? ok(R"([{"app_id":902,"name":"The Moonlit Archive","downloaded_bytes":500,"total_bytes":1000,"is_downloading":true}])") : ok("[]");
+        case C::downloads: return fake->download ? ok(R"([{"app_id":902,"name":"The Moonlit Archive","downloaded_bytes":500,"total_bytes":1000,"is_downloading":true}])") :
+            fake->backlog ? ok(R"([{"app_id":902,"name":"The Moonlit Archive","downloaded_bytes":500,"total_bytes":1000,"is_downloading":false,"state":"paused"}])") : ok("[]");
         default: return ok(R"({"status":"ok"})");
         }
     };
@@ -319,6 +324,44 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     app.aureliaPage(P::dlc); app.aureliaPage(P::versions);
     if (!wait([&] { return !app.aurelia_ui_.busy; }) || app.aurelia_ui_.page != P::versions) return 10341;
     app.closeAurelia();
+    {
+        // Zainstaluj of a game Aurelia manages: the stores' install card, from the library to Graj.
+        const auto before = app.installed_library_;
+        for (auto& known : app.installed_library_) if (known.app_id == 902) { known.installed = false; known.installation = {}; }
+        app.steam_app_record_ = [](uint32_t) { return std::optional<steam_appinfo::App>{}; };
+        const auto& ui = app.gog_install_ui_;
+        const auto card = [&] { return install_card::of(app.gog_install_ui_); };
+        const auto follow = [&](const auto& ready) { return wait([&] { app.aurelia_poll_at_ = 0; app.aureliaPoll(GetTickCount64()); app.followSteamInstall(); return ready(); }); };
+        Game fresh = game; fresh.installed = false; fresh.installation = {};
+        const bool chosen = app.settings_.aurelia_standalone.insert("902").second;
+        app.launchGame(fresh);
+        if (!app.gogInstallOpen() || !ui.aurelia || app.aurelia_ui_.open || !wait([&] { return !ui.aurelia_listing; }) || ui.libraries.size() != 1 ||
+            card().stage != recomps_ui::Stage::files || card().rows.size() != 2 || !capture(L"aurelia-install.png")) return 10480;
+        fake->fail_download = true;
+        app.gogInstallAccept();
+        if (!wait([&] { return !ui.aurelia_error.empty(); }) || !card().failed || card().status != L"Disk full") return 10481;
+        fake->fail_download = false;
+        app.gogInstallAccept(); // Ponów.
+        if (!follow([&] { return card().progress == 0.5f; }) || card().steps[1].state != 1 || fake->last(C::install).folder != L"D:\\SteamLibrary" || !capture(L"aurelia-install-running.png")) return 10482;
+        // Hidden, and opened again from the game; paused and resumed here.
+        app.gogInstallKey(VK_RETURN, false);
+        if (app.gogInstallOpen()) return 10483;
+        app.launchGame(fresh);
+        if (!app.gogInstallOpen() || card().stage != recomps_ui::Stage::running) return 10484;
+        app.gog_install_ui_.row = install_card::action; app.gogInstallAccept();
+        if (!follow([&] { return ui.aurelia_backlog; }) || card().status != tr(L"Wstrzymano") + (L"  ·  " + gog_install_ui::progressText(ui)) || card().buttons[1].label != tr(L"Wznów")) return 10485;
+        app.gogInstallAccept();
+        if (!follow([&] { return fake->count(C::install_resume) == 1 && !ui.aurelia_backlog && card().progress == 0.5f; })) return 10486;
+        fake->finish_download = true;
+        if (!wait([&] { return ui.steam_done; }) || card().stage != recomps_ui::Stage::done || !app.aurelia_operations_.empty()) return 10487;
+        fake->finish_download = false;
+        app.gogInstallKey(VK_ESCAPE, false);
+        app.gog_install_ui_ = {};
+        if (chosen) app.settings_.aurelia_standalone.erase("902");
+        app.installed_library_ = before;
+        app.aurelia_downloads_.clear();
+        app.notifications_.clear();
+    }
     {
         // A download in the Steam client is not Aurelia's: its polls keep the manifest's progress, so the
         // row does not vanish and come back, and "queued" is announced once per download.

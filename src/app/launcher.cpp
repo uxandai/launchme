@@ -1094,7 +1094,7 @@ void Launcher::tick() {
     // input or a visible activity (spinning install disc, search caret, scan).
     // Otherwise frames are painted only for real state changes - no GPU work while
     // a game runs or the screen idles. Static panels always repaint on change only.
-    const bool visible_activity = searching() || scanning_ || (gogInstallOpen() && (gog_install_ui_.snapshot.busy() || steamInstallWorking())) ||
+    const bool visible_activity = searching() || scanning_ || (gogInstallOpen() && (gog_install_ui_.snapshot.busy() || steamInstallMoving())) ||
         (recompOpen() && recomps_.ui.stage == recomps_ui::Stage::running) || (emuSetupOpen() && (emu_setup_.plan || emu_setup_.searching || emu_setup_.looking)) ||
         cardsInstalling().moving;
     const bool watched = windowWatched();
@@ -1134,7 +1134,7 @@ void Launcher::tick() {
     pollPcInstallations();
     pollDrmFree();
     followSteamInstall();
-    if (gogInstallOpen() && (gog_install_ui_.snapshot.busy() || steamInstallWorking())) needs_paint = true;
+    if (gogInstallOpen() && (gog_install_ui_.snapshot.busy() || steamInstallMoving())) needs_paint = true;
     if (emuSetupOpen() && (emu_setup_.plan || emu_setup_.searching || emu_setup_.looking)) needs_paint = true; // The marks turn.
     if (recompOpen() && recomps_.job) needs_paint = true; // The disc turns in the drive.
     // Pobierania follows the sources four times a second while it is open.

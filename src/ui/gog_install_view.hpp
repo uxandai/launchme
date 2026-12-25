@@ -33,6 +33,10 @@ struct State {
     bool steam = false, steam_busy = false, steam_sent = false, steam_done = false;
     bool steam_late = false; // Handed over a while ago, and Steam has not started.
     Installation steam_progress;
+    // Aurelia downloads it instead of the client (src/app/aurelia_ui.cpp): the same card, paused and resumed
+    // here. aurelia_listing: its libraries are being asked for; aurelia_backlog: nothing downloads it now.
+    bool aurelia = false, aurelia_listing = false, aurelia_backlog = false;
+    std::wstring aurelia_error;
     uint64_t steam_since = 0, steam_download = 0, steam_disk = 0;
     std::vector<steam_accounts::Folder> libraries;
     int library = 0;
@@ -92,7 +96,7 @@ inline bool updateReady(const State& ui) {
 inline std::wstring updateStatus() { return tr(L"Dostępna nowsza wersja. Zostanie zainstalowana w folderze gry."); }
 // "812 GB wolne z 1,8 TB" for a library's drive.
 inline std::wstring spaceText(uint64_t free, uint64_t total) {
-    if (!total) return tr(L"wolne miejsce nieznane");
+    if (!total) return free ? size_text::of(free) + tr(L" wolne") : std::wstring(tr(L"wolne miejsce nieznane"));
     return size_text::of(free) + tr(L" wolne z ") + size_text::of(total);
 }
 // Steam's own work, told as the other stores' (install_card.hpp shows both alike).
@@ -100,7 +104,7 @@ inline gog::InstallSnapshot steamSnapshot(const State& ui) {
     using gog::InstallState;
     gog::InstallSnapshot out;
     if (ui.steam_done) { out.state = InstallState::completed; return out; }
-    if (!ui.steam_busy && !ui.steam_sent) { out.state = InstallState::ready; return out; }
+    if (!ui.steam_busy && !ui.steam_sent) { out.state = ui.aurelia_error.empty() ? InstallState::ready : InstallState::error; return out; }
     switch (ui.steam_busy ? InstallPhase::none : ui.steam_progress.phase) {
     case InstallPhase::downloading: case InstallPhase::paused: out.state = InstallState::downloading; break;
     case InstallPhase::verifying: out.state = InstallState::verifying; break;
@@ -113,12 +117,14 @@ inline gog::InstallSnapshot steamSnapshot(const State& ui) {
 inline std::wstring steamInstallStatus(const State& ui) {
     if (ui.steam_busy) return tr(L"Przekazuję grę do Steama. W razie potrzeby uruchomi się ponownie w tle.");
     if (ui.steam_sent && !ui.steam_done) switch (ui.steam_progress.phase) {
-    case InstallPhase::paused: return tr(L"Wstrzymano w Steamie");
+    case InstallPhase::paused: return ui.aurelia ? tr(L"Wstrzymano") : tr(L"Wstrzymano w Steamie");
     case InstallPhase::queued: return tr(L"W kolejce");
     case InstallPhase::downloading: case InstallPhase::verifying: case InstallPhase::staging: return gog::installStatusText(steamSnapshot(ui));
     case InstallPhase::allocating: return tr(L"Przygotowywanie…");
-    default: return ui.steam_late ? tr(L"Steam jeszcze nie zaczął pobierania. Zajrzyj do jego okna.") : tr(L"Steam zaraz zacznie pobieranie…");
+    default: if (ui.aurelia) return tr(L"Przygotowywanie…");
+             return ui.steam_late ? tr(L"Steam jeszcze nie zaczął pobierania. Zajrzyj do jego okna.") : tr(L"Steam zaraz zacznie pobieranie…");
     }
+    if (!ui.steam_done && !ui.aurelia_error.empty()) return ui.aurelia_error;
     std::wstring text;
     if (ui.steam_disk) {
         if (ui.steam_download) text = std::wstring(tr(L"Do pobrania ")) + L"~" + size_text::of(ui.steam_download) + L" · ";
@@ -126,9 +132,11 @@ inline std::wstring steamInstallStatus(const State& ui) {
         if (ui.library >= 0 && ui.library < static_cast<int>(ui.libraries.size()))
             if (const auto& folder = ui.libraries[static_cast<size_t>(ui.library)]; folder.total && folder.free < ui.steam_disk) return text + tr(L"Za mało miejsca na dysku.");
     }
+    if (ui.aurelia) return text + tr(L"Aurelia pobierze grę do wybranej biblioteki.");
     return text + tr(L"Steam pobierze grę do wybranej biblioteki. Jeśli działa, uruchomi się ponownie w tle.");
 }
 inline std::wstring steamLibraryText(const State& ui) {
+    if (ui.aurelia_listing) return tr(L"Wczytywanie…");
     if (ui.library < 0 || ui.library >= static_cast<int>(ui.libraries.size())) return tr(L"Brak bibliotek Steam");
     const auto& folder = ui.libraries[static_cast<size_t>(ui.library)];
     return folder.path.wstring() + L"  ·  " + spaceText(folder.free, folder.total);
@@ -239,6 +247,8 @@ inline std::wstring action(const State& ui) {
         if (ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::installing) return tr(L"Wstrzymaj");
         if (ui.resuming && !ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed) return tr(L"Wznów");
     }
+    if (ui.aurelia && !ui.steam_done && ui.steam_sent) return ui.aurelia_backlog ? tr(L"Wznów") : tr(L"Wstrzymaj");
+    if (ui.aurelia && !ui.steam_done && !ui.aurelia_error.empty()) return tr(L"Ponów");
     if (ui.steam) return ui.steam_done ? tr(L"Gotowe") : ui.steam_busy || ui.steam_sent ? tr(L"Pokaż w Steamie") : tr(L"Pobierz i zainstaluj");
     if (updateReady(ui)) return tr(L"Aktualizuj");
     if (ui.extras_only && !ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed) return tr(L"Zastosuj");

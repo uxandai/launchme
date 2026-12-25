@@ -7,6 +7,7 @@
 #include "../library/compat_tools.hpp"
 #include "../platform/steam_patch.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../ui/install_card.hpp"
 #include "qrcodegen.hpp"
 #include <algorithm>
 #include <atomic>
@@ -38,6 +39,33 @@ bool steamLibrary(const std::filesystem::path& root) {
          !error && item != end; item.increment(error))
         if (item->path().filename().wstring().starts_with(L"appmanifest_")) return true;
     return false;
+}
+// The answer of `libraries`: plain paths, Steam's own libraries only, and the free space Aurelia could not tell.
+void tidyLibraries(json::Value& data) {
+    const auto entry = data.properties.find("libraries");
+    auto* list = entry == data.properties.end() ? nullptr : &entry->second;
+    if (!list || list->type != json::Value::Type::array) return;
+    std::vector<json::Value> kept;
+    for (auto item : list->elements) {
+        const auto path = plainPath(wideLenient(aurelia::text(item, "path")));
+        if (path.empty()) continue;
+        item.properties["path"] = json::string(text_encoding::utf8(path));
+        ULARGE_INTEGER free{};
+        if (!aurelia::integer(item.get("free_bytes")) && GetDiskFreeSpaceExW(path.c_str(), &free, nullptr, nullptr))
+            item.properties["free_bytes"] = json::string(std::to_string(free.QuadPart));
+        if (steamLibrary(path)) kept.push_back(std::move(item));
+    }
+    if (!kept.empty()) list->elements = std::move(kept);
+    else for (auto& item : list->elements) item.properties["path"] = json::string(text_encoding::utf8(plainPath(wideLenient(aurelia::text(item, "path")))));
+}
+steam_accounts::Folder libraryFolder(const std::filesystem::path& path, uint64_t free) {
+    steam_accounts::Folder folder{path, free, 0};
+    ULARGE_INTEGER here{}, total{};
+    if (GetDiskFreeSpaceExW(path.wstring().c_str(), &here, &total, nullptr)) {
+        folder.total = total.QuadPart;
+        if (!folder.free) folder.free = here.QuadPart;
+    }
+    return folder;
 }
 }
 
@@ -339,23 +367,7 @@ void Launcher::aureliaPage(P page) {
                 s.game.installed = aurelia::flag(reply.data, "available");
                 if (const auto* pinned = reply.data.get("pinned"); pinned && pinned->type == json::Value::Type::boolean) s.pinned = pinned->flag;
             } else if (page == P::libraries) {
-                // Plain paths, Steam's own libraries only, and the free space Aurelia could not tell.
-                const auto entry = app.aurelia_page_data_.properties.find("libraries");
-                auto* list = entry == app.aurelia_page_data_.properties.end() ? nullptr : &entry->second;
-                if (list && list->type == json::Value::Type::array) {
-                    std::vector<json::Value> kept;
-                    for (auto item : list->elements) {
-                        const auto path = plainPath(wideLenient(aurelia::text(item, "path")));
-                        if (path.empty()) continue;
-                        item.properties["path"] = json::string(text_encoding::utf8(path));
-                        ULARGE_INTEGER free{};
-                        if (!aurelia::integer(item.get("free_bytes")) && GetDiskFreeSpaceExW(path.c_str(), &free, nullptr, nullptr))
-                            item.properties["free_bytes"] = json::string(std::to_string(free.QuadPart));
-                        if (steamLibrary(path)) kept.push_back(std::move(item));
-                    }
-                    if (!kept.empty()) list->elements = std::move(kept);
-                    else for (auto& item : list->elements) item.properties["path"] = json::string(text_encoding::utf8(plainPath(wideLenient(aurelia::text(item, "path")))));
-                }
+                tidyLibraries(app.aurelia_page_data_);
             }
         } else if (page == P::setup) { app.aurelia_setup_status_ = reply.error; app.aurelia_session_known_ = false; }
         app.aureliaRows();
@@ -369,6 +381,145 @@ const wchar_t* Launcher::aureliaLibraryTitle() const {
     case A::import_files: return tr(L"Biblioteka z plikami gry");
     default: return tr(L"Wybierz bibliotekę Steam");
     }
+}
+
+// ---- The stores' install card (install_card.hpp) for a game Aurelia downloads -------------------------
+
+bool Launcher::openAureliaInstall(const Game& of) {
+    auto& ui = gog_install_ui_;
+    if (!aurelia_transport_ || !aurelia_authenticated_ || !aurelia::validGame(of) || of.installed) return false;
+    if ((ui.snapshot.busy() && !ui.steam) || (ui.steam && ui.steam_busy)) return false; // Another store's installation has the card.
+    const auto game = of; // It may live in the panel closed below.
+    const auto transfer = aurelia_downloads_.find(game.app_id);
+    if (!ui.steam || !ui.aurelia || ui.game.app_id != game.app_id || !steamInstallWorking()) {
+        ui = {};
+        ui.game = game;
+        ui.steam = ui.aurelia = true;
+        ui.row = install_card::action;
+        if (transfer != aurelia_downloads_.end()) {
+            ui.steam_sent = true;
+            ui.steam_since = GetTickCount64();
+            ui.request.install_directory = game.install_directory;
+            ui.row = install_card::close;
+        }
+        ui.aurelia_listing = true;
+        aureliaRequest({C::libraries}, [id = game.app_id](Launcher& app, aurelia::Reply reply) {
+            auto& ui = app.gog_install_ui_;
+            if (!ui.aurelia || ui.game.app_id != id || !ui.aurelia_listing) return;
+            ui.aurelia_listing = false;
+            tidyLibraries(reply.data);
+            std::vector<steam_accounts::Folder> folders;
+            for (const auto& item : array(reply.data, "libraries"))
+                if (const std::filesystem::path path = wideLenient(aurelia::text(item, "path")); !path.empty())
+                    folders.push_back(libraryFolder(path, aurelia::integer(item.get("free_bytes")).value_or(0)));
+            if (!reply.ok && !ui.steam_sent) ui.aurelia_error = reply.error;
+            // The one with the most free space first.
+            const auto roomiest = std::max_element(folders.begin(), folders.end(), [](const auto& a, const auto& b) { return a.free < b.free; });
+            ui.library = folders.empty() ? 0 : static_cast<int>(roomiest - folders.begin());
+            ui.libraries = std::move(folders);
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+        askSteamInstallSize();
+    }
+    if (aurelia_ui_.open) closeAurelia();
+    dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
+    ui.open = true;
+    followSteamInstall();
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+void Launcher::aureliaInstallAccept() {
+    auto& ui = gog_install_ui_;
+    const auto id = ui.game.app_id;
+    if (ui.steam_sent) {
+        if (ui.aurelia_backlog) {
+            ui.aurelia_backlog = false;
+            ui.steam_since = GetTickCount64();
+            aurelia::Request request{C::install_resume, id};
+            aureliaOperation(request, ui.game);
+        } else aureliaRequest({C::install_pause, id}, [id](Launcher& app, aurelia::Reply reply) {
+            app.aurelia_poll_at_ = 0; // The next poll shows it in the backlog.
+            if (!reply.ok && !reply.cancelled) app.showNotification(NotificationKind::error, L"Aurelia", reply.error);
+            if (app.gog_install_ui_.aurelia && app.gog_install_ui_.game.app_id == id) app.gog_install_ui_.steam_since = GetTickCount64();
+        });
+        audio_.context();
+        return;
+    }
+    if (ui.row == 0) { gogInstallKey(VK_RIGHT, false); return; } // The next library.
+    if (ui.row == 1) {
+        file_browser::Request request;
+        request.mode = file_browser::Mode::folder;
+        request.title = tr(L"Wybierz bibliotekę Steam");
+        request.native = [this, title = request.title] { return pickPath(hwnd_, true, title, {}, {}, false, {}); };
+        openFileBrowser(std::move(request), [this, id](const std::filesystem::path& folder) {
+            auto& ui = gog_install_ui_;
+            if (!ui.open || !ui.aurelia || ui.game.app_id != id || ui.steam_sent || !folder.is_absolute()) return;
+            const std::filesystem::path path = plainPath(folder.wstring());
+            auto found = std::find_if(ui.libraries.begin(), ui.libraries.end(), [&](const auto& item) { return item.path == path; });
+            if (found == ui.libraries.end()) found = ui.libraries.insert(ui.libraries.end(), libraryFolder(path, 0));
+            ui.library = static_cast<int>(found - ui.libraries.begin());
+            ui.aurelia_error.clear();
+            ui.row = install_card::action;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        });
+        return;
+    }
+    if (ui.library < 0 || ui.library >= static_cast<int>(ui.libraries.size())) return;
+    // What an earlier try left behind goes on from there.
+    aurelia::Request request{aurelia_downloads_.contains(id) ? C::install_resume : C::install, id};
+    if (request.command == C::install) {
+        request.folder = ui.libraries[static_cast<size_t>(ui.library)].path;
+        if (settings_.aurelia_windows_builds) request.text = L"windows";
+    }
+    ui.aurelia_error.clear();
+    ui.aurelia_backlog = false;
+    ui.steam_sent = true;
+    ui.steam_progress = {};
+    ui.steam_progress.phase = InstallPhase::allocating;
+    ui.steam_since = GetTickCount64();
+    ui.row = install_card::close;
+    aureliaOperation(std::move(request), ui.game);
+    audio_.context();
+}
+
+// Its install or resume command has returned: done, failed, or stopped by a pause (then the backlog has it).
+void Launcher::aureliaInstallEnded(uint32_t app, const aurelia::Reply& reply) {
+    auto& ui = gog_install_ui_;
+    if (!ui.aurelia || ui.game.app_id != app || !ui.steam_sent) return;
+    ui.steam_since = GetTickCount64();
+    if (reply.ok) {
+        ui.steam_done = true;
+        ui.row = install_card::play;
+    } else if (!reply.cancelled && aurelia::text(reply.data, "type") != "cancelled") {
+        ui.steam_sent = false;
+        ui.aurelia_error = reply.error.empty() ? std::wstring(tr(L"Polecenie Aurelii nie powiodło się")) : reply.error;
+        ui.row = install_card::action;
+    }
+    aurelia_poll_at_ = 0;
+}
+
+// From Aurelia's list of transfers. false: Aurelia has none, and the game's own state decides.
+bool Launcher::followAureliaInstall(const Game* now) {
+    constexpr uint64_t settle_ms = 10000; // Between two of its answers: the pause taking hold, the library read again.
+    auto& ui = gog_install_ui_;
+    if (now && !now->install_directory.empty()) ui.request.install_directory = now->install_directory;
+    if (const auto found = aurelia_downloads_.find(ui.game.app_id); found != aurelia_downloads_.end()) {
+        ui.steam_progress = found->second.progress;
+        ui.aurelia_backlog = found->second.backlog && !aurelia_operations_.contains(ui.game.app_id);
+        ui.steam_since = GetTickCount64();
+        return true;
+    }
+    if (aurelia_operations_.contains(ui.game.app_id) || (now && now->installed)) return !(now && now->installed);
+    if (GetTickCount64() - ui.steam_since < settle_ms) return true;
+    ui.steam_sent = false; // Taken off Aurelia's list: the choice is back.
+    ui.steam_progress = {};
+    ui.aurelia_backlog = false;
+    ui.request.install_directory.clear();
+    ui.row = install_card::action;
+    if (ui.open) InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
 }
 
 void Launcher::aureliaBrowseLibrary() {
@@ -441,7 +592,7 @@ void Launcher::aureliaActivate(Row row, bool confirmed) {
         if (!settings_.aurelia_cloud_skip.erase(id)) settings_.aurelia_cloud_skip.insert(id);
         settings_dirty_ = true; saveSettings(); aureliaRows(); return;
     }
-    case A::install: if (s.page != P::dlc) { aurelia_library_action_ = A::install; aureliaPage(P::libraries); return; } break;
+    case A::install: if (s.page != P::dlc) { const auto game = s.game; if (openAureliaInstall(game)) return; aurelia_library_action_ = A::install; aureliaPage(P::libraries); return; } break;
     case A::move: aurelia_library_action_ = A::move; aureliaPage(P::libraries); return;
     case A::relink: aurelia_library_action_ = A::relink; aureliaPage(P::libraries); return;
     case A::import_files: aurelia_library_action_ = A::import_files; aureliaPage(P::libraries); return;

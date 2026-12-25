@@ -28,7 +28,7 @@ bool Launcher::openSteamInstall(const Game& game) {
     auto& ui = gog_install_ui_;
     // The dialog is GOG's and Epic's too: never over their running install.
     if (ui.snapshot.busy() && !ui.steam) return false;
-    const bool same = ui.steam && ui.game.app_id == game.app_id && steamInstallWorking() && !ui.steam_late;
+    const bool same = ui.steam && !ui.aurelia && ui.game.app_id == game.app_id && steamInstallWorking() && !ui.steam_late;
     if (!same) {
         // Another game is being handed to Steam: its answer still comes back to its own dialog.
         if (ui.steam && ui.steam_busy) return false;
@@ -75,6 +75,7 @@ void Launcher::steamInstallAccept() {
     auto& ui = gog_install_ui_;
     if (!ui.open || !ui.steam) return;
     if (ui.steam_done || ui.row == install_card::close) { gogInstallKey(VK_ESCAPE, false); return; }
+    if (ui.aurelia) { aureliaInstallAccept(); return; }
     if (ui.steam_busy) return;
     if (ui.steam_sent) { // Steam's own downloads: paused, stopped and put in order there.
         gogInstallKey(VK_ESCAPE, false);
@@ -134,6 +135,7 @@ void Launcher::followSteamInstall() {
     const Game* now = nullptr;
     for (const auto* list : {&installed_library_, &private_category_.games})
         for (const auto& game : *list) if (!now && steamGame(game) && game.app_id == ui.game.app_id) now = &game;
+    if (ui.aurelia && followAureliaInstall(now)) return;
     if (now && now->installed) {
         ui.steam_done = true;
         ui.request.install_directory = now->install_directory;
