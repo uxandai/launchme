@@ -173,6 +173,7 @@ public:
     void keepCovers(size_t keep, size_t count);
     // A rebuilt card list over the same screen: slot i takes over old slot from[i] (out of range =
     // empty), so unchanged tiles keep their decoded art instead of fading in one by one again.
+    void leaveCard(const GameCard& card, size_t index); // Gone from the row: it fades where it stood. Before remapCovers.
     void remapCovers(const std::vector<size_t>& from, bool preserve_background = true);
     // Changes with every reset/keep/remap: equal values mean the slots still belong to the same list.
     uint64_t slotGeneration() const { return slot_generation_; }
@@ -465,7 +466,6 @@ public:
     bool frame_fade_for_test = false; // Fades run in tests that ask for them.
     float fade_at_for_test = -1;      // 0…1: a fade stands there.
     float motion_at_for_test = -1;    // Seconds: what moves by motionAge stands there.
-    void leaveCard(const GameCard& card, size_t index); // Gone from the row: it fades where it stood. Before remapCovers.
     size_t leavingCardsForTest() const { return leaving_cards_.size(); }
     size_t leavingRowsForTest() const { return finder_gone_.size(); }
     bool leavingLogoForTest() const { return hero_name_left_.alpha > 0; }
