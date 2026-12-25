@@ -77,12 +77,13 @@ int LauncherUiTest::profilePage(HWND window) {
     achievement_history::merge(app.history_, key(9704), names[4], {}, {7, 30});
     // The background read: the Steam picture and the achievements' icons (no Steam files here).
     std::atomic_int reads{0};
-    app.profile_reader_ = [&reads](const ProfileScanRequest& request, const std::function<bool()>&) {
+    // Made here: WIC needs COM, which the worker does not have.
+    app.profile_reader_ = [&reads, picture = pngFixture(200, 64, 64), icon = pngFixture(163, 32, 32)](const ProfileScanRequest& request, const std::function<bool()>&) {
         ++reads;
         ProfileScanResult result;
         result.scanned = request.scanned;
-        result.avatar = pngFixture(200, 64, 64);
-        for (const auto& [url, folder] : request.icons) { (void)folder; result.icons[url] = pngFixture(static_cast<uint8_t>(60 + url.back() * 3), 32, 32); }
+        result.avatar = picture;
+        for (const auto& [url, folder] : request.icons) { (void)folder; result.icons[url] = icon; }
         return result;
     };
 
