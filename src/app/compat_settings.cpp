@@ -178,15 +178,21 @@ void Launcher::compatEditorFill(custom_game_ui::State& ui, const Game& game) con
     const auto key = gameKey(game);
     if (key.empty() || !compatGame(game)) return;
     auto options = store::gameOptions(key).value_or(gameDefaults());
+    const auto texts = compatEditorTexts(std::move(options));
+    ui.compat = true;
+    ui.game_key = key;
+    ui.fields[custom_game_ui::dll_field] = ui.dll_opened = texts[0];
+    ui.fields[custom_game_ui::wine_field] = ui.wine_opened = texts[1];
+}
+
+std::array<std::wstring, 2> Launcher::compatEditorTexts(LaunchOptions options) const {
     if (vars_proton_) { // The full settings' switches as the variables they set: one text for both.
         const auto fields = launch_variables::fieldVariables(options);
         options.environment.insert(options.environment.end(), fields.begin(), fields.end());
     }
-    ui.compat = true;
-    ui.game_key = key;
-    ui.fields[custom_game_ui::dll_field] = ui.dll_opened = wide(options.dll_overrides);
-    ui.fields[custom_game_ui::wine_field] = ui.wine_opened = wide(launchText(options));
+    return {wide(options.dll_overrides), wide(launchText(options))};
 }
+std::array<std::wstring, 2> Launcher::compatEditorDefaults() const { return compatEditorTexts(gameDefaults()); }
 
 bool Launcher::compatEditorApply(const custom_game_ui::State& ui, bool write, std::wstring& error, custom_game_ui::Item& field) {
     if (!ui.compat || ui.game_key.empty()) return true;

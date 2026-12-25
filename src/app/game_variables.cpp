@@ -146,6 +146,8 @@ void Launcher::varsFill() {
         ui.var_rows.push_back(std::move(row));
     }
     ui.var_row = std::clamp(ui.var_row, 0, std::max(0, static_cast<int>(ui.var_rows.size()) - 1));
+    for (auto& option : ui.options) if (option.kind == custom_game_ui::Option::Kind::fps_limit) option.blocked = launchLimitBlocked(ui); // By the engine chosen.
+    changesRefresh();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

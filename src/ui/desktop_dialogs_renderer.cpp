@@ -242,23 +242,22 @@ void Renderer::drawDesktopCustomEditor() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
     const float field_step = 74;
     // The fields and switches of a tab; with tabs the taller one sizes the sheet, so switching keeps it.
-    const float option_step = 48, limit_extra = 18; // The frame limit's circles want a higher row.
+    constexpr float line_step = 58; // line_step: a row of State::pageLines and the gap under it.
     // A list's control (a choice, a mod's method): its value, a chevron pointing down; the open list hangs under it.
     std::optional<Rect> drop_anchor;
     const auto picker = [&](Rect r, const std::wstring& value, float hv, bool enabled) {
         draw(ui::Select{.r = r, .value = value, .hover = hv, .available = enabled});
     };
     const auto body = [&](const custom_game_ui::State& state) {
-        const float link_rows = static_cast<float>(state.links().size()) * 58.0f;
         if (state.general()) return 5.0f * 68.0f + 50.0f;
         if (state.artwork()) return 412.0f + 60.0f;
-        if (state.mods() || state.variables()) return custom_game_ui::desktop_page; // What does not fit scrolls.
+        if (state.mods() || state.variables() || state.changes()) return custom_game_ui::desktop_page; // What does not fit scrolls.
         if (state.extras()) return state.sectionLines() * 58.0f;
         if (state.music()) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
+        if (state.lined()) return state.lineUnits() * line_step;
         int fields = 0;
         for (int index = 0; index < custom_game_ui::field_count; ++index) fields += state.shows(index);
-        return static_cast<float>(fields) * field_step + static_cast<float>(state.optionCount()) * option_step + (state.optionCount() ? 8.0f : 0.0f) + (state.limitRow() >= 0 ? limit_extra : 0.0f) +
-               (state.pictureFrom() >= 0 ? 60.0f : 0.0f) + (state.pills() ? 52.0f : 0.0f) + (state.chipsShown() ? 40.0f : 0.0f) + link_rows;
+        return static_cast<float>(fields) * field_step + (state.pills() ? 52.0f : 0.0f);
     };
     float content = body(ui);
     if (ui.tabs()) {
@@ -346,7 +345,7 @@ void Renderer::drawDesktopCustomEditor() {
         draw(ui::Plate{.r = r, .hover = hover == hit ? 1.0f : 0.0f});
         const float cy = middle(r);
         const Rect disc{r.left + 9, cy - 16, r.left + 41, cy + 16};
-        desktopFill(disc, 8, uiAccent(0.16f));
+        if (!ui.lined()) desktopFill(disc, 8, uiAccent(0.16f));
         desktopGlyph(text.icon, r.left + 25, cy, 16, palette::text());
         const float action = textAdvance(text.action, desktop_font_.Get());
         textLine(text.action, r.right - 34 - action, cy, action + 2, desktop_font_.Get(), gray(0.78f));
@@ -362,8 +361,9 @@ void Renderer::drawDesktopCustomEditor() {
     const auto sections = ui.sections();
     const auto halfCard = [&] {
         const auto at = custom_game_ui::placeOf(sections, place++);
+        const bool wide = sections[static_cast<size_t>(at.headings - 1)].wide;
         const float left = content_left + static_cast<float>(at.column) * (half_w + 12), top = y + 4 + (static_cast<float>(at.line) + static_cast<float>(at.headings) * 0.5f) * 58.0f;
-        return Rect{left, top, left + half_w, top + 50};
+        return Rect{left, top, wide ? fields_right : left + half_w, top + 50};
     };
     if (poster) {
         bindCustomPoster();
@@ -546,7 +546,7 @@ void Renderer::drawDesktopCustomEditor() {
         if (!ui.musicCount() && !ui.music_searching && ui.note.empty() && ui.error.empty())
             textLine(tr(L"Wyniki pojawią się tutaj: odsłuchaj je, zanim wybierzesz."), content_left + 4, y + 22, fields_right - content_left - 8,
                      desktop_small_font_.Get(), palette::muted());
-    } else for (int index = 0; index < custom_game_ui::field_count; ++index) {
+    } else if (!ui.lined()) for (int index = 0; index < custom_game_ui::field_count; ++index) {
         if (!ui.shows(index)) continue;
         if (ui.variables()) { // The Proton version over its variables.
             const Rect r{content_left, y, fields_right, y + 46};
@@ -584,20 +584,6 @@ void Renderer::drawDesktopCustomEditor() {
             desktopModalHot({Kind::tile_action, index}, b);
         }
         y += field_step;
-        if (index == custom_game_ui::arguments_field && ui.chipsShown()) {
-            float left = content_left;
-            for (int i = 0; i < static_cast<int>(custom_game_ui::chips.size()); ++i) {
-                const std::wstring label = tr(custom_game_ui::chips[static_cast<size_t>(i)].label);
-                const bool on = ui.chipOn(i);
-                const Rect r{left, y - 6, left + textAdvance(label, desktop_button_font_.Get()) + 28, y + 24};
-                const SheetHit hit{Kind::action, static_cast<int>(Item::chip), i};
-                desktopButton(r, on ? 2 : 1, hover == hit ? 1.0f : 0.0f, false, true, 0, label);
-                if (ui.focus == Item::chip && ui.chip == i) desktopFocusRing(r, 8);
-                desktopModalHot(hit, r);
-                left = r.right + 8;
-            }
-            y += 40;
-        }
     }
     // "Proton i zmienne" and Mody: one column under the page's fixed rows, clipped and scrolled; clicks only where it shows.
     const auto flowing = [&](const auto& row) {
@@ -611,8 +597,7 @@ void Renderer::drawDesktopCustomEditor() {
             const Rect r{list.left, list.top + item.top - scroll, list.right, list.top + item.bottom - scroll};
             if (r.bottom <= list.top || r.top >= list.bottom) continue;
             if (item.heading) {
-                const auto& text = ui.variables() ? ui.var_rows[static_cast<size_t>(item.row)].heading : ui.mod_rows[static_cast<size_t>(item.row)].heading;
-                textLine(text, r.left + 2, middle(r) + 1, r.right - r.left, desktop_label_font_.Get(), gray(0.66f));
+                textLine(ui.flowHeading(item.row), r.left + 2, middle(r) + 1, r.right - r.left, desktop_label_font_.Get(), gray(0.66f));
                 continue;
             }
             row(item.row, r, [&](SheetHit hit, Rect hot) {
@@ -660,6 +645,45 @@ void Renderer::drawDesktopCustomEditor() {
         if (ui.focus == Item::var_card && ui.var_row == index) desktopFocusRing(r, 8);
         hot(hit, r);
     });
+    if (ui.changes()) {
+        // "Co ta gra ma inaczej": the set as a whole (copied, or another game's put on this one), then a row per thing.
+        const bool any = ui.changes_count > 0;
+        const Rect top{content_left, y + 4, fields_right, y + 54};
+        draw(ui::Plate{.r = top});
+        float right = top.right - 8;
+        const auto topButton = [&](Item item, wchar_t icon, const std::wstring& label) {
+            const float w = std::min(300.0f, textAdvance(label, desktop_button_font_.Get()) + 52);
+            const Rect b{right - w, top.top + 7, right, top.bottom - 7};
+            const SheetHit hit{Kind::action, static_cast<int>(item)};
+            desktopButton(b, 1, hover == hit ? 1.0f : 0.0f, false, true, icon, label);
+            if (ui.focus == item) desktopFocusRing(b, 8);
+            desktopModalHot(hit, b);
+            right = b.left - 8;
+        };
+        if (any) topButton(Item::changes_copy, glyph::copy, tr(L"Kopiuj ustawienia"));
+        if (!ui.changes_from.empty()) topButton(Item::changes_paste, glyph::download, tr(L"Wklej z: ") + ui.changes_from);
+        const float room = right - 8 - top.left - 12;
+        textLine(any ? tr(L"Własne ustawienia: ") + std::to_wstring(ui.changes_count) : std::wstring(tr(L"Wszystko jak w ustawieniach ogólnych")), top.left + 12, top.top + 17, room, desktop_strong_font_.Get(), palette::text());
+        textLine(any ? tr(L"Reszta jest jak w ustawieniach ogólnych.") : tr(L"To, co zmienisz tylko dla tej gry, pojawi się tutaj."), top.left + 12, top.top + 36, room, desktop_small_font_.Get(), palette::muted());
+        y += 66;
+        flowing([&](int index, Rect r, const auto& hot) {
+            const auto& row = ui.change_rows[static_cast<size_t>(index)];
+            const auto ink = row.undone ? palette::muted() : palette::text();
+            draw(ui::Plate{.r = r});
+            disc(r, row.icon, !row.undone, !row.undone);
+            const std::wstring label = row.undone ? tr(L"Przywróć") : tr(L"Cofnij");
+            const Rect undo{r.right - 8 - 120, r.top + 8, r.right - 8, r.bottom - 8};
+            const SheetHit hit{Kind::action, static_cast<int>(Item::change_undo), index};
+            desktopButton(undo, 1, hover == hit ? 1.0f : 0.0f, false, true, 0, label);
+            if (ui.focus == Item::change_undo && ui.change_row == index) desktopFocusRing(undo, 8);
+            hot(hit, undo);
+            const float left = r.left + 53, all = undo.left - 16 - left, title_w = std::min(all * 0.5f, textAdvance(row.title, desktop_strong_font_.Get()) + 2);
+            textLine(row.title, left, middle(r), title_w, desktop_strong_font_.Get(), ink);
+            const float value_x = left + std::max(title_w + 16, all * 0.36f), value_w = undo.left - 16 - value_x;
+            textLine(row.undone ? row.general : row.value, value_x, r.top + 17, value_w, desktop_strong_font_.Get(), ink);
+            textLine(row.undone ? std::wstring(tr(L"Jak w ustawieniach ogólnych")) : tr(L"W ogólnych: ") + row.general, value_x, r.top + 35, value_w, desktop_small_font_.Get(), palette::muted());
+        });
+    }
     if (ui.mods()) {
         // Mody: the program's folder ("Zmień…"; an emulator's is fixed), then a row per mod: its name and
         // state, the method (‹ › halves step it), install/update, and "Usuń" for Launchme's own.
@@ -797,7 +821,24 @@ void Renderer::drawDesktopCustomEditor() {
             if (focused) desktopFocusRing(r, 8);
             desktopModalHot(hit, r);
         }
-        for (int row = 0; row < ui.extraCount(); ++row) {
+        const int saves = ui.savesCount();
+        if (saves) { // The saves in one row: when the last copy was made, what can be done.
+            const Rect r = halfCard();
+            draw(ui::Plate{.r = r});
+            float right = r.right - 10;
+            for (int row = saves - 1; row >= 0; --row) {
+                const auto& ex = ui.extra_rows[static_cast<size_t>(row)];
+                const SheetHit hit{Kind::action, static_cast<int>(Item::extra_row), row};
+                const Rect btn{right - textAdvance(ex.action, desktop_button_font_.Get()) - 32, r.top + 7, right, r.bottom - 7};
+                desktopButton(btn, 1, hover == hit ? 1.0f : 0.0f, false, ex.enabled, 0, ex.action);
+                if (ui.focus == Item::extra_row && ui.extra_row == row) desktopFocusRing(btn, 8);
+                if (ex.enabled) desktopModalHot(hit, btn);
+                right = btn.left - 8;
+            }
+            textLine(ui.saves_title, r.left + 12, r.top + 17, right - 8 - r.left - 12, desktop_strong_font_.Get(), palette::text());
+            textLine(ui.saves_status, r.left + 12, r.top + 36, right - 8 - r.left - 12, desktop_small_font_.Get(), palette::muted());
+        }
+        for (int row = saves; row < ui.extraCount(); ++row) {
             const auto& ex = ui.extra_rows[static_cast<size_t>(row)];
             const Rect r = halfCard();
             const SheetHit hit{Kind::action, static_cast<int>(Item::extra_row), row};
@@ -865,86 +906,122 @@ void Renderer::drawDesktopCustomEditor() {
         }
         y += ui.sectionLines() * 58.0f;
     }
-    if (const int count = ui.optionCount(); count && !ui.extras()) {
-        // The options, a row each over the width: a choice's list (a click opens it), a switch (a click
-        // anywhere on the row flips it) and Aurelia's "…" (Zarządzaj · Aurelia).
-        int line = 0;
-        for (int index = 0; index < static_cast<int>(ui.options.size()); ++index) {
-            if (!ui.optionOn(index)) continue;
+    if (ui.lined()) {
+        // Uruchamianie and "Dla zaawansowanych": State::pageLines, as Tryb TV has them. A choice opens its list, a click
+        // anywhere on a switch's row flips it, Aurelia's "…" goes to Zarządzaj · Aurelia.
+        constexpr float inset = 48;
+        const float from = y, half = (fields_right - content_left - 8) * 0.5f;
+        for (const auto& item : ui.pageLines()) {
+            using Line = custom_game_ui::PageLine::Kind;
+            const int index = item.index;
+            const float left = item.column == 1 ? content_left + half + 8 : content_left, top = from + item.top * line_step;
+            const Rect r{left, top, item.column == 0 ? content_left + half : fields_right, top + item.high * line_step - 8};
+            const auto icon = [&](wchar_t code, float cy, bool able = true) { desktopGlyph(code, r.left + 25, cy, 16, able ? palette::text() : palette::muted()); };
+            if (item.kind == Line::heading) { heading(middle(r) + 3, index ? tr(L"Więcej") : tr(L"Obraz i wydajność")); continue; }
+            if (item.kind == Line::link) { linkRow(index, r); continue; }
+            if (item.kind == Line::field) {
+                draw(ui::Plate{.r = r});
+                const bool chips = index == custom_game_ui::arguments_field && ui.chipsShown();
+                const Rect part{r.left, r.top, r.right, r.top + 50};
+                icon(custom_game_ui::fieldIcon(index), middle(part));
+                std::wstring title = index == custom_game_ui::wine_field && !ui.vars_label.empty() ? ui.vars_label : std::wstring(custom_game_ui::emulatedLabel(ui, index, tr(labels[static_cast<size_t>(index)]))), note_text;
+                if (const auto open = title.find(L" ("); open != std::wstring::npos && title.back() == L')') { note_text = title.substr(open + 2, title.size() - open - 3); title.resize(open); }
+                const float label_w = 226 - inset;
+                textLine(title, r.left + inset, middle(part) - (note_text.empty() ? 0.0f : 9.0f), label_w, desktop_strong_font_.Get(), palette::text());
+                if (!note_text.empty()) textLine(note_text, r.left + inset, middle(part) + 10, label_w, desktop_small_font_.Get(), palette::muted());
+                const bool browse = custom_game_ui::browseRow(index) && ui.browses(index), page = index == custom_game_ui::wine_field, test = custom_game_ui::scriptField(index);
+                const float button_w = browse ? (page ? 160.0f : test ? 130.0f : 110.0f) : 0.0f;
+                const Rect f{r.left + 232, part.top + 6, r.right - 10 - (browse ? button_w + 8 : 0.0f), part.bottom - 6};
+                const wchar_t* own = custom_game_ui::emulatedHint(ui, index);
+                desktopTextField(f, ui.fields[static_cast<size_t>(index)],
+                                 own ? own : index == custom_game_ui::directory_field ? tr(L"Domyślnie: folder pliku") : index == custom_game_ui::arguments_field && ui.launchOptions() ? tr(L"Np. -windowed -skipintro") :
+                                 index == custom_game_ui::dll_field ? tr(L"Np. dinput8=n,b;winhttp=n,b") : page && !ui.vars_hint.empty() ? ui.vars_hint.c_str() :
+                                 page ? tr(L"Np. PROTON_USE_WINED3D=1 gamemoderun %command% -dx11") : test ? custom_game_ui::scriptHint(index) : L"",
+                                 ui.caret, focused_field == index, ui.selected, hover == SheetHit{Kind::field, index} ? 1.0f : 0.0f);
+                desktopModalHot({Kind::field, index}, f);
+                if (browse) {
+                    const Rect b{f.right + 8, f.top, r.right - 10, f.bottom};
+                    desktopButton(b, 1, hover == SheetHit{Kind::tile_action, index} ? 1.0f : 0.0f, false, true, page ? glyph::settings : test ? glyph::play : glyph::folder_open,
+                                  page ? std::wstring(tr(L"Proton / Wine")) + L"…" : test ? std::wstring(ui.testing ? tr(L"Testowanie…") : tr(L"Testuj")) : std::wstring(tr(L"Wybierz")));
+                    if (ui.focus == custom_game_ui::browseItem(index)) desktopFocusRing(b, 8);
+                    desktopModalHot({Kind::tile_action, index}, b);
+                }
+                if (chips) {
+                    float at = f.left;
+                    for (int i = 0; i < static_cast<int>(custom_game_ui::chips.size()); ++i) {
+                        const std::wstring label = tr(custom_game_ui::chips[static_cast<size_t>(i)].label);
+                        const Rect c{at, part.bottom + 2, at + textAdvance(label, desktop_button_font_.Get()) + 28, part.bottom + 32};
+                        const SheetHit hit{Kind::action, static_cast<int>(Item::chip), i};
+                        desktopButton(c, ui.chipOn(i) ? 2 : 1, hover == hit ? 1.0f : 0.0f, false, true, 0, label);
+                        if (ui.focus == Item::chip && ui.chip == i) desktopFocusRing(c, 8);
+                        desktopModalHot(hit, c);
+                        at = c.right + 8;
+                    }
+                }
+                continue;
+            }
             const auto& option = ui.options[static_cast<size_t>(index)];
-            if (line == ui.pictureFrom()) { y += 30; heading(y - 6 + static_cast<float>(line) * option_step, tr(L"Obraz i wydajność")); }
-            const bool limit = option.kind == custom_game_ui::Option::Kind::fps_limit;
-            const Rect r{content_left, y + 8 + static_cast<float>(line) * option_step, fields_right, y + 8 + static_cast<float>(line) * option_step + (limit ? 40 + limit_extra : 40.0f)};
-            ++line;
             const SheetHit hit{Kind::action, static_cast<int>(Item::option), index};
             const float hv = hover == hit ? 1.0f : 0.0f;
+            const bool limit = option.kind == custom_game_ui::Option::Kind::fps_limit, able = option.blocked.empty();
             const bool focused = ui.focus == Item::option && ui.option == index;
             draw(ui::Plate{.r = r, .hover = limit ? 0.0f : hv});
+            icon(custom_game_ui::optionIcon(option.kind), middle(r), able);
             if (limit) { // "Jak globalny" and the circles; one's own value is typed in the last one.
                 desktopModalHot(hit, r);
-                constexpr float size = 44;
-                const float own = ui.limit_open ? 124.0f : size;
+                constexpr float size = 52;
+                const float own = ui.limit_open ? 132.0f : size;
                 for (int which = 0; which < custom_game_ui::limit_rings; ++which) {
-                    const auto ring = custom_game_ui::limitRing(which, r.right - 10, middle(r), size, 8, 132, own);
+                    const auto ring = custom_game_ui::limitRing(which, r.right - 12, middle(r), size, 10, 136, own);
                     const SheetHit ring_hit{Kind::action, static_cast<int>(Item::limit_ring), which};
                     if (which == custom_game_ui::own_ring && ui.limit_open) {
                         desktopFill(ring, size * 0.5f, gray(1, 0.06f));
                         desktopStroke(ring, size * 0.5f, uiAccent(0.95f));
                         const auto text = ui.limit_value ? std::to_wstring(ui.limit_value) : std::wstring{};
                         const float advance = text.empty() ? 0.0f : textAdvance(text, desktop_strong_font_.Get());
-                        textLine(text, ring.left + 18, middle(ring), 60, desktop_strong_font_.Get(), palette::text());
-                        desktopFill({ring.left + 20 + advance, middle(ring) - 9, ring.left + 21.5f + advance, middle(ring) + 9}, 0, palette::text());
-                        textLine(L"FPS", ring.right - 46, middle(ring), 34, desktop_small_font_.Get(), palette::muted());
+                        textLine(text, ring.left + 20, middle(ring), 60, desktop_strong_font_.Get(), palette::text());
+                        desktopFill({ring.left + 22 + advance, middle(ring) - 9, ring.left + 23.5f + advance, middle(ring) + 9}, 0, palette::text());
+                        textLine(L"FPS", ring.right - 48, middle(ring), 34, desktop_small_font_.Get(), palette::muted());
                     } else {
                         drawLimitRing(D2D1::RectF(ring.left, ring.top, ring.right, ring.bottom), which, option, ui.limit_open, hover == ring_hit, desktop_strong_font_.Get());
                         if (focused && !ui.limit_open && ui.ring == which) desktopFocusRing(ring, (ring.bottom - ring.top) * 0.5f);
                     }
-                    desktopModalHot(ring_hit, ring);
+                    if (able) desktopModalHot(ring_hit, ring);
                 }
-                const float left = custom_game_ui::limitRing(0, r.right - 10, middle(r), size, 8, 132, own).left;
-                const auto detail = !ui.limit_open ? option.value : ui.limit_hz ? std::wstring(tr(L"Ten ekran")) + L": " + std::to_wstring(ui.limit_hz) + L" Hz" : std::wstring(tr(L"Od 10 do 1000, Enter ustawia"));
-                textLine(option.label, r.left + 12, middle(r) - (detail.empty() ? 0.0f : 9.0f), left - r.left - 24, desktop_font_.Get(), palette::text());
-                if (!detail.empty()) textLine(detail, r.left + 12, middle(r) + 10, left - r.left - 24, desktop_small_font_.Get(), palette::muted());
-                y += limit_extra;
+                const float room = custom_game_ui::limitRing(0, r.right - 12, middle(r), size, 10, 136, own).left - r.left - inset - 14;
+                const auto detail = !able ? option.blocked : !ui.limit_open ? option.value : ui.limit_hz ? std::wstring(tr(L"Ten ekran")) + L": " + std::to_wstring(ui.limit_hz) + L" Hz" : std::wstring(tr(L"Od 10 do 1000, Enter ustawia"));
+                textLine(option.label, r.left + inset, middle(r) - (able ? 10.0f : 18.0f), room, desktop_body_font_.Get(), able ? palette::text() : palette::muted());
+                if (able) textLine(detail, r.left + inset, middle(r) + 11, room, desktop_small_font_.Get(), palette::muted());
+                else paragraph(detail, r.left + inset, middle(r) - 5, room, desktop_small_font_.Get(), palette::muted(), 2);
                 continue;
             }
-            float right = r.right - 6;
-            if (option.location()) {
-                const Rect open{right - 150, r.top + 4, right, r.bottom - 4};
-                desktopButton(open, 1, hv, false, true, glyph::folder_open, tr(L"Otwórz folder"));
-                const float path_width = open.left - r.left - 24;
-                auto* font = desktop_small_font_.Get();
-                textLine(option.label, r.left + 12, middle(r) - 9, path_width, font, palette::muted());
-                if (focused || hv > 0) fadingLine(option.value, r.left + 12, middle(r) + 8, path_width, font, palette::text(), true);
-                else textLine(elideStart(option.value, path_width, font), r.left + 12, middle(r) + 8, path_width, font, palette::text());
-            } else if (option.choice()) {
-                const Rect value{r.right - 6 - 300, r.top + 4, r.right - 6, r.bottom - 4};
+            float right = r.right - 10;
+            if (option.choice()) {
+                const Rect value{r.right - 10 - (item.column < 0 ? 280.0f : 180.0f), r.top + 8, r.right - 10, r.bottom - 8};
                 picker(value, option.value, hv, true);
                 if (ui.dropdown.open && ui.dropdown.owner == Item::option && ui.dropdown.index == index) drop_anchor = value;
                 right = value.left - 12;
             } else {
                 if (option.more) {
                     const SheetHit more_hit{Kind::action, static_cast<int>(Item::option_more), index};
-                    const Rect more{r.right - 6 - 40, r.top + 4, r.right - 6, r.bottom - 4};
+                    const Rect more{right - 40, r.top + 8, right, r.bottom - 8};
                     desktopModalHot(hit, r);
                     desktopButton(more, 1, hover == more_hit ? 1.0f : 0.0f, false, true, glyph::more, {});
                     if (ui.focus == Item::option_more && ui.option == index) desktopFocusRing(more, 8);
                     desktopModalHot(more_hit, more);
-                    right = more.left - 10;
+                    right = more.left - 12;
                 }
-                desktopSwitch({right - 42, middle(r) - 11, right - 2, middle(r) + 11}, option.on ? 1.0f : 0.0f, false, hv);
-                right -= 54;
+                desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, option.on ? 1.0f : 0.0f, false, hv);
+                right -= 52;
             }
-            if (!option.location()) textLine(option.label, r.left + 12, middle(r), right - r.left - 12, desktop_font_.Get(), palette::text());
+            const auto dot = option.label.find(L" · "); // Whose it is, under it.
+            const float room = right - r.left - inset;
+            textLine(option.label.substr(0, dot), r.left + inset, middle(r) - (dot == std::wstring::npos ? 0.0f : 9.0f), room, desktop_strong_font_.Get(), palette::text());
+            if (dot != std::wstring::npos) textLine(option.label.substr(dot + 3), r.left + inset, middle(r) + 10, room, desktop_small_font_.Get(), palette::muted());
             if (focused) desktopFocusRing(r, 8);
             if (!option.more) desktopModalHot(hit, r);
         }
-        y += static_cast<float>(count) * option_step + 8;
-    }
-    if (ui.pictureFrom() >= 0 && !ui.links().empty()) { y += 30; heading(y - 14, tr(L"Więcej")); }
-    if (ui.tab == custom_game_ui::Tab::launch) for (int i = 0; i < static_cast<int>(ui.links().size()); ++i) {
-        linkRow(i, {content_left, y + 2, fields_right, y + 54});
-        y += 58;
+        y = from + ui.lineUnits() * line_step;
     }
     y = std::max(y, p.top + header + 14 + subtitle + std::max(content, min_body)); // The shorter tab: its note where the taller one's would be.
     if (note) {

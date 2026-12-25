@@ -33,12 +33,13 @@ void Renderer::bindCustomPoster() {
 void Renderer::drawLimitRing(D2D1_RECT_F r, int which, const custom_game_ui::Option& option, bool open, bool hovered, IDWriteTextFormat* font) {
     using palette::gray;
     using namespace custom_game_ui;
-    const bool own = which == own_ring, chosen = !open && ringOf(option.limit) == which;
+    const bool own = which == own_ring, able = option.blocked.empty(), chosen = able && !open && ringOf(option.limit) == which;
+    hovered = hovered && able;
     const auto accent = uiAccent();
     const float light = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
-    const auto ink = chosen ? (light > 0.45f ? D2D1::ColorF(0x101014) : D2D1::ColorF(0xffffff)) : gray(hovered ? 0.95f : 0.72f);
+    const auto ink = chosen ? (light > 0.45f ? D2D1::ColorF(0x101014) : D2D1::ColorF(0xffffff)) : gray(!able ? 0.36f : hovered ? 0.95f : 0.72f);
     const float x = (r.left + r.right) * 0.5f, y = (r.top + r.bottom) * 0.5f, size = r.bottom - r.top;
-    brush(chosen ? accent : gray(1, hovered ? 0.14f : 0.08f));
+    brush(chosen ? accent : gray(1, !able ? 0.04f : hovered ? 0.14f : 0.08f));
     target_->FillRoundedRectangle(D2D1::RoundedRect(r, size * 0.5f, size * 0.5f), solid_.Get());
     if (which == 1) { // No limit: ∞, drawn (not every interface font has the sign).
         D2D1_POINT_2F last{};
@@ -95,7 +96,7 @@ wchar_t tabIcon(const State& ui, Tab tab) {
     }
 }
 std::wstring pageTitle(const State& ui) {
-    return !ui.subpage() ? std::wstring{} : ui.variables() ? ui.vars_title : ui.music() ? std::wstring(tr(L"Muzyka")) : std::wstring(tr(L"Dla zaawansowanych"));
+    return !ui.subpage() ? std::wstring{} : ui.variables() ? ui.vars_title : ui.changes() ? std::wstring(tr(L"Co ta gra ma inaczej")) : ui.music() ? std::wstring(tr(L"Muzyka")) : std::wstring(tr(L"Dla zaawansowanych"));
 }
 // A link's row: its icon, what it opens, what is there now.
 LinkText linkText(const State& ui, Link link) {
@@ -107,14 +108,16 @@ LinkText linkText(const State& ui, Link link) {
         const auto& text = ui.fields[static_cast<size_t>(wine_field)];
         return {wchar_t{0xE90F}, ui.vars_title, text.empty() || text == L"%command%" ? ui.vars_about : text, tr(L"Pokaż")};
     }
+    case Link::changes: return {wchar_t{0xE8FD}, tr(L"Co ta gra ma inaczej"),
+        ui.changes_count ? tr(L"Każde cofniesz jednym przyciskiem") : tr(L"Nic, wszystko jak w ogólnych"),
+        ui.changes_count ? tr(L"Ustawione: ") + std::to_wstring(ui.changes_count) : std::wstring(tr(L"Pokaż"))};
     case Link::screenshots: return {glyph::picture, tr(L"Zrzuty i klipy"), tr(L"Z tej gry"), tr(L"Pokaż")};
     default: {
-        std::wstring what = tr(L"Folder roboczy, własne DLL, skrypty przed grą i po niej, logi");
+        std::wstring what = tr(L"Folder roboczy, DLL, skrypty, logi");
         int set = 0;
         for (const int index : {directory_field, dll_field, before_field, started_field, exited_field}) set += !ui.fields[static_cast<size_t>(index)].empty();
         for (const auto& option : ui.options) set += pageOf(option.kind) == Tab::scripts && option.on;
-        if (set) what = std::wstring(tr(L"Ustawione: ")) + std::to_wstring(set) + L"  ·  " + what;
-        return {glyph::settings, tr(L"Dla zaawansowanych"), std::move(what), tr(L"Pokaż")};
+        return {glyph::settings, tr(L"Dla zaawansowanych"), std::move(what), set ? tr(L"Ustawione: ") + std::to_wstring(set) : std::wstring(tr(L"Pokaż"))};
     }
     }
 }
@@ -180,6 +183,8 @@ void Renderer::drawCustomGameEditor() {
     };
     const auto card = [&](Rect r) { fill(r, cardLift(0.04f), 16); };
 
+    const auto rowIcon = [&](Rect r, wchar_t icon, float ink) { desktopGlyph(icon, r.left + 37, middle(r), 22, gray(ink)); }; // Before its name.
+
     dialogScrim(gray(0, 0.80f));
     const auto panel = layout.panel();
     const DialogMotion motion(*this, panel); // Its entrance and exit (ViewContext::editor_motion).
@@ -229,7 +234,7 @@ void Renderer::drawCustomGameEditor() {
     const std::array<const wchar_t*, field_count> labels{
         tr(L"Tytuł"), tr(L"Plik"), tr(L"Opcje uruchamiania"), tr(L"Folder roboczy"),
         tr(L"Własne DLL (WINEDLLOVERRIDES)"), tr(L"Opcje Protona i Wine (jak w Steamie)"), tr(L"Platforma"),
-        tr(L"Przed grą (Launchme czeka, aż skończy)"), tr(L"Po starcie gry"), tr(L"Po wyjściu z gry"),
+        tr(L"Przed grą (Launchme czeka)"), tr(L"Po starcie gry"), tr(L"Po wyjściu z gry"),
         tr(L"Tytuł"), tr(L"Opis"), tr(L"Developer"), tr(L"Wydawca"), tr(L"Premiera"), tr(L"Gatunek"), tr(L"Czas gry"),
         tr(L"Szukaj na YouTube")};
     for (int index = 0; index < field_count; ++index) {
@@ -259,13 +264,14 @@ void Renderer::drawCustomGameEditor() {
             } else textLine(value, left, line_y, width, title_font, gray(0.95f));
             continue;
         }
-        // Its label; a note in brackets goes under it ("Launchme czeka, aż skończy").
+        // Its label; a note in brackets goes under it ("Launchme czeka").
         std::wstring title = index == wine_field && !ui.vars_label.empty() ? ui.vars_label : std::wstring(emulatedLabel(ui, index, labels[index])), note;
         if (const auto open = title.find(L" ("); open != std::wstring::npos && title.back() == L')') {
             note = title.substr(open + 2, title.size() - open - 3);
             title.resize(open);
         }
         const auto label = layout.label(index);
+        if (ui.lined()) rowIcon(layout.fieldPart(index), fieldIcon(index), 0.94f);
         if (note.empty()) labelLine(title, label.left, middle(label), label.right - label.left - 12, title_font, gray(0.93f));
         else textGroup(title, note, label.left, middle(label), label.right - label.left - 12, title_font, gray(0.93f), body, gray(0.55f), 1);
         const auto input = layout.input(index);
@@ -317,9 +323,6 @@ void Renderer::drawCustomGameEditor() {
     }
 
     if (layout.chips_shown) {
-        const auto row = layout.chipsRow();
-        card(row);
-        labelLine(tr(L"Dodaj"), row.left + 20, middle(row), layout.activeLabelWidth() - 32, title_font, gray(0.93f));
         for (int index = 0; index < static_cast<int>(chips.size()); ++index) {
             const auto r = layout.chip(index);
             const bool on = ui.chipOn(index);
@@ -332,9 +335,12 @@ void Renderer::drawCustomGameEditor() {
         const auto text = linkText(ui, layout.link_list[static_cast<size_t>(index)]);
         card(r);
         const float y = middle(r), size = std::min(46.0f, r.bottom - r.top - 14);
-        const Rect disc{r.left + 14, y - size * 0.5f, r.left + 14 + size, y + size * 0.5f};
-        fill(disc, uiAccent(0.16f), 12);
-        desktopGlyph(text.icon, (disc.left + disc.right) * 0.5f, y, size * 0.48f, gray(0.96f));
+        Rect disc{r.left + 14, y - size * 0.5f, r.left + 14 + size, y + size * 0.5f};
+        if (ui.lined()) { rowIcon(r, text.icon, 0.94f); disc.right = r.left + layout.labelInset() - 16; }
+        else {
+            fill(disc, uiAccent(0.16f), 12);
+            desktopGlyph(text.icon, (disc.left + disc.right) * 0.5f, y, size * 0.48f, gray(0.96f));
+        }
         const float action = textAdvance(text.action, body);
         labelLine(text.action, r.right - 48 - action, y, action + 2, body, gray(0.80f));
         desktopGlyph(0xE76C, r.right - 26, y, 14, gray(0.70f));
@@ -361,10 +367,15 @@ void Renderer::drawCustomGameEditor() {
             continue;
         }
         if (option.kind == Option::Kind::fps_limit) {
-            for (int which = 0; which < limit_rings; ++which) drawLimitRing(rect(layout.ring(which)), which, option, false, false, body);
-            textGroup(option.label, option.value, r.left + 24, y, layout.ring(0).left - r.left - 40, title_font, gray(0.93f), body, gray(0.55f), 1);
+            const bool able = option.blocked.empty();
+            const float left = r.left + layout.labelInset(), room = layout.ring(0).left - left - 16;
+            rowIcon(r, optionIcon(option.kind), able ? 0.94f : 0.42f);
+            for (int which = 0; which < limit_rings; ++which) drawLimitRing(rect(layout.ring(which)), which, option, false, false, which ? title_font : body);
+            textGroup(option.label, able ? option.value : option.blocked, left, y, room, title_font, gray(able ? 0.95f : 0.50f), body, gray(0.55f), able ? 1 : 2);
             continue;
         }
+        const bool lined = ui.lined(), halved = layout.halved(index);
+        if (lined) rowIcon(r, optionIcon(option.kind), 0.94f);
         if (option.choice()) {
             const auto value = layout.optionValue(index);
             picker(value, option.value);
@@ -378,10 +389,13 @@ void Renderer::drawCustomGameEditor() {
                     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((more.left + more.right) * 0.5f + 7.0f * static_cast<float>(dot), middle(more)), 2.2f, 2.2f), solid_.Get());
                 right = more.left - 18;
             }
-            toggle(right, y, option.on);
-            right -= 66 + 148 + 12;
+            toggle(right, y, option.on, !halved);
+            right -= halved ? 66.0f : 66.0f + 148 + 12;
         }
-        textLine(option.label, r.left + 24, y, right - r.left - 24, title_font, gray(0.93f));
+        const float left = r.left + (lined ? layout.labelInset() : 24.0f);
+        const auto dot = option.label.find(L" · "); // Whose it is, under it.
+        if (dot == std::wstring::npos) textLine(option.label, left, y, right - left, title_font, gray(0.93f));
+        else textGroup(option.label.substr(0, dot), option.label.substr(dot + 3), left, y, right - left, title_font, gray(0.93f), body, gray(0.55f), 1);
     }
 
     // "Proton i zmienne" and Mody: under the page's fixed rows one column that scrolls; its headings here, its rows below.
@@ -435,6 +449,36 @@ void Renderer::drawCustomGameEditor() {
             const float name_w = std::min(330.0f, textAdvance(row.variable, body) + 2);
             textLine(row.variable, right - 18 - name_w, middle(r), name_w, body, gray(able ? 0.46f : 0.34f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             textGroup(row.title, row.detail, r.left + 68, middle(r), right - 34 - name_w - r.left - 68, title_font, gray(able ? 0.95f : 0.50f), body, gray(able ? 0.58f : 0.42f), 1);
+        }
+        flowEnd();
+    }
+
+    if (layout.changes) {
+        // "Co ta gra ma inaczej": the set as a whole (copied, or another game's put on this one), then a row per thing.
+        const auto top = layout.card(0);
+        card(top);
+        const auto left_button = ui.changes_from.empty() ? layout.changesCopy() : layout.changesPaste();
+        const bool any = ui.changes_count > 0;
+        const float room = (any || !ui.changes_from.empty() ? left_button.left - 20 : top.right - 24) - top.left - 24;
+        textGroup(any ? tr(L"Własne ustawienia: ") + std::to_wstring(ui.changes_count) : std::wstring(tr(L"Wszystko jak w ustawieniach ogólnych")),
+                  any ? tr(L"Reszta jest jak w ustawieniach ogólnych.") : tr(L"To, co zmienisz tylko dla tej gry, pojawi się tutaj."), top.left + 24, middle(top), room, title_font, gray(0.93f), body, gray(0.58f), 1);
+        if (any) button(layout.changesCopy(), tr(L"Kopiuj ustawienia"));
+        if (!ui.changes_from.empty()) button(layout.changesPaste(), tr(L"Wklej z: ") + ui.changes_from);
+        flowBegin();
+        for (const auto& item : layout.flow_lines) {
+            const auto r = layout.flowLine(item);
+            if (!flowSeen(r)) continue;
+            const auto& row = ui.change_rows[static_cast<size_t>(item.row)];
+            if (item.heading) { flowHeading(r, row.heading); continue; }
+            card(r);
+            disc(r, row.icon, row.undone ? 0.50f : 0.94f, !row.undone);
+            const auto undo = layout.changeUndo(item.row);
+            button(undo, row.undone ? tr(L"Przywróć") : tr(L"Cofnij"));
+            const float left = r.left + 68, room_w = undo.left - 20 - left, title_w = std::min(room_w * 0.5f, textAdvance(row.title, title_font) + 2);
+            textLine(row.title, left, middle(r), title_w, title_font, gray(row.undone ? 0.55f : 0.95f));
+            const float value_x = left + std::max(title_w + 20, room_w * 0.36f);
+            textGroup(row.undone ? row.general : row.value, row.undone ? std::wstring(tr(L"Jak w ustawieniach ogólnych")) : tr(L"W ogólnych: ") + row.general,
+                      value_x, middle(r), undo.left - 20 - value_x, title_font, gray(row.undone ? 0.55f : 0.95f), body, gray(0.55f), 1);
         }
         flowEnd();
     }
@@ -607,13 +651,17 @@ void Renderer::drawCustomGameEditor() {
     const auto sectionLine = [&](Rect r, const std::wstring& title) { // A section: its name.
         textLine(title, r.left + 4, middle(r), r.right - r.left, body, gray(0.72f));
     };
-    if (layout.picture_from >= 0) {
-        sectionLine(layout.launchHeading(0), tr(L"Obraz i wydajność"));
-        if (!layout.link_list.empty()) sectionLine(layout.launchHeading(1), tr(L"Więcej"));
-    }
+    for (const auto& line : layout.lines)
+        if (line.kind == PageLine::Kind::heading) sectionLine(layout.lineRect(line), line.index ? tr(L"Więcej") : tr(L"Obraz i wydajność"));
     if (layout.extras) {
         for (int i = 0; i < static_cast<int>(layout.section_list.size()); ++i) sectionLine(layout.sectionHeading(i), layout.section_list[static_cast<size_t>(i)].title);
-        for (int i = 0; i < ui.extraCount(); ++i) {
+        if (layout.saves) { // The saves in one row: when the last copy was made, what can be done.
+            const auto r = layout.extraRow(0);
+            card(r);
+            for (int i = 0; i < layout.saves; ++i) { const auto& ex = ui.extra_rows[static_cast<size_t>(i)]; button(layout.extraAction(i), ex.action, ex.enabled); }
+            textGroup(ui.saves_title, ui.saves_status, r.left + 24, middle(r), layout.extraAction(0).left - 20 - r.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
+        }
+        for (int i = layout.saves; i < ui.extraCount(); ++i) {
             const auto& ex = ui.extra_rows[static_cast<size_t>(i)];
             const auto r = layout.extraRow(i);
             card(r);

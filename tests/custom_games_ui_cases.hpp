@@ -80,9 +80,10 @@ int LauncherUiTest::customGames(HWND window) {
     {
         ui::State all;
         all.open = true; all.flags = true; all.compat = true;
-        all.general_offered = all.artwork_offered = all.music_offered = all.mods_offered = all.nfc_offered = all.vars_offered = all.vars_ready = true;
+        all.general_offered = all.artwork_offered = all.music_offered = all.mods_offered = all.nfc_offered = all.vars_offered = all.vars_ready = all.changes_offered = true;
         all.nfc_reader = L"Czytnik"; all.nfc_uid = L"04:A2"; // The card part shows with a reader or a card.
-        all.mod_rows.resize(2); all.var_rows.resize(3); all.extra_rows.resize(9);
+        all.mod_rows.resize(2); all.var_rows.resize(3); all.change_rows.resize(3); all.changes_count = 2; all.changes_from = L"Hades";
+        for (int kind = 0; kind <= static_cast<int>(ui::ExtraRow::Kind::shortcut_sunshine); ++kind) { all.extra_rows.emplace_back(); all.extra_rows.back().kind = static_cast<ui::ExtraRow::Kind>(kind); }
         for (int kind = 0; kind <= static_cast<int>(ui::Option::Kind::detected_file); ++kind) all.options.push_back({static_cast<ui::Option::Kind>(kind), L"Opcja"});
         std::array<bool, ui::field_count> fields{};
         std::vector<int> options(all.options.size(), 0);
@@ -114,7 +115,7 @@ int LauncherUiTest::customGames(HWND window) {
         // The title of a game with a page "Gra" is that page's; name_field is a new game's.
         for (int field = 1; field < ui::field_count; ++field) if (!fields[static_cast<size_t>(field)]) { std::cerr << "no page has field " << field << '\n'; return 6013; }
         for (const auto item : {Item::file_browse, Item::directory_browse, Item::test_before, Item::test_started, Item::test_exited, Item::wine_page, Item::chip, Item::page_link,
-                                Item::page_back, Item::mods_folder, Item::mods_open, Item::var_tool, Item::var_card, Item::extra_row, Item::nfc_bind, Item::nfc_suspend, Item::save})
+                                Item::page_back, Item::mods_folder, Item::mods_open, Item::var_tool, Item::var_card, Item::change_undo, Item::changes_copy, Item::changes_paste, Item::extra_row, Item::nfc_bind, Item::nfc_suspend, Item::save})
             if (!items.contains(item)) { std::cerr << "no page has item " << static_cast<int>(item) << '\n'; return 6014; }
         // A pill writes its option among those typed and takes out only its own.
         std::wstring typed = L"-v -dx11 +map e1";
@@ -463,10 +464,13 @@ int LauncherUiTest::customGames(HWND window) {
         bool advanced = false;
         for (int i = 0; i < 30 && editor.focus != Item::save; ++i) {
             app.customEditorKey(VK_DOWN, false);
-            if (editor.focus == Item::option) passed.insert(editor.option);
+            if (editor.focus == Item::option) {
+                passed.insert(editor.option);
+                if (!editor.onLimit()) { app.customEditorKey(VK_RIGHT, false); if (editor.focus == Item::option) passed.insert(editor.option); app.customEditorKey(VK_LEFT, false); } // The one beside it.
+            }
             advanced |= editor.focus == Item::page_link;
         }
-        if (static_cast<int>(passed.size()) != editor.optionCount() || !advanced) return 678; // …the options, a row each, "Dla zaawansowanych"…
+        if (static_cast<int>(passed.size()) != editor.optionCount() || !advanced) return 678; // …the options, two in a row, "Dla zaawansowanych"…
         if (editor.focus != Item::save) return 654; // …then the buttons.
         app.customEditorKey(VK_RETURN, false);
         if (app.customEditorOpen() || app.launchArguments(steam_game) != L"-dx11 -skipintro" || !app.launchArguments(gog).empty()) return 655;
@@ -493,6 +497,15 @@ int LauncherUiTest::customGames(HWND window) {
         if (row < 0) return 6530;
         app.customEditorSpot(Item::option, row);
         if (!editor.onLimit() || editor.ring != 0) return 6531;
+#ifdef __APPLE__ // Only DXMT can hold a limit there: greyed with the reason until the game runs on it.
+        const auto blocked = [&] { return editor.options[static_cast<size_t>(row)].blocked; };
+        if (blocked().empty() || !capture(L"launch-limit-blocked.png")) return 65300;
+        editor.ring = 2; app.customEditorKey(VK_RETURN, false);
+        if (app.settings_.fps_game_limits.contains(key) || !editor.note_failed || editor.note != blocked()) return 65301;
+        app.varsWrite("CX_GRAPHICS_BACKEND=dxmt %command%");
+        if (!blocked().empty()) return 65302;
+        editor.ring = 0;
+#endif
         for (int i = 0; i < 4; ++i) app.customEditorKey(VK_RIGHT, false);
         if (editor.ring != 4 || app.settings_.fps_game_limits.contains(key)) return 6532; // Moving chooses nothing yet.
         app.customEditorKey(VK_RETURN, false);
@@ -528,6 +541,105 @@ int LauncherUiTest::customGames(HWND window) {
         app.desktop_mode_ = false; editor.desktop = false;
         if (!window) return 6540;
         app.closeCustomEditor();
+#ifdef __APPLE__
+        launch_options_store::setGameOptions(key, {});
+#endif
+    }
+    // "Co ta gra ma inaczej": a row per thing set for the game alone, undone and returned by one press; the set copied
+    // onto another game. The saves are one card with the last copy's date.
+    {
+        using launcher_state::GameChange;
+        Game first{9101, L"Hades"}, second{9102, L"Celeste"};
+        first.kind = second.kind = GameKind::steam; first.installed = second.installed = true;
+        const auto key = gameKey(first), other = gameKey(second);
+        app.settings_.fps_game_limits[key] = 40;
+        app.library_state_.launch_arguments[key] = L"-dx11 -skipintro";
+        app.library_state_.launch_flags[key] = launch_flag::log;
+        app.setLaunchScripts(key, {L"echo przed", {}, L"echo po"});
+        metadata::Override own; own.description = L"Mój opis"; own.genres = L"Roguelike";
+        app.metadata_overrides_.set(key, own);
+        for (const auto& [language, name] : {std::pair{i18n::Language::de, L"de"}, {i18n::Language::fr, L"fr"}}) { // The longest texts, to look at.
+            i18n::setLanguage(language);
+            bool drawn = true;
+            for (const auto& [tab, page] : {std::pair{ui::Tab::launch, L"launch"}, {ui::Tab::changes, L"changes"}, {ui::Tab::extras, L"saves"}, {ui::Tab::scripts, L"advanced"}}) {
+                app.openLaunchEditor(first, tab);
+                drawn = drawn && capture((std::wstring(L"properties-") + page + L"-" + name + L".png").c_str());
+                app.closeCustomEditor();
+            }
+            i18n::setLanguage(i18n::Language::pl);
+            if (!drawn) return 65309;
+        }
+        app.openLaunchEditor(first, ui::Tab::launch);
+        const int all = 6;
+        if (!editor.changes_offered || editor.changes_count != all || editor.links().back() != ui::Link::changes) { std::cerr << editor.changes_count << '\n'; return 65310; }
+        if (!capture(L"properties-launch-tv.png")) return 65311;
+        app.customEditorSpot(Item::page_link, static_cast<int>(editor.links().size()) - 1); app.customEditorAccept();
+        if (!editor.changes() || !editor.subpage() || static_cast<int>(editor.change_rows.size()) != all) return 65312;
+        if (!capture(L"properties-changes-tv.png")) return 65313;
+        const auto rowOf = [&](GameChange change) { return static_cast<int>(std::find(app.changes_.rows.begin(), app.changes_.rows.end(), change) - app.changes_.rows.begin()); };
+        const auto press = [&](GameChange change) { app.customEditorSpot(Item::change_undo, rowOf(change)); app.customEditorAccept(); };
+        press(GameChange::limit);
+        if (app.settings_.fps_game_limits.contains(key) || editor.changes_count != all - 1 || static_cast<int>(editor.change_rows.size()) != all ||
+            !editor.change_rows[static_cast<size_t>(rowOf(GameChange::limit))].undone) return 65314;
+        if (!capture(L"properties-changes-undone-tv.png")) return 65315;
+        press(GameChange::limit);
+        if (app.settings_.fps_game_limits[key] != 40 || editor.changes_count != all) return 65316;
+        press(GameChange::metadata);
+        if (app.metadata_overrides_.find(key)) return 65317;
+        press(GameChange::metadata);
+        if (const auto* back = app.metadata_overrides_.find(key); !back || back->description != L"Mój opis" || back->genres != L"Roguelike") return 65318;
+        press(GameChange::before); // Typed fields go with the panel.
+        if (!editor.fields[ui::before_field].empty() || !editor.dirty) return 65319;
+        press(GameChange::before);
+        press(GameChange::arguments);
+        app.customEditorFocus(Item::changes_copy); app.customEditorAccept();
+        if (app.changes_.copied.size() != 4 || app.changes_.copied_from != L"Hades" || !editor.changes_from.empty()) return 65320;
+        app.customEditorSave();
+        if (app.customEditorOpen() || app.library_state_.launch_arguments.contains(key) || !app.launchScripts(key) || app.launchScripts(key)->before != L"echo przed") return 65321;
+        // Another game: the copied set onto it.
+        app.openLaunchEditor(second, ui::Tab::changes);
+        if (!editor.changes() || editor.changes_count || editor.changes_from != L"Hades") return 65322;
+        app.customEditorFocus(Item::changes_paste);
+        if (editor.focus != Item::changes_paste || !capture(L"properties-changes-empty-tv.png")) return 65323;
+        app.customEditorAccept();
+        if (app.settings_.fps_game_limits[other] != 40 || !(app.launchFlags(second) & launch_flag::log) || editor.fields[ui::exited_field] != L"echo po" || editor.changes_count != 4) return 65324;
+        app.desktop_mode_ = editor.desktop = true;
+        bool window = capture(L"properties-changes-window.png");
+        const auto click = [&](Item item, int sub) {
+            app.paint();
+            const desktop_ui::SheetHit wanted{desktop_ui::SheetHit::Kind::action, static_cast<int>(item), sub};
+            const auto& spots = app.renderer_.desktopModalHotspots();
+            const auto spot = std::find_if(spots.begin(), spots.end(), [&](const auto& s) { return s.hit == wanted; });
+            if (spot == spots.end()) return false;
+            const float scale = app.renderer_.desktopViewport().scale;
+            app.desktopModalClick((spot->rect.left + spot->rect.right) * 0.5f * scale, (spot->rect.top + spot->rect.bottom) * 0.5f * scale, false);
+            return true;
+        };
+        window = window && click(Item::change_undo, rowOf(GameChange::limit)) && !app.settings_.fps_game_limits.contains(other);
+        app.customEditorTab(ui::Tab::launch); app.customEditorInsert(L"");
+        window = window && capture(L"properties-launch-window.png");
+        app.customEditorTab(ui::Tab::scripts);
+        window = window && capture(L"properties-advanced-window.png");
+        // The saves: one card, its date and its buttons.
+        app.saves_.loaded = true;
+        app.saves_.games[other] = {{L"20261224-201500", 1798143300, 2048, 3}, {L"20261220-101500", 1797761700, 2048, 3}};
+        app.customEditorTab(ui::Tab::extras);
+        window = window && editor.saves_status.starts_with(tr(L"Ostatnia kopia: ")) && editor.saves_status.find(L"2") != std::wstring::npos && capture(L"properties-saves-window.png");
+        app.desktop_mode_ = editor.desktop = false;
+        if (!window) return 65325;
+        if (!capture(L"properties-saves-tv.png")) return 65326;
+        const auto saves = [&] { const auto parts = editor.sections(); return std::count_if(parts.begin(), parts.end(), [](const auto& section) { return section.wide; }); }();
+        if (saves != 1 || editor.savesCount() < 2) return 65327;
+        app.customEditorTab(ui::Tab::scripts);
+        if (!capture(L"properties-advanced-tv.png")) return 65328;
+        if (!editor.note.empty()) return 65329; // A note belongs to its page.
+        app.closeCustomEditor();
+        app.saves_.loaded = false; app.saves_.games.erase(other);
+        app.changes_.copied.clear(); app.changes_.copied_from.clear();
+        for (const auto& id : {key, other}) {
+            app.settings_.fps_game_limits.erase(id); app.library_state_.launch_flags.erase(id); app.library_state_.launch_arguments.erase(id);
+            app.setLaunchScripts(id, {}); app.metadata_overrides_.erase(id);
+        }
     }
     // A DRM-free game: its file, options and working directory; the choice survives scans.
     {

@@ -306,6 +306,7 @@ private:
     void propsLoadMetadata(const Game& game);
     bool propsSaveMetadata();
     void propsRestoreMetadata();
+    void propsMetadataAgain(bool titled); // The fields after the overrides changed.
     void propsIdentify();
     void propsLoadArtwork(const Game& game);
     void propsArtAction(custom_game_ui::Item item);
@@ -502,7 +503,21 @@ private:
     void varsTyped();
     void varsDiscard();
     void varsClose();
+    // Właściwości gry → "Co ta gra ma inaczej" (game_changes.cpp): each setting as a text, empty as in the general ones.
+    void changesOpen();
+    std::wstring changeValue(launcher_state::GameChange change) const;
+    std::wstring changeText(launcher_state::GameChange change, const std::wstring& value) const;
+    bool changeSet(launcher_state::GameChange change, const std::wstring& value, const LaunchOptions* from = nullptr);
+    void changesRefresh();
+    void changesUndo();
+    void changesCopy();
+    void changesPaste();
+    std::wstring launchLimitBlocked(const custom_game_ui::State& ui) const;
 #ifndef _WIN32
+    std::wstring changesTool() const;
+    std::vector<std::string> changesCompat() const;
+    std::array<std::wstring, 2> compatEditorTexts(LaunchOptions options) const; // The DLLs and the text of these options.
+    std::array<std::wstring, 2> compatEditorDefaults() const;
     void varsSteamLoaded();
     void varsWrite(const std::string& text);
     std::vector<steam_game_config::Tool> steamGameTools(const std::string& chosen) const;

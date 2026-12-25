@@ -138,15 +138,14 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
         }
     }
     const unsigned bits = launchFlags(game);
-#ifdef __APPLE__
-    if (compatGame(game)) // Only DXMT can limit one here.
-#endif
     // Per-game FPS limit right in Launch properties (instead of digging into System → FPS i limiter).
     {
         Option limit{Kind::fps_limit, tr(L"Limit FPS")};
         if (const auto own = settings_.fps_game_limits.find(key); own != settings_.fps_game_limits.end()) limit.limit = own->second;
         ui.ring = custom_game_ui::ringOf(limit.limit);
         if (ui.ring == custom_game_ui::own_ring) limit.own = limit.limit;
+        limit.blocked = launchLimitBlocked(ui);
+        limit.value = tr(L"Własny limit tej gry zamiast globalnego.");
         if (settings_.fps_limiter && settings_.fps_limit) limit.value = std::wstring(tr(L"Limit globalny")) + L": " + std::to_wstring(settings_.fps_limit) + L" FPS";
         ui.options.push_back(std::move(limit));
     }
@@ -322,6 +321,13 @@ void Launcher::customEditorLimitChoose(int ring) {
     ui.focus = Item::option;
     ui.ring = std::clamp(ring, 0, custom_game_ui::own_ring);
     auto& option = ui.options[static_cast<size_t>(row)];
+    if (!option.blocked.empty()) {
+        ui.note = option.blocked;
+        ui.note_failed = true;
+        navigationBoundary();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (ui.ring == custom_game_ui::own_ring) {
         const auto display = display_mode::query(hwnd_);
         ui.limit_hz = display && display->hz ? display->hz : refresh_hz_;
@@ -682,6 +688,7 @@ void Launcher::launchChoicesSave(const std::string& key) {
         }
     }
     if (settings_changed) { settings_dirty_ = true; saveSettings(); }
+    if (custom_editor_.open) changesRefresh();
 }
 
 void Launcher::applyDisplayPlatformChange(const std::string& key) {

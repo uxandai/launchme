@@ -212,12 +212,14 @@ void Launcher::customEditorTab(custom_game_ui::Tab tab) {
     if (tab == custom_game_ui::Tab::extras && !ui.nfc_offered && ui.extra_rows.empty()) return;
     if (tab == custom_game_ui::Tab::music && !ui.music_offered) return;
     if (tab == custom_game_ui::Tab::variables && !ui.vars_offered) return;
+    if (tab == custom_game_ui::Tab::changes && !ui.changes_offered) return;
     const auto item = ui.tabItemOf(tab);
     if (ui.tab == tab && ui.focus == item) return;
     const bool changed = ui.tab != tab;
     if (changed) {
-        if (nfc_.pairing) { nfc_.pairing = false; ui.nfc_pairing = false; ui.note.clear(); }
-        ui.confirm_discard = false;
+        if (nfc_.pairing) nfc_.pairing = ui.nfc_pairing = false;
+        ui.note.clear(); // It was about the page left.
+        ui.confirm_discard = ui.note_failed = false;
         audio_.navigate();
     } else {
         audio_.navigate();
@@ -228,7 +230,9 @@ void Launcher::customEditorTab(custom_game_ui::Tab tab) {
     if (changed) {
         ui.flow_scroll = 0;
         ui.var_row = 0;
-        if (tab == custom_game_ui::Tab::variables) varsShow();
+        if (tab == custom_game_ui::Tab::variables || tab == custom_game_ui::Tab::changes) varsShow(); // A Steam game's options are Steam's.
+        ui.change_row = 0;
+        changesRefresh();
         if (tab == custom_game_ui::Tab::mods) modsPanelRefresh(true);
         if (tab == custom_game_ui::Tab::extras) { propsRefreshExtras(); nfcPanelRefresh(); }
         if (tab != custom_game_ui::Tab::music) musicTabStop(); // A track listened to stops with its tab.

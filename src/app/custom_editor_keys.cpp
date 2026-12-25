@@ -35,6 +35,7 @@ void Launcher::customEditorFocus(Item item) {
                                 item == Item::tab_music ? Tab::music :
                                 item == Item::tab_mods ? Tab::mods :
                                 item == Item::tab_variables ? Tab::variables :
+                                item == Item::tab_changes ? Tab::changes :
                                 item == Item::tab_scripts ? Tab::scripts : Tab::launch;
             customEditorTab(target);
         }
@@ -59,6 +60,8 @@ void Launcher::customEditorFocus(Item item) {
         if (item == Item::nfc_unbind && (ui.nfc_uid.empty() || ui.nfc_pairing)) return;
     }
     if ((item == Item::var_tool || item == Item::var_card) && (!ui.variables() || (item == Item::var_card && ui.var_rows.empty()))) return;
+    if ((item == Item::change_undo || item == Item::changes_copy || item == Item::changes_paste) &&
+        (!ui.changes() || (item == Item::change_undo && ui.change_rows.empty()) || (item == Item::changes_copy && !ui.changes_count) || (item == Item::changes_paste && ui.changes_from.empty()))) return;
     if (item == Item::mods_open && !ui.mod_target.empty()) return;
     if (item == Item::mods_open || item == Item::mods_folder || custom_game_ui::modItem(item)) { // The Mody tab's folder and its rows.
         if (!ui.mods()) return;
@@ -96,6 +99,7 @@ void Launcher::customEditorSpot(Item item, int sub) {
     else if (item == Item::music_row || item == Item::music_use) ui.music_row = sub;
     else if (item == Item::chip) ui.chip = sub;
     else if (item == Item::var_card) ui.var_row = sub;
+    else if (item == Item::change_undo) ui.change_row = sub;
     else if (item == Item::page_link) ui.link = sub;
     if (ui.focus != item) customEditorFocus(item);
     else if (other) { ui.confirm_remove = false; audio_.navigate(); }
@@ -115,7 +119,7 @@ void Launcher::customEditorReveal() {
 
 bool Launcher::customEditorScroll(float notches) {
     auto& ui = custom_editor_;
-    if (!ui.variables() && !ui.mods()) return false;
+    if (!ui.variables() && !ui.mods() && !ui.changes()) return false;
     const auto& sizes = desktop_mode_ ? custom_game_ui::desktop_flow : custom_game_ui::tv_flow;
     const auto view = custom_game_ui::Layout::of(ui, 1600, 900).flowView();
     ui.flow_scroll -= notches * (sizes.row + sizes.gap);
@@ -184,7 +188,7 @@ void Launcher::customEditorLink(int index) {
     const auto links = custom_editor_.links();
     if (index < 0 || index >= static_cast<int>(links.size())) return;
     const auto link = links[static_cast<size_t>(index)];
-    const auto page = link == Link::music ? Tab::music : link == Link::variables ? Tab::variables : Tab::scripts;
+    const auto page = link == Link::music ? Tab::music : link == Link::variables ? Tab::variables : link == Link::changes ? Tab::changes : Tab::scripts;
     if (link != Link::collections && link != Link::screenshots) {
         customEditorTab(page);
         customEditorMove(0, 1); // On its first thing.
@@ -204,7 +208,7 @@ void Launcher::customEditorPageBack() {
     auto& ui = custom_editor_;
     if (!ui.subpage()) return;
     using custom_game_ui::Link;
-    const auto link = ui.music() ? Link::music : ui.variables() ? Link::variables : Link::advanced;
+    const auto link = ui.music() ? Link::music : ui.variables() ? Link::variables : ui.changes() ? Link::changes : Link::advanced;
     customEditorTab(ui.mainOf(ui.tab));
     const auto links = ui.links();
     if (const auto at = std::find(links.begin(), links.end(), link); at != links.end()) customEditorSpot(Item::page_link, static_cast<int>(at - links.begin()));
@@ -270,7 +274,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
     } else if (editing_field) {
         auto& text = ui.fields[index];
         ui.caret = std::min(ui.caret, text.size());
-        const auto edited = [&] { ui.error.clear(); ui.dirty |= index != custom_game_ui::music_query_field; ui.confirm_discard = false; if (index == custom_game_ui::wine_field) varsFill(); InvalidateRect(hwnd_, nullptr, FALSE); };
+        const auto edited = [&] { ui.error.clear(); ui.dirty |= index != custom_game_ui::music_query_field; ui.confirm_discard = false; if (index == custom_game_ui::wine_field) varsFill(); changesRefresh(); InvalidateRect(hwnd_, nullptr, FALSE); };
         switch (key) {
         case 'V': if (control) { customEditorPaste(); return; } break;
         case 'A':
@@ -367,6 +371,7 @@ void Launcher::customEditorAccept() {
     case Item::chip:
         ui.fields[custom_game_ui::arguments_field] = custom_game_ui::switchChip(ui.fields[custom_game_ui::arguments_field], static_cast<size_t>(ui.chip));
         ui.dirty = true; ui.error.clear();
+        changesRefresh();
         audio_.navigate();
         InvalidateRect(hwnd_, nullptr, FALSE);
         break;
@@ -400,6 +405,10 @@ void Launcher::customEditorAccept() {
     case Item::nfc_unbind: nfcPanelUnbind(); break;
     case Item::nfc_suspend: nfcPanelToggleSuspend(); break;
     case Item::tab_variables: customEditorTab(custom_game_ui::Tab::variables); break;
+    case Item::tab_changes: customEditorTab(custom_game_ui::Tab::changes); break;
+    case Item::change_undo: changesUndo(); break;
+    case Item::changes_copy: changesCopy(); break;
+    case Item::changes_paste: changesPaste(); break;
     case Item::var_tool: customEditorDropdown(Item::var_tool, 0); break;
     case Item::var_card: varsAccept(); break;
     case Item::mods_open: modsPanelOpenFolder(); break;
@@ -485,6 +494,11 @@ void Launcher::customEditorClick(float x, float y) {
     }
     if (*hit == custom_game_ui::Item::var_card) {
         customEditorSpot(*hit, custom_game_ui::Layout::of(custom_editor_, view.width, view.height).varAt(x, y));
+        customEditorAccept();
+        return;
+    }
+    if (*hit == custom_game_ui::Item::change_undo) {
+        customEditorSpot(*hit, custom_game_ui::Layout::of(custom_editor_, view.width, view.height).changeAt(x, y));
         customEditorAccept();
         return;
     }

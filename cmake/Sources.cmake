@@ -301,6 +301,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/my_games.cpp
     src/app/custom_editor_keys.cpp
     src/app/launch_choices.cpp
+    src/app/game_changes.cpp
     src/app/game_variables.cpp
     src/app/my_games_identify.cpp
     src/app/background_identify.cpp

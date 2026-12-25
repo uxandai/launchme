@@ -7,6 +7,8 @@
 //   and the NFC cartridge controls below them.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
+#include "save_center_internal.hpp"
+#include "../model/counts.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../library/steam_stats.hpp"
 #include "../platform/text_encoding.hpp"
@@ -47,8 +49,10 @@ void Launcher::propsPanelOpen(const Game& game, Tab initial_tab) {
     ui.artwork_offered = true;
     propsLoadMetadata(game);
     propsLoadArtwork(game);
+    if (runtime_started_) saveCenterLoad(false); // When the last copy was made.
     propsRefreshExtras();
     musicTabOpen();
+    changesOpen();
     ui.collections.clear(); // Named on the row that changes them.
     for (const auto& collection : settings_collections_)
         if (collectionContains(library_state_.collections, account_, collection, game, &smart_members_)) ui.collections += (ui.collections.empty() ? L"" : L", ") + collection.name;
@@ -190,19 +194,25 @@ void Launcher::propsRestoreMetadata() {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    propsMetadataAgain(titled);
+    ui.note = tr(L"Przywrócono automatyczne metadane");
+    ui.note_failed = false;
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::propsMetadataAgain(bool titled) {
+    auto& ui = custom_editor_;
+    const auto key = ui.flags_key;
     if (titled) forgetTitleLookups(key);
     desktopMetadataChanged();
-    // Refresh the game's fields with automatic metadata.
     Game refreshed = launch_choices_.game;
     for (const auto* games : {&public_library_, &private_category_.games, &grouped_library_})
         for (const auto& item : *games) if (gameKey(item) == key) { refreshed = item; break; }
     launch_choices_.game = refreshed;
     ui.title = refreshed.name;
     propsLoadMetadata(refreshed);
-    ui.note = tr(L"Przywrócono automatyczne metadane");
-    ui.note_failed = false;
-    audio_.context();
-    InvalidateRect(hwnd_, nullptr, FALSE);
+    changesRefresh();
 }
 
 void Launcher::propsIdentify() {
@@ -304,42 +314,19 @@ void Launcher::propsRefreshExtras() {
     ui.extra_rows.clear();
     if (!ui.open || !ui.flags) return;
     const auto& game = launch_choices_.game;
-    // Emulated games: Launchme copies the emulator's save files itself; PC games: Ludusavi.
-    const bool emulated = game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC" && !game.rom.empty();
-    const bool ready = emulated || !ludusaviProgram().empty();
-    ui.extra_rows.push_back({
-        ExtraRow::Kind::save_backup,
-        emulated ? tr(L"Kopia zapisów") : tr(L"Kopia zapisów (Ludusavi)"),
-        emulated ? tr(L"Kopiuje pliki zapisów z emulatora do kopii Launchme.") :
-        ready ? tr(L"Tworzy lokalną kopię stanów gry przez Ludusavi.") : tr(L"Ludusavi nie jest jeszcze zainstalowane."),
-        ready ? tr(L"Utwórz kopię") : tr(L"Pobierz Ludusavi"),
-        false, false, true
-    });
-    if (ready) {
-        ui.extra_rows.push_back({
-            ExtraRow::Kind::save_restore,
-            emulated ? tr(L"Przywróć zapisy") : tr(L"Przywróć zapisy (Ludusavi)"),
-            tr(L"Przywraca ostatnią lokalną kopię stanów gry."),
-            tr(L"Przywróć…"),
-            false, false, sessionState(game) == SessionState::none
-        });
-    }
-    ui.extra_rows.push_back({
-        ExtraRow::Kind::save_center,
-        tr(L"Wszystkie kopie zapisów"),
-        tr(L"Kopie zapisów tej gry, przywracanie i chmura."),
-        tr(L"Otwórz"),
-        false, false, true
-    });
-    if (aureliaCloudFor(game)) {
-        ui.extra_rows.push_back({
-            ExtraRow::Kind::aurelia_cloud,
-            tr(L"Zapisy w chmurze · Aurelia"),
-            tr(L"Synchronizacja i historia zapisów w chmurze Aurelii."),
-            tr(L"Otwórz"),
-            false, false, true
-        });
-    }
+    // The saves: one card with its buttons. Emulated games: Launchme copies the emulator's save files itself; PC games: Ludusavi.
+    const bool ready = ownSaves(game) || !ludusaviProgram().empty();
+    const auto saved = saveStatus(game);
+    const int copies = saved.own + saved.ludusavi;
+    ui.saves_title = tr(L"Kopie zapisów");
+    ui.saves_status = saved.last ? tr(L"Ostatnia kopia: ") + save_center::whenLabel(saved.last) + L" · " + counts::backups(static_cast<size_t>(copies)) :
+                      !ready ? std::wstring(tr(L"Kopie robi Ludusavi, a nie ma go jeszcze na tym komputerze.")) :
+                      saves_.loading ? std::wstring(tr(L"Sprawdzanie kopii…")) : std::wstring(tr(L"Tej gry nie ma jeszcze w kopiach."));
+    ui.extra_rows.push_back({ExtraRow::Kind::save_backup, tr(L"Kopia zapisów"), {}, ready ? tr(L"Utwórz kopię") : tr(L"Pobierz Ludusavi")});
+    if (ready) ui.extra_rows.push_back({ExtraRow::Kind::save_restore, tr(L"Przywróć zapisy"), {}, tr(L"Przywróć…"), false, false,
+                                        sessionState(game) == SessionState::none && (copies || !saves_.loaded)});
+    ui.extra_rows.push_back({ExtraRow::Kind::save_center, tr(L"Wszystkie kopie zapisów"), {}, tr(L"Wszystkie kopie")});
+    if (aureliaCloudFor(game)) ui.extra_rows.push_back({ExtraRow::Kind::aurelia_cloud, tr(L"Zapisy w chmurze · Aurelia"), {}, tr(L"Chmura")});
     const struct { ShortcutPlace place; ExtraRow::Kind kind; } places[] = {
         {ShortcutPlace::desktop, ExtraRow::Kind::shortcut_desktop},
         {ShortcutPlace::menu, ExtraRow::Kind::shortcut_menu},
@@ -385,7 +372,7 @@ void Launcher::propsExtraAccept(int row) {
         openSaveCenter(&game);
         return;
     case ExtraRow::Kind::save_backup:
-        if (ludusaviProgram().empty() && !(game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC" && !game.rom.empty())) {
+        if (ludusaviProgram().empty() && !ownSaves(game)) {
             openLudusavi();
             ui.note = tr(L"Pobieranie Ludusavi…");
         } else {

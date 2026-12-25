@@ -85,6 +85,7 @@ void Launcher::saveCenterLoad(bool force) {
             s.loaded = true; s.loading = false;
             if (std::exchange(s.again, false)) { app.saveCenterLoad(true); return; }
             if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
+            if (app.custom_editor_.open) app.propsRefreshExtras(); // The last copy's date.
             InvalidateRect(app.hwnd_, nullptr, FALSE);
         });
     }, workFailed([generation](Launcher& app) {

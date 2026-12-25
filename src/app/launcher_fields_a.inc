@@ -952,6 +952,7 @@
     bool settings_secret_selected_ = false;
     bool settings_secret_cancel_ = false; // The key/text dialog's Cancel has the focus (Left), else Save.
     bool settings_secret_browse_ = false; // Import-path dialog: Browse, before Cancel and Save.
+    launcher_state::GameChanges changes_; // "Co ta gra ma inaczej" of the panel's game, and the set copied from one.
     // The innermost page was opened from outside Settings (a game's "Proton / Wine…"): Back from it
     // leaves Settings instead of showing the page's parent.
     bool settings_page_exits_ = false;
