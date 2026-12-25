@@ -58,6 +58,16 @@ void Renderer::setCaseSide(const std::string& key, ImageBytes pixels) {
     createBitmap(case_side_);
 }
 
+void Renderer::setCaseMedium(const std::string& key, ImageBytes pixels, std::optional<media_relief::Tint> shell) {
+    if (key != case_medium_key_) { case_medium_ = {}; case_medium_key_ = key; case_medium_shell_.reset(); }
+    if (!pixels || pixels->empty() || case_medium_.pixels == pixels) return;
+    case_medium_ = {};
+    case_medium_.pixels = std::move(pixels);
+    case_medium_.short_edge = 1024;
+    case_medium_shell_ = shell;
+    createBitmap(case_medium_);
+}
+
 void Renderer::setManualPage(int page, ImageBytes pixels) {
     if (page < 0 || !pixels || pixels->empty()) return;
     if (manual_pages_.size() != manual_slots) { manual_pages_.assign(manual_slots, {}); manual_page_numbers_.assign(manual_slots, -1); }
@@ -134,7 +144,7 @@ Renderer::BoxShape Renderer::boxShape(const std::string& key, const game_case::K
     float side = ratio(case_side_, case_side_key_);
     if (side > 1) side = 1 / side;
     const float face = front > 0 ? front : back;
-    if (library_view::boxOf(context_->library_options) != library_view::Box::big_box && kind.media == game_case::Media::disc && face > 0.66f && face < 0.745f && (side == 0 || side < 0.105f)) {
+    if ((context_->showcase || library_view::boxOf(context_->library_options) != library_view::Box::big_box) && kind.media == game_case::Media::disc && face > 0.66f && face < 0.745f && (side == 0 || side < 0.105f)) {
         shape.kind.package = game_case::Package::keep_case;
         shape.kind.style = game_case::Style::plain;
         shape.aspect = 0.711f; shape.depth = 0.074f;
@@ -143,6 +153,22 @@ Renderer::BoxShape Renderer::boxShape(const std::string& key, const game_case::K
     if (face > 0) shape.aspect = std::clamp(face, 0.60f, 1.60f);
     if (side > 0 && side < 0.45f) shape.depth = std::clamp(side, 0.05f, 0.30f);
     return shape;
+}
+
+ComPtr<ID2D1Bitmap> Renderer::paintFace(float width, float height, const std::function<void()>& draw) {
+    ComPtr<ID2D1BitmapRenderTarget> surface;
+    const auto pixels = D2D1::SizeU(static_cast<UINT32>(width), static_cast<UINT32>(height));
+    if (FAILED(target_->CreateCompatibleRenderTarget(D2D1::SizeF(width, height), pixels, surface.GetAddressOf()))) return {};
+    ComPtr<ID2D1RenderTarget> main = target_;
+    target_ = surface;
+    surface->BeginDraw();
+    surface->SetTransform(D2D1::Matrix3x2F::Identity());
+    draw();
+    const HRESULT done = surface->EndDraw();
+    target_ = main;
+    ComPtr<ID2D1Bitmap> bitmap;
+    if (FAILED(done) || FAILED(surface->GetBitmap(bitmap.GetAddressOf()))) return {};
+    return bitmap;
 }
 
 // The three printed faces of the focused game's case, drawn again when what they show changes.
@@ -191,22 +217,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     const float rim = keep ? boxBorder(look) : 0;
     const float tall = std::clamp(std::round(viewport_.height * viewport_.scale * 0.85f), 1024.0f, 1600.0f);
     const float wide = std::round(tall * aspect);
-    // Each face on a surface of its own; the renderer's helpers draw on target_, so it is the surface meanwhile.
-    const auto paint = [&](float w, float h, const auto& draw) -> ComPtr<ID2D1Bitmap> {
-        ComPtr<ID2D1BitmapRenderTarget> surface;
-        const auto pixels = D2D1::SizeU(static_cast<UINT32>(w), static_cast<UINT32>(h));
-        if (FAILED(target_->CreateCompatibleRenderTarget(D2D1::SizeF(w, h), pixels, surface.GetAddressOf()))) return {};
-        ComPtr<ID2D1RenderTarget> main = target_;
-        target_ = surface;
-        surface->BeginDraw();
-        surface->SetTransform(D2D1::Matrix3x2F::Identity());
-        draw(w, h);
-        const HRESULT done = surface->EndDraw();
-        target_ = main;
-        ComPtr<ID2D1Bitmap> bitmap;
-        if (FAILED(done) || FAILED(surface->GetBitmap(bitmap.GetAddressOf()))) return {};
-        return bitmap;
-    };
+    const auto paint = [&](float w, float h, const auto& draw) { return paintFace(w, h, [&] { draw(w, h); }); };
     const auto artBitmap = [&](Cover& image) { return frozen && grayBrush(image) ? image.gray_bitmap.Get() : image.bitmap.Get(); };
     // The game's art over a part of a face, as the shelf prints it (a square cover centred over its own blur).
     const auto print = [&](D2D1_RECT_F r, float face_aspect, float opacity) {
@@ -399,11 +410,7 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
     const float cx = (front.left + front.right) * 0.5f, cy = (front.top + front.bottom) * 0.5f;
 
     // A soft shadow on the floor under it.
-    for (int layer = 5; layer >= 1; --layer) {
-        const float spread = layer * fw * 0.05f;
-        brush(gray(0, 0.05f * alpha));
-        target_->FillEllipse(D2D1::Ellipse({cx, front.bottom + fh * 0.03f}, fw * 0.55f + spread, fh * 0.02f + spread * 0.16f), solid_.Get());
-    }
+    softEllipse({cx, front.bottom + fh * 0.012f}, fw * 0.70f, fh * 0.052f, 0.42f * alpha, 0.35f);
 
     if (boxesIn3d()) {
         // Drawn at the size it rests at (sharp there), scaled while it comes in.
@@ -496,25 +503,49 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
     target_->SetTransform(base);
 }
 
-// What the game came on, beside the foot of its box: a cartridge or a diskette leaning in front of it, a disc
-// showing from behind it.
-void Renderer::drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float lean_x, float lean_y, float alpha) {
+// What the game came on, beside the foot of its box: a cartridge or a diskette standing in front of it, turning with it, a
+// disc showing from behind it. `showcase`: on the home, larger, its right edge there.
+void Renderer::drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, const big_box::State& state, float alpha, float showcase) {
     const auto& game = card.game;
     const float h = front.bottom - front.top;
+    const float lean_x = std::clamp(state.lean_x * 0.7f + std::sin(state.yaw - big_box::rest_yaw) * 0.6f, -1.0f, 1.0f);
+    const float lean_y = std::clamp(-state.lean_y * 0.7f - state.pitch, -1.0f, 1.0f);
     auto* art = selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] :
                 selected_ < covers_.size() && covers_[selected_].bitmap ? &covers_[selected_] : nullptr;
+    auto* own_scan = case_medium_key_ == gameKey(game) && case_medium_.bitmap ? &case_medium_ : nullptr;
     const bool frozen = sessionOf(game) == SessionState::frozen;
     if (game_case::bareDisc(kind)) {
-        auto* scan = selected_ < discs_.size() && discs_[selected_].bitmap ? &discs_[selected_] : nullptr;
-        const float radius = h * (kind.style == game_case::Style::gamecube ? 0.17f : 0.255f);
-        drawGameDisc(front.right - radius * 0.06f, front.bottom - radius - h * 0.02f, radius, alpha, 14 + lean_x * 55, art, scan, frozen, game.name);
+        auto* scan = selected_ < discs_.size() && discs_[selected_].bitmap ? &discs_[selected_] : own_scan;
+        const bool small_one = kind.style == game_case::Style::gamecube;
+        const float radius = showcase > 0 ? viewport_.height * (small_one ? 0.145f : kind.package == game_case::Package::big_box ? 0.199f : 0.213f) : h * (small_one ? 0.17f : 0.255f);
+        const auto centre = showcase > 0 ? D2D1::Point2F(showcase - radius, front.bottom - viewport_.height * 0.041f - radius)
+                                         : D2D1::Point2F(front.right - radius * 0.06f, front.bottom - radius - h * 0.02f);
+        drawGameDisc(centre.x, centre.y, radius, alpha, 14 + lean_x * 55, art, scan, frozen, game.name);
         return;
     }
-    const float aspect = media_relief::aspect(kind.shape), w = h * 0.29f * std::sqrt(aspect), mh = w / aspect;
-    const auto centre = D2D1::Point2F(front.right + w * 0.08f, front.bottom - mh * 0.44f);
+    const float aspect = media_relief::aspect(kind.shape);
+    float w = (showcase > 0 ? viewport_.height * 0.29f : h * 0.33f) * std::sqrt(aspect), mh = w / aspect;
+    const auto platform = activePlatformName(game);
+    if (boxesIn3d()) {
+        const float cx = showcase > 0 ? showcase - w * 0.5f : front.right + w * 0.10f, foot = front.bottom + h * 0.035f;
+        MediumStand stand;
+        stand.yaw = -0.36f + state.shownYaw() - big_box::rest_yaw;
+        stand.pitch = 0.07f + state.shownPitch();
+        stand.rest = mh; stand.alpha = alpha; stand.floor = 0.30f;
+        stand.scan = own_scan; stand.shell = own_scan ? case_medium_shell_ : std::nullopt;
+        const auto of = [](const Cover* image) { return std::to_string(reinterpret_cast<uintptr_t>(image ? image->bitmap.Get() : nullptr)); };
+        stand.key = gameKey(game) + "|" + of(art) + "|" + of(own_scan) + "|" + std::to_string(static_cast<int>(kind.style)) + (frozen ? "f" : "") +
+                    (art ? std::to_string(static_cast<int>(reveal(*art) * 100)) : std::string{});
+        medium_stand_ = stand;
+        drawGameCartridge(D2D1::RectF(cx - w * 0.5f, foot - mh, cx + w * 0.5f, foot), 1, kind, platform, art, frozen, game.name, lean_x, lean_y);
+        medium_stand_.reset();
+        return;
+    }
+    if (showcase <= 0) { w *= 0.88f; mh *= 0.88f; }
+    const auto centre = showcase > 0 ? D2D1::Point2F(showcase - w * 0.52f, front.bottom - mh * 0.44f) : D2D1::Point2F(front.right + w * 0.08f, front.bottom - mh * 0.44f);
     D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
     target_->SetTransform(D2D1::Matrix3x2F::Rotation(7, centre) * base);
-    drawGameCartridge(D2D1::RectF(centre.x - w * 0.5f, centre.y - mh * 0.5f, centre.x + w * 0.5f, centre.y + mh * 0.5f), alpha, kind, activePlatformName(game), art, frozen, game.name, lean_x, lean_y);
+    drawGameCartridge(D2D1::RectF(centre.x - w * 0.5f, centre.y - mh * 0.5f, centre.x + w * 0.5f, centre.y + mh * 0.5f), alpha, kind, platform, art, frozen, game.name, lean_x, lean_y);
     target_->SetTransform(base);
 }
 
@@ -524,7 +555,7 @@ void Renderer::drawLibraryBigBox() {
     const auto& card = (*cards_)[selected_];
     const auto& game = card.game;
     const auto platform = activePlatformName(game);
-    const auto kind = big_box::kindOf(platform, context_->library_options.box);
+    const auto kind = big_box::kindOf(platform, game.rom, context_->library_options.box);
     const auto* info = context_->preview;
     const float fade = smoothFade(detail_), left = layout.infoLeft(), width = layout.infoWidth();
 
@@ -559,27 +590,26 @@ void Renderer::drawLibraryBigBox() {
     drawFocusedBox(card, fade, true);
 }
 
-void Renderer::drawFocusedBox(const GameCard& card, float fade, bool medium) {
+// `showcase`: on Gablota, in its place there.
+void Renderer::drawFocusedBox(const GameCard& card, float fade, bool medium, const showcase_layout::Layout* showcase) {
     const auto& game = card.game;
-    const auto kind = big_box::kindOf(activePlatformName(game), library_view::boxOf(context_->library_options));
+    const auto kind = big_box::kindOf(activePlatformName(game), game.rom, showcase ? library_view::Box::automatic : library_view::boxOf(context_->library_options));
     const float launch = smoothFade(context_->launch_progress);
     const auto state = context_->big_box && context_->big_box->key == gameKey(game) ? *context_->big_box : big_box::State{};
     auto shape = boxShape(gameKey(game), kind);
-    const auto rest = big_box::place(context_->library_options, viewport_.width, viewport_.height, context_->album_slanted, shape.kind, shape.aspect);
+    const auto rest = showcase ? showcase->box(shape.kind, shape.aspect) : big_box::place(context_->library_options, viewport_.width, viewport_.height, context_->album_slanted, shape.kind, shape.aspect);
     shape.rest = rest.bottom - rest.top;
     const float grow = 1 + 0.03f * launch - 0.05f * (1 - fade), cx = (rest.left + rest.right) * 0.5f;
     const float hw = (rest.right - rest.left) * 0.5f * grow, h = (rest.bottom - rest.top) * grow;
     const auto front = D2D1::RectF(cx - hw, rest.bottom - h, cx + hw, rest.bottom);
-    if (!flipped() && createShelfResources() && shelf_glow_) { // A soft light on the wall behind it.
+    if (!showcase && !flipped() && createShelfResources() && shelf_glow_) { // A soft light on the wall behind it.
         const float reach = h * 0.95f, middle = rest.bottom - h * 0.5f;
         shelf_glow_->SetCenter({cx, middle}); shelf_glow_->SetRadiusX(reach * 1.25f); shelf_glow_->SetRadiusY(reach);
         shelf_glow_->SetOpacity(fade * (1 - launch));
         target_->FillRectangle(D2D1::RectF(cx - reach * 1.25f, middle - reach, cx + reach * 1.25f, middle + reach), shelf_glow_.Get());
     }
-    const float lean_x = std::clamp(state.lean_x * 0.7f + std::sin(state.yaw - big_box::rest_yaw) * 0.6f, -1.0f, 1.0f);
-    const float lean_y = std::clamp(-state.lean_y * 0.7f - state.pitch, -1.0f, 1.0f);
     const bool behind = game_case::bareDisc(kind);
-    if (medium && behind) drawBoxMedium(card, kind, front, lean_x, lean_y, fade);
+    if (medium && behind) drawBoxMedium(card, kind, front, state, fade, showcase ? showcase->mediumRight() : 0);
     drawBoxInRound(card, shape, front, state.shownYaw(), state.shownPitch(), fade);
-    if (medium && !behind) drawBoxMedium(card, kind, front, lean_x, lean_y, fade);
+    if (medium && !behind) drawBoxMedium(card, kind, front, state, fade, showcase ? showcase->mediumRight() : 0);
 }

@@ -15,18 +15,130 @@ V3 operator*(V3 a, float k) { return {a.x * k, a.y * k, a.z * k}; }
 V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 V3 unit(V3 a) { const float l = std::sqrt(dot(a, a)); return l > 0 ? a * (1 / l) : V3{0, 0, -1}; }
-float mm(const Pose& pose) { return pose.height / (pose.make == Make::carton ? 240.0f : pose.make == Make::jewel ? 125.0f : 190.0f); }
+float mm(const Pose& pose) { return pose.height / (pose.make == Make::medium ? media_relief::measure(pose.thing).h : pose.make == Make::carton ? 240.0f : pose.make == Make::jewel ? 125.0f : 190.0f); }
 
 // One point of the outline: which way it faces, its corner, and whether it lies on the spine's side (0) or has a rim (1).
 struct Edge { float cx, cy, dx, dy, rim; };
 struct Ring { float inset_rim, z_rim, inset_spine, z_spine; };
+// A medium: its face raised as the relief says, cut along its outline on a fine grid, a wall round it and a plain back.
+std::vector<Vertex> mediumShape(const Pose& pose) {
+    namespace relief = media_relief;
+    const auto size = relief::measure(pose.thing);
+    const float deep = thickness(pose.thing), k = mm(pose), turn = std::min(deep * 0.30f, 1.4f);
+    const int nx = 156, ny = std::max(48, static_cast<int>(std::lround(156 * size.h / size.w)));
+    struct Node { float x, y, out, front, back; };
+    std::vector<Node> nodes(static_cast<size_t>(nx + 3) * (ny + 3));
+    const auto sample = [&](float x, float y) {
+        const auto s = relief::detail::at(pose.thing, x, y);
+        // Past the outline the relief says nothing: the edge keeps its lowest height.
+        return Node{x, y, s.outline, std::max(s.height, -deep * 0.42f), relief::detail::rounded(s.outline, turn)};
+    };
+    for (int j = 0; j < ny + 3; ++j) for (int i = 0; i < nx + 3; ++i)
+        nodes[static_cast<size_t>(j) * (nx + 3) + i] = sample((static_cast<float>(i) - 1) * size.w / nx, (static_cast<float>(j) - 1) * size.h / ny);
+    std::vector<Vertex> out;
+    const float hw = size.w * 0.5f, hh = size.h * 0.5f, hd = deep * 0.5f;
+    const auto put = [&](const Node& n, float z, V3 normal, float part, float u, float v) {
+        out.push_back({(n.x - hw) * k, (n.y - hh) * k, z * k, normal.x, normal.y, normal.z, u, v, part});
+    };
+    const auto lean = [&](const Node& n) { // The back's normal, from its rounded edge.
+        const float d = 0.12f;
+        const auto h = [&](float x, float y) { return relief::detail::rounded(relief::detail::at(pose.thing, x, y).outline, turn); };
+        if (n.out < -turn - d) return V3{0, 0, 1};
+        return unit({-(h(n.x + d, n.y) - h(n.x - d, n.y)) / (2 * d), -(h(n.x, n.y + d) - h(n.x, n.y - d)) / (2 * d), 1});
+    };
+    for (int j = 0; j < ny + 2; ++j) for (int i = 0; i < nx + 2; ++i) {
+        const Node* corner[4]{&nodes[static_cast<size_t>(j) * (nx + 3) + i], &nodes[static_cast<size_t>(j) * (nx + 3) + i + 1],
+                              &nodes[static_cast<size_t>(j + 1) * (nx + 3) + i + 1], &nodes[static_cast<size_t>(j + 1) * (nx + 3) + i]};
+        std::array<Node, 8> polygon; std::array<bool, 8> cut{}; size_t count = 0;
+        for (int c = 0; c < 4; ++c) {
+            const Node &a = *corner[c], &b = *corner[(c + 1) % 4];
+            if (a.out < 0) { polygon[count] = a; cut[count++] = false; }
+            if ((a.out < 0) != (b.out < 0)) {
+                float t0 = 0, t1 = 1; // The outline between them, by halving: it may be bent.
+                Node m = a;
+                for (int s = 0; s < 9; ++s) {
+                    const float t = (t0 + t1) * 0.5f;
+                    m = sample(std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t));
+                    ((m.out < 0) == (a.out < 0) ? t0 : t1) = t;
+                }
+                m.back = -turn;
+                polygon[count] = m; cut[count++] = true;
+            }
+        }
+        if (count < 3) continue;
+        for (size_t c = 1; c + 1 < count; ++c)
+            for (const size_t q : {size_t{0}, c, c + 1}) put(polygon[q], -hd - polygon[q].front, {0, 0, -1}, part_front, polygon[q].x / size.w, polygon[q].y / size.h);
+        for (size_t c = 1; c + 1 < count; ++c)
+            for (const size_t q : {size_t{0}, c, c + 1}) put(polygon[q], hd + polygon[q].back, lean(polygon[q]), part_back, polygon[q].x / size.w, polygon[q].y / size.h);
+        for (size_t c = 0; c < count; ++c) {
+            const size_t e = (c + 1) % count;
+            if (!cut[c] || !cut[e]) continue;
+            const auto outward = [&](const Node& n) {
+                const float d = 0.25f;
+                const auto o = [&](float x, float y) { return relief::detail::at(pose.thing, x, y).outline; };
+                return unit({o(n.x + d, n.y) - o(n.x - d, n.y), o(n.x, n.y + d) - o(n.x, n.y - d), 0});
+            };
+            const V3 na = outward(polygon[c]), nb = outward(polygon[e]);
+            const bool foot = na.y + nb.y > 1.6f; // Its lower edge: where the contacts are.
+            const float part = foot ? part_spine : part_side;
+            const auto wall = [&](const Node& n, V3 normal, bool back) { put(n, back ? hd + n.back : -hd - n.front, normal, part, n.x / size.w, back ? 1.0f : 0.0f); };
+            wall(polygon[c], na, false); wall(polygon[e], nb, false); wall(polygon[c], na, true);
+            wall(polygon[e], nb, false); wall(polygon[e], nb, true); wall(polygon[c], na, true);
+        }
+    }
+    return out;
+}
+}
+
+float thickness(media_relief::Shape shape) {
+    using media_relief::Shape;
+    switch (shape) {
+    case Shape::n64: return 18.5f;
+    case Shape::snes: return 20;
+    case Shape::nes: return 17;
+    case Shape::gameboy: return 7.8f;
+    case Shape::gba: return 8;
+    case Shape::mega: return 17;
+    case Shape::card: return 3.3f;
+    case Shape::ds: return 3.8f;
+    case Shape::floppy35: return 3.3f;
+    case Shape::umd: return 4.2f;
+    case Shape::famicom: return 17;
+    case Shape::atari: return 19;
+    case Shape::gbc: return 7.8f;
+    case Shape::n3ds: return 3.8f;
+    case Shape::vita: return 2.2f;
+    case Shape::cassette: return 10.5f;
+    case Shape::hucard: return 2.1f;
+    case Shape::aes: return 31;
+    case Shape::fds: return 4;
+    default: return 1.6f;
+    }
+}
+
+Surface surface(media_relief::Shape shape, int side) {
+    const auto made = media_relief::build(shape, side);
+    const int edge = static_cast<int>(std::lround(media_relief::margin(shape) * made.scale));
+    Surface out;
+    out.width = std::max(1, made.w - 2 * edge); out.height = std::max(1, made.h - 2 * edge);
+    out.relief.resize(static_cast<size_t>(out.width) * out.height * 4); out.material.resize(out.relief.size());
+    const auto pack = [](float v) { return static_cast<uint8_t>(std::clamp(v * 255.0f + 0.5f, 0.0f, 255.0f)); };
+    for (int y = 0; y < out.height; ++y) for (int x = 0; x < out.width; ++x) {
+        const auto& p = made.points[static_cast<size_t>(y + edge) * made.w + x + edge];
+        const size_t i = (static_cast<size_t>(y) * out.width + x) * 4;
+        out.relief[i] = pack(p.shade); out.relief[i + 1] = pack(0.5f + p.ny / relief_lean * 0.5f); out.relief[i + 2] = pack(0.5f + p.nx / relief_lean * 0.5f); out.relief[i + 3] = 255;
+        out.material[i] = p.surface == media_relief::film ? 255 : p.surface == media_relief::hole ? 128 : 0;
+        out.material[i + 1] = p.surface == media_relief::steel ? 255 : 0; out.material[i + 2] = pack(p.label); out.material[i + 3] = 255;
+    }
+    return out;
 }
 
 bool sameShape(const Pose& a, const Pose& b) {
-    return a.width == b.width && a.height == b.height && a.depth == b.depth && a.corner == b.corner && a.border == b.border && a.make == b.make;
+    return a.width == b.width && a.height == b.height && a.depth == b.depth && a.corner == b.corner && a.border == b.border && a.make == b.make && a.thing == b.thing;
 }
 
 std::vector<Vertex> shape(const Pose& pose) {
+    if (pose.make == Make::medium) return mediumShape(pose);
     const float unit_mm = mm(pose), hw = pose.width * 0.5f, hh = pose.height * 0.5f, hd = pose.depth * 0.5f;
     const bool keep = pose.make == Make::keep, carton = pose.make == Make::carton;
     const float rim = keep ? std::max(pose.border * pose.width, unit_mm * 1.2f) : 0; // The raised rim's width.
@@ -238,6 +350,14 @@ Constants constants(const Pose& pose, const Frame& frame, bool mirrored) {
     c.look[0] = static_cast<float>(pose.make); c.look[1] = pose.border;
     c.look[2] = pose.make == Make::keep ? 1.0f : pose.make == Make::jewel ? 0.05f : 0.22f;
     c.look[3] = mm(pose) / pose.height;
+    if (pose.make == Make::medium) { // The contacts in its foot: how wide, how many.
+        using media_relief::Shape;
+        const auto thing = pose.thing;
+        c.look[1] = thing == Shape::n64 ? 0.29f : thing == Shape::snes ? 0.36f : thing == Shape::nes ? 0.41f : thing == Shape::mega ? 0.40f :
+                    thing == Shape::gameboy || thing == Shape::gba || thing == Shape::gbc ? 0.43f : thing == Shape::famicom || thing == Shape::aes ? 0.38f : thing == Shape::atari ? 0.33f : 0.0f;
+        if (thing == Shape::umd) c.plastic[3] = 2; // Its disc shows through a window, and bare at the back.
+        c.look[2] = thing == Shape::n64 ? 25.0f : thing == Shape::snes ? 31.0f : thing == Shape::nes ? 36.0f : thing == Shape::famicom ? 30.0f : thing == Shape::aes ? 60.0f : thing == Shape::atari ? 12.0f : 32.0f;
+    }
     c.floor[0] = mirrored ? 1.0f : 0.0f; c.floor[1] = lowest(pose) * scale; c.floor[2] = pose.height * 0.26f; c.floor[3] = pose.floor;
     return c;
 }

@@ -204,7 +204,7 @@ void Renderer::drawCoverflowDisc(const GameCard& card, size_t index) {
                   index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
     const auto disc = coverflow_layout::disc(card);
     // A console's cartridge or card, a DOS or Amiga diskette: the thing itself, as far out as a disc would be.
-    if (const auto kind = game_case::kindOf(activePlatformName(card.game)); !game_case::bareDisc(kind)) {
+    if (const auto kind = game_case::kindOf(activePlatformName(card.game), card.game.rom); !game_case::bareDisc(kind)) {
         const float aspect = media_relief::aspect(kind.shape), longer = 2 * disc.radius * (aspect > 1.2f ? 1.16f : 1.0f);
         const float w = aspect >= 1 ? longer : longer * aspect, h = w / aspect, right = disc.x + disc.radius;
         drawGameCartridge(D2D1::RectF(right - w, disc.y - h * 0.5f, right, disc.y + h * 0.5f), card.opacity, kind, activePlatformName(card.game), image,

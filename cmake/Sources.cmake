@@ -346,6 +346,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/psfive.cpp
     src/app/snitch.cpp
     src/app/strips.cpp
+    src/app/showcase.cpp
     src/app/hub.cpp
     src/app/blade_pages.cpp
     src/app/clips.cpp
@@ -422,6 +423,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/library_renderer.cpp
     src/ui/wall_renderer.cpp
     src/ui/strips_renderer.cpp
+    src/ui/showcase_renderer.cpp
     src/ui/hub_renderer.cpp
     src/ui/side_panel_renderer.cpp
     src/ui/finder_renderer.cpp
@@ -551,6 +553,7 @@ set(LAUNCHME_APP_SOURCES
     src/artwork/esde_art.cpp
     src/artwork/screenscraper_art.cpp
     src/artwork/box_scans.cpp
+    src/artwork/medium_scan.cpp
     src/artwork/case_extras.cpp
     src/artwork/text_crop.cpp
     src/artwork/background_focus.cpp

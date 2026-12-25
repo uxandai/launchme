@@ -332,7 +332,7 @@ bool Launcher::homeTabsShown() const {
     if (metroActive()) return settings_.metro_category_tabs && !metro_pages_.empty() && metro_tiles_.size() == cards_.size();
     if (flixActive()) return settings_.flix_category_tabs && flix_rows_.size() > 1;
     if (bladesActive()) return settings_.blades_categories;
-    if (mistTop() || stripsActive()) return categories_.size() > 1;
+    if (mistTop() || stripsActive() || showcaseActive()) return categories_.size() > 1;
     if (psfiveActive()) return psfiveStrip() && !categories_.empty();
     return false;
 }

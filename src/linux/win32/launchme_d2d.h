@@ -10,7 +10,7 @@ bool LaunchmeScreenFilter(ID2D1RenderTarget* target, const float* constants);
 // A game's box in 3D (src/ui/box3d_model.hpp) into `into`, a bitmap of box3d::frame(pose) pixels; `faces`: front, back and
 // spine, `version` changes when they do. False: no GPU.
 namespace box3d { struct Pose; }
-bool LaunchmeDrawBox(const box3d::Pose& pose, ID2D1Bitmap* const (&faces)[3], uint64_t version, ID2D1Bitmap* into);
+bool LaunchmeDrawBox(const box3d::Pose& pose, ID2D1Bitmap* const (&faces)[3], uint64_t version, ID2D1Bitmap* into, int slot = 0);
 #endif
 
 // Frosted glass without copying the target: on Impeller, CopyFromRenderTarget renders everything

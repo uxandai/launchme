@@ -18,6 +18,7 @@ bool Launcher::hideGameBackground() const {
     if (desktop_mode_) return false;
     if (screen_ == ScreenMode::library) return settings_.hide_home_game_background;
     if (screen_ == ScreenMode::details || psfiveDetailsShown()) return settings_.hide_details_game_background;
+    if (showcaseActive()) return settings_.showcase_ground != AppSettings::ShowcaseGround::game; // Its own setting says what is behind the box.
     return settings_.hide_home_game_background && (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games) &&
            !cards_.empty() && isGame(cards_[std::min(selected_, cards_.size() - 1)].game);
 }

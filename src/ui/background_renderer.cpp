@@ -254,7 +254,7 @@ void Renderer::drawBackground() {
     } else if (menu_screen && wallpaper_places_.menus) menu_wallpaper = drawWallpaperBackdrop(1.0f);
     // PSfive and Szczegóły use brighter artwork and their own shade. Still images
     // share the same full-screen crop; only the video's presentation follows this mix.
-    const bool full_screen = context_->psfive || context_->glassy || context_->screen == ScreenMode::details;
+    const bool full_screen = context_->psfive || context_->glassy || (context_->showcase && !context_->hide_game_background) || context_->screen == ScreenMode::details;
     const float target_full = full_screen ? 1.0f : 0.0f;
     if (context_->screen != background_screen_) {
         full_screen_from_ = full_screen_mix_;

@@ -138,10 +138,10 @@ void Launcher::mainMoreAccept() {
 bool Launcher::mainCategoryShown() const {
     if (!mainTabsShown() || quick_open_) return false;
     if (screen_ == ScreenMode::library) return catalogShown() || (libraryTabsShown() && libraryTabs().size() > 1);
-    return screen_ == ScreenMode::shelves && categories_.size() > 1 && (metroActive() || psfiveActive() || stripsActive() || mistTop());
+    return screen_ == ScreenMode::shelves && categories_.size() > 1 && (metroActive() || psfiveActive() || stripsActive() || showcaseActive() || mistTop());
 }
 void Launcher::mainCategoryStep(int amount) {
-    if (screen_ == ScreenMode::library && (libraryTabsShown() || catalogShown())) switchLibraryTab(amount); else navigationBoundary();
+    if (screen_ == ScreenMode::library && (libraryTabsShown() || catalogShown())) switchLibraryTab(amount); else if (showcaseActive()) showcaseCategory(amount); else navigationBoundary();
 }
 
 int Launcher::mainTabsAt(float x, float y) const {

@@ -296,7 +296,7 @@ void Launcher::buildShelves() {
     const bool psfive = settings_.home_layout == AppSettings::HomeLayout::psfive;
     const bool snitch = settings_.home_layout == AppSettings::HomeLayout::snitch;
     const bool glassy = settings_.home_layout == AppSettings::HomeLayout::glassy;
-    const bool strips = settings_.home_layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::blades;
+    const bool strips = settings_.home_layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::showcase || settings_.home_layout == AppSettings::HomeLayout::blades;
     const size_t recent_limit = strips ? 12 : snitch ? snitch_layout::row_games : psfive ? psfive_layout::row_games : glassy ? glassy_layout::recent_games : 8;
     std::vector<const Game*> played;
     played.reserve(public_library_.size());

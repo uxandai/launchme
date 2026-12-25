@@ -4,6 +4,8 @@
 #include "../src/ui/flix_layout.hpp"
 #include "../src/ui/category_rail.hpp"
 #include "../src/artwork/platform_logo.hpp"
+#include "../src/artwork/medium_scan.hpp"
+#include "../src/artwork/image_codec.hpp"
 #include "disc_fixture.hpp"
 #include <set>
 
@@ -964,11 +966,13 @@ int LauncherUiTest::libraryViews(HWND window) {
         const std::pair<const wchar_t*, const wchar_t*> packages[] = {
             {L"Amiga", L"amiga"}, {L"DOS", L"dos"}, {L"N64", L"n64"}, {L"SNES", L"snes"}, {L"NES", L"nes"}, {L"Game Boy", L"gameboy"}, {L"Game Boy Advance", L"gba"},
             {L"Mega Drive", L"megadrive"}, {L"Switch", L"switch"}, {L"Switch 2", L"switch2"}, {L"DS", L"ds"}, {L"PSP", L"psp"}, {L"PS1", L"ps1"}, {L"PS2", L"ps2"},
-            {L"GameCube", L"gamecube"}, {L"Xbox 360", L"xbox360"}, {L"Wii", L"wii"}};
+            {L"GameCube", L"gamecube"}, {L"Xbox 360", L"xbox360"}, {L"Wii", L"wii"}, {L"Game Boy Color", L"gbc"}, {L"3DS", L"3ds"}, {L"PS Vita", L"vita"},
+            {L"Retro", L"retro-pce"}};
         const auto kept = app.cards_[3].game;
         for (const auto& [platform, name] : packages) {
             app.cards_[3].game.kind = GameKind::nonsteam; app.cards_[3].game.platform = platform;
-            const auto expected = game_case::kindOf(platform);
+            app.cards_[3].game.rom = std::wstring(platform) == L"Retro" ? std::filesystem::path(L"roms/pcengine/game.zip") : std::filesystem::path{};
+            const auto expected = game_case::kindOf(platform, app.cards_[3].game.rom);
             if (app.bigBoxKind().package != expected.package || app.bigBoxKind().shape != expected.shape) return 2927;
             steps(2.5f);
             if (!capture((std::wstring(L"library-bigbox-") + name + L".png").c_str())) return 2928;
@@ -998,6 +1002,22 @@ int LauncherUiTest::libraryViews(HWND window) {
             if (!names || !names->front.empty() || names->back != good || !names->spine.empty()) return 2939;
             wanted.name = L"Nobody Scanned This";
             if (box_scans::find(wanted, root)) return 2940;
+        }
+        // An older machine's game is known by its file or its folder; a cartridge's scan gives its sticker and its shell's colour.
+        if (game_case::retroKind(L"roms/any/Pitfall.a26").shape != media_relief::Shape::atari || game_case::retroKind(L"roms/ZX Spectrum/x/Jetpac.zip").shape != media_relief::Shape::cassette ||
+            game_case::retroKind(L"roms/other/x.zip").shape != game_case::Kind{}.shape) return 2941;
+        {
+            image_codec::Image scan{image_codec::Format::png, 348, 225, std::vector<uint8_t>(348u * 225 * 4)};
+            const auto fill = [&](int l, int t, int r, int b, uint8_t blue, uint8_t green, uint8_t red) {
+                for (int y = t; y < b; ++y) for (int x = l; x < r; ++x) { auto* p = scan.pixels.data() + (y * 348 + x) * 4; p[0] = blue; p[1] = green; p[2] = red; p[3] = 255; }
+            };
+            fill(20, 10, 329, 210, 30, 180, 40); fill(100, 32, 251, 195, 200, 20, 10); // An N64 cartridge, green, its sticker blue.
+            const auto label = medium_scan::label(image_codec::encodePng(scan), media_relief::Shape::n64);
+            const auto sticker = image_codec::decode(label.picture);
+            if (!sticker || !label.shell || std::abs(label.shell->g - 180 / 255.0f) > 0.02f || label.shell->r > 0.2f) return 2942;
+            const auto* middle = sticker->pixels.data() + (sticker->height / 2 * sticker->width + sticker->width / 2) * 4;
+            if (middle[0] != 200 || middle[2] != 10 || !medium_scan::label(image_codec::encodePng(scan), media_relief::Shape::card).picture.empty() ||
+                !medium_scan::disc(image_codec::encodePng(scan)).empty()) return 2943;
         }
         app.cards_[3].game = kept;
         app.saveLibraryPreferences();

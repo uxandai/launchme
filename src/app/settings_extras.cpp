@@ -238,6 +238,13 @@ bool Launcher::settingsExtraChoose(const Row& row) {
     if (emulationSettingsChoose(row)) return true; // Gry emulowane (emulation_library.cpp).
     if (gameModsSettingsChoose(row)) return true;  // Uruchamianie → Mody gier (game_mods.cpp).
     if (readyLookChoose(row)) return true;         // Interfejs → Gotowy wygląd (theme_looks.cpp).
+    if (row.id == Id::showcase_ground || row.id == Id::showcase_letters) {
+        if (row.id == Id::showcase_ground) settings_.showcase_ground = static_cast<AppSettings::ShowcaseGround>(std::clamp(settings_state_.choice, 0, 4));
+        else settings_.showcase_letters = static_cast<AppSettings::ShowcaseLetters>(std::clamp(settings_state_.choice, 0, 1));
+        settings_state_.editing = false;
+        settingsChanged();
+        return true;
+    }
     if (row.id == Id::glassy_tint) {
         settings_.glassy_tint = static_cast<AppSettings::GlassyTint>(std::clamp(settings_state_.choice, 0, 2));
         settings_state_.editing = false;

@@ -8,6 +8,7 @@
 #include "image_decoder.hpp"
 #include "swap_chain.hpp"
 #include "box3d.hpp"
+#include "showcase_layout.hpp"
 #include "crt_view.hpp"
 #include "crt_filter.hpp"
 #include "upscale_filter.hpp"
@@ -51,6 +52,7 @@
 #include <vector>
 #ifdef LAUNCHME_UI_TEST
 #include <functional>
+#include <future>
 #endif
 struct ID3D11Device; // Renderer::device3d (Windows; none elsewhere).
 
@@ -257,6 +259,11 @@ public:
     void setCaseFront(const std::string& key, ImageBytes pixels); // The real box's front (box_scans.hpp).
     void setCaseBack(const std::string& key, ImageBytes pixels);
     void setCaseSide(const std::string& key, ImageBytes pixels); // The spine's scan (box-2D-side).
+    // Gablota: the card whose name is under a point, the button there (0 Graj, 1 "…"), and where a button stands.
+    int showcaseRowAt(float x, float y) const;
+    int showcaseActionAt(float x, float y) const;
+    std::optional<settings_ui::Rect> showcaseActionRect(int action) const;
+    void setCaseMedium(const std::string& key, ImageBytes pixels, std::optional<media_relief::Tint> shell); // Its cartridge's sticker, or its disc (medium_scan.hpp).
     void setManualPage(int page, ImageBytes pixels);
     void clearManualPages();
     bool hasManualPage(int page) const;

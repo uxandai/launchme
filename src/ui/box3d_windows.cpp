@@ -41,7 +41,7 @@ bool Box3D::create(ID3D11Device* device) {
     // Its own pipeline state: Direct2D's (and video's) are never touched.
     const D3D_FEATURE_LEVEL level = device->GetFeatureLevel();
     if (FAILED(device1->CreateDeviceContextState(0, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr, state_.GetAddressOf()))) return false;
-    const auto vs = compile("vs", "vs_4_0"), ps = compile("ps", "ps_4_0");
+    static const auto vs = compile("vs", "vs_4_0"), ps = compile("ps", "ps_4_0"); // Once: the box and what lies beside it have a Box3D each.
     if (!vs || !ps ||
         FAILED(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, vertex_shader_.GetAddressOf())) ||
         FAILED(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, pixel_shader_.GetAddressOf()))) return false;

@@ -6,10 +6,16 @@
 #include "recomps_view.hpp"
 #include "renderer.hpp"
 
+#ifdef __APPLE__
+#include <launchme_d2d.h>
+#endif
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 using media_relief::Shape;
+using Microsoft::WRL::ComPtr;
 using palette::gray;
 
 namespace {
@@ -54,11 +60,100 @@ Renderer::MediumImage* Renderer::mediumImage(Shape shape, media_relief::Tint tin
     return same;
 }
 
+// The thing in 3D, its foot at the foot of `r`: the print on its face, its relief and what it is made of are three pictures
+// the box's own shader reads (box3d_model.hpp, Make::medium).
+bool Renderer::drawMediumInRound(Shape shape, D2D1_RECT_F r, media_relief::Tint tint, const std::function<void(D2D1_RECT_F)>& label) {
+    const auto& stand = *medium_stand_;
+    const float height = r.bottom - r.top, rest = stand.rest > 0 ? stand.rest : height;
+    if (!boxesIn3d() || rest < 8 || stand.alpha < 0.003f) return false;
+    const auto size = media_relief::measure(shape);
+    auto& faces = medium_faces_;
+    static uint64_t prints = 0; // Never the same twice, also after the target was lost.
+    const auto properties = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+    if (faces.target != target_.Get() || faces.shape != shape || !faces.relief) {
+        faces = {};
+        auto& [of, making] = medium_made_;
+        const auto ready = [&] { return making.valid() && making.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
+        if (making.valid() && of != shape && !ready()) { ui_animating_ = true; return true; } // The last one's first: waiting for it would hold the frame.
+        if (of != shape || !making.valid()) { of = shape; making = std::async(std::launch::async, [shape] { return box3d::surface(shape, 1024); }); }
+#ifndef LAUNCHME_UI_TEST
+        if (!ready()) { ui_animating_ = true; return true; } // It comes in a moment.
+#endif
+        const auto made = making.get();
+        const auto pixels = D2D1::SizeU(static_cast<UINT32>(made.width), static_cast<UINT32>(made.height));
+        if (made.width < 1 || FAILED(target_->CreateBitmap(pixels, made.relief.data(), pixels.width * 4, properties, faces.relief.GetAddressOf())) ||
+            FAILED(target_->CreateBitmap(pixels, made.material.data(), pixels.width * 4, properties, faces.material.GetAddressOf()))) { faces = {}; return false; }
+        faces.target = target_.Get(); faces.shape = shape;
+    }
+    if (faces.key != stand.key || !faces.print) {
+        // In the units it is shown in, so that words on its label have their usual size.
+        const float px = std::clamp(rest * viewport_.scale * 1.3f, 320.0f, 1400.0f), k = px / rest, mm = rest / size.h;
+        const float w = std::round(px * size.w / size.h), h = std::round(px);
+        const auto place = media_relief::label(shape);
+        constexpr float under = 0.3f; // Its edges lie under the frame.
+        const auto paper = D2D1::RectF(std::max(0.0f, (place.left - under) * mm), std::max(0.0f, (place.top - under) * mm),
+                                       std::min(size.w, place.right + under) * mm, std::min(size.h, place.bottom + under) * mm);
+        faces.print = paintFace(w, h, [&] {
+            target_->Clear(D2D1::ColorF(0.118f, 0.118f, 0.125f, 1));
+            target_->SetTransform(D2D1::Matrix3x2F::Scale(k, k));
+            if (stand.scan && stand.scan->bitmap) target_->DrawBitmap(stand.scan->bitmap.Get(), paper, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            else label(paper);
+            target_->SetTransform(D2D1::Matrix3x2F::Identity());
+        });
+        if (!faces.print) { faces = {}; return false; }
+        faces.key = stand.key;
+        faces.version = ++prints;
+#ifdef _WIN32
+        ComPtr<ID2D1DeviceContext> context;
+        if (SUCCEEDED(target_.As(&context))) {
+            const auto copy = [&](ID2D1Bitmap* from, ComPtr<ID2D1Bitmap1>& to) {
+                const auto own = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+                if (FAILED(context->CreateBitmap(from->GetPixelSize(), nullptr, 0, &own, to.ReleaseAndGetAddressOf())) || FAILED(to->CopyFromBitmap(nullptr, from, nullptr))) to.Reset();
+            };
+            copy(faces.print.Get(), faces.print1); copy(faces.relief.Get(), faces.relief1); copy(faces.material.Get(), faces.material1);
+        }
+#endif
+    }
+    const auto shell = stand.shell.value_or(tint);
+    box3d::Pose pose;
+    pose.make = box3d::Make::medium;
+    pose.thing = shape;
+    pose.height = rest * viewport_.scale; pose.width = pose.height * size.w / size.h; pose.depth = pose.height * box3d::thickness(shape) / size.h;
+    pose.yaw = stand.yaw; pose.pitch = stand.pitch;
+    pose.eye = std::max(pose.width, pose.height) * 3.4f;
+    pose.plastic[0] = shell.r; pose.plastic[1] = shell.g; pose.plastic[2] = shell.b;
+    pose.clear = shape == Shape::gbc ? 0.95f : 0;
+    pose.light = 0.14f * std::sin(elapsed_ * 0.35f);
+    pose.floor = stand.floor;
+    const auto frame = box3d::frame(pose);
+    ID2D1Bitmap* picture = nullptr;
+#ifdef _WIN32
+    ComPtr<ID2D1DeviceContext> context;
+    if (faces.print1 && faces.relief1 && faces.material1 && SUCCEEDED(target_.As(&context)))
+        picture = medium3d_.render(device3d(), context.Get(), {faces.print1.Get(), faces.relief1.Get(), faces.material1.Get()}, pose, faces.version);
+#elif defined(__APPLE__)
+    const auto pixels = D2D1::SizeU(static_cast<UINT32>(frame.width), static_cast<UINT32>(frame.height));
+    if (medium_picture_ && (medium_picture_->GetPixelSize().width != pixels.width || medium_picture_->GetPixelSize().height != pixels.height)) medium_picture_.Reset();
+    if (!medium_picture_) target_->CreateBitmap(pixels, nullptr, 0, properties, medium_picture_.GetAddressOf());
+    if (medium_picture_ && LaunchmeDrawBox(pose, {faces.print.Get(), faces.relief.Get(), faces.material.Get()}, faces.version, medium_picture_.Get(), 1)) picture = medium_picture_.Get();
+#endif
+    if (!picture) return false;
+    const float scale = height / pose.height, dw = frame.width * scale, dh = frame.height * scale;
+    const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f + frame.lift * scale;
+    if (stand.floor > 0) { // A soft shadow on the floor under it.
+        const float w = r.right - r.left;
+        softEllipse({cx, r.bottom + height * 0.012f}, w * 0.68f, height * 0.056f, 0.42f * stand.alpha, 0.35f);
+    }
+    target_->DrawBitmap(picture, D2D1::RectF(cx - dw * 0.5f, cy - dh * 0.5f, cx + dw * 0.5f, cy + dh * 0.5f), stand.alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    return true;
+}
+
 // The thing in its rectangle (of its own proportions). `label` draws the sticker's print into the place it is given.
 void Renderer::drawMedium(Shape shape, D2D1_RECT_F r, float alpha, float lean_x, float lean_y, media_relief::Tint tint, const std::function<void(D2D1_RECT_F)>& label) {
     const OwnColours own(*this);
     const float w = r.right - r.left, h = r.bottom - r.top;
     if (w < 4 || h < 4 || alpha < 0.003f) return;
+    if (medium_stand_ && drawMediumInRound(shape, r, tint, label)) return;
     auto* const image = mediumImage(shape, tint, std::max(w, h) * viewport_.scale, std::clamp(lean_x, -1.0f, 1.0f), std::clamp(lean_y, -1.0f, 1.0f));
     if (!image) return;
     const float unit = std::max(w, h) / 100;
@@ -178,6 +273,11 @@ void Renderer::drawUmd(D2D1_RECT_F r, float alpha, float lean_x, float lean_y, C
 void Renderer::drawInstallMedium(float cx, float cy, float size, Shape shape, uint32_t tone, float printed, float lean_x, float lean_y, Cover* art) {
     // The same area for every console, whatever its proportions.
     const float aspect = media_relief::aspect(shape), h = size * 1.86f / std::sqrt(aspect), w = h * aspect;
+    MediumStand stand; // In 3D it turns to the pointer.
+    stand.yaw = -0.30f + lean_x * 0.45f; stand.pitch = 0.07f - lean_y * 0.25f; stand.rest = h;
+    stand.key = "install|" + std::to_string(tone) + "|" + std::to_string(static_cast<int>(printed * 100)) + "|" + std::to_string(reinterpret_cast<uintptr_t>(art ? art->bitmap.Get() : nullptr));
+    medium_stand_ = stand;
+    struct Done { std::optional<MediumStand>& stand; ~Done() { stand.reset(); } } done{medium_stand_};
     if (shape == Shape::umd) { drawUmd(D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f), 1, lean_x, lean_y, printed > 0.004f ? art : nullptr, false, {}); return; }
     auto tint = media_relief::plastic(shape);
     if (shape == Shape::card && tone == recomps_ui::consoleTone("switch2")) tint = {0.90f, 0.13f, 0.16f};

@@ -62,6 +62,7 @@
 #ifdef _WIN32
     SwapChainTarget swap_;    // The window's target (createTarget); empty: the HWND target below or none.
     Box3D box3d_;             // Big Box's box in 3D (box3d.hpp), on swap_'s device.
+    Box3D medium3d_;          // What the game came on, beside it.
     Microsoft::WRL::ComPtr<ID3D11Device> capture_device_; // captureForTest's GPU target (tests).
     bool capture_gpu_ = false;
     bool swap_wanted_ = true; // LAUNCHME_SWAPCHAIN=0: the HWND target, for comparisons.
@@ -391,6 +392,15 @@
     uint32_t exit_color_ = 0x57D1F0;
     struct WallpaperPlaces { bool snitch = true, menus = true, artwork = true, tiles = true; } wallpaper_places_;
     bool wallpaper_drawn_ = false;
+    // Gablota: its fonts (thin, heavy), the names laid out, its grain, the page's colour on its way, and what stands where.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> showcase_fonts_[2];
+    std::unordered_map<std::wstring, ShowcaseName> showcase_names_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapBrush> showcase_grain_;
+    const void* showcase_grain_target_ = nullptr;
+    D2D1_COLOR_F showcase_colour_{}, showcase_wanted_{};
+    float showcase_at_ = -1;
+    std::vector<std::pair<size_t, D2D1_RECT_F>> showcase_rows_;
+    std::array<D2D1_RECT_F, 2> showcase_actions_{};
     bool metro_light_ = false; // Metro's own light page; the light interface turns every page light by itself (metroLight()).
     bool metroLight() const { return metro_light_ && !light_; }
     bool drawWallpaperBackdrop(float opacity);

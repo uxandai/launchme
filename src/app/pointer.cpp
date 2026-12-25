@@ -241,6 +241,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     if (achievementsOpen()) { if (!double_click) achievementsClick(x, y); return; }
     if (psfiveClick(x, y, double_click)) return; // PSfive "Graj" / "…".
     if (glassyClick(x, y, double_click)) return;
+    if (showcaseClick(x, y, double_click)) return;
     if (!menu_open_ && !library_controls_.open() && screen_ != ScreenMode::details && library_view::metadata(libraryPresentation()) &&
         !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) { if (!double_click) openRatingSource(); return; }
     if (screen_ == ScreenMode::details && !menu_open_) {
@@ -580,6 +581,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (psfiveActive() && !menu_open_ && (psfive_details_hover_section_ >= 0 || (psfiveDetailsShown() && (psfive_shot_view_ || psfive_text_view_ || psfive_card_modal_)) ||
         (psfiveButtons() && psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise(), psfive_pill_.width) >= 0) ||
         (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) || renderer_.psfiveTabAt(x, y) >= 0)) return true;
+    if (showcaseActive() && !menu_open_ && renderer_.showcaseActionAt(x, y) >= 0) return true;
     if (glassyActive() && !menu_open_) {
         const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
         const bool glance_chip = settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;

@@ -168,7 +168,7 @@
     // The back of a box, its spine and the game's manual (src/app/game_manual.cpp, src/artwork/case_extras.hpp), and
     // Instrukcja: the manual read like its booklet (Modal::game_manual, src/ui/game_manual_view.hpp).
     void requestCaseExtras(const Game& game);
-    void caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual);
+    void caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual, std::optional<media_relief::Tint> shell);
     void fetchBoxList();
     std::filesystem::path gameManualFile(const Game& game) const;
     bool gameManualAvailable(const Game& game) const;

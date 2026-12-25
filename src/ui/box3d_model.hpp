@@ -2,6 +2,8 @@
 // A game's box as a thing: the shape of its case or carton, the unevenness of the film over its print, and the numbers
 // the shader (box3d_shader.hpp) needs. The same on every system; box3d_windows.cpp draws it with Direct3D 11,
 // src/mac/render/box.mm with Metal.
+#include "media_relief.hpp"
+
 #include <cstdint>
 #include <vector>
 
@@ -10,6 +12,7 @@ enum class Make : uint8_t {
     keep,   // Plastic with a raised rim and a seam, the print behind a loose clear film that runs round the spine.
     jewel,  // A CD case: the print under a thick, flat, clear lid.
     carton, // Printed cardboard, varnished, worn a little at its edges.
+    medium, // What the game came on: a cartridge, a card, a diskette (media_relief.hpp). Its faces: the print, its relief, its materials.
 };
 struct Pose {
     // In pixels of the frame: its front at rest is `width` x `height`, `depth` its thickness. Turned by `yaw` (positive
@@ -25,6 +28,7 @@ struct Pose {
     float floor = 0;       // The mirror image in the floor (0 none).
     Make make = Make::keep;
     uint32_t seed = 0;     // The game's own creases.
+    media_relief::Shape thing = media_relief::Shape::n64; // Of a medium.
     bool operator==(const Pose&) const = default;
 };
 struct Vertex { float x, y, z, nx, ny, nz, u, v, part; };
@@ -32,6 +36,13 @@ struct Vertex { float x, y, z, nx, ny, nz, u, v, part; };
 inline constexpr float part_plastic = 0, part_front = 1, part_back = 2, part_spine = 3, part_lid = 4, part_side = 5;
 
 std::vector<Vertex> shape(const Pose& pose); // Triangles.
+
+// A medium's thickness, millimetres, and its two pictures, BGRA: how its face leans (red across, green down, full scale
+// relief_lean) with its hollows' shade (blue), and what it is made of (red the label, green steel, blue magnetic film).
+inline constexpr float relief_lean = 1.7f;
+float thickness(media_relief::Shape shape);
+struct Surface { int width = 0, height = 0; std::vector<uint8_t> relief, material; };
+Surface surface(media_relief::Shape shape, int side);
 // Only its size and make matter to the shape: the same for every angle.
 bool sameShape(const Pose& a, const Pose& b);
 

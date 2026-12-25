@@ -721,11 +721,22 @@ private:
     // Big Box (src/ui/big_box_renderer.cpp): the focused game's box in 3D, what it came on beside it, its details.
     void drawLibraryBigBox();
     struct BoxShape { game_case::Kind kind; float aspect, depth, rest = 0; }; // depth: of its height; rest: its height at rest.
-    void drawFocusedBox(const GameCard& card, float fade, bool medium); // Where the view has it (big_box::place).
+    // Gablota (showcase_renderer.cpp).
+    void drawShowcase();
+    void drawShowcaseGround(D2D1_COLOR_F colour, D2D1_COLOR_F deep);
+    bool showcaseDarkInk() const;
+    IDWriteTextFormat* showcaseFont(bool thin);
+    struct ShowcaseLine { Microsoft::WRL::ComPtr<IDWriteTextLayout> layout; float width = 0, height = 0; };
+    ShowcaseLine showcaseLine(const std::wstring& words, bool thin);
+    struct ShowcaseBlur { Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap; const void* target = nullptr; float ink = 0, pad = 0, width = 0, height = 0; };
+    struct ShowcaseName { float room = 0, size = 1; uint64_t used = 0; ShowcaseLine whole; std::vector<ShowcaseLine> lines; ShowcaseBlur blurs[2]; };
+    ShowcaseName& showcaseName(const std::wstring& words, bool thin, float room);
+    ID2D1Bitmap* showcaseBlur(ShowcaseName& name, bool far_one, D2D1_COLOR_F ink, bool thin);
+    void drawFocusedBox(const GameCard& card, float fade, bool medium, const showcase_layout::Layout* showcase = nullptr); // Where the view has it (big_box::place).
     BoxShape boxShape(const std::string& key, const game_case::Kind& kind) const;
     bool boxesIn3d() const;
     void drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_RECT_F front, float yaw, float pitch, float alpha);
-    void drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float lean_x, float lean_y, float alpha);
+    void drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, const big_box::State& state, float alpha, float showcase = 0);
     void drawGameManual();
     bool caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height);
     Cover* manualPage(int page);
@@ -749,6 +760,34 @@ private:
         uint64_t version = 0;
     };
     CaseFaces case_faces_;
+    // A printed face on a surface of its own: the renderer's helpers draw on target_, so it is the surface meanwhile.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> paintFace(float width, float height, const std::function<void()>& draw);
+    // What the game came on, in 3D (box3d.hpp, the second one): its print, relief and materials.
+    struct MediumFaces {
+        std::string key;                 // Of the print.
+        const void* target = nullptr;
+        media_relief::Shape shape{};     // Of the relief and the materials.
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> print, relief, material;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap1> print1, relief1, material1; // Copies Direct3D samples.
+        uint64_t version = 0;
+    };
+    MediumFaces medium_faces_;
+    std::pair<media_relief::Shape, std::future<box3d::Surface>> medium_made_; // Its relief, a tenth of a second's work, made on a worker.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> medium_picture_; // The Mac's: medium3d_'s on Windows.
+    // How the next drawMedium stands: turned in 3D where there is any, with the sticker and shell of its own scan.
+    struct MediumStand {
+        float yaw = 0, pitch = 0;
+        float rest = 0;                  // Its height at rest: drawn at that size, scaled to the asked one.
+        float alpha = 1, floor = 0;
+        std::string key;                 // Whose print it is, and what it is made from.
+        Cover* scan = nullptr;
+        std::optional<media_relief::Tint> shell;
+    };
+    std::optional<MediumStand> medium_stand_;
+    bool drawMediumInRound(media_relief::Shape shape, D2D1_RECT_F r, media_relief::Tint tint, const std::function<void(D2D1_RECT_F)>& label);
+    Cover case_medium_;                  // The sticker of its scan, or its disc.
+    std::string case_medium_key_;
+    std::optional<media_relief::Tint> case_medium_shell_;
     Cover case_front_;
     std::string case_front_key_;
     Cover case_back_;
@@ -840,6 +879,7 @@ private:
     // `shape`'s outline `width` wide in `ink`, blurred by `sigma`, at `opacity`; false likewise.
     bool drawSoftShadow(D2D1_RECT_F r, float radius, float sigma, float drop, float alpha, float spread = 0);
     // The same shadow everywhere: the Gaussian one, else layers whose darkness falls off as its does (no edge to see).
+    void softEllipse(D2D1_POINT_2F centre, float rx, float ry, float alpha, float core = 0);
     void softShadow(D2D1_RECT_F r, float radius, float sigma, float drop, float alpha, float spread = 0);
     // inner_sigma/inner_opacity: a second, tighter glow from the same outline.
     bool drawBlurredStroke(ID2D1Geometry* shape, D2D1_COLOR_F ink, float width, float sigma, float opacity,

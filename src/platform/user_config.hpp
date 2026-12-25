@@ -146,7 +146,8 @@ struct AppSettings {
     // psfive: PS5-style row of the recent games on top of a full-screen background, then Biblioteka.
     // glassy: three floating smoked frosted-glass panels (library list, poster showcase, logo + description/actions).
     // strips: every tile a strip from the top of the screen to its foot, slanted or straight; the focused one wide.
-    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, blades, glassy, strips };
+    // showcase (Gablota): one game at a time, its box in 3D on the left and its name huge on the right.
+    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, blades, glassy, strips, showcase };
     HomeLayout home_layout = HomeLayout::shelves;
     bool glance = true; // Default home's shortcut-only gaming hub (G / right trigger).
     // The Stores' built-in tabs (src/app/store_hub.cpp): Launchery (install a store client or a front
@@ -688,6 +689,12 @@ struct AppSettings {
     bool blades_library = true, blades_stores = true, blades_downloads = true, blades_shots = true, blades_glance = true, blades_assistant = true, blades_music = true;
     bool blades_achievements = true, blades_longest = true, blades_gallery = true, blades_phone = true;
     bool strips_slanted = true; // Strips: slanted edges, or straight ones.
+    // Gablota: what is behind the box (dark, the box's colour, paper, the player's wallpaper, the game's picture or video)
+    // and its letters (thin and small ones, or heavy).
+    enum class ShowcaseGround { night, colour, paper, wallpaper, game };
+    enum class ShowcaseLetters { thin, bold };
+    ShowcaseGround showcase_ground = ShowcaseGround::colour;
+    ShowcaseLetters showcase_letters = ShowcaseLetters::thin;
     bool album_slanted = true;  // The library's Album: a slanted edge and a leaning poster, or both straight.
     // Glassy: three smoked frosted-glass columns with subtle customisation.
     enum class GlassyTint { dark, neutral, cover };

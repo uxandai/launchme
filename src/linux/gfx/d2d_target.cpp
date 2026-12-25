@@ -607,7 +607,7 @@ bool LaunchmeLastFrame(ID2D1RenderTarget* target, ID2D1Bitmap* bitmap) {
 }
 
 #ifdef __APPLE__
-bool LaunchmeDrawBox(const box3d::Pose& pose, ID2D1Bitmap* const (&faces)[3], uint64_t version, ID2D1Bitmap* into) {
+bool LaunchmeDrawBox(const box3d::Pose& pose, ID2D1Bitmap* const (&faces)[3], uint64_t version, ID2D1Bitmap* into, int slot) {
     std::array<std::shared_ptr<lm_d2d::gx::Image>, 3> images;
     for (size_t i = 0; i < images.size(); ++i) {
         auto* face = lm_d2d::Bitmap::from(faces[i]);
@@ -615,7 +615,7 @@ bool LaunchmeDrawBox(const box3d::Pose& pose, ID2D1Bitmap* const (&faces)[3], ui
         images[i] = face->image();
     }
     auto* picture = lm_d2d::Bitmap::from(into);
-    auto image = picture ? lm_d2d::gx::drawBox(pose, images, version) : nullptr;
+    auto image = picture ? lm_d2d::gx::drawBox(pose, images, version, slot) : nullptr;
     if (!image || image->width() != picture->width() || image->height() != picture->height()) return false;
     if (picture->image() != image) picture->setImage(std::move(image));
     return true;

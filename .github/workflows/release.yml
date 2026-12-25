@@ -192,6 +192,7 @@ jobs:
 
       - name: Fetch linuxdeploy
         run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends appstream zsync # The metadata's check, the update file.
           mkdir -p "$RUNNER_TEMP/appimage-tools"
           cd "$RUNNER_TEMP/appimage-tools"
           curl -fsSL -o linuxdeploy-x86_64.AppImage "$LINUXDEPLOY"
@@ -219,14 +220,16 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: linux-appimage
-          path: out/launchme-${{ steps.version.outputs.version }}-x86_64.AppImage
+          path: |
+            out/launchme-${{ steps.version.outputs.version }}-x86_64.AppImage
+            out/launchme-${{ steps.version.outputs.version }}-x86_64.AppImage.zsync
 
       - name: Publish to the release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: bash tools/release-upload.sh "out/launchme-$VERSION-x86_64.AppImage"
+        run: bash tools/release-upload.sh "out/launchme-$VERSION-x86_64.AppImage" "out/launchme-$VERSION-x86_64.AppImage.zsync"
 
   checksums:
     name: Release checksums

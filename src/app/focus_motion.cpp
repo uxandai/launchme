@@ -26,7 +26,7 @@ constexpr ULONGLONG move_window_ms = 400; // Key/pad input this recent explains 
 }
 
 bool Launcher::cardFocusVisible() const {
-    if (desktopActive() || glassyActive() || stripsActive() || bladesActive()) return false; // The desktop grid, Glassy and Strips draw their own selection highlights.
+    if (desktopActive() || glassyActive() || stripsActive() || showcaseActive() || bladesActive()) return false; // The desktop grid, Glassy and Strips draw their own selection highlights.
     const bool cards_screen = screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || gridScreen(screen_);
     return cards_screen && !scanning_ && !cards_.empty() && selected_ < cards_.size() && !libraryList() &&
            !menu_open_ && !quick_open_ && !friends_open_ && !category_menu_open_ && !category_rail_focus_ &&
@@ -204,6 +204,14 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
     glideIndex(main_tab_glide_, mainTabsShown(), mainTabsFocused() && main_tab_focus_ >= 0 ? main_tab_focus_ : mainTabIndex());
     glideIndex(main_more_column_, mainTabs() && quick_open_, main_more_ % main_tabs::More::columns);
     glideIndex(main_more_row_, mainTabs() && quick_open_, main_more_ / main_tabs::More::columns);
+    if (const auto list = cards_.empty() ? std::string{} : (categories_.empty() ? std::string{} : categories_[category_].id) + "|" + std::to_string(cards_.size()); list != showcase_list_) {
+        showcase_list_ = list; showcase_glide_.valid = false; // Another list starts in place.
+    }
+    glideIndex(showcase_glide_, showcaseActive() && !cards_.empty(), static_cast<int>(selected_));
+    if (showcase_glide_.valid) { // A leap down a long list glides over its last few names only.
+        const float to = static_cast<float>(selected_);
+        if (std::abs(showcase_glide_.value.value - to) > 3) showcase_glide_.value.value = to + std::copysign(3.0f, showcase_glide_.value.value - to);
+    }
     glideIndex(home_tab_glide_, homeTabsShown() && !metroActive(), homeTabIndex());
     glideIndex(library_choice_glide_, libraryControls() && (library_controls_.open() ||
         library_views_progress_ > 0.003f || library_menu_progress_ > 0.003f), library_controls_.choice);

@@ -174,6 +174,10 @@ void Launcher::settingsAppearanceRows() {
         if (settings_.home_layout == HomeLayout::snitch)
             add({Id::snitch_colour_icons, Control::toggle, tr(L"Kolorowe ikony"),
                 tr(L"Na dolnym pasku, jak w Switchu."), {}, settings_.snitch_colour_icons});
+        if (settings_.home_layout == HomeLayout::showcase) {
+            choiceRow(Id::showcase_ground, tr(L"Tło"), tr(L"Za pudełkiem i tytułem. Tło gry pokazuje też jej wideo."), showcase_grounds, static_cast<int>(settings_.showcase_ground));
+            choiceRow(Id::showcase_letters, tr(L"Litery"), tr(L"Cienkie są małe, jak w menu rajdówek sprzed lat."), showcase_letters, static_cast<int>(settings_.showcase_letters));
+        }
         if (settings_.home_layout == HomeLayout::glassy) {
             add({Id::glassy_dim, Control::slider, tr(L"Przyciemnienie tła"),
                 tr(L"Ciemniejszy obraz tła zaznaczonej gry. 0%: tak jak dotąd."), percent(settings_.glassy_dim), false,
@@ -349,7 +353,7 @@ void Launcher::settingsAppearanceRows() {
                 tr(L"Otwórz w trybie TV")});
         } else {
             add(readyLookRow()); // Steam-ish, Xbox-ish… or a saved look first: it sets the layout below and more at once.
-            Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch, Blades, Glassy lub Strips.")};
+            Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch, Blades, Glassy, Strips lub Gablota.")};
             layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, home_layout_count - 1);
             layout.value = tr(home_layouts[std::min(static_cast<size_t>(settings_.home_layout), home_layouts.size() - 1)]);
             add(std::move(layout));
@@ -429,7 +433,7 @@ void Launcher::settingsAppearanceRows() {
     }
     // The console layouts are Tryb TV; the desktop window is the other mode (src/app/desktop*.cpp).
     section(tr(L"Tryb TV"));
-    Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch, Blades, Glassy lub Strips.")};
+    Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch, Blades, Glassy, Strips lub Gablota.")};
     layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, home_layout_count - 1);
     layout.value = tr(home_layouts[std::min(static_cast<size_t>(settings_.home_layout), home_layouts.size() - 1)]);
     const auto layout_name = layout.value;
@@ -443,6 +447,7 @@ void Launcher::settingsAppearanceRows() {
                                  settings_.home_layout == HomeLayout::psfive ? trKey(L"Rozmiar kafelków i zegar.") :
                                  settings_.home_layout == HomeLayout::snitch ? trKey(L"Kolorowe ikony dolnego paska.") :
                                  settings_.home_layout == HomeLayout::glassy ? trKey(L"Przyciemnienie tła, odcień szkła, duże kafle i visualizer.") :
+                                 settings_.home_layout == HomeLayout::showcase ? trKey(L"Tło za pudełkiem i grubość liter.") :
                                  settings_.home_layout == HomeLayout::strips ? trKey(L"Pasy ukośne albo proste.") :
                                  settings_.home_layout == HomeLayout::blades ? trKey(L"Kafle na stronach i kategorie na pasku u góry.") : nullptr;
         if (options) pageRow(Page::layout_options, tr(L"Opcje układu"), tr(options), layout_name);

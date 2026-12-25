@@ -165,6 +165,9 @@ void Launcher::themeBuildOptions() {
             if (!s.psfive_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
         } else if (s.home_layout == HomeLayout::snitch) {
             toggle(Id::snitch_colour_icons, L"Kolorowe ikony", s.snitch_colour_icons);
+        } else if (s.home_layout == HomeLayout::showcase) {
+            cards(Id::showcase_ground, Look::place, L"Tło", static_cast<int>(s.showcase_ground), names(showcase_grounds, showcase_grounds.size()));
+            cards(Id::showcase_letters, Look::place, L"Litery", static_cast<int>(s.showcase_letters), names(showcase_letters, showcase_letters.size()));
         } else if (s.home_layout == HomeLayout::glassy) {
             slider(Id::glassy_dim, L"Przyciemnienie tła", s.glassy_dim, percent(s.glassy_dim));
             cards(Id::glassy_tint, Look::place, L"Odcień paneli", static_cast<int>(s.glassy_tint), names(glassy_tints, glassy_tints.size()));

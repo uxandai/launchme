@@ -288,6 +288,48 @@ int LauncherUiTest::newViews(HWND window) {
     if (!capture(L"strips-collection.png")) return 26027;
     app.navigate(1); settle();
     if (app.selected_ != 1) return 26028;
+    { // Gablota: the box on the left, the name on the right, its neighbours over and under it.
+        using Ground = AppSettings::ShowcaseGround;
+        using Letters = AppSettings::ShowcaseLetters;
+        app.settings_.home_layout = AppSettings::HomeLayout::showcase;
+        app.buildShelves(); app.showCategory(0);
+        pictures(); app.focusCard(2); told();
+        if (!app.showcaseActive() || app.stripsActive() || !app.boxShown() || app.selected_ != 2) return 26080;
+        if (!capture(L"showcase-colour-thin.png")) return 26081;
+        // Down and Up change the game, Right goes to "…", which another game does not keep.
+        app.changeCategory(1); settle();
+        if (app.selected_ != 3 || app.category_ != 0 || std::abs(app.showcase_glide_.value.value - 3) > 0.01f) return 26082;
+        app.navigate(1, true); app.paint();
+        if (app.showcaseAction() != 1 || app.selected_ != 3 || app.menu_open_) return 26083;
+        const auto more = app.renderer_.showcaseActionRect(1);
+        if (!more || app.renderer_.showcaseActionAt((more->left + more->right) * 0.5f, (more->top + more->bottom) * 0.5f) != 1) return 26084;
+        app.accept();
+        if (!app.menu_open_) return 26085;
+        if (!capture(L"showcase-menu.png")) return 26086;
+        app.dismissMenu(); settle();
+        app.changeCategory(-1); settle();
+        if (app.selected_ != 2 || app.showcaseAction() != 0) return 26087;
+        // The names answer to the pointer.
+        app.paint();
+        const showcase_layout::Layout place{view.width, view.height};
+        if (app.renderer_.showcaseRowAt(place.titleLeft() + 20, place.middle()) != 2) return 26088;
+        // LB/RB: the categories.
+        app.homePage(1); settle();
+        if (app.category_ != 1) return 26089;
+        app.homePage(-1); settle(); pictures(); app.focusCard(2); told();
+        const struct { Ground ground; Letters letters; const wchar_t* name; } looks[] = {{Ground::colour, Letters::bold, L"showcase-colour-bold.png"}, {Ground::night, Letters::bold, L"showcase-night-bold.png"},
+            {Ground::paper, Letters::thin, L"showcase-paper-thin.png"}, {Ground::wallpaper, Letters::thin, L"showcase-wallpaper-thin.png"}, {Ground::game, Letters::bold, L"showcase-game-bold.png"}};
+        for (const auto& look : looks) {
+            app.settings_.showcase_ground = look.ground; app.settings_.showcase_letters = look.letters;
+            if (!capture(look.name)) return 26090;
+        }
+        app.settings_.showcase_ground = Ground::colour; app.settings_.showcase_letters = Letters::thin;
+        if (app.bigBoxReachable()) { app.bigBoxTurn(); if (!capture(L"showcase-turned.png")) return 26091; app.bigBoxTurn(); settle(); }
+        app.focusCard(app.cards_.size() - 1); // "Wszystkie gry": no box and one button.
+        if (!capture(L"showcase-end.png")) return 26092;
+        app.settings_.home_layout = AppSettings::HomeLayout::strips;
+        app.buildShelves(); app.showCategory(1); settle();
+    }
     { // A plugin's lists: a page of their own on Blades, a group of their own in the window's sidebar, each list with its icon.
         plugins::Plugin backlog; backlog.enabled = true; backlog.manifest.id = "launchme.backlog"; backlog.manifest.sdk = 4; backlog.manifest.name = {L"Backlog", L"Backlog"};
         plugins::Contribution lists; lists.id = lists.command = "lists"; lists.kind = "badges";

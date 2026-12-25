@@ -1241,6 +1241,15 @@ private:
     }
     bool snitchActive() const;
     bool stripsActive() const; // src/app/strips.cpp
+    bool showcaseActive() const; // Gablota, src/app/showcase.cpp
+    void showcaseTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
+    void showcaseCategory(int amount);
+    int showcaseAction() const; // The focused button: 0 Graj, 1 "…".
+    void showcaseVertical(int amount);
+    void showcaseHorizontal(int amount);
+    bool showcaseAccept();
+    bool showcaseClick(float x, float y, bool double_click);
+    void showcaseContext(ViewContext& context) const;
     bool bladesActive() const; // The Blades home (src/app/hub.cpp).
     struct Blade { std::string key; std::wstring title; size_t category = 0; bool parent = false; places::Page page = places::Page::home; }; // parent: the tiles a console's blade was opened from.
     std::vector<Blade> blades() const;

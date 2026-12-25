@@ -107,6 +107,10 @@ inline void reset(AppSettings& s) {
         break;
     case Home::blades: break; // Its switch is above.
     case Home::strips: break; // Its switch is above.
+    case Home::showcase:
+        s.showcase_ground = defaults.showcase_ground;
+        s.showcase_letters = defaults.showcase_letters;
+        break;
     case Home::snitch:
         s.snitch_colour_icons = defaults.snitch_colour_icons;
         break;

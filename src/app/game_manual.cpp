@@ -5,6 +5,7 @@
 #include "launcher.hpp"
 #include "../artwork/box_scans.hpp"
 #include "../artwork/case_extras.hpp"
+#include "../artwork/medium_scan.hpp"
 #include "../platform/diagnostics.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/pdf_pages.hpp"
@@ -23,11 +24,11 @@ void Launcher::requestCaseExtras(const Game& game) {
     case_extras_key_ = key;
     const uint32_t generation = ++case_extras_generation_;
     if (!runtime_started_ || (!emulated(game) && !settings_.box_scans)) return;
-    work_.start([game, key, generation, real = settings_.box_scans, alive = alive_, hwnd = hwnd_] {
-        const auto post = [&](box_scans::Scans box, std::filesystem::path manual) {
+    work_.start([game, key, generation, real = settings_.box_scans, kind = big_box::kindOf(activePlatformName(game), game.rom), alive = alive_, hwnd = hwnd_] {
+        const auto post = [&](box_scans::Scans box, std::filesystem::path manual, std::optional<media_relief::Tint> shell = {}) {
             auto message = std::make_unique<RemoteMessage>();
-            message->run = [generation, key, box = std::move(box), manual = std::move(manual)](Launcher& app) mutable {
-                app.caseExtrasArrived(generation, key, std::move(box), manual);
+            message->run = [generation, key, box = std::move(box), manual = std::move(manual), shell](Launcher& app) mutable {
+                app.caseExtrasArrived(generation, key, std::move(box), manual, shell);
             };
             if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
         };
@@ -43,18 +44,29 @@ void Launcher::requestCaseExtras(const Game& game) {
             if (box.spine.empty()) box.spine = case_extras::side(game, root);
             if (!alive->load()) return;
         }
-        if (box.any()) post(std::move(box), {});
+        // Of the medium's scan its sticker (and the colour of its shell), or the disc alone.
+        std::optional<media_relief::Tint> shell;
+        if (!box.medium.empty()) {
+            if (game_case::bareDisc(kind)) box.medium = medium_scan::disc(box.medium);
+            else {
+                auto label = medium_scan::label(box.medium, kind.shape);
+                box.medium = std::move(label.picture);
+                shell = label.shell;
+            }
+        }
+        if (box.any()) post(std::move(box), {}, shell);
         if (!emulated(game)) return;
         auto manual = case_extras::manual(game, root);
         if (!manual.empty()) post({}, std::move(manual));
     });
 }
 
-void Launcher::caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual) {
+void Launcher::caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual, std::optional<media_relief::Tint> shell) {
     if (generation != case_extras_generation_) return;
     if (!box.front.empty()) renderer_.setCaseFront(key, shareImage(std::move(box.front)));
     if (!box.back.empty()) renderer_.setCaseBack(key, shareImage(std::move(box.back)));
     if (!box.spine.empty()) renderer_.setCaseSide(key, shareImage(std::move(box.spine)));
+    if (!box.medium.empty()) renderer_.setCaseMedium(key, shareImage(std::move(box.medium)), shell);
     if (!manual.empty()) case_manuals_[key] = manual;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

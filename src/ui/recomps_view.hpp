@@ -110,8 +110,8 @@ inline uint32_t consoleTone(std::string_view origin) {
 inline media_relief::Shape consoleShape(std::string_view origin) {
     using media_relief::Shape;
     struct Entry { std::string_view id; Shape shape; };
-    static constexpr Entry entries[]{{"n64", Shape::n64}, {"snes", Shape::snes}, {"nes", Shape::nes}, {"gb", Shape::gameboy}, {"gbc", Shape::gameboy}, {"gba", Shape::gba}, {"amiga", Shape::floppy35},
-        {"ds", Shape::ds}, {"3ds", Shape::ds}, {"psp", Shape::umd}, {"switch", Shape::card}, {"switch2", Shape::card}, {"vita", Shape::card}};
+    static constexpr Entry entries[]{{"n64", Shape::n64}, {"snes", Shape::snes}, {"nes", Shape::nes}, {"gb", Shape::gameboy}, {"gbc", Shape::gbc}, {"gba", Shape::gba}, {"amiga", Shape::floppy35},
+        {"ds", Shape::ds}, {"3ds", Shape::n3ds}, {"atari2600", Shape::atari}, {"pce", Shape::hucard}, {"psp", Shape::umd}, {"switch", Shape::card}, {"switch2", Shape::card}, {"vita", Shape::vita}};
     for (const auto& entry : entries) if (entry.id == origin) return entry.shape;
     return Shape::mega;
 }

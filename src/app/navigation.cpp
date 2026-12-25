@@ -102,6 +102,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
     if (psfiveDetailsShown() && edge_menu) { if (menu_open_) dismissMenu(); psfiveDetailsHorizontal(amount); return; } // Screenshots, similar games.
     if ((psfiveActions() || psfiveTopFocused()) && edge_menu) { if (menu_open_) dismissMenu(); psfiveHorizontal(amount); return; } // "Graj" / "…", top bar.
     if (glassyActive() && edge_menu) { if (menu_open_) dismissMenu(); glassyHorizontal(amount); return; }
+    if (showcaseActive() && edge_menu) { if (menu_open_) dismissMenu(); showcaseHorizontal(amount); return; }
     if (edge_menu && hubHorizontal(amount)) return;
     if (screen_ == ScreenMode::shelves && edge_menu && amount < 0 && selected_ == 0) {
         if (psfiveActive() || snitchActive() || glassyActive()) { navigationBoundary(); return; }
@@ -669,6 +670,7 @@ void Launcher::changeCategory(int amount) {
     if (psfiveActive()) { dismissMenu(); psfiveVertical(amount); return; }
     if (glassyActive()) { dismissMenu(); glassyVertical(amount); return; }
     if (bladesActive()) { dismissMenu(); hubVertical(amount); return; }
+    if (showcaseActive()) { dismissMenu(); showcaseVertical(amount); return; }
     if (category_ == 0 && amount < 0) { openQuick(); return; }
     dismissMenu();
     const int next = std::clamp(static_cast<int>(category_) + amount, 0,

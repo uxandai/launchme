@@ -41,6 +41,7 @@ std::vector<std::string_view> tables(const Game& game) {
     static constexpr std::string_view known[] = {"DOS", "Amiga", "PS1", "PS2", "PS3", "PS4", "PS5", "PSP", "PS Vita", "Xbox", "Xbox 360", "Xbox One", "Xbox Series",
         "GameCube", "Wii", "Wii U", "Switch", "Switch 2", "DS", "3DS", "N64", "SNES", "NES", "Game Boy", "Game Boy Color", "Game Boy Advance", "Mega Drive",
         "Dreamcast", "Saturn", "Master System"};
+    if (game.platform == L"Retro") return {"Atari 2600", "PC Engine", "Neo Geo", "Famicom Disk System", "Commodore 64", "ZX Spectrum", "Amstrad CPC"};
     if (game.platform == L"Wii / GameCube") return {"Wii", "GameCube"};
     if (game.platform == L"Game Boy") return {"Game Boy", "Game Boy Color"};
     for (const auto name : known) if (text_encoding::utf8(game.platform) == name) return {name};
@@ -83,7 +84,10 @@ bool prepare(const std::filesystem::path& config_root, const Get& get) {
     const bool here = file_io::isFile(file);
     if (here) {
         const auto written = std::filesystem::last_write_time(file, error);
-        if (!error && std::chrono::file_clock::now() - written < std::chrono::hours(24 * 30)) return true;
+        // One from before the cartridges' and discs' scans is old at any age.
+        zip_archive::Reader reader;
+        const bool whole = reader.open(file) && reader.find("Atari 2600.tsv") >= 0;
+        if (!error && std::chrono::file_clock::now() - written < (whole ? std::chrono::hours(24 * 30) : std::chrono::hours(1))) return true;
     }
     const auto response = get(std::wstring(list_address), L"", list_limit);
     if (response.status != 200 || response.truncated || response.body.size() < 22) return here;
@@ -113,7 +117,7 @@ std::optional<Names> find(const Game& game, const std::filesystem::path& config_
         auto row = all.substr(at + wanted.size() + 1);
         row = row.substr(0, row.find('\n'));
         Names names;
-        for (auto* one : {&names.front, &names.back, &names.spine}) {
+        for (auto* one : {&names.front, &names.back, &names.spine, &names.medium}) {
             const auto end = row.find('\t');
             *one = row.substr(0, end);
             row = end == std::string_view::npos ? std::string_view{} : row.substr(end + 1);
@@ -145,6 +149,7 @@ Scans scans(const Game& game, const std::filesystem::path& config_root, const Ge
             out.back = picture(names->back, config_root, get);
             out.front = picture(names->front, config_root, get);
             out.spine = picture(names->spine, config_root, get);
+            out.medium = picture(names->medium, config_root, get);
         }
     if (!out.back.empty()) return out;
     // Nobody's back there: the whole wrap from GameTDB (Nintendo's consoles).
@@ -154,6 +159,8 @@ Scans scans(const Game& game, const std::filesystem::path& config_root, const Ge
     const auto wrap = artwork_sources::gametdbWrap(game, context, get);
     if (wrap.bytes.empty()) return out;
     auto whole = cut(wrap.bytes, wrap.spine_share);
-    return whole.any() ? whole : out;
+    if (!whole.any()) return out;
+    whole.medium = std::move(out.medium);
+    return whole;
 }
 }

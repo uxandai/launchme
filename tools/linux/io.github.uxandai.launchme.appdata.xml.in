@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.uxandai.launchme</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Launchme</name>
+  <summary>Console-style game launcher</summary>
+  <developer id="io.github.uxandai">
+    <name>uxandai</name>
+  </developer>
+  <description>
+    <p>All your games on one screen, made for a sofa and a gamepad: Steam, GOG, Epic, Amazon, Xbox, Battle.net and itch.io beside emulators and native ports of console games.</p>
+    <p>Main features:</p>
+    <ul>
+      <li>Ten home layouts and ten library views, for a television or a desktop window</li>
+      <li>Installs, updates and starts games of the stores, also without their own clients</li>
+      <li>Saves backed up by themselves, achievements, screenshots, mods and soundtracks</li>
+      <li>Widgets over the game: frame rate, temperatures, music and friends</li>
+      <li>A phone as a remote, a keyboard and a touchpad</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">launchme.desktop</launchable>
+  <icon type="stock">launchme</icon>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <url type="homepage">https://github.com/uxandai/launchme</url>
+  <url type="bugtracker">https://github.com/uxandai/launchme/issues</url>
+  <url type="vcs-browser">https://github.com/uxandai/launchme</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The home screen</caption>
+      <image>https://raw.githubusercontent.com/uxandai/launchme/main/docs/screenshots/psfive.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>A game's page</caption>
+      <image>https://raw.githubusercontent.com/uxandai/launchme/main/docs/screenshots/game-details.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>The library as a shelf of boxes</caption>
+      <image>https://raw.githubusercontent.com/uxandai/launchme/main/docs/screenshots/coverflow.jpg</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <binary>launchme</binary>
+  </provides>
+  <supports>
+    <control>gamepad</control>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@APPSTREAM_VERSION@" date="@DATE@" type="@TYPE@">
+      <url type="details">https://github.com/uxandai/launchme/releases/tag/v@VERSION@</url>
+    </release>
+  </releases>
+</component>

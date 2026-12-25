@@ -4,7 +4,7 @@
 #
 # Usage: make-appimage.sh [build dir] [output dir]
 #   build dir   default ~/lm/build (tools/linux/wsl-build.sh), with launchme, assets/, companion-model/
-#   output dir  default ~/lm/release
+#   output dir  default ~/lm/release; beside the AppImage its .zsync, which update tools read
 # Environment: LM_SRC (the checkout, default ~/lm/src), LM_APPIMAGE_TOOLS (linuxdeploy-x86_64.AppImage and
 # linuxdeploy-plugin-appimage-x86_64.AppImage, default ~/lm/appimage-tools).
 #
@@ -40,6 +40,14 @@ for plugin in howlongtobeat achievements; do
   cp "$BUILD/plugin-packages/launchme.$plugin.zip" "$APPDIR/usr/bin/plugin-packages/"
 done
 if [ -d "$BUILD/licenses" ]; then cp -r "$BUILD/licenses" "$APPDIR/usr/bin/licenses"; fi
+
+# What software centres and the AppImage catalogue say of it. A beta is a development release; AppStream sorts "~beta" before the stable one.
+TYPE=stable; case "$VERSION" in *-*) TYPE=development ;; esac
+mkdir -p "$APPDIR/usr/share/metainfo"
+METAINFO="$APPDIR/usr/share/metainfo/io.github.uxandai.launchme.appdata.xml"
+sed -e "s/@APPSTREAM_VERSION@/${VERSION/-/\~}/; s/@VERSION@/$VERSION/; s/@TYPE@/$TYPE/; s/@DATE@/$(date -u +%F)/" \
+  "$SRC/tools/linux/io.github.uxandai.launchme.appdata.xml.in" > "$METAINFO"
+if command -v appstreamcli > /dev/null; then appstreamcli validate --no-net --explain "$METAINFO"; fi
 
 # The desktop entry and the icon.
 cat > "$OUT/launchme.desktop" <<EOF
@@ -97,6 +105,13 @@ getconf GNU_LIBC_VERSION | cut -d' ' -f2 > "$COMPAT/glibc-version"
 rm -f "$APPDIR/AppRun"
 install -m 755 "$SRC/tools/linux/AppRun" "$APPDIR/AppRun"
 
+# Update information for AppImageUpdate, AppImageLauncher and the like: a stable build follows the stable releases, a beta
+# whichever release is the newest. The channel is part of the file, like the launcher's own updater's.
+CHANNEL=latest; case "$VERSION" in *-*) CHANNEL=latest-all ;; esac
+export LDAI_UPDATE_INFORMATION="gh-releases-zsync|uxandai|launchme|$CHANNEL|launchme-*-x86_64.AppImage.zsync"
+rm -f "$NAME.zsync"
 LDAI_OUTPUT="$NAME" VERSION="$VERSION" "$TOOLS/linuxdeploy-plugin-appimage-x86_64.AppImage" --appdir "$APPDIR"
+[ -s "$NAME.zsync" ] || { echo "no $NAME.zsync"; exit 1; }
+[ "$("./$NAME" --appimage-updateinformation)" = "$LDAI_UPDATE_INFORMATION" ] || { echo "no update information in $NAME"; exit 1; }
 sha256sum "$NAME"
 ls -la "$OUT/$NAME"

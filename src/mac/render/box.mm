@@ -14,6 +14,8 @@ struct Studio {
     bool tried = false;
     id<MTLRenderPipelineState> pipeline = nil;
     id<MTLDepthStencilState> depth = nil;
+};
+struct Slot {
     id<MTLTexture> film = nil, faces[3] = {nil, nil, nil}, samples = nil, depths = nil;
     id<MTLBuffer> vertices = nil;
     NSUInteger count = 0;
@@ -23,6 +25,7 @@ struct Studio {
     std::shared_ptr<Image> last;
 };
 Studio& studio() { static Studio s; return s; }
+std::array<Slot, box_slots>& kept() { static std::array<Slot, box_slots> s; return s; }
 
 bool ready() {
     auto& s = studio();
@@ -58,14 +61,14 @@ id<MTLTexture> attachment(MTLPixelFormat format, int width, int height) {
 }
 }
 
-void boxReset() { studio() = {}; }
+void boxReset() { studio() = {}; kept() = {}; }
 
-std::shared_ptr<Image> drawBox(const box3d::Pose& pose, const std::array<std::shared_ptr<Image>, 3>& faces, uint64_t version) {
+std::shared_ptr<Image> drawBox(const box3d::Pose& pose, const std::array<std::shared_ptr<Image>, 3>& faces, uint64_t version, int slot) {
     if (!active() || !ready()) return nullptr;
     const auto frame = box3d::frame(pose);
     const int width = static_cast<int>(frame.width), height = static_cast<int>(frame.height);
     if (width < 8 || height < 8 || width > 8192 || height > 8192) return nullptr;
-    auto& s = studio();
+    auto& s = kept()[static_cast<size_t>(std::clamp(slot, 0, box_slots - 1))];
     if (s.last && s.last->onGpu() && s.version == version && s.posed == pose) return s.last;
     @autoreleasepool {
         auto& d = device();
@@ -120,8 +123,8 @@ std::shared_ptr<Image> drawBox(const box3d::Pose& pose, const std::array<std::sh
         pass.depthAttachment.storeAction = MTLStoreActionDontCare;
         pass.depthAttachment.clearDepth = 1;
         id<MTLRenderCommandEncoder> encoder = [commands renderCommandEncoderWithDescriptor:pass];
-        [encoder setRenderPipelineState:s.pipeline];
-        [encoder setDepthStencilState:s.depth];
+        [encoder setRenderPipelineState:studio().pipeline];
+        [encoder setDepthStencilState:studio().depth];
         [encoder setCullMode:MTLCullModeNone];
         [encoder setVertexBuffer:s.vertices offset:0 atIndex:0];
         for (int i = 0; i < 3; ++i) [encoder setFragmentTexture:s.faces[i] atIndex:i];

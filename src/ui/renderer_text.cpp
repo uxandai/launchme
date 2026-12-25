@@ -44,6 +44,8 @@ bool Renderer::font(ComPtr<IDWriteTextFormat>& destination, float size, DWRITE_F
 bool Renderer::createFonts() {
     type_metrics_.clear();
     shelf_spines_.clear(); // Printed in the interface's font.
+    showcase_names_.clear();
+    for (auto& format : showcase_fonts_) format.Reset();
     text_layouts_.clear();
     summary_fit_ = {};
     // In handheld mode the TV canvas is 1280x720 (drawn at 1.25x viewport scale), so scale TV fonts

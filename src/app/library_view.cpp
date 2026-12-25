@@ -254,7 +254,7 @@ settings_ui::Rect Launcher::libraryButton(int index) const {
     return library_presentation::Layout{view.width, view.height, libraryView()}.action(index);
 }
 int Launcher::libraryColumns() const { return library_layout::columns(libraryView(), renderer_.viewport().width, libraryPresentation()); }
-bool Launcher::menuBeside() const { return xmbActive() || flixActive() || metroActive() || psfiveActive() || snitchActive() || glassyActive() || stripsActive() || bladesActive() || libraryList() || libraryCarousel(); }
+bool Launcher::menuBeside() const { return xmbActive() || flixActive() || metroActive() || psfiveActive() || snitchActive() || glassyActive() || stripsActive() || showcaseActive() || bladesActive() || libraryList() || libraryCarousel(); }
 std::optional<settings_ui::Rect> Launcher::libraryMenuAnchor() const {
     if (screen_ == ScreenMode::details) {
         const auto view = renderer_.viewport();
@@ -263,6 +263,7 @@ std::optional<settings_ui::Rect> Launcher::libraryMenuAnchor() const {
     if (!library_menu_from_action_) return std::nullopt;
     const auto view = renderer_.viewport();
     if (psfiveActive()) return psfive_layout::action(1, view.height, psfiveScale(), 0, psfiveRaise()); // "…" under the row.
+    if (showcaseActive()) return renderer_.showcaseActionRect(1);
     if (glassyActive()) return glassy_layout::actionRect(glassy_layout::action_more, view.width, view.height, selected_ < cards_.size() && isGame(cards_[selected_].game));
     if (!libraryActions()) return std::nullopt;
     return library_presentation::Layout{view.width, view.height, libraryView()}.action(1);
@@ -470,6 +471,7 @@ bool Launcher::cardHit(size_t index, float x, float y) const {
     if (psfiveActive() && psfive_corner_ > 0.001f) return index == selected_ && psfive_layout::corner().contains(x, y);
     if (snitchActive() && x < snitch_layout::clip_left) return false;
     const auto& card = cards_[index];
+    if (showcaseActive()) return renderer_.showcaseRowAt(x, y) == static_cast<int>(index);
     if (stripsActive()) return card.contains(x - strips_layout::Layout{view.width, view.height, settings_.strips_slanted}.lean(y), y); // Along the slanted edge.
     if (libraryBookshelf()) {
         // The covers as drawn in perspective around the gliding centre; nearer the middle on top.

@@ -14,8 +14,9 @@
 #include <vector>
 
 namespace media_relief {
-enum class Shape : uint8_t { n64, snes, nes, gameboy, gba, mega, card, floppy35, floppy525, umd, ds };
-inline constexpr int shape_count = 11;
+enum class Shape : uint8_t { n64, snes, nes, gameboy, gba, mega, card, floppy35, floppy525, umd, ds,
+                             famicom, atari, gbc, n3ds, vita, cassette, hucard, aes, fds };
+inline constexpr int shape_count = 20;
 struct Measure { float w, h; };          // Millimetres.
 struct Box { float left, top, right, bottom; }; // Millimetres from the top left.
 struct Tint { float r, g, b; };          // The shell's plastic, sRGB.
@@ -32,6 +33,15 @@ inline Measure measure(Shape shape) {
     case Shape::floppy35: return {90, 94};
     case Shape::umd: return {65, 64.5f};
     case Shape::ds: return {33, 35};
+    case Shape::famicom: return {108, 70};
+    case Shape::atari: return {81, 100};
+    case Shape::gbc: return {57, 65};
+    case Shape::n3ds: return {33, 33};
+    case Shape::vita: return {22, 31.2f};
+    case Shape::cassette: return {100.4f, 63.8f};
+    case Shape::hucard: return {54, 84.5f};
+    case Shape::aes: return {186, 140};
+    case Shape::fds: return {76, 91};
     default: return {133, 133};
     }
 }
@@ -48,6 +58,15 @@ inline Box label(Shape shape) {
     case Shape::floppy35: return {10, 38.5f, 80, 94};
     case Shape::umd: return {3.2f, 3.2f, 61.8f, 61.8f}; // Its window: the disc shows through it.
     case Shape::ds: return {2.6f, 4.6f, 30.4f, 27.6f};
+    case Shape::famicom: return {16, 8, 92, 50};
+    case Shape::atari: return {4.6f, 2, 76.4f, 98};
+    case Shape::gbc: return {7.5f, 21.5f, 49.5f, 58.2f};
+    case Shape::n3ds: return {2.7f, 2.7f, 28.7f, 30.2f};
+    case Shape::vita: return {1.9f, 2.6f, 19.5f, 26.4f};
+    case Shape::cassette: return {4.6f, 3.4f, 95.8f, 46};
+    case Shape::hucard: return {0.5f, 0.5f, 53.5f, 84};
+    case Shape::aes: return {49.3f, 0, 136.2f, 58.8f};
+    case Shape::fds: return {7, 6, 69, 31.6f};
     default: return {8, 7, 125, 40};
     }
 }
@@ -63,6 +82,15 @@ inline Tint plastic(Shape shape) {
     case Shape::floppy35: return {0.17f, 0.18f, 0.20f};
     case Shape::umd: return {0.88f, 0.885f, 0.90f};
     case Shape::ds: return {0.30f, 0.30f, 0.31f};
+    case Shape::famicom: return {0.93f, 0.72f, 0.10f}; // A Pegasus came in every colour.
+    case Shape::atari: return {0.10f, 0.10f, 0.105f};
+    case Shape::gbc: return {0.42f, 0.62f, 0.66f};
+    case Shape::n3ds: return {0.86f, 0.86f, 0.85f};
+    case Shape::vita: return {0.09f, 0.09f, 0.095f};
+    case Shape::cassette: return {0.80f, 0.80f, 0.77f};
+    case Shape::hucard: return {0.90f, 0.89f, 0.90f};
+    case Shape::aes: return {0.085f, 0.085f, 0.09f};
+    case Shape::fds: return {0.93f, 0.74f, 0.16f};
     default: return {0.105f, 0.11f, 0.125f};
     }
 }
@@ -80,6 +108,13 @@ inline float wall(Shape shape) {
     case Shape::floppy35: return 1.5f;
     case Shape::umd: return 1.9f;
     case Shape::ds: return 1.2f;
+    case Shape::famicom: case Shape::atari: return 3.4f;
+    case Shape::gbc: return 1.7f;
+    case Shape::n3ds: return 1.2f;
+    case Shape::vita: return 0.75f;
+    case Shape::cassette: return 2.4f;
+    case Shape::aes: return 5;
+    case Shape::fds: return 1.3f;
     default: return 0.55f;
     }
 }
@@ -330,6 +365,142 @@ inline Sample floppy525(float x, float y) {
     s.height += 0.10f * inside(s.label, 0.25f); // Stuck on, not let in.
     return s;
 }
+inline Sample famicom(float x, float y) { // The Famicom's and the Pegasus's.
+    Sample s; const auto [w, h] = measure(Shape::famicom);
+    const float edge = w * 0.5f - std::abs(x - w * 0.5f);
+    s.outline = std::min(box(x, y, {0, 0, w, 59}, 2.2f), box(x, y, {3.4f, 20, w - 3.4f, h}, 1.4f)); // Its foot goes into the console.
+    const float roll = step(6, 0, edge), top = step(6, 0, y);
+    s.height = rounded(s.outline, 1.6f) - 1.2f * roll * roll - 0.9f * top * top;
+    // Grips up both sides, a step over the foot, the maker's plate under the label.
+    for (int i = 0; i < 6; ++i) s.height -= 0.7f * inside(std::max(std::abs(y - 15 - 5.6f * static_cast<float>(i)) - 0.9f, std::abs(edge - 7.2f) - 4.4f), 0.6f);
+    s.height -= 1.0f * inside(58.6f - y, 0.8f);
+    s.height -= 0.30f * inside(box(x, y, {38, 52.6f, 70, 56.4f}, 1.6f), 0.4f);
+    s.label = box(x, y, label(Shape::famicom), 2.2f);
+    s.height -= 0.45f * inside(s.label - 0.8f, 0.45f);
+    return s;
+}
+inline Sample atari(float x, float y) { // Atari 2600: a black brick, its label over all of its front.
+    Sample s; const auto [w, h] = measure(Shape::atari);
+    s.outline = box(x, y, {0, 0, w, h}, 1.6f);
+    s.height = rounded(s.outline, 1.5f);
+    const float edge = w * 0.5f - std::abs(x - w * 0.5f);
+    for (int i = 0; i < 24; ++i) s.height -= 0.5f * inside(std::max(std::abs(y - 4 - 4.0f * static_cast<float>(i)) - 0.75f, edge - 2.6f), 0.5f); // Ribbed sides.
+    s.label = box(x, y, label(Shape::atari), 1.2f);
+    s.height -= 0.35f * inside(s.label - 0.5f, 0.4f);
+    return s;
+}
+inline Sample gbc(float x, float y) { // Game Boy Color: clear plastic, no notch, a bulging name plate.
+    Sample s; const auto [w, h] = measure(Shape::gbc);
+    s.outline = box(x, y, {0, 0, w, h}, 2.2f);
+    s.outline = std::min(s.outline, std::max(box(x, y, {-0.1f, -2, w + 0.1f, 16}, 1), std::max(disc(x, y, w * 0.5f, 90, 90), -y)));
+    s.height = rounded(s.outline, 1.1f);
+    const float edge = w * 0.5f - std::abs(x - w * 0.5f);
+    for (int i = 0; i < 5; ++i) s.height -= 0.7f * inside(std::max(std::abs(y - 6 - 2.1f * static_cast<float>(i)) - 0.42f, edge - 2.6f), 0.45f);
+    const float plate = std::max(disc(x, y, w * 0.5f, 60, 56.6f), std::max(disc(x, y, w * 0.5f, -37, 55.4f), edge > 5 ? -1.0f : 5 - edge));
+    s.height += 0.55f * inside(plate, 0.9f);
+    s.height -= 0.30f * inside(std::abs(plate) - 0.12f, 0.35f);
+    s.label = box(x, y, label(Shape::gbc), 2.0f);
+    s.height -= 0.40f * inside(s.label - 0.7f, 0.35f);
+    s.height -= 0.34f * inside(std::abs(arrow(x, y, w * 0.5f, 61.8f, 2.4f)) - 0.12f, 0.3f);
+    return s;
+}
+inline Sample n3ds(float x, float y) { // The DS's, with an ear so that it stays out of a DS.
+    Sample s; const auto [w, h] = measure(Shape::n3ds);
+    s.outline = std::max(box(x, y, {0, 0, 31.3f, h}, 1.5f), (y - x - (h - 1.6f)) * 0.7071f);
+    s.outline = std::min(s.outline, std::max(box(x, y, {20, 0, w, 6.2f}, 1.0f), (x + y - (w + 4.4f)) * 0.7071f));
+    s.height = rounded(s.outline, 0.6f);
+    s.height -= 0.20f * inside(std::abs(box(x, y, {1.0f, -8, 30.3f, h - 1.0f}, 1.2f)) - 0.08f, 0.2f) * step(26.5f, 28, y); // A seam round its foot.
+    s.label = std::max(box(x, y, label(Shape::n3ds), 0.9f), (y - x - 26.2f) * 0.7071f);
+    s.height -= 0.24f * inside(s.label - 0.3f, 0.22f);
+    return s;
+}
+inline Sample vita(float x, float y) {
+    Sample s; const auto [w, h] = measure(Shape::vita);
+    const float t = (x - w * 0.5f) / (w * 0.5f);
+    s.outline = both(box(x, y, {0, -10, w, h}, 1.0f), 1.5f * t * t - y, 1.2f);
+    s.outline = std::max(s.outline, (y - x - (h - 2.6f)) * 0.7071f);
+    if (y > 9) s.outline = std::max(s.outline, box(x, y, {0.55f, -20, w - 0.35f, h}, 0.8f)); // A little narrower below its shoulders.
+    s.height = rounded(s.outline, 0.45f);
+    s.label = both(box(x, y, {1.9f, -8, 19.5f, 26.4f}, 0.8f), 2.6f + 1.1f * t * t - y, 0.8f);
+    s.height -= 0.26f * inside(s.label - 0.25f, 0.2f);
+    s.height -= 0.34f * inside(arrow(x, y, w * 0.5f, 28.7f, 2.3f), 0.16f);
+    return s;
+}
+inline Sample cassette(float x, float y) { // A compact cassette: a home computer's games.
+    Sample s; const auto [w, h] = measure(Shape::cassette);
+    const float across = std::abs(x - w * 0.5f);
+    s.outline = box(x, y, {0, 0, w, h}, 2.4f);
+    s.height = rounded(s.outline, 0.9f);
+    const float swell = std::max((across - 31.5f - (y - 47.6f) * 0.16f), 47.6f - y); // Thicker where the heads reach in.
+    s.height += 1.1f * inside(swell, 0.9f) - 1.1f;
+    s.label = box(x, y, label(Shape::cassette), 3.2f);
+    s.height -= 0.16f * inside(s.label - 0.3f, 0.35f);
+    for (const float at : {w * 0.5f - 21.25f, w * 0.5f + 21.25f}) { // The reels' hubs, six teeth each.
+        const float away = std::hypot(x - at, y - 28.4f), round = std::atan2(y - 28.4f, x - at);
+        const float bore = away - 5.6f, teeth = std::max(away - 5.2f, std::abs(std::remainder(round, 1.0471976f)) * away - 0.75f);
+        s.height += 0.5f * inside(std::abs(away - 6.4f) - 0.7f, 0.4f);
+        s.label = std::max(s.label, 7.2f - away);
+        if (bore < 0 && !(teeth < 0 && away > 3.7f)) s.surface = hole;
+        s.height -= 1.6f * inside(bore, 0.4f);
+    }
+    const float window = box(x, y, {w * 0.5f - 11, 23.6f, w * 0.5f + 11, 33.2f}, 1.0f);
+    s.label = std::max(s.label, -window);
+    s.height -= 0.35f * inside(window, 0.4f);
+    if (window < 0) s.surface = film;
+    for (const float at : {13.0f, 23.6f}) { // Holes for the capstans, pins for the shell.
+        const float peg = at < 20 ? box(across, y, {at - 1.9f, 56.6f, at + 1.9f, 60}, 0.7f) : disc(across, y, at, 58.6f, 2.3f);
+        if (peg < 0) s.surface = hole;
+        s.height -= 1.2f * inside(peg, 0.3f);
+    }
+    for (const float at : {4.2f, w - 4.2f}) for (const float down : {4.2f, h - 4.2f}) { // Screws.
+        const float away = std::hypot(x - at, y - down);
+        s.label = std::max(s.label, 2.4f - away);
+        s.height -= 0.45f * inside(away - 1.7f, 0.3f);
+        if (away < 1.6f) { s.surface = steel; s.height -= 0.35f * inside(std::min(box(x, y, {at - 1.1f, down - 0.22f, at + 1.1f, down + 0.22f}, 0.1f), box(x, y, {at - 0.22f, down - 1.1f, at + 0.22f, down + 1.1f}, 0.1f)), 0.2f); }
+    }
+    return s;
+}
+inline Sample hucard(float x, float y) { // PC Engine, TurboGrafx: a bank card with its contacts bare.
+    Sample s; const auto [w, h] = measure(Shape::hucard);
+    s.outline = box(x, y, {0, 0, w, h}, 1.6f);
+    s.height = rounded(s.outline, 0.4f);
+    s.label = box(x, y, label(Shape::hucard), 1.3f);
+    s.height -= 0.18f * inside(box(x, y, {1.6f, -6, w - 1.6f, 32.8f}, 2.6f), 0.35f);      // The board under black lacquer.
+    s.height += 0.10f * inside(box(x, y, {2.4f, 35.4f, w - 2.4f, 77.4f}, 0.3f), 0.2f);     // The sticker.
+    for (int i = 0; i < 5; ++i) s.height += 0.22f * inside(box(x, y, {w * 0.5f - 7.6f + 0.5f * static_cast<float>(4 - i), 79.0f + 0.95f * static_cast<float>(i), w * 0.5f + 7.6f - 0.5f * static_cast<float>(4 - i), 79.4f + 0.95f * static_cast<float>(i)}, 0.2f), 0.25f);
+    return s;
+}
+inline Sample aes(float x, float y) { // Neo Geo AES: the largest of them all.
+    Sample s; const auto [w, h] = measure(Shape::aes);
+    const float across = std::abs(x - w * 0.5f);
+    const float shoulder = 5.2f * step(44.5f, 54, across); // Its middle stands higher.
+    s.outline = both(box(x, y, {1.5f + 1.5f * step(h, 0, y), -20, w - 1.5f - 1.5f * step(h, 0, y), h}, 2.6f), shoulder - y, 3);
+    s.outline = std::min(s.outline, box(x, y, {0, 110, w, h}, 1.6f));
+    s.height = rounded(s.outline, 2.2f) - 1.4f * step(44, 52, across) * step(24, 6, y);
+    s.height -= 1.1f * inside(109 - y, 1.0f) * 0.6f;
+    for (int i = 0; i < 4; ++i) s.height -= 0.9f * inside(std::abs(y - 115 - 5.6f * static_cast<float>(i)) - 0.55f, 0.7f); // The grip across its foot.
+    for (const float at : {-70.0f, 0.0f, 70.0f}) s.height -= 1.0f * inside(std::max(std::abs(x - w * 0.5f - at) - 1.1f, 110 - y), 0.7f);
+    s.label = box(x, y, {49.3f, -20, 136.2f, 58.8f}, 2.4f);
+    s.height -= 0.6f * inside(s.label - 1.1f, 0.6f);
+    return s;
+}
+inline Sample fds(float x, float y) { // Famicom Disk System: a yellow diskette with its film bare.
+    Sample s; const auto [w, h] = measure(Shape::fds);
+    s.outline = box(x, y, {0, 0, w, h}, 2.2f);
+    for (const float side : {0.0f, w}) s.outline = std::max(s.outline, -box(x, y, {side - 1.6f, 71, side + 1.6f, 76}, 0.6f));
+    s.height = rounded(s.outline, 0.8f);
+    s.height -= 0.22f * inside(std::abs(box(x, y, {2.6f, 2.6f, w - 2.6f, h - 2.6f}, 1.4f)) - 0.12f, 0.3f);
+    s.label = box(x, y, label(Shape::fds), 1.0f);
+    s.height -= 0.30f * inside(s.label - 0.5f, 0.35f);
+    const float cx = w * 0.5f, hub = std::hypot(x - cx, y - 47.5f), slot = box(x, y, {cx - 6, 59.5f, cx + 6, 80}, 5);
+    s.height -= 0.55f * inside(std::min(hub - 9.4f, slot), 0.35f);
+    if (std::min(hub - 9.2f, slot) < 0) s.surface = film;
+    if (hub < 7.2f) { s.surface = steel; s.height += 0.25f * inside(hub - 7.0f, 0.3f); }
+    if (std::min(disc(x, y, cx, 47.5f, 1.9f), disc(x, y, cx + 4.2f, 47.5f, 0.9f)) < 0) { s.surface = hole; s.height -= 0.5f; }
+    // The maker's name, sunk: here only its plate.
+    for (const float side : {-1.0f, 1.0f}) s.height -= 0.45f * inside(box(x, y, {cx + side * 21.5f - 11.5f, 81.6f, cx + side * 21.5f + 11.5f, 86.8f}, 1.1f), 0.35f);
+    return s;
+}
 inline Sample at(Shape shape, float x, float y) {
     switch (shape) {
     case Shape::n64: return n64(x, y);
@@ -342,6 +513,15 @@ inline Sample at(Shape shape, float x, float y) {
     case Shape::floppy35: return floppy35(x, y);
     case Shape::umd: return umd(x, y);
     case Shape::ds: return ds(x, y);
+    case Shape::famicom: return famicom(x, y);
+    case Shape::atari: return atari(x, y);
+    case Shape::gbc: return gbc(x, y);
+    case Shape::n3ds: return n3ds(x, y);
+    case Shape::vita: return vita(x, y);
+    case Shape::cassette: return cassette(x, y);
+    case Shape::hucard: return hucard(x, y);
+    case Shape::aes: return aes(x, y);
+    case Shape::fds: return fds(x, y);
     default: return floppy525(x, y);
     }
 }

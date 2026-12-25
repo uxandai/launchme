@@ -445,6 +445,11 @@ int main() {
     auto strips = config; strips.home_layout = AppSettings::HomeLayout::strips; strips.strips_slanted = strips.album_slanted = false;
     if (!AppSettings{}.strips_slanted || !AppSettings{}.album_slanted || !saveAppSettings(strips, file) || loadAppSettings(file).home_layout != AppSettings::HomeLayout::strips ||
         loadAppSettings(file).strips_slanted || loadAppSettings(file).album_slanted || !saveAppSettings(config, file)) return 81;
+    // Gablota, its ground and its letters.
+    auto showcase = config; showcase.home_layout = AppSettings::HomeLayout::showcase; showcase.showcase_ground = AppSettings::ShowcaseGround::paper; showcase.showcase_letters = AppSettings::ShowcaseLetters::bold;
+    if (AppSettings{}.showcase_ground != AppSettings::ShowcaseGround::colour || AppSettings{}.showcase_letters != AppSettings::ShowcaseLetters::thin || !saveAppSettings(showcase, file) ||
+        loadAppSettings(file).home_layout != AppSettings::HomeLayout::showcase || loadAppSettings(file).showcase_ground != AppSettings::ShowcaseGround::paper ||
+        loadAppSettings(file).showcase_letters != AppSettings::ShowcaseLetters::bold || !saveAppSettings(config, file)) return 82;
     auto metro = config; metro.home_layout = AppSettings::HomeLayout::metro;
     if (parseAppSettings("home_layout=metro\n").home_layout != AppSettings::HomeLayout::metro ||
         !saveAppSettings(metro, file) || loadAppSettings(file).home_layout != AppSettings::HomeLayout::metro || !saveAppSettings(config, file)) return 48;

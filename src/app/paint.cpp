@@ -1,6 +1,7 @@
 // Frame output and window state: ViewContext assembly for the renderer, notifications,
 // system volume polling, resize/fullscreen/focus handling and the performance overlay.
 #include "launcher.hpp"
+#include "../platform/unicode_text.hpp"
 #include "../ui/carousel.hpp"
 #include "../ui/category_rail.hpp"
 #include "../ui/mist_layout.hpp"
@@ -174,7 +175,7 @@ void Launcher::paint(bool overlay) {
     context.library_search_progress = library_search_progress_;
     libraryBandContext(context); // Siatka's collection tiles.
     catalogContext(context); // Katalog's list.
-    if ((library_view::metadata(context.library_options) || finderShown()) && !cards_.empty()) {
+    if ((library_view::metadata(context.library_options) || finderShown() || showcaseActive()) && !cards_.empty()) {
         const auto& game = cards_[selected_].game;
         context.preview = preview_.find(game);
         if (!context.preview) context.preview = localDetails(game);
@@ -898,6 +899,7 @@ void Launcher::paint(bool overlay) {
             if (isGame(game)) add(playNextReason(game));
         }
     }
+    showcaseContext(context);
     if (snitchActive()) {
         context.snitch = true;
         snitchLoadAvatar();
@@ -1206,7 +1208,7 @@ void Launcher::paint(bool overlay) {
         if (!art || !art->cover) art = art_.find(gameKey(gog_install_ui_.game));
         renderer_.setInstallArt(art ? art->cover : nullptr);
     }
-    if (screen_ == ScreenMode::library && boxShown()) context.big_box = &big_box_;
+    if (boxShown()) context.big_box = &big_box_;
     if (manual_.open || manual_.alpha > 0.003f) { context.manual = &manual_; context.hint_device = hintDevice(); }
     if (recap_.alpha > 0.003f) context.recap = &recap_;
     if (profile_.open || profile_.alpha > 0.003f) { context.profile = &profile_; context.hint_device = hintDevice(); }
@@ -1272,6 +1274,7 @@ void Launcher::paint(bool overlay) {
         context.trailer_fullscreen_title = game.name;
     }
     inputHints(context);
+    if (context.showcase && context.showcase_thin) for (auto& hint : context.hints) hint.label = unicode_text::lower(hint.label);
     if (friends_open_ && panelCombined()) context.hints_inset = side_panel::width(true) - 26; // Beside the panel, not over its foot.
     desktop_ui::View desktop_view; // Borrowed by the context until the frame is painted.
     desktop_ui::SheetView sheet_view;

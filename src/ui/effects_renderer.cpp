@@ -73,6 +73,18 @@ bool Renderer::drawSoftShadow(D2D1_RECT_F r, float radius, float sigma, float dr
 #endif
 }
 
+// A round shadow, on a floor or behind a disc: whole as far as `core` of its radii, then down to nothing without a step.
+void Renderer::softEllipse(D2D1_POINT_2F centre, float rx, float ry, float alpha, float core) {
+    if (alpha <= 0.003f || rx < 1 || ry < 1) return;
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> gradient;
+    D2D1_GRADIENT_STOP list[9];
+    for (int i = 0; i < 9; ++i) { const float t = static_cast<float>(i) / 8; list[i] = {core + (1 - core) * t, D2D1::ColorF(0, 0, 0, alpha * (1 - t) * (1 - t) * (1 + 2 * t))}; }
+    if (SUCCEEDED(createStops(list, 9, stops.GetAddressOf())) &&
+        SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(centre, {0, 0}, rx, ry), stops.Get(), gradient.GetAddressOf())))
+        target_->FillEllipse(D2D1::Ellipse(centre, rx, ry), gradient.Get());
+}
+
 void Renderer::softShadow(D2D1_RECT_F r, float radius, float sigma, float drop, float alpha, float spread) {
     if (drawSoftShadow(r, radius, sigma, drop, alpha, spread) || alpha <= 0.003f || sigma <= 0.1f) return;
     // Under the shape's edge a blurred shadow is half as dark, and gone two sigmas out. Each layer adds a little

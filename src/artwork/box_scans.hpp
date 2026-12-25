@@ -1,5 +1,5 @@
 #pragma once
-// Scans of a game's real box: its front, back and spine. Which there are is a list of ours (launchme-plugins, boxes/boxes.zip:
+// Scans of a game's real box: its front, back and spine, and of the cartridge or disc that lay in it. Which there are is a list of ours (launchme-plugins, boxes/boxes.zip:
 // names only, about 3 MB), downloaded once the player switches "Skany pudełek" on; the pictures come from the LaunchBox
 // Games Database's server, one box at a time, for games the player looks at, and are kept. Nintendo's consoles also have
 // GameTDB's scans of the whole wrap, cut here into its three parts.
@@ -18,10 +18,11 @@ using Get = std::function<HttpResponse(const std::wstring&, const std::wstring&,
 inline constexpr std::wstring_view list_address = L"https://raw.githubusercontent.com/uxandai/launchme-plugins/main/boxes/boxes.zip";
 inline constexpr std::wstring_view picture_address = L"https://images.launchbox-app.com/";
 
-struct Names { std::string front, back, spine; };
+struct Names { std::string front, back, spine, medium; };
 struct Scans {
     std::vector<uint8_t> front, back, spine;
-    bool any() const { return !front.empty() || !back.empty() || !spine.empty(); }
+    std::vector<uint8_t> medium; // Its cartridge's or card's face, or its disc: the whole scan (medium_scan.hpp).
+    bool any() const { return !front.empty() || !back.empty() || !spine.empty() || !medium.empty(); }
 };
 // The title as the list has it (launchme-plugins, tools/box_index.py): plain letters and digits, no articles, no "(…)".
 std::string key(std::wstring_view title);

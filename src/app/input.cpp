@@ -699,8 +699,8 @@ void Launcher::controllerInput(const PadReading& state) {
         noteUserInput(); panelStep(pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) ? -1 : 1);
         controller_buttons_ = buttons; return;
     }
-    // Y: the focused game's menu on every screen (as a held A); the library bar is above the first row. In Settings: the search.
-    if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); if (settingsOpen()) openSettingsSearch(); else openContextMenu(); }
+    // Y: the focused game's menu on every screen (as a held A); on Gablota the box's other side; the library bar is above the first row. In Settings: the search.
+    if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); if (settingsOpen()) openSettingsSearch(); else if (showcaseActive() && bigBoxReachable()) bigBoxTurn(); else openContextMenu(); }
     // The drawers, the quick bar and the category menu keep LB/RB as Left/Right on the other layouts.
     const bool home_shoulders = ((metroActive() || psfiveActive()) && !menu_open_) ||
         (homeShoulderCategories() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_);
@@ -711,7 +711,7 @@ void Launcher::controllerInput(const PadReading& state) {
     if (main_shoulders) { // The launcher's tabs; the triggers step the library's category.
         if (shoulder) { noteUserInput(); mainTabStep(shoulder); controller_buttons_ = buttons; return; }
         const int step = left_trigger ? -1 : pressed(pad_right_trigger) ? 1 : 0;
-        if (step && screen_ == ScreenMode::library) { noteUserInput(); mainCategoryStep(step); controller_buttons_ = buttons; return; }
+        if (step && (screen_ == ScreenMode::library || showcaseActive())) { noteUserInput(); mainCategoryStep(step); controller_buttons_ = buttons; return; }
     }
     if (cropOpen()) {
         if (shoulder) cropTab(shoulder);

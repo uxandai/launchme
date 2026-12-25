@@ -112,7 +112,7 @@ void Renderer::loadLocalFonts() {
     for (const auto& place : {std::filesystem::path(program).parent_path() / L"assets" / L"fonts",
                               std::filesystem::path(program).parent_path() / L".." / L"share" / L"launchme" / L"assets" / L"fonts"}) {
         if (found) break;
-        for (const auto* file : {L"Lexend-Light.ttf", L"Lexend-Regular.ttf", L"Lexend-Medium.ttf", L"Lexend-SemiBold.ttf", L"Lexend-Bold.ttf"}) {
+        for (const auto* file : {L"Lexend-ExtraLight.ttf", L"Lexend-Light.ttf", L"Lexend-Regular.ttf", L"Lexend-Medium.ttf", L"Lexend-SemiBold.ttf", L"Lexend-Bold.ttf"}) {
             const auto path = place / file;
             if (!std::filesystem::exists(path)) continue;
             ComPtr<IDWriteFontFaceReference> reference;
@@ -248,6 +248,8 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawBlades();
         } else if (context.strips && !scanning_ && !cards.empty()) {
             drawStrips();
+        } else if (context.showcase && !scanning_ && !cards.empty()) {
+            drawShowcase();
         } else if (context.flix && !scanning_ && !cards.empty()) {
             squircle_corner_ = compact_corner;
             drawFlix();
@@ -313,15 +315,18 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         HRESULT foreground_result = S_OK;
         if (context.launch_animation_seconds < 0) {
             if (!context.desktop && !context.desktop_sheet && !context.desktop_embed) { // Desktop mode draws its own chrome (desktop_renderer.cpp).
+                // Gablota's page has colours of its own: what stands on it is dark on paper and light elsewhere, whatever the interface.
+                const bool light = std::exchange(light_, context.showcase && !scanning_ && !cards.empty() ? showcaseDarkInk() : light_);
                 drawFooter();
                 drawCategoryRail();
                 drawPlatformBadge();
                 drawLibraryControls();
                 if (!context.flix_rail.empty() && context.screen == ScreenMode::shelves) drawFlixRail();
-                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top || context.strips || context.hub)) drawHomeTabs();
+                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top || context.strips || context.showcase || context.hub)) drawHomeTabs();
                 drawMainTabs(1 - std::clamp(context.quick_progress * 1.6f, 0.0f, 1.0f));
                 if (context.glance_shortcut) drawGlanceShortcut();
                 if (context.companion && (context.companion->tile || context.companion->pill)) drawCompanionTile();
+                light_ = light;
             }
             foreground_result = endScreenForeground();
             keepScene();
@@ -380,7 +385,11 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawVolumeIndicator();
             drawSignIn(); // Notifications wait beneath it too: they may be the last person's.
             drawExitPrompt();
-            drawHints();
+            {
+                const bool light = std::exchange(light_, context.showcase && !scanning_ && !cards.empty() && context.screen_transition >= 0.999f && context.menu_progress < 0.5f ? showcaseDarkInk() : light_); // On Gablota's page.
+                drawHints();
+                light_ = light;
+            }
             drawWindowStrip();
             drawPadCursor();
             if (!context.performance.empty()) {

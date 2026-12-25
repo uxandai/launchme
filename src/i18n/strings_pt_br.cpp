@@ -5047,7 +5047,7 @@ constexpr Entry entries[] = {
     {L"Pasy ukośne albo proste.", L"Faixas inclinadas ou retas."},
     {L"Pasy przez cały ekran, wybrany się rozszerza.", L"Faixas por toda a tela; a escolhida se alarga."},
     {L"Ukośnie", L"Inclinado"},
-    {L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch, Blades, Glassy lub Strips.", L"Mist (padrão), XMB, Flix, Metro, PSFive, Snitch, Blades, Glassy ou Strips."},
+    {L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch, Blades, Glassy, Strips lub Gablota.", L"Mist (padrão), XMB, Flix, Metro, PSFive, Snitch, Blades, Glassy, Strips ou Vitrine."},
     {L"Nie udało się pobrać. Sprawdź połączenie.", L"Não foi possível baixar. Verifique sua conexão."},
     {L"Projekt nie udostępnia teraz tego pliku.", L"O projeto não oferece este arquivo no momento."},
     {L"Pobrany plik jest inny niż wydany. Nic nie zostało zainstalowane.", L"O arquivo baixado é diferente do publicado. Nada foi instalado."},
@@ -5832,6 +5832,18 @@ constexpr Entry entries[] = {
     {L"DVD", L"DVD"},
     {L"Blu-ray", L"Blu-ray"},
     {L"CD", L"CD"},
+    {L"Gablota", L"Vitrine"},
+    {L"Noc", L"Noite"},
+    {L"Kolor pudełka", L"Cor da caixa"},
+    {L"Papier", L"Papel"},
+    {L"Tło gry", L"Fundo do jogo"},
+    {L"Cienkie", L"Finas"},
+    {L"Grube", L"Grossas"},
+    {L"Litery", L"Letras"},
+    {L"Obróć pudełko", L"Girar a caixa"},
+    {L"Za pudełkiem i tytułem. Tło gry pokazuje też jej wideo.", L"Atrás da caixa e do título. O fundo do jogo mostra também o vídeo."},
+    {L"Cienkie są małe, jak w menu rajdówek sprzed lat.", L"As finas são minúsculas, como nos menus dos velhos jogos de rali."},
+    {L"Tło za pudełkiem i grubość liter.", L"O que fica atrás da caixa e a espessura das letras."},
 };
 } // namespace
 

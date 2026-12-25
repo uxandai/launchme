@@ -95,7 +95,7 @@ void Launcher::buildSettingsSearchIndex() {
             {L"Kolory akcentu i przycisków", L"Kolor akcentu interfejsu, kolor przycisków, styl podpowiedzi przycisków", L"Kolory"},
             {L"Czcionka interfejsu", L"Wybór kroju czcionki trybu TV", L"Czcionki"},
             {L"Wideo startowe i animacja uruchomienia", L"Film przy starcie, ekran ładowania gry i animacja wyjścia", L"Rozruch"},
-            {L"Widoki bibliotek i opcje układu TV", L"Mist, XMB, Flix, Metro, PSFive, Snitch, Glassy, Strips, pasek kategorii", L"Układ"},
+            {L"Widoki bibliotek i opcje układu TV", L"Mist, XMB, Flix, Metro, PSFive, Snitch, Glassy, Strips, Gablota, pasek kategorii", L"Układ"},
         };
         for (const auto& entry : studio_entries) {
             SettingsHit hit;

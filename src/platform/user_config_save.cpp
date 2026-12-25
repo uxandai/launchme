@@ -177,7 +177,8 @@ std::string settingsText(const AppSettings& settings) {
                                  settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" :
                                  settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" :
                                  settings.home_layout == AppSettings::HomeLayout::strips ? "strips" :
-                                 settings.home_layout == AppSettings::HomeLayout::blades ? "blades" : "default") << '\n';
+                                 settings.home_layout == AppSettings::HomeLayout::blades ? "blades" :
+                                 settings.home_layout == AppSettings::HomeLayout::showcase ? "showcase" : "default") << '\n';
     output << "psfive_size=" << settings.psfive_size << '\n';
     output << "psfive_clock=" << settings.psfive_clock << '\n';
     output << "psfive_dim=" << std::clamp(settings.psfive_dim, 0.0f, 1.0f) << '\n';
@@ -222,6 +223,11 @@ std::string settingsText(const AppSettings& settings) {
     output << "box_scans=" << settings.box_scans << '\n';
     output << "hints_clean=" << settings.hints_clean << '\n';
     output << "strips_slanted=" << settings.strips_slanted << '\n';
+    {
+        static constexpr const char* grounds[]{"night", "colour", "paper", "wallpaper", "game"};
+        output << "showcase_ground=" << grounds[std::clamp(static_cast<int>(settings.showcase_ground), 0, 4)] << '\n';
+        output << "showcase_letters=" << (settings.showcase_letters == AppSettings::ShowcaseLetters::bold ? "bold" : "thin") << '\n';
+    }
     output << "album_slanted=" << settings.album_slanted << '\n';
     output << "psfive_text=" << settings.psfive_text << '\n';
     output << "psfive_lower=" << settings.psfive_lower << '\n';

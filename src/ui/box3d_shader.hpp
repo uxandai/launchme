@@ -10,6 +10,7 @@ inline constexpr char hlsl_words[] = R"(
 SamplerState smooth_ : register(s0);
 SamplerState tile_ : register(s1);
 #define PICK_TILE(t, uv) t.Sample(tile_, uv)
+#define frac_ frac
 #define INLINE
 )";
 inline constexpr char metal_words[] = R"(
@@ -22,6 +23,7 @@ constexpr sampler tile_(filter::linear, mip_filter::linear, address::repeat, max
 #define PICK_FAR(t, uv, lod) t.sample(smooth_, uv, level(lod))
 #define PICK_TILE(t, uv) t.sample(tile_, uv)
 #define lerp mix
+#define frac_ fract
 #define INLINE static
 )";
 inline constexpr char body[] = R"(
@@ -57,7 +59,132 @@ INLINE float3 studio(float3 r, float soft, float drift) {
     return light;
 }
 
+// A pressed disc: its track parts white light by angle. `out_` points from its middle, `along` runs with the track.
+INLINE float3 rainbow(float3 half_, float3 out_, float3 along) {
+    float u = abs(dot(half_, out_)) * 2.6, e = dot(half_, along) * 1.9;
+    float3 sum = float3(0, 0, 0);
+    for (int order = 1; order < 5; ++order) {
+        float3 q = 4.0 * (u / float(order) - float3(0.86, 0.68, 0.52));
+        sum += max(float3(0, 0, 0), 1.0 - q * q) / float(order);
+    }
+    return sum * exp(-e * e);
+}
+INLINE float3 discFace(float3 v, float3 n, float3 ax, float3 ay, float2 from, float drift) {
+    float2 o = from / max(0.001, length(from));
+    float3 out_ = normalize(ax * o.x + ay * o.y), along = normalize(cross(n, out_));
+    float3 colour = float3(0.075, 0.078, 0.085) + 0.20 * studio(reflect(-v, n), 0.22, drift);
+    float3 l0 = normalize(turned(float3(0.86, -0.06, -0.52), -drift)), l1 = normalize(turned(float3(-0.85, -0.10, -0.53), -drift)), l2 = normalize(float3(0.10, -0.88, -0.46));
+    colour += 1.30 * rainbow(l0 + v, out_, along) + 1.30 * rainbow(l1 + v, out_, along) + 1.10 * rainbow(l2 + v, out_, along);
+    return colour;
+}
+// A cartridge, a card, a diskette: `print` its face with the label on it, `relief` and `material` as box3d::surface() makes them.
+INLINE float4 shadeMedium(float3 world, float3 local_normal, float2 uv, float part, Box c, TEXTURE print, TEXTURE relief, TEXTURE material, TEXTURE film) {
+    float3 ax = normalize(c.m0.xyz), ay = normalize(c.m1.xyz), az = normalize(c.m2.xyz);
+    float3 v = normalize(float3(0, 0, -c.camera.x) - world);
+    bool face = part > 0.5 && part < 1.5, foot = part > 2.5 && part < 3.5, wall = part > 2.5;
+    float2 place = uv * float2(1.0 / c.camera.w, 1.0);
+    float3 l = local_normal, base = c.plastic.rgb, kind = float3(0, 0, 0);
+    float hollow = 1.0;
+    if (face) {
+        float3 r = PICK(relief, uv).xyz;
+        l = normalize(float3((r.xy - 0.5) * 3.4, -1.0));
+        hollow = r.z;
+        kind = PICK(material, uv).xyz;
+        base = lerp(c.plastic.rgb, PICK(print, uv).rgb, kind.x);
+    }
+    bool umd = c.plastic.w > 1.5;
+    float2 round_ = float2((uv.x - 0.5) / c.camera.w, uv.y) / c.look.w - float2(0.0, 32.5); // From a UMD's middle, millimetres.
+    float3 n = normalize(l.x * ax + l.y * ay + l.z * az);
+    float bend = min(0.6, 1.2 * length(fwidth(n)));
+    float label = kind.x, steel = kind.y, reel = saturate(kind.z * 2.0 - 1.0), hole = saturate(1.0 - abs(kind.z * 2.0 - 1.0) * 2.0);
+    // The mould's fine grain; the sticker is smooth and a little wavy.
+    float2 grain = PICK_TILE(film, place * 5.0).zz - PICK_TILE(film, place * 5.0 + float2(0.004, 0.0)).zz;
+    float rough = (1.0 - label) * (1.0 - steel) * (1.0 - reel);
+    float2 wave = (PICK_TILE(film, place * 0.6).xy - 0.5) * 0.10 * label;
+    float3 m = normalize(n + (ax * (grain.x * 0.07 * rough + wave.x) + ay * (grain.y * 0.07 * rough + wave.y)));
+
+    float gold = 0.0;
+    if (wall) {
+        hollow = 0.80;
+        float across = uv.x - 0.5;
+        if (foot && c.look.y > 0.0 && abs(across) < c.look.y) { // The slot in its foot, the contacts on their board inside.
+            float mouth = smoothstep(0.24, 0.27, uv.y) * (1.0 - smoothstep(0.73, 0.76, uv.y));
+            float pin = frac_((across + c.look.y) / (2.0 * c.look.y) * c.look.z);
+            gold = mouth * smoothstep(0.16, 0.24, pin) * (1.0 - smoothstep(0.76, 0.84, pin)) * smoothstep(0.40, 0.43, uv.y) * (1.0 - smoothstep(0.57, 0.60, uv.y));
+            base = lerp(base, float3(0.02, 0.03, 0.025), mouth);
+            base = lerp(base, float3(0.86, 0.66, 0.30), gold);
+        } else if (c.look.y > 0.0) hollow *= 1.0 - 0.55 * (1.0 - smoothstep(0.012, 0.035, abs(uv.y - 0.55))); // Where its two halves meet.
+    }
+    base = linear3(base);
+    float3 key = normalize(turned(float3(-0.62, -0.58, -0.53), -c.camera.y));
+    float3 fill = normalize(turned(float3(0.80, -0.15, -0.58), -c.camera.y));
+    float lit = 0.34 + 0.84 * saturate(dot(m, key)) + 0.26 * saturate(dot(m, fill)) + 0.10 * saturate(-m.y);
+    float facing = saturate(dot(m, v)), edge = pow(1.0 - facing, 5.0);
+    // Plastic: a wide, dull shine. Sticker: varnish. Steel: only its reflection, drawn out along the brushing.
+    float3 r = reflect(-v, m);
+    float3 dull = studio(r, 0.30 + bend, c.camera.y), clear_ = studio(r, 0.07 + bend, c.camera.y);
+    float3 colour = base * lit * hollow;
+    colour += dull * (0.095 + 0.50 * edge) * hollow * hollow * rough;
+    colour += clear_ * (0.035 + 0.55 * edge) * label;
+    if (steel > 0.0) {
+        float scratch = PICK_TILE(film, float2(place.x * 0.35, place.y * 9.0)).z - 0.5;
+        float3 s = float3(0, 0, 0);
+        s += studio(reflect(-v, normalize(n + ay * (0.10 * scratch - 0.35))), 0.20, c.camera.y);
+        s += studio(reflect(-v, normalize(n + ay * (0.10 * scratch))), 0.20, c.camera.y);
+        s += studio(reflect(-v, normalize(n + ay * (0.10 * scratch + 0.35))), 0.20, c.camera.y);
+        colour = lerp(colour, (s * 0.15 + 0.18 * lit + 0.03 * scratch) * float3(0.92, 0.94, 0.98) * hollow, steel);
+    }
+    colour = lerp(colour, base * 0.0 + float3(0.012, 0.009, 0.007) + clear_ * 0.10, reel);
+    colour = lerp(colour, float3(0.002, 0.002, 0.002), hole);
+    if (c.plastic.w > 0.0 && !umd) { // Clear plastic: the light goes through, the board and its chip show dimly.
+        float through = c.plastic.w * (1.0 - label);
+        float2 at = uv + (face ? float2(dot(v, ax), dot(v, ay)) / max(0.3, dot(v, n)) * 0.03 : float2(0, 0));
+        float2 q = abs(at - float2(0.5, 0.52)) - float2(0.40, 0.42);
+        float board = face ? 1.0 - smoothstep(-0.012, 0.012, max(q.x, q.y)) : 0.0;
+        float2 chip = abs(at - float2(0.68, 0.24)) - float2(0.15, 0.055);
+        float dark_ = face ? 1.0 - smoothstep(-0.008, 0.008, max(chip.x, chip.y)) : 0.0;
+        float traces = 0.5 + 0.5 * smoothstep(0.35, 0.65, frac_(at.x * 17.0)) * smoothstep(0.52, 0.50, at.y);
+        float3 inner = lerp(base * 1.05, linear3(float3(0.20, 0.44, 0.34)) * traces + base * 0.16, 0.80 * board);
+        inner = lerp(inner, float3(0.018, 0.020, 0.022) + base * 0.10, 0.88 * dark_);
+        float speck = pow(PICK_TILE(film, place * 3.0).z, 24.0);
+        colour = lerp(colour, inner * (0.34 + 0.52 * lit) + base * 0.9 * pow(1.0 - facing, 2.0) + clear_ * (0.05 + 0.6 * edge) + speck * 0.10 * lit, through);
+    }
+    if (umd && face && label > 0.0) {
+        // The disc lies a millimetre under its window; a white cap over its hub.
+        float2 shift = float2(dot(v, ax), dot(v, ay)) / max(0.3, dot(v, n)) * 1.1;
+        float2 on = round_ - shift;
+        float cap = 1.0 - smoothstep(14.4, 14.7, length(round_)), rim = smoothstep(27.4, 29.2, length(round_));
+        float2 under = float2(on.x * c.look.w * c.camera.w + 0.5, (on.y + 32.5) * c.look.w);
+        float3 art = linear3(PICK(print, lerp(under, uv, cap)).rgb);
+        float3 disc = art * lit * 0.92 + discFace(v, n, ax, ay, on, c.camera.y) * 0.20 * (0.35 + art);
+        disc *= (1.0 - 0.55 * rim) * lerp(1.0, 0.55, smoothstep(17.2, 14.7, length(round_)) * (1.0 - cap));
+        disc = lerp(disc, art * (0.25 + 0.80 * lit), cap);
+        float2 wavy = (PICK_TILE(film, place * 0.35).xy - 0.5) * 0.02;
+        disc = disc * 0.95 + studio(reflect(-v, normalize(n + ax * wavy.x + ay * wavy.y)), 0.025 + bend, c.camera.y) * (0.050 + 0.70 * edge);
+        colour = lerp(colour, disc, label);
+    }
+    if (umd && part > 1.5 && part < 2.5) {
+        // Its back: open over the hub and, for the laser, from there to the edge.
+        float hub = length(round_) - 9.2;
+        float2 slot = abs(round_ - float2(0.0, 19.4)) - float2(8.2, 8.6);
+        float opening = min(hub, length(max(slot + 1.6, float2(0, 0))) + min(max(slot.x, slot.y) + 1.6, 0.0) - 1.6);
+        float soft = max(0.10, fwidth(opening));
+        float open = 1.0 - smoothstep(-soft, soft, opening);
+        float shade_ = lerp(0.35, 1.0, smoothstep(0.0, 1.5, -opening));
+        float3 inside_ = discFace(v, n, ax, ay, round_, c.camera.y) * shade_;
+        float plate = 1.0 - smoothstep(7.0, 7.3, length(round_)); // The steel its drive holds it by.
+        float3 metal = (0.20 * lit + 0.17 * studio(r, 0.26, c.camera.y)) * float3(0.95, 0.96, 1.0) * (0.85 + 0.15 * smoothstep(0.0, 0.3, abs(length(round_) - 4.0))) * lerp(0.10, 1.0, smoothstep(1.4, 1.7, length(round_)));
+        inside_ = lerp(inside_, metal, plate);
+        float ridge = exp(-pow(opening - 0.7, 2.0) * 9.0);
+        colour = lerp(colour * (1.0 - 0.22 * ridge), inside_, open);
+        colour *= 1.0 - 0.16 * exp(-pow(length(round_) - 29.6, 2.0) * 7.0); // Where the two halves are welded.
+    }
+    colour += dull * float3(0.95, 0.70, 0.30) * 0.35 * gold;
+    return float4(shown3(colour), 1.0);
+}
+
 INLINE float4 shade(float3 world, float3 local_normal, float2 uv, float part, Box c, TEXTURE front, TEXTURE back, TEXTURE spine, TEXTURE film) {
+    if (c.look.x > 2.5) return shadeMedium(world, local_normal, uv, part, c, front, back, spine, film);
     float make = c.look.x, border = c.look.y, millimetre = c.look.w;
     float tall = c.camera.w; // Height of width.
     float3 ax = normalize(c.m0.xyz), ay = normalize(c.m1.xyz), az = normalize(c.m2.xyz);

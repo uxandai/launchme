@@ -535,6 +535,7 @@ void Launcher::snapCardsForTransition() {
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (showcaseActive()) showcaseTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (bladesActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (finder_cards) finderTarget(i, target_x, target_y, target_size, aspect);
         else if (libraryCarousel()) {
@@ -896,6 +897,7 @@ void Launcher::tick() {
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (showcaseActive()) showcaseTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (bladesActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (finder_cards) finderTarget(i, target_x, target_y, target_size, aspect);
         else if (libraryCarousel()) {

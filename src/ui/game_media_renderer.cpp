@@ -64,11 +64,7 @@ void Renderer::drawGameDisc(float cx, float cy, float radius, float alpha, float
     D2D1_MATRIX_3X2_F base; target_->GetTransform(&base);
     const auto bounds = D2D1::RectF(cx - radius, cy - radius, cx + radius, cy + radius);
     // Its shadow: soft, a little below (the lamp is above).
-    for (int layer = 3; layer >= 1; --layer) {
-        const float spread = radius * 0.025f * layer;
-        brush(gray(0, 0.11f * alpha));
-        target_->FillEllipse(D2D1::Ellipse({cx + radius * 0.015f, cy + radius * 0.045f}, radius + spread, radius + spread), solid_.Get());
-    }
+    softEllipse({cx + radius * 0.015f, cy + radius * 0.045f}, radius * 1.11f, radius * 1.11f, 0.36f * alpha, 0.84f);
     const auto body = ring(factory_.Get(), cx, cy, radius, hole);
     const auto label = ring(factory_.Get(), cx, cy, edge, mirror);
     const auto band = ring(factory_.Get(), cx, cy, mirror, clamp);

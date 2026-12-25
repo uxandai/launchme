@@ -976,13 +976,13 @@ void Renderer::drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tab
         const float title_width = std::min(room, std::ceil(textAdvance(title, button_font_.Get())) + 2);
         const float x = (r.left + r.right) * 0.5f - (title_width + (counted ? 8 + count_width : 0.0f)) * 0.5f;
         // A name longer than its pill fades out at the edge; the shown category's glides to its end and back.
-        fadingLine(title, x, cy, title_width, button_font_.Get(), gray(std::lerp(0.6f, 0.98f, focus), alpha), static_cast<int>(i) == std::lround(glide),
+        fadingLine(title, x, cy, title_width, button_font_.Get(), gray(std::lerp(home && context_->showcase ? 0.86f : 0.6f, 0.98f, focus), alpha), static_cast<int>(i) == std::lround(glide),
                    DWRITE_TEXT_ALIGNMENT_LEADING);
         if (!counted) continue;
         const float pill_left = x + title_width + 8;
         brush(gray(1, (0.08f + 0.08f * focus) * alpha));
         target_->FillRoundedRectangle(Renderer::pill(D2D1::RectF(pill_left, cy - 10, pill_left + count_width, cy + 10)), solid_.Get());
-        textLine(count, pill_left, cy, count_width, toast_sub_font_.Get(), gray(std::lerp(0.55f, 0.9f, focus), alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(count, pill_left, cy, count_width, toast_sub_font_.Get(), gray(std::lerp(home && context_->showcase ? 0.82f : 0.55f, 0.9f, focus), alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     target_->PopAxisAlignedClip();
 }

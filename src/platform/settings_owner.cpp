@@ -54,7 +54,7 @@ constexpr std::string_view personal_keys[] = {
     "psfive_summary", "psfive_text", "qe_categories", "quick_bar_fold", "quick_bar_mask", "recent_uninstalled", "screen_transitions",
     "screensaver", "screensaver_minutes", "screensaver_style", "screenshots_bar", "screenshots_tile", "search_art", "search_look", "settings_basic", "settings_icons_top", "shelves_category_all",
     "shelves_hero_facts", "shelves_lift", "shelves_logo_center", "shelves_posters", "shelves_size", "shelves_steam", "show_battery", "show_categories", "show_companies", "show_developers", "show_discovery_row",
-    "show_emulation", "show_launchers", "show_private", "show_publishers", "show_store", "show_uninstalled", "show_updated_row", "show_wifi", "sidebar_order",
+    "show_emulation", "show_launchers", "show_private", "show_publishers", "show_store", "show_uninstalled", "show_updated_row", "show_wifi", "showcase_ground", "showcase_letters", "sidebar_order",
     "snitch_colour_icons", "stage_dim", "steam_achievement_toasts", "steam_trailers", "strips_slanted", "studio_libraries", "studio_min_games", "studio_order", "tile_backgrounds",
     "tile_entrance", "tile_logos", "tile_shape", "toast_sound", "trailer_sound", "trailer_volume", "translate_descriptions", "translate_language",
     "tv_scheme", "tv_square", "tv_text", "two_pads_category", "two_pads_library", "ui_accent_color", "ui_muted", "ui_sound", "ui_sound_jingles", "ui_sound_keys", "ui_sound_launch", "ui_sound_menus", "ui_sound_moves", "ui_sound_pack",

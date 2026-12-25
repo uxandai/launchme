@@ -371,6 +371,9 @@ void Launcher::buttonHints(ViewContext& context) const {
             if (!real_game || glassy_action_ == 0) add(HintButton::accept, actionLabel(cards_[selected_].game));
             else if (glassy_action_ == 1) add(HintButton::accept, tr(L"Szczegóły"));
             else add(HintButton::accept, tr(L"Menu gry"));
+        } else if (showcaseActive() && bigBoxReachable()) { // Gablota: Y turns the box; the menu is behind "…".
+            add(HintButton::accept, showcaseAction() == 1 ? tr(L"Menu gry") : actionLabel(cards_[selected_].game));
+            hints.push_back({HintButton::menu, tr(L"Obróć pudełko"), L"F2"});
         } else play();
         add(HintButton::search, tr(L"Szukaj"));
         if (!cards_.empty() && !placesFocused()) addTrailerHint();

@@ -705,6 +705,13 @@ struct ViewContext {
     bool album_slanted = true;    // Album's seam and poster: slanted or straight.
     bool strips = false, strips_slanted = true; // The Strips home (strips_renderer.cpp), and the focused tile's line of facts.
     std::wstring strips_facts;
+    // Gablota (showcase_renderer.cpp): what is behind the box, thin or heavy letters, where the names have glided to, the
+    // focused button, its words and the facts under the name.
+    bool showcase = false, showcase_thin = true;
+    AppSettings::ShowcaseGround showcase_ground = AppSettings::ShowcaseGround::colour;
+    float showcase_glide = 0;
+    int showcase_focus = 0;
+    std::wstring showcase_action, showcase_facts;
     const finder::State* finder = nullptr; // Szukaj (finder_renderer.cpp); borrowed for the frame.
     bool details_modal = false;            // Szczegóły w oknie: the card over the home,
     float details_modal_progress = 0;      // 0..1 of the way in.

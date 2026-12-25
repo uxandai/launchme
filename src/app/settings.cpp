@@ -1052,6 +1052,7 @@ void Launcher::setHomeLayout(int option) {
                               layout == AppSettings::HomeLayout::snitch || settings_.home_layout == AppSettings::HomeLayout::snitch ||
                               layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy ||
                               layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::strips ||
+                              layout == AppSettings::HomeLayout::showcase || settings_.home_layout == AppSettings::HomeLayout::showcase ||
                               layout == AppSettings::HomeLayout::blades || settings_.home_layout == AppSettings::HomeLayout::blades;
     settings_.home_layout = layout;
     category_rail_focus_ = false;

@@ -289,6 +289,18 @@ void Renderer::sceneHome(int option, float moved) {
         sceneBox(std::lerp(84.0f, 168.0f, moved), 214, std::lerp(120.0f, 92.0f, moved), 18, 6, gray(1, 0.94f));
         break;
     }
+    case 9: { // Gablota: a box and its disc, the name beside them, the others paler over and under it.
+        sceneSlab(146, 118, 104, 104, 52, 0);
+        sceneSlab(48, 44, 128, 178, 5, 1);
+        for (int k = -2; k <= 3; ++k) {
+            static constexpr float widths[6] = {112, 150, 176, 132, 158, 120};
+            const float d = static_cast<float>(k) - moved, away = std::min(std::abs(d), 2.6f), open = std::clamp(1 - away, 0.0f, 1.0f);
+            if (away > 2.5f) continue;
+            const float h = std::lerp(16.0f, 34.0f, open), y = 128 + d * std::lerp(36.0f, 48.0f, open) - h * 0.5f;
+            sceneBar(280, y, widths[k + 2], std::lerp(0.30f / (1 + away), 0.94f, open), h);
+        }
+        break;
+    }
     }
 }
 

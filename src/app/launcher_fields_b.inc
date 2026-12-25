@@ -358,6 +358,9 @@
     IndexGlide catalog_glide_;         // Katalog's list.
     IndexGlide library_tab_glide_;     // The library's category tab strip.
     IndexGlide main_tab_glide_, main_more_column_, main_more_row_;
+    IndexGlide showcase_glide_;        // Gablota's names, by fractional card.
+    std::string showcase_list_;        // The list they are of.
+    std::string showcase_more_;        // The game whose "…" has the focus.
     IndexGlide home_tab_glide_;        // Flix's "Pasek kategorii" (Metro's glides with metro_tab_).
     IndexGlide library_flow_;          // Półka: Cover Flow's gliding centre (a fractional card index).
     // Settings picker fade (paint.cpp): open or not at the last paint, when that changed, and the

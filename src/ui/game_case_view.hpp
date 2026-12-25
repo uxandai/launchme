@@ -3,6 +3,7 @@
 // medium. Półka's shelf, Coverflow and Big Box share it; package_look.hpp has the colours and the print.
 #include "media_relief.hpp"
 #include "../library/view_options.hpp"
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -26,14 +27,14 @@ inline Kind kindOf(std::wstring_view platform) {
     // The cartridges came in cardboard boxes with a flap; Sega's in a plastic case.
     const struct { std::wstring_view name; media_relief::Shape shape; } boxed[] = {
         {L"N64", media_relief::Shape::n64}, {L"SNES", media_relief::Shape::snes}, {L"NES", media_relief::Shape::nes}, {L"Game Boy", media_relief::Shape::gameboy},
-        {L"Game Boy Color", media_relief::Shape::gameboy}, {L"Game Boy Advance", media_relief::Shape::gba}};
+        {L"Game Boy Color", media_relief::Shape::gbc}, {L"Game Boy Advance", media_relief::Shape::gba}};
     for (const auto& one : boxed) if (platform == one.name) return {Package::big_box, Media::cartridge, false, Style::big_box, one.shape};
-    if (platform == L"Mega Drive") return {Package::switch_case, Media::cartridge, false, Style::plain, media_relief::Shape::mega};
+    if (platform == L"Mega Drive" || platform == L"Master System") return {Package::switch_case, Media::cartridge, false, Style::plain, media_relief::Shape::mega};
     if (platform == L"Switch") return {Package::switch_case, Media::cartridge, false, Style::switch1};
     if (platform == L"Switch 2") return {Package::switch_case, Media::cartridge, true, Style::switch2};
-    if (platform == L"PS Vita") return {Package::switch_case, Media::cartridge, false, Style::vita};
+    if (platform == L"PS Vita") return {Package::switch_case, Media::cartridge, false, Style::vita, media_relief::Shape::vita};
     if (platform == L"DS") return {Package::switch_case, Media::cartridge, false, Style::ds, media_relief::Shape::ds};
-    if (platform == L"3DS") return {Package::switch_case, Media::cartridge, false, Style::n3ds, media_relief::Shape::ds};
+    if (platform == L"3DS") return {Package::switch_case, Media::cartridge, false, Style::n3ds, media_relief::Shape::n3ds};
     if (platform == L"PSP") return {Package::keep_case, Media::disc, false, Style::psp, media_relief::Shape::umd};
     const struct { std::wstring_view name; Style style; } discs[] = {
         {L"Xbox", Style::xbox}, {L"Xbox 360", Style::xbox360}, {L"Xbox One", Style::xbox_one}, {L"Xbox Series", Style::xbox_series},
@@ -42,6 +43,24 @@ inline Kind kindOf(std::wstring_view platform) {
     for (const auto& disc : discs) if (platform == disc.name) return {Package::keep_case, Media::disc, false, disc.style};
     return {};
 }
+// An older machine's game in RetroArch ("Retro"): its machine is known by the file's own extension or by the folder it lies in.
+inline Kind retroKind(const std::filesystem::path& rom) {
+    using media_relief::Shape;
+    const auto plain = [](std::wstring text) {
+        std::wstring out;
+        for (const wchar_t c : text) if (c >= L'A' && c <= L'Z') out += static_cast<wchar_t>(c - L'A' + L'a'); else if ((c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9')) out += c;
+        return out;
+    };
+    const struct { std::wstring_view name; Shape shape; } known[] = {
+        {L"a26", Shape::atari}, {L"atari2600", Shape::atari}, {L"pce", Shape::hucard}, {L"pcengine", Shape::hucard}, {L"tg16", Shape::hucard}, {L"turbografx16", Shape::hucard},
+        {L"neo", Shape::aes}, {L"neogeo", Shape::aes}, {L"aes", Shape::aes}, {L"fds", Shape::fds}, {L"famicom", Shape::famicom}, {L"pegasus", Shape::famicom},
+        {L"tap", Shape::cassette}, {L"tzx", Shape::cassette}, {L"t64", Shape::cassette}, {L"cdt", Shape::cassette}, {L"zxspectrum", Shape::cassette},
+        {L"c64", Shape::cassette}, {L"commodore64", Shape::cassette}, {L"amstradcpc", Shape::cassette}, {L"gg", Shape::mega}, {L"gamegear", Shape::mega}, {L"sms", Shape::mega}};
+    for (const auto& name : {plain(rom.extension().wstring()), plain(rom.parent_path().filename().wstring()), plain(rom.parent_path().parent_path().filename().wstring())})
+        for (const auto& one : known) if (name == one.name) return {Package::big_box, Media::cartridge, false, Style::big_box, one.shape};
+    return {};
+}
+inline Kind kindOf(std::wstring_view platform, const std::filesystem::path& rom) { return platform == L"Retro" ? retroKind(rom) : kindOf(platform); }
 // The kind with the package the player chose (Pudełko in a view's options); what lay in it stays.
 inline Kind packed(Kind kind, library_view::Box box) {
     using library_view::Box;
