@@ -1,0 +1,244 @@
+#include "box3d_model.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <random>
+
+namespace box3d {
+namespace {
+constexpr float half_pi = 1.57079633f;
+struct V3 { float x = 0, y = 0, z = 0; };
+V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V3 operator*(V3 a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 unit(V3 a) { const float l = std::sqrt(dot(a, a)); return l > 0 ? a * (1 / l) : V3{0, 0, -1}; }
+float mm(const Pose& pose) { return pose.height / (pose.make == Make::carton ? 240.0f : pose.make == Make::jewel ? 125.0f : 190.0f); }
+
+// One point of the outline: which way it faces, its corner, and whether it lies on the spine's side (0) or has a rim (1).
+struct Edge { float cx, cy, dx, dy, rim; };
+struct Ring { float inset_rim, z_rim, inset_spine, z_spine; };
+}
+
+bool sameShape(const Pose& a, const Pose& b) {
+    return a.width == b.width && a.height == b.height && a.depth == b.depth && a.corner == b.corner && a.border == b.border && a.make == b.make;
+}
+
+std::vector<Vertex> shape(const Pose& pose) {
+    const float unit_mm = mm(pose), hw = pose.width * 0.5f, hh = pose.height * 0.5f, hd = pose.depth * 0.5f;
+    const bool keep = pose.make == Make::keep, carton = pose.make == Make::carton;
+    const float rim = keep ? std::max(pose.border * pose.width, unit_mm * 1.2f) : 0; // The raised rim's width.
+    const float step = keep ? std::min(unit_mm * 0.55f, hd * 0.2f) : 0;              // How deep the print lies in it.
+    const float bevel = std::min(carton ? unit_mm * 0.55f : keep ? unit_mm * 0.8f : unit_mm * 0.45f, hd * 0.35f);
+    const float round = std::min(keep ? unit_mm * 2.1f : bevel, hd * 0.6f);          // The spine's edges.
+    const float corner = std::clamp(carton ? unit_mm * 0.8f : pose.corner, bevel * 1.2f, std::min(hw, hh) * 0.3f);
+
+    constexpr int arc = 10;
+    std::vector<Edge> outline;
+    const float sx[4]{1, -1, -1, 1}, sy[4]{-1, -1, 1, 1};
+    for (int k = 0; k < 4; ++k)
+        for (int s = 0; s <= arc; ++s) {
+            const float a = -(static_cast<float>(k) + static_cast<float>(s) / arc) * half_pi;
+            const float dx = std::cos(a), dy = std::sin(a);
+            const float side = std::clamp(-dx, 0.0f, 1.0f); // 1: faces the spine's way.
+            const float t = std::clamp((side - 0.35f) / 0.6f, 0.0f, 1.0f);
+            outline.push_back({sx[k], sy[k], dx, dy, 1 - t * t * (3 - 2 * t)});
+        }
+    // From the middle of the thickness to the print: the seam, the wall, the edge, the rim, the step down to the print.
+    std::vector<Ring> rings;
+    if (keep) {
+        const float gap = unit_mm * 0.28f;
+        rings.push_back({unit_mm * 0.45f, 0, 0, 0});
+        rings.push_back({unit_mm * 0.45f, gap * 0.55f, 0, gap * 0.55f});
+        rings.push_back({unit_mm * 0.08f, gap, 0, gap});
+        rings.push_back({0, gap * 1.35f, 0, gap * 1.35f});
+    } else rings.push_back({0, 0, 0, 0});
+    constexpr int turn = 7, down = 4;
+    for (int j = 0; j <= turn; ++j) {
+        const float a = static_cast<float>(j) / turn * half_pi, b = static_cast<float>(j) / (turn + (keep ? down + 1 : 0)) * half_pi;
+        rings.push_back({bevel * (1 - std::cos(a)), hd - bevel + bevel * std::sin(a), round * (1 - std::cos(b)), hd - step - round + round * std::sin(b)});
+    }
+    if (keep)
+        for (int j = 0; j <= down; ++j) {
+            const float t = static_cast<float>(j) / down, b = static_cast<float>(turn + 1 + j) / (turn + down + 1) * half_pi;
+            const float s = t * t * (3 - 2 * t);
+            rings.push_back({std::max(rim - unit_mm * 0.5f, bevel) + unit_mm * 0.5f * t, hd - step * s, round * (1 - std::cos(b)), hd - step - round + round * std::sin(b)});
+        }
+    const size_t count = outline.size(), levels = rings.size();
+    const auto at = [&](const Edge& e, const Ring& ring, float sign) {
+        const float inset = std::lerp(ring.inset_spine, ring.inset_rim, e.rim), z = std::lerp(ring.z_spine, ring.z_rim, e.rim);
+        const float least = std::min(corner * 0.25f, bevel), radius = std::max(corner - inset, least), shift = std::max(0.0f, inset + least - corner);
+        return V3{e.cx * (hw - corner - shift) + e.dx * radius, e.cy * (hh - corner - shift) + e.dy * radius, sign * z};
+    };
+
+    std::vector<Vertex> out;
+    const auto uv = [&](V3 p, float part) -> std::array<float, 2> {
+        const float v = (p.y + hh) / pose.height;
+        if (part == part_back) return {(hw - p.x) / pose.width, v};
+        if (part == part_spine) return {std::clamp((p.z + hd) / pose.depth, 0.0f, 1.0f), v};
+        if (part == part_side) return {std::clamp((hd - p.z) / pose.depth, 0.0f, 1.0f), v};
+        if (part == part_lid) return {(p.x + hw) / pose.width, (p.z + hd) / pose.depth};
+        return {(p.x + hw) / pose.width, v};
+    };
+    const auto put = [&](V3 p, V3 n, float part) { const auto t = uv(p, part); out.push_back({p.x, p.y, p.z, n.x, n.y, n.z, t[0], t[1], part}); };
+
+    for (const float sign : {-1.0f, 1.0f}) { // Its front half, its back half.
+        std::vector<V3> points(count * levels), normals(count * levels);
+        for (size_t j = 0; j < levels; ++j) for (size_t i = 0; i < count; ++i) points[j * count + i] = at(outline[i], rings[j], sign);
+        const auto each = [&](const auto& use) {
+            for (size_t j = 0; j + 1 < levels; ++j)
+                for (size_t i = 0; i < count; ++i) {
+                    const size_t a = j * count + i, b = j * count + (i + 1) % count, c = a + count, d = b + count;
+                    use(a, b, c, i, j); use(b, d, c, i, j);
+                }
+        };
+        each([&](size_t a, size_t b, size_t c, size_t, size_t) {
+            const V3 n = cross(points[b] - points[a], points[c] - points[a]) * -sign;
+            for (const size_t k : {a, b, c}) normals[k] = normals[k] + n;
+        });
+        const size_t last = (levels - 1) * count;
+        for (size_t i = 0; i < count; ++i) normals[last + i] = normals[last + i] * 0.0f + V3{0, 0, sign}; // Where the flat print begins.
+        for (size_t i = 0; i < count; ++i) { // The two halves meet: no crease of light in the middle.
+            normals[i].z = 0;
+        }
+        for (auto& n : normals) n = unit(n);
+        const float flat = sign < 0 ? part_front : part_back;
+        each([&](size_t a, size_t b, size_t c, size_t i, size_t j) {
+            const auto& e = outline[i]; const auto& f = outline[(i + 1) % count];
+            const float dx = e.dx + f.dx, dy = e.dy + f.dy;
+            const bool spine = keep ? e.rim + f.rim < 1.0f : dx < 0 && std::abs(dx) > std::abs(dy);
+            const bool edge = std::abs(points[a].z) + std::abs(points[c].z) > 2 * (hd - step - round * 0.45f);
+            float part = part_plastic;
+            if (spine) part = edge ? flat : part_spine;
+            else if (carton) part = std::abs(points[c].z) > hd - bevel * 0.5f ? flat : dx > 0 && std::abs(dx) > std::abs(dy) ? part_side : part_lid;
+            (void)j;
+            for (const size_t k : {a, b, c}) put(points[k], normals[k], part);
+        });
+        const V3 middle{0, 0, points[last].z};
+        for (size_t i = 0; i < count; ++i) {
+            put(middle, {0, 0, sign}, flat);
+            put(points[last + i], {0, 0, sign}, flat);
+            put(points[last + (i + 1) % count], {0, 0, sign}, flat);
+        }
+    }
+    return out;
+}
+
+std::vector<uint8_t> film(uint32_t seed) {
+    // Height in a square one case tall, sampled on a grid: long pillows, creases pulled from the corners and the spine,
+    // a faint ripple. Its slope is what the lamps see.
+    constexpr int n = film_size;
+    std::mt19937 random(seed * 2654435761u + 17);
+    const auto any = [&](float from, float to) { return from + (to - from) * static_cast<float>(random() >> 8) / 16777216.0f; };
+    std::vector<float> height(static_cast<size_t>(n) * n);
+    struct Wave { float kx, ky, phase, size; };
+    std::vector<Wave> waves;
+    for (int i = 0; i < 9; ++i) { const float a = any(0, 6.2832f), k = std::floor(any(1, 4)); waves.push_back({std::round(std::cos(a) * k), std::round(std::sin(a) * k), any(0, 6.2832f), 0.0052f / (1 + k * k)}); }
+    for (int i = 0; i < 16; ++i) { const float a = any(0, 6.2832f), k = any(4, 9); waves.push_back({std::round(std::cos(a) * k), std::round(std::sin(a) * k), any(0, 6.2832f), 0.0028f / (k * k)}); }
+    for (int i = 0; i < 18; ++i) { const float a = any(0, 6.2832f), k = any(24, 60); waves.push_back({std::round(std::cos(a) * k), std::round(std::sin(a) * k), any(0, 6.2832f), 0.0010f / (k * k)}); }
+    // A crease: a soft ridge along a slightly bent line, strongest at its root.
+    struct Crease { float x, y, dx, dy, length, wide, size, bend; };
+    std::vector<Crease> creases;
+    for (int i = 0; i < 26; ++i) {
+        const int from = static_cast<int>(any(0, 6));
+        float x = 0, y = 0, a = 0;
+        if (from < 2) { x = 0.01f; y = any(0.04f, 0.96f); a = any(-0.5f, 0.5f); }               // From the spine.
+        else if (from == 2) { x = any(0.02f, 0.12f); y = 0.01f; a = any(0.5f, 1.4f); }           // From the corners.
+        else if (from == 3) { x = any(0.02f, 0.12f); y = 0.99f; a = any(-1.4f, -0.5f); }
+        else if (from == 4) { x = any(0.5f, 0.72f); y = any(0.0f, 1.0f) < 0.5f ? 0.01f : 0.99f; a = y < 0.5f ? any(1.4f, 2.6f) : any(-2.6f, -1.4f); }
+        else { x = any(0.1f, 0.6f); y = any(0.1f, 0.9f); a = any(0, 6.2832f); }
+        creases.push_back({x, y, std::cos(a), std::sin(a), any(0.10f, 0.42f), any(0.006f, 0.020f), any(0.0002f, 0.0009f) * (any(0, 1) < 0.5f ? -1.0f : 1.0f), any(-0.25f, 0.25f)});
+    }
+    std::vector<float> sines(waves.size() * n * 2), cosines(waves.size() * n * 2);
+    for (size_t w = 0; w < waves.size(); ++w)
+        for (int i = 0; i < n; ++i) {
+            const float t = 6.2831853f * static_cast<float>(i) / n;
+            sines[(w * 2) * n + i] = std::sin(waves[w].kx * t); cosines[(w * 2) * n + i] = std::cos(waves[w].kx * t);
+            sines[(w * 2 + 1) * n + i] = std::sin(waves[w].ky * t + waves[w].phase); cosines[(w * 2 + 1) * n + i] = std::cos(waves[w].ky * t + waves[w].phase);
+        }
+    for (int y = 0; y < n; ++y)
+        for (int x = 0; x < n; ++x) {
+            float h = 0;
+            for (size_t w = 0; w < waves.size(); ++w)
+                h += waves[w].size * (sines[(w * 2) * n + x] * cosines[(w * 2 + 1) * n + y] + cosines[(w * 2) * n + x] * sines[(w * 2 + 1) * n + y]);
+            height[static_cast<size_t>(y) * n + x] = h;
+        }
+    for (const auto& c : creases) {
+        const float reach = c.length + c.wide * 4;
+        const int x0 = std::clamp(static_cast<int>((c.x - reach) * n), 0, n - 1), x1 = std::clamp(static_cast<int>((c.x + reach) * n), 0, n - 1);
+        const int y0 = std::clamp(static_cast<int>((c.y - reach) * n), 0, n - 1), y1 = std::clamp(static_cast<int>((c.y + reach) * n), 0, n - 1);
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                const float px = static_cast<float>(x) / n - c.x, py = static_cast<float>(y) / n - c.y;
+                const float along = px * c.dx + py * c.dy, t = along / c.length;
+                if (t < -0.15f || t > 1) continue;
+                const float across = py * c.dx - px * c.dy - c.bend * along * along / c.length, wide = c.wide * (0.6f + 0.9f * std::max(0.0f, t));
+                const float fade = t < 0 ? 1 + t / 0.15f : (1 - t) * (1 - t);
+                height[static_cast<size_t>(y) * n + x] += c.size * fade * std::exp(-across * across / (wide * wide));
+            }
+    }
+    std::vector<uint8_t> out(static_cast<size_t>(n) * n * 4);
+    for (int y = 0; y < n; ++y)
+        for (int x = 0; x < n; ++x) {
+            const auto h = [&](int i, int j) { return height[static_cast<size_t>((j + n) % n) * n + (i + n) % n]; };
+            const float lean_x = (h(x + 1, y) - h(x - 1, y)) * n * 0.5f, lean_y = (h(x, y + 1) - h(x, y - 1)) * n * 0.5f;
+            auto* p = &out[(static_cast<size_t>(y) * n + x) * 4];
+            const auto pack = [](float v) { return static_cast<uint8_t>(std::clamp(v * 255.0f + 0.5f, 0.0f, 255.0f)); };
+            p[0] = static_cast<uint8_t>(random() >> 24);
+            p[1] = pack(0.5f + lean_y / film_lean * 0.5f);
+            p[2] = pack(0.5f + lean_x / film_lean * 0.5f);
+            p[3] = 255;
+        }
+    return out;
+}
+
+namespace {
+struct Turn { float cy, sy, cp, sp; };
+Turn turnOf(const Pose& pose) { return {std::cos(pose.yaw), std::sin(pose.yaw), std::cos(pose.pitch), std::sin(pose.pitch)}; }
+// How far down its lowest corner is.
+float lowest(const Pose& pose) {
+    const auto t = turnOf(pose);
+    float low = 0;
+    for (const float x : {-0.5f, 0.5f}) for (const float y : {-0.5f, 0.5f}) for (const float z : {-0.5f, 0.5f}) {
+        const float px = x * pose.width, py = y * pose.height, pz = z * pose.depth;
+        low = std::max(low, py * t.cp - (px * t.sy + pz * t.cy) * -t.sp);
+    }
+    return low;
+}
+}
+
+Frame frame(const Pose& pose) {
+    const float around = std::sqrt(pose.width * pose.width + pose.depth * pose.depth), tall = std::sqrt(pose.height * pose.height + pose.depth * pose.depth);
+    const float below = pose.floor > 0 ? pose.height * 0.30f : 0;
+    return {std::ceil(around * 1.30f), std::ceil(tall * 1.20f + below), std::round(below * 0.5f)};
+}
+
+Constants constants(const Pose& pose, const Frame& frame, bool mirrored) {
+    Constants c{};
+    // Scaled so the front at rest projects to exactly width x height.
+    const float eye = std::max(pose.eye, pose.height), scale = eye / (eye + pose.depth * 0.5f);
+    const auto t = turnOf(pose);
+    const float m[16] = {
+        scale * t.cy, scale * (t.sy * t.sp), scale * (t.sy * t.cp), 0,
+        0, scale * t.cp, scale * -t.sp, 0,
+        scale * -t.sy, scale * (t.cy * t.sp), scale * (t.cy * t.cp), 0,
+        0, 0, 0, 1,
+    };
+    std::copy(std::begin(m), std::end(m), c.model);
+    const float radius = 0.5f * std::sqrt(pose.width * pose.width + pose.height * pose.height + pose.depth * pose.depth);
+    const float near_plane = std::max(1.0f, eye - radius * 1.3f), far_plane = eye + radius * 1.3f;
+    c.projection[0] = eye / (frame.width * 0.5f);
+    c.projection[1] = eye / (frame.height * 0.5f);
+    c.projection[2] = far_plane / (far_plane - near_plane);
+    c.projection[3] = -near_plane * far_plane / (far_plane - near_plane);
+    c.camera[0] = eye; c.camera[1] = pose.light; c.camera[2] = frame.lift / (frame.height * 0.5f); c.camera[3] = pose.height / pose.width;
+    std::copy(std::begin(pose.plastic), std::end(pose.plastic), c.plastic); c.plastic[3] = pose.clear;
+    c.look[0] = static_cast<float>(pose.make); c.look[1] = pose.border;
+    c.look[2] = pose.make == Make::keep ? 1.0f : pose.make == Make::jewel ? 0.05f : 0.22f;
+    c.look[3] = mm(pose) / pose.height;
+    c.floor[0] = mirrored ? 1.0f : 0.0f; c.floor[1] = lowest(pose) * scale; c.floor[2] = pose.height * 0.26f; c.floor[3] = pose.floor;
+    return c;
+}
+}

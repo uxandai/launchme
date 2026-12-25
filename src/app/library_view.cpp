@@ -754,6 +754,12 @@ bool Launcher::adjustLibraryView(int amount) {
     case Option::list_plus_steelbook: toggle(options.list_plus_steelbook); break;
     case Option::bookshelf_gray: toggle(options.bookshelf_gray); break;
     case Option::bookshelf_platform: toggle(options.bookshelf_platform); break;
+    case Option::box: {
+        auto& box = library_view::boxOf(options);
+        const int first = library_view::posterBox(options.view) ? 0 : 1; // Półka and Big Box are nothing without one.
+        box = static_cast<library_view::Box>(first + step(std::max(0, static_cast<int>(box) - first), library_view::box_count - first));
+        break;
+    }
     case Option::stage_summary: toggle(options.stage_summary); break;
     case Option::album_slant: toggle(settings_.album_slanted); saveSettings(); audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true; // Every Album's.
     case Option::stage_dim: { // Przyciemnij tło: every Scena's, in steps of 10% (A/Enter cycles back to none after 80%).
@@ -1043,6 +1049,7 @@ bool Launcher::libraryClick(float x, float y, bool double_click) {
         }
     }
     library_controls_.focus = -1;
+    if (!libraryActions() && bigBoxOver(x, y)) { if (!double_click) bigBoxPress(x, y); return true; } // Lista+'s box.
     if (libraryActions() && !cards_.empty()) {
         const int action = library_presentation::Layout{view.width, view.height, libraryView()}.hitAction(x, y);
         if (action >= 0) {

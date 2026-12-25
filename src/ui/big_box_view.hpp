@@ -22,6 +22,7 @@ inline game_case::Kind kindOf(std::wstring_view platform) {
     }
     return kind;
 }
+inline game_case::Kind kindOf(std::wstring_view platform, library_view::Box box) { return game_case::packed(kindOf(platform), box); }
 // The box's real thickness, of its height (the shelf draws plastic cases slimmer than life).
 inline float thickness(const game_case::Kind& kind) {
     return (kind.package == game_case::Package::big_box ? game_case::depth(kind) : game_case::depth(kind) / 0.62f) * game_case::aspect(kind);
@@ -66,9 +67,10 @@ struct Layout {
     // The room the box turns in, what the game came on beside its foot included.
     settings_ui::Rect stage() const { return {left(), top - 30, infoLeft() - 24, height - foot + 30}; }
     // Its front, as if it faced the viewer; smaller packages stay a little smaller here too.
-    settings_ui::Rect box(const game_case::Kind& kind) const {
+    // `shown`: its scan's own proportions (0: the kind's).
+    settings_ui::Rect box(const game_case::Kind& kind, float shown = 0) const {
         const auto room = stage();
-        const float aspect = game_case::aspect(kind), size = 0.70f + 0.30f * game_case::height(kind);
+        const float aspect = shown > 0 ? shown : game_case::aspect(kind), size = 0.70f + 0.30f * game_case::height(kind);
         const float h = std::max(140.0f, std::min((height - foot - top) * 0.90f * size, (room.right - room.left) * 0.72f / aspect));
         const float w = h * aspect, cx = room.left + (room.right - room.left) * 0.42f, cy = (top + height - foot) * 0.5f;
         return {cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f};
@@ -81,10 +83,9 @@ struct Layout {
         return {x, y, x + (index == 0 ? primary : 56), y + 56};
     }
     settings_ui::Rect description() const { return {infoLeft(), action(0).bottom + 34, right(), height - foot - 20}; }
-    bool overBox(float x, float y, const game_case::Kind& kind) const {
-        auto r = box(kind);
-        const float pad = (r.bottom - r.top) * 0.07f;
-        return x >= r.left - 2 * pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
-    }
 };
+inline bool over(const settings_ui::Rect& r, float x, float y) {
+    const float pad = (r.bottom - r.top) * 0.07f;
+    return x >= r.left - 2 * pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+}
 }

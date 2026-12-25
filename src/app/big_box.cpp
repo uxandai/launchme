@@ -9,7 +9,14 @@
 bool Launcher::libraryBigBox() const { return libraryView() == library_view::View::big_box; }
 
 game_case::Kind Launcher::bigBoxKind() const {
-    return selected_ < cards_.size() ? big_box::kindOf(activePlatformName(cards_[selected_].game)) : game_case::Kind{};
+    return selected_ < cards_.size() ? big_box::kindOf(activePlatformName(cards_[selected_].game), library_view::boxOf(libraryPresentation())) : game_case::Kind{};
+}
+
+bool Launcher::boxShown() const { return big_box::shown(libraryPresentation()); }
+
+settings_ui::Rect Launcher::boxPlace() const {
+    const auto view = renderer_.viewport();
+    return big_box::place(libraryPresentation(), view.width, view.height, settings_.album_slanted, bigBoxKind());
 }
 
 // Discs are wanted: Coverflow's, and the one beside Big Box's box.
@@ -19,18 +26,17 @@ bool Launcher::discArt() const {
 
 // The box is on screen with nothing over it.
 bool Launcher::bigBoxReachable() const {
-    return screen_ == ScreenMode::library && libraryBigBox() && selected_ < cards_.size() && isGame(cards_[selected_].game) &&
+    return screen_ == ScreenMode::library && boxShown() && selected_ < cards_.size() && isGame(cards_[selected_].game) &&
            topModal() == Modal::none && !library_controls_.open() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_ && !pending_launch_;
 }
 
 bool Launcher::bigBoxOver(float x, float y) const {
-    const auto view = renderer_.viewport();
-    return bigBoxReachable() && big_box::Layout{view.width, view.height}.overBox(x, y, bigBoxKind());
+    return bigBoxReachable() && big_box::over(boxPlace(), x, y);
 }
 
 bool Launcher::tickBigBox(float dt) {
     auto& box = big_box_;
-    if (screen_ != ScreenMode::library || !libraryBigBox() || selected_ >= cards_.size()) {
+    if (screen_ != ScreenMode::library || !boxShown() || selected_ >= cards_.size()) {
         if (!box.key.empty()) box = {};
         return false;
     }
@@ -63,7 +69,7 @@ bool Launcher::tickBigBox(float dt) {
         const auto view = renderer_.viewport();
         const float x = pointer_last_x_ / view.scale, y = pointer_last_y_ / view.scale;
         if (bigBoxOver(x, y)) {
-            const auto r = big_box::Layout{view.width, view.height}.box(bigBoxKind());
+            const auto r = boxPlace();
             to_x = std::clamp((x - (r.left + r.right) * 0.5f) / (r.right - r.left) * 2, -1.0f, 1.0f);
             to_y = std::clamp(((r.top + r.bottom) * 0.5f - y) / (r.bottom - r.top) * 2, -1.0f, 1.0f);
         }
@@ -111,8 +117,7 @@ bool Launcher::bigBoxPress(float x, float y) {
 void Launcher::bigBoxDrag(float x, float y) {
     auto& box = big_box_;
     // A drag right across the box turns it about half way round; up tips its top away.
-    const auto view = renderer_.viewport();
-    const auto r = big_box::Layout{view.width, view.height}.box(bigBoxKind());
+    const auto r = boxPlace();
     const float h = std::max(1.0f, r.bottom - r.top);
     if (std::abs(x - box.drag_x) + std::abs(y - box.drag_y) > 6) box.moved = true;
     if (!box.moved) return;

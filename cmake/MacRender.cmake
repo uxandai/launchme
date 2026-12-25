@@ -11,6 +11,8 @@ FetchContent_MakeAvailable(clipper2)
 add_library(launchme_impeller STATIC
     src/linux/impeller/path.cpp
     src/mac/render/backend.mm
+    src/mac/render/box.mm
+    src/ui/box3d_model.cpp
     src/mac/render/canvas.mm
     src/mac/render/image.mm
     src/mac/render/renderer.mm

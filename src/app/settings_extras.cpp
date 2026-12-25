@@ -348,6 +348,13 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         settingsChanged(false); buildSettingsRows(); ensureSettingVisible(); audio_.context();
         return true;
     }
+    if (row.id == Id::box_scans) {
+        settings_.box_scans = !settings_.box_scans;
+        case_extras_key_.clear(); // The box looked at last asks again.
+        settingsChanged(false); buildSettingsRows(); audio_.context();
+        if (settings_.box_scans) fetchBoxList();
+        return true;
+    }
     if (row.id == Id::hints_clean) {
         settings_.hints_clean = !settings_.hints_clean;
         settingsChanged(false); buildSettingsRows(); audio_.context();

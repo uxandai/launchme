@@ -1206,7 +1206,7 @@ void Launcher::paint(bool overlay) {
         if (!art || !art->cover) art = art_.find(gameKey(gog_install_ui_.game));
         renderer_.setInstallArt(art ? art->cover : nullptr);
     }
-    if (screen_ == ScreenMode::library && libraryBigBox()) context.big_box = &big_box_;
+    if (screen_ == ScreenMode::library && boxShown()) context.big_box = &big_box_;
     if (manual_.open || manual_.alpha > 0.003f) { context.manual = &manual_; context.hint_device = hintDevice(); }
     if (recap_.alpha > 0.003f) context.recap = &recap_;
     if (profile_.open || profile_.alpha > 0.003f) { context.profile = &profile_; context.hint_device = hintDevice(); }

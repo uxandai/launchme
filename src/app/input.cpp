@@ -725,7 +725,7 @@ void Launcher::controllerInput(const PadReading& state) {
     if (shoulder && (libraryTabsShown() || catalogShown()) && !menu_open_) { noteUserInput(); switchLibraryTab(shoulder); } // Kinowy / Przegląd categories.
     if (shoulder && home_shoulders) { noteUserInput(); homePage(shoulder); } // Metro pages, PSfive tabs, the other layouts' categories.
     if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls widgets that do not fit.
-    if (libraryBigBox()) bigBoxStick(state.rx, state.ry); // It turns the box.
+    if (boxShown()) bigBoxStick(state.rx, state.ry); // It turns the box.
     int direction = 0;
     if (buttons & XINPUT_GAMEPAD_DPAD_LEFT || (!shoulders_page && (buttons & XINPUT_GAMEPAD_LEFT_SHOULDER)) || state.x < -16000) direction = -1;
     if (buttons & XINPUT_GAMEPAD_DPAD_RIGHT || (!shoulders_page && (buttons & XINPUT_GAMEPAD_RIGHT_SHOULDER)) || state.x > 16000) direction = 1;

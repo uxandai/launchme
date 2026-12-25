@@ -720,7 +720,11 @@ private:
     void drawAvatar(const std::string& name, D2D1_RECT_F box, float alpha = 1); // A person's picture on its disc (res/avatars).
     // Big Box (src/ui/big_box_renderer.cpp): the focused game's box in 3D, what it came on beside it, its details.
     void drawLibraryBigBox();
-    void drawBoxInRound(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float yaw, float pitch, float alpha);
+    struct BoxShape { game_case::Kind kind; float aspect, depth, rest = 0; }; // depth: of its height; rest: its height at rest.
+    void drawFocusedBox(const GameCard& card, float fade, bool medium); // Where the view has it (big_box::place).
+    BoxShape boxShape(const std::string& key, const game_case::Kind& kind) const;
+    bool boxesIn3d() const;
+    void drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_RECT_F front, float yaw, float pitch, float alpha);
     void drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float lean_x, float lean_y, float alpha);
     void drawGameManual();
     bool caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height);
@@ -731,7 +735,9 @@ private:
     struct CaseFaces {
         std::string key;
         const void* art = nullptr;
+        const void* front_art = nullptr;
         const void* back_art = nullptr;
+        game_case::Style style{};
         const void* side_art = nullptr;
         const void* logo = nullptr;
         const void* target = nullptr;
@@ -743,7 +749,10 @@ private:
         uint64_t version = 0;
     };
     CaseFaces case_faces_;
+    Cover case_front_;
+    std::string case_front_key_;
     Cover case_back_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> box_picture_; // The Mac's: box3d_'s on Windows.
     std::string case_back_key_;
     Cover case_side_;
     std::string case_side_key_;

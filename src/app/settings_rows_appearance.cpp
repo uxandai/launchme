@@ -542,6 +542,7 @@ void Launcher::settingsAppearanceRows() {
               tr(L"Wygląd klawiszy i przycisków pada: szklane albo białe."),
               hint_styles, static_cast<int>(settings_.hint_style));
     add({Id::hints_clean, Control::toggle, tr(L"Podpowiedzi bez tła"), tr(L"Same symbole i napisy, bez szklanego paska pod nimi."), {}, settings_.hints_clean});
+    add({Id::box_scans, Control::toggle, tr(L"Skany pudełek"), tr(L"Prawdziwy przód, tył i grzbiet w widoku Big Box. Pobiera listę (3 MB), a potem skany oglądanych gier."), {}, settings_.box_scans});
     if (device_battery_) {
         add({Id::show_battery, Control::toggle, tr(L"Stan baterii"), tr(L"W pasku podpowiedzi na ekranie głównym."), {}, settings_.show_battery});
         add({Id::show_wifi, Control::toggle, tr(L"Zasięg Wi-Fi"), tr(L"W pasku podpowiedzi na ekranie głównym."), {}, settings_.show_wifi});

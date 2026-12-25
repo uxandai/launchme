@@ -432,6 +432,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/big_box_renderer.cpp
     src/ui/game_manual_renderer.cpp
     src/ui/box3d_windows.cpp
+    src/ui/box3d_model.cpp
     src/ui/game_media_renderer.cpp
     src/ui/package_renderer.cpp
     src/ui/xmb_renderer.cpp
@@ -549,6 +550,7 @@ set(LAUNCHME_APP_SOURCES
     src/artwork/platform_logo.cpp
     src/artwork/esde_art.cpp
     src/artwork/screenscraper_art.cpp
+    src/artwork/box_scans.cpp
     src/artwork/case_extras.cpp
     src/artwork/text_crop.cpp
     src/artwork/background_focus.cpp

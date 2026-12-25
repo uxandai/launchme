@@ -373,6 +373,7 @@ bool Renderer::createTargetResources() {
     for (auto& image : storage_covers_) createBitmap(image);
     for (auto& image : music_covers_) createBitmap(image);
     for (auto& image : desktop_recent_) createBitmap(image);
+    createBitmap(case_front_);
     createBitmap(case_back_);
     createBitmap(case_side_);
     for (auto& page : manual_pages_) createBitmap(page);
@@ -432,9 +433,10 @@ void Renderer::discardTarget() {
     for (auto& poster : posters_) { poster.bitmap.Reset(); poster.brush.Reset(); poster.gray_bitmap.Reset(); poster.gray_brush.Reset(); poster.gray_failed = false; poster.blurred.Reset(); poster.blurred_source.Reset(); poster.desaturated.Reset(); poster.desaturated_source.Reset(); poster.glow.Reset(); poster.glow_source.Reset(); }
     for (auto& picture : launch_art_) { picture.bitmap.Reset(); picture.brush.Reset(); picture.blurred.Reset(); picture.blurred_source.Reset(); }
     for (auto& disc : discs_) { disc.bitmap.Reset(); disc.brush.Reset(); disc.gray_bitmap.Reset(); disc.gray_brush.Reset(); disc.gray_failed = false; }
-    for (auto* image : {&case_back_, &case_side_}) { image->bitmap.Reset(); image->brush.Reset(); image->gray_bitmap.Reset(); image->gray_brush.Reset(); image->gray_failed = false; }
+    for (auto* image : {&case_front_, &case_back_, &case_side_}) { image->bitmap.Reset(); image->brush.Reset(); image->gray_bitmap.Reset(); image->gray_brush.Reset(); image->gray_failed = false; }
     for (auto& page : manual_pages_) { page.bitmap.Reset(); page.brush.Reset(); }
     case_faces_ = {};
+    box_picture_.Reset();
 #ifdef _WIN32
     box3d_.reset();
 #endif
@@ -650,6 +652,7 @@ void Renderer::uploadDecoded() {
                        &desktop_recent_})
         for (auto& cover : *list) collect(cover);
     collect(screenshot_full_);
+    collect(case_front_);
     collect(case_back_);
     collect(case_side_);
     for (auto& page : manual_pages_) collect(page);

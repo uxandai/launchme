@@ -76,6 +76,8 @@ bool readViewOptions(std::istream& row, library_view::Options& options) {
         else if (key == "coverflow-cd") ok = flag(options.coverflow_cd);
         else if (key == "bookshelf-gray") ok = flag(options.bookshelf_gray);
         else if (key == "bookshelf-platform") ok = flag(options.bookshelf_platform);
+        else if (key == "box") { const auto box = number(1, library_view::box_count - 1); ok = box.has_value(); if (ok) options.box = static_cast<library_view::Box>(*box); }
+        else if (key == "poster-box") { const auto box = number(0, library_view::box_count - 1); ok = box.has_value(); if (ok) options.poster_box = static_cast<library_view::Box>(*box); }
         else if (key == "stage-summary") ok = flag(options.stage_summary);
         if (!ok) return false;
     }
@@ -89,7 +91,8 @@ void writeViewOptions(std::ostream& output, const library_view::Options& o) {
            << " cinematic-scroll=" << cinematic_scrolls[static_cast<int>(o.cinematic_scroll)] << " cinematic-platform=" << o.cinematic_platform
            << " cinematic-played=" << o.cinematic_played << " cinematic-playtime=" << o.cinematic_playtime
            << " overview-columns=" << o.overview_columns << " coverflow-cd=" << o.coverflow_cd << " bookshelf-gray=" << o.bookshelf_gray
-           << " bookshelf-platform=" << o.bookshelf_platform << " stage-summary=" << o.stage_summary;
+           << " bookshelf-platform=" << o.bookshelf_platform << " stage-summary=" << o.stage_summary
+           << " box=" << static_cast<int>(o.box) << " poster-box=" << static_cast<int>(o.poster_box);
 }
 // One row into `result`; false when it is malformed or of an unknown kind.
 bool parseRow(const std::string& line, LibraryState& result) {

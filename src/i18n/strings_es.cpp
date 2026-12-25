@@ -5824,6 +5824,14 @@ constexpr Entry entries[] = {
     {L"Gra zostanie na niej mimo aktualizacji", L"El juego se queda en ella aunque haya actualizaciones"},
     {L"Zainstalowane teraz", L"Instalado ahora"},
     {L"Starsza wersja: numer depotu i manifestu", L"Versión anterior: números de depot y manifiesto"},
+    {L"Skany pudełek", L"Escaneos de cajas"},
+    {L"Prawdziwy przód, tył i grzbiet w widoku Big Box. Pobiera listę (3 MB), a potem skany oglądanych gier.", L"El frontal, el dorso y el lomo reales en la vista Big Box. Descarga una lista (3 MB) y luego los escaneos de los juegos que mires."},
+    {L"Pudełko", L"Caja"},
+    {L"Bez pudełka", L"Sin caja"},
+    {L"Big box", L"Big box"},
+    {L"DVD", L"DVD"},
+    {L"Blu-ray", L"Blu-ray"},
+    {L"CD", L"CD"},
 };
 } // namespace
 

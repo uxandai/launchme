@@ -179,7 +179,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // XMB → Platforma jako logo i opcje w stylu PS3; Metro → Tytuł w rogu.
                    xmb_platform_badge, xmb_landscape, xmb_recent_icon, xmb_favorites_icon, xmb_title_glow, xmb_icons_only, metro_title_corner,
                    // Okna i podpowiedzi → Wygląd podpowiedzi (AppSettings::hint_style).
-                   hint_style, hints_clean,
+                   hint_style, hints_clean, box_scans,
                    // Interfejs → Kolory: Tryb TV's and the window's (AppSettings::tv_scheme / desktop_scheme).
                    tv_scheme, desktop_scheme,
                    tv_corners, desktop_corners, // Rounded or square (AppSettings::tv_square / desktop_square).

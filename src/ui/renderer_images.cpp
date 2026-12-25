@@ -497,6 +497,7 @@ Renderer::TextureStats Renderer::textureStats() const {
     count(meta_poster_);
     count(psfive_shot_full_);
     count(screenshot_full_);
+    count(case_front_);
     count(case_back_);
     count(case_side_);
     for (const auto& page : manual_pages_) count(page);

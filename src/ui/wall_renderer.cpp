@@ -310,6 +310,7 @@ void Renderer::drawLibraryAlbum() {
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     }
     // The poster last, upright over the seam: a launch dims everything but it.
+    if (big_box::shown(context_->library_options)) { drawFocusedBox((*cards_)[selected_], fade, false); return; }
     Cover* image = selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] :
                    selected_ < covers_.size() && covers_[selected_].bitmap ? &covers_[selected_] : nullptr;
     if (!image) return;

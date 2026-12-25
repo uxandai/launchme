@@ -652,3 +652,20 @@ inline float reveal(View view, size_t index, size_t count, float width, float he
     return std::clamp(scroll, 0.0f, maxScroll(view, count, width, height, options));
 }
 } // namespace library_layout
+
+// Where the focused game's box stands, its front as if it faced the viewer: Big Box's stage, else the place of Lista+'s or
+// Album's poster (Pudełko in the view's options).
+namespace big_box {
+inline bool shown(const library_view::Options& options) {
+    return options.view == library_view::View::big_box || (library_view::posterBox(options.view) && options.poster_box != library_view::Box::none);
+}
+inline settings_ui::Rect place(const library_view::Options& options, float width, float height, bool slanted, const game_case::Kind& kind, float aspect = 0) {
+    if (options.view == library_view::View::big_box) return Layout{width, height}.box(kind, aspect);
+    const auto poster = options.view == library_view::View::album ? album_layout::Layout{width, height, slanted}.poster() : list_plus_layout::Layout{width, height}.poster();
+    if (aspect <= 0) aspect = game_case::aspect(kind);
+    const float room = poster.right - poster.left, tall = poster.bottom - poster.top;
+    const float h = std::min(tall * (0.70f + 0.24f * game_case::height(kind)), room * 0.94f / aspect), w = h * aspect;
+    const float cx = (poster.left + poster.right) * 0.5f + room * 0.02f, bottom = poster.bottom - tall * 0.02f;
+    return {cx - w * 0.5f, bottom - h, cx + w * 0.5f, bottom};
+}
+}

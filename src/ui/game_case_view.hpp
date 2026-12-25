@@ -2,6 +2,7 @@
 // What a platform's games came in and on: the package (its size in millimetres' proportions), its style and its
 // medium. Półka's shelf, Coverflow and Big Box share it; package_look.hpp has the colours and the print.
 #include "media_relief.hpp"
+#include "../library/view_options.hpp"
 #include <string>
 #include <string_view>
 
@@ -9,7 +10,7 @@ namespace game_case {
 enum class Package { keep_case, switch_case, big_box }; // Plastic for a disc, plastic for a card, cardboard.
 enum class Media { disc, cartridge, floppy };
 // Whose case it is: its size, plastic and print (package_look.hpp).
-enum class Style : uint8_t { plain, big_box, switch1, switch2, xbox, xbox360, xbox_one, xbox_series, ps1, ps2, ps3, ps4, ps5, gamecube, wii, wii_u, psp, vita, ds, n3ds };
+enum class Style : uint8_t { plain, big_box, switch1, switch2, xbox, xbox360, xbox_one, xbox_series, ps1, ps2, ps3, ps4, ps5, gamecube, wii, wii_u, psp, vita, ds, n3ds, dvd, blu_ray, cd };
 struct Kind {
     Package package = Package::keep_case;
     Media media = Media::disc;
@@ -41,6 +42,18 @@ inline Kind kindOf(std::wstring_view platform) {
     for (const auto& disc : discs) if (platform == disc.name) return {Package::keep_case, Media::disc, false, disc.style};
     return {};
 }
+// The kind with the package the player chose (Pudełko in a view's options); what lay in it stays.
+inline Kind packed(Kind kind, library_view::Box box) {
+    using library_view::Box;
+    switch (box) {
+    case Box::big_box: kind.package = Package::big_box; kind.style = Style::big_box; break;
+    case Box::dvd: kind.package = Package::keep_case; kind.style = Style::dvd; break;
+    case Box::blu_ray: kind.package = Package::keep_case; kind.style = Style::blu_ray; break;
+    case Box::jewel: kind.package = Package::keep_case; kind.style = Style::cd; break;
+    default: break;
+    }
+    return kind;
+}
 // Front (width : height) and height (of a DVD case's 190 mm) of each package, the same on Półka's shelf
 // and in Big Box. PC games keep the shelf's 2:3 poster.
 //   DVD keep case 135 x 190 mm, Blu-ray case 135 x 171.5, CD jewel case 142 x 125, Switch 105 x 170,
@@ -49,9 +62,9 @@ inline float aspect(const Kind& kind) {
     switch (kind.style) {
     case Style::big_box: return 0.76f;
     case Style::switch1: case Style::switch2: return 0.618f;
-    case Style::xbox: case Style::xbox360: case Style::ps2: case Style::gamecube: case Style::wii: case Style::wii_u: return 0.711f;
-    case Style::ps3: case Style::ps4: case Style::ps5: case Style::xbox_one: case Style::xbox_series: return 0.787f;
-    case Style::ps1: return 1.136f;
+    case Style::dvd: case Style::xbox: case Style::xbox360: case Style::ps2: case Style::gamecube: case Style::wii: case Style::wii_u: return 0.711f;
+    case Style::blu_ray: case Style::ps3: case Style::ps4: case Style::ps5: case Style::xbox_one: case Style::xbox_series: return 0.787f;
+    case Style::cd: case Style::ps1: return 1.136f;
     case Style::psp: return 0.589f;
     case Style::vita: return 0.778f;
     case Style::ds: case Style::n3ds: return 0.904f;
@@ -61,8 +74,8 @@ inline float aspect(const Kind& kind) {
 inline float height(const Kind& kind) {
     switch (kind.style) {
     case Style::switch1: case Style::switch2: return 0.895f;
-    case Style::ps3: case Style::ps4: case Style::ps5: case Style::xbox_one: case Style::xbox_series: return 0.903f;
-    case Style::ps1: return 0.658f;
+    case Style::blu_ray: case Style::ps3: case Style::ps4: case Style::ps5: case Style::xbox_one: case Style::xbox_series: return 0.903f;
+    case Style::cd: case Style::ps1: return 0.658f;
     case Style::psp: return 0.884f;
     case Style::vita: case Style::ds: case Style::n3ds: return 0.711f;
     default: return 1.0f;
@@ -74,8 +87,8 @@ inline float depth(const Kind& kind) {
     constexpr float slim = 0.62f;
     switch (kind.style) {
     case Style::big_box: return 0.23f;
-    case Style::ps3: case Style::ps4: case Style::ps5: case Style::xbox_one: case Style::xbox_series: return 0.09f * slim;
-    case Style::ps1: return 0.07f * slim;
+    case Style::blu_ray: case Style::ps3: case Style::ps4: case Style::ps5: case Style::xbox_one: case Style::xbox_series: return 0.09f * slim;
+    case Style::cd: case Style::ps1: return 0.07f * slim;
     case Style::psp: return 0.14f * slim;
     case Style::vita: case Style::ds: case Style::n3ds: return 0.11f * slim;
     case Style::plain: return 0.09f * slim;

@@ -3,6 +3,7 @@
 // (src/ui/game_manual_view.hpp; a modal layer, Modal::game_manual), its pages drawn by the system's PDF engine on a worker.
 // Without one (Linux) Instrukcja opens the PDF in the desktop's viewer.
 #include "launcher.hpp"
+#include "../artwork/box_scans.hpp"
 #include "../artwork/case_extras.hpp"
 #include "../platform/diagnostics.hpp"
 #include "../platform/file_io.hpp"
@@ -21,34 +22,47 @@ void Launcher::requestCaseExtras(const Game& game) {
     if (case_extras_key_ == key) return; // Asked already (the answers stay with the renderer and case_manuals_).
     case_extras_key_ = key;
     const uint32_t generation = ++case_extras_generation_;
-    if (!emulated(game) || !runtime_started_) return;
-    work_.start([game, key, generation, alive = alive_, hwnd = hwnd_] {
-        const auto post = [&](std::vector<uint8_t> back, std::vector<uint8_t> side, std::filesystem::path manual) {
+    if (!runtime_started_ || (!emulated(game) && !settings_.box_scans)) return;
+    work_.start([game, key, generation, real = settings_.box_scans, alive = alive_, hwnd = hwnd_] {
+        const auto post = [&](box_scans::Scans box, std::filesystem::path manual) {
             auto message = std::make_unique<RemoteMessage>();
-            message->run = [generation, key, back = std::move(back), side = std::move(side), manual = std::move(manual)](Launcher& app) mutable {
-                app.caseExtrasArrived(generation, key, std::move(back), std::move(side), manual);
+            message->run = [generation, key, box = std::move(box), manual = std::move(manual)](Launcher& app) mutable {
+                app.caseExtrasArrived(generation, key, std::move(box), manual);
             };
             if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
         };
         const auto root = userConfigDirectory();
-        // The back and the spine first: they show while the manual may still be downloading.
-        auto back = case_extras::back(game, root);
+        // The box first: it shows while the manual may still be downloading. One edition's three scans before
+        // ScreenScraper's two, which may be another's.
+        box_scans::Scans box;
+        if (real) box = box_scans::scans(game, root);
         if (!alive->load()) return;
-        auto side = case_extras::side(game, root);
-        if (!alive->load()) return;
-        if (!back.empty() || !side.empty()) post(std::move(back), std::move(side), {});
+        if (box.back.empty() && emulated(game)) {
+            box.back = case_extras::back(game, root);
+            if (!alive->load()) return;
+            if (box.spine.empty()) box.spine = case_extras::side(game, root);
+            if (!alive->load()) return;
+        }
+        if (box.any()) post(std::move(box), {});
+        if (!emulated(game)) return;
         auto manual = case_extras::manual(game, root);
-        if (!manual.empty()) post({}, {}, std::move(manual));
+        if (!manual.empty()) post({}, std::move(manual));
     });
 }
 
-void Launcher::caseExtrasArrived(uint32_t generation, const std::string& key, std::vector<uint8_t> back, std::vector<uint8_t> side,
-                                 const std::filesystem::path& manual) {
+void Launcher::caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual) {
     if (generation != case_extras_generation_) return;
-    if (!back.empty()) renderer_.setCaseBack(key, shareImage(std::move(back)));
-    if (!side.empty()) renderer_.setCaseSide(key, shareImage(std::move(side)));
+    if (!box.front.empty()) renderer_.setCaseFront(key, shareImage(std::move(box.front)));
+    if (!box.back.empty()) renderer_.setCaseBack(key, shareImage(std::move(box.back)));
+    if (!box.spine.empty()) renderer_.setCaseSide(key, shareImage(std::move(box.spine)));
     if (!manual.empty()) case_manuals_[key] = manual;
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// "Skany pudełek" was just switched on: the list of scans, so the first box does not wait for it.
+void Launcher::fetchBoxList() {
+    if (!runtime_started_) return;
+    work_.start([alive = alive_] { if (alive->load() && !box_scans::prepare(userConfigDirectory())) diagnostics::log("warning", "box scans: the list could not be downloaded"); });
 }
 
 std::filesystem::path Launcher::gameManualFile(const Game& game) const {

@@ -1,0 +1,159 @@
+#include "box_scans.hpp"
+#include "artwork_sources.hpp"
+#include "image_codec.hpp"
+#include "image_compact.hpp"
+#include "../platform/atomic_file.hpp"
+#include "../platform/file_io.hpp"
+#include "../platform/text_encoding.hpp"
+#include "../platform/unicode_text.hpp"
+#include "../platform/zip_archive.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <mutex>
+
+namespace box_scans {
+namespace {
+constexpr size_t list_limit = 32 * 1024 * 1024, table_limit = 8 * 1024 * 1024, picture_limit = 24 * 1024 * 1024;
+std::filesystem::path folder(const std::filesystem::path& root) { return root / L"artwork" / L"boxes"; }
+// "0a1b2c3d-....-............jpg", as the list's maker writes them: nothing else goes into an address or a path.
+bool pictureName(std::string_view name) {
+    if (name.size() != 40 || (!name.ends_with(".jpg") && !name.ends_with(".png"))) return false;
+    for (size_t i = 0; i < 36; ++i) {
+        const char c = name[i];
+        const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+        if (dash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return true;
+}
+std::vector<uint8_t> picture(const std::string& name, const std::filesystem::path& root, const Get& get) {
+    if (!pictureName(name)) return {};
+    const auto copy = folder(root) / L"scans" / (text_encoding::wideLenient(name.substr(0, 36)) + L".img");
+    if (auto bytes = file_io::readBytes(copy, picture_limit); !bytes.empty()) return bytes;
+    auto response = get(std::wstring(picture_address) + text_encoding::wideLenient(name), L"", picture_limit);
+    if (response.status != 200 || response.truncated || !image_codec::probe(response.body)) return {};
+    writeCachedImage(copy, response.body);
+    return std::move(response.body);
+}
+std::vector<std::string_view> tables(const Game& game) {
+    if (game.kind != GameKind::nonsteam || game.platform.empty() || game.platform == L"PC") return {"PC", "DOS"};
+    static constexpr std::string_view known[] = {"DOS", "Amiga", "PS1", "PS2", "PS3", "PS4", "PS5", "PSP", "PS Vita", "Xbox", "Xbox 360", "Xbox One", "Xbox Series",
+        "GameCube", "Wii", "Wii U", "Switch", "Switch 2", "DS", "3DS", "N64", "SNES", "NES", "Game Boy", "Game Boy Color", "Game Boy Advance", "Mega Drive",
+        "Dreamcast", "Saturn", "Master System"};
+    if (game.platform == L"Wii / GameCube") return {"Wii", "GameCube"};
+    if (game.platform == L"Game Boy") return {"Game Boy", "Game Boy Color"};
+    for (const auto name : known) if (text_encoding::utf8(game.platform) == name) return {name};
+    return {};
+}
+}
+
+std::string key(std::wstring_view title) {
+    const auto text = unicode_text::decomposeCompatible(title);
+    std::string out, word;
+    const auto close = [&] {
+        if (word != "the" && word != "a" && word != "an") out += word;
+        word.clear();
+    };
+    wchar_t inside = 0; // The bracket that ends what is left out.
+    for (size_t i = 0; i < text.size(); ++i) {
+        const wchar_t c = text[i];
+        if (inside) { if (c == inside) inside = 0; continue; }
+        if (c == L'(' || c == L'[') {
+            const wchar_t end = c == L'(' ? L')' : L']';
+            close();
+            if (text.find(end, i) != std::wstring::npos) inside = end;
+        } else if (c < 128 && ((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'z'))) word += static_cast<char>(c);
+        else if (c >= L'A' && c <= L'Z') word += static_cast<char>(c - L'A' + 'a');
+        else if (c == L'&') { close(); word = "and"; close(); }
+        else if (c == L'\'' || c == L'\u2019' || (c >= 0x300 && c <= 0x36f)) continue;
+        else close();
+    }
+    close();
+    return out;
+}
+
+std::filesystem::path listFile(const std::filesystem::path& config_root) { return folder(config_root) / L"boxes.zip"; }
+
+bool prepare(const std::filesystem::path& config_root, const Get& get) {
+    static std::mutex guard;
+    std::lock_guard lock(guard);
+    const auto file = listFile(config_root);
+    std::error_code error;
+    const bool here = file_io::isFile(file);
+    if (here) {
+        const auto written = std::filesystem::last_write_time(file, error);
+        if (!error && std::chrono::file_clock::now() - written < std::chrono::hours(24 * 30)) return true;
+    }
+    const auto response = get(std::wstring(list_address), L"", list_limit);
+    if (response.status != 200 || response.truncated || response.body.size() < 22) return here;
+    std::filesystem::create_directories(file.parent_path(), error);
+    auto fresh = file; fresh += L".new";
+    if (!atomic_file::write(fresh, std::string_view(reinterpret_cast<const char*>(response.body.data()), response.body.size()))) return here;
+    zip_archive::Reader reader;
+    const bool good = reader.open(fresh) && reader.find("PC.tsv") >= 0;
+    if (good) std::filesystem::rename(fresh, file, error);
+    if (!good || error) { std::error_code ignored; std::filesystem::remove(fresh, ignored); return here; }
+    return true;
+}
+
+std::optional<Names> find(const Game& game, const std::filesystem::path& config_root) {
+    const auto wanted = key(game.name);
+    if (wanted.empty()) return std::nullopt;
+    zip_archive::Reader reader;
+    if (!reader.open(listFile(config_root))) return std::nullopt;
+    for (const auto table : tables(game)) {
+        const auto rows = reader.read(std::string(table) + ".tsv", table_limit);
+        if (!rows) continue;
+        const std::string_view all = *rows;
+        const auto start = "\n" + wanted + "\t";
+        size_t at = all.starts_with(std::string_view(start).substr(1)) ? 0 : all.find(start);
+        if (at == std::string_view::npos) continue;
+        if (all[at] == '\n') ++at;
+        auto row = all.substr(at + wanted.size() + 1);
+        row = row.substr(0, row.find('\n'));
+        Names names;
+        for (auto* one : {&names.front, &names.back, &names.spine}) {
+            const auto end = row.find('\t');
+            *one = row.substr(0, end);
+            row = end == std::string_view::npos ? std::string_view{} : row.substr(end + 1);
+            if (!pictureName(*one)) one->clear();
+        }
+        return names;
+    }
+    return std::nullopt;
+}
+
+Scans cut(const std::vector<uint8_t>& wrap, float spine_share) {
+    const auto image = image_codec::decode(wrap);
+    if (!image || image->width < 200 || image->height < 100 || image->width < image->height) return {};
+    const auto spine = static_cast<uint32_t>(std::lround(static_cast<float>(image->width) * std::clamp(spine_share, 0.01f, 0.2f)));
+    const uint32_t side = (image->width - spine) / 2;
+    const auto part = [&](uint32_t left, uint32_t width) {
+        image_codec::Image one{image_codec::Format::png, width, image->height, std::vector<uint8_t>(static_cast<size_t>(width) * image->height * 4)};
+        for (uint32_t y = 0; y < image->height; ++y)
+            std::copy_n(image->pixels.data() + (static_cast<size_t>(y) * image->width + left) * 4, static_cast<size_t>(width) * 4, one.pixels.data() + static_cast<size_t>(y) * width * 4);
+        return image_codec::encodePng(one);
+    };
+    return {part(image->width - side, side), part(0, side), part(side, image->width - 2 * side)};
+}
+
+Scans scans(const Game& game, const std::filesystem::path& config_root, const Get& get) {
+    Scans out;
+    if (prepare(config_root, get))
+        if (const auto names = find(game, config_root)) {
+            out.back = picture(names->back, config_root, get);
+            out.front = picture(names->front, config_root, get);
+            out.spine = picture(names->spine, config_root, get);
+        }
+    if (!out.back.empty()) return out;
+    // Nobody's back there: the whole wrap from GameTDB (Nintendo's consoles).
+    artwork_sources::Context context;
+    context.config = config_root;
+    context.title = game.name;
+    const auto wrap = artwork_sources::gametdbWrap(game, context, get);
+    if (wrap.bytes.empty()) return out;
+    auto whole = cut(wrap.bytes, wrap.spine_share);
+    return whole.any() ? whole : out;
+}
+}

@@ -767,7 +767,7 @@ int LauncherUiTest::libraryViews(HWND window) {
         if (!app.library_controls_.options.coverflow_cd) return 2652;
         app.adjustLibraryView(-2); settle(); // → Półka.
         if (!app.libraryBookshelf() || library_view::label(app.libraryView()) != std::wstring(tr(L"Coverflow")) ||
-            library_ui::views::optionCount(app.libraryView()) != 3 || gameKey(app.cards_[app.selected_].game) != key) return 2653;
+            library_ui::views::optionCount(app.libraryView()) != 4 || gameKey(app.cards_[app.selected_].game) != key) return 2653;
         if (!capture(L"library-coverflow-variants.png")) return 2654;
         app.adjustLibraryView(1); settle(); // Back to the flat carousel; the CD choice was kept.
         if (!app.libraryCoverflow() || app.library_controls_.options.coverflow_cd) return 2655;
@@ -788,7 +788,7 @@ int LauncherUiTest::libraryViews(HWND window) {
         library_view::drawerView(library_view::drawerRow(library_view::View::album)) != library_view::View::album ||
         library_view::drawerRow(library_view::View::bookshelf) != library_view::drawerRow(library_view::View::coverflow) ||
         library_view::variantCount(library_view::Family::cinematic) != 4 || library_view::variantCount(library_view::Family::grid) != 1 ||
-        library_view::drawer_rows != 10 || static_cast<int>(library_view::View::big_box) != 13 || library_ui::views::optionCount(library_view::View::big_box) != 0 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
+        library_view::drawer_rows != 10 || static_cast<int>(library_view::View::big_box) != 13 || library_ui::views::optionCount(library_view::View::big_box) != 1 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
     const auto screen = app.renderer_.viewport();
     // Półka in the steam library: Cover Flow. The focused poster faces front in the middle with
     // its title, year and developer under it; the others stand turned on both sides in perspective
@@ -830,7 +830,7 @@ int LauncherUiTest::libraryViews(HWND window) {
         if (!capture(L"library-bookshelf.png")) return 2676;
         // Its two options in the view drawer: grey side cases (on) and the platform band atop each spine (on).
         // (Under its Wariant row.)
-        if (library_ui::views::optionCount(library_view::View::bookshelf) != 3 || !app.library_controls_.options.bookshelf_gray ||
+        if (library_ui::views::optionCount(library_view::View::bookshelf) != 4 || !app.library_controls_.options.bookshelf_gray ||
             !app.library_controls_.options.bookshelf_platform) return 2780;
         app.library_controls_.view_row = 2; app.adjustLibraryView(0); settle();
         if (app.library_controls_.options.bookshelf_gray || !app.libraryPresentation().bookshelf_platform) return 2781;
@@ -973,7 +973,32 @@ int LauncherUiTest::libraryViews(HWND window) {
             steps(2.5f);
             if (!capture((std::wstring(L"library-bigbox-") + name + L".png").c_str())) return 2928;
         }
+        // Pudełko: every game in the chosen case.
+        for (const auto [box, style, name] : {std::tuple{library_view::Box::dvd, game_case::Style::dvd, L"library-bigbox-as-dvd.png"},
+                                              std::tuple{library_view::Box::blu_ray, game_case::Style::blu_ray, L"library-bigbox-as-bluray.png"},
+                                              std::tuple{library_view::Box::jewel, game_case::Style::cd, L"library-bigbox-as-cd.png"}}) {
+            app.library_controls_.options.box = box; app.applyLibraryOptions();
+            if (app.bigBoxKind().style != style) return 2934;
+            steps(2.5f);
+            if (!capture(name)) return 2935;
+        }
+        app.library_controls_.options.box = library_view::Box::automatic; app.applyLibraryOptions();
         app.renderer_.gpuCaptureForTest(false);
+        // The list of scans: titles as it writes them, a row found, nothing but its own names let through.
+        if (box_scans::key(L"The Secret of Monkey Island (EGA)") != "secretofmonkeyisland") return 2936;
+        if (box_scans::key(L"Pokémon: Let’s Go & Win [v2]") != "pokemonletsgoandwin") return 2937;
+        {
+            const auto root = userConfigDirectory() / L"box-scans-test";
+            std::filesystem::create_directories(box_scans::listFile(root).parent_path());
+            zip_archive::Writer list;
+            const std::string good = "0a1b2c3d-0000-1111-2222-333344445555.jpg";
+            if (!list.open(box_scans::listFile(root)) || !list.add("PC.tsv", "celeste\t../../evil.jpg\t" + good + "\t\nzork\t\t\t\n") || !list.finish()) return 2938;
+            Game wanted; wanted.name = L"Celeste";
+            const auto names = box_scans::find(wanted, root);
+            if (!names || !names->front.empty() || names->back != good || !names->spine.empty()) return 2939;
+            wanted.name = L"Nobody Scanned This";
+            if (box_scans::find(wanted, root)) return 2940;
+        }
         app.cards_[3].game = kept;
         app.saveLibraryPreferences();
         const auto saved = loadLibraryState(userConfigDirectory() / L"library-state.ini");
@@ -1116,7 +1141,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     {
         // Its own option, under Lista's Wariant: Coverflow's steelbook finish on the poster, without the
         // disc. It shows at once behind the open drawer, and is saved with the view.
-        if (library_ui::views::optionCount(library_view::View::list_plus) != 2 || app.library_controls_.options.list_plus_steelbook) return 2824;
+        if (library_ui::views::optionCount(library_view::View::list_plus) != 3 || app.library_controls_.options.list_plus_steelbook) return 2824;
         app.openLibraryPanel(library_ui::Panel::views); app.changeCategory(1); app.changeCategory(1); app.navigate(1);
         if (!app.library_controls_.options.list_plus_steelbook || !app.library_controls_.open() || !app.libraryListPlus() ||
             gameKey(app.cards_[app.selected_].game) != plus_key) return 2825;
@@ -1128,6 +1153,17 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.saveLibraryPreferences();
         const auto steelbook_saved = loadLibraryState(userConfigDirectory() / L"library-state.ini");
         if (!steelbook_saved || !steelbook_saved->options.at("1:all").list_plus_steelbook) return 2829;
+        // Pudełko: the poster as a box in 3D; the stick turns it here too.
+        app.library_controls_.view_row = 3; app.adjustLibraryView(1);
+        if (app.libraryPresentation().poster_box != library_view::Box::automatic || !app.boxShown()) return 2930;
+        settle();
+        app.renderer_.gpuCaptureForTest(true);
+        if (!capture(L"library-list-plus-box.png")) return 2931;
+        app.renderer_.gpuCaptureForTest(false);
+        if (!app.bigBoxReachable()) return 2932;
+        app.library_controls_.view_row = 3; app.adjustLibraryView(-1);
+        if (app.boxShown()) return 2933;
+        app.library_controls_.view_row = 0; app.library_controls_.focus = -1; settle();
     }
     app.mouse_transition_until_ = 0;
     app.click((plus.listLeft() + 40) * scale, (app.cards_[3].y + 20) * scale, false);

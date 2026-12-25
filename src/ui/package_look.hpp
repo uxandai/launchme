@@ -50,7 +50,7 @@ struct Look {
 };
 // A case whose front is the box's own square scan (PS1: ScreenScraper's / ES-DE's box-2D, the cover
 // slot) before any poster: the scan is the whole insert, its PlayStation stripe printed on it.
-inline bool scanFirst(const game_case::Kind& kind) { return kind.style == game_case::Style::ps1; }
+inline bool scanFirst(const game_case::Kind& kind) { return kind.style == game_case::Style::ps1 || kind.style == game_case::Style::cd; }
 // How light a colour reads (0 black, 1 white).
 inline float brightness(D2D1_COLOR_F c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; }
 inline D2D1_COLOR_F rgb(float r, float g, float b) { return D2D1::ColorF(r, g, b); }
@@ -134,6 +134,23 @@ inline Look of(const game_case::Kind& kind) {
         look.spine = rgb(0.03f, 0.03f, 0.035f); look.spine_ink = rgb(0.92f, 0.92f, 0.92f);
         look.edge = rgb(0.13f, 0.135f, 0.145f);
         look.haze = 0.025f;
+        break;
+    case Style::cd: // Any CD's jewel case: PS1's without its stripe.
+        look.corner = 0.006f; look.border = 0.0176f; look.hinge = 0.12f;
+        look.rim = rgb(0.045f, 0.045f, 0.05f);
+        look.spine = rgb(0.93f, 0.93f, 0.92f); look.spine_ink = rgb(0.10f, 0.10f, 0.11f);
+        look.edge = rgb(0.13f, 0.135f, 0.145f);
+        look.haze = 0.025f;
+        break;
+    case Style::dvd:
+        look.corner = 0.03f; look.border = 0.022f;
+        look.rim = rgb(0.06f, 0.06f, 0.065f);
+        break;
+    case Style::blu_ray:
+        look.corner = 0.03f; look.border = 0.03f;
+        look.rim = rgb(0.05f, 0.24f, 0.62f);
+        look.spine = rgb(0.04f, 0.05f, 0.08f);
+        look.edge = rgb(0.05f, 0.20f, 0.50f);
         break;
     case Style::ps2:
         look.corner = 0.03f; look.border = 0.02f;

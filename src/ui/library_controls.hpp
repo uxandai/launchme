@@ -110,7 +110,7 @@ constexpr float width = 400, padding = 28;
 // Kinowy, Coverflow: library_view::variants), then the shown view's own options.
 enum class Option {
     variant, grid_art, grid_columns, grid_collections, list_year, list_playtime, list_rating, cinematic_platform, cinematic_played,
-    cinematic_playtime, overview_columns, list_plus_steelbook, bookshelf_gray, bookshelf_platform, stage_summary, stage_dim, album_slant
+    cinematic_playtime, overview_columns, list_plus_steelbook, bookshelf_gray, bookshelf_platform, stage_summary, stage_dim, album_slant, box
 };
 struct OptionList { Option items[4]; int count = 0; };
 inline OptionList options(library_view::View view) {
@@ -118,16 +118,17 @@ inline OptionList options(library_view::View view) {
     switch (view) {
     case View::grid: return {{Option::grid_art, Option::grid_columns, Option::grid_collections}, 3};
     case View::list: return {{Option::variant, Option::list_year, Option::list_playtime, Option::list_rating}, 4};
-    case View::list_plus: return {{Option::variant, Option::list_plus_steelbook}, 2};
+    case View::list_plus: return {{Option::variant, Option::list_plus_steelbook, Option::box}, 3};
     // Platform, last played and playtime beside the year (the sideways and column synopses).
     case View::cinematic: return {{Option::variant, Option::cinematic_platform, Option::cinematic_played, Option::cinematic_playtime}, 4};
     case View::overview: return {{Option::variant, Option::overview_columns}, 2};
     case View::stage: return {{Option::stage_summary, Option::stage_dim}, 2}; // Przyciemnij tło: every Scena's.
-    case View::album: return {{Option::stage_summary, Option::album_slant}, 2}; // Ukośnie: every Album's.
+    case View::album: return {{Option::stage_summary, Option::album_slant, Option::box}, 3}; // Ukośnie: every Album's.
     case View::catalog: return {{Option::grid_art}, 1};
     case View::wall: return {{Option::stage_summary}, 1};
-    case View::detailed: case View::big_box: return {}; // Nothing to choose.
-    case View::bookshelf: return {{Option::variant, Option::bookshelf_gray, Option::bookshelf_platform}, 3};
+    case View::detailed: return {}; // Nothing to choose.
+    case View::big_box: return {{Option::box}, 1};
+    case View::bookshelf: return {{Option::variant, Option::bookshelf_gray, Option::bookshelf_platform, Option::box}, 4};
     default: return {{Option::variant}, 1}; // Coverflow's flat carousels.
     }
 }

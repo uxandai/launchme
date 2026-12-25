@@ -254,6 +254,7 @@ public:
     void setLaunchArt(ImageBytes picture, CropFocus focus, ImageBytes disc); // The launch screen's own copies: a card's may be of another shape.
     // Big Box (big_box_renderer.cpp): the back of its box, by game; the manual's
     // pages (a few kept, the farthest from the newest let go).
+    void setCaseFront(const std::string& key, ImageBytes pixels); // The real box's front (box_scans.hpp).
     void setCaseBack(const std::string& key, ImageBytes pixels);
     void setCaseSide(const std::string& key, ImageBytes pixels); // The spine's scan (box-2D-side).
     void setManualPage(int page, ImageBytes pixels);

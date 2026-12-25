@@ -154,6 +154,8 @@
     // Big Box (src/app/big_box.cpp, src/ui/big_box_view.hpp): the library's view with the focused game's box in 3D,
     // leaning to the pointer, turned by a drag or the right stick; a click, R3 or F2 shows its back.
     bool libraryBigBox() const;
+    bool boxShown() const;                // The focused game's box in 3D: Big Box, or Lista+ and Album with Pudełko.
+    settings_ui::Rect boxPlace() const;
     game_case::Kind bigBoxKind() const;
     bool bigBoxReachable() const;
     bool bigBoxOver(float x, float y) const;
@@ -166,8 +168,8 @@
     // The back of a box, its spine and the game's manual (src/app/game_manual.cpp, src/artwork/case_extras.hpp), and
     // Instrukcja: the manual read like its booklet (Modal::game_manual, src/ui/game_manual_view.hpp).
     void requestCaseExtras(const Game& game);
-    void caseExtrasArrived(uint32_t generation, const std::string& key, std::vector<uint8_t> back, std::vector<uint8_t> side,
-                           const std::filesystem::path& manual);
+    void caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual);
+    void fetchBoxList();
     std::filesystem::path gameManualFile(const Game& game) const;
     bool gameManualAvailable(const Game& game) const;
     void openGameManual(const Game& game);

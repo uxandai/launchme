@@ -42,6 +42,10 @@ GridPage browse(ArtworkProvider provider, const Game& game, ArtworkKind kind, co
 // The thumbnail (falling back to the full picture) or the full picture (falling back to the thumbnail).
 std::vector<uint8_t> download(ArtworkProvider provider, const GridAsset& asset, bool thumbnail, const ArtworkHttp& get = httpGet);
 
+// GameTDB's scan of a Nintendo box's whole wrap (back, spine and front in one picture), kept under the configuration.
+struct Wrap { std::vector<uint8_t> bytes; float spine_share = 0.05f; };
+Wrap gametdbWrap(const Game& game, const Context& context, const ArtworkHttp& get = httpGet);
+
 // Parsers, exposed for tests.
 std::string switchTitleId(std::wstring_view text);       // The first 16-hex "01..." id in a file name, its base title (…000).
 std::string wiiDiscId(const std::filesystem::path& rom); // The six-character ID of a GameCube/Wii image (ISO, GCM, WBFS).

@@ -259,6 +259,12 @@ void Renderer::drawViewDrawer() {
             case Option::list_plus_steelbook: check(tr(L"Efekt steelbooka"), state.options.list_plus_steelbook); break;
             case Option::bookshelf_gray: check(tr(L"Szare pudełka z boku"), state.options.bookshelf_gray); break;
             case Option::bookshelf_platform: check(tr(L"Platforma na grzbiecie"), state.options.bookshelf_platform); break;
+            case Option::box: {
+                constexpr const wchar_t* names[library_view::box_count] = {L"Bez pudełka", L"Automatycznie", L"Big box", L"DVD", L"Blu-ray", L"CD"};
+                label = tr(L"Pudełko");
+                value = tr(names[static_cast<size_t>(library_view::boxOf(state.options))]);
+                break;
+            }
             case Option::stage_summary: check(tr(L"Krótki opis"), state.options.stage_summary); break;
             case Option::album_slant: check(tr(L"Ukośnie"), context_->album_slanted); break;
             case Option::stage_dim:
@@ -786,6 +792,7 @@ void Renderer::drawListPlusPoster() {
         brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, launch * 0.82f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     }
+    if (big_box::shown(context_->library_options)) { drawFocusedBox(card, smoothFade(detail_), false); return; }
     const float fade = smoothFade(detail_), lift = 18 * (1 - fade);
     const float grow = (area.bottom - area.top) * (0.025f * launch - 0.025f * (1 - fade));
     const auto rect = D2D1::RectF(area.left - grow * (2.0f / 3.0f), area.top - grow + lift,

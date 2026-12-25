@@ -1,0 +1,36 @@
+#pragma once
+// Scans of a game's real box: its front, back and spine. Which there are is a list of ours (launchme-plugins, boxes/boxes.zip:
+// names only, about 3 MB), downloaded once the player switches "Skany pudełek" on; the pictures come from the LaunchBox
+// Games Database's server, one box at a time, for games the player looks at, and are kept. Nintendo's consoles also have
+// GameTDB's scans of the whole wrap, cut here into its three parts.
+#include "../model/game.hpp"
+#include "../net/http.hpp"
+
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace box_scans {
+using Get = std::function<HttpResponse(const std::wstring&, const std::wstring&, size_t)>;
+inline constexpr std::wstring_view list_address = L"https://raw.githubusercontent.com/uxandai/launchme-plugins/main/boxes/boxes.zip";
+inline constexpr std::wstring_view picture_address = L"https://images.launchbox-app.com/";
+
+struct Names { std::string front, back, spine; };
+struct Scans {
+    std::vector<uint8_t> front, back, spine;
+    bool any() const { return !front.empty() || !back.empty() || !spine.empty(); }
+};
+// The title as the list has it (launchme-plugins, tools/box_index.py): plain letters and digits, no articles, no "(…)".
+std::string key(std::wstring_view title);
+std::filesystem::path listFile(const std::filesystem::path& config_root);
+// The list on disk, downloaded when it is missing or a month old. False: there is none and it could not be had.
+bool prepare(const std::filesystem::path& config_root, const Get& get = httpGet);
+std::optional<Names> find(const Game& game, const std::filesystem::path& config_root);
+// The box's scans, kept ones first; empty when nobody has scanned it.
+Scans scans(const Game& game, const std::filesystem::path& config_root, const Get& get = httpGet);
+// A whole wrap (back, spine, front in one picture) cut into three PNGs; `spine_share`: the spine's part of its width.
+Scans cut(const std::vector<uint8_t>& wrap, float spine_share);
+}

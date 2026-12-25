@@ -137,6 +137,10 @@ inline View defaultView(int choice) { return default_views[std::clamp(choice, 0,
 // beside the game's logo, description and facts.
 enum class GridArt : uint8_t { squares, posters, landscape };
 enum class CinematicScroll : uint8_t { down, sideways, column };
+// Pudełko: what a game's case is shown as. Auto: its console's own, a PC game's as the view has it; the others put every game
+// in that one. `none` only where the view shows a flat poster otherwise (Lista+, Album).
+enum class Box : uint8_t { none, automatic, big_box, dvd, blu_ray, jewel };
+constexpr int box_count = 6;
 struct Options {
     Order order = Order::last_played;
     bool installed_only = false;
@@ -152,12 +156,18 @@ struct Options {
     bool bookshelf_gray = true;       // Półka: the cases beside the middle one lose their colour.
     bool bookshelf_platform = true;   // Półka: the platform's logo on a band of its colour atop the spine.
     bool stage_summary = true;        // Scena: the game's short summary under its logo (Krótki opis).
+    Box box = Box::automatic;         // Półka, Big Box: Pudełko.
+    Box poster_box = Box::none;       // Lista+, Album: the poster as a box in 3D.
     uint32_t filters = 0;             // Filtry: Filter bits, all of them required.
     int grid_columns = 0;             // Siatka: its columns, 0 automatic (by the screen's width).
     bool grid_collections = false;    // Siatka: the collections as tiles above the games (Kolekcje jako kafle).
     bool search_room = false;         // Never saved: Katalog with its search field open (Launcher::libraryPresentation).
     bool operator==(const Options&) const = default;
 };
+// The shown view's Pudełko.
+inline bool posterBox(View view) { return view == View::list_plus || view == View::album; }
+inline Box& boxOf(Options& options) { return posterBox(options.view) ? options.poster_box : options.box; }
+inline Box boxOf(const Options& options) { return posterBox(options.view) ? options.poster_box : options.box; }
 inline bool gridPosters(const Options& options) { return options.grid_art == GridArt::posters; }
 inline bool gridLandscape(const Options& options) { return options.grid_art == GridArt::landscape; }
 inline bool cinematicSideways(const Options& options) { return options.cinematic_scroll == CinematicScroll::sideways; }

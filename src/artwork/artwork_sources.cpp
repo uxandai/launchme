@@ -1,4 +1,7 @@
 #include "artwork_sources.hpp"
+#include "../platform/file_io.hpp"
+#include "image_compact.hpp"
+#include "image_codec.hpp"
 #include "gog_art.hpp"
 #include "../i18n/i18n.hpp"
 #include "../net/json.hpp"
@@ -349,6 +352,20 @@ std::vector<std::wstring> gametdbRegions(const std::wstring& platform, const std
     default: return {L"EN", L"US"};
     }
 }
+// The game's IDs there: the disc's own, else the titles most like its name. `listed`: the title list could be had.
+std::vector<std::string> gametdbIds(const Game& game, const std::wstring& platform, const Context& context, const ArtworkHttp& get, bool& listed) {
+    std::vector<std::string> ids;
+    listed = true;
+    if (platform == L"wii" && !game.rom.empty()) if (auto id = wiiDiscId(game.rom); !id.empty()) ids.push_back(std::move(id));
+    if (!ids.empty()) return ids;
+    const auto titles = gametdbTitles(platform, context, get);
+    listed = !titles.empty();
+    std::vector<std::pair<int, std::string>> scored;
+    for (const auto& [id, name] : titles) if (const int score = gridTitleScore(context.title, name); score > 0) scored.emplace_back(score, id);
+    std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (const auto& [score, id] : scored) if (ids.size() < 6) ids.push_back(id);
+    return ids;
+}
 GridPage gametdb(const Game& game, ArtworkKind kind, const Context& context, const ArtworkHttp& get) {
     Collector out{ArtworkProvider::gametdb};
     const auto platform = gametdbPlatform(game);
@@ -356,16 +373,9 @@ GridPage gametdb(const Game& game, ArtworkKind kind, const Context& context, con
     if (kind == ArtworkKind::hero || kind == ArtworkKind::landscape || kind == ArtworkKind::logo) {
         out.page.error = tr(L"GameTDB ma okładki i pudełka, bez teł i logo."); return out.page;
     }
-    std::vector<std::string> ids;
-    if (platform == L"wii" && !game.rom.empty()) if (auto id = wiiDiscId(game.rom); !id.empty()) ids.push_back(std::move(id));
-    if (ids.empty()) {
-        const auto titles = gametdbTitles(platform, context, get);
-        if (titles.empty()) { out.page.error = tr(L"Nie można pobrać listy gier GameTDB."); return out.page; }
-        std::vector<std::pair<int, std::string>> scored;
-        for (const auto& [id, name] : titles) if (const int score = gridTitleScore(context.title, name); score > 0) scored.emplace_back(score, id);
-        std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        for (const auto& [score, id] : scored) if (ids.size() < 6) ids.push_back(id);
-    }
+    bool listed = true;
+    const auto ids = gametdbIds(game, platform, context, get, listed);
+    if (!listed) { out.page.error = tr(L"Nie można pobrać listy gier GameTDB."); return out.page; }
     if (ids.empty()) { out.page.error = tr(L"GameTDB nie zna tej gry."); return out.page; }
     // Each console's picture types, best first, with their extension.
     std::vector<std::pair<std::wstring, std::wstring>> types;
@@ -567,6 +577,30 @@ bool applicable(ArtworkProvider provider, const Game& game) {
     case ArtworkProvider::steamgriddb: case ArtworkProvider::nintendo: case ArtworkProvider::thegamesdb: case ArtworkProvider::wikimedia: return true;
     default: return false;
     }
+}
+
+Wrap gametdbWrap(const Game& game, const Context& context, const ArtworkHttp& get) {
+    const auto platform = game.kind == GameKind::nonsteam ? gametdbPlatform(game) : std::wstring{};
+    if (platform.empty()) return {};
+    const std::wstring extension = platform == L"wii" ? L".png" : L".jpg";
+    Wrap wrap;
+    wrap.spine_share = platform == L"switch" ? 0.046f : 0.050f;
+    bool listed = true;
+    auto ids = gametdbIds(game, platform, context, get, listed);
+    if (ids.size() > 2) ids.resize(2);
+    constexpr size_t limit = 24 * 1024 * 1024;
+    for (const auto& id : ids) {
+        const auto copy = context.config / L"artwork" / L"gametdb" / L"wraps" / (platform + L"-" + wide(id) + L".img");
+        if (wrap.bytes = file_io::readBytes(copy, limit); !wrap.bytes.empty()) return wrap;
+        for (const auto& region : gametdbRegions(platform, id)) {
+            auto response = get(L"https://art.gametdb.com/" + platform + L"/coverfullHQ/" + region + L"/" + wide(id) + extension, L"", limit);
+            if (response.status != 200 || response.truncated || !image_codec::probe(response.body)) continue;
+            writeCachedImage(copy, response.body);
+            wrap.bytes = std::move(response.body);
+            return wrap;
+        }
+    }
+    return wrap;
 }
 
 GridPage browse(ArtworkProvider provider, const Game& game, ArtworkKind kind, const Context& context, const ArtworkHttp& get) {

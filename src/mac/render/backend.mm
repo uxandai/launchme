@@ -1,4 +1,5 @@
 // The Metal device and the windows' frames. SDL owns the windows and gives each a Metal layer.
+#include "box.hpp"
 #include "internal.hpp"
 
 #include <SDL3/SDL.h>
@@ -132,6 +133,7 @@ void shutdown() {
     while (!windows.empty()) releaseWindow(windows.begin()->first);
     releaseAllImages();
     rendererReset();
+    boxReset();
     d.last = nil;
     d.queue = nil;
     d.device = nil;

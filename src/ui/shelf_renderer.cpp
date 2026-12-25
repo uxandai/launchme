@@ -232,7 +232,7 @@ void Renderer::drawLibraryShelf() {
         const auto& card = cards[index];
         // Each game in its own package (package_look.hpp): a keep case, a Switch case, an Amiga big box.
         const auto platform = activePlatformName(card.game);
-        const auto kind = game_case::kindOf(platform);
+        const auto kind = game_case::packed(game_case::kindOf(platform), context_->library_options.box);
         const auto look = package_look::of(kind);
         const float package_aspect = game_case::aspect(kind), package_height = game_case::height(kind);
         const float offset = static_cast<float>(index) - flow, along = std::abs(offset);

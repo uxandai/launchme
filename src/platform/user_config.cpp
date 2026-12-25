@@ -201,6 +201,7 @@ constexpr FlagSetting flag_settings[] = {
     {"panel_icons_left", &AppSettings::panel_icons_left},
     {"settings_icons_top", &AppSettings::settings_icons_top},
     {"hints_clean", &AppSettings::hints_clean},
+    {"box_scans", &AppSettings::box_scans},
     {"strips_slanted", &AppSettings::strips_slanted},
     {"album_slanted", &AppSettings::album_slanted},
     {"psfive_text", &AppSettings::psfive_text},

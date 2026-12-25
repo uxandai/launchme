@@ -1,0 +1,55 @@
+#pragma once
+// A game's box as a thing: the shape of its case or carton, the unevenness of the film over its print, and the numbers
+// the shader (box3d_shader.hpp) needs. The same on every system; box3d_windows.cpp draws it with Direct3D 11,
+// src/mac/render/box.mm with Metal.
+#include <cstdint>
+#include <vector>
+
+namespace box3d {
+enum class Make : uint8_t {
+    keep,   // Plastic with a raised rim and a seam, the print behind a loose clear film that runs round the spine.
+    jewel,  // A CD case: the print under a thick, flat, clear lid.
+    carton, // Printed cardboard, varnished, worn a little at its edges.
+};
+struct Pose {
+    // In pixels of the frame: its front at rest is `width` x `height`, `depth` its thickness. Turned by `yaw` (positive
+    // brings the spine, its left side, to the viewer) and `pitch` (positive tips its top away).
+    float width = 0, height = 0, depth = 0;
+    float yaw = 0, pitch = 0;
+    float eye = 0;         // The camera's distance from the case's middle.
+    float corner = 0;      // The front's corners' radius.
+    float border = 0;      // The plastic round the print, of the width.
+    float plastic[3]{0.08f, 0.08f, 0.09f};
+    float clear = 0;       // How much light the plastic lets through (0 black, 1 a clear case).
+    float light = 0;       // A slow drift of the lamps (radians).
+    float floor = 0;       // The mirror image in the floor (0 none).
+    Make make = Make::keep;
+    uint32_t seed = 0;     // The game's own creases.
+    bool operator==(const Pose&) const = default;
+};
+struct Vertex { float x, y, z, nx, ny, nz, u, v, part; };
+// Vertex::part, as the shader knows them.
+inline constexpr float part_plastic = 0, part_front = 1, part_back = 2, part_spine = 3, part_lid = 4, part_side = 5;
+
+std::vector<Vertex> shape(const Pose& pose); // Triangles.
+// Only its size and make matter to the shape: the same for every angle.
+bool sameShape(const Pose& a, const Pose& b);
+
+// The film: how it leans (red across, green down, 0.5 flat, full scale film_lean), the grain of paper and dust (blue).
+inline constexpr int film_size = 512;
+inline constexpr float film_lean = 0.35f;
+std::vector<uint8_t> film(uint32_t seed); // film_size², BGRA.
+
+struct Constants {
+    float model[16];     // Row vectors: p' = p * model.
+    float projection[4]; // x, y: pixels to clip space (with the eye); z, w: depth = z * w' + w.
+    float camera[4];     // x: eye; y: the lamps' drift; z: the picture's shift down, in clip space; w: height / width.
+    float plastic[4];    // w: clear.
+    float look[4];       // x: make; y: border (of the width); z: the film's play; w: a millimetre, of the height.
+    float floor[4];      // x: 1 the mirror image; y: where the floor is; z: how far it fades; w: its strength.
+};
+// The frame round the case: its size and how far above the frame's middle the case stands.
+struct Frame { float width = 0, height = 0, lift = 0; };
+Frame frame(const Pose& pose);
+Constants constants(const Pose& pose, const Frame& frame, bool mirrored);
+}
