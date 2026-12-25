@@ -279,7 +279,12 @@ int GetDateFormatEx(const wchar_t* locale, DWORD flags, const SYSTEMTIME* date, 
     if (!date) { GetLocalTime(&now); date = &now; }
     const UDateFormatStyle style = (flags & DATE_LONGDATE) ? UDAT_LONG : UDAT_SHORT;
     std::wstring text;
-    if (format) text = formatDate(*date, style, UDAT_NONE, format, locale);
+    if (format) {
+        // As Windows does: "listopad 2026" where no day stands by the month, "3 listopada" where one does. ICU's L is the former.
+        std::wstring pattern = format;
+        if (pattern.find(L'\'') == std::wstring::npos && pattern.find(L'd') == std::wstring::npos) std::replace(pattern.begin(), pattern.end(), L'M', L'L');
+        text = formatDate(*date, style, UDAT_NONE, pattern.c_str(), locale);
+    }
     else if (flags & DATE_YEARMONTH) text = formatDate(*date, style, UDAT_NONE, L"LLLL yyyy", locale); // L: ICU's stand-alone month.
     else if (flags & DATE_MONTHDAY) text = formatDate(*date, style, UDAT_NONE, L"d MMMM", locale);
     else text = formatDate(*date, style, UDAT_NONE, nullptr, locale);

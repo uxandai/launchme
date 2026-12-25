@@ -55,6 +55,8 @@
 #include "../ui/device_popup.hpp"
 #include "../ui/drawer_page.hpp"
 #include "../library/play_journal.hpp"
+#include "../library/play_recap.hpp"
+#include "../ui/recap_view.hpp"
 #include "../library/past_games.hpp"
 #include "../library/studios.hpp"
 #include "../net/companion_memory.hpp"

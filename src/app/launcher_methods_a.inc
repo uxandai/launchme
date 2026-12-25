@@ -60,6 +60,30 @@ private:
         std::string key;  // cover: the game.
         std::wstring url; // icon: the achievement's picture.
     };
+    // Podsumowanie (src/app/recap.cpp), over the profile.
+    recap_ui::State recap_;
+    std::vector<play_recap::Period> recap_periods_; // By recap_.choices.
+    std::unordered_set<std::string> recap_shown_;   // The games that may appear in it.
+    struct RecapImage { std::string key; bool upright = false; };
+    std::vector<RecapImage> recap_images_;          // Renderer::setRecapImage indices.
+    struct FilmQueue;                               // Frames on their way to the file (recap.cpp).
+    std::shared_ptr<FilmQueue> recap_film_;
+    int recap_film_next_ = 0, recap_film_count_ = 0;
+    void recapSave();
+    void recapFilmPainted();
+    void recapFilmStop();
+    void openRecap();
+    void closeRecap();
+    void buildRecap();
+    void bindRecapArt();
+    void recapArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image);
+    bool tickRecap(float dt);
+    void recapStep(int amount);
+    void recapChoose(int choice);
+    void recapPause();
+    void recapKey(WPARAM key, bool repeated);
+    void recapClick(float x, float y);
+    const Game* recapGame(const std::string& key) const;
     std::vector<ProfileSlot> profile_slots_; // Renderer::setProfileImage indices.
     std::vector<uint8_t> profile_avatar_;
     std::map<std::wstring, std::vector<uint8_t>> profile_icons_;

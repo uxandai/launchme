@@ -125,6 +125,8 @@ int LauncherUiTest::profilePage(HWND window) {
     // Keys: from Back to the week's games, down to the achievements; the row slides.
     if (p.focus.section != Section::close) return 9715;
     app.modalKey(VK_DOWN, false);
+    if (p.focus.section != Section::recap) return 9770; // Podsumowanie, in the heading.
+    app.modalKey(VK_DOWN, false);
     if (p.focus.section != Section::top || p.focus.item != 0) return 9716;
     app.modalKey(VK_DOWN, false); app.modalKey(VK_DOWN, false);
     if (p.focus.section != Section::top || p.focus.item != 2) return 9717;

@@ -1195,6 +1195,7 @@ void Launcher::paint(bool overlay) {
     }
     if (screen_ == ScreenMode::library && libraryBigBox()) context.big_box = &big_box_;
     if (manual_.open || manual_.alpha > 0.003f) { context.manual = &manual_; context.hint_device = hintDevice(); }
+    if (recap_.alpha > 0.003f) context.recap = &recap_;
     if (profile_.open || profile_.alpha > 0.003f) { context.profile = &profile_; context.hint_device = hintDevice(); }
     context.notifications_unread = static_cast<int>(notification_center_.unreadCount());
     context.notifications_dnd = settings_.notifications_dnd;
@@ -1323,6 +1324,7 @@ void Launcher::paint(bool overlay) {
     renderer_.setUploadBudget(target_hz_ ? target_hz_ : 60, std::chrono::steady_clock::now() - last_input_ < std::chrono::milliseconds(250));
     renderer_.paint(cards_, selected_, scanning_ || (cards_.empty() && libraryLoading()) || startup_hold_, ambient_time_, detail_, context);
     if (screenshotsOpen()) pumpScreenshotThumbnails(); // The tiles just drawn come first.
+    if (recap_film_) recapFilmPainted();
     if (closing_ && exit_progress_ >= 1) exit_black_painted_ = true;
     profiler_.frame(renderer_.timing());
     if (!scanning_ && !cards_.empty() && screen_ == ScreenMode::shelves) profiler_.startup(FrameProfiler::Startup::first_shelf);

@@ -334,6 +334,10 @@ public:
     void setDesktopRecent(size_t slot, ImageBytes pixels, CropFocus focus = {}); // A square cover: its crop, as the grid's.
     void clearDesktopRecent(size_t slot) { if (slot < desktop_recent_.size()) desktop_recent_[slot] = {}; }
     void setProfileImage(size_t index, ImageBytes pixels);
+    void resetRecapImages(size_t count); // Podsumowanie's games.
+    void setRecapImage(size_t index, ImageBytes pixels);
+    // The film's frames drawn with the last paint, BGRA at recap_ui's canvas size; nullopt when they cannot be read.
+    std::optional<std::vector<std::vector<uint8_t>>> takeRecapFilm();
     bool profileImage(size_t index) const { return index < profile_images_.size() && profile_images_[index].loaded(); }
     // Recompy's screen (src/ui/recomps_renderer.cpp): the open game's cover, key art and logo.
     void resetRecompImages(size_t count) { recomp_images_.clear(); recomp_images_.resize(count); }

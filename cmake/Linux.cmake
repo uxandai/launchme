@@ -105,6 +105,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/organization.cpp
     src/library/owned_games.cpp
     src/library/play_journal.cpp
+    src/library/play_recap.cpp
     src/library/rawg.cpp
     src/library/screenscraper.cpp
     src/library/screenscraper_config.cpp
@@ -369,6 +370,7 @@ set(LAUNCHME_LINUX_MEDIA_SOURCES
     src/platform/audio_stream_ffmpeg.cpp
     src/platform/flac.cpp
     src/platform/flac_ffmpeg.cpp
+    src/platform/film_writer_ffmpeg.cpp
     src/platform/system_audio_pulse.cpp
     src/platform/video_player_ffmpeg.cpp
     src/platform/volume_monitor.cpp

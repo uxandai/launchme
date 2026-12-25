@@ -1556,6 +1556,7 @@ int LauncherUiTest::run(HWND window) {
 #include "compat_ui_cases.hpp"
 #include "low_memory_ui_cases.hpp"
 #include "profile_ui_cases.hpp"
+#include "recap_ui_cases.hpp"
 #include "aurelia_ui_cases.hpp"
 #include "amazon_ui_cases.hpp"
 #include "xbox_ui_cases.hpp"

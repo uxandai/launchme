@@ -134,6 +134,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/big_box.cpp
     src/app/game_manual.cpp
     src/app/profile.cpp
+    src/app/recap.cpp
     src/app/studio_libraries.cpp
     src/app/companion.cpp
     src/app/companion_request.cpp
@@ -209,6 +210,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/glance_renderer.cpp
     src/ui/screenshots_renderer.cpp
     src/ui/profile_renderer.cpp
+    src/ui/recap_renderer.cpp
     src/ui/companion_renderer.cpp
     src/ui/components_renderer.cpp
     src/ui/medium_renderer.cpp
@@ -487,6 +489,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/foreign_games.cpp
     src/library/metadata_overrides.cpp
     src/library/play_journal.cpp
+    src/library/play_recap.cpp
     src/library/achievement_history.cpp
     src/library/earned_achievements.cpp
     src/library/past_games.cpp
@@ -621,6 +624,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/pdf_pages_windows.cpp
     src/platform/screen_capture_windows.cpp
     src/platform/clip_encoder_windows.cpp
+    src/platform/film_writer_windows.cpp
     src/platform/clip_recorder_windows.cpp
     src/platform/updater.cpp
     src/app/updates.cpp

@@ -2,6 +2,7 @@
 // only (kept as BGRA with no colour). Straight, ignored-alpha and R8G8B8A8 pixels are converted
 // on the way in; block-compressed formats are refused (Linux keeps artwork as BGRA). A bitmap a
 // render target drew into holds the render's GPU texture until something asks for its pixels.
+#include <bitmap_pixels.hpp>
 #include "d2d_internal.hpp"
 
 #include <algorithm>
@@ -179,6 +180,15 @@ HRESULT STDMETHODCALLTYPE Bitmap::CopyFromRenderTarget(const D2D1_POINT_2U* dest
                                                        const D2D1_RECT_U* srcRect) {
     auto* canvas = Canvas::from(renderTarget);
     return canvas ? copyFrom(canvas->snapshot(), destPoint, srcRect) : E_INVALIDARG;
+}
+
+bool readPixels(ID2D1Bitmap* bitmap, std::vector<uint8_t>& pixels) {
+    auto* source = Bitmap::from(bitmap);
+    const auto image = source ? source->image() : nullptr;
+    const auto bytes = image ? image->pixels() : nullptr;
+    if (!bytes || bytes->size() != static_cast<size_t>(source->width()) * static_cast<size_t>(source->height()) * 4) return false;
+    pixels = *bytes;
+    return true;
 }
 
 // At another resolution: drawn smaller through reductions (or larger), kept until the pixels change.

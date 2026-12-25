@@ -226,6 +226,7 @@ public:
     static int liveStores(HWND window); // live_ui_cases.hpp: uses the network, only when named.
     static int switchTab(HWND window); // switch_ui_cases.hpp, macOS.
     static int profilePage(HWND window);
+    static int recap(HWND window);
     static int aureliaIntegration(HWND window);
     static int amazonGames(HWND window);
     static int transferSettings(HWND window);

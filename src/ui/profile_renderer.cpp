@@ -194,8 +194,18 @@ void Renderer::drawProfilePage(bool docked) {
         textLine(p.subtitle, x, cy + 26, right - x - 240, profile_body_font_.Get(), palette::muted());
         if (p.loading) {
             const float pulse = 0.55f + 0.35f * std::sin(p.time * 4.0f + static_cast<float>(GetTickCount64() % 100000) / 260.0f);
-            textLine(tr(L"Wczytywanie osiągnięć…"), right - 240, cy + 26, 240, profile_small_font_.Get(), gray(0.8f, pulse), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            textLine(tr(L"Wczytywanie osiągnięć…"), right - 500, cy + 26, 240, profile_small_font_.Get(), gray(0.8f, pulse), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
+    }
+
+    {
+        const auto r = shifted(layout.recap(), dy);
+        const auto [focus, hover] = focusOf(Section::recap, 0);
+        const auto ink = drawButton(r, focus, 1, false, hover > 0);
+        const auto text = tr(L"Podsumowanie");
+        const float mid = (r.top + r.bottom) * 0.5f, wide = std::min(r.right - r.left - 60, std::ceil(textAdvance(text, profile_title_font_.Get())) + 2), start = (r.left + r.right - wide - 30) * 0.5f;
+        desktopGlyph(desktop_ui::glyph::play, start + 9, mid, 17, ink);
+        labelLine(text, start + 30, mid, wide, profile_title_font_.Get(), ink);
     }
 
     // ---- This week.

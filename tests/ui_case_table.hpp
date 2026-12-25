@@ -80,6 +80,7 @@ const Case cases[] = {
     {"friends", LauncherUiTest::friendNetworksList},
     {"dashboard", LauncherUiTest::dashboard},
     {"profile", LauncherUiTest::profilePage},
+    {"recap", LauncherUiTest::recap},
     {"music-player", LauncherUiTest::musicPlayer},
     {"game-music", LauncherUiTest::gameMusic},
     {"screenshots", LauncherUiTest::screenshots},

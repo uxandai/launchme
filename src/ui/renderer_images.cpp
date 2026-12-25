@@ -490,7 +490,7 @@ Renderer::TextureStats Renderer::textureStats() const {
         }
     };
     for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) for (const auto& cover : *list) count(cover);
-    for (const auto* list : {&launch_art_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
+    for (const auto* list : {&launch_art_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recap_images_, &recomp_images_, &storage_covers_, &music_covers_,
                              &psfive_shots_, &psfive_similar_, &desktop_recent_, &find_thumbs_, &band_covers_, &switcher_covers_, &place_images_})
         for (const auto& cover : *list) count(cover);
     count(wallpaper_);

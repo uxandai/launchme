@@ -367,6 +367,7 @@ bool Renderer::createTargetResources() {
     for (auto& cover : screenshot_group_covers_) createBitmap(cover);
     createBitmap(screenshot_full_);
     for (auto& image : profile_images_) createBitmap(image);
+    for (auto& image : recap_images_) createBitmap(image);
     for (auto& image : recomp_images_) createBitmap(image);
     createBitmap(install_art_);
     for (auto& image : storage_covers_) createBitmap(image);
@@ -457,6 +458,7 @@ void Renderer::discardTarget() {
     for (auto& cover : screenshot_group_covers_) { cover.bitmap.Reset(); cover.brush.Reset(); }
     screenshot_full_.bitmap.Reset(); screenshot_full_.brush.Reset();
     for (auto& image : profile_images_) { image.bitmap.Reset(); image.brush.Reset(); }
+    for (auto& image : recap_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : recomp_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     install_art_.bitmap.Reset(); install_art_.brush.Reset();
     for (auto& image : storage_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
@@ -642,7 +644,7 @@ void Renderer::uploadDecoded() {
         uploadSteelbook(cover);
     };
     for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_}) for (auto& cover : *list) collect(cover);
-    for (auto* list : {&launch_art_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
+    for (auto* list : {&launch_art_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &profile_images_, &recap_images_, &recomp_images_, &storage_covers_, &music_covers_,
                        &desktop_recent_})
         for (auto& cover : *list) collect(cover);
     collect(screenshot_full_);

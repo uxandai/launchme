@@ -257,7 +257,7 @@ void Launcher::back(bool escape) {
     case Modal::recomp: recompBack(); return;
     case Modal::emulator_setup: emuSetupBack(); return;
     case Modal::notifications: closeNotificationCenter(); return;
-    case Modal::profile: closeProfile(); return;
+    case Modal::profile: if (recap_.open) closeRecap(); else closeProfile(); return;
     case Modal::game_manual: closeGameManual(); return;
     case Modal::whats_new: closeWhatsNew(); return;
     default: break;

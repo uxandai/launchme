@@ -290,6 +290,13 @@
     int screenshots_first_ = 0, screenshots_last_ = -1; // The tiles the last frame drew.
     std::vector<Cover> screenshot_group_covers_;
     Cover screenshot_full_;
+    std::vector<Cover> recap_images_;   // Podsumowanie's games (recap_renderer.cpp).
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> recap_bold_font_, recap_semi_font_, recap_text_font_;
+    std::wstring recap_fonts_family_;
+    std::vector<std::vector<uint8_t>> recap_film_; // Drawn, not taken yet.
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> recap_surface_;
+    bool recap_film_failed_ = false;
+    D2D1_MATRIX_3X2_F recap_world_ = D2D1::Matrix3x2F::Identity(); // From its canvas to the target.
     std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).
     std::vector<Cover> recomp_images_;  // Recompy's open game: cover, key art, logo.
     Cover install_art_;                 // The stores' install dialog: its game's cover.

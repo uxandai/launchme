@@ -862,6 +862,7 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         }
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); profileKey(VK_RETURN, false); }
         else if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_BACK)) { noteUserInput(); profileKey(VK_ESCAPE, false); }
+        else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); if (recap_.open) recapSave(); }
         else if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) { noteUserInput(); profileKey(VK_PRIOR, false); }
         else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) { noteUserInput(); profileKey(VK_NEXT, false); }
         break;

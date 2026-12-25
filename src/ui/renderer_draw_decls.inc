@@ -514,6 +514,18 @@ private:
     void drawFrostedBackdrop(float dim);
     // Bottom-right button hints (src/ui/hints_renderer.cpp).
     void drawHints();
+    // Podsumowanie (recap_renderer.cpp): the page, and its upright film at a moment laid over any rectangle.
+    void drawRecap();
+    bool recapFilmFrame(const std::vector<recap_ui::Scene>& scenes, float seconds, std::vector<uint8_t>& pixels);
+    void drawRecapStage(const std::vector<recap_ui::Scene>& scenes, float seconds, D2D1_RECT_F place);
+    void recapBody(const std::vector<recap_ui::Scene>& scenes, size_t index, float seconds);
+    void recapBackdrop(Cover* image, float seconds, float light);
+    void recapPicture(const recap_ui::Line& line, D2D1_RECT_F place, float radius, bool upright);
+    Cover* recapImage(size_t index);
+    bool createRecapFonts();
+    void recapLine(const std::wstring& value, IDWriteTextFormat* format, float size, float x, float y, float align, D2D1_COLOR_F ink, float shown);
+    float recapFit(const std::wstring& value, IDWriteTextFormat* format, float size, float width);
+    float recapWords(const std::wstring& value, IDWriteTextFormat* format, float size, float y, float anchor, float width, float seconds, D2D1_COLOR_F ink);
     float hintsWidth(std::vector<float>* glyph_widths, std::vector<float>* label_widths); // The pill's content, glyphs and labels.
     float hintGlyphWidth(const InputHint& hint);
     void drawHintRow(const std::vector<InputHint>& hints, float right, float cy, float alpha);

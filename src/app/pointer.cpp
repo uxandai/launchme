@@ -58,7 +58,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     case Modal::companion_picker: if (!double_click) companionPickerClick(x, y); return;
     case Modal::theme_studio: if (!double_click) { themeStudioClick(x, y); if (theme_.dragging) SetCapture(hwnd_); } return;
     case Modal::notifications: if (!double_click) notificationsClick(x, y); return;
-    case Modal::profile: if (!double_click) { const auto [px, py] = profilePoint(mouse_x, mouse_y); profileClick(px, py); } return;
+    case Modal::profile: if (recap_.open) { if (!double_click) recapClick(x, y); return; } if (!double_click) { const auto [px, py] = profilePoint(mouse_x, mouse_y); profileClick(px, py); } return;
     case Modal::game_manual: if (!double_click) manualClick(x, y); return;
     case Modal::aurelia: if (!double_click) aureliaClick(x, y); return;
     case Modal::whats_new: if (!double_click) whatsNewClick(x, y); return;
@@ -418,7 +418,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         const auto layout = notificationsLayout();
         return layout.hitButton(x, y) >= 0 || layout.hitRow(x, y, notification_center_.items.size(), notification_center_.scroll) >= 0;
     }
-    case Modal::profile: { const auto [px, py] = profilePoint(mouse_x, mouse_y); return profilePointerOver(px, py); }
+    case Modal::profile: if (recap_.open) return true; else { const auto [px, py] = profilePoint(mouse_x, mouse_y); return profilePointerOver(px, py); }
     case Modal::game_manual: return true;
     case Modal::aurelia: return aurelia_ui::layoutFor(aurelia_ui_, view.width, view.height).hit(aurelia_ui_, x, y) != -9;
     case Modal::whats_new: {

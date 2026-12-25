@@ -357,6 +357,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawThemeStudio();
             drawGameManual(); // Instrukcja, below every dialog.
             drawProfile(); // Over any screen, from the drawer: the lowest dialog.
+            drawRecap();
             drawNotificationCenter(); // Notification Center (Centrum powiadomień).
             dialog_motion_ = context.aurelia_motion;
             drawAurelia();

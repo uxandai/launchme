@@ -21,8 +21,8 @@ inline constexpr size_t no_image = static_cast<size_t>(-1);
 inline constexpr size_t max_top = 4, max_recent = 12, max_completion = 10, max_past = 24;
 
 // Focusable parts, top to bottom (the week's tiles and the history chart are read, not chosen).
-enum class Section { close, top, recent, completion, platforms, past };
-inline constexpr int section_count = 6;
+enum class Section { close, recap, top, recent, completion, platforms, past };
+inline constexpr int section_count = 7;
 struct Focus {
     Section section = Section::close;
     int item = 0;
@@ -77,7 +77,7 @@ struct State {
     bool pointer = false;             // The pointer moved last: no focus outline until a key.
     size_t count(Section section) const {
         switch (section) {
-        case Section::close: return 1;
+        case Section::close: case Section::recap: return 1;
         case Section::top: return top.size();
         case Section::recent: return recent.size();
         case Section::completion: return completion.size();
@@ -105,6 +105,8 @@ struct Layout {
     float right() const { return left() + content(); }
     Rect close() const { return desktop ? Rect{14, 12, 56, 54} : Rect{left(), 28, left() + 48, 76}; } // Back, top left (the page's title beside it).
     Rect avatar() const { return {left(), top_pad, left() + header_h - 12, top_pad + header_h - 12}; }
+
+    Rect recap() const { const auto face = avatar(); const float mid = (face.top + face.bottom) * 0.5f; return {right() - 236, mid - 27, right(), mid + 27}; } // Podsumowanie, always there.
 
     float weekTop() const { return top_pad + header_h + section_gap + label_h; }
     Rect stat(int index) const {
@@ -178,6 +180,7 @@ struct Layout {
     Rect item(const State& state, Focus focus) const {
         switch (focus.section) {
         case Section::close: return close();
+        case Section::recap: return recap();
         case Section::top: return topRow(focus.item);
         case Section::recent: return unlock(focus.item, state.recent_offset);
         case Section::completion: return completion(state.recent.size(), focus.item);
@@ -191,7 +194,7 @@ struct Layout {
         if (!desktop && close().contains(x, y)) return Focus{Section::close, 0}; // The desktop page has no Back: its sidebar leaves it.
         if (y < 82) return std::nullopt; // The bar: the page scrolls under it.
         const float py = y + state.scroll;
-        for (const auto section : {Section::top, Section::recent, Section::completion, Section::platforms, Section::past})
+        for (const auto section : {Section::recap, Section::top, Section::recent, Section::completion, Section::platforms, Section::past})
             for (int i = 0; i < static_cast<int>(state.count(section)); ++i) {
                 const auto r = item(state, {section, i});
                 if (section == Section::recent && (r.left < left() - 1 || r.right > right() + 1)) continue; // Slid out of the row.
@@ -201,7 +204,7 @@ struct Layout {
     }
     // The scroll that shows `focus` (with its section's heading above it).
     float reveal(const State& state, Focus focus, float current) const {
-        if (focus.section == Section::close) return 0;
+        if (focus.section == Section::close || focus.section == Section::recap) return 0;
         const auto r = item(state, focus);
         constexpr float bar = 92; // Under the bar (Back and the title) nothing is seen.
         const float top = r.top - label_h - 10 - bar, bottom = r.bottom + 28;

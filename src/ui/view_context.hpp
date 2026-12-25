@@ -53,6 +53,7 @@
 #include "big_box_view.hpp"
 #include "game_manual_view.hpp"
 #include "profile_view.hpp"
+#include "recap_view.hpp"
 #include "notification_center_view.hpp"
 #include "update_view.hpp"
 #include "aurelia_view.hpp"
@@ -426,6 +427,7 @@ struct ViewContext {
     const gog_install_ui::State* gog_install = nullptr;
     const big_box::State* big_box = nullptr; // How Big Box's box is turned.
     const manual_ui::State* manual = nullptr; // Instrukcja, while open or fading out.
+    const recap_ui::State* recap = nullptr;     // Podsumowanie, over the profile.
     const profile_ui::State* profile = nullptr; // Profil, while open or fading out.
     const notifications_ui::State* notification_center = nullptr;
     float notifications_progress = 0; // Centrum powiadomień.

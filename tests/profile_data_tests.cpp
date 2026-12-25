@@ -5,6 +5,7 @@
 #include "../src/library/metadata_overrides.hpp"
 #include "../src/library/past_games.hpp"
 #include "../src/library/play_journal.hpp"
+#include "../src/library/play_recap.hpp"
 
 #include <Windows.h>
 #include <fstream>
@@ -35,6 +36,37 @@ int main() {
     played(journal, today, "", L"Nobody", 1000);         // No key: nothing.
     played(journal, 20261399, "steam:1", L"Bad day", 1); // No such date.
     CHECK(journal.days.size() == 4 && journal.names.at("gog:1") == L"Witcher 3");
+    // ---- A month and a year of it.
+    {
+        using play_recap::Period;
+        const auto any = [](const std::string&) { return true; };
+        constexpr uint64_t hour = 3'600'000;
+        Journal year;
+        played(year, 20260930, "old", L"Old", 3 * hour);
+        played(year, 20261001, "old", L"Old", 2 * hour);
+        played(year, 20261102, "a", L"A", 2 * hour); launched(year, 20261102, "a", L"A");
+        played(year, 20261103, "a", L"A", hour); played(year, 20261103, "old", L"Old", 4 * hour);
+        played(year, 20261104, "secret", L"Secret", 9 * hour);
+        played(year, 20261130, "b", L"B", hour); played(year, 20261201, "b", L"B", 10 * 60000);
+        CHECK(play_recap::lastDay({2026, 2}) == 20260228 && play_recap::lastDay({2024, 2}) == 20240229 && play_recap::lastDay({2026, 12}) == 20261231 && play_recap::lastDay({2026, 0}) == 20261231);
+        CHECK(play_recap::previous({2026, 1}) == (Period{2025, 12}) && play_recap::previous({2026, 0}) == (Period{2025, 0}));
+        const auto shown = [](const std::string& key) { return key != "secret"; };
+        const auto month = play_recap::of(year, {2026, 11}, 20261225, shown);
+        CHECK(month.total_ms == 8 * hour && month.days == 30 && month.active_days == 3 && month.longest_run == 2 && month.launches == 1 && month.worth());
+        CHECK(month.top.size() == 3 && month.top[0].first == "old" && month.top[0].second == 4 * hour && month.fresh == 2);
+        CHECK(month.best_day == 20261103 && month.best_day_ms == 5 * hour && month.best_weekday == weekday(20261103) && month.bars.size() == 30 && month.bars[2] == 5 * hour && !month.bars[3]);
+        CHECK(month.compared && month.previous_ms == 2 * hour);
+        CHECK(!play_recap::of(year, {2026, 10}, 20261225, shown).compared); // The journal began on the last day of September.
+        // A month that still runs: as many days of the last one.
+        const auto running = play_recap::of(year, {2026, 11}, 20261102, any);
+        CHECK(running.previous_ms == 2 * hour && running.days == 2 && running.total_ms == 2 * hour && running.best_day == 20261102);
+        const auto whole = play_recap::of(year, {2026, 0}, 20261225, shown);
+        CHECK(whole.bars.size() == 12 && whole.bars[10] == 8 * hour && whole.bars[8] == 3 * hour && whole.fresh == 0 && whole.launches == 1);
+        CHECK(play_recap::of(year, {2027, 1}, 20261225, any).total_ms == 0);
+        const auto list = play_recap::periods(year, 20261225, shown); // December has ten minutes: nothing to tell.
+        CHECK(list == (std::vector<Period>{{2026, 0}, {2026, 11}, {2026, 10}, {2026, 9}}));
+        CHECK(play_recap::periods({}, 20261225, any).empty());
+    }
     const auto week = play_journal::week(journal, today);
     CHECK(week.dates[6] == today && week.dates[0] == addDays(today, -6));
     CHECK(week.total_ms == 130ull * 60000 && week.previous_ms == 60ull * 60000 && week.games == 2 && week.launches == 1 && week.active_days == 3);

@@ -223,6 +223,8 @@ void Launcher::openProfile() {
 
 void Launcher::closeProfile() {
     if (!profile_.open) return;
+    recapFilmStop();
+    if (recap_.open || recap_.alpha > 0) { recap_ = {}; renderer_.resetRecapImages(0); recap_images_.clear(); }
     profile_.open = false;
     if (desktop_mode_) {
         profile_.alpha = 0.0f;
@@ -245,6 +247,7 @@ bool Launcher::tickProfile(float dt) {
         moving = true;
         if (!p.open && p.alpha <= 0) { renderer_.resetProfileImages(0); profile_slots_.clear(); }
     }
+    if (tickRecap(dt)) moving = true;
     if (!p.open) return moving;
     if (p.time < 2) { p.time += animated ? dt : 2.0f; moving = true; } // The charts grow in, then rest.
     const float follow = animated ? std::min(1.0f, dt * 12.0f) : 1.0f;
@@ -627,6 +630,7 @@ void Launcher::profileScanned(uint32_t generation, bool steam, ProfileScanResult
 void Launcher::profileKey(WPARAM key, bool repeated) {
     auto& p = profile_;
     if (!p.open) return;
+    if (recap_.open) { recapKey(key, repeated); return; }
     p.pointer = false;
     if (key == VK_ESCAPE || key == VK_BACK) { if (!repeated) closeProfile(); return; }
     if (key == VK_RETURN || key == VK_SPACE) { if (!repeated) profileAccept(); return; }
@@ -699,6 +703,7 @@ void Launcher::profileAccept() {
     std::string key;
     switch (focus.section) {
     case Section::close: closeProfile(); return;
+    case Section::recap: openRecap(); return;
     case Section::top: if (focus.item < static_cast<int>(p.top.size())) key = p.top[static_cast<size_t>(focus.item)].key; break;
     case Section::recent: if (focus.item < static_cast<int>(p.recent.size())) key = p.recent[static_cast<size_t>(focus.item)].key; break;
     case Section::completion: if (focus.item < static_cast<int>(p.completion.size())) key = p.completion[static_cast<size_t>(focus.item)].key; break;
@@ -728,6 +733,7 @@ void Launcher::profileAccept() {
 }
 
 void Launcher::profileScroll(float amount) {
+    if (recap_.open) return;
     auto& p = profile_;
     const auto view = profileViewport();
     p.scroll_target = std::clamp(p.scroll_target + amount, 0.0f, profile_ui::Layout{view.width, view.height, profileDocked()}.maxScroll(p));
@@ -747,6 +753,7 @@ void Launcher::profilePointer(float x, float y) {
     auto& p = profile_;
     const auto view = profileViewport();
     const auto hit = profile_ui::Layout{view.width, view.height, profileDocked()}.hit(p, x, y);
+    if (recap_.open) return;
     if (hit == p.hover) return;
     p.hover = hit;
     if (hit) { p.focus = *hit; p.pointer = true; }
