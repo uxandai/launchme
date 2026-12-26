@@ -31,7 +31,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
         if (edge_menu && amount > 0) { closeCategoryMenu(); audio_.navigate(); }
         return; // Dismiss without selecting the highlighted category or moving a game card.
     }
-    if (screen_ == ScreenMode::plugin_page && (plugin_page_.tiled || plugin_page_.menu_open || plugin_page_.focus < 0)) { pluginPageSide(amount); return; }
+    if (screen_ == ScreenMode::plugin_page && (plugin_page_.tiled || plugin_page_.menu_open || plugin_page_.focus < 0 || pluginRatingRow() >= 0)) { pluginPageSide(amount); return; }
     if (screen_ == ScreenMode::plugin_page) { if (amount < 0) { plugin_page_.focus = -1; InvalidateRect(hwnd_, nullptr, FALSE); } else if (plugin_page_.focus < 0) pluginPageMove(1); return; }
     if (downloadsOpen()) { downloadsSide(amount); return; }
     if (menu_open_ && edge_menu && !moving_tile_ && !cards_.empty()) { // A submenu's row: Right opens it, Left leaves it.

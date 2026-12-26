@@ -246,6 +246,8 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
         showNotification(NotificationKind::launch, active.name, tr(L"Pobrana wstępnie - gotowa do gry w dniu premiery."));
         audio_.context(); return;
     }
+    // Its store's cloud saves first; the start comes back here once they are in.
+    if (storeCloudBefore(active, via_steam)) return;
     // Wersje: which one, asked every time; a program of its own starts past the store's client.
     if (askLaunchSet(active, via_steam)) return;
     const auto choice = std::exchange(launch_set_choice_, {});

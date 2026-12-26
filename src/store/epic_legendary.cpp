@@ -5,6 +5,7 @@
 #include "../platform/unicode_text.hpp"
 #include "../net/http_download.hpp"
 #include "../net/url_encoding.hpp"
+#include "../net/limit_tunnel.hpp"
 #include "../i18n/i18n.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/command_line.hpp"
@@ -82,6 +83,10 @@ bool privateDirectory(const std::filesystem::path& p) {
 }
 // As the Windows run below: stdout collected (8 MiB at most), stderr passed on line by line, the
 // helper and everything it started killed on cancellation.
+// A download keeps to the player's speed limit, set while it starts.
+std::unique_ptr<LimitTunnel> limited(const std::vector<std::wstring>& args) {
+    return args.size() > 1 && (args[1] == L"install" || args[1] == L"repair") ? LimitTunnel::wanted() : nullptr;
+}
 ProcessResult run(const std::filesystem::path& exe, const std::filesystem::path& profile, const std::vector<std::wstring>& args,
                   const Cancel& cancel, const std::function<void(std::string_view)>& line = {}) {
     if (cancel()) return {};
@@ -96,6 +101,8 @@ ProcessResult run(const std::filesystem::path& exe, const std::filesystem::path&
     }
     environment.push_back("LEGENDARY_CONFIG_PATH=" + profile.string());
     environment.push_back("PYTHONIOENCODING=utf-8");
+    const auto tunnel = limited(args);
+    if (tunnel) environment.push_back("HTTPS_PROXY=" + tunnel->proxy());
     std::vector<std::string> command{exe.string()};
     for (const auto& arg : args) command.push_back(text_encoding::utf8Lenient(arg));
     process_spawn::Options options;
@@ -165,6 +172,9 @@ bool sha256(const std::filesystem::path& path, std::string_view expected, const 
     return !digest.empty() && !cancel() && digest == expected;
 }
 #ifdef _WIN32
+std::unique_ptr<LimitTunnel> limited(const std::vector<std::wstring>& args) {
+    return args.size() > 1 && (args[1] == L"install" || args[1] == L"repair") ? LimitTunnel::wanted() : nullptr;
+}
 ProcessResult run(const std::filesystem::path& exe, const std::filesystem::path& profile, const std::vector<std::wstring>& args,
                   const Cancel& cancel, const std::function<void(std::string_view)>& line = {}) {
     if (cancel()) return {};
@@ -182,6 +192,8 @@ ProcessResult run(const std::filesystem::path& exe, const std::filesystem::path&
     }
     FreeEnvironmentStringsW(original);
     env[L"LEGENDARY_CONFIG_PATH"] = profile.wstring(); env[L"PYTHONIOENCODING"] = L"utf-8";
+    const auto tunnel = limited(args);
+    if (tunnel) env[L"HTTPS_PROXY"] = wide(tunnel->proxy());
     std::vector<wchar_t> environment;
     for (const auto& [key, value] : env) { const auto entry = key + L'=' + value; environment.insert(environment.end(), entry.begin(), entry.end()); environment.push_back(0); }
     environment.push_back(0);
@@ -460,6 +472,26 @@ public:
         SecureZeroMemory(proc.output.data(), proc.output.size());
         if (!next) return {Failure::helper};
         action = *next; return {};
+    }
+    cloud_saves::Result saves(const Tokens& t, const Game& game, const cloud_saves::EpicRequest& request, const Cancel& cancel) override {
+        using cloud_saves::Outcome;
+        if (!game.epic_managed || !identifier(game.source_id)) return {Outcome::unsupported};
+        std::filesystem::path exe; if (!setup(exe, cancel)) return {cancel() ? Outcome::cancelled : Outcome::unreachable};
+        auto lock = lockProfile(profile_); if (!lock) return {Outcome::unreachable};
+        // Where its saves lie, as Epic says in the game's metadata.
+        const auto metadata = json::parse(readText(profile_ / L"metadata" / (game.source_id + ".json")), 8 * 1024 * 1024);
+        const auto* about = metadata ? metadata->get("metadata") : nullptr;
+        const auto* attributes = about ? about->get("customAttributes") : nullptr;
+        const auto* folder = attributes ? attributes->get(request.folders.windows ? "CloudSaveFolder" : "CloudSaveFolder_MAC") : nullptr;
+        const auto location = folder ? field(*folder, "value") : std::string{};
+        if (location.empty()) return {Outcome::unsupported};
+        Credentials credentials(profile_); if (!credentials.write(t)) return {Outcome::failed};
+        return cloud_saves::syncEpic(game.source_id, t.account, location, request, [&](const std::vector<std::wstring>& args) -> std::optional<std::vector<std::string>> {
+            std::vector<std::string> lines;
+            const auto proc = operations_.invoke(exe, profile_, args, cancel, [&](std::string_view line) { if (lines.size() < 10000) lines.emplace_back(line); });
+            if (!proc.ok) return {};
+            return lines;
+        }, cancel);
     }
 };
 }

@@ -1,3 +1,4 @@
+#include "download_limit.hpp"
 #include "http_download.hpp"
 #ifdef _WIN32
 #include "http_internal.hpp"
@@ -107,6 +108,7 @@ DownloadError httpDownload(const std::wstring& original_url, const std::filesyst
                 DWORD written = 0;
                 if (!WriteFile(file.value, bytes.data(), read, &written, nullptr) || written != read) return DownloadError::storage;
                 offset += read; progress(offset);
+                download_limit::spend(read, cancel);
             }
             if (!FlushFileBuffers(file.value)) return DownloadError::storage;
             if (finished || (cancel() && offset <= total)) return DownloadError::none;

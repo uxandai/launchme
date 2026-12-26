@@ -460,6 +460,9 @@ std::string settingsText(const AppSettings& settings) {
     output << "steam_account_switch=" << settings.steam_account_switch << '\n';
     output << "steam_install_dialog=" << settings.steam_install_dialog << '\n';
     output << "gog_comet=" << settings.gog_comet << '\n';
+    output << "store_cloud=" << settings.store_cloud << '\n' << "download_limit=" << settings.download_limit << '\n';
+    for (const auto& game : settings.store_cloud_skip) if (game.find_first_of("\r\n") == std::string::npos) output << "store_cloud_skip=" << game << '\n';
+    for (const auto& game : settings.split_games) if (game.find_first_of("\r\n") == std::string::npos) output << "split_game=" << game << '\n';
     output << "epic_free_games=" << settings.epic_free_games << '\n';
     output << "gog_galaxy_service=" << settings.gog_galaxy_service << '\n';
     output << "gog_overlay=" << settings.gog_overlay << '\n';

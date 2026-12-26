@@ -5,9 +5,12 @@
 // Behind a game, with Oszczędzaj zasoby za grą (opt-in), it also yields its CPU and memory priority
 // and its frame rate (pollBackgroundMode).
 #include "launcher.hpp"
+#include "../net/download_limit.hpp"
 #include "../platform/memory_usage.hpp"
 
 #include <sstream>
+
+void Launcher::applyDownloadLimit() { download_limit::bytes_per_second = static_cast<uint64_t>(std::max(settings_.download_limit, 0)) * 1000 * 1000; }
 
 void Launcher::applyLowMemory() {
     renderer_.setLowMemory(settings_.low_memory, settings_.texture_compression);

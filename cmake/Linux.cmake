@@ -232,6 +232,9 @@ set(LAUNCHME_LINUX_PROCESS_SOURCES
     src/library/steam_game_config.cpp
     src/store/epic_extras.cpp
     src/store/epic_legendary.cpp
+    src/store/cloud_saves.cpp
+    src/net/limit_tunnel.cpp
+    src/store/gog_cloud_saves.cpp
     src/store/gog_install_native.cpp
     src/store/gog_comet.cpp
     src/store/gog_galaxy_service.cpp
@@ -473,6 +476,8 @@ if(BUILD_TESTING)
     launchme_executable(system_requirements_tests TEST system_requirements_and_hardware_ratings SOURCES tests/system_requirements_tests.cpp)
     launchme_executable(metadata_sources_tests TEST metadata_sources SOURCES tests/metadata_sources_tests.cpp)
     launchme_executable(emulator_saves_tests TEST emulator_save_folders SOURCES tests/emulator_saves_tests.cpp)
+    launchme_executable(limit_tunnel_tests TEST download_speed_limit SOURCES tests/limit_tunnel_tests.cpp)
+    launchme_executable(cloud_saves_tests TEST store_cloud_saves SOURCES tests/cloud_saves_tests.cpp)
     launchme_executable(save_snapshots_tests TEST save_snapshots SOURCES tests/save_snapshots_tests.cpp)
     launchme_executable(plugin_catalogue_tests TEST plugin_catalogue_requests_and_mods SOURCES tests/plugin_catalogue_tests.cpp)
     launchme_executable(description_translation_tests TEST description_translation SOURCES tests/description_translation_tests.cpp)

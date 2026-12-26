@@ -29,6 +29,7 @@
     // the setting to the renderer, art_ and the browser window.
     static constexpr size_t low_memory_art_budget = size_t{32} << 20;
     void applyLowMemory();
+    void applyDownloadLimit(); // System → Limit prędkości pobierania (src/net/download_limit.hpp).
     // Every frame: the launcher behind a game (its window in front on this monitor, covering it) or
     // minimized for release_delay gives its graphics and artwork back (releaseMemory); in front
     // again, the next paint builds them anew (restoreMemory). Lost art slots are bound again.
@@ -294,7 +295,7 @@
     // The same three-button prompt also asks whether downloaded videos follow a new video folder.
     // remove: "Usuń z biblioteki" of a user-added game (remove_game_); its file stays on disk.
     // delete_collection: an own collection's trash (Ustawienia → Biblioteka → Kolekcje); its key.
-    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, delete_collection, exclude, forget_search, blocking_games, dualsense_bt, steam_controller };
+    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, cloud_saves, delete_collection, exclude, forget_search, blocking_games, dualsense_bt, steam_controller };
     BlockedAction blocked_action_ = BlockedAction::update;
     Game blocked_switch_game_;
     std::vector<BlockingGame> blocking_games_;

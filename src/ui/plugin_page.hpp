@@ -27,6 +27,7 @@ struct Row {
     std::wstring badge;
     bool badge_strong = false;
     bool busy = false;
+    int rating = -1; // SDK 5: a row of five stars, set in halves (0..10, 0 none); accepting it sends `command` with the number.
     float progress = -1; // 0..1: a bar along the tile's bottom edge (Recompy's installation); -2: under way, no share known.
     // The built-in tabs' grid pages only (a plugin's page never sets these).
     int span = 1;            // 2: a big tile, two columns by two lines, its words over the picture.
@@ -40,7 +41,7 @@ struct Row {
     std::wstring meta; // Optional right-aligned count/badge on section headings.
     bool actionable() const { return enabled && (input || !uri.empty() || !command.empty()); }
     bool hasSubtitle() const { return !subtitle.empty() && subtitle != title; }
-    float height() const { return extent ? extent : input ? 72.0f : heading ? 54.0f : !download_id.empty() ? 128.0f : !game_key.empty() ? 92.0f : hasSubtitle() ? 86.0f : 68.0f; }
+    float height() const { return extent ? extent : rating >= 0 ? 104.0f : input ? 72.0f : heading ? 54.0f : !download_id.empty() ? 128.0f : !game_key.empty() ? 92.0f : hasSubtitle() ? 86.0f : 68.0f; }
 };
 
 struct FilterItem {
@@ -239,6 +240,7 @@ struct Page {
     void asDrawer() {
         total = 0;
         for (auto& row : rows) {
+            row.rating = -1; // A narrow list: an ordinary row.
             row.extent = row.input ? 60.0f : row.heading ? 44.0f : (!row.game_key.empty() || !row.download_id.empty()) ? 80.0f : row.hasSubtitle() ? 78.0f : 54.0f;
             row.top = total;
             total += row.height();
@@ -544,6 +546,11 @@ inline Page parse(const json::Value& input, std::string plugin) {
             if (const auto* tile = item.get("tile")) {
                 if (tile->type != json::Value::Type::boolean) throw std::runtime_error("Invalid item tile flag");
                 row.tile = tile->flag && page.tiled;
+            }
+            if (const auto* rating = item.get("rating")) {
+                if (rating->type != json::Value::Type::number || rating->numeric < 0 || rating->numeric > 10 || std::floor(rating->numeric) != rating->numeric ||
+                    row.command.empty() || page.tiled) throw std::runtime_error("Invalid item rating");
+                row.rating = static_cast<int>(rating->numeric);
             }
             row.icon = plugins::icons::find(text(item, "icon")); // An unknown one is left out: a newer launchme's.
             if (const auto* badge = item.get("badge")) {

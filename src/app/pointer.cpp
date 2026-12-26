@@ -609,6 +609,12 @@ bool Launcher::pointerIdle() const {
 }
 
 void Launcher::mouseMove(float mouse_x, float mouse_y) {
+    if (plugin_rating_drag_) {
+        const bool sheet = desktop_mode_ && !desktopEmbedded(); // As the press was read.
+        desktopEmbedMap(mouse_x, mouse_y);
+        pluginRatingDrag(mouse_x / std::max(0.01f, sheet ? desktopScale() : renderer_.viewport().scale));
+        return;
+    }
     if (big_box_.dragging) {
         const float scale = std::max(0.01f, renderer_.viewport().scale);
         pointer_last_x_ = mouse_x; pointer_last_y_ = mouse_y;
@@ -927,6 +933,7 @@ void Launcher::mouseLeave() {
 }
 
 void Launcher::pointerUp(bool cancelled) {
+    pluginRatingRelease(cancelled);
     desktopTextRelease();
     companion_.chat.mind_dragging = false;
     if (desktop_mode_ && cancelled && (desktop_drag_.kind != DesktopDrag::Kind::none || desktop_pressed_.target != desktop_ui::Target::none)) {

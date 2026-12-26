@@ -309,6 +309,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setConsoleColors(settings_.console_colors);
     renderer_.setMetroLight(settings_.metro_light);
     applyWallpaper(); // Interfejs → Tapeta (src/app/wallpaper.cpp).
+    applyDownloadLimit();
     applyLowMemory(); // System → Wydajność → Tryb niskiego zużycia RAM.
 #ifndef LAUNCHME_UI_TEST
     // Kompresja grafik: compressed art kept on disk, so each picture is compressed once (tests

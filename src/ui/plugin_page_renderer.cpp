@@ -272,7 +272,31 @@ void Renderer::drawStoreChip(const plugin_ui::Row& row, D2D1_RECT_F r, bool focu
                   .font = desktop_style_ ? desktop_font_.Get() : action_font_.Get()});
 }
 
+void Renderer::drawRatingRow(const plugin_ui::Row& row, int index, D2D1_RECT_F box, IDWriteTextFormat* font) {
+    const float size = std::min(46.0f, (box.bottom - box.top) * 0.5f), step = size * 1.26f;
+    const float left = box.left + 20, cy = (box.top + box.bottom) * 0.5f;
+    for (int i = 0; i < 5; ++i) {
+        const float cx = left + step * (static_cast<float>(i) + 0.5f);
+        const int halves = std::clamp(row.rating - i * 2, 0, 2);
+        if (halves < 2) desktopGlyph(desktop_ui::glyph::star, cx, cy, size, palette::gray(1.0f, 0.34f));
+        if (!halves) continue;
+        if (halves == 1) target_->PushAxisAlignedClip(D2D1::RectF(cx - step * 0.5f, cy - size, cx, cy + size), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        desktopGlyph(desktop_ui::glyph::star_fill, cx, cy, size, uiAccent());
+        if (halves == 1) target_->PopAxisAlignedClip();
+    }
+    rating_stars_ = {{left, box.top, left + step * 5, box.bottom}, index};
+    std::wstring words = row.title; // Until there is a rating: what to do.
+    if (row.rating > 0) {
+        words = std::to_wstring(row.rating / 2);
+        if (row.rating % 2) words += i18n::language() == i18n::Language::en ? L".5" : L",5";
+        words += L" / 5";
+    }
+    const float x = left + step * 5 + 24;
+    textLine(words, x, cy, box.right - 22 - x, font, row.rating > 0 ? palette::text() : palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+}
+
 void Renderer::drawPluginPage(float origin, bool drawer) {
+    rating_stars_ = {};
     const auto* content = drawer ? context_->plugin_drawer : context_->plugin_page;
     if (!content) return;
     const auto& page = *content;
@@ -533,6 +557,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
             brush(palette::gray(1.0f, row.actionable() ? 0.042f : 0.024f));
             target_->FillRoundedRectangle(rrect, solid_.Get());
         }
+        if (row.rating >= 0) { drawRatingRow(row, static_cast<int>(i), box, category_font_.Get()); continue; }
         float x = origin + layout.left + 22.0f;
         if (!row.game_key.empty() || !row.download_id.empty()) {
             const float size = drawer ? 52.0f : !row.download_id.empty() ? 104.0f : 70.0f, top = y + (row.height() - size) * 0.5f - 4.0f;

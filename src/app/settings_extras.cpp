@@ -286,6 +286,13 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         settingsChanged();
         return true;
     }
+    if (row.id == Id::download_limit) {
+        settings_.download_limit = download_limits[static_cast<size_t>(std::clamp(settings_state_.choice, 0, static_cast<int>(download_limits.size()) - 1))];
+        applyDownloadLimit(); // Downloads already running, too.
+        settings_state_.editing = false;
+        settingsChanged();
+        return true;
+    }
     if (row.id == Id::update_channel) {
         setBetaChannel(settings_state_.choice == 1);
         settings_state_.editing = false;

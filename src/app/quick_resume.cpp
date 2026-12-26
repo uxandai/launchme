@@ -670,6 +670,11 @@ void Launcher::exitPromptAccept() {
         else if (index == 1) gameSaves(game, false, false);
         return;
     }
+    if (prompt_kind_ == PromptKind::cloud_saves) {
+        prompt_kind_ = PromptKind::exit;
+        storeCloudAnswer(static_cast<int>(choice));
+        return;
+    }
     if (prompt_kind_ == PromptKind::steam_controller) {
         prompt_kind_ = PromptKind::exit;
         if (static_cast<int>(choice) == 0) {

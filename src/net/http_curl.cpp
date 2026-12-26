@@ -4,6 +4,7 @@
 // threads, and with the threaded resolver one worker's handle could close a connection whose
 // lookup belonged to another (a crash in destroy_async_data under Curl_disconnect, curl 8.5).
 #include "http_internal.hpp"
+#include "download_limit.hpp"
 #include "http_download.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unicode_text.hpp"
@@ -265,7 +266,7 @@ std::wstring http_detail::combineUrl(const std::wstring& base, const std::wstrin
 
 HttpResponse http_detail::request(const std::wstring& url, const std::wstring& headers, size_t max_bytes, bool private_request, const std::string* body,
                                   uint32_t cap_ms, const std::function<bool(uint32_t status, const uint8_t*, size_t)>& sink,
-                                  int receive_ms, int plain, bool live, bool refusals, bool page) {
+                                  int receive_ms, int plain, bool live, bool refusals, bool page, const wchar_t* method) {
     const auto deadline = std::min(workerDeadline(), now() + cap_ms);
     const auto remaining = [&]() -> int { const auto current = now(); return httpCancelled() || current >= deadline ? 0 : static_cast<int>(deadline - current); };
     if (!remaining()) return {};
@@ -333,6 +334,14 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body->data());
         curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body->size()));
     }
+    if (method) {
+        const std::wstring_view name(method);
+        if (name != L"GET") curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, utf8(name).c_str()); // curl keeps a copy.
+        if (body) if (auto* list = curl_slist_append(header_list.get(), "Content-Type:")) { // Not curl's form type.
+            (void)header_list.release(); header_list.reset(list);
+            curl_easy_setopt(curl, CURLOPT_HTTPHEADER, header_list.get());
+        }
+    }
     // Timeouts: connecting gets a share of the budget like WinHTTP's resolve/connect phases; an
     // idle connection fails after receive_ms (low-speed check); the whole transfer ends at the deadline.
     const int phase = std::max(1, remaining() / 4);
@@ -364,6 +373,7 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
         }
         if (transfer.status == 429 || transfer.status == 503)
             if (const auto retry = transfer.header("retry-after")) response.retry_after_seconds = retryAfter(*retry);
+        if (method) response.object_time = wide(transfer.header("x-object-meta-locallastmodified").value_or(""));
         transfer.refusal = refusals && transfer.status >= 400 && transfer.status < 500;
         if (transfer.refusal) transfer.max_bytes = std::min<size_t>(transfer.max_bytes, 64 * 1024);
         transfer.body_wanted = transfer.status == 200 || (sink && transfer.status == 206) || transfer.refusal;
@@ -471,6 +481,7 @@ DownloadError httpDownload(const std::wstring& original_url, const std::filesyst
                     done += static_cast<size_t>(written);
                 }
                 s.offset += bytes; (*s.progress)(s.offset);
+                download_limit::spend(bytes, *s.cancel);
                 return bytes;
             });
             curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &stream);

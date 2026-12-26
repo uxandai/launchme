@@ -120,6 +120,11 @@ public:
         if (!printable(tokens.refresh) || tokens.client != config.client_id) return {Failure::configuration};
         return token(config, L"&grant_type=refresh_token&refresh_token=" + url_encoding::component(tokens.refresh), tokens, cancel);
     }
+    Result gameToken(const Config& config, const Tokens& account, const std::string& client, const std::string& secret, const Cancel& cancel, Tokens& out) override {
+        if (!printable(account.refresh) || account.client != config.client_id || !id(client) || !printable(secret, 128)) return {Failure::configuration};
+        out = {}; out.user = account.user; // Only this account's.
+        return token({client, secret, config.redirect_uri}, L"&grant_type=refresh_token&refresh_token=" + url_encoding::component(account.refresh) + L"&without_new_session=1", out, cancel);
+    }
     Result verify(Tokens& tokens, const Config& config, const Cancel& cancel) override {
         if (tokens.expires <= nowSeconds() + 60) { const auto result = refresh(config, tokens, cancel); if (!result) return result; }
         HttpResponse response;

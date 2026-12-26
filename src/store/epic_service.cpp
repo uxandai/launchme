@@ -25,6 +25,8 @@ class AccountService final : public Service {
         Command command; std::wstring input; uint64_t generation; std::optional<Game> game; std::optional<gog::InstallRequest> install;
         std::optional<AccountRequest> call; std::shared_ptr<Reply> reply; // request(): an account API call.
         std::optional<GameSystem> extras; uint64_t ticket = 0; // askExtras(): of `game`.
+        std::optional<cloud_saves::EpicRequest> saves; std::shared_ptr<std::atomic_bool> stop; // saves(): of `game`.
+        std::shared_ptr<std::promise<cloud_saves::Result>> saves_reply;
     };
     std::deque<Work> queue_;
     std::atomic_uint64_t generation_{0};
@@ -152,7 +154,18 @@ class AccountService final : public Service {
         } catch (...) { answer.reset(); }
         work.reply->set_value(std::move(answer));
     }
+    void syncSaves(Work& work) {
+        cloud_saves::Result answer{cloud_saves::Outcome::unreachable};
+        try {
+            const Cancel cancel = [&] { return stop_.load() || (work.stop && work.stop->load()); };
+            // A token good for the whole sync; a rotation is kept.
+            if (session_ && !cancel()) if (const auto result = verify(cancel)) answer = runner_->saves(session_->tokens, *work.game, *work.saves, cancel);
+            if (cancel()) answer = {cloud_saves::Outcome::cancelled};
+        } catch (...) { answer = {cloud_saves::Outcome::failed}; }
+        work.saves_reply->set_value(answer);
+    }
     void process(Work& work) {
+        if (work.saves) { syncSaves(work); return; }
         if (work.call) { serve(work); return; }
         if (work.extras) { list(work); return; }
         const auto generation = work.generation;
@@ -218,7 +231,7 @@ class AccountService final : public Service {
             }
             try { process(work); }
             catch (...) {
-                if (work.reply || work.extras) continue;
+                if (work.reply || work.extras || work.saves) continue;
                 if (work.install) progress(work.generation, gog::InstallState::error, 0, 0, gog::InstallError::storage);
                 else if (work.game) { std::lock_guard lock(mutex_); if (work.generation == generation_) launch_ = LaunchResult{*work.game, {}, Failure::invalid}; }
                 else failed(work.generation, {Failure::invalid});
@@ -282,6 +295,19 @@ public:
         wake_.notify_one();
     }
     std::optional<ExtrasAnswer> takeExtras() override { std::lock_guard lock(mutex_); auto r = std::move(extras_); extras_.reset(); return r; }
+    std::future<cloud_saves::Result> saves(const Game& game, cloud_saves::EpicRequest request, std::shared_ptr<std::atomic_bool> stop) override {
+        auto reply = std::make_shared<std::promise<cloud_saves::Result>>();
+        auto answer = reply->get_future();
+        {
+            std::lock_guard lock(mutex_);
+            if (stop_) { reply->set_value({cloud_saves::Outcome::cancelled}); return answer; }
+            Work work{Command::sync, {}, generation_.load()};
+            work.game = game; work.saves = std::move(request); work.stop = std::move(stop); work.saves_reply = reply;
+            queue_.push_back(std::move(work));
+        }
+        wake_.notify_one();
+        return answer;
+    }
     std::future<std::optional<HttpResponse>> request(AccountRequest call) override {
         auto reply = std::make_shared<Reply>();
         auto answer = reply->get_future();

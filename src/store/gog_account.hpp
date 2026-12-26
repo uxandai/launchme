@@ -53,6 +53,8 @@ public:
     // `owned`: Session::dlc.
     virtual Result installers(const std::string&, const std::vector<std::string>& owned, Tokens&, const Config&, const Cancel&, std::vector<InstallerVariant>&) { (void)owned; return {Failure::configuration}; }
     virtual Result resolveInstaller(const InstallerVariant&, Tokens&, const Config&, const Cancel&, std::vector<InstallerPart>&) { return {Failure::configuration}; }
+    // The token of a game's own Galaxy client (its cloud saves), from the account's refresh token, which stays as it is.
+    virtual Result gameToken(const Config&, const Tokens&, const std::string& /*client*/, const std::string& /*secret*/, const Cancel&, Tokens&) { return {Failure::configuration}; }
     // An account API call (AccountRequest, GET only): the bearer token added, refreshed when due
     // or on 401. `response` is the server's answer whatever its status.
     virtual Result call(const AccountRequest&, Tokens&, const Config&, const Cancel&, HttpResponse&) { return {Failure::configuration}; }
@@ -92,6 +94,12 @@ public:
     // nullopt without a session or on a failed refresh. Shutdown breaks the promise.
     virtual std::future<std::optional<HttpResponse>> request(AccountRequest) {
         std::promise<std::optional<HttpResponse>> none; none.set_value(std::nullopt); return none.get_future();
+    }
+    // For the game's cloud saves (gog_cloud_saves.hpp). Nullopt: as for comet, or GOG refused it.
+    struct GameToken { std::string user, access; };
+    virtual std::future<std::optional<GameToken>> gameToken(std::string client, std::string secret) {
+        (void)client; (void)secret;
+        std::promise<std::optional<GameToken>> none; none.set_value(std::nullopt); return none.get_future();
     }
     // Comet beside a GOG game (gog_comet.hpp): the account worker brings the token up to date and
     // starts it with the account's credentials. Null without a session, with another client

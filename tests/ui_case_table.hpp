@@ -75,6 +75,8 @@ const Case cases[] = {
     {"ubisoft", LauncherUiTest::ubisoft},
     {"epic", LauncherUiTest::epicAccount},
     {"gog-comet", LauncherUiTest::gogComet},
+    {"store-cloud", LauncherUiTest::storeCloud},
+    {"rating", LauncherUiTest::pluginRating},
     {"xbox", LauncherUiTest::xboxAccount},
     {"xbox-gamepass", LauncherUiTest::xboxGamePass},
     {"drm-free", LauncherUiTest::drmFree},

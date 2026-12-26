@@ -173,7 +173,7 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
         case K::tile:
             if (hit.index >= 0 && static_cast<size_t>(hit.index) < plugin_page_.rows.size()) {
                 plugin_page_.focus = hit.index; selected_ = static_cast<size_t>(hit.index);
-                pluginPageAccept();
+                if (pluginRatingRow() < 0) pluginPageAccept(); // Beside the stars: nothing is given.
             }
             return;
         default: return;
@@ -471,6 +471,7 @@ void Launcher::desktopSettingsClick(float mouse_x, float mouse_y, bool double_cl
         }
         if (hit.kind == K::none || hit.kind == K::dialog) return;
         if (double_click && hit.kind == K::tile && screen_ == ScreenMode::artwork) { desktopPageActivate(hit, true); return; }
+        if (screen_ == ScreenMode::plugin_page && hit.kind == K::tile && pluginRatingPress(x, y)) return;
         desktop_sheet_pressed_ = hit;
         SetCapture(hwnd_);
         InvalidateRect(hwnd_, nullptr, FALSE);

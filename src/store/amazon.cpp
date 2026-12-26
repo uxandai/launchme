@@ -1,3 +1,4 @@
+#include "../net/limit_tunnel.hpp"
 #include "amazon.hpp"
 #include "../platform/float_text.hpp"
 #include "store_updates.hpp"
@@ -130,6 +131,11 @@ std::string percentDecode(std::string_view text) {
     }
     return out;
 }
+// A download keeps to the player's speed limit, set while it starts.
+std::unique_ptr<LimitTunnel> limited(const std::vector<std::wstring>& arguments) {
+    const auto downloads = [](const std::wstring& one) { return one == L"install" || one == L"update" || one == L"verify"; };
+    return std::any_of(arguments.begin(), arguments.end(), downloads) ? LimitTunnel::wanted() : nullptr;
+}
 #ifndef _WIN32
 // Linux: the profile (Nile's tokens) is this user's alone: 0700, owned by them, not a symlink.
 bool privateDirectory(const std::filesystem::path& path) {
@@ -161,8 +167,10 @@ helper_process::Result invokeNative(const std::filesystem::path& exe, const std:
                                     const Cancel& cancel, const std::function<void(std::string_view)>& line) {
     const auto profile = profileDirectory(config);
     if (!privateDirectory(profile)) return {};
-    return helper_process::run(exe, profile, arguments,
-        {{L"NILE_CONFIG_PATH", profile.wstring()}, {L"PYTHONIOENCODING", L"utf-8"}, {L"PYTHONUTF8", L"1"}}, cancel, line);
+    helper_process::Environment environment{{L"NILE_CONFIG_PATH", profile.wstring()}, {L"PYTHONIOENCODING", L"utf-8"}, {L"PYTHONUTF8", L"1"}};
+    const auto tunnel = limited(arguments);
+    if (tunnel) environment.emplace_back(L"HTTPS_PROXY", text_encoding::wide(tunnel->proxy()));
+    return helper_process::run(exe, profile, arguments, environment, cancel, line);
 }
 #else
 bool privateDirectory(const std::filesystem::path& path) {
@@ -199,8 +207,10 @@ helper_process::Result invokeNative(const std::filesystem::path& exe, const std:
                                     const Cancel& cancel, const std::function<void(std::string_view)>& line) {
     const auto profile = profileDirectory(config);
     if (!privateDirectory(profile)) return {};
-    return helper_process::run(exe, profile, arguments,
-        {{L"NILE_CONFIG_PATH", profile.native()}, {L"PYTHONIOENCODING", L"utf-8"}, {L"PYTHONUTF8", L"1"}}, cancel, line);
+    helper_process::Environment environment{{L"NILE_CONFIG_PATH", profile.native()}, {L"PYTHONIOENCODING", L"utf-8"}, {L"PYTHONUTF8", L"1"}};
+    const auto tunnel = limited(arguments);
+    if (tunnel) environment.emplace_back(L"HTTPS_PROXY", text_encoding::wide(tunnel->proxy()));
+    return helper_process::run(exe, profile, arguments, environment, cancel, line);
 }
 #endif
 std::map<std::string, std::filesystem::path> installedPaths(std::string_view installed_json) {

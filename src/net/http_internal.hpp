@@ -33,10 +33,12 @@ std::wstring combineUrl(const std::wstring& base, const std::wstring& location);
 // plain: 0 HTTPS only, 1 also HTTP to this machine, 2 also HTTP to the home network (lanHost).
 // live: hand the sink each piece as soon as it arrives (server-sent events), not a full buffer.
 // refusals: a 4xx answer keeps up to 64 KiB of its body (an API's JSON reason).
+// method: instead of GET and POST (httpStore: PUT, DELETE).
 // page: a public link preview (publicWebUrl, resolved to public addresses only, textual bodies;
 // a long page keeps its bounded prefix).
 HttpResponse request(const std::wstring& url, const std::wstring& headers, size_t max_bytes, bool private_request,
                      const std::string* body = nullptr, uint32_t cap_ms = 20000,
                      const std::function<bool(uint32_t status, const uint8_t*, size_t)>& sink = {},
-                     int receive_ms = 8000, int plain = 0, bool live = false, bool refusals = false, bool page = false);
+                     int receive_ms = 8000, int plain = 0, bool live = false, bool refusals = false, bool page = false,
+                     const wchar_t* method = nullptr);
 }

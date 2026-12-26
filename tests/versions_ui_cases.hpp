@@ -94,6 +94,21 @@ int LauncherUiTest::versionMerge(HWND window) {
     app.back(); app.openLibrary();
     if (portals().size() != 1 || portals()[0].source != GameSource::steam || activePlatformName(portals()[0]) != L"Steam") return 9379;
 
+    // ---- Rozdziel: a copy joined by itself is taken out, for good; joining it by hand brings it back.
+    app.openMergeDialog(portals()[0]);
+    const auto splits = std::count_if(ui.rows.begin(), ui.rows.end(), [](const auto& row) { return row.key.starts_with("@split:"); });
+    if (splits != 2 || !ui.rows[0].key.starts_with("@split:")) return 9395;
+    if (!capture(L"versions-tv-split.png")) return 9396;
+    const auto apart = ui.rows[0].key.substr(7);
+    ui.focus = 0; app.libraryDialogKey(VK_RETURN, false);
+    if (app.libraryDialogOpen() || portals().size() != 2 || !app.settings_.split_games.contains(apart) || !app.library_state_.merged_games.empty()) return 9397;
+    app.openMergeDialog(*std::find_if(app.public_library_.begin(), app.public_library_.end(), [&](const Game& g) { return gameKey(g) == apart; }));
+    const auto back = std::find_if(ui.rows.begin(), ui.rows.end(), [&](const auto& row) { return row.key == gameKey(steam); });
+    if (back == ui.rows.end()) return 9398;
+    ui.focus = static_cast<int>(back - ui.rows.begin()); app.libraryDialogKey(VK_RETURN, false);
+    if (!app.settings_.split_games.empty() || app.library_state_.merged_games.empty() || portals().size() != 1) return 9399;
+    app.library_state_.merged_games.clear(); app.indexVersions(); app.rebuildCards(true);
+
     // ---- Połącz z inną grą: the game's menu, its similar titles first, one tile; Rozłącz gry.
     const auto swords = [&] {
         std::vector<size_t> found;

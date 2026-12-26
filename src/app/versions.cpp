@@ -5,7 +5,7 @@
 
 void Launcher::indexVersions() {
     const auto& links = library_state_.merged_games;
-    versions_ = settings_.merge_versions || !links.empty() ? versions::Index(public_library_, true, links, settings_.merge_versions) : versions::Index{};
+    versions_ = settings_.merge_versions || !links.empty() ? versions::Index(public_library_, true, links, settings_.merge_versions, settings_.split_games) : versions::Index{};
 }
 
 namespace {
@@ -34,7 +34,7 @@ void Launcher::openMergeDialog(const Game& game) {
     rebuildCollectionDialog(); audio_.drawer();
 }
 
-// The merge page's rows: Rozłącz (a game the player joined), then the games to join it to: with a query its
+// The merge page's rows: Rozłącz (a game the player joined), Rozdziel (copies joined by themselves), then the games to join it to: with a query its
 // matches, else those sharing a word of its title, the most shared first.
 void Launcher::rebuildMergeRows() {
     auto& ui = library_dialog_;
@@ -50,6 +50,15 @@ void Launcher::rebuildMergeRows() {
             for (const auto& copy : *copies) if (gameKey(copy) != key) others += (others.empty() ? L"" : L" · ") + copy.name;
         ui.rows.push_back({tr(L"Rozłącz gry"), tr(L"Połączona z: ") + others, "@unmerge"});
     }
+    // Copies Launchme joined by itself: each can be taken out for good (Połącz z inną grą… brings it back).
+    if (const auto* copies = versions_.find(ui.game); copies && !joined)
+        for (const auto& copy : *copies) {
+            const auto other = gameKey(copy);
+            if (other == key || links.contains(other) || std::any_of(links.begin(), links.end(), [&](const auto& link) { return link.second == other; })) continue;
+            ui.rows.push_back({tr(L"Rozdziel: ") + copy.name,
+                               (versions::emulatedCopy(copy) ? effectiveConsolePlatform(copy) + L" · " + sourceName(copy.source) : std::wstring(sourceName(copy.source))) + L" · " + tr(L"to inna gra, osobny kafel"),
+                               "@split:" + other});
+        }
     const auto own = titleWords(ui.game.name);
     const auto query = foldGameTitle(ui.input);
     struct Candidate { int score; const Game* game; };
@@ -81,10 +90,15 @@ void Launcher::mergeDialogAccept(const std::string& other) {
     if (!library_state_readable_) return;
     const auto key = gameKey(ui.game);
     if (other == "@unmerge") library_state_.merged_games = versions::unlinked(library_state_.merged_games, key);
-    else {
+    else if (other.starts_with("@split:")) {
+        settings_.split_games.insert(other.substr(7));
+        settings_dirty_ = true; saveSettings();
+        showNotification(NotificationKind::launch, tr(L"Rozdzielono gry"), ui.game.name);
+    } else {
         const auto found = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& game) { return gameKey(game) == other; });
         if (found == public_library_.end()) return;
         library_state_.merged_games = versions::linked(library_state_.merged_games, key, other);
+        if (settings_.split_games.erase(key) + settings_.split_games.erase(other)) { settings_dirty_ = true; saveSettings(); }
         showNotification(NotificationKind::launch, tr(L"Połączono gry"), ui.game.name + L" + " + found->name);
     }
     ui = {}; mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();

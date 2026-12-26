@@ -14,6 +14,8 @@ struct HttpResponse {
     uint32_t retry_after_seconds = 0;
     std::wstring content_type, location;
     bool truncated = false;
+    std::wstring object_time; // httpStore: X-Object-Meta-LocalLastModified.
+    bool gzipped = false;     // httpStore: the body is still gzipped as the server stores it.
 };
 
 HttpResponse httpGet(const std::wstring& url, const std::wstring& headers, size_t max_bytes);
@@ -45,6 +47,8 @@ HttpResponse httpPostLong(const std::wstring& url, const std::wstring& headers, 
 // or plain HTTP by httpService's address rule.
 HttpResponse httpPostStream(const std::wstring& url, const std::wstring& headers, const std::string& body, size_t max_bytes, uint32_t timeout_ms,
                             const std::function<void(const uint8_t*, size_t)>& piece);
+// Private object storage (GOG's cloud saves): GET, PUT with `body`, DELETE; any 2xx is an answer, a GET's body comes with it.
+HttpResponse httpStore(const wchar_t* method, const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms);
 // This machine only (http://127.0.0.1 or http://localhost; local engines), no
 // proxy: GET, or POST when `body` is given (empty bodies too).
 HttpResponse httpLocal(const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms);

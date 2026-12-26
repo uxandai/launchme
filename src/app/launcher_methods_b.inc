@@ -625,11 +625,46 @@ private:
     void saveCheck(const Game& game); // Asks Ludusavi: its title, a preview of the backup (saves_.check).
     std::set<std::string> save_asked_; // Told once per run that a backup waits for that yes.
     Game restore_game_;
+    // Cloud saves of GOG and Epic games (src/app/cloud_saves.cpp): synced before a start, which waits for them, and after the game.
+    struct StoreCloud {
+        bool running = false;
+        std::shared_ptr<std::atomic_bool> stop;
+        cloud_saves::Outcome outcome = cloud_saves::Outcome::synced;
+        uint64_t at = 0;
+        int64_t cloud_time = 0, local_time = 0;
+        std::vector<std::function<void(Launcher&, const cloud_saves::Result&)>> then;
+    };
+    std::map<std::string, StoreCloud> store_cloud_; // By game key, this run's.
+    std::string store_cloud_wait_, store_cloud_pass_; // The game whose start waits; the one let through now.
+    Game store_cloud_game_; // The conflict asked about.
+    bool store_cloud_launch_ = false, store_cloud_via_steam_ = false;
+    bool storeCloudGame(const Game& game) const;
+    bool storeCloudWanted(const Game& game) const;
+    void storeCloudRun(const Game& game, cloud_saves::Side side, std::shared_ptr<std::atomic_bool> stop, std::function<void(Launcher&, const cloud_saves::Result&)> done);
+    // Tests answer without a network.
+    std::function<void(Launcher&, const Game&, cloud_saves::Side, std::shared_ptr<std::atomic_bool>, std::function<void(Launcher&, const cloud_saves::Result&)>)> store_cloud_run_ =
+#ifdef LAUNCHME_UI_TEST
+        [](Launcher& app, const Game&, cloud_saves::Side, std::shared_ptr<std::atomic_bool>, std::function<void(Launcher&, const cloud_saves::Result&)> done) { done(app, {cloud_saves::Outcome::unsupported}); };
+#else
+        [](Launcher& app, const Game& game, cloud_saves::Side side, std::shared_ptr<std::atomic_bool> stop, std::function<void(Launcher&, const cloud_saves::Result&)> done) {
+            app.storeCloudRun(game, side, std::move(stop), std::move(done));
+        };
+#endif
+    void storeCloudSync(const Game& game, cloud_saves::Side side, std::function<void(Launcher&, const cloud_saves::Result&)> then);
+    bool storeCloudBefore(const Game& game, bool via_steam);
+    void storeCloudLaunch(const Game& game, bool via_steam);
+    void storeCloudFailed(const Game& game, const cloud_saves::Result& result);
+    void storeCloudAfter(const Game& game);
+    void askStoreCloud(const Game& game, bool launch, bool via_steam);
+    void storeCloudAnswer(int choice);
+    std::wstring storeCloudConflictText() const;
+    std::wstring storeCloudLabel(const Game& game) const;
+    void storeCloudActivate(const Game& game);
     // Zapisy (src/app/save_center.cpp, save_center_rows.cpp): Settings' category of every backup.
     struct SaveStatus {
         int ludusavi = 0, own = 0;   // Backups in Ludusavi, in Launchme.
         uint64_t last = 0;           // The newest one's Unix seconds.
-        bool steam_cloud = false, aurelia = false;
+        bool steam_cloud = false, aurelia = false, store_cloud = false;
         std::wstring ludusavi_title;
     };
     launcher_state::SaveCenterState saves_;
@@ -715,6 +750,17 @@ private:
     bool pluginPageBack();
     void pluginPageType(wchar_t character);
     void pluginPageErase();
+    // A row of stars (SDK 5): pressed and dragged with the mouse, half a star a step on the pad; sent when let go or accepted.
+    bool plugin_rating_drag_ = false;
+    int plugin_rating_before_ = 0;
+    int pluginRatingRow() const { // The focused one; -1: none.
+        const int row = plugin_page_.focus;
+        return screen_ == ScreenMode::plugin_page && row >= 0 && row < static_cast<int>(plugin_page_.rows.size()) && plugin_page_.rows[static_cast<size_t>(row)].rating >= 0 ? row : -1;
+    }
+    bool pluginRatingPress(float x, float y);
+    void pluginRatingDrag(float x);
+    void pluginRatingRelease(bool cancelled);
+    void pluginRatingSend();
     void pollPluginPageRefresh();
     void pollPluginDownloads();
     void downloadQueued(const std::wstring& title);

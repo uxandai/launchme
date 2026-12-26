@@ -170,6 +170,7 @@ Launcher::SaveStatus Launcher::saveStatus(const Game& game) const {
         }
         status.steam_cloud = !steamCloudLabel(game).empty();
         status.aurelia = aureliaCloudFor(game) && settings_.aurelia_cloud && !settings_.aurelia_cloud_skip.contains(std::to_string(game.app_id));
+        status.store_cloud = storeCloudWanted(game) && !(store_cloud_.contains(key) && store_cloud_.at(key).outcome == cloud_saves::Outcome::unsupported);
     }
     if (const auto found = saves_.games.find(key); found != saves_.games.end())
         for (const auto& snapshot : found->second)
@@ -378,6 +379,17 @@ bool Launcher::saveCenterActivate(const Row& row) {
         saves_.located_key.clear();
         saveCenterLoad(true);
         audio_.context();
+        return true;
+    case Id::save_store_cloud:
+        settings_.store_cloud = !settings_.store_cloud;
+        settingsChanged(); audio_.context();
+        return true;
+    case Id::save_store_cloud_game:
+        if (!settings_.store_cloud_skip.erase(row.key)) settings_.store_cloud_skip.insert(row.key);
+        settingsChanged(); audio_.context();
+        return true;
+    case Id::save_store_cloud_now:
+        if (const auto* game = saveGame(row.key)) storeCloudActivate(Game(*game));
         return true;
     case Id::save_aurelia:
         if (const auto* game = saveGame(row.key)) { openAurelia(game); if (aurelia_ui_.open) aureliaPage(aurelia_ui::Page::cloud); }

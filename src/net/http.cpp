@@ -161,6 +161,10 @@ HttpResponse httpApi(const std::wstring& url, const std::wstring& headers, const
     return request(url, headers, max_bytes, true, body, timeout_ms, {}, static_cast<int>(std::min<uint32_t>(timeout_ms, 120000)), 0, false, true);
 }
 
+HttpResponse httpStore(const wchar_t* method, const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms) {
+    return request(url, headers, max_bytes, true, body, timeout_ms, {}, static_cast<int>(std::min<uint32_t>(timeout_ms, 30000)), 0, false, false, false, method);
+}
+
 HttpResponse httpGetPrefix(const std::wstring& url, const std::wstring& headers, size_t bytes, uint32_t timeout_ms) {
     if (!bytes) return {};
     std::vector<uint8_t> received;

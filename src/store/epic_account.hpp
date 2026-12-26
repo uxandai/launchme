@@ -1,4 +1,6 @@
 #pragma once
+#include "cloud_saves.hpp"
+#include <atomic>
 #include "../model/game.hpp"
 #include "../net/http.hpp"
 #include "account_request.hpp"
@@ -66,6 +68,8 @@ public:
     virtual Result install(const Tokens&, const Game&, const gog::InstallRequest&, const Cancel&, const gog::InstallProgress&) = 0;
     virtual Result launch(const Tokens&, const Game&, GameAction&, const Cancel&, bool offline) = 0;
     // `early`: the answer before its DLC's sizes are asked for, one by one.
+    // Its cloud saves and the ones here brought together (cloud_saves.hpp).
+    virtual cloud_saves::Result saves(const Tokens&, const Game&, const cloud_saves::EpicRequest&, const Cancel&) { return {cloud_saves::Outcome::unsupported}; }
     virtual Result extras(const Tokens&, const Game&, GameSystem, Extras&, const Cancel&, const std::function<void(const Extras&)>& early) { (void)early; return {Failure::unsupported}; }
 };
 struct ExtrasAnswer { std::string product; GameSystem system = GameSystem::windows; std::optional<Extras> extras; };
@@ -86,6 +90,11 @@ public:
     // the second time with their sizes.
     virtual void askExtras(const Game&, GameSystem) {}
     virtual std::optional<ExtrasAnswer> takeExtras() { return {}; }
+    // A game's cloud saves, queued like request(). `stop` ends it early.
+    virtual std::future<cloud_saves::Result> saves(const Game&, cloud_saves::EpicRequest, std::shared_ptr<std::atomic_bool> stop) {
+        (void)stop;
+        std::promise<cloud_saves::Result> none; none.set_value({cloud_saves::Outcome::unsupported}); return none.get_future();
+    }
     // An account API call queued for the account worker (which owns the token); its answer is
     // nullopt without a session or on a failed refresh. Shutdown breaks the promise.
     virtual std::future<std::optional<HttpResponse>> request(AccountRequest) {

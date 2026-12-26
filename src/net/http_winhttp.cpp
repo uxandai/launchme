@@ -67,7 +67,7 @@ bool resolvesPublicly(const std::wstring& host) {
 
 HttpResponse http_detail::request(const std::wstring& url, const std::wstring& headers, size_t max_bytes, bool private_request, const std::string* body,
                                   uint32_t cap_ms, const std::function<bool(uint32_t status, const uint8_t*, size_t)>& sink,
-                                  int receive_ms, int plain, bool live, bool refusals, bool page) {
+                                  int receive_ms, int plain, bool live, bool refusals, bool page, const wchar_t* method) {
     const auto deadline = std::min(workerDeadline(), now() + cap_ms);
     const auto remaining = [&]() -> int { const auto current = now(); return httpCancelled() || current >= deadline ? 0 : static_cast<int>(deadline - current); };
     if (!remaining()) return {};
@@ -107,7 +107,7 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
     if (!session) return {};
     Handle connection(WinHttpConnect(session, host.c_str(), parts.nPort, 0));
     if (!connection) return {};
-    Handle request(WinHttpOpenRequest(connection.value, body ? L"POST" : L"GET", path.c_str(), nullptr,
+    Handle request(WinHttpOpenRequest(connection.value, method ? method : body ? L"POST" : L"GET", path.c_str(), nullptr,
                                      WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, insecure ? 0 : WINHTTP_FLAG_SECURE));
     if (!request) return {};
     if (local) { // Never through a proxy.
@@ -156,6 +156,14 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
         for (auto& ch : type) ch = static_cast<wchar_t>(std::towlower(ch));
         if (status == 200 && !type.starts_with(L"text/html") && !type.starts_with(L"application/xhtml+xml") &&
             !type.starts_with(L"text/plain") && !type.starts_with(L"application/json")) return response;
+    }
+    if (method) {
+        const auto header = [&](DWORD kind, const wchar_t* name) {
+            wchar_t text[256]{}; DWORD bytes = sizeof(text);
+            return WinHttpQueryHeaders(request.value, kind, name, text, &bytes, WINHTTP_NO_HEADER_INDEX) ? std::wstring(text) : std::wstring{};
+        };
+        response.object_time = header(WINHTTP_QUERY_CUSTOM, L"X-Object-Meta-LocalLastModified");
+        response.gzipped = _wcsicmp(header(WINHTTP_QUERY_CONTENT_ENCODING, WINHTTP_HEADER_NAME_BY_INDEX).c_str(), L"gzip") == 0; // WinHTTP leaves it so.
     }
     if (status == 429 || status == 503) {
         wchar_t retry[96]{}; DWORD size = sizeof(retry);

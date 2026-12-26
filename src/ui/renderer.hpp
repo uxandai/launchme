@@ -409,6 +409,14 @@ public:
     settings_ui::Rect detailsComparison() const { return details_comparison_; }
     settings_ui::Rect ratingLink() const { return rating_link_; }
     // Towarzyszka: her home bubble as last painted (clicks open the chat) and how far her chat scrolls.
+    // The stars of a plugin page's rating row as drawn, in the page's units; empty when none is.
+    struct RatingStars {
+        settings_ui::Rect box{};
+        int row = -1;
+        // Halves, 0..10, at x: left of the first star none.
+        int at(float x) const { return box.right <= box.left ? 0 : std::clamp(static_cast<int>(std::ceil((x - box.left) / (box.right - box.left) * 10)), 0, 10); }
+    };
+    const RatingStars& ratingStars() const { return rating_stars_; }
     settings_ui::Rect companionBubble() const { return companion_bubble_; }
     float companionScrollLimit() const { return companion_scroll_limit_; }
     // Her photo in the chat's log as last painted (its visible part; empty when none is in view): a click enlarges it.

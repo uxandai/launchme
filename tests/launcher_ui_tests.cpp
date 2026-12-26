@@ -2,6 +2,7 @@
 #include <malloc/malloc.h>
 #endif
 #include "launcher_ui_test.hpp"
+#include "../src/net/download_limit.hpp"
 #include "../src/platform/file_io.hpp"
 #include "../src/ui/glassy_layout.hpp"
 #include "fixture_path.hpp"
@@ -2354,6 +2355,7 @@ int LauncherUiTest::language(HWND window) {
 #include "platform_settings_ui_cases.hpp"
 #include "pc_refresh_ui_cases.hpp"
 #include "gog_comet_ui_cases.hpp"
+#include "store_cloud_ui_cases.hpp"
 #include "drm_free_ui_cases.hpp"
 #include "apps_ui_cases.hpp"
 #include "theme_studio_ui_cases.hpp"
@@ -3123,6 +3125,8 @@ int main(int argc, char** argv) {
     if (!code && !profiling) code = LauncherUiTest::pcSettings(window);
     if (!code && !profiling) code = LauncherUiTest::pcRefresh(window);
     if (!code && !profiling) code = LauncherUiTest::gogComet(window);
+    if (!code && !profiling) code = LauncherUiTest::storeCloud(window);
+    if (!code && !profiling) code = LauncherUiTest::pluginRating(window);
     if (!code && !profiling) code = LauncherUiTest::privateGames(window);
     if (!code && !profiling) code = LauncherUiTest::steamVisibility(window);
     if (!code && !profiling) code = LauncherUiTest::bulkCovers(window);

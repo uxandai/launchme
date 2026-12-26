@@ -42,6 +42,7 @@ std::wstring Launcher::saveStatusText(const SaveStatus& status) const {
     if (status.own) parts.push_back(L"Launchme: " + backupsCount(static_cast<size_t>(status.own)));
     if (status.steam_cloud) parts.push_back(L"Steam Cloud");
     if (status.aurelia) parts.push_back(tr(L"Chmura Aurelii"));
+    if (status.store_cloud) parts.push_back(tr(L"Chmura sklepu"));
     if (parts.empty()) return tr(L"Bez kopii i bez chmury");
     std::wstring text;
     for (const auto& part : parts) text += (text.empty() ? L"" : L" · ") + part;
@@ -70,7 +71,7 @@ std::vector<Row> Launcher::saveCenterRows() {
         const bool running = game && sessionState(*game) != SessionState::none;
         if (game) {
             const auto status = saveStatus(*game);
-            if (status.steam_cloud || status.aurelia) section = tr(L"Chmura");
+            if (status.steam_cloud || status.aurelia || storeCloudGame(*game)) section = tr(L"Chmura");
             if (status.steam_cloud)
                 add({Id::save_info, Control::action, L"Steam Cloud", tr(L"Steam synchronizuje zapisy tej gry dla zalogowanego konta."), tr(L"Aktywne")});
             if (status.aurelia) {
@@ -79,6 +80,17 @@ std::vector<Row> Launcher::saveCenterRows() {
                         cloud != aurelia_cloud_.end() ? std::wstring(aurelia::cloudShort(cloud->second.state)) : std::wstring(tr(L"Otwórz"))};
                 row.key = key;
                 add(std::move(row));
+            }
+            if (storeCloudGame(*game)) {
+                const std::wstring store = sourceName(game->source);
+                if (settings_.store_cloud) {
+                    Row own{Id::save_store_cloud_game, Control::toggle, tr(L"Synchronizuj tę grę"), tr(L"Przed uruchomieniem i po zamknięciu gry."), {}, !settings_.store_cloud_skip.contains(key)};
+                    own.key = key;
+                    add(std::move(own));
+                }
+                Row sync{Id::save_store_cloud_now, Control::action, tr(L"Zapisy w chmurze ") + store, tr(L"Pobiera nowsze albo wysyła Twoje. Gdy zmieniły się oba, zapyta."), storeCloudLabel(*game)};
+                sync.key = key;
+                add(std::move(sync));
             }
             const bool emulated = ownSaves(*game);
             const auto* folders = saveFolders(key);
@@ -414,6 +426,9 @@ std::vector<Row> Launcher::saveCenterRows() {
         limit.value = limit.choices[static_cast<size_t>(limit.choice)].label;
         add(std::move(limit));
     }
+    section = tr(L"Chmura GOG i Epic");
+    add({Id::save_store_cloud, Control::toggle, tr(L"Zapisy w chmurze GOG i Epic"),
+         tr(L"Pobierane przed grą, wysyłane po niej, bez GOG Galaxy i Epic Games Launchera. Nowość: warto mieć też kopię."), {}, settings_.store_cloud});
     section = tr(L"Gry");
     {
         std::wstring summary = loading;
@@ -422,7 +437,7 @@ std::vector<Row> Launcher::saveCenterRows() {
             for (const auto* game : saveListGames()) {
                 const auto status = saveStatus(*game);
                 if (status.ludusavi || status.own) ++backed_up;
-                else if (!status.steam_cloud && !status.aurelia) ++unsafe;
+                else if (!status.steam_cloud && !status.aurelia && !status.store_cloud) ++unsafe;
             }
             summary = tr(L"Z kopią: ") + std::to_wstring(backed_up) + L" · " + tr(L"bez ochrony: ") + std::to_wstring(unsafe);
         }

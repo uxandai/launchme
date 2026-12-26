@@ -517,6 +517,24 @@ launchme does not know is left out.
 - `"changed": true` in the answer of a command: launchme asks for the badges and collections again at once.
 - `"close": true`: closes the plugin's window, for a choice made from a game's menu. Goes well with `message`.
 
+## SDK 5
+
+Added in launchme 1.4.2. `"sdk": 5` in the manifest; everything of SDK 4 stays.
+
+### Stars
+
+A row with `rating` is five stars the player sets in halves: clicked or dragged with the mouse, left and right on the pad.
+
+```json
+{"title":"Drag across the stars","rating":7,"command":"rate"}
+```
+
+- `rating`: whole halves, 0 (none) to 10 (five stars). The title is shown while there is no rating.
+- When let go or accepted, `command` is sent with the new number as text in `params.query` (`"7"`; `"0"` takes the rating away).
+- On a full page or in a window (`dialog`), not on a `tiled` page. In the side panel it is an ordinary row.
+
+One more [icon](#icons): `star-full`.
+
 ## Compatibility
 
 The plugin's semantic version (`version`) is package metadata; installing the same

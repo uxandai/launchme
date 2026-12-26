@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.4.1 LANGUAGES C CXX)
+project(launchme VERSION 1.4.2 LANGUAGES C CXX)
 # Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
 set(LAUNCHME_PRERELEASE "beta")
 set(LAUNCHME_VERSION "${PROJECT_VERSION}")
@@ -324,7 +324,7 @@ launchme_executable(image_probe
     LIBS windowscodecs winhttp ole32)
 launchme_executable(epic_backend_probe
     SOURCES tools/epic_backend_probe.cpp ${LAUNCHME_EPIC_SOURCES} ${LAUNCHME_WEB_SOURCES} src/net/http_download.cpp
-    LIBS winhttp crypt32 bcrypt shell32 ole32 advapi32)
+    LIBS winhttp crypt32 bcrypt shell32 ole32 advapi32 ws2_32)
 
 # Tests. Targets without TEST (*_live_test) touch the real machine or network and are run by hand.
 launchme_executable(companion_backup SOURCES tools/companion_backup.cpp)
@@ -444,7 +444,13 @@ if(BUILD_TESTING)
         LIBS winhttp shell32 ole32)
     launchme_executable(epic_tests TEST epic_account_and_clientless_contracts
         SOURCES tests/epic_tests.cpp ${LAUNCHME_EPIC_SOURCES} ${LAUNCHME_PC_SCAN_SOURCES} ${LAUNCHME_WEB_SOURCES} src/net/http_download.cpp
-        LIBS winhttp crypt32 bcrypt shell32 ole32 advapi32)
+        LIBS winhttp crypt32 bcrypt shell32 ole32 advapi32 ws2_32)
+    launchme_executable(limit_tunnel_tests TEST download_speed_limit
+        SOURCES tests/limit_tunnel_tests.cpp src/net/limit_tunnel.cpp
+        LIBS ws2_32 bcrypt)
+    launchme_executable(cloud_saves_tests TEST store_cloud_saves
+        SOURCES tests/cloud_saves_tests.cpp src/store/cloud_saves.cpp src/store/gog_cloud_saves.cpp src/platform/hashing.cpp ${LAUNCHME_WEB_SOURCES}
+        LIBS winhttp bcrypt shell32 ole32 miniz)
     launchme_executable(battlenet_tests TEST battlenet_local_installation_lifecycle
         SOURCES tests/battlenet_tests.cpp ${LAUNCHME_PC_SCAN_SOURCES}
         LIBS advapi32 shell32)

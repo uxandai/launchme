@@ -152,6 +152,8 @@ public:
     static int pcSettings(HWND window);
     static int pcRefresh(HWND window);
     static int gogComet(HWND window);
+    static int storeCloud(HWND window);
+    static int pluginRating(HWND window);
     static int drmFree(HWND window);
     static int appsLibrary(HWND window);
     static int themeStudio(HWND window);

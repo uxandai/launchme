@@ -16,7 +16,7 @@ inline constexpr std::string_view host_architecture = "linux-arm64", library_ext
 #else
 inline constexpr std::string_view host_architecture = "linux-x64", library_extension = ".so";
 #endif
-inline constexpr int host_sdk = 4; // What this Launchme gives plugins (docs/plugins/API.md).
+inline constexpr int host_sdk = 5; // What this Launchme gives plugins (docs/plugins/API.md).
 struct Text {
     std::wstring pl, en;
     std::wstring localized() const { return i18n::english() ? en : pl; }

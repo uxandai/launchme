@@ -11,7 +11,7 @@ constexpr std::string_view computer_keys[] = {
     "aurelia_intro_done", "aurelia_stand_in", "aurelia_standalone", "aurelia_steam", "aurelia_windows_builds", "autostart", "background_yield",
     "backgrounds_4k", "boot_file", "boot_logo", "boot_logo_offered", "boot_sound", "boot_video_file", "boot_video_fill", "boot_video_id", "boot_video_random", "boot_video_title",
     "clips", "close_to_tray", "close_to_tray_told", "companion_ollama_host", "companion_remote", "companion_remote_key", "companion_remote_port",
-    "compat_auto_update", "cpu_temp_source", "desktop_maximized", "desktop_window", "discord_program", "dualsense_bt_bridge", "dualsense_bt_haptics",
+    "compat_auto_update", "cpu_temp_source", "desktop_maximized", "desktop_window", "discord_program", "download_limit", "dualsense_bt_bridge", "dualsense_bt_haptics",
     "dualsense_bt_mic", "dualsense_bt_prompt_dismissed", "dualsense_bt_speaker", "dualsense_dsx_udp", "dualsense_game_light", "emulation_names", "emulation_rom_art",
     "emulation_roms", "emulation_roms_extra", "emulation_source", "epic_free_games", "file_browser_folder", "fps_game_limit", "fps_limit", "fps_limit_mode",
     "fps_limit_precise", "fps_limiter", "gacha_folder", "gacha_hoyo", "gacha_kuro", "game_music_space_mb", "gog_comet", "gog_galaxy_service",
@@ -22,7 +22,7 @@ constexpr std::string_view computer_keys[] = {
     "screenshot_custom_pad_lt", "screenshot_custom_vk", "screenshot_key", "screenshot_pad", "screenshots_extra", "screenshots_folder", "screenshots_jpeg",
     "screenshots_outside_games", "screenshots_steam", "shortcuts_direct", "sound_folder", "start_done", "start_hidden", "steam_account",
     "steam_account_switch", "steam_controller", "steam_controller_prompt_dismissed", "steam_enabled", "steam_hide_launch_window", "steam_install_dialog",
-    "steam_silent_launch", "steam_windows_mode", "store_hub", "sunshine_enabled", "sunshine_game", "sunshine_url", "sunshine_user", "texture_compression",
+    "steam_silent_launch", "steam_windows_mode", "store_cloud", "store_cloud_skip", "store_hub", "sunshine_enabled", "sunshine_game", "sunshine_url", "sunshine_user", "texture_compression",
     "tour_done", "trailer_space_mb", "tv_monitor", "update_channel", "update_check", "update_skipped", "video_folder", "wallpaper_upscale", "windowed", "xbox_own_install",
 };
 // Each person's own: how Launchme looks and sounds, what stands on its screens, the assistant.
@@ -55,7 +55,7 @@ constexpr std::string_view personal_keys[] = {
     "screensaver", "screensaver_minutes", "screensaver_style", "screenshots_bar", "screenshots_tile", "search_art", "search_look", "settings_basic", "settings_icons_top", "shelves_category_all",
     "shelves_hero_facts", "shelves_lift", "shelves_logo_center", "shelves_posters", "shelves_size", "shelves_steam", "show_battery", "show_categories", "show_companies", "show_developers", "show_discovery_row",
     "show_emulation", "show_launchers", "show_private", "show_publishers", "show_store", "show_uninstalled", "show_updated_row", "show_wifi", "showcase_ground", "showcase_letters", "sidebar_order",
-    "snitch_colour_icons", "stage_dim", "steam_achievement_toasts", "steam_trailers", "strips_slanted", "studio_libraries", "studio_min_games", "studio_order", "tile_backgrounds",
+    "snitch_colour_icons", "split_game", "stage_dim", "steam_achievement_toasts", "steam_trailers", "strips_slanted", "studio_libraries", "studio_min_games", "studio_order", "tile_backgrounds",
     "tile_entrance", "tile_logos", "tile_shape", "toast_sound", "trailer_sound", "trailer_volume", "translate_descriptions", "translate_language",
     "tv_scheme", "tv_square", "tv_text", "two_pads_category", "two_pads_library", "ui_accent_color", "ui_muted", "ui_sound", "ui_sound_jingles", "ui_sound_keys", "ui_sound_launch", "ui_sound_menus", "ui_sound_moves", "ui_sound_pack",
     "ui_volume", "video_delay", "video_volume", "wallpaper", "wallpaper_artwork", "wallpaper_file", "wallpaper_id", "wallpaper_menus", "wallpaper_snitch",

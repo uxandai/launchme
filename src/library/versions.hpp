@@ -26,7 +26,8 @@ struct Index {
     std::set<std::string> joined; // Groups the player's links made or grew.
     // A group needs two kinds of copy: two stores, or a store and a console (two consoles count too);
     // one the player joined stands whatever its titles and copies. automatic: the matching above.
-    explicit Index(const std::vector<Game>& games = {}, bool emulated = false, const Links& links = {}, bool automatic = true);
+    // apart: games (their keys) the matching leaves alone; the player's own joins still take them.
+    explicit Index(const std::vector<Game>& games = {}, bool emulated = false, const Links& links = {}, bool automatic = true, const std::set<std::string>& apart = {});
     const std::vector<Game>* find(const Game& game) const;
     bool linked(const Game& game) const; // In a group the player joined.
     std::vector<Game> collapse(const std::vector<Game>& games, const std::map<std::string, std::string>& preferred,

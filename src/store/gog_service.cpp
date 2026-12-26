@@ -29,10 +29,12 @@ class AccountService final : public Service {
     std::condition_variable wake_;
     using Reply = std::promise<std::optional<HttpResponse>>;
     using CometReply = std::promise<std::shared_ptr<Comet>>;
+    using TokenReply = std::promise<std::optional<GameToken>>;
     struct Work {
         Command command; std::wstring input; uint64_t generation; std::optional<InstallRequest> install;
         std::optional<AccountRequest> call; std::shared_ptr<Reply> reply; // request(): an account API call.
         std::optional<CometRequest> comet; std::shared_ptr<CometReply> comet_reply; // comet().
+        std::string game_client, game_secret; std::shared_ptr<TokenReply> token_reply; // gameToken().
     };
     std::deque<Work> work_;
     std::optional<Snapshot> result_;
@@ -251,7 +253,23 @@ class AccountService final : public Service {
         } catch (...) { started.reset(); }
         work.comet_reply->set_value(std::move(started));
     }
+    void giveGameToken(Work& work) {
+        std::optional<GameToken> answer;
+        try {
+            if (session_ && nowSeconds() >= retry_at_) {
+                config_ = configuration_();
+                // Galaxy's own client only, as for comet: another one may not ask for a game's token.
+                if (config_.valid() && config_.client_id == session_->tokens.client && config_.client_id == galaxy_client_id) {
+                    Tokens game;
+                    if (backend_->gameToken(config_, session_->tokens, work.game_client, work.game_secret, [&] { return stopping_.load(); }, game))
+                        answer = GameToken{game.user, game.access};
+                }
+            }
+        } catch (...) { answer.reset(); }
+        work.token_reply->set_value(std::move(answer));
+    }
     void process(Work& work) {
+        if (work.token_reply) { giveGameToken(work); return; }
         if (work.call) { serve(work); return; }
         if (work.comet) { startCometFor(work); return; }
         const auto generation = work.generation;
@@ -335,7 +353,7 @@ class AccountService final : public Service {
             }
             try { process(work); }
             catch (...) {
-                if (work.reply || work.comet_reply) continue;
+                if (work.reply || work.comet_reply || work.token_reply) continue;
                 state_.clear();
                 if (work.install) installProgress(work.generation, InstallState::error, InstallError::storage);
                 else failed(work.generation, {Failure::invalid});
@@ -413,6 +431,19 @@ public:
             if (stopping_) { reply->set_value(std::nullopt); return answer; }
             Work work{Command::sync, {}, generation_.load()};
             work.call = std::move(call); work.reply = reply;
+            work_.push_back(std::move(work));
+        }
+        wake_.notify_one();
+        return answer;
+    }
+    std::future<std::optional<GameToken>> gameToken(std::string client, std::string secret) override {
+        auto reply = std::make_shared<TokenReply>();
+        auto answer = reply->get_future();
+        {
+            std::lock_guard lock(mutex_); // Like request(): no new generation.
+            if (stopping_) { reply->set_value(std::nullopt); return answer; }
+            Work work{Command::sync, {}, generation_.load()};
+            work.game_client = std::move(client); work.game_secret = std::move(secret); work.token_reply = reply;
             work_.push_back(std::move(work));
         }
         wake_.notify_one();

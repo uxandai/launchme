@@ -332,6 +332,7 @@
     std::unordered_map<int, CompanionSprite> companion_sprites_;
     Microsoft::WRL::ComPtr<ID2D1StrokeStyle> companion_stroke_; // Round caps and joins for her marks.
     settings_ui::Rect companion_bubble_{};
+    RatingStars rating_stars_;
     settings_ui::Rect companion_photo_rect_{};
     struct CompanionLink { settings_ui::Rect rect; std::wstring title; };
     std::vector<CompanionLink> companion_links_;

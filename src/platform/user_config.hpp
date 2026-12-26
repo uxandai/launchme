@@ -375,6 +375,14 @@ struct AppSettings {
     // A GOG game started here gets comet (an open GOG Galaxy service) with the linked account:
     // achievements, stats and leaderboards without Galaxy (src/store/gog_comet.hpp).
     bool gog_comet = true;
+    // The games of GOG and Epic: their stores' cloud saves synced before and after a game (src/app/cloud_saves.cpp),
+    // but for the ones named here (game keys).
+    bool store_cloud = false;
+    std::set<std::string> store_cloud_skip;
+    // Games the player took out of an automatic join of copies (game keys; src/app/versions.cpp). Not in the library's
+    // state: older versions refuse a file with a line they do not know.
+    std::set<std::string> split_games;
+    int download_limit = 0; // MB/s for downloads (src/net/download_limit.hpp); 0 none, 1, 2, 5, 10, 25, 50, 100.
     // The paid games Epic hands out until a day, as games of the library to claim (src/app/giveaways.cpp).
     bool epic_free_games = false;
     // Linux: GOG Galaxy's stand-in service added to a GOG game's Wine/Proton prefix before it starts

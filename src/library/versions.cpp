@@ -67,7 +67,7 @@ Links linked(Links links, const std::string& key, const std::string& other) {
     return links;
 }
 
-Index::Index(const std::vector<Game>& games, bool emulated, const Links& links, bool automatic) {
+Index::Index(const std::vector<Game>& games, bool emulated, const Links& links, bool automatic, const std::set<std::string>& apart) {
     std::vector<std::string> ids(games.size());
     std::map<std::string, std::string> parent; // Name groups joined by a shared executable or the player.
     const auto root = [&](std::string id) {
@@ -82,8 +82,8 @@ Index::Index(const std::vector<Game>& games, bool emulated, const Links& links, 
     for (const auto& [key, anchor] : links) { linked_keys.insert(key); linked_keys.insert(anchor); }
     std::map<std::string, size_t> by_key;
     for (size_t i = 0; i < games.size(); ++i) {
-        if (automatic) ids[i] = identity(games[i], emulated);
         const auto key = gameKey(games[i]);
+        if (automatic && !apart.contains(key)) ids[i] = identity(games[i], emulated);
         // A game no title groups (a DRM-free one, a PC shortcut) joins by its key.
         if (ids[i].empty() && linked_keys.contains(key) && linkable(games[i])) ids[i] = "link:" + key;
         if (!ids[i].empty()) by_key.emplace(key, i);

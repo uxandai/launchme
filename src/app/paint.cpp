@@ -651,6 +651,11 @@ void Launcher::paint(bool overlay) {
         context.prompt_question = std::wstring(tr(L"Przywrócić zapisy z ostatniej kopii?")) + L" " + restore_game_.name;
         context.prompt_labels = {std::wstring(tr(L"Przywróć")), std::wstring(tr(L"Najpierw zrób kopię obecnych")), std::wstring(tr(L"Anuluj"))};
     }
+    if (exit_prompt_ && prompt_kind_ == PromptKind::cloud_saves) {
+        context.prompt_question = std::wstring(tr(L"Które zapisy zostają?")) + L" " + store_cloud_game_.name;
+        context.prompt_labels = {std::wstring(tr(L"Z chmury")), std::wstring(tr(L"Z tego komputera")), std::wstring(tr(L"Anuluj"))};
+        context.prompt_body = storeCloudConflictText();
+    }
     if (exit_prompt_ && prompt_kind_ == PromptKind::steam_controller) {
         context.prompt_question = tr(L"Wykryto Steam Controller (2026)");
         context.prompt_labels = {tr(L"Włącz"), tr(L"Później"), tr(L"Nie pytaj ponownie")};

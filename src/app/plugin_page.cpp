@@ -287,6 +287,14 @@ void Launcher::pluginPageSide(int direction) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    if (const int at = pluginRatingRow(); at >= 0) {
+        auto& rating = plugin_page_.rows[static_cast<size_t>(at)].rating;
+        const int next = std::clamp(rating + (direction > 0 ? 1 : -1), 0, 10);
+        if (next == rating) { navigationBoundary(); return; }
+        rating = next;
+        audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     const int next = plugin_page_.step(direction, 0);
     if (next == plugin_page_.focus) { navigationBoundary(); return; }
     plugin_page_.focus = next;
@@ -301,6 +309,38 @@ void Launcher::pluginPageSide(int direction) {
     }
     plugin_page_.scroll = std::clamp(plugin_page_.scroll, 0.0f, layout.maxScroll(plugin_page_));
     audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
+}
+bool Launcher::pluginRatingPress(float x, float y) {
+    const auto& stars = renderer_.ratingStars();
+    if (screen_ != ScreenMode::plugin_page || plugin_page_.menu_open || stars.row < 0 || stars.row >= static_cast<int>(plugin_page_.rows.size())) return false;
+    auto& row = plugin_page_.rows[static_cast<size_t>(stars.row)];
+    if (row.rating < 0 || !row.actionable() || x < stars.box.left - 20 || x >= stars.box.right + 12 || y < stars.box.top || y >= stars.box.bottom) return false;
+    plugin_page_.focus = stars.row; selected_ = static_cast<size_t>(stars.row);
+    plugin_rating_before_ = row.rating; plugin_rating_drag_ = true;
+    SetCapture(hwnd_);
+    pluginRatingDrag(x);
+    return true;
+}
+void Launcher::pluginRatingDrag(float x) {
+    const int at = pluginRatingRow();
+    if (at < 0) return;
+    const int rating = renderer_.ratingStars().at(x);
+    if (auto& row = plugin_page_.rows[static_cast<size_t>(at)]; row.rating != rating) { row.rating = rating; audio_.navigate(); }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+void Launcher::pluginRatingRelease(bool cancelled) {
+    if (!std::exchange(plugin_rating_drag_, false)) return;
+    if (GetCapture() == hwnd_) ReleaseCapture();
+    const int at = pluginRatingRow();
+    if (at < 0) return;
+    if (cancelled) plugin_page_.rows[static_cast<size_t>(at)].rating = plugin_rating_before_;
+    else if (plugin_page_.rows[static_cast<size_t>(at)].rating || plugin_rating_before_) pluginRatingSend();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+void Launcher::pluginRatingSend() {
+    const auto& row = plugin_page_.rows[static_cast<size_t>(pluginRatingRow())];
+    const auto value = std::to_wstring(row.rating);
+    pluginPageCommand(std::string(row.command), &value);
 }
 void Launcher::pluginPageAccept() {
     if (plugin_page_.menu_open) {
@@ -350,6 +390,7 @@ void Launcher::pluginPageAccept() {
     if (!owner || !owner->enabled || plugins_busy_) return;
     const auto& row = plugin_page_.rows.at(plugin_page_.focus);
     if (!row.actionable() || plugin_command_pending_) return;
+    if (row.rating >= 0) { pluginRatingSend(); return; } // 0: the plugin takes the rating away.
     if (row.input) { closeKeyboard(); const auto query = plugin_page_.query; pluginPageCommand(row.command, &query); return; }
     if (!row.command.empty()) {
         if (!row.tile || storeHubPage()) { pluginPageCommand(row.command); return; }
@@ -509,8 +550,12 @@ void Launcher::pluginPageClick(float x, float y) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    if (!plugin_drawer_active_ && pluginRatingPress(x, y)) return;
     const auto hit = layout.hit(plugin_page_, x, y);
-    if (hit >= 0) {
+    if (hit >= 0 && plugin_page_.rows[static_cast<size_t>(hit)].rating >= 0) { // Beside the stars: nothing is given.
+        plugin_page_.focus = hit; selected_ = static_cast<size_t>(hit);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    } else if (hit >= 0) {
         const bool field = plugin_page_.rows[hit].input;
         plugin_page_.focus = hit;
         if (!plugin_drawer_active_) selected_ = static_cast<size_t>(hit);

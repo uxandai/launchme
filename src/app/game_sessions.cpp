@@ -414,6 +414,7 @@ void Launcher::onGameActivity(std::unique_ptr<GameActivityMessage> message) {
     for (const auto& [game, ms] : played) earnedSessionEnded(game); // Its achievements, before anything forgets them.
     // Kopie zapisów: Ludusavi backs up what the game just saved (quietly when it knows no saves).
     for (const auto& [game, ms] : played) if (ms >= 60 * 1000 && saveAutomatic(game, settings_.save_backup_after_game)) gameSaves(game, false, true);
+    for (const auto& [game, ms] : played) storeCloudAfter(game);
     // The index learns the new play time and achievements once Steam has written them.
     for (const auto& [game, ms] : played) game_index_later_.push_back(gameKey(game));
     game_index_later_at_ = GetTickCount64() + 8000;

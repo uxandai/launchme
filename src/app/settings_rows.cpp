@@ -1238,6 +1238,17 @@ void Launcher::buildSettingsRows() {
             channel.value = channel.choices[static_cast<size_t>(channel.choice)].label;
             add(std::move(channel));
         }
+        section(tr(L"Pobieranie"));
+        {
+            Row limit{Id::download_limit, Control::choice, tr(L"Limit prędkości pobierania"), tr(L"Gry i narzędzia pobierane przez launchme, razem. Steam ma własny limit w swoich ustawieniach.")};
+            limit.choice = 0;
+            for (size_t i = 0; i < download_limits.size(); ++i) {
+                limit.choices.push_back({download_limits[i] ? std::to_wstring(download_limits[i]) + L" MB/s" : std::wstring(tr(L"Bez limitu"))});
+                if (download_limits[i] == settings_.download_limit) limit.choice = static_cast<int>(i);
+            }
+            limit.value = limit.choices[static_cast<size_t>(limit.choice)].label;
+            add(std::move(limit));
+        }
         section(tr(L"Okno i język"));
         {
             Row language{Id::language, Control::choice, tr(L"Język"), tr(L"Systemowy: zgodnie z językiem Windows.")};

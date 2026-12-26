@@ -357,6 +357,7 @@ constexpr FlagSetting flag_settings[] = {
     {"steam_account_switch", &AppSettings::steam_account_switch},
     {"steam_install_dialog", &AppSettings::steam_install_dialog},
     {"gog_comet", &AppSettings::gog_comet},
+    {"store_cloud", &AppSettings::store_cloud},
     {"epic_free_games", &AppSettings::epic_free_games},
     {"gog_galaxy_service", &AppSettings::gog_galaxy_service},
     {"gog_overlay", &AppSettings::gog_overlay},
@@ -851,6 +852,14 @@ AppSettings parseAppSettings(std::string_view text) {
         if (key == "save_backup_game") { // <0|1>:<game key>
             if (value.size() > 2 && value.size() <= 600 && value[1] == ':' && (value[0] == '0' || value[0] == '1'))
                 settings.save_backup_games[std::string(value.substr(2))] = value[0] == '1';
+            continue;
+        }
+        if (key == "store_cloud_skip" || key == "split_game") { // Game keys.
+            if (!value.empty() && value.size() <= 600) (key == "split_game" ? settings.split_games : settings.store_cloud_skip).insert(std::string(value));
+            continue;
+        }
+        if (key == "download_limit") {
+            for (const int mb : {0, 1, 2, 5, 10, 25, 50, 100}) if (value == std::to_string(mb)) settings.download_limit = mb;
             continue;
         }
         if (key == "aurelia_auto_cloud") continue; // 0.4.1 and earlier: an opt-in; syncing is on by default now.

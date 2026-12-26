@@ -367,6 +367,7 @@ void Renderer::drawDesktopStorePage() {
     desktop_hotspots_.clear();
     const auto sheet = artworkSheet(viewport_.width, viewport_.height, sheetDock());
     const auto& page = *context_->plugin_page;
+    rating_stars_ = {};
     const bool search = !page.dialog && !page.rows.empty() && page.rows.front().input;
     const auto p = sheet.panel();
     const float left = p.left + 24, right = p.right - 24;
@@ -440,6 +441,7 @@ void Renderer::drawDesktopStorePage() {
         const float hv = smoothHover(0xD5E0u + static_cast<uint64_t>(i), row.actionable() && view.hover == hit);
         draw(ui::Plate{.r = r, .radius = 12, .hover = focused ? 1.0f : hv});
         if (focused) desktopFocusRing(r, 12);
+        if (row.rating >= 0) { drawRatingRow(row, static_cast<int>(i), box(r), desktop_title_font_.Get()); desktopHot(hit, r); continue; }
         float x = left + 16;
         if (!row.game_key.empty() || !row.download_id.empty()) {
             const float size = !row.download_id.empty() ? 88.0f : 62.0f, art_top = r.top + ((r.bottom - r.top) - size) * 0.5f;

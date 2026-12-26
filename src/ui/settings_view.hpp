@@ -93,6 +93,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    home_row_steam, home_row_delete, home_row_default_order, home_row_reset, home_row_options, home_tab_icons, tile_place, tile_all, tile_member, flix_rail, excluded_games, excluded_game, excluded_restore_all,
                    // System → Wydajność: the low memory mode (AppSettings::low_memory) and Kompresja grafik
                    // (AppSettings::texture_compression), Efekty wysokiej jakości (AppSettings::hq_effects).
+                   download_limit, // System: downloads' speed (src/net/download_limit.hpp).
                    low_memory, texture_compression, background_yield, hq_effects,
                    // System → Okno i język: hidden in the notification area while a game runs, and closing
                    // the window hides it there (src/app/tray.cpp).
@@ -132,6 +133,8 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // a backup to restore (Row::key: see save_center.cpp), a folder to open (Row::key its path),
                    // an emulator (Row::key its ID), the lists read again; Biblioteka's door to it.
                    save_backups, ludusavi, save_before_game, save_keep, save_ludusavi_folder, save_aurelia, save_filter,
+                   // Cloud saves of GOG and Epic (src/app/cloud_saves.cpp): the switch; a game's sync and its own switch (Row::key its game key).
+                   save_store_cloud, save_store_cloud_now, save_store_cloud_game,
                    save_game_entry, save_backup_now, save_restore_entry, save_open_folder, save_emulator_entry, save_refresh,
                    save_info, save_open_center, save_search, save_sort, save_show_all,
                    save_limit, save_ludusavi_title, save_title_query, save_title_pick, save_title_auto,
@@ -325,6 +328,7 @@ inline constexpr std::array<int, 4> video_delays{1, 3, 5, 10};
 inline constexpr std::array<int, 6> dualsense_haptics_gains{50, 75, 100, 150, 200, 300}; // Percent.
 inline constexpr std::array<int, 4> trailer_spaces{100, 250, 500, 1000}; // MB
 inline constexpr std::array<int, 5> game_music_spaces{100, 250, 500, 1000, 2000}; // MB
+inline constexpr std::array<int, 8> download_limits{0, 1, 2, 5, 10, 25, 50, 100}; // MB/s (System); 0 none.
 inline constexpr std::array<int, 4> studio_min_counts{1, 2, 3, 5};      // Najmniej gier of a studio.
 inline constexpr std::array<const wchar_t*, 4> video_volumes{trKey(L"Wyciszony"), trKey(L"Cicho"), trKey(L"Normalnie"), trKey(L"Głośno")};
 inline constexpr std::array<double, 4> video_volume_levels{0.0, 0.2, 0.45, 0.8};
