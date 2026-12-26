@@ -537,7 +537,7 @@ if(BUILD_TESTING)
         target_link_options(launcher_ui_tests PRIVATE /STACK:4194304) # Multi-Launcher UI test cases exceed the 1 MiB default stack.
     endif()
     target_sources(launcher_ui_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/companion.rc")
-    add_dependencies(launcher_ui_tests launchme_audio)
+    add_dependencies(launcher_ui_tests launchme_audio launchme_fonts launchme_case_fronts)
     add_test(NAME cover_zoom_launch_effect COMMAND launcher_ui_tests --launch-animation)
     add_test(NAME file_picker_colors_and_glow COMMAND launcher_ui_tests --file-browser)
     add_test(NAME guide_overlay_keyboard_and_navigation COMMAND launcher_ui_tests --guide-overlay)

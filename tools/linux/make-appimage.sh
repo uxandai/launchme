@@ -112,6 +112,7 @@ export LDAI_UPDATE_INFORMATION="gh-releases-zsync|uxandai|launchme|$CHANNEL|laun
 rm -f "$NAME.zsync"
 LDAI_OUTPUT="$NAME" VERSION="$VERSION" "$TOOLS/linuxdeploy-plugin-appimage-x86_64.AppImage" --appdir "$APPDIR"
 [ -s "$NAME.zsync" ] || { echo "no $NAME.zsync"; exit 1; }
-[ "$("./$NAME" --appimage-updateinformation)" = "$LDAI_UPDATE_INFORMATION" ] || { echo "no update information in $NAME"; exit 1; }
+readelf -W -p .upd_info "$NAME" | grep -qF "$LDAI_UPDATE_INFORMATION" || # Not by starting it: it would unpack itself and run.
+  { echo "no update information in $NAME"; exit 1; }
 sha256sum "$NAME"
 ls -la "$OUT/$NAME"
