@@ -27,6 +27,33 @@ struct FontName {
     std::string family; float size; int weight; bool italic;
     auto operator<=>(const FontName&) const = default;
 };
+int os2Weight(CTFontRef font) {
+    CFDataRef table = CTFontCopyTable(font, kCTFontTableOS2, kCTFontTableOptionNoOptions);
+    if (!table) return 0;
+    const auto* bytes = CFDataGetBytePtr(table);
+    const int weight = CFDataGetLength(table) > 5 ? bytes[4] << 8 | bytes[5] : 0;
+    CFRelease(table);
+    return weight;
+}
+
+// The face of a family whose own weight is the nearest: Core Text takes a Thin one for an ExtraLight when both are installed.
+CTFontRef lightFace(NSString* family, const TextStyle& style) {
+    CTFontDescriptorRef any = CTFontDescriptorCreateWithAttributes((__bridge CFDictionaryRef)@{(id)kCTFontFamilyNameAttribute: family});
+    CFArrayRef faces = CTFontDescriptorCreateMatchingFontDescriptors(any, nullptr);
+    CFRelease(any);
+    CTFontRef best = nullptr;
+    int nearest = 1000;
+    for (CFIndex i = 0; faces && i < CFArrayGetCount(faces); ++i) {
+        CTFontRef face = CTFontCreateWithFontDescriptor(static_cast<CTFontDescriptorRef>(CFArrayGetValueAtIndex(faces, i)), style.size, nullptr);
+        const int away = std::abs(os2Weight(face) - style.weight);
+        const bool slanted = CTFontGetSymbolicTraits(face) & kCTFontTraitItalic;
+        if (slanted == style.italic && away < nearest) { std::swap(best, face); nearest = away; }
+        if (face) CFRelease(face);
+    }
+    if (faces) CFRelease(faces);
+    return best;
+}
+
 // Fonts by what was asked for (kept: a launcher uses a few dozen).
 CTFontRef fontFor(const TextStyle& style) {
     static std::mutex mutex;
@@ -46,6 +73,8 @@ CTFontRef fontFor(const TextStyle& style) {
     } else descriptor = CTFontDescriptorCreateWithAttributes((__bridge CFDictionaryRef)attributes);
     slot = CTFontCreateWithFontDescriptor(descriptor, style.size, nullptr);
     CFRelease(descriptor);
+    if (style.weight < 300 && style.family != "System Font" && os2Weight(slot) != style.weight)
+        if (CTFontRef face = lightFace(@(style.family.c_str()), style)) { CFRelease(slot); slot = face; }
     return slot;
 }
 
@@ -73,6 +102,7 @@ struct Builder {
             if (!piece.length) continue;
             NSMutableDictionary* attributes = [@{(id)kCTFontAttributeName: (__bridge id)font, (__bridge NSString*)style_key: @(style)} mutableCopy];
             if (!run.style.locale.empty()) attributes[(id)kCTLanguageAttributeName] = @(run.style.locale.c_str());
+            if (run.style.spacing != 0) attributes[(id)kCTKernAttributeName] = @(run.style.spacing);
             if (run.style.underline) attributes[@"LaunchmeUnderline"] = @YES;
             CFAttributedStringRef styled = CFAttributedStringCreate(nullptr, (__bridge CFStringRef)piece, (__bridge CFDictionaryRef)attributes);
             CFAttributedStringReplaceAttributedString(attributed.text, CFRangeMake(CFAttributedStringGetLength(attributed.text), 0), styled);

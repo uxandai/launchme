@@ -444,6 +444,7 @@ struct TextStyle {
     bool italic = false;
     bool underline = false;
     std::string locale;
+    float spacing = 0; // After each character; only Core Text applies it.
     Paint ink;        // What the glyphs are filled with.
 };
 struct TextRun {

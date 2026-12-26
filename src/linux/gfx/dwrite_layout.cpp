@@ -92,7 +92,7 @@ HRESULT TextLayout::SetDrawingEffect(IUnknown* drawingEffect, DWRITE_TEXT_RANGE 
     return style(textRange, false, [&](CharStyle& style) { style.effect = drawingEffect; });
 }
 
-// Kept with the character, not applied: Impeller's typography has no letter spacing.
+// After each character. Core Text applies it (src/mac/render/typography.mm); Impeller's typography has no letter spacing.
 HRESULT TextLayout::SetCharacterSpacing(FLOAT leadingSpacing, FLOAT trailingSpacing, FLOAT minimumAdvanceWidth, DWRITE_TEXT_RANGE textRange) {
     if (!(minimumAdvanceWidth >= 0)) return E_INVALIDARG;
     return style(textRange, true, [&](CharStyle& style) { style.spacing = leadingSpacing + trailingSpacing; });
@@ -130,12 +130,13 @@ gx::ParagraphSpec TextLayout::specFor(const Shape& shape, bool fine, const gx::P
     for (UINT32 first = 0; first < length;) {
         UINT32 last = first + 1;
         const CharStyle& own = styles_[first];
-        while (last < length && styles_[last].size == own.size && styles_[last].weight == own.weight &&
+        while (last < length && styles_[last].size == own.size && styles_[last].weight == own.weight && styles_[last].spacing == own.spacing &&
                (!fine || (styles_[last].underline == own.underline && styles_[last].effect.Get() == own.effect.Get())))
             ++last;
         gx::TextStyle part = base;
         part.size = own.size;
         part.weight = static_cast<int>(own.weight);
+        part.spacing = own.spacing;
         if (fine) {
             part.underline = own.underline;
             gx::Paint ink = part.ink;
