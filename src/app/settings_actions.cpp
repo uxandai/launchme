@@ -178,6 +178,8 @@ void Launcher::settingsChoose(const Row& row) {
     }
     else if (row.id == Id::artwork_fit)
         settings_.artwork_fit = static_cast<AppSettings::ArtworkFit>(std::clamp(settings_state_.choice, 0, static_cast<int>(artwork_fits.size()) - 1));
+    else if (row.id == Id::backdrop_fade)
+        settings_.backdrop_fade = static_cast<AppSettings::BackdropFade>(std::clamp(settings_state_.choice, 0, static_cast<int>(backdrop_fades.size()) - 1));
     else if (row.id == Id::search_look)
         settings_.search_look = settings_state_.choice > 0 ? AppSettings::SearchLook::covers : AppSettings::SearchLook::list;
     else if (row.id == Id::search_art)
@@ -422,7 +424,11 @@ void Launcher::settingsToggle(const Row& row) {
     else if (row.id == Id::screen_transitions) {
         settings_.screen_transitions = !settings_.screen_transitions;
         if (!settings_.screen_transitions) screen_transition_ = 1.0f;
-        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+        settingsChanged(); buildSettingsRows(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::screen_bend) {
+        settings_.screen_bend = !settings_.screen_bend;
+        settingsChanged(); audio_.context(); return;
     }
     else if (row.id == Id::cover_art_glow) {
         settings_.cover_art_glow = !settings_.cover_art_glow;

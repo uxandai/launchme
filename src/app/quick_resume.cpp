@@ -528,7 +528,6 @@ void Launcher::beginClose() {
         close_ready_ = PostMessageW(hwnd_, WM_CLOSE, 0, 0) != FALSE;
         return;
     }
-    if (!desktop_mode_ && !tray_closed_) audio_.jingle(jingles::Tune::exit); // As long as the animation.
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

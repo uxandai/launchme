@@ -307,8 +307,9 @@ struct AppSettings {
     TileShape tile_shape = TileShape::squircle;
     // Thin frames around dialogs, context menus and the walkthrough bubble/card.
     bool panel_borders = false;
-    // Smooth fade-in, zoom and subtle edge bow when opening or leaving screens.
+    // Smooth fade-in, zoom and optional curved bow when opening or leaving screens.
     bool screen_transitions = true;
+    bool screen_bend = false;
     // Frosted glass of dialogs, menus, drawers and the Settings backdrop: 0 = solid panels, 1 = the
     // strongest blur and the most see-through tint.
     float glass = 0.7f;
@@ -627,6 +628,9 @@ struct AppSettings {
     enum class ArtworkFit { automatic, whole, fill };
     ArtworkFit artwork_fit = ArtworkFit::fill;
     float artwork_clarity = 0.5f;
+    // Extra dark vignette over the home backdrop / video (Mist, PSFive, XMB, Snitch).
+    enum class BackdropFade { bottom, left, diagonal, both };
+    BackdropFade backdrop_fade = BackdropFade::bottom;
     // Media i dane → Okładki → Tła gier w 4K: keeps up to 3840×2160 in the disk cache and prefers 4K
     // Steam / SteamGridDB heroes over local 1920×620 copies.
     bool backgrounds_4k = false;

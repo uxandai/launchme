@@ -93,14 +93,14 @@ float Renderer::drawDownloadStorage(float right, float cy, const downloads_ui::S
     const auto text = name + L"  ·  " + free_text;
     const std::wstring counter = multi ? (std::to_wstring(idx + 1) + L"/" + std::to_wstring(total)) : std::wstring{};
 
-    const auto drawBar = [&](float bar_left, float bar_width, float bar_y, float bar_h) {
+    const auto drawBar = [&](float bar_left, float bar_width, float bar_y, float bar_h, D2D1_COLOR_F track_ink, D2D1_COLOR_F used_ink) {
         const auto part = [&](float from, float to, D2D1_COLOR_F ink) {
             brush(ink);
             target_->FillRoundedRectangle(corners::rect(D2D1::RectF(bar_left + bar_width * from, bar_y, bar_left + bar_width * to, bar_y + bar_h), bar_h * 0.5f, bar_h * 0.5f), solid_.Get());
         };
         const float used = drive.usedShare(), queued = drive.queued ? std::max(drive.queuedShare(), 0.012f) : 0.0f;
-        part(0, 1, gray(1, 0.12f));
-        part(0, used, gray(1, 0.44f));
+        part(0, 1, track_ink);
+        part(0, used, used_ink);
         if (queued > 0) part(std::min(used, 1 - queued), std::min(1.0f, used + queued), short_of ? palette::dangerStrong() : uiAccent());
     };
     const auto drawArrow = [&](float cx, float ay, float dir, D2D1_COLOR_F ink, float size) {
@@ -111,7 +111,7 @@ float Renderer::drawDownloadStorage(float right, float cy, const downloads_ui::S
     if (!multi) {
         const float width = std::max(tv ? 260.0f : 190.0f, std::ceil(textAdvance(text, font)) + 2), left = right - width;
         textLine(text, left, cy - (tv ? 8.0f : 6.0f), width, font, short_of ? palette::danger() : palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        drawBar(left, width, cy + (tv ? 9.0f : 8.0f), 3.0f);
+        drawBar(left, width, cy + (tv ? 9.0f : 8.0f), 3.0f, gray(1, 0.12f), gray(1, 0.44f));
         return left;
     }
 
@@ -125,29 +125,38 @@ float Renderer::drawDownloadStorage(float right, float cy, const downloads_ui::S
         const float hv = smoothHover(0x7310u, hover_any || focused);
         const float rad = (pill.bottom - pill.top) * 0.5f;
         const auto rr = corners::rect(box(pill), rad, rad);
-        brush(gray(1, (focused ? 0.11f : 0.05f) + 0.06f * hv));
-        target_->FillRoundedRectangle(rr, solid_.Get());
-        brush(gray(1, focused ? 0.24f : 0.10f + 0.14f * hv));
-        target_->DrawRoundedRectangle(rr, solid_.Get(), 1.2f);
+        if (!focused) {
+            brush(gray(1, 0.05f + 0.06f * hv));
+            target_->FillRoundedRectangle(rr, solid_.Get());
+            brush(gray(1, 0.10f + 0.14f * hv));
+            target_->DrawRoundedRectangle(rr, solid_.Get(), 1.2f);
+        }
+        const auto main_ink = focused ? buttonInk(1.0f) : gray(0.78f + 0.14f * hv);
+        const auto sub_ink = focused ? buttonInk(1.0f, true, 0.65f) : gray(0.48f + 0.18f * hv);
+        const auto arrow_ink = [&](bool arrow_hv) {
+            return focused ? buttonInk(1.0f, true, arrow_hv ? 1.0f : 0.78f) : gray(arrow_hv ? 0.96f : 0.62f + 0.24f * hv);
+        };
         const float prev_hv = smoothHover(0x7311u, hover_prev);
         const float next_hv = smoothHover(0x7312u, hover_next);
         if (prev_hv > 0.01f) {
-            brush(gray(1, 0.12f * prev_hv));
+            brush(focused ? D2D1::ColorF(main_ink.r, main_ink.g, main_ink.b, 0.12f * prev_hv) : gray(1, 0.12f * prev_hv));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.left + 21.0f, cy), 14.0f, 14.0f), solid_.Get());
         }
         if (next_hv > 0.01f) {
-            brush(gray(1, 0.12f * next_hv));
+            brush(focused ? D2D1::ColorF(main_ink.r, main_ink.g, main_ink.b, 0.12f * next_hv) : gray(1, 0.12f * next_hv));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.right - 21.0f, cy), 14.0f, 14.0f), solid_.Get());
         }
-        drawArrow(pill.left + 21.0f, cy, -1.0f, gray(focused || hover_prev ? 0.96f : 0.62f + 0.24f * hv), 5.0f);
-        drawArrow(pill.right - 21.0f, cy, 1.0f, gray(focused || hover_next ? 0.96f : 0.62f + 0.24f * hv), 5.0f);
+        drawArrow(pill.left + 21.0f, cy, -1.0f, arrow_ink(hover_prev), 5.0f);
+        drawArrow(pill.right - 21.0f, cy, 1.0f, arrow_ink(hover_next), 5.0f);
         const float inner_l = pill.left + 40.0f, inner_r = pill.right - 40.0f, inner_w = inner_r - inner_l;
         const float counter_w = std::ceil(textAdvance(counter, font)) + 8.0f;
         textLine(text, inner_l, cy - 8.0f, std::max(40.0f, inner_w - counter_w), font,
-                 short_of ? palette::danger() : gray(focused ? 0.96f : 0.78f + 0.14f * hv), DWRITE_TEXT_ALIGNMENT_LEADING);
+                 short_of ? (focused ? palette::dangerStrong() : palette::danger()) : main_ink, DWRITE_TEXT_ALIGNMENT_LEADING);
         textLine(counter, inner_r - counter_w, cy - 8.0f, counter_w, font,
-                 gray(focused ? 0.80f : 0.48f + 0.18f * hv), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        drawBar(inner_l, inner_w, cy + 9.0f, 3.0f);
+                 sub_ink, DWRITE_TEXT_ALIGNMENT_TRAILING);
+        const auto bar_track = focused ? D2D1::ColorF(main_ink.r, main_ink.g, main_ink.b, 0.16f) : gray(1, 0.12f);
+        const auto bar_used = focused ? D2D1::ColorF(main_ink.r, main_ink.g, main_ink.b, 0.56f) : gray(1, 0.44f);
+        drawBar(inner_l, inner_w, cy + 9.0f, 3.0f, bar_track, bar_used);
         return pill.left;
     }
 
@@ -183,7 +192,7 @@ float Renderer::drawDownloadStorage(float right, float cy, const downloads_ui::S
              short_of ? palette::danger() : palette::text(0.84f + 0.14f * hv), DWRITE_TEXT_ALIGNMENT_LEADING);
     textLine(counter, inner_r - counter_w, cy - 6.0f, counter_w, font,
              palette::muted(0.75f + 0.20f * hv), DWRITE_TEXT_ALIGNMENT_TRAILING);
-    drawBar(inner_l, inner_span, cy + 7.5f, 2.5f);
+    drawBar(inner_l, inner_span, cy + 7.5f, 2.5f, gray(1, 0.12f), gray(1, 0.44f));
     desktopHot({Kind::action, 3}, prev_r);
     desktopHot({Kind::action, 5}, body_r);
     desktopHot({Kind::action, 4}, next_r);
@@ -339,8 +348,8 @@ void Renderer::drawDownloads() {
     if (on_back) drawButtonFocus(glide(back));
     drawBackArrow(box(back), buttonInk(on_back ? 1.0f : 0.0f));
     const float head_cy = (back.top + back.bottom) * 0.5f;
-    const float storage_left = drawDownloadStorage(layout.right(), head_cy, state, true);
     if (on_storage) drawButtonFocus(glide(layout.storage(true)));
+    const float storage_left = drawDownloadStorage(layout.right(), head_cy, state, true);
     textLine(tr(L"Pobieranie i instalacja"), back.right + 26, head_cy, storage_left - back.right - 60, settings_heading_font_.Get(), gray(0.96f));
 
     if (!count) { // Nothing under way: centred vertically in the content area.

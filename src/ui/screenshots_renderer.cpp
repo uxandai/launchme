@@ -268,15 +268,17 @@ void Renderer::drawScreenshots() {
         drawChevron(chevron_x, (flt.top + flt.bottom) * 0.5f, 5.5f, smoothFade(state->dropdown_progress), ink);
     }
 
-    // Empty or loading state.
+    // Empty or loading state (unified soft-circle icon + title + subtitle matching Downloads).
     if (state->visible.empty()) {
-        const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.50f;
-        drawScreenshotGlyph(cx, cy - 34, 84.0f, gray(0.70f, alpha * 0.8f));
+        const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.47f;
+        brush(gray(1, 0.05f * alpha));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 44.0f, 44.0f), solid_.Get());
+        drawScreenshotGlyph(cx, cy, 42.0f, gray(0.66f, alpha));
         textLine(state->loading ? tr(L"Wczytywanie zrzutów ekranu…") : tr(L"Brak zrzutów ekranu"),
-                 layout.margin, cy + 36, viewport_.width - layout.margin * 2, category_font_.Get(), gray(0.94f, alpha),
+                 layout.margin, cy + 72.0f, viewport_.width - layout.margin * 2, category_font_.Get(), gray(0.84f, alpha),
                  DWRITE_TEXT_ALIGNMENT_CENTER);
         textLine(tr(L"Zrzuty ze Steam i zrobione skrótem w Launchme pojawią się tutaj."),
-                 layout.margin, cy + 72, viewport_.width - layout.margin * 2, button_font_.Get(), gray(0.65f, alpha),
+                 layout.margin, cy + 106.0f, viewport_.width - layout.margin * 2, settings_body_font_.Get(), palette::muted(alpha),
                  DWRITE_TEXT_ALIGNMENT_CENTER);
     } else {
         // Clipped 16:9 thumbnail grid with spring pop + traveling bounce focus border.
@@ -557,12 +559,12 @@ void Renderer::drawScreenshots() {
             // Prev / Next native circular glass arrows.
             if (state->viewer_index > 0) {
                 const auto pr = layout.viewerPrev();
-                const auto ink = drawButton(box(pr), 0.0f, va, true, state->hover_viewer == 3);
+                const auto ink = drawButton(box(pr), 0.0f, va, false, state->hover_viewer == 3);
                 textLine(L"‹", pr.left, (pr.top + pr.bottom) * 0.5f - 1.0f, pr.right - pr.left, category_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             if (state->viewer_index + 1 < count) {
                 const auto nr = layout.viewerNext();
-                const auto ink = drawButton(box(nr), 0.0f, va, true, state->hover_viewer == 4);
+                const auto ink = drawButton(box(nr), 0.0f, va, false, state->hover_viewer == 4);
                 textLine(L"›", nr.left, (nr.top + nr.bottom) * 0.5f - 1.0f, nr.right - nr.left, category_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
             }
 
@@ -571,7 +573,7 @@ void Renderer::drawScreenshots() {
                 const auto folder_btn = layout.viewerFolder();
                 const bool focused = !state->confirm_delete && state->viewer_focus == 0;
                 const bool hovered = state->hover_viewer == 0;
-                const auto ink = drawButton(box(folder_btn), focused ? 1.0f : 0.0f, va, true, hovered);
+                const auto ink = drawButton(box(folder_btn), focused ? 1.0f : 0.0f, va, false, hovered);
                 textLine(tr(L"Otwórz folder"), folder_btn.left + 12, (folder_btn.top + folder_btn.bottom) * 0.5f,
                          folder_btn.right - folder_btn.left - 24, button_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
             }
@@ -579,7 +581,7 @@ void Renderer::drawScreenshots() {
                 const auto del_btn = layout.viewerDelete();
                 const bool focused = !state->confirm_delete && state->viewer_focus == 1;
                 const bool hovered = state->hover_viewer == 1;
-                drawButton(box(del_btn), focused ? 1.0f : 0.0f, va, true, hovered);
+                drawButton(box(del_btn), focused ? 1.0f : 0.0f, va, false, hovered);
                 const auto ink = focused ? palette::dangerStrong(va) : palette::danger(va);
                 textLine(tr(L"Usuń"), del_btn.left + 12, (del_btn.top + del_btn.bottom) * 0.5f,
                          del_btn.right - del_btn.left - 24, button_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -588,7 +590,7 @@ void Renderer::drawScreenshots() {
                 const auto close_btn = layout.viewerClose();
                 const bool focused = !state->confirm_delete && state->viewer_focus == 2;
                 const bool hovered = state->hover_viewer == 2;
-                const auto ink = drawButton(box(close_btn), focused ? 1.0f : 0.0f, va, true, hovered);
+                const auto ink = drawButton(box(close_btn), focused ? 1.0f : 0.0f, va, false, hovered);
                 drawCross(box(close_btn), ink, 7.0f);
             }
 

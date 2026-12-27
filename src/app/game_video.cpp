@@ -24,6 +24,7 @@ const Game* Launcher::videoCandidate() const {
     // Never under Ustawienia (Tryb TV and the desktop sheet) or a dialog over the library.
     if (settingsOpen() || customEditorOpen() || fileBrowserOpen() || bulkCoversOpen()) return nullptr;
     if (snitchActive() || stripsActive()) return nullptr; // Their pages have no background for a video.
+    if (bladesActive() && placesFocused()) return nullptr; // Blades: video plays for the focused game, not place tiles.
     if (glassyActive() && !settings_.glassy_video) return nullptr;
     if (screen_ != ScreenMode::library && !glassyActive() && hideGameBackground()) return nullptr; // Library and Glassy previews are inside cards.
     // The library's views with a picture of the focused game: Kinowy (its focused tile) and Lista+ (its panel).

@@ -55,7 +55,7 @@ bool Renderer::createFonts() {
     if (FAILED(dwrite_->CreateTextFormat(L"Segoe Print", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
         DWRITE_FONT_STRETCH_NORMAL, 23 * tv, L"pl-PL", cd_pen_font_.GetAddressOf())) && !font(cd_pen_font_, 23 * tv, DWRITE_FONT_WEIGHT_NORMAL)) return false;
     return font(hero_font_, 53 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
-           font(label_font_, 12 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+           font(label_font_, 14 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
            font(button_font_, 15 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
            font(action_font_, 19 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
            SUCCEEDED(action_font_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)) &&
@@ -64,10 +64,10 @@ bool Renderer::createFonts() {
              font(sidebar_font_, 26 * tv, DWRITE_FONT_WEIGHT_MEDIUM) &&
              font(category_active_font_, 30 * tv, DWRITE_FONT_WEIGHT_BOLD) &&
             font(friend_name_font_, 20 * tv, DWRITE_FONT_WEIGHT_MEDIUM) &&
-            font(friend_status_font_, 14 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-            font(friend_section_font_, 14 * tv, DWRITE_FONT_WEIGHT_BOLD) &&
+            font(friend_status_font_, 16 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+            font(friend_section_font_, 16 * tv, DWRITE_FONT_WEIGHT_BOLD) &&
            font(toast_font_, 17 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-           font(toast_sub_font_, 13 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
+           font(toast_sub_font_, 15 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
            font(settings_heading_font_, 38 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
            font(settings_body_font_, 16 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
            font(prompt_body_font_, 17 * tv, DWRITE_FONT_WEIGHT_MEDIUM) &&

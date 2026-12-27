@@ -39,6 +39,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
         if (const int group = amount > 0 ? context_menu::opens(context_menu::item(menu_selected_, rows)) : -1; group >= 0) { openMenuGroup(group); return; }
         if (amount < 0 && closeMenuGroup()) return;
     }
+    if (mainTabsFocused()) { mainTabMove(amount); return; }
     if (libraryHorizontal(amount, edge_menu)) return;
     if (finderShown() && edge_menu && !pending_launch_ && !quick_open_ && !searchBackFocused()) {
         if (menu_open_) dismissMenu();
@@ -63,7 +64,6 @@ void Launcher::navigate(int amount, bool edge_menu) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (mainTabsFocused()) { mainTabMove(amount); return; }
     if (flixRailFocused()) { if (amount > 0) flixRailFocus(-1); else navigationBoundary(); return; } // Right: back to the tile.
     if (snitchProfileFocused()) { if (amount > 0) snitchFocusProfile(false); else if (edge_menu) navigationBoundary(); return; } // Right: back to the row.
     if (quick_open_) { quickMove(amount); return; } // The compact device menu over it first (quickMove).
@@ -266,6 +266,7 @@ void Launcher::back(bool escape) {
     if (color_editor_.open) { closeColorEditor(false); return; }
     if (friends_open_) { friendsBack(); return; } // The drawer overlays every screen.
     if (achievementsOpen()) { if (achievements_.card) closeAchievementCard(); else closeAchievements(); return; }
+    if (mainTabsFocused()) { mainTabFocus(main_tabs::no_focus); return; }
     if (!quick_open_ && !menu_open_ && pluginPageBack()) return; // The page's own level above.
     if (libraryButtons() && library_controls_.action >= 0 && !menu_open_ && !library_controls_.open()) {
         library_controls_.action = -1; InvalidateRect(hwnd_, nullptr, FALSE); return;
@@ -303,7 +304,6 @@ void Launcher::back(bool escape) {
         } else closeArtworkBrowser();
         return;
     }
-    if (mainTabsFocused()) { mainTabFocus(main_tabs::no_focus); return; }
     if (flixRailFocused()) { flixRailFocus(-1); return; }
     if (snitchProfileFocused()) { snitchFocusProfile(false); return; }
     if (device_popup_ && !device_popup_->overlay) { closeDevicePopup(); return; } // The compact menu, then the bar.
@@ -614,6 +614,7 @@ void Launcher::changeCategory(int amount) {
     if (gogInstallOpen()) { gogInstallKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
     if (customEditorOpen()) { customEditorKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
     if (desktopActive() && topDialog() == Modal::none && !friends_open_ && !quick_open_) { desktopMove(0, amount); return; }
+    if (mainTabsFocused()) { if (amount > 0) { mainTabFocus(main_tabs::no_focus); audio_.navigate(); } else navigationBoundary(); return; }
     if (libraryVertical(amount)) return;
     if (cropOpen()) { cropMove(0, amount); return; }
     if (devicesOpen()) { deviceMove(amount); return; }
@@ -649,7 +650,6 @@ void Launcher::changeCategory(int amount) {
     // The quick bar closes towards the tiles: Down on the other layouts, Up on Metro (opened by Down).
     // PSfive opens it from the buttons (Down) and closes it either way; with its details under the
     // row (Opcje układu → Szczegóły pod rzędem) it opens from above the tabs, and Down closes it.
-    if (mainTabsFocused()) { if (amount > 0) { mainTabFocus(main_tabs::no_focus); audio_.navigate(); } else navigationBoundary(); return; } // Down: back to the tiles.
     if (flixRailFocused()) { flixRailMove(amount); return; }
     if (snitchProfileFocused()) { if (amount > 0) snitchFocusProfile(false); return; } // Down: back to the row.
     if (quick_open_) {

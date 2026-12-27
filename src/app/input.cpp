@@ -757,8 +757,8 @@ void Launcher::controllerInput(const PadReading& state) {
     if (pressed(XINPUT_GAMEPAD_A) && !dashboardPress(2, true, now)) {
         noteUserInput();
         if (friends_open_) friendsAccept();
-        else if (settingsOpen()) { if (homeRowHoldable()) beginSettingsHold(); else settingsActivate(); } // Held on a home row: lift it.
         else if (mainTabsFocused()) mainTabAccept();
+        else if (settingsOpen()) { if (homeRowHoldable()) beginSettingsHold(); else settingsActivate(); } // Held on a home row: lift it.
         else if (flixRailFocused()) flixRailAccept(flix_rail_focus_);
         else if (quick_open_) quickAccept();
         else if (category_menu_open_) categoryMenuAccept();

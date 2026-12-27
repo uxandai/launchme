@@ -264,30 +264,51 @@ void Renderer::drawBlades() {
     }
     ComPtr<ID2D1RectangleGeometry> all;
     const bool frosted = glass_level_ > 0.01f && SUCCEEDED(factory_->CreateRectangleGeometry(D2D1::RectF(0, 0, width, height), all.GetAddressOf())) && frostCapture(all.Get(), glassBlur(18));
+    const auto blade_shape = corners::square && context_->blade_shape == blade_layout::Shape::classic ? blade_layout::Shape::straight : context_->blade_shape;
+    const float bulge_used = blade_shape == blade_layout::Shape::straight ? 0.0f : blade_layout::bulge;
+    const int shape_key = static_cast<int>(blade_shape);
+    if (!blade_left_shape_ || !blade_right_shape_ || std::abs(blade_cache_height_ - height) > 0.5f || blade_cache_shape_ != shape_key) {
+        blade_left_shape_.Reset(); blade_left_rim_.Reset(); blade_right_shape_.Reset(); blade_right_rim_.Reset();
+        blade_cache_height_ = height; blade_cache_shape_ = shape_key;
+        const auto build = [&](bool left, ComPtr<ID2D1PathGeometry>& shape, ComPtr<ID2D1PathGeometry>& rim) {
+            ComPtr<ID2D1GeometrySink> sink, line_sink;
+            if (FAILED(factory_->CreatePathGeometry(shape.GetAddressOf())) || FAILED(shape->Open(sink.GetAddressOf())) ||
+                FAILED(factory_->CreatePathGeometry(rim.GetAddressOf())) || FAILED(rim->Open(line_sink.GetAddressOf()))) return;
+            constexpr int parts = 48;
+            const float far_side = left ? -(width + 120.0f) : (width + 120.0f);
+            const auto at = [&](int i) {
+                const float y = -4 + (height + 8) * static_cast<float>(i) / parts, out = blade_layout::lean(y, height, blade_shape);
+                return D2D1::Point2F(left ? out : -out, y);
+            };
+            sink->BeginFigure(D2D1::Point2F(far_side, -4), D2D1_FIGURE_BEGIN_FILLED);
+            line_sink->BeginFigure(at(0), D2D1_FIGURE_BEGIN_HOLLOW);
+            for (int i = 0; i <= parts; ++i) { sink->AddLine(at(i)); if (i) line_sink->AddLine(at(i)); }
+            sink->AddLine(D2D1::Point2F(far_side, height + 4));
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED); line_sink->EndFigure(D2D1_FIGURE_END_OPEN);
+            if (FAILED(sink->Close()) || FAILED(line_sink->Close())) { shape.Reset(); rim.Reset(); }
+        };
+        build(true, blade_left_shape_, blade_left_rim_);
+        build(false, blade_right_shape_, blade_right_rim_);
+    }
     int depth_left = 0, depth_right = 0;
+    D2D1_MATRIX_3X2_F base_transform{};
+    target_->GetTransform(&base_transform);
     for (const auto& blade : context_->blades) {
         const bool left = blade.left;
-        const float base = blade.x, outside = left ? -90.0f : width + 90;
-        ComPtr<ID2D1PathGeometry> shape, rim;
-        ComPtr<ID2D1GeometrySink> sink, line_sink;
-        if (FAILED(factory_->CreatePathGeometry(shape.GetAddressOf())) || FAILED(shape->Open(sink.GetAddressOf())) ||
-            FAILED(factory_->CreatePathGeometry(rim.GetAddressOf())) || FAILED(rim->Open(line_sink.GetAddressOf()))) return;
-        constexpr int parts = 48;
-        const auto blade_shape = corners::square && context_->blade_shape == blade_layout::Shape::classic ? blade_layout::Shape::straight : context_->blade_shape;
-        const float bulge_used = blade_shape == blade_layout::Shape::straight ? 0.0f : blade_layout::bulge;
-        const auto at = [&](int i) {
-            const float y = -4 + (height + 8) * static_cast<float>(i) / parts, out = blade_layout::lean(y, height, blade_shape);
-            return D2D1::Point2F(left ? base + out : base - out, y);
-        };
-        sink->BeginFigure(D2D1::Point2F(outside, -4), D2D1_FIGURE_BEGIN_FILLED);
-        line_sink->BeginFigure(at(0), D2D1_FIGURE_BEGIN_HOLLOW);
-        for (int i = 0; i <= parts; ++i) { sink->AddLine(at(i)); if (i) line_sink->AddLine(at(i)); }
-        sink->AddLine(D2D1::Point2F(outside, height + 4));
-        sink->EndFigure(D2D1_FIGURE_END_CLOSED); line_sink->EndFigure(D2D1_FIGURE_END_OPEN);
-        if (FAILED(sink->Close()) || FAILED(line_sink->Close())) return;
+        const float base = blade.x;
+        ID2D1PathGeometry* shape = left ? blade_left_shape_.Get() : blade_right_shape_.Get();
+        ID2D1PathGeometry* rim = left ? blade_left_rim_.Get() : blade_right_rim_.Get();
+        if (!shape || !rim) continue;
+        target_->SetTransform(D2D1::Matrix3x2F::Translation(base, 0) * base_transform);
         std::optional<OwnColours> own(std::in_place, *this); // Its shades are chosen for each theme.
-        for (int layer = 3; layer >= 1; --layer) { brush(D2D1::ColorF(0, 0, 0, light ? 0.036f : 0.095f)); target_->DrawGeometry(rim.Get(), solid_.Get(), 9.0f * static_cast<float>(layer)); }
-        if (frosted) frostDraw(shape.Get(), 1);
+        for (int layer = 3; layer >= 1; --layer) { brush(D2D1::ColorF(0, 0, 0, light ? 0.036f : 0.095f)); target_->DrawGeometry(rim, solid_.Get(), 9.0f * static_cast<float>(layer)); }
+        if (frosted) {
+            target_->SetTransform(base_transform);
+            ComPtr<ID2D1TransformedGeometry> shifted;
+            if (SUCCEEDED(factory_->CreateTransformedGeometry(shape, D2D1::Matrix3x2F::Translation(base, 0), shifted.GetAddressOf())))
+                frostDraw(shifted.Get(), 1);
+            target_->SetTransform(D2D1::Matrix3x2F::Translation(base, 0) * base_transform);
+        }
         // Lighter towards its edge, as a sheet bent towards the light; the ones further out lie deeper.
         const float deep = 1.0f - 0.16f * static_cast<float>(left ? depth_left++ : depth_right++);
         ComPtr<ID2D1GradientStopCollection> stops;
@@ -297,23 +318,21 @@ void Renderer::drawBlades() {
             return D2D1::ColorF(std::min(1.0f, tone.r * m + 0.012f), std::min(1.0f, tone.g * m + 0.013f), std::min(1.0f, tone.b * m + 0.016f), frosted ? 0.78f : 0.97f);
         };
         const D2D1_GRADIENT_STOP list[] = {{0, lit(0.72f)}, {0.72f, lit(1.15f)}, {0.93f, lit(1.75f)}, {1, lit(1.35f)}};
-        const float from = left ? base - blade_layout::strip : base + blade_layout::strip, to = left ? base + bulge_used : base - bulge_used;
+        const float from = left ? -blade_layout::strip : blade_layout::strip, to = left ? bulge_used : -bulge_used;
         if (SUCCEEDED(createStops(list, 4, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(from, 0), D2D1::Point2F(to, 0)), stops.Get(), sheet.GetAddressOf())))
-            target_->FillGeometry(shape.Get(), sheet.Get());
-        glassColour(shape.Get(), 1);
-        brush(light ? D2D1::ColorF(1, 1, 1, 0.9f) : D2D1::ColorF(1, 1, 1, 0.30f)); target_->DrawGeometry(rim.Get(), solid_.Get(), 1.4f);
+            target_->FillGeometry(shape, sheet.Get());
+        glassColour(shape, 1);
+        brush(light ? D2D1::ColorF(1, 1, 1, 0.9f) : D2D1::ColorF(1, 1, 1, 0.30f)); target_->DrawGeometry(rim, solid_.Get(), 1.4f);
         own.reset();
-        // Its name along it, its icon under the name; centered on the tab/bulge.
+        target_->SetTransform(base_transform);
+        // Clean vertical blade title centered on the tab (no icons, compact readable type).
         const float cx = blade_shape == blade_layout::Shape::straight
             ? base + (left ? -blade_layout::strip * 0.5f : blade_layout::strip * 0.5f)
             : base + (left ? 1.0f : -1.0f) * (bulge_used * 0.5f - blade_layout::strip * 0.5f + 4.0f);
-        const float cy = height * 0.43f;
-        D2D1_MATRIX_3X2_F upright{};
-        target_->GetTransform(&upright);
-        target_->SetTransform(D2D1::Matrix3x2F::Rotation(left ? -90.0f : 90.0f, D2D1::Point2F(cx, cy)) * upright);
-        textLine(blade.title, cx - height * 0.2f, cy, height * 0.4f, category_font_.Get(), gray(0.9f), DWRITE_TEXT_ALIGNMENT_CENTER);
-        target_->SetTransform(upright);
-        desktopGlyph(blade.icon, cx, height * 0.68f, 21, gray(0.8f));
+        const float cy = height * 0.5f;
+        target_->SetTransform(D2D1::Matrix3x2F::Rotation(left ? -90.0f : 90.0f, D2D1::Point2F(cx, cy)) * base_transform);
+        textLine(blade.title, cx - height * 0.24f, cy, height * 0.48f, toast_font_.Get(), gray(0.90f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        target_->SetTransform(base_transform);
     }
 }

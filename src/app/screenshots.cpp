@@ -1103,23 +1103,23 @@ bool Launcher::screenshotsBack() {
     return true;
 }
 
-void Launcher::screenshotsKey(WPARAM key) {
+bool Launcher::screenshotsKey(WPARAM key) {
     auto& ui = screenshots_.ui;
-    if (key == VK_LEFT) { screenshotsMove(-1, 0); return; }
-    if (key == VK_RIGHT) { screenshotsMove(1, 0); return; }
-    if (key == VK_UP) { screenshotsMove(0, -1); return; }
-    if (key == VK_DOWN) { screenshotsMove(0, 1); return; }
-    if (key == VK_RETURN || key == VK_SPACE) { screenshotsAccept(); return; }
-    if (key == VK_ESCAPE || key == VK_BACK) { screenshotsBack(); return; }
+    if (key == VK_LEFT) { screenshotsMove(-1, 0); return true; }
+    if (key == VK_RIGHT) { screenshotsMove(1, 0); return true; }
+    if (key == VK_UP) { screenshotsMove(0, -1); return true; }
+    if (key == VK_DOWN) { screenshotsMove(0, 1); return true; }
+    if (key == VK_RETURN || key == VK_SPACE) { screenshotsAccept(); return true; }
+    if (key == VK_ESCAPE || key == VK_BACK) { screenshotsBack(); return true; }
     if (key == VK_DELETE && !ui.confirm_delete && !ui.dropdown_open && ui.selected()) {
         screenshotsOpenConfirm();
-        return;
+        return true;
     }
     if (key == 'F' && !ui.confirm_delete && !ui.viewer_open) {
         screenshotsOpenDropdown(!ui.dropdown_open);
-        return;
+        return true;
     }
-    if (key == VK_F5) { refreshScreenshots(); return; }
+    if (key == VK_F5) { refreshScreenshots(); return true; }
     const bool shoulder_prev = key == VK_PRIOR || (settings_.qe_categories && key == 'Q');
     const bool shoulder_next = key == VK_NEXT || (settings_.qe_categories && key == 'E');
     if (shoulder_prev || shoulder_next) {
@@ -1135,7 +1135,9 @@ void Launcher::screenshotsKey(WPARAM key) {
             if (next == 0) screenshotsSetFilter({});
             else screenshotsSetFilter(ui.groups[static_cast<size_t>(next - 1)].key);
         }
+        return true;
     }
+    return false;
 }
 
 void Launcher::screenshotsClick(float x, float y) {

@@ -62,11 +62,14 @@ void Renderer::drawFlix() {
         if (alpha < 0.01f) continue;
         const bool focused_row = r == context_->flix_row;
         const float header_y = tile_top - flix_layout::header;
-        textLine(row.title, flix_layout::leftEdge(), header_y + 22, width * 0.5f, category_font_.Get(), gray(focused_row ? 0.93f : 0.72f, alpha));
+        if (!flipped()) textLine(row.title, flix_layout::leftEdge() + 1, header_y + 23.2f, width * 0.5f, category_font_.Get(), D2D1::ColorF(0, 0, 0, 0.55f * alpha));
+        textLine(row.title, flix_layout::leftEdge(), header_y + 22, width * 0.5f, category_font_.Get(), gray(focused_row ? 0.95f : 0.76f, alpha));
         if (focused_row && selected_ < cards.size() && isGame(cards[selected_].game)) {
             const float offset = flix_layout::leftEdge() + std::min(width * 0.5f, measure(row.title)) + 14;
             brush(uiAccent(0.8f * alpha));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(offset, header_y + 22), 2.8f, 2.8f), solid_.Get());
+            if (!flipped()) textLine(cards[selected_].game.name, offset + 17, header_y + 23.2f, width - offset - 16 - flix_layout::right_margin,
+                     category_font_.Get(), D2D1::ColorF(0, 0, 0, 0.55f * alpha));
             textLine(cards[selected_].game.name, offset + 16, header_y + 22, width - offset - 16 - flix_layout::right_margin,
                      category_font_.Get(), gray(0.98f, alpha));
             if (identifyingGame(cards[selected_].game))
@@ -128,7 +131,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
     const auto rect = inner > 0.05f ? D2D1::RectF(x + inner, y + inner, x + tile_w - inner, y + tile_h - inner) : frame_rect;
     ComPtr<ID2D1Geometry> shape = frame_shape;
     if (inner > 0.05f) if (auto inside = tileShape(rect, tile_shape_)) shape = inside;
-    const float transparency = card.opacity * alpha * (context_->xmb ? 1.0f : 0.9f + 0.1f * emphasis);
+    const float transparency = card.opacity * alpha;
     const auto& game = card.game;
     if (cover_art_glow_ && emphasis > 0.004f && isGame(game)) {
         Cover* glow_art = index < posters_.size() && posters_[index].bitmap ? &posters_[index] :
@@ -185,7 +188,8 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
             brush(D2D1::ColorF(0.008f, 0.011f, 0.015f, 0.46f * transparency * reveal(*poster)));
             target_->FillGeometry(shape.Get(), solid_.Get());
         }
-        const float cx = x + tile_w * 0.5f, cy = y + tile_h * 0.44f, cell = std::min(tile_w, tile_h) * 0.11f, gap = cell * 0.3f;
+        const float min_side = std::min(tile_w, tile_h);
+        const float cx = x + tile_w * 0.5f, cy = y + tile_h * 0.42f, cell = min_side * 0.11f, gap = cell * 0.3f;
         const auto logo = context_->collection_logos.find(game.app_id);
         const bool custom = game.kind == GameKind::category && logo != context_->collection_logos.end() &&
             drawCollectionLogo(logo->second, D2D1::RectF(x + 16, y + 20, x + tile_w - 16, cy + cell), transparency);
@@ -194,13 +198,58 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
             const float left = tile % 2 ? cx + gap * 0.5f : cx - gap * 0.5f - cell, top = tile / 2 ? cy + gap * 0.5f : cy - gap * 0.5f - cell;
             target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(left, top, left + cell, top + cell), cell * 0.25f, cell * 0.25f), solid_.Get(), 2.2f);
         }
-        labelLine(game.name, x + 12, cy + cell + 18 + typeMetrics(button_font_.Get()).baseline - typeMetrics(button_font_.Get()).cap * 0.5f, tile_w - 24, button_font_.Get(), gray(0.9f, transparency));
+        const float label_y = cy + min_side * 0.15f + 22.0f + typeMetrics(button_font_.Get()).baseline - typeMetrics(button_font_.Get()).cap * 0.5f;
+        labelLine(game.name, x + 12, label_y, tile_w - 24, button_font_.Get(), gray(0.9f, transparency));
     } else if (game.kind == GameKind::back || game.kind == GameKind::glance || game.kind == GameKind::companion ||
-               game.kind == GameKind::add || game.kind == GameKind::screenshots || game.kind == GameKind::music) {
-        // Glance, Towarzyszka and Dodaj grę as tiles of the first row: their glyph and name.
-        const float side = std::min(tile_w, tile_h) * 0.72f;
-        drawXmbTileIcon(card, index, x + (tile_w - side) * 0.5f, y + (tile_h - side) * 0.38f, side, transparency);
-        labelLine(game.name, x + 12, y + tile_h - 42 + typeMetrics(button_font_.Get()).baseline - typeMetrics(button_font_.Get()).cap * 0.5f, tile_w - 24, button_font_.Get(), gray(0.9f, transparency));
+               game.kind == GameKind::add || game.kind == GameKind::screenshots || game.kind == GameKind::music ||
+               game.kind == GameKind::settings) {
+        // Utility tiles on Mist/Flix/grid rows: draw the glyph directly on the outer tile without a nested inner plate,
+        // aligned to the same icon center and caption baseline as Wszystkie gry.
+        const float min_side = std::min(tile_w, tile_h);
+        const float side = min_side * 0.72f;
+        const float cx = x + tile_w * 0.5f, cy = y + tile_h * 0.42f;
+        const float stroke = std::max(1.8f, side * 0.022f);
+        const auto ink = gray(0.94f, 0.9f * transparency);
+        if (game.kind == GameKind::glance) {
+            brush(D2D1::ColorF(0.92f, 0.58f, 0.20f, 0.20f * transparency));
+            target_->FillGeometry(shape.Get(), solid_.Get());
+            drawGlanceGlyph(cx, cy, side * 0.36f, ink);
+        } else if (game.kind == GameKind::screenshots) {
+            drawScreenshotGlyph(cx, cy, side * 0.42f, ink);
+        } else if (game.kind == GameKind::add) {
+            brush(ink);
+            target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), side * 0.2f, side * 0.2f), solid_.Get(), stroke);
+            line(cx - side * 0.09f, cy, cx + side * 0.09f, cy, ink, stroke * 1.3f);
+            line(cx, cy - side * 0.09f, cx, cy + side * 0.09f, ink, stroke * 1.3f);
+        } else if (game.kind == GameKind::music) {
+            if (context_->music_playing) {
+                if (context_->media_cover_slot >= 0) {
+                    target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.Get()), nullptr);
+                    drawMusicCoverRounded(context_->media_cover_slot, rect, 0.0f, 0.82f * transparency);
+                    brush(D2D1::ColorF(0.03f, 0.04f, 0.06f, 0.42f * transparency));
+                    target_->FillGeometry(shape.Get(), solid_.Get());
+                    target_->PopLayer();
+                } else {
+                    brush(uiAccent(0.14f * transparency));
+                    target_->FillGeometry(shape.Get(), solid_.Get());
+                }
+            }
+            desktopGlyph(0xE8D6, cx, cy, side * 0.36f, context_->music_playing ? uiAccent(transparency) : ink);
+        } else if (game.kind == GameKind::companion) {
+            if (context_->companion)
+                drawCompanionInTile(shape.Get(), x + tile_w * 0.5f, y + tile_h * 1.02f, min_side * 1.06f, transparency);
+        } else if (game.kind == GameKind::back) {
+            const float reach = side * 0.16f;
+            const auto back_ink = gray(0.96f, 0.88f * transparency);
+            line(cx - reach, cy, cx + reach, cy, back_ink, std::max(2.0f, side * 0.032f));
+            line(cx - reach, cy, cx - reach * 0.2f, cy - reach * 0.8f, back_ink, std::max(2.0f, side * 0.032f));
+            line(cx - reach, cy, cx - reach * 0.2f, cy + reach * 0.8f, back_ink, std::max(2.0f, side * 0.032f));
+        } else {
+            desktopGlyph(desktop_ui::glyph::settings, cx, cy, side * 0.46f, ink);
+        }
+        const float label_y = (game.kind == GameKind::companion ? y + tile_h - 34.0f : cy + min_side * 0.15f + 22.0f) +
+            typeMetrics(button_font_.Get()).baseline - typeMetrics(button_font_.Get()).cap * 0.5f;
+        labelLine(game.name, x + 12, label_y, tile_w - 24, button_font_.Get(), gray(0.9f, transparency));
     } else if (poster || cover) {
         // A stand-in cover of another shape (square, or a wide header) would lose its sides and often
         // its title to the tile's crop: shown whole over a dimmed fill of itself instead.
@@ -229,7 +278,10 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         };
         const float shown = poster ? reveal(*poster) : 0.0f;
         // The poster fades in over the cover it replaces, never over the bare tile.
-        if (cover && shown < 1) standIn(*cover, transparency * card.cover_opacity * reveal(*cover));
+        if (cover && shown < 1) {
+            if (square_blades) fillImage(*cover, rect, tile_radius, transparency * card.cover_opacity * reveal(*cover), frozen, shape.Get());
+            else standIn(*cover, transparency * card.cover_opacity * reveal(*cover));
+        }
         if (poster) {
             if (landscape_fill) fillWidth(*poster, transparency * shown);
             else fillImage(*poster, rect, tile_radius, transparency * shown, frozen, shape.Get());

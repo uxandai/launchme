@@ -181,12 +181,15 @@ void Renderer::drawWallCard(const GameCard& card, size_t index, float alpha, flo
             fillImage(*still, D2D1::RectF(x + w - 28 - pw, y + 28, x + w - 28, y + h - 28), 10, transparency * open * reveal(*still), false, nullptr, true);
         }
     }
+    const bool blades_card = !context_->blades.empty();
     if (hero) {
         const auto pixels = hero->bitmap->GetSize();
         const float whole = pixels.width > 0 ? w * pixels.height / pixels.width : h;
-        image_h = std::lerp(h, std::clamp(whole, h * 0.66f, h), open); // The whole width of the picture, if that leaves enough of it.
+        image_h = blades_card ? h : std::lerp(h, std::clamp(whole, h * 0.66f, h), open); // Blades fills the whole active card; Wall leaves room at the foot.
         fillImage(*hero, D2D1::RectF(x, y, x + w, y + image_h), 0, transparency * shown);
     }
+    if (blades_card && focused && isGame(game) && open > 0.5f)
+        drawVideoIn(frame, shape.Get(), transparency * open);
     const auto fade = [&](D2D1_POINT_2F from, D2D1_POINT_2F to, std::initializer_list<D2D1_GRADIENT_STOP> list) {
         ComPtr<ID2D1GradientStopCollection> stops;
         ComPtr<ID2D1LinearGradientBrush> shade;
@@ -195,7 +198,10 @@ void Renderer::drawWallCard(const GameCard& card, size_t index, float alpha, flo
             target_->FillRectangle(frame, shade.Get());
     };
     const float dark = transparency * open;
-    fade({0, y + image_h * 0.34f}, {0, y + image_h}, {{0, faded(tone, 0)}, {0.45f, faded(tone, 0.62f * dark)}, {0.8f, faded(tone, 0.94f * dark)}, {1, faded(tone, dark)}});
+    if (blades_card)
+        fade({0, y + h * 0.46f}, {0, y + h}, {{0, faded(tone, 0)}, {0.52f, faded(tone, 0.48f * dark)}, {1, faded(tone, 0.86f * dark)}});
+    else
+        fade({0, y + image_h * 0.34f}, {0, y + image_h}, {{0, faded(tone, 0)}, {0.45f, faded(tone, 0.62f * dark)}, {0.8f, faded(tone, 0.94f * dark)}, {1, faded(tone, dark)}});
     fade({x, 0}, {x + w * 0.62f, 0}, {{0, faded(tone, 0.55f * dark)}, {1, faded(tone, 0)}});
     target_->PopLayer();
 

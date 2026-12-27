@@ -24,7 +24,7 @@ inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tło"),
 // cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button.
 enum class Kind { cards, toggle, slider, action };
 // How a card is drawn.
-enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, text_size, hint, art, place, idle, overlay, scheme, corners, top, backdrop, menu, panel, details, finder };
+enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, text_size, hint, art, place, idle, overlay, scheme, corners, top, backdrop, fade, menu, panel, details, finder };
 
 struct Card { std::wstring label; uint32_t color = 0; };
 struct Option {
@@ -99,7 +99,7 @@ struct State {
 
 struct Layout {
     float width, height;
-    static constexpr float side = 56, inner = 14, title_h = 30, option_gap = 12, section_h = 44, card_gap = 10, toggle_h = 56, slider_h = 62, action_h = 62;
+    static constexpr float side = 56, inner = 14, title_h = 30, option_gap = 12, section_h = 44, card_gap = 10, toggle_h = 56, slider_h = 62, action_h = 62, bottom_pad = 36;
 
     // The heading as on the other screens: the back dot at the top left, the title beside it, the tabs centred.
     Rect backGlass() const { return {56, 86, 92, 122}; }
@@ -194,7 +194,7 @@ struct Layout {
     float total(const std::vector<Option>& options) const {
         return options.empty() ? 0.0f : optionTop(options, static_cast<int>(options.size())) - option_gap;
     }
-    float maxScroll(const std::vector<Option>& options) const { return std::max(0.0f, total(options) - (list().bottom - list().top)); }
+    float maxScroll(const std::vector<Option>& options) const { return std::max(0.0f, total(options) + bottom_pad - (list().bottom - list().top)); }
     Rect option(const std::vector<Option>& options, int index, float scroll) const {
         const auto l = list();
         const float y = l.top + optionTop(options, index) - scroll;
@@ -236,7 +236,7 @@ struct Layout {
     Rect nameCancel(float scroll) const { const auto l = list(), u = undo(scroll); return {l.right - button_w, u.top, l.right, u.bottom}; }
     // How far a tab scrolls: its options, or the Wyglądy rows.
     float scrollLimit(const State& state) const {
-        if (state.current() == Tab::looks) return std::max(0.0f, looksTotal(state) - (list().bottom - list().top));
+        if (state.current() == Tab::looks) return std::max(0.0f, looksTotal(state) + bottom_pad - (list().bottom - list().top));
         return maxScroll(state.options);
     }
 

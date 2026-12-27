@@ -140,11 +140,13 @@ void Launcher::settingsAppearanceRows() {
                 {}, settings_.flix_rail});
         }
         if (settings_.home_layout == HomeLayout::metro) {
-            add({Id::metro_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
-                tr(L"Kategorie na środku u góry zamiast zakładek (LB/RB)."), {}, settings_.metro_category_tabs});
-            if (!settings_.metro_category_tabs)
-                add({Id::home_tab_icons, Control::toggle, tr(L"Ikony zamiast nazw"),
-                    tr(L"Własne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
+            if (!homeCategoriesOff()) {
+                add({Id::metro_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
+                    tr(L"Kategorie na środku u góry zamiast zakładek (LB/RB)."), {}, settings_.metro_category_tabs});
+                if (!settings_.metro_category_tabs)
+                    add({Id::home_tab_icons, Control::toggle, tr(L"Ikony zamiast nazw"),
+                        tr(L"Własne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
+            }
             add({Id::metro_3d, Control::toggle, tr(L"Efekt 3D"),
                 tr(L"Sąsiednie strony są mniejsze i rosną po przejściu na nie."), {}, settings_.metro_3d});
             add({Id::metro_light, Control::toggle, tr(L"Jasny motyw"),
@@ -199,11 +201,13 @@ void Launcher::settingsAppearanceRows() {
                 {}, settings_.psfive_details});
             add({Id::psfive_summary, Control::toggle, tr(L"Krótki opis"),
                 tr(L"Zdanie lub dwa o grze między jej logo a przyciskami Graj / …, jak na PS5."), {}, settings_.psfive_summary});
-            add({Id::psfive_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
-                tr(L"Kategorie na środku u góry zamiast zakładek (LB/RB)."), {}, settings_.psfive_category_tabs});
-            if (!settings_.psfive_category_tabs)
-                add({Id::home_tab_icons, Control::toggle, tr(L"Ikony zamiast nazw"),
-                    tr(L"Własne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
+            if (!homeCategoriesOff()) {
+                add({Id::psfive_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
+                    tr(L"Kategorie na środku u góry zamiast zakładek (LB/RB)."), {}, settings_.psfive_category_tabs});
+                if (!settings_.psfive_category_tabs)
+                    add({Id::home_tab_icons, Control::toggle, tr(L"Ikony zamiast nazw"),
+                        tr(L"Własne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
+            }
         }
         for (const auto& opt : layout_options::switches)
             if (layout_options::visible(opt, settings_)) {
@@ -283,6 +287,9 @@ void Launcher::settingsAppearanceRows() {
                     tr(L"Na ekranie głównym i w szczegółach gry. Wyżej: jaśniejszy obraz i lżejsze cienie."), percent(settings_.artwork_clarity), false,
                     std::clamp(settings_.artwork_clarity, 0.0f, 1.0f)});
             }
+            choiceRow(Id::backdrop_fade, tr(L"Wygaszanie tła"),
+                      tr(L"Kierunek przyciemniania tła i wideo w układach Mist, PSFive, XMB i Snitch."),
+                      backdrop_fades, static_cast<int>(settings_.backdrop_fade));
         }
         section(tr(L"Szkło i siatka"));
         if (!desktop_mode_) {
@@ -495,6 +502,9 @@ void Launcher::settingsAppearanceRows() {
         tr(L"Wokół okien, menu i przewodnika."), {}, settings_.panel_borders});
     add({Id::screen_transitions, Control::toggle, tr(L"Animacje przejść ekranów"),
         L"", {}, settings_.screen_transitions});
+    if (settings_.screen_transitions && !desktop_mode_)
+        add({Id::screen_bend, Control::toggle, tr(L"Wygięte przejścia ekranów"),
+            tr(L"Klasyczne wygięcie brzegów i głębia soczewki podczas zmiany ekranu."), {}, settings_.screen_bend});
     choiceRow(Id::tile_entrance, tr(L"Pojawianie się kafli"),
               tr(L"Jak kafle pojawiają się na nowym ekranie trybu TV."),
               tile_entrances, static_cast<int>(settings_.tile_entrance));

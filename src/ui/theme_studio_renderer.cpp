@@ -315,6 +315,29 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         } else screen(D2D1::RectF(cx - usual * 0.5f, top_edge, cx + usual * 0.5f, top_edge + h), index == 2);
         break;
     }
+    case Look::fade: { // Mini screen showing the 4 dark fade directions: bottom, left, diagonal, bottom+left.
+        const float h = std::min(art_h, 38.0f), w = h * 16.0f / 9.0f;
+        const auto r = D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f);
+        target_->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        brush(uiAccent(0.42f)); target_->FillRectangle(r, solid_.Get());
+        brush(gray(1, 0.78f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + w * 0.72f, r.top + h * 0.30f), h * 0.13f, h * 0.13f), solid_.Get());
+        brush(uiAccent(0.75f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + w * 0.74f, r.bottom + h * 0.12f), w * 0.34f, h * 0.52f), solid_.Get());
+        brush(uiAccent(0.92f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + w * 0.28f, r.bottom + h * 0.14f), w * 0.36f, h * 0.62f), solid_.Get());
+        const auto paintFade = [&](D2D1_POINT_2F from, D2D1_POINT_2F to, float peak) {
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
+            const D2D1_GRADIENT_STOP list[] = {{0.0f, D2D1::ColorF(0.01f, 0.012f, 0.016f, peak)}, {0.55f, D2D1::ColorF(0.01f, 0.012f, 0.016f, peak * 0.45f)}, {1.0f, D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.0f)}};
+            if (SUCCEEDED(createStops(list, 3, stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(from, to), stops.Get(), grad.GetAddressOf())))
+                target_->FillRectangle(r, grad.Get());
+        };
+        if (index == 0 || index == 3) paintFade({r.left, r.bottom}, {r.left, r.top + h * 0.15f}, 0.92f);
+        if (index == 1 || index == 3) paintFade({r.left, r.top}, {r.left + w * 0.80f, r.top}, 0.90f);
+        if (index == 2) paintFade({r.left, r.bottom}, {r.right, r.top}, 0.94f);
+        target_->PopAxisAlignedClip();
+        brush(ink); target_->DrawRoundedRectangle(corners::rect(r, 2, 2), solid_.Get(), 1.5f);
+        break;
+    }
     case Look::menu: // The home with the game's menu: beside the cover, a large window, a column on the right.
         drawMenuScene(index, D2D1::RectF(left + 8, top + 8, right - 8, bottom - 32), chosen ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
         break;

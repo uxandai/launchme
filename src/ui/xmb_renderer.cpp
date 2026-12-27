@@ -74,15 +74,8 @@ void Renderer::drawXmb() {
 float Renderer::xmbTransparency(size_t index, bool selected) const {
     if (selected) return 1.0f;
     const size_t top = context_->xmb_top;
-    if (index < top) {
-        const int offset = std::abs(static_cast<int>(index) - static_cast<int>(context_->xmb_column));
-        if (context_->xmb_icons_only && offset) return 0.38f; // PS3: only the focused category stands out.
-        return offset == 0 ? 0.95f : std::max(0.3f, 0.86f - 0.07f * offset);
-    }
-    const int row = static_cast<int>(index - top), focus = context_->xmb_row;
-    if (focus < 0) return std::max(0.25f, 0.72f - 0.08f * row); // Preview under a focused tile.
-    const int offset = row - focus;
-    return offset < 0 ? 0.42f : std::max(0.3f, 0.9f - 0.09f * offset);
+    if (index < top && context_->xmb_icons_only && index != context_->xmb_column) return 0.38f;
+    return 1.0f;
 }
 
 void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, float y, float size, float transparency) {
@@ -188,31 +181,26 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
         return;
     }
     if (card.game.kind == GameKind::screenshots) {
-        // Zrzuty ekranu: Switch Album-style gallery icon on the same dark tile as Dodaj grę.
-        if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {
-            brush(gray(1, 0.06f * transparency)); target_->FillGeometry(shape.Get(), solid_.Get());
-        }
         drawScreenshotGlyph(cx, cy, size * 0.42f, ink);
         return;
     }
     if (card.game.kind == GameKind::music) {
-        if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {
-            brush(context_->music_playing ? uiAccent(0.14f * transparency) : gray(1, 0.06f * transparency));
-            target_->FillGeometry(shape.Get(), solid_.Get());
-        }
-        if (context_->music_playing && context_->media_cover_slot >= 0) {
-            drawMusicCoverRounded(context_->media_cover_slot, D2D1::RectF(x, y, x + size, y + size), 18.0f, 0.82f * transparency);
-            brush(D2D1::ColorF(0.03f, 0.04f, 0.06f, 0.36f * transparency));
-            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + size, y + size), 18.0f, 18.0f), solid_.Get());
+        if (context_->music_playing) {
+            if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {
+                brush(uiAccent(0.14f * transparency));
+                target_->FillGeometry(shape.Get(), solid_.Get());
+            }
+            if (context_->media_cover_slot >= 0) {
+                drawMusicCoverRounded(context_->media_cover_slot, D2D1::RectF(x, y, x + size, y + size), 18.0f, 0.82f * transparency);
+                brush(D2D1::ColorF(0.03f, 0.04f, 0.06f, 0.36f * transparency));
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + size, y + size), 18.0f, 18.0f), solid_.Get());
+            }
         }
         desktopGlyph(0xE8D6, cx, cy, size * 0.36f, context_->music_playing ? uiAccent(transparency) : ink);
         return;
     }
     if (card.game.kind == GameKind::add) {
         // Dodaj grę: a plus in a ring.
-        if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {
-            brush(gray(1, 0.06f * transparency)); target_->FillGeometry(shape.Get(), solid_.Get());
-        }
         brush(ink);
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), size * 0.2f, size * 0.2f), solid_.Get(), stroke);
         line(cx - size * 0.09f, cy, cx + size * 0.09f, cy, ink, stroke * 1.3f);

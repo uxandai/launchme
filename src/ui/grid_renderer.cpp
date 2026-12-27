@@ -139,11 +139,14 @@ void Renderer::drawGrid() {
         if (library_query && unfold <= 0.004f)
             text(tr(L"Brak wyników. Spróbuj innego tytułu."), 68, 200, width - 136, 34, menu_font_.Get(), palette::stateLabel());
         else if (library && !library_query) {
-            // An empty view (a tab or filters with no games): in the middle of the screen, both ways.
-            const float middle = viewport_.height * 0.5f;
-            textLine(tr(L"Brak gier w tym widoku"), 68, middle - 20, width - 136, menu_font_.Get(), palette::gray(0.82f),
+            // An empty view (a tab or filters with no games): unified soft-circle icon + title + subtitle.
+            const float cx = viewport_.width * 0.5f, middle = viewport_.height * 0.5f;
+            brush(palette::gray(1, 0.05f));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, middle - 96.0f), 42.0f, 42.0f), solid_.Get());
+            desktopGlyph(context_->library_filtered ? desktop_ui::glyph::filter : desktop_ui::glyph::library, cx, middle - 96.0f, 30.0f, palette::gray(0.62f));
+            textLine(tr(L"Brak gier w tym widoku"), 68, middle - 24, width - 136, category_font_.Get(), palette::gray(0.84f),
                      DWRITE_TEXT_ALIGNMENT_CENTER);
-            textLine(context_->library_filtered ? tr(L"Włączone filtry mogą je ukrywać.") : tr(L"Zmień zakładkę lub filtry."), 68, middle + 22, width - 136, settings_body_font_.Get(), palette::muted(),
+            textLine(context_->library_filtered ? tr(L"Włączone filtry mogą je ukrywać.") : tr(L"Zmień zakładkę lub filtry."), 68, middle + 14, width - 136, settings_body_font_.Get(), palette::muted(),
                      DWRITE_TEXT_ALIGNMENT_CENTER);
             if (context_->library_filtered) {
                 const auto r = library_ui::clearButton(viewport_.width, viewport_.height);

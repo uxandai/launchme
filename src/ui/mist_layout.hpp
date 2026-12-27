@@ -8,7 +8,7 @@ struct Row {
     float height;
     bool compact;
     bool wide;
-    float top() const { return std::clamp(height * 0.16f, 122.0f, 162.0f); }
+    float top() const { return std::clamp(height * 0.115f, 92.0f, 118.0f); }
     float size() const { return std::clamp(height * 0.35f, 220.0f, 350.0f); }
     float bottom() const { return top() + size(); }
     float aspect(bool focus) const { return wide && focus ? 2.0f : 2.0f / 3; }

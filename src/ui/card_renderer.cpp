@@ -63,9 +63,7 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
         return;
     }
     if (context_->mist_top || (context_->shelf_posters && context_->screen == ScreenMode::shelves && std::abs(card.aspect - 1.0f) > 0.01f)) {
-        // Shelves of posters: the same fade with distance from the focused card as the squares.
-        const bool focused = index == selected_;
-        drawRectangularCard(card, index, focused ? 1.0f : std::max(0.42f, 0.91f - 0.105f * std::abs(distance(index))));
+        drawRectangularCard(card, index, 1.0f);
         return;
     }
     const float view_width = viewport_.width;
@@ -104,13 +102,9 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
             }
         }
     }
-    // PSfive: every tile of its row opaque over the bright background (no fade with distance).
+    // Keep every tile opaque (no distance/inactive dimming); only the category-rail edge and explicit XMB icons-only fade.
     const float transparency = card.opacity * (rail_layer ? 1.0f : rail_alpha) *
-                               (context_->psfive || context_->snitch ? 1.0f :
-                               context_->xmb && context_->screen == ScreenMode::shelves ? xmbTransparency(index, selected) :
-                               context_->screen == ScreenMode::details || context_->screen == ScreenMode::crop ? 1.0f : context_->screen != ScreenMode::shelves ?
-                               (selected ? 1.0f : 0.86f) :
-                               selected ? 1.0f : std::max(0.42f, 0.91f - 0.105f * std::abs(distance(index))));
+                               (context_->xmb && context_->screen == ScreenMode::shelves ? xmbTransparency(index, selected) : 1.0f);
     // Optional TV artwork glow behind the focused tile (Ustawienia → Poświata z okładki).
     if (cover_art_glow_ && selected && !platform_tile && index < covers_.size() && covers_[index].bitmap) {
         const float glow_emphasis = context_->psfive ? card.emphasis :

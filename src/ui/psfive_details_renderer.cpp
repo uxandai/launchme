@@ -125,10 +125,19 @@ void Renderer::drawPsfiveDetails() {
     const float top = psfive_details::sheetTop(height, hub, rise) - details.scroll;
     const float left = psfive_layout::tabs_left;
     auto* stroke = roundStroke();
-    // Activity cards, as on the PS5's game hub: frosted panels of one size with matching icons, hover and heading.
+    // Activity cards, as on the PS5's game hub: when the backdrop is already blurred (`rise > 0.01f`),
+    // draw lightweight translucent glass cards instead of repeating full-screen blur captures per card.
     const auto card = [&](settings_ui::Rect r, const std::wstring& heading, float alpha, int icon_kind, float hover) {
         const auto rr = corners::rect(box(r), 20, 20);
-        glassFill(glassPanel(rr, 18), D2D1::ColorF(0.05f + 0.03f * hover, 0.055f + 0.035f * hover, 0.07f + 0.04f * hover, 0.66f + 0.08f * hover), alpha);
+        const auto tint = D2D1::ColorF(0.05f + 0.03f * hover, 0.055f + 0.035f * hover, 0.07f + 0.04f * hover, 0.66f + 0.08f * hover);
+        if (rise > 0.01f) {
+            brush(D2D1::ColorF(tint.r, tint.g, tint.b, tint.a * alpha));
+            target_->FillRoundedRectangle(rr, solid_.Get());
+            Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> rim;
+            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(rr, rim.GetAddressOf()))) glassRim(rim.Get(), alpha * 0.7f);
+        } else {
+            glassFill(glassPanel(rr, 18), tint, alpha);
+        }
         if (hover > 0.003f) {
             brush(gray(1, 0.06f * hover * alpha));
             target_->FillRoundedRectangle(rr, solid_.Get());

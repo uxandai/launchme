@@ -837,6 +837,18 @@ bool Launcher::libraryHorizontal(int amount, bool edge_menu) {
     if (amount < 0 && library_controls_.focus == library_ui::back_button && screen_ == ScreenMode::library) {
         openLibraryPanel(Panel::views); return true;
     }
+    if (amount > 0 && library_controls_.focus == library_ui::back_button && mainTabsReady()) {
+        library_controls_.focus = -1;
+        mainTabFocus(mainCategoryShown() ? main_tabs::picker_focus : 0);
+        audio_.navigate();
+        return true;
+    }
+    if (amount < 0 && library_controls_.focus == library_ui::filters_button && mainTabsReady()) {
+        library_controls_.focus = -1;
+        mainTabFocus(static_cast<int>(mainTabList().size()) - 1);
+        audio_.navigate();
+        return true;
+    }
     // Left to right: Back, filters, search, views. Only the library has the last two icons.
     const auto positionOf = [](int focus) { return focus == library_ui::back_button ? 0 : focus == library_ui::search_button ? 2 : focus == library_ui::views_button ? 3 : 1; };
     const int position = positionOf(library_controls_.focus);
@@ -893,14 +905,18 @@ bool Launcher::libraryVertical(int amount) {
             audio_.navigate();
         }
     } else if (library_controls_.focus >= 0) {
-        if (amount > 0 && libraryBandShown() && !libraryBandTiles().empty()) libraryBandFocus(band_last_);
+        if (amount < 0 && mainTabsReady()) { library_controls_.focus = -1; mainTabFocus(mainTabIndex()); audio_.navigate(); }
+        else if (amount > 0 && libraryBandShown() && !libraryBandTiles().empty()) libraryBandFocus(band_last_);
         else if (amount > 0 && !cards_.empty()) { library_controls_.focus = -1; focusCard(selected_); }
         else if (amount > 0 && libraryFilteredEmpty()) { library_controls_.focus = -1; audio_.navigate(); }
         else if (amount > 0 && catalogShown()) catalogFocus(std::max(0, catalogActive())); // No games: the list.
     }
     else if (amount > 0 && libraryFilteredEmpty()) { navigationBoundary(); return true; }
     else if (amount < 0 && libraryBandShown() && selected_ < static_cast<size_t>(libraryColumns()) && !libraryBandTiles().empty()) libraryBandFocus(band_last_);
-    else if (amount < 0 && studioBoard() && selected_ < static_cast<size_t>(libraryColumns())) { navigationBoundary(); return true; } // The board has no order or filter.
+    else if (amount < 0 && studioBoard() && selected_ < static_cast<size_t>(libraryColumns())) {
+        if (mainTabsReady()) { mainTabFocus(mainTabIndex()); audio_.navigate(); } else navigationBoundary();
+        return true;
+    } // The board has no order or filter.
     else if (amount < 0 && (screen_ == ScreenMode::platform_games || libraryCarousel() || libraryHorizontalCinematic() || selected_ < static_cast<size_t>(libraryColumns()))) {
         // With the search field open, Up returns to it.
         library_controls_.focus = library_controls_.search ? library_ui::search_button : library_ui::filters_button;

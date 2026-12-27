@@ -28,7 +28,7 @@ constexpr std::string_view computer_keys[] = {
 // Each person's own: how Launchme looks and sounds, what stands on its screens, the assistant.
 constexpr std::string_view personal_keys[] = {
     "accent_color", "achievement_aurelia", "achievement_cards", "achievement_epic", "achievement_gog", "achievement_local", "achievement_place", "achievement_retro", "achievement_sound", "achievement_trophies", "achievement_xbox",
-    "add_game_tile", "album_slanted", "artwork_clarity", "artwork_fit", "artwork_full", "background_grid", "background_grid_style", "blade_shape", "blades_achievements", "blades_art", "blades_assistant", "blades_categories", "blades_downloads", "blades_gallery", "blades_glance", "blades_library", "blades_longest", "blades_music", "blades_phone", "blades_shots", "blades_stores", "box_scans", "button_color", "button_idle", "collection_order", "companion",
+    "add_game_tile", "album_slanted", "artwork_clarity", "artwork_fit", "artwork_full", "backdrop_fade", "background_grid", "background_grid_style", "blade_shape", "blades_achievements", "blades_art", "blades_assistant", "blades_categories", "blades_downloads", "blades_gallery", "blades_glance", "blades_library", "blades_longest", "blades_music", "blades_phone", "blades_shots", "blades_stores", "box_scans", "button_color", "button_idle", "collection_order", "companion",
     "companion_brief", "companion_city", "companion_claude_model", "companion_debug", "companion_feed_folder", "companion_gamification", "companion_guests",
     "companion_import_folder", "companion_look", "companion_memory", "companion_model", "companion_model_in_game", "companion_model_info", "companion_notes",
     "companion_ollama_model", "companion_photo_folder", "companion_photos", "companion_provider", "companion_reply_length", "companion_semantic_memory",
@@ -51,7 +51,7 @@ constexpr std::string_view personal_keys[] = {
     "mist_summary", "mist_text", "mist_top", "mod_badges", "music_bar", "music_file", "music_mute_on_game", "music_path", "music_player_volume", "music_resume_desktop",
     "music_resume_tv", "music_theme", "music_tile", "music_track", "music_volume", "notifications_dnd", "overlay_style", "panel_borders", "panel_combined", "panel_icons_left", "pcgw_badges",
     "phone", "phone_friends", "phone_games", "phone_keyboard", "phone_live_port", "phone_port", "phone_remote", "phone_shots", "plugin_notices", "psfive_category_tabs", "psfive_clock", "psfive_compact", "psfive_details", "psfive_dim", "psfive_hide_meta", "psfive_lower", "psfive_size",
-    "psfive_summary", "psfive_text", "qe_categories", "quick_bar_fold", "quick_bar_mask", "recent_uninstalled", "screen_transitions",
+    "psfive_summary", "psfive_text", "qe_categories", "quick_bar_fold", "quick_bar_mask", "recent_uninstalled", "screen_bend", "screen_transitions",
     "screensaver", "screensaver_minutes", "screensaver_style", "screenshots_bar", "screenshots_tile", "search_art", "search_look", "settings_basic", "settings_icons_top", "shelves_category_all",
     "shelves_hero_facts", "shelves_lift", "shelves_logo_center", "shelves_posters", "shelves_size", "shelves_steam", "show_battery", "show_categories", "show_companies", "show_developers", "show_discovery_row",
     "show_emulation", "show_launchers", "show_private", "show_publishers", "show_store", "show_uninstalled", "show_updated_row", "show_wifi", "showcase_ground", "showcase_letters", "sidebar_order",

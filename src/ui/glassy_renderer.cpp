@@ -82,22 +82,32 @@ void Renderer::drawGlassy() {
     const auto rt_r = glassy_layout::rightTopPanel(width, height);
     const auto rb_r = glassy_layout::rightBottomPanel(width, height);
 
-    const auto drawGlassBox = [&](const settings_ui::Rect& r) -> Glass {
-        auto panel = glassPanel(corners::rect(box(r), glassy_layout::radius, glassy_layout::radius), 34.0f);
+    // Batch all 5 non-overlapping frosted-glass panels into one geometry group and a single GPU blur capture.
+    const std::array<settings_ui::Rect, 5> panel_rects{rail_r, left_r, center_r, rt_r, rb_r};
+    std::array<Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry>, 5> panel_shapes;
+    std::array<ID2D1Geometry*, 5> raw_shapes{};
+    bool all_shapes = true;
+    for (size_t i = 0; i < 5; ++i) {
+        if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(box(panel_rects[i]), glassy_layout::radius, glassy_layout::radius),
+                                                            panel_shapes[i].GetAddressOf()))) { all_shapes = false; break; }
+        raw_shapes[i] = panel_shapes[i].Get();
+    }
+    bool frosted_all = false;
+    if (all_shapes && glass_level_ > 0.01f) {
+        Microsoft::WRL::ComPtr<ID2D1GeometryGroup> group;
+        if (SUCCEEDED(factory_->CreateGeometryGroup(D2D1_FILL_MODE_WINDING, raw_shapes.data(), 5, group.GetAddressOf())) &&
+            frostCapture(group.Get(), glassBlur(34.0f)))
+            frosted_all = true;
+    }
+    for (size_t i = 0; i < 5; ++i) {
+        Glass panel{panel_shapes[i], frosted_all};
         glassFill(panel, panel_tint, 1.0f);
         if (!panel.frosted && panel.shape) {
             brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.09f));
             target_->DrawGeometry(panel.shape.Get(), solid_.Get(), 1.0f);
         }
-        return panel;
-    };
-
-    // Draw all 5 non-overlapping frosted-glass panels (rail + 4 cards), zero shadows underneath.
-    drawGlassBox(rail_r);
-    drawGlassBox(left_r);
-    drawGlassBox(center_r);
-    const auto rt_glass = drawGlassBox(rt_r);
-    drawGlassBox(rb_r);
+    }
+    const Glass rt_glass{panel_shapes[3], frosted_all};
 
     // =========================================================================
     // LEFT COLUMN: LB/RB Category Header + Clean Uniform Game List

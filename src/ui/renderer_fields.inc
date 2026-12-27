@@ -32,6 +32,7 @@
     float desktopCenteredText(const std::wstring& value, float cx, float top, float width, IDWriteTextFormat* format, D2D1_COLOR_F ink, int max_lines);
     void desktopBitmapFill(ID2D1Bitmap* bitmap, D2D1_RECT_F box, float opacity);
     void drawXmb();
+    void drawBackdropDirectionFade(float strength);
     void drawXmbCaption();
     void drawXmbLabels();
     void drawXmbGlowText(const std::wstring& value, float x, float y, float width, float height, IDWriteTextFormat* format,
@@ -161,6 +162,7 @@
 #endif
     bool wallpaper_upscale_ = AppSettings{}.wallpaper_upscale;
     AppSettings::ArtworkFit artwork_fit_ = AppSettings{}.artwork_fit;
+    AppSettings::BackdropFade backdrop_fade_mode_ = AppSettings{}.backdrop_fade;
     float artwork_clarity_ = AppSettings{}.artwork_clarity;
     bool cover_upscale_off_ = false; // Screens whose images are not cover art (Zrzuty ekranu) draw them plainly.
 #ifdef _WIN32
@@ -500,6 +502,10 @@
     Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> window_target_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap> exit_frame_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap> screen_frame_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> screen_bow_target_;
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> blade_left_shape_, blade_left_rim_, blade_right_shape_, blade_right_rim_;
+    float blade_cache_height_ = 0.0f;
+    int blade_cache_shape_ = -1;
     // The library's last frame before a page opened over it (armed by Launcher::desktopLeaveLibrary): the
     // page sits over it, barely dimmed. Stale once the library is drawn again.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_backdrop_;

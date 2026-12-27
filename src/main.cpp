@@ -357,8 +357,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             }
             if (app->companionPasteKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             if (app->screenshotsOpen() && !app->friendsOpen() && !app->desktopMode()) {
-                app->screenshotsKey(wparam);
-                return 0;
+                if (app->screenshotsKey(wparam)) return 0;
             }
             if (app->musicPopupOpen() && !app->friendsOpen() && !app->desktopMode()) {
                 if (app->musicPopupKey(static_cast<UINT>(wparam), (lparam & (1LL << 30)) != 0)) return 0;
@@ -396,6 +395,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             // library screen, where typing opens its search).
             else if (wparam == VK_LEFT || (wparam == 'A' && !app->searching() && !app->artworkOpen() && !app->libraryTypeAhead() && !app->editingSecret())) {
                 if (app->friendsOpen()) app->navigate(-1);
+                else if (app->mainTabsFocused()) app->mainTabMove(-1);
                 else if (app->settingsOpen()) app->settingsAdjust(-1);
                 else if (app->quickOpen()) app->quickMove(-1);
                 else if (app->categoryMenuOpen()) app->categoryMenuHorizontal(-1, (lparam & (1LL << 30)) != 0);
@@ -403,6 +403,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             }
             else if (wparam == VK_RIGHT || (wparam == 'D' && !app->searching() && !app->artworkOpen() && !app->libraryTypeAhead() && !app->editingSecret())) {
                 if (app->friendsOpen()) app->navigate(1);
+                else if (app->mainTabsFocused()) app->mainTabMove(1);
                 else if (app->settingsOpen()) app->settingsAdjust(1);
                 else if (app->quickOpen()) app->quickMove(1);
                 else if (app->categoryMenuOpen()) app->categoryMenuHorizontal(1, (lparam & (1LL << 30)) != 0);
@@ -425,6 +426,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             } else if (wparam == VK_SPACE && !app->searching() && !app->artworkOpen() && !app->libraryScreen()) { // Not a pick in the library.
                 if (lparam & (1LL << 30)) return 0;
                 if (app->friendsOpen()) app->friendsAccept();
+                else if (app->mainTabsFocused()) app->mainTabAccept();
                 else if (app->settingsOpen()) app->settingsActivate();
                 else if (app->quickOpen()) app->quickAccept();
                 else if (app->categoryMenuOpen()) app->categoryMenuAccept();

@@ -20,19 +20,22 @@ inline const wchar_t* title(Tab tab) {
     default: return tr(L"Więcej");
     }
 }
-// The strip's focus: a tab's index, the category beside the tabs, or none.
-inline constexpr int no_focus = -2, picker_focus = -1;
+// The strip's focus: a tab's index, the category beside the tabs, the search button, or none.
+inline constexpr int no_focus = -2, picker_focus = -1, search_focus = 100;
 
 struct Layout {
     float width = 1600;
     int count = 4;
     float taken = 0; // The width of what stands at the right of the top line.
     float top = library_tabs::top; // Settings: raised, their heading comes close under it.
+    bool has_search = false;
+    bool hints = true;
     static constexpr float raised = 20, height = library_tabs::height, cap = 56, left_edge = 72;
+    float rightReserve() const { return has_search ? (hints ? cap + 8.0f : 14.0f) + height : cap; }
     float limit() const { return taken > 0 ? width - taken - 24 : width - 40; }
-    float slot() const { return std::clamp((limit() - left_edge - 190 - 2 * cap) / static_cast<float>(std::max(count, 1)), 92.0f, 132.0f); }
+    float slot() const { return std::clamp((limit() - left_edge - 190 - cap - rightReserve()) / static_cast<float>(std::max(count, 1)), 92.0f, 118.0f); }
     float half() const { return slot() * static_cast<float>(count) * 0.5f; }
-    float center() const { return std::min(width * 0.5f, limit() - cap - half()); }
+    float center() const { return std::min(width * 0.5f, limit() - rightReserve() - half()); }
     settings_ui::Rect strip() const { return {center() - half(), top, center() + half(), top + height}; }
     settings_ui::Rect tab(float index) const { const float x = strip().left + index * slot(); return {x + 3, top, x + slot() - 3, top + height}; }
     int hit(float x, float y) const {
@@ -41,6 +44,11 @@ struct Layout {
     }
     // The shown category: its name, with a chevron (home) or arrows at both ends (the library).
     settings_ui::Rect picker() const { return {left_edge, top, std::min(left_edge + 280, strip().left - cap - 16), top + height}; }
+    // Quick search button beside the strip (Start, Ustawienia, Więcej; Library already has its own search icon).
+    settings_ui::Rect searchButton(bool hints = true) const {
+        const float left = strip().right + (hints ? cap + 8.0f : 14.0f);
+        return {left, top, left + height, top + height};
+    }
 };
 
 // Więcej: the bottom bar's items as tiles with a line about each.

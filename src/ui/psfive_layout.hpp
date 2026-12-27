@@ -102,11 +102,17 @@ constexpr int visible_before = 2;
 inline int visibleAfter(float width, float scale = 1) {
     return std::max(1, static_cast<int>((width - tileLeft(1, scale)) / ((tile + gap) * scale)) + 2);
 }
+// When tiles are scaled above 100%, shift the logo, summary and buttons downward slightly so the
+// logo keeps generous breathing room below the taller tile row (while staying clear of bottom hints).
+inline float scaleDrop(float scale, float raise = 0) {
+    const float hub = std::clamp(raise / std::max(1.0f, hub_lift), 0.0f, 1.0f);
+    return std::max(0.0f, scale - 1.0f) * 150.0f * (1.0f - hub);
+}
 // At rest; `lift` (0..1, the quick bar's progress) raises them by quick_lift, `raise` (pixels: the
 // hub and the details scrolled in) on top of it.
-inline float buttonsTop(float height, float lift = 0, float raise = 0) { return height - bottom_margin - button_height - quick_lift * lift - raise; }
+inline float buttonsTop(float height, float lift = 0, float raise = 0, float scale = 1) { return height - bottom_margin - button_height - quick_lift * lift - raise + scaleDrop(scale, raise); }
 inline settings_ui::Rect action(int index, float height, float scale = 1, float lift = 0, float raise = 0, float pill = 0) {
-    const float top = buttonsTop(height, lift, raise), left = anchorX(scale);
+    const float top = buttonsTop(height, lift, raise, scale), left = anchorX(scale);
     if (index <= 0) return {left, top, left + play_width, top + button_height};
     const float more = left + play_width + button_gap;
     if (index >= action_count) return {more + more_width + button_gap, top, more + more_width + button_gap + pill, top + button_height};
@@ -118,10 +124,10 @@ inline int hitAction(float x, float y, float height, float scale = 1, float rais
 }
 // Krótki opis: two lines between the logo and the buttons; the logo stands summary_space higher.
 constexpr float summary_space = 100, summary_width = 760;
-inline float logoBottom(float height, float lift = 0, float raise = 0, bool summary = false) {
-    return buttonsTop(height, lift, raise) - logo_gap - (summary ? summary_space : 0);
+inline float logoBottom(float height, float lift = 0, float raise = 0, bool summary = false, float scale = 1) {
+    return buttonsTop(height, lift, raise, scale) - logo_gap - (summary ? summary_space : 0);
 }
-inline float summaryTop(float height, float lift = 0, float raise = 0) { return logoBottom(height, lift, raise, true) + 30; }
+inline float summaryTop(float height, float lift = 0, float raise = 0, float scale = 1) { return logoBottom(height, lift, raise, true, scale) + 30; }
 // The hub's progress as drawn: Launcher moves it on critically damped springs (a soft start, a
 // quick middle, a settle without overshoot; a reversal mid-way keeps its speed); this only clamps it.
 // Two of them: `hub` lifts the logo and buttons and raises the details' peek; `corner`, quicker,

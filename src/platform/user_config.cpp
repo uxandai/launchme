@@ -336,6 +336,7 @@ constexpr FlagSetting flag_settings[] = {
     {"ui_sound_launch", &AppSettings::ui_sound_launch},
     {"ui_muted", &AppSettings::ui_muted},
     {"screen_transitions", &AppSettings::screen_transitions},
+    {"screen_bend", &AppSettings::screen_bend},
     {"input_hints", &AppSettings::input_hints},
     {"glance", &AppSettings::glance},
     {"companion", &AppSettings::companion},
@@ -459,6 +460,13 @@ bool parseLookSetting(AppSettings& settings, std::string_view key, std::string_v
         if (value == "smart") settings.artwork_fit = AppSettings::ArtworkFit::automatic;
         if (value == "whole") settings.artwork_fit = AppSettings::ArtworkFit::whole;
         if (value == "fill") settings.artwork_fit = AppSettings::ArtworkFit::fill;
+        return true;
+    }
+    if (key == "backdrop_fade") {
+        if (value == "bottom") settings.backdrop_fade = AppSettings::BackdropFade::bottom;
+        if (value == "left") settings.backdrop_fade = AppSettings::BackdropFade::left;
+        if (value == "diagonal") settings.backdrop_fade = AppSettings::BackdropFade::diagonal;
+        if (value == "both") settings.backdrop_fade = AppSettings::BackdropFade::both;
         return true;
     }
     if (key == "achievement_sound") {

@@ -50,29 +50,65 @@ float Launcher::mainTabsTaken() const {
 }
 
 main_tabs::Layout Launcher::mainTabsLayout() const {
-    main_tabs::Layout layout{renderer_.viewport().width, static_cast<int>(mainTabList().size()), mainTabsTaken()};
-    if (screen_ == ScreenMode::settings) layout.top = main_tabs::Layout::raised;
-    return layout;
+    return main_tabs::Layout{renderer_.viewport().width, static_cast<int>(mainTabList().size()), mainTabsTaken(),
+                             library_tabs::top, screen_ != ScreenMode::library, settings_.input_hints};
 }
 
 void Launcher::mainTabFocus(int index) {
-    main_tab_focus_ = index != main_tabs::no_focus && mainTabsShown() ? std::clamp(index, mainCategoryShown() ? main_tabs::picker_focus : 0, static_cast<int>(mainTabList().size()) - 1)
-                                                                      : main_tabs::no_focus;
+    if (index == main_tabs::no_focus || !mainTabsShown()) main_tab_focus_ = main_tabs::no_focus;
+    else if (index == main_tabs::search_focus && screen_ != ScreenMode::library) main_tab_focus_ = main_tabs::search_focus;
+    else main_tab_focus_ = std::clamp(index, mainCategoryShown() ? main_tabs::picker_focus : 0, static_cast<int>(mainTabList().size()) - 1);
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
-bool Launcher::mainTabsFocused() const { return main_tab_focus_ != main_tabs::no_focus && screen_ == ScreenMode::shelves && mainTabsReady(); }
+bool Launcher::mainTabsFocused() const { return main_tab_focus_ != main_tabs::no_focus && mainTabsReady(); }
 
 void Launcher::mainTabMove(int amount) {
     const int first = mainCategoryShown() ? main_tabs::picker_focus : 0;
-    const int next = std::clamp(main_tab_focus_ + (amount < 0 ? -1 : 1), first, static_cast<int>(mainTabList().size()) - 1);
+    const int last = static_cast<int>(mainTabList().size()) - 1;
+    if (main_tab_focus_ == main_tabs::search_focus) {
+        if (amount < 0) { mainTabFocus(last); audio_.navigate(); }
+        else navigationBoundary();
+        return;
+    }
+    if (screen_ == ScreenMode::library) {
+        if (amount > 0 && main_tab_focus_ == last) {
+            mainTabFocus(main_tabs::no_focus);
+            library_controls_.focus = library_ui::filters_button;
+            audio_.navigate();
+            return;
+        }
+        if (amount < 0 && main_tab_focus_ == first) {
+            mainTabFocus(main_tabs::no_focus);
+            library_controls_.focus = library_ui::back_button;
+            audio_.navigate();
+            return;
+        }
+    } else if (amount > 0 && main_tab_focus_ == last) {
+        mainTabFocus(main_tabs::search_focus);
+        audio_.navigate();
+        return;
+    }
+    const int next = std::clamp(main_tab_focus_ + (amount < 0 ? -1 : 1), first, last);
     if (next == main_tab_focus_) { navigationBoundary(); return; }
     mainTabFocus(next);
     audio_.navigate();
 }
 void Launcher::mainTabAccept() {
     const int at = main_tab_focus_;
+    if (at == main_tabs::picker_focus) {
+        if (screen_ == ScreenMode::library) { mainCategoryStep(1); return; }
+        mainTabFocus(main_tabs::no_focus);
+        openCategoryMenu();
+        return;
+    }
+    if (at == main_tabs::search_focus) {
+        mainTabFocus(main_tabs::no_focus);
+        if (quick_open_) closeQuick();
+        if (screen_ == ScreenMode::settings) { pointerUp(); settings_state_.closeAll(); saveSettings(); }
+        openSearch();
+        return;
+    }
     mainTabFocus(main_tabs::no_focus);
-    if (at == main_tabs::picker_focus) { openCategoryMenu(); return; }
     const auto tabs = mainTabList();
     if (at >= 0 && at < static_cast<int>(tabs.size())) mainTabGo(tabs[static_cast<size_t>(at)]);
 }
@@ -89,9 +125,12 @@ void Launcher::mainTabStep(int amount) {
 void Launcher::mainTabGo(Tab to) {
     main_tab_focus_ = main_tabs::no_focus;
     const auto tabs = mainTabList();
-    if (!mainTabsShown() || tabs[static_cast<size_t>(mainTabIndex())] == to) { if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    const int from_index = mainTabIndex();
+    const int to_index = static_cast<int>(std::find(tabs.begin(), tabs.end(), to) - tabs.begin());
+    if (!mainTabsShown() || tabs[static_cast<size_t>(from_index)] == to) { if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (to == Tab::library && public_library_.empty()) { openLibrary(); return; } // Says why nothing opens.
     if (to == Tab::settings && !profileMay(profiles::Action::settings)) return;
+    screen_slide_dir_ = to_index > from_index ? 1 : -1;
     if (quick_open_) closeQuick();
     if (screen_ == ScreenMode::settings) {
         pointerUp();
@@ -148,11 +187,19 @@ int Launcher::mainTabsAt(float x, float y) const {
     if (!mainTabsReady()) return main_tabs::no_focus;
     const auto layout = mainTabsLayout();
     if (const int tab = layout.hit(x, y); tab >= 0) return tab;
+    if (screen_ != ScreenMode::library && layout.searchButton(settings_.input_hints).contains(x, y)) return main_tabs::search_focus;
     return mainCategoryShown() && layout.picker().contains(x, y) ? main_tabs::picker_focus : main_tabs::no_focus;
 }
 bool Launcher::mainTabsClick(float x, float y) {
     const int at = mainTabsAt(x, y);
     if (at == main_tabs::no_focus) return false;
+    if (at == main_tabs::search_focus) {
+        mainTabFocus(main_tabs::no_focus);
+        if (quick_open_) closeQuick();
+        if (screen_ == ScreenMode::settings) { pointerUp(); settings_state_.closeAll(); saveSettings(); }
+        openSearch();
+        return true;
+    }
     if (at >= 0) mainTabGo(mainTabList()[static_cast<size_t>(at)]);
     else if (screen_ == ScreenMode::library) {
         const auto field = mainTabsLayout().picker();
@@ -177,7 +224,7 @@ void Launcher::mainTabsContext(ViewContext& context) {
     context.home_categories_off = homeCategoriesOff();
     if (!mainTabsShown()) return;
     for (const auto tab : mainTabList()) context.main_tabs.push_back(main_tabs::title(tab));
-    const int index = mainTabsFocused() && main_tab_focus_ >= 0 ? main_tab_focus_ : mainTabIndex();
+    const int index = mainTabsFocused() && main_tab_focus_ >= 0 && main_tab_focus_ != main_tabs::search_focus ? main_tab_focus_ : mainTabIndex();
     context.main_tab = main_tab_glide_.valid ? main_tab_glide_.value.value : static_cast<float>(index);
     context.main_tabs_focus = mainTabsFocused() ? main_tab_focus_ : main_tabs::no_focus;
     context.main_tabs_taken = mainTabsTaken();

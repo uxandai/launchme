@@ -29,6 +29,7 @@ void Launcher::enterDown(bool repeated) {
     if (searchBackFocused()) { back(); return; }
     if (recentSearchFocused()) { useRecentSearch(); return; }
     if (finderAccept()) return; // Szukaj: all but a game acts at once, no hold.
+    if (mainTabsFocused()) { mainTabAccept(); return; }
     if (placeAccept()) return;
     if (!menu_open_ && !quick_open_ && !category_menu_open_ && acceptHoldsForMenu() && !focusedTileKey().empty()) {
         if (!enter_held_) { enter_held_ = true; enter_started_ = std::chrono::steady_clock::now(); }
@@ -38,7 +39,6 @@ void Launcher::enterDown(bool repeated) {
     if (cropOpen()) { cropAccept(); return; }
     if (devicesOpen()) { deviceAccept(); return; }
     if (artworkOpen()) { artworkAccept(); return; }
-    if (mainTabsFocused()) { mainTabAccept(); return; }
     if (flixRailFocused()) { flixRailAccept(flix_rail_focus_); return; }
     if (snitchProfileFocused()) { openProfile(); return; }
     if (quick_open_) { quickAccept(); return; }

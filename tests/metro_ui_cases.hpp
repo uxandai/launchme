@@ -243,11 +243,12 @@ int LauncherUiTest::metro(HWND window) {
     if (!app.settings_.shelves_posters || !loadAppSettings().shelves_posters) return 2761;
     app.settings_state_.closeAll(); app.settings_state_.options = false; app.back(); app.showCategory(0); settle();
     if (!app.shelfPosters() || app.cards_.size() < 3) return 2762;
-    // As wide as the square covers would be (so 1.5x as tall), side by side.
-    const float square = carousel::smallSize(app.cards_.size(), app.renderer_.viewport().width, true);
+    // Vertical posters: compact width matching squares, with a balanced 1.4x focused poster.
+    const float poster_mult = carousel::selectedFactor(true);
+    const float square = carousel::smallSize(app.cards_.size(), app.renderer_.viewport().width, true, 1.0f, poster_mult);
     for (size_t i = 0; i < app.cards_.size(); ++i) {
         const auto& card = app.cards_[i];
-        if (std::abs(card.aspect - 2.0f / 3.0f) > 0.001f || std::abs(card.width() - (i == app.selected_ ? 2 : 1) * square) > 1 ||
+        if (std::abs(card.aspect - 2.0f / 3.0f) > 0.001f || std::abs(card.width() - (i == app.selected_ ? poster_mult : 1.0f) * square) > 1 ||
             (i + 1 < app.cards_.size() && app.cards_[i + 1].x < card.x + card.width() - 0.5f)) return 2763;
     }
     if (!app.renderer_.hasPoster(app.selected_) || !capture(L"shelves-posters.png")) return 2764;

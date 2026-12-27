@@ -365,12 +365,16 @@ std::string settingsText(const AppSettings& settings) {
     output << "ui_muted=" << settings.ui_muted << '\n';
     output << "ui_volume=" << std::clamp(settings.ui_volume, 0, 100) << '\n';
     output << "screen_transitions=" << settings.screen_transitions << '\n';
+    output << "screen_bend=" << settings.screen_bend << '\n';
     output << "glass=" << std::clamp(settings.glass, 0.0f, 1.0f) << '\n'
            << "glass_color_level=" << std::clamp(settings.glass_rgb_level, 0.0f, 1.0f) << '\n';
     output << "wallpaper_upscale=" << settings.wallpaper_upscale << '\n';
     output << "artwork_fit=" << (settings.artwork_fit == AppSettings::ArtworkFit::whole ? "whole" :
                                  settings.artwork_fit == AppSettings::ArtworkFit::fill ? "fill" : "smart") << '\n';
     output << "artwork_clarity=" << std::clamp(settings.artwork_clarity, 0.0f, 1.0f) << '\n';
+    output << "backdrop_fade=" << (settings.backdrop_fade == AppSettings::BackdropFade::left ? "left" :
+                                   settings.backdrop_fade == AppSettings::BackdropFade::diagonal ? "diagonal" :
+                                   settings.backdrop_fade == AppSettings::BackdropFade::both ? "both" : "bottom") << '\n';
     output << "backgrounds_4k=" << settings.backgrounds_4k << '\n';
     output << "crt=" << settings.crt << "\ncrt_mask=" << std::clamp(settings.crt_mask, 0, 4)
            << "\ncrt_warp_x=" << settings.crt_warp_x << "\ncrt_warp_y=" << settings.crt_warp_y

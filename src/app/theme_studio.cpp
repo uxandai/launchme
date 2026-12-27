@@ -119,7 +119,20 @@ void Launcher::themeBuildOptions() {
     case theme_ui::Tab::layout: {
         cards(Id::home_layout, Look::layout, L"Układ trybu TV", std::min(static_cast<int>(s.home_layout), home_layout_count - 1), names(home_layouts, home_layout_count));
         cards(Id::tv_corners, Look::corners, L"Rogi w trybie TV", s.tv_square ? 1 : 0, names(corner_shapes, corner_shapes.size()));
-        if (homeTopFits()) cards(Id::home_top, Look::top, L"Pasek u góry", static_cast<int>(s.home_top), names(home_tops, home_tops.size()));
+        if (homeTopFits()) {
+            cards(Id::home_top, Look::top, L"Pasek u góry", static_cast<int>(s.home_top), names(home_tops, home_tops.size()));
+            if (s.home_top == AppSettings::HomeTop::categories) {
+                if (s.home_layout == HomeLayout::psfive) {
+                    toggle(Id::psfive_category_tabs, L"Pasek kategorii", s.psfive_category_tabs);
+                    if (!s.psfive_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
+                } else if (s.home_layout == HomeLayout::metro) {
+                    toggle(Id::metro_category_tabs, L"Pasek kategorii", s.metro_category_tabs);
+                    if (!s.metro_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
+                } else if (s.home_layout == HomeLayout::flix) {
+                    toggle(Id::flix_category_tabs, L"Pasek kategorii", s.flix_category_tabs);
+                }
+            }
+        }
         toggle(Id::home_inside, L"Otwieraj kafle na ekranie głównym", s.home_inside);
         toggle(Id::installed_only, L"Pokaż tylko zainstalowane", !s.show_uninstalled);
         options.back().section = tr(L"Widoczność gier");
@@ -147,11 +160,8 @@ void Launcher::themeBuildOptions() {
         } else if (s.home_layout == HomeLayout::flix) {
             slider(Id::flix_size, L"Rozmiar kafelków Flix", tileSizeLevel(s.flix_size), std::to_wstring(s.flix_size) + L"%");
             toggle(Id::flix_category_all, L"Kafelek „Wszystkie” w rzędach", s.flix_category_all);
-            toggle(Id::flix_category_tabs, L"Pasek kategorii", s.flix_category_tabs);
             toggle(Id::flix_rail, L"Pasek boczny", s.flix_rail);
         } else if (s.home_layout == HomeLayout::metro) {
-            toggle(Id::metro_category_tabs, L"Pasek kategorii", s.metro_category_tabs);
-            if (!s.metro_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
             toggle(Id::metro_3d, L"Efekt 3D", s.metro_3d);
             toggle(Id::metro_light, L"Jasny motyw", s.metro_light);
             toggle(Id::metro_title_corner, L"Tytuł w lewym dolnym rogu", s.metro_title_corner);
@@ -161,8 +171,6 @@ void Launcher::themeBuildOptions() {
             slider(Id::psfive_dim, L"Przyciemnienie tła", s.psfive_dim, percent(s.psfive_dim));
             toggle(Id::psfive_details, L"Szczegóły pod rzędem", s.psfive_details);
             toggle(Id::psfive_summary, L"Krótki opis", s.psfive_summary);
-            toggle(Id::psfive_category_tabs, L"Pasek kategorii", s.psfive_category_tabs);
-            if (!s.psfive_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
         } else if (s.home_layout == HomeLayout::snitch) {
             toggle(Id::snitch_colour_icons, L"Kolorowe ikony", s.snitch_colour_icons);
         } else if (s.home_layout == HomeLayout::blades) {
@@ -244,6 +252,7 @@ void Launcher::themeBuildOptions() {
                 cards(Id::artwork_fit, Look::backdrop, L"Dopasowanie tła gry", static_cast<int>(s.artwork_fit), names(artwork_fits, artwork_fits.size()));
                 slider(Id::artwork_clarity, L"Wyrazistość tła gry", s.artwork_clarity, percent(s.artwork_clarity));
             }
+            cards(Id::backdrop_fade, Look::fade, L"Wygaszanie tła", static_cast<int>(s.backdrop_fade), names(backdrop_fades, backdrop_fades.size()));
             if (s.wallpaper != AppSettings::WallpaperKind::none) {
                 toggle(Id::wallpaper_tiles, L"Pod kategoriami i kaflami bez grafiki", s.wallpaper_tiles);
                 options.back().section = tr(L"Gdzie wyświetlać tapetę");
@@ -336,6 +345,7 @@ void Launcher::themeBuildOptions() {
         cards(Id::search_art, Look::art, L"Grafiki w wyszukiwarce", static_cast<int>(s.search_art), {{tr(artName(0))}, {tr(artName(1))}, {tr(artName(2))}});
         toggle(Id::panel_borders, L"Ramki okien", s.panel_borders);
         toggle(Id::screen_transitions, L"Animacje przejść ekranów", s.screen_transitions);
+        if (s.screen_transitions && !desktop_mode_) toggle(Id::screen_bend, L"Wygięte przejścia ekranów", s.screen_bend);
         toggle(Id::less_motion, L"Mniej ruchu", s.less_motion != 0);
         if (!desktop_mode_) {
             cards(Id::details_mode, Look::details, L"Szczegóły gry", s.details_window ? 1 : 0, {{tr(L"Cała strona")}, {tr(L"W oknie")}});
@@ -389,7 +399,7 @@ void Launcher::themeEnsureVisible() {
     const auto view = renderer_.viewport();
     const theme_ui::Layout layout{view.width, view.height};
     if (state.current() == theme_ui::Tab::looks) { // The focused row of Wyglądy.
-        const float top = layout.lookTop(state.item), bottom = top + (state.item < theme_ui::State::first_saved ? layout.row_h : layout.look_h), room = layout.list().bottom - layout.list().top;
+        const float top = layout.lookTop(state.item), bottom = top + (state.item < theme_ui::State::first_saved ? layout.row_h : layout.look_h) + layout.bottom_pad, room = layout.list().bottom - layout.list().top;
         if (top < state.scroll) state.scroll = top;
         else if (bottom > state.scroll + room) state.scroll = bottom - room;
         state.scroll = std::clamp(state.scroll, 0.0f, layout.scrollLimit(state));
@@ -399,7 +409,7 @@ void Launcher::themeEnsureVisible() {
     const int row = std::clamp(state.row, 0, static_cast<int>(state.options.size()) - 1);
     const auto& option = state.options[static_cast<size_t>(row)];
     const float y = layout.optionTop(state.options, row);
-    const float top = y - layout.headingHeight(option), bottom = y + layout.optionHeight(option);
+    const float top = y - layout.headingHeight(option), bottom = y + layout.optionHeight(option) + layout.bottom_pad;
     const float room = layout.list().bottom - layout.list().top;
     if (top < state.scroll) state.scroll = top;
     else if (bottom > state.scroll + room) state.scroll = bottom - room;
@@ -602,12 +612,13 @@ void Launcher::themeRefreshHome(bool black) {
 // first row for the home's own tiles, the library for fonts, the tile without art for the wallpaper; the home otherwise.
 int Launcher::themeWantedExample() const {
     const auto& state = theme_;
-    if (state.current() == theme_ui::Tab::wallpaper) return 4; // The wallpaper shows behind a tile without art.
     if (state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return 0;
     const auto id = state.options[static_cast<size_t>(state.row)].id;
+    if (id == Id::wallpaper_pick || id == Id::wallpaper_tiles || id == Id::wallpaper_snitch ||
+        id == Id::wallpaper_menus || id == Id::wallpaper_artwork) return 4; // Custom wallpaper shows behind a tile without art.
     if (id == Id::shelves_category_all || id == Id::flix_category_all) return 1;
     if (id == Id::home_tiles || id == Id::add_game_tile || id == Id::screenshots_tile || id == Id::glance_tile || id == Id::music_tile) return 3;
-    return id == Id::font ? 2 : 0;
+    return (id == Id::font || id == Id::tv_text) ? 2 : 0;
 }
 
 void Launcher::themeSyncExample() {
@@ -921,7 +932,8 @@ bool Launcher::themeOverlayFocused() const {
     const auto& state = theme_;
     if (!state.open || desktop_mode_ || state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return false;
     const auto id = state.options[static_cast<size_t>(state.row)].id;
-    return id == Id::guide_overlay || id == Id::overlay_key || id == Id::overlay_pad;
+    return id == Id::guide_overlay || id == Id::overlay_key || id == Id::overlay_pad ||
+           id == Id::opacity || id == Id::fade || id == Id::glass || id == Id::glass_colour || id == Id::glass_colour_level;
 }
 
 // The bottom bar's item behind the focused "Paski" option (0 for none): the preview shows the bar while it is

@@ -118,7 +118,7 @@
     void screenshotsAccept();
     void screenshotsShow(const std::string& id);
     bool screenshotsBack();
-    void screenshotsKey(WPARAM key);
+    bool screenshotsKey(WPARAM key);
     void screenshotsClick(float x, float y);
     void screenshotsHover(float x, float y);
     void screenshotsWheel(int delta);
@@ -235,7 +235,7 @@
     void settingsMode(bool basic);
     void settingsKeepBasic();
     // "Pasek u góry" (src/app/main_tabs.cpp): the launcher's own tabs, the category beside them, the page behind Więcej.
-    int main_tab_focus_ = main_tabs::no_focus, main_more_ = 0;
+    int main_tab_focus_ = main_tabs::no_focus, main_more_ = 0, screen_slide_dir_ = 0;
     bool homeTopFits() const;
     bool mainTabs() const;            // Switched on, in a layout that takes them.
     bool homeCategoriesOff() const;   // The layout's own strip or tabs give way (tabs, or nothing at the top).

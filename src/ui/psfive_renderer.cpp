@@ -29,8 +29,9 @@ void Renderer::drawPsfiveBackdrop(float opened) {
         if (SUCCEEDED(factory_->CreateRectangleGeometry(D2D1::RectF(0, 0, width, height), all.GetAddressOf())) && frostCapture(all.Get(), 18))
             frostDraw(all.Get(), opened);
     }
+    const bool custom_fade = context_->psfive && backdrop_fade_mode_ != AppSettings::BackdropFade::bottom;
     // The left side darker, under the logo and buttons: legible over any picture.
-    {
+    if (!custom_fade || backdrop_fade_mode_ == AppSettings::BackdropFade::both) {
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
         Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> side;
         const D2D1_GRADIENT_STOP side_stops[] = {{0, D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.55f)}, {0.45f, D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.22f)},
@@ -43,10 +44,12 @@ void Renderer::drawPsfiveBackdrop(float opened) {
         }
     }
     if (psfive_shade_) {
+        const float bottom_mult = custom_fade && backdrop_fade_mode_ != AppSettings::BackdropFade::both ? 0.55f : 1.0f;
         psfive_shade_->SetEndPoint(D2D1::Point2F(0, height));
-        psfive_shade_->SetOpacity(artworkShade());
+        psfive_shade_->SetOpacity(artworkShade() * bottom_mult);
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), psfive_shade_.Get());
     }
+    if (custom_fade) drawBackdropDirectionFade(artworkShade());
     if (context_->psfive_dim > 0.003f) { // Settings → PSfive → Przyciemnienie tła.
         brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, context_->psfive_dim * 0.8f));
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
@@ -358,10 +361,13 @@ void Renderer::drawPsfiveMoreMenu() {
 // has none. It rises with the buttons over the quick bar and fades with a new focus.
 void Renderer::drawPsfiveLogo(float lift) {
     if (selected_ >= cards_->size() || !isGame((*cards_)[selected_].game)) return;
-    const float width = viewport_.width, bottom = psfive_layout::logoBottom(viewport_.height, lift, context_->psfive_raise, context_->psfive_summary_shown);
-    const float left = psfive_layout::anchorX(context_->psfive_scale);
+    const float width = viewport_.width, scale = context_->psfive_scale;
+    const float bottom = psfive_layout::logoBottom(viewport_.height, lift, context_->psfive_raise, context_->psfive_summary_shown, scale);
+    const float left = psfive_layout::anchorX(scale);
+    const float tile_clear = context_->psfive_raise < 1.0f ? psfive_layout::row_top + psfive_layout::focus_tile * scale + (scale > 1.01f ? 76.0f : 56.0f) : 0.0f;
+    const float max_h = tile_clear > 0.0f ? std::min(psfive_layout::logo_height, std::max(72.0f, bottom - tile_clear)) : psfive_layout::logo_height;
     const float fade = smoothFade(detail_) * (1.0f - smoothFade(context_->quick_progress));
-    if (auto box = cornerLogoRect(std::min(psfive_layout::logo_width, width * 0.4f), psfive_layout::logo_height, left, bottom); !context_->title_text && box) {
+    if (auto box = cornerLogoRect(std::min(psfive_layout::logo_width, width * 0.4f), max_h, left, bottom); !context_->title_text && box) {
         const float w = box->right - box->left;
         const float shift = (1.0f - fade) * 8.0f;
         drawCornerLogo(D2D1::RectF(left, box->top + shift, left + w, box->bottom + shift)); // Left-aligned instead of right.
@@ -421,7 +427,7 @@ void Renderer::drawPsfiveSummary(float lift) {
     const float left = psfive_layout::anchorX(context_->psfive_scale);
     const float width = std::min(psfive_layout::summary_width, viewport_.width - left - 64);
     const auto summary = shortSummary(context_->psfive_summary, width, psfive_summary_font_.Get(), 2);
-    const float top = psfive_layout::summaryTop(viewport_.height, lift, context_->psfive_raise) + (1.0f - fade) * 8.0f;
+    const float top = psfive_layout::summaryTop(viewport_.height, lift, context_->psfive_raise, context_->psfive_scale) + (1.0f - fade) * 8.0f;
     paragraph(summary, left + 1, top + 1.5f, width, psfive_summary_font_.Get(), D2D1::ColorF(0, 0, 0, 0.55f * fade), 2);
     paragraph(summary, left, top, width, psfive_summary_font_.Get(), gray(0.97f, fade), 2);
 }

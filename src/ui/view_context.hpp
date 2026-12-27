@@ -302,6 +302,8 @@ struct ViewContext {
     int launcher_fps_value = 0;
     ScreenMode screen = ScreenMode::shelves;
     float screen_transition = 1; // 1 = settled; 0..1 = the new screen fades in, rising from 98%.
+    bool screen_bend = false;    // Optional classic curved edge bow during screen transitions.
+    int screen_slide_dir = 0;    // -1 / +1 when stepping between top-bar main tabs.
     // motion_renderer.cpp. fade_serial: another number, and the last frame fades out over this one (a closed window,
     // another screen or category); keep_frame: Windows keeps each frame for that. press_seconds: since the last press.
     uint32_t fade_serial = 0;

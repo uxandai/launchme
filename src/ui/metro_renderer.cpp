@@ -153,7 +153,7 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
     // The pages beside the current one recede (dimmed with the eased page position), so it is clear
     // which page the arrows act on even without the 3D effect.
     const float away = std::clamp(std::abs(static_cast<float>(info.page) - context_->metro_tab), 0.0f, 1.0f);
-    const float transparency = card.opacity * (0.9f + 0.1f * emphasis) * (1.0f - 0.55f * away);
+    const float transparency = card.opacity * (1.0f - 0.55f * away);
     // A tile is a picture with light words on it, in the light interface too; its outline is the page's.
     std::optional<OwnColours> own(std::in_place, *this);
     const bool light_page = metroLight() || light_;

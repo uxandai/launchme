@@ -68,10 +68,16 @@ struct Layout {
     float bottom() const { return height - foot; }
 
     // ---- The row of games ----
-    float rowHeight() const { return std::clamp((bottom() - top) * 0.47f, 190.0f, 420.0f); }
-    float posterAspect() const { return art == Art::squares ? 1.0f : art == Art::landscape ? 1.48f : 2.0f / 3.0f; }
+    float rowHeight() const {
+        if (art == Art::landscape) return std::clamp((bottom() - top) * 0.37f, 180.0f, 290.0f);
+        return std::clamp((bottom() - top) * 0.47f, 190.0f, 420.0f);
+    }
+    float posterAspect() const { return art == Art::squares ? 1.0f : art == Art::landscape ? 16.0f / 9.0f : 2.0f / 3.0f; }
     float poster() const { return rowHeight() * posterAspect(); }
-    float wide() const { return std::max(poster() * 1.15f, std::min(rowHeight() * 16.0f / 9.0f, room() * 0.62f)); }
+    float wide() const {
+        if (art == Art::landscape) return std::min(room() * 0.56f, std::max(poster() * 1.28f, rowHeight() * 2.1f));
+        return std::max(poster() * 1.15f, std::min(rowHeight() * 16.0f / 9.0f, room() * 0.62f));
+    }
     // The focused card stands at the left; the ones before it have gone under the edge.
     void row(size_t index, size_t selected, float& x, float& y, float& size, float& aspect) const {
         const float step = poster() + gap;
@@ -92,13 +98,13 @@ struct Layout {
     // ---- The grids ----
     static constexpr float name = 34; // Under a tile: its name.
     int columns() const {
-        const float target = kind == Kind::tiles ? 178.0f : art == Art::landscape ? 276.0f : art == Art::squares ? 188.0f : 172.0f;
+        const float target = kind == Kind::tiles ? 178.0f : art == Art::landscape ? 340.0f : art == Art::squares ? 188.0f : 172.0f;
         return std::max(2, static_cast<int>((room() + gap) / (target + gap)));
     }
     float cellWidth() const { return (room() - gap * static_cast<float>(columns() - 1)) / static_cast<float>(columns()); }
     float cellHeight() const {
         if (kind == Kind::tiles || art == Art::squares) return cellWidth();
-        if (art == Art::landscape) return cellWidth() * 215.0f / 460.0f;
+        if (art == Art::landscape) return cellWidth() * 9.0f / 16.0f;
         return cellWidth() * 1.5f;
     }
     float rowStep() const { return cellHeight() + (kind == Kind::tiles ? name + 14 : gap + 4); }

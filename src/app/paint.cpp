@@ -122,6 +122,9 @@ void Launcher::paint(bool overlay) {
     context.glance_key = glance_device == HintDevice::keyboard ? L"G" : glance_device == HintDevice::playstation ? L"R2" :
                         glance_device == HintDevice::nintendo ? L"ZR" : L"RT";
     context.screen_transition = screen_transition_;
+    context.screen_bend = settings_.screen_bend;
+    context.screen_slide_dir = screen_transition_ < 0.999f ? screen_slide_dir_ : 0;
+    if (screen_transition_ >= 0.999f) screen_slide_dir_ = 0;
     if (!overlay) fadeWindows();
     context.fade_serial = fade_serial_;
     context.motion_enabled = !overlay && fadesWanted();
@@ -728,9 +731,11 @@ void Launcher::paint(bool overlay) {
         // The logo's place over the row: raised or large tiles push it up (drawHero).
         const auto view = renderer_.viewport();
         const float inset = categoryRailActive() ? category_rail::Layout{view.width, view.height}.right() : 0;
-        const bool fixed_row = !categoryRailActive() && category_ == 0 && carousel::fitsFixedRow(cards_.size(), view.width - inset, shelfScale());
+        const bool shelf_posters = shelfPosters();
+        const float selected_mult = carousel::selectedFactor(shelf_posters);
+        const bool fixed_row = !categoryRailActive() && category_ == 0 && carousel::fitsFixedRow(cards_.size(), view.width - inset, shelfScale(), selected_mult);
         const float tile = shelfSteamRow() ? carousel::steam_row::height * shelfScale() :
-            2 * carousel::smallSize(cards_.size(), view.width - inset, fixed_row, shelfScale()) / (shelfPosters() ? 2.0f / 3.0f : 1.0f);
+            selected_mult * carousel::smallSize(cards_.size(), view.width - inset, fixed_row, shelfScale(), selected_mult) / (shelf_posters ? 2.0f / 3.0f : 1.0f);
         context.shelf_top = carousel::bottom(view.height, settings_.shelves_lift, tile) - tile;
         context.logo_center = settings_.shelves_logo_center;
     }

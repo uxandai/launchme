@@ -297,7 +297,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(false); // Temporarily disabled: heavy GPU load.
-    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity);
+    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity, settings_.backdrop_fade);
     setBackgrounds4k(settings_.backgrounds_4k);
     noteScreen();
     renderer_.setTileShape(settings_.tile_shape);
@@ -508,12 +508,14 @@ void Launcher::snapCardsForTransition() {
     const bool grid = gridScreen(screen_);
     const bool rail = categoryRailActive();
     const float shelf_inset = rail ? category_rail::Layout{view.width, view.height}.right() : 0;
+    const bool shelf_posters = shelfPosters();
+    const float shelf_selected_mult = carousel::selectedFactor(shelf_posters);
     // Ostatnio grane fits on one line while its tiles keep their size (8 games and Wszystkie); with more
     // (Glance, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
-    const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset, shelfScale());
+    const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset, shelfScale(), shelf_selected_mult);
     const bool xmb = xmbActive(), flix = flixActive(), metro = metroActive(), psfive = psfiveActive(), list = libraryList();
     const bool psfive_buttons = psfive && (psfiveActions() || psfiveTopFocused() || psfiveDetailsShown());
-    const float shelf_aspect = shelfPosters() ? 2.0f / 3.0f : 1.0f;
+    const float shelf_aspect = shelf_posters ? 2.0f / 3.0f : 1.0f;
     const bool mist = mistTop();
     const auto* banner = mist && shelfWideCard(selected_) ? art_.find(gameKey(cards_[selected_].game)) : nullptr;
     const mist_layout::Row mist_row{view.height, settings_.mist_compact, banner && (banner->landscape || banner->hero)};
@@ -525,7 +527,7 @@ void Launcher::snapCardsForTransition() {
     const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
         library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
     const float compact_size = grid ? grid_layout::cell(grid_width, grid_columns) :
-                               carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row, shelfScale());
+                               carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row, shelfScale(), shelf_selected_mult);
     for (size_t i = 0; i < cards_.size(); ++i) {
         auto& card = cards_[i];
         float target_size = 0, target_x = 0, target_y = 0, delay = 0, aspect = 1;
@@ -568,12 +570,12 @@ void Launcher::snapCardsForTransition() {
             target_y = grid_layout::top(i, grid_width, grid_scroll_, true, grid_columns, grid_head);
             aspect = 2.0f / 3.0f;
         } else {
-            target_size = grid ? compact_size : (i == selected_ ? 2 * compact_size : compact_size) / shelf_aspect;
+            target_size = grid ? compact_size : (i == selected_ ? shelf_selected_mult * compact_size : compact_size) / shelf_aspect;
             target_x = grid ? grid_start + grid_layout::left(grid_width, i, grid_columns) :
-                       shelf_inset + carousel::left(i, selected_, cards_.size(), view.width - shelf_inset, fixed_row, shelfScale());
+                       shelf_inset + carousel::left(i, selected_, cards_.size(), view.width - shelf_inset, fixed_row, shelfScale(), shelf_selected_mult);
             if (!grid) aspect = shelf_aspect;
             target_y = grid ? grid_layout::top(i, grid_width, grid_scroll_, false, grid_columns, grid_head) :
-                       carousel::bottom(view.height, settings_.shelves_lift, 2 * compact_size / shelf_aspect) - target_size - (quick_open_ ? 100.0f : 0.0f);
+                       carousel::bottom(view.height, settings_.shelves_lift, shelf_selected_mult * compact_size / shelf_aspect) - target_size - (quick_open_ ? 100.0f : 0.0f);
             if (mist && !grid) {
                 target_size = mist_row.size();
                 aspect = mist_row.aspect(i == selected_);
@@ -741,9 +743,11 @@ void Launcher::tick() {
     const bool grid = gridScreen(screen_);
     const bool rail = categoryRailActive();
     const float shelf_inset = rail ? category_rail::Layout{view.width, view.height}.right() : 0;
+    const bool shelf_posters = shelfPosters();
+    const float shelf_selected_mult = carousel::selectedFactor(shelf_posters);
     // Ostatnio grane fits on one line while its tiles keep their size (8 games and Wszystkie); with more
     // (Glance, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
-    const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset, shelfScale());
+    const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset, shelfScale(), shelf_selected_mult);
     const bool glance_motion = tickGlance(dt);
     const bool screenshots_motion = tickScreenshots(dt);
     const bool companion_motion = tickCompanion(dt);
@@ -781,7 +785,7 @@ void Launcher::tick() {
     // The buttons or the top bar have the focus: the focused tile keeps its size, not its outline.
     const bool psfive_buttons = psfive && (psfiveActions() || psfiveTopFocused() || psfiveDetailsShown());
     // Shelves of posters: 2:3 cards as wide as the square covers (so 1.5x as tall).
-    const float shelf_aspect = shelfPosters() ? 2.0f / 3.0f : 1.0f;
+    const float shelf_aspect = shelf_posters ? 2.0f / 3.0f : 1.0f;
     const bool mist = mistTop();
     // Let quick navigation pass without widening each poster in turn.
     const auto* banner = mist && library_focus_age_ >= 0.16f && shelfWideCard(selected_) ? art_.find(gameKey(cards_[selected_].game)) : nullptr;
@@ -795,7 +799,7 @@ void Launcher::tick() {
     const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
         library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
     const float compact_size = grid ? grid_layout::cell(grid_width, grid_columns) :
-                               carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row, shelfScale());
+                               carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row, shelfScale(), shelf_selected_mult);
     const float ease_x = ease(dt, 12.0f), ease_size = ease(dt, 10.5f), ease_opacity = ease(dt, 8.0f), ease_cover = ease(dt, 7.0f);
     const auto entrance = settings_.tile_entrance;
     // A move while the tiles still grow in (the grow entrance places them at their targets, which a
@@ -938,12 +942,12 @@ void Launcher::tick() {
             aspect = 2.0f / 3.0f;
             delay = std::min<size_t>(i, 10) * 0.035f;
         } else {
-            target_size = grid ? compact_size : (i == selected_ ? 2 * compact_size : compact_size) / shelf_aspect;
+            target_size = grid ? compact_size : (i == selected_ ? shelf_selected_mult * compact_size : compact_size) / shelf_aspect;
             target_x = grid ? grid_start + grid_layout::left(grid_width, i, grid_columns) :
-                       shelf_inset + carousel::left(i, selected_, cards_.size(), view.width - shelf_inset, fixed_row, shelfScale());
+                       shelf_inset + carousel::left(i, selected_, cards_.size(), view.width - shelf_inset, fixed_row, shelfScale(), shelf_selected_mult);
             if (!grid) aspect = shelf_aspect;
             target_y = grid ? grid_layout::top(i, grid_width, grid_scroll_, false, grid_columns, grid_head) :
-                       carousel::bottom(view.height, settings_.shelves_lift, 2 * compact_size / shelf_aspect) - target_size - (quick_open_ ? 100.0f : 0.0f);
+                       carousel::bottom(view.height, settings_.shelves_lift, shelf_selected_mult * compact_size / shelf_aspect) - target_size - (quick_open_ ? 100.0f : 0.0f);
             if (mist && !grid) {
                 target_size = mist_row.size();
                 aspect = mist_row.aspect(i == selected_);

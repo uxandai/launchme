@@ -171,9 +171,16 @@ void Launcher::settingsMove(int amount) {
             return;
         }
         const bool back = settings_state_.backFocused() || settings_state_.pageBackFocused(), mode = settings_state_.modeFocused();
-        if (settings_state_.modeFocused()) { // The switch beside the heading: Down to the rows.
-            if (amount < 0) { navigationBoundary(); return; }
+        if (settings_state_.modeFocused()) { // The switch beside the heading: Down to the rows, Up to the main tabs.
+            if (amount < 0) {
+                if (mainTabsReady()) { settings_state_.mode_focused = false; mainTabFocus(mainTabIndex()); audio_.navigate(); return; }
+                navigationBoundary(); return;
+            }
             settings_state_.enter(static_cast<int>(settings_rows_.size()));
+        } else if (amount < 0 && !settings_state_.options && !settings_state_.backFocused() && !settings_state_.pageBackFocused() &&
+                   settings_ui::nextCategory(settings_state_.category, -1) == settings_state_.category && mainTabsReady()) {
+            // Up from the first category goes straight to the top tab bar in one press (Esc/B leaves Settings).
+            mainTabFocus(mainTabIndex()); audio_.navigate(); return;
         } else if (amount < 0 && settings_state_.options && row == 0 && settingsModeShown()) {
             settings_state_.options = false;
             settings_state_.mode_focused = true;
@@ -181,6 +188,7 @@ void Launcher::settingsMove(int amount) {
         } else
         settings_state_.move(amount, static_cast<int>(settings_rows_.size()));
         if (previous == settings_state_.category && row == settings_state_.row() && !mode && back == (settings_state_.backFocused() || settings_state_.pageBackFocused())) {
+            if (amount < 0 && mainTabsReady()) { settings_state_.back_focused = false; mainTabFocus(mainTabIndex()); audio_.navigate(); return; }
             navigationBoundary(); return;
         }
         if (settings_state_.category != previous) buildSettingsRows();
@@ -209,7 +217,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(false); // Temporarily disabled: heavy GPU load.
-    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity);
+    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity, settings_.backdrop_fade);
     setBackgrounds4k(settings_.backgrounds_4k);
     noteScreen();
     renderer_.setTileShape(settings_.tile_shape);

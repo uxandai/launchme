@@ -35,7 +35,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                  glow_level, cover_art_glow, glass_sweep, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, identify_in_background, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
                  // Settings 2.0.
                   glass, input_hints, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
-                  steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, glance,
+                  steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, screen_bend, glance,
                   // Towarzyszka (Asystent).
                   companion, companion_assets, companion_look, companion_model, companion_token, companion_host, companion_test,
                   companion_voice, companion_voice_key, companion_voice_model, companion_voice_style, companion_voice_test,
@@ -207,7 +207,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    emulation_launch_intro, emulation_intros_folder,
                    exit_animation, exit_color, boot_logo, tv_text, less_motion, quick_bar_fold, launch_centre, launch_status,
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
-                   wallpaper_upscale, backgrounds_4k, artwork_fit, artwork_clarity,
+                   wallpaper_upscale, backgrounds_4k, artwork_fit, artwork_clarity, backdrop_fade,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
                    ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_keys, ui_sound_jingles, ui_sound_packs,
                    sound_themes, sound_theme, sound_themes_more, sound_themes_retry,
@@ -437,6 +437,8 @@ inline constexpr std::array<const wchar_t*, 6> achievement_place_names{trKey(L"P
                                                                        trKey(L"Prawy górny róg"), trKey(L"Na górze pośrodku"), trKey(L"Lewy górny róg")};
 // Indexed like AppSettings::ArtworkFit.
 inline constexpr std::array<const wchar_t*, 3> artwork_fits{trKey(L"Automatycznie"), trKey(L"Cały obraz"), trKey(L"Wypełnij ekran")};
+// Indexed like AppSettings::BackdropFade.
+inline constexpr std::array<const wchar_t*, 4> backdrop_fades{trKey(L"Z dołu"), trKey(L"Z lewej"), trKey(L"Po skosie"), trKey(L"Z dołu i z lewej")};
 inline constexpr std::array<const wchar_t*, 2> search_looks{trKey(L"Lista z podglądem"), trKey(L"Duże okładki")}; // AppSettings::SearchLook.
 inline constexpr std::array<const wchar_t*, 3> search_arts{trKey(L"Kwadratowe okładki"), trKey(L"Pionowe plakaty"), trKey(L"Poziome kafle")};
 // Indexed like AppSettings::OverlayKey and AppSettings::OverlayPad.

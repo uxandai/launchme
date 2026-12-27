@@ -18,6 +18,15 @@ void Renderer::drawSnitch() {
         brush(gray(0.05f, 0.42f));
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     }
+    if (backdrop_fade_mode_ != AppSettings::BackdropFade::bottom) {
+        if (backdrop_fade_mode_ == AppSettings::BackdropFade::both && backdrop_fade_) {
+            backdrop_fade_->SetEndPoint(D2D1::Point2F(0, height));
+            backdrop_fade_->SetOpacity(0.55f);
+            target_->FillRectangle(D2D1::RectF(0, 0, width, height), backdrop_fade_.Get());
+            backdrop_fade_->SetOpacity(1.0f);
+        }
+        drawBackdropDirectionFade(0.85f);
+    }
     beginScreenForeground();
 
     // Profile shortcut: the same Widgets destination as the dock, available without downloaded art.
