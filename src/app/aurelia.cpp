@@ -572,6 +572,8 @@ void Launcher::aureliaOperation(aurelia::Request request, const Game& game) {
             else app.aureliaCloudSettled(request.app);
         }
         if (transfer) app.aureliaInstallEnded(request.app, reply);
+        if (reply.ok && (request.command == C::install || request.command == C::install_resume) && !game.installed)
+            app.markCompletedInstall(game);
         const bool told = app.gogInstallOpen() && app.gog_install_ui_.aurelia && app.gog_install_ui_.game.app_id == request.app; // Its card says it.
         if (reply.ok && transfer) app.downloadFinished(game.name, &game);
         else if (!told && !reply.ok && !reply.cancelled && aurelia::text(reply.data, "type") != "cancelled") app.showNotification(NotificationKind::error, L"Aurelia · " + game.name, reply.error);

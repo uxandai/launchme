@@ -46,8 +46,10 @@ int LauncherUiTest::transferSettings(HWND window) {
     const auto entry = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const Row& r) { return r.control == Control::page && r.page == Page::transfer; });
     if (entry == app.settings_rows_.end()) return 11001;
     // Games another launcher's player added by hand (never this computer's own ones).
-    app.transfer_.foreign_scan = [] {
-        return std::vector<foreign_games::Found>{{"Bottles", L"Worms", "/usr/bin/bottles-cli", L"run -b \"Gry\" -p \"Worms\"", {}}, {"Heroic", L"Ship of Harkinian", "/games/soh.appimage", {}, {}}};
+    app.transfer_.foreign_scan = [config] {
+        return std::vector<foreign_games::Found>{
+            {"Bottles", L"Worms", (config / L"bottles-cli").wstring(), L"run -b \"Gry\" -p \"Worms\"", {}},
+            {"Heroic", L"Ship of Harkinian", (config / L"soh.appimage").wstring(), {}, {}}};
     };
     app.openSettingsPage(Page::transfer);
     if (app.transfer_.job != TJob::measuring || !idle() || app.transfer_.sizes.size() != profile_transfer::parts.size() ||

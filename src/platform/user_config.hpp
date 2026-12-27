@@ -90,6 +90,7 @@ struct AppSettings {
     std::unordered_set<std::string> enabled_pc_sources;
     bool steam_enabled = true;
     // Szczegóły → "…" → Konto Steam: a game's chosen account (app id → SteamID64); absent: the default.
+    std::map<std::string, std::string> epic_launch_accounts; // App name to preferred account ID. Absent means automatic.
     std::map<std::string, uint64_t> steam_launch_accounts; // Ustawienia → Biblioteka → Steam: off hides its games, shortcuts and collections.
     // Opcje uruchamiania → Uruchamianie: a game started through a plugin launch provider instead of the
     // store's own path (Steam app id → plugin id); absent: the normal path.
@@ -256,6 +257,7 @@ struct AppSettings {
     bool mist_expand = false;
     bool mist_text = false;
     bool mist_compact = false;
+    bool mist_summary = true;
     bool xmb_text = false;
     bool xmb_lower = false;
     bool xmb_compact = false;
@@ -287,7 +289,7 @@ struct AppSettings {
     enum class SearchArt { square, poster, landscape };
     SearchArt search_art = SearchArt::square;
     enum class SearchLook { list, covers };
-    SearchLook search_look = SearchLook::list; // Szukaj: a list with a preview, or large covers with a list of actions.
+    SearchLook search_look = SearchLook::list; // Szukaj: a list with a preview or full-width covers.
     // Tryb TV: the view (library_view::View's saved number) of a console's, a collection's and a
     // publisher's or developer's library until it gets its own (Interfejs → Widoki biblioteki).
     int default_view_console = 0, default_view_collection = 0, default_view_studio = 0, default_view_pc = 0, default_view_all = 0;
@@ -615,8 +617,8 @@ struct AppSettings {
     bool hide_home_game_background = false;
     bool hide_details_game_background = false;
     // Interfejs → Tło i szkło: spatial upscaler for non-4K backgrounds and wallpapers in Tryb TV
-    // (AMD FSR 1.0 EASU + RCAS on Windows, 5-tap Catmull-Rom + CAS on Linux).
-    bool wallpaper_upscale = true;
+    // (AMD FSR 1.0 EASU + RCAS on Windows, 5-tap Catmull-Rom + CAS on Linux). Temporarily off by default.
+    bool wallpaper_upscale = false;
     // Interfejs → Tło i szkło → Tła gier: a picture of another shape than the screen shown whole (its edge fades into
     // the page), cropped to fill the screen, or filling it only when little is lost (artwork_fit.hpp: 21:9 screens);
     // and how clear it is, 0..1 (0.5: the pictures and shades as they are made).
@@ -686,12 +688,16 @@ struct AppSettings {
     bool snitch_colour_icons = false;
     // The side panel (src/app/side_panel.cpp): everything of the bottom bar in the drawer, with its sections as icons at
     // its edge; the icons on the inner side instead of the screen's edge.
-    bool panel_combined = false, panel_icons_left = false;
+    bool panel_combined = false, panel_icons_left = true;
     // Szczegóły gry in the TV mode: a card over the blurred home instead of a whole page.
     bool details_window = false;
     bool settings_icons_top = false; // Ustawienia of Tryb TV: the categories as a row of tiles over the list.
     uint32_t glass_rgb = 0;       // Odcień szkła: a light colour over every glass pane; 0: none.
     float glass_rgb_level = 0.4f; // How much of it.
+    enum class BladeShape { classic, arc, straight };
+    enum class BladeArt { posters, squares, landscape };
+    BladeShape blade_shape = BladeShape::classic;
+    BladeArt blades_art = BladeArt::posters;
     bool blades_categories = false; // Blades: the categories as a strip at the top too.
     // Blades: which tiles stand under the games, and on the player's page.
     bool blades_library = true, blades_stores = true, blades_downloads = true, blades_shots = true, blades_glance = true, blades_assistant = true, blades_music = true;
@@ -720,6 +726,7 @@ struct AppSettings {
     std::vector<std::filesystem::path> screenshots_extra; // More folders the gallery shows (Minecraft's, an emulator's).
     bool screenshots_steam = true;
     bool screenshots_tile = false;          // Opt-in TV home tile (like add_game_tile); bottom bar is on by default.
+    bool glance_tile = false;               // Opt-in TV home tile for Glance (when Glance is enabled).
     bool screenshots_bar = true;
     bool shortcuts_direct = false; // Desktop and menu shortcuts start the game itself, not Launchme (game_links.cpp).
     // Bitmask of optional items shown on Tryb TV's bottom quick bar (quick_menu::bar_item).

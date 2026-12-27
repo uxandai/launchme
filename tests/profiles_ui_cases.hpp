@@ -197,8 +197,7 @@ int LauncherUiTest::profiles(HWND window) {
     app.modalKey(VK_RETURN, false); // The owner, who has a PIN.
     if (!app.profiles_.sign_in.pin) return 9925;
     for (const char digit : {'1', '1', '1', '1'}) app.modalKey(static_cast<WPARAM>(digit), false);
-    app.modalKey(VK_RETURN, false);
-    if (!app.signInOpen() || app.profiles_.sign_in.message.empty() || ::profiles::load(root).store.wrong_pins != 1) return 9926; // Counted on disk.
+    if (!app.signInOpen() || app.profiles_.sign_in.message.empty() || ::profiles::load(root).store.wrong_pins != 1) return 9926; // Auto-checked on 4th digit and counted on disk.
     app.modalKey('2', false); app.modalKey('5', false);
     if (!capture(L"profiles-pin.png")) return 9927;
     {
@@ -206,12 +205,11 @@ int LauncherUiTest::profiles(HWND window) {
         const auto layout = sign_in::layoutOf(view.width, view.height, app.signInView());
         const auto key = layout.key(7); // 8, by the mouse.
         app.click((key.left + 5 + (key.right - key.left) / 2) * view.scale, (key.top + key.bottom) * 0.5f * view.scale, false);
+        if (app.profiles_.sign_in.typed != "258") return 9928;
         const auto zero = layout.key(sign_in::key_zero);
         app.click((zero.left + zero.right) * 0.5f * view.scale, (zero.top + zero.bottom) * 0.5f * view.scale, false);
     }
-    if (app.profiles_.sign_in.typed != "2580") return 9928;
-    app.modalKey(VK_RETURN, false);
-    if (app.signInOpen() || restarts || !app.profileAllows(::profiles::Action::play)) return 9929; // Their data was open already.
+    if (app.signInOpen() || restarts || !app.profileAllows(::profiles::Action::play)) return 9929; // Auto-accepted on 4th digit; their data was open already.
     // Somebody else: a ticket and a restart, never this process.
     app.openSignIn(); app.modalKey(VK_RIGHT, false); app.modalKey(VK_RETURN, false);
     if (restarts != 1 || app.profiles_.current != "owner") return 9930;
@@ -284,7 +282,6 @@ int LauncherUiTest::profiles(HWND window) {
         app.updateAction();
         if (!app.signInOpen() || app.whatsNewOpen()) return 9958;
         for (const char digit : {'2', '5', '8', '0'}) app.modalKey(static_cast<WPARAM>(digit), false);
-        app.modalKey(VK_RETURN, false);
         if (app.signInOpen() || !app.whatsNewOpen()) return 9959;
         app.closeWhatsNew();
         app.update_.available.reset(); app.app_version_ = version;

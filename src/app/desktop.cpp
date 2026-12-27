@@ -139,19 +139,24 @@ void Launcher::buildDesktopSidebar() {
         return entry;
     };
     size_t all = 0, all_installed = 0;
-    std::vector<const Game*> played;
+    struct RecentPick { const Game* game; uint64_t install_rank; };
+    std::vector<RecentPick> played;
     for (const auto& game : grouped_library_) {
         if (!shown(game)) continue;
         ++all;
         if (game.installed) ++all_installed;
-        if (game.last_played != 0 && !recentHidden(game)) played.push_back(&game);
+        const uint64_t rank = completedInstallRank(game);
+        if ((game.last_played != 0 || rank > 0) && !recentHidden(game)) played.push_back({&game, rank});
     }
-    // Ostatnio grane: the last three played, as shortcuts (and Kontynuuj grę above Wszystkie gry).
+    // Ostatnio grane: the last three played (or freshly installed this session), as shortcuts (and Kontynuuj grę above Wszystkie gry).
     const size_t recent_count = std::min<size_t>(3, played.size());
     std::partial_sort(played.begin(), played.begin() + static_cast<std::ptrdiff_t>(recent_count), played.end(),
-                      [](const Game* a, const Game* b) { return a->last_played > b->last_played; });
+                      [](const RecentPick& a, const RecentPick& b) {
+                          if (a.install_rank != b.install_rank) return a.install_rank > b.install_rank;
+                          return a.game->last_played > b.game->last_played;
+                      });
     desktop_recent_games_.clear();
-    for (size_t i = 0; i < recent_count; ++i) desktop_recent_games_.push_back(*played[i]);
+    for (size_t i = 0; i < recent_count; ++i) desktop_recent_games_.push_back(*played[i].game);
     const auto favorites = desktopFavoriteGames();
     {
         auto& entry = add(EntryKind::all, Group::library, "all", tr(L"Wszystkie gry"), all, glyph::library);
@@ -182,7 +187,7 @@ void Launcher::buildDesktopSidebar() {
         auto& entry = add(EntryKind::game, Group::recent, "game:" + key, game.name, 0, glyph::game);
         entry.game = std::move(key);
         entry.running = sessionState(game) == SessionState::running;
-        entry.detail = entry.running ? std::wstring(tr(L"W grze")) : playedWhen(game.last_played);
+        entry.detail = entry.running ? std::wstring(tr(L"W grze")) : game.last_played ? playedWhen(game.last_played) : std::wstring(tr(L"Zainstalowana"));
         entry.counted = false;
         entry.image = static_cast<int>(i);
     }
@@ -993,7 +998,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
         ContinueTile tile;
         tile.name = game.name;
         const auto where = activePlatformName(game);
-        tile.detail = (where.empty() ? std::wstring{} : where + L" · ") + playedWhen(game.last_played);
+        tile.detail = (where.empty() ? std::wstring{} : where + L" · ") + (game.last_played ? playedWhen(game.last_played) : std::wstring(tr(L"Zainstalowana")));
         tile.installed = game.installed || game.kind == GameKind::nonsteam;
         view.continue_tiles.push_back(std::move(tile));
     }

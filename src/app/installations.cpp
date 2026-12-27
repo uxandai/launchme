@@ -1,6 +1,42 @@
 #include "launcher.hpp"
+#include "../platform/unix_time.hpp"
 #include <algorithm>
 #include <map>
+
+void Launcher::markCompletedInstall(const Game& game) {
+    if (game.source == GameSource::steam && game.kind == GameKind::steam && game.app_id)
+        completed_installs_.insert(game.app_id);
+    const auto key = gameKey(game);
+    if (!key.empty()) {
+        if (!(game.source == GameSource::steam && game.kind == GameKind::steam))
+            completed_pc_installs_.insert(key);
+        completed_install_order_[key] = ++completed_install_seq_;
+        completed_install_at_[key] = unix_time::now();
+    }
+    for (const auto* path : {&game.install_directory, &game.manifest_path, &game.executable})
+        if (!path->empty()) install_times_.erase(path->wstring());
+}
+
+uint64_t Launcher::completedInstallRank(const Game& game) const {
+    const auto rankOf = [&](const Game& item) -> uint64_t {
+        if (!item.installed) return 0;
+        const auto key = gameKey(item);
+        const bool steam_done = item.source == GameSource::steam && item.kind == GameKind::steam && completed_installs_.contains(item.app_id);
+        const bool pc_done = !key.empty() && completed_pc_installs_.contains(key);
+        if (!steam_done && !pc_done) return 0;
+        const auto found = completed_install_order_.find(key);
+        return found != completed_install_order_.end() ? found->second : 1;
+    };
+    uint64_t best = rankOf(game);
+    if (!game.version_group.empty()) {
+        for (const auto& candidate : public_library_) {
+            const auto found = versions_.by_game.find(gameKey(candidate));
+            if (found != versions_.by_game.end() && found->second == game.version_group)
+                best = std::max(best, rankOf(candidate));
+        }
+    }
+    return best;
+}
 
 void Launcher::updateSteamInstallations(const LibraryMessage& library) {
     if (library.account != account_) return;
@@ -14,16 +50,27 @@ void Launcher::updateSteamInstallations(const LibraryMessage& library) {
     bool changed = structure;
     for (const auto& [id, game] : current) {
         const auto found = previous.find(id);
-        if (found == previous.end()) { structure = changed = true; continue; }
+        if (found == previous.end()) {
+            structure = changed = true;
+            // A Steam install that finished between polls (or came from uninstalled_library_): treat as completed.
+            if (!previous.empty() && game->installed && game->visibility == GameVisibility::public_game) {
+                markCompletedInstall(*game);
+                downloadFinished(game->name, game);
+            }
+            continue;
+        }
         const auto& old = found->second;
-        if (old.installation.active() && old.installation.phase != InstallPhase::unknown && !game->installation.active() &&
-            (!old.installation.update || game->last_updated > old.last_updated) && game->installed && game->visibility == GameVisibility::public_game)
+        const bool announced_done = old.installation.active() && old.installation.phase != InstallPhase::unknown && !game->installation.active() &&
+            (!old.installation.update || game->last_updated > old.last_updated) && game->installed && game->visibility == GameVisibility::public_game;
+        if (announced_done)
             downloadFinished(game->name, game);
         else if (!old.installation.active() && game->installation.active() && game->installation.phase != InstallPhase::unknown && game->visibility == GameVisibility::public_game)
             downloadQueued(game->name);
         // A finished update is no new game: Recent keeps it where its play history puts it.
-        if (old.installation.active() && !old.installation.update && game->installed && game->visibility == GameVisibility::public_game)
-            completed_installs_.insert(id);
+        if (!old.installed && !old.installation.update && game->installed && game->visibility == GameVisibility::public_game) {
+            markCompletedInstall(*game);
+            if (!announced_done) downloadFinished(game->name, game);
+        }
         if (game->installed != old.installed || game->installation.active() != old.installation.active() ||
             game->visibility != old.visibility || game->name != old.name || game->last_played != old.last_played || game->last_updated != old.last_updated ||
             game->added_at != old.added_at)

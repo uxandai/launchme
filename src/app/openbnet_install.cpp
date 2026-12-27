@@ -158,7 +158,7 @@ void Launcher::bnetInstallProgress(const gog::InstallSnapshot& snapshot) {
         ui.resuming = file_io::isFile(ui.request.install_directory / ".launchme-incomplete");
         ui.game.install_directory = ui.request.install_directory;
         if (snapshot.state == gog::InstallState::completed) {
-            completed_pc_installs_.insert(gameKey(ui.game));
+            markCompletedInstall(ui.game);
             storeUpdateInstalled(ui.game);
             downloadFinished(ui.game.name, &ui.game);
         } else if (snapshot.state == gog::InstallState::error) {

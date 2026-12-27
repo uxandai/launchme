@@ -78,7 +78,7 @@ void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settin
                 const Rect change{t.right - 116, t.top + 22, t.right - 20, t.top + 62};
                 // A glass pill (Settings is frosted already), white while its tile has the focus.
                 const auto ink = drawButton(box(change), lit && !state.editing ? 1.0f : 0.0f, 1, false);
-                labelLine(tile.action, change.left + 14, (change.top + change.bottom) * 0.5f, change.right - change.left - 40, body, ink);
+                fadingLine(tile.action, change.left + 12, (change.top + change.bottom) * 0.5f, change.right - change.left - 36, menu_font_.Get(), ink, lit);
                 chevron(change.right - 18, (change.top + change.bottom) * 0.5f, 1, ink);
             }
             const float y = t.bottom - 34, bar_left = t.left + 26, bar_right = t.right - 128;
@@ -178,8 +178,8 @@ void Renderer::drawPadTile(const settings_ui::Tile& tile, settings_ui::Rect t, b
         // A glass pill (its panel is frosted already), white on the focused tile.
         const auto ink = drawButton(box(action), lit ? 1.0f : 0.0f, 1, false);
         const float inset = (action.bottom - action.top) * 0.5f; // Clear of the rounded ends.
-        labelLine(tile.action, action.left + inset, (action.top + action.bottom) * 0.5f, action.right - action.left - 2 * inset,
-                 settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        fadingLine(tile.action, action.left + inset, (action.top + action.bottom) * 0.5f, action.right - action.left - 2 * inset,
+                   menu_font_.Get(), ink, lit, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }
 

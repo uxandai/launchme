@@ -32,6 +32,18 @@ bool Renderer::createTarget() {
     RECT bounds{};
     GetClientRect(hwnd_, &bounds);
     if (layered_) {
+#ifdef _WIN32
+        if (composition_) {
+            if (swap_.createComposition(factory_.Get(), hwnd_, static_cast<UINT>(std::max(1L, bounds.right)), static_cast<UINT>(std::max(1L, bounds.bottom)))) {
+                target_ = swap_.context();
+                ++device_generation_;
+                limitTextureMemory();
+                if (!createTargetResources()) { discardTarget(); return false; }
+                return true;
+            }
+            return false;
+        }
+#endif
         if (!layered_surface_.resize(std::max(1L, bounds.right), std::max(1L, bounds.bottom))) return false;
         ComPtr<ID2D1DCRenderTarget> dc;
         const auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
@@ -405,7 +417,7 @@ void Renderer::discardTarget() {
     // Keep exit_capture_attempted_: after device loss use the plain fade fallback.
     exit_frame_.Reset(); exit_line_.Reset(); exit_glow_.Reset();
     screen_frame_.Reset(); last_frame_.Reset(); fading_frame_.Reset(); screen_ui_target_.Reset(); desktop_backdrop_.Reset();
-    main_target_.Reset(); main_realizer_.Reset(); kept_scene_.Reset(); kept_blur_.Reset();
+    main_target_.Reset(); main_realizer_.Reset(); kept_scene_.Reset(); kept_blur_.Reset(); editor_scene_.Reset();
     // Theme Studio's scene target matches the new one's size: kept, it would draw on the lost device
     // and every frame would ask for the target again.
     theme_scene_target_.Reset(); theme_scene_bitmap_.Reset(); theme_main_target_.Reset(); theme_main_realizer_.Reset();
@@ -499,7 +511,17 @@ void Renderer::discardTarget() {
     gradient_cache_.clear();
     frost_blur_.Reset(); frost_ready_ = false;
     frost_foreground_.Reset(); frost_composite_.Reset(); frost_saturation_.Reset();
-    soft_shadows_.clear(); glow_target_.Reset(); glow_ink_.Reset(); glow_blur_.Reset();
+#ifdef _WIN32
+    frost_copy_.Reset(); frost_down_rt_.Reset(); frost_baked_rt_.Reset(); frost_baked_ctx_.Reset();
+    frost_crop_.Reset(); frost_baked_sat_.Reset(); frost_baked_blur_.Reset(); frost_baked_ready_ = false;
+#endif
+    soft_shadows_.clear();
+    glow_shape_rt_.Reset(); glow_shape_ink_.Reset();
+    for (auto& t : glow_targets_) t.Reset();
+    for (auto& c : glow_ctxs_) c.Reset();
+    for (auto& c : glow_crops_) c.Reset();
+    for (auto& b : glow_blurs_) b.Reset();
+    glow_stamps_.fill(-1.0f); glow_next_ = 0;
     orbit_blur_.Reset(); orbit_ink_.Reset(); orbit_target_.Reset();
     squircle_strokes_.clear(); squircle_fill_.Reset(); realizer_.Reset();
     brand_realizations_.clear(); poster_shapes_.clear();

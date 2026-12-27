@@ -564,7 +564,7 @@ StoreLibrary mergeEpicLibrary(StoreLibrary native, const std::vector<Game>& owne
             found->added_at = game.added_at;
             if (game.visibility != GameVisibility::public_game) found->visibility = game.visibility;
         } else {
-            auto entry = game; entry.account_id = account; entry.installed = false; entry.play_action = {};
+            auto entry = game; if (entry.account_id.empty()) entry.account_id = account; entry.installed = false; entry.play_action = {};
             native.visible.push_back(std::move(entry));
         }
     }

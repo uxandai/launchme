@@ -26,7 +26,10 @@ public:
     void configure();
     void toggle() { overlay_ = !overlay_; }
     bool overlay() const { return overlay_; }
-    bool enabled() const { return overlay_ || !trace_file_.empty(); }
+    void toggleFps() { fps_overlay_ = !fps_overlay_; fps_label_.clear(); fps_shown_ = -1; }
+    bool fpsOverlay() const { return fps_overlay_; }
+    bool fpsNeedsDecayPaint() const;
+    bool enabled() const { return overlay_ || fps_overlay_ || !trace_file_.empty(); }
     void tick(double total_ms, double input_ms, double system_ms);
     // Trace columns that tell a slow stretch's cause: the screensaver, a game, its soundtrack, a video.
     // Bits 8 and up: background workers running a job (BackgroundWork::owned).
@@ -34,6 +37,8 @@ public:
     void state(unsigned bits, int limit_hz) { pending_.state = bits; pending_.limit_hz = limit_hz; }
     void frame(RenderTiming timing);
     PerformanceSummary summary() const;
+    double recentFps() const;
+    std::wstring fpsLabel(int& value_out);
     std::wstring label(int refresh_hz, int target_hz);
     // Startup milestones, ms since the process was created (first call per mark wins; -1 = not reached).
     // Written to the trace summary only; `first_frame` is recorded by frame() itself.
@@ -42,13 +47,16 @@ public:
     double startupMs(Startup mark) const { return startup_[static_cast<size_t>(mark)]; }
 private:
     using Clock = std::chrono::steady_clock;
-    Clock::time_point start_ = Clock::now(), last_frame_{}, label_time_{};
+    Clock::time_point start_ = Clock::now(), last_frame_{}, label_time_{}, fps_label_time_{};
     std::array<double, static_cast<size_t>(Startup::count)> startup_{-1, -1, -1};
     std::array<FrameSample, 240> frames_{};
     size_t count_ = 0, next_ = 0;
     FrameSample pending_;
     bool overlay_ = false;
+    bool fps_overlay_ = false;
+    int fps_shown_ = -1;
     std::filesystem::path trace_file_;
     std::vector<FrameSample> trace_;
     std::wstring label_;
+    std::wstring fps_label_;
 };

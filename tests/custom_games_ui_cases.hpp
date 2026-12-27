@@ -885,7 +885,7 @@ int LauncherUiTest::customGames(HWND window) {
         // Grafika: every picture whole and in its own proportions, its slot as wide as its kind asks.
         const auto slot = [](int which) { return ui::artSlotRect(which, 0, 0, 900, 190, 14, 10, 42); };
         const auto wide = [&](int which) { return slot(which).right - slot(which).left; };
-        if (!(wide(1) < wide(0)) || !(wide(0) < wide(2)) || !(wide(5) < wide(3)) || std::abs(slot(2).right - 900) > 0.01f || std::abs(slot(5).right - 900) > 0.01f) return 672;
+        if (!(wide(1) < wide(0)) || !(wide(0) < wide(2)) || !(wide(6) < wide(5)) || !(wide(5) < wide(3)) || std::abs(slot(2).right - 900) > 0.01f || std::abs(slot(6).right - 900) > 0.01f) return 672;
         for (const bool desktop : {false, true}) {
             app.setDesktopMode(desktop);
             app.openLaunchEditor(gog, ui::Tab::artwork);

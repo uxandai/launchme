@@ -49,7 +49,7 @@ companion::mind::Context Launcher::companionMindContext(companion::Look look) co
     context.look = std::string(companion::lookKey(look));
     context.persona = companionPersonaOf(look);
     context.character = companion::character(look);
-    context.now = unix_time::now();
+    context.now = companion_.utc_now ? companion_.utc_now() : unix_time::now();
     context.english = english();
     // Her life now and her relationship with the player (companion_affinity; character.txt defaults).
     const auto* c = context.character;
@@ -89,19 +89,19 @@ std::optional<companion::mind::Night> Launcher::companionNight(companion::Look l
     companion::mind::Context context; // Her clock is all a night needs.
     context.look = std::string(companion::lookKey(look));
     context.character = companion::character(look);
-    context.now = unix_time::now();
+    context.now = companion_.utc_now ? companion_.utc_now() : unix_time::now();
     return companion::mind::nightAt(context);
 }
 
 bool Launcher::companionAsleep(companion::Look look) const {
     const auto night = companionNight(look);
-    const auto now = unix_time::now();
+    const auto now = companion_.utc_now ? companion_.utc_now() : unix_time::now();
     return night && !night->sleepless && now >= night->from && now < night->to;
 }
 
 bool Launcher::companionBedtime() const {
     const auto night = companionNight(companionLook());
-    const auto now = unix_time::now();
+    const auto now = companion_.utc_now ? companion_.utc_now() : unix_time::now();
     return night && !night->sleepless && now < night->to && now + 3600 >= night->from;
 }
 
@@ -113,7 +113,7 @@ Launcher::CompanionAway Launcher::companionAway() const {
         away.seconds = companion_.rest_until - local;
     // Her night: in bed now, or gone to bed with her goodbye (her rest runs to her morning).
     const auto night = companionNight(companionLook());
-    const auto now = unix_time::now();
+    const auto now = companion_.utc_now ? companion_.utc_now() : unix_time::now();
     if (!night || night->sleepless || now >= night->to) return away;
     away.sleeping = now >= night->from || (away.seconds && now + away.seconds + 60 >= night->to);
     // Asleep before her rest is over: back only in the morning.

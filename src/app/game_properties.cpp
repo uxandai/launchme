@@ -9,6 +9,7 @@
 #include "launcher_internal.hpp"
 #include "save_center_internal.hpp"
 #include "../model/counts.hpp"
+#include "../artwork/box_scans.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../library/steam_stats.hpp"
 #include "../platform/text_encoding.hpp"
@@ -256,21 +257,27 @@ void Launcher::propsLoadArtwork(const Game& game) {
     const bool need_disk = std::any_of(props_art_.begin(), props_art_.end(), [](const ImageBytes& img) { return !img; });
     if (!need_disk) return;
     const auto cache = coverCacheDirectory();
+    const auto config_root = userConfigDirectory();
     const auto alive = alive_;
     const auto hwnd = hwnd_;
-    work_.start([alive, hwnd, generation, game, cache] {
+    work_.start([alive, hwnd, generation, game, cache, config_root] {
         constexpr std::array<ArtworkKind, 6> kinds{ArtworkKind::cover, ArtworkKind::poster, ArtworkKind::landscape,
                                                    ArtworkKind::hero, ArtworkKind::logo, ArtworkKind::disc};
-        std::array<ImageBytes, 6> loaded{};
+        std::array<ImageBytes, 7> loaded{};
         for (size_t i = 0; i < kinds.size(); ++i) {
             auto bytes = readFileBytes(cachedArtworkFile(game, kinds[i], cache));
             if (!bytes.empty()) loaded[i] = shareImage(std::move(bytes));
         }
+        auto scan = box_scans::cached(game, config_root);
+        auto preview = !scan.front.empty() ? std::move(scan.front) :
+                       !scan.back.empty() ? std::move(scan.back) :
+                       !scan.spine.empty() ? std::move(scan.spine) : std::move(scan.medium);
+        if (!preview.empty()) loaded[6] = shareImage(std::move(preview));
         if (!alive->load()) return;
         auto message = std::make_unique<RemoteMessage>();
         message->run = [generation, loaded = std::move(loaded)](Launcher& app) mutable {
             if (!app.custom_editor_.open || generation != app.props_art_generation_) return;
-            for (size_t i = 0; i < 6; ++i)
+            for (size_t i = 0; i < loaded.size(); ++i)
                 if (!app.props_art_[i] && loaded[i]) app.props_art_[i] = std::move(loaded[i]);
             InvalidateRect(app.hwnd_, nullptr, FALSE);
         };
@@ -295,10 +302,12 @@ void Launcher::propsArtAction(Item item) {
     case Item::art_hero: openReturning([&] { openArtworkBrowser(game, ArtworkKind::hero); }); return;
     case Item::art_logo: openReturning([&] { openArtworkBrowser(game, ArtworkKind::logo); }); return;
     case Item::art_disc: openReturning([&] { openArtworkBrowser(game, ArtworkKind::disc); }); return;
+    case Item::art_scan: openReturning([&] { openArtworkBrowser(game, ArtworkKind::scan); }); return;
     case Item::art_crop_cover: openReturning([&] { openCropEditor(game, false); }); return;
     case Item::art_crop_hero: openReturning([&] { openCropEditor(game, true); }); return;
     case Item::art_retry:
         retryGameArtwork(game, true);
+        if (settings_.box_scans || hasDisplayPlatform(game)) fetchGameBoxScan(game, false);
         ui.error.clear();
         ui.note = tr(L"Pobieranie grafik…");
         ui.note_failed = false;

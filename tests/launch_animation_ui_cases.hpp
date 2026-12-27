@@ -398,10 +398,10 @@ int LauncherUiTest::launchAnimation(HWND window) {
         app.emulation_intro_open_ = [&](const std::filesystem::path& file) { opened_intros.push_back(file); return true; };
         app.emulation_intro_topmost_hook_ = [&](bool on) { topmost_events.push_back(on); };
 
-        // Toggle exists in both Interfejs and Emulacja and flips AppSettings::emulation_launch_intro.
+        // Toggle exists in both Interfejs (classic list) and Emulacja and flips AppSettings::emulation_launch_intro.
         app.openSettings();
         app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance));
-        app.buildSettingsRows();
+        app.openSettingsPage(settings_ui::Page::appearance_all);
         const auto appearance_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
             [](const auto& r) { return r.id == settings_ui::Id::emulation_launch_intro; });
         if (appearance_row == app.settings_rows_.end()) return 5130;

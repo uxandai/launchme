@@ -113,7 +113,7 @@ private:
     TagNames tags_;
     std::unordered_map<uint32_t, steam_appinfo::App> appinfo_;
     std::set<uint32_t> appinfo_requested_; // The app IDs the last reading looked for.
-    std::filesystem::file_time_type appinfo_time_{};
+    uint64_t appinfo_stamp_ = 0;
     uint64_t saved_revision_ = 0, notified_revision_ = 0;
     std::chrono::steady_clock::time_point last_save_{}, next_request_{}, backoff_until_{};
     bool tags_checked_ = false, filled_ = false;

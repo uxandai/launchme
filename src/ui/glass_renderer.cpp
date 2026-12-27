@@ -49,14 +49,17 @@ ID2D1GradientStopCollection* Renderer::gradientStops(const D2D1_GRADIENT_STOP* s
 bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
     frost_ready_ = false;
     frost_native_ = false;
+#ifdef _WIN32
+    frost_baked_ready_ = false;
+#endif
     if (!realizer_ || !shape || layered_) return false;
     D2D1_MATRIX_3X2_F world{};
     target_->GetTransform(&world);
     D2D1_RECT_F bounds{};
     if (FAILED(shape->GetBounds(&world, &bounds))) return false; // Device pixels: the transform holds the viewport scale.
-    // The blur reaches about three standard deviations: copy that much around the shape too.
-    if (hq_effects_) blur *= 1.25f; // Efekty wysokiej jakości: frostier.
-    const float sigma = blur * viewport_.scale, reach = sigma * 3;
+    // The blur reaches about two standard deviations: copy that much around the shape too.
+    if (hq_effects_) blur *= 1.15f; // Efekty wysokiej jakości: frostier.
+    const float sigma = blur * viewport_.scale, reach = std::min(sigma * 2.2f, 96.0f * viewport_.scale);
     const auto pixels = target_->GetPixelSize();
     const auto edge = [](float value, UINT limit) { return static_cast<UINT>(std::clamp(value, 0.0f, static_cast<float>(limit))); };
     UINT left = edge(std::floor(bounds.left - reach), pixels.width), top = edge(std::floor(bounds.top - reach), pixels.height);
@@ -72,10 +75,93 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
         return true;
     }
 #endif
-    // The copy in steps of 64 pixels (more of the scene around it, never less): a panel that grows or
+#ifdef _WIN32
+    // Fast Windows path: copy only the needed region into one persistent target-sized bitmap (zero
+    // texture churn while drawers slide), downsample 2x-4x for large blurs, and bake the Gaussian
+    // blur ONCE into a small reusable render target so frostDraw is just a single DrawBitmap.
+    const UINT w = right - left, h = bottom - top;
+    const auto format = main_target_ ? main_target_->GetPixelFormat() : target_->GetPixelFormat();
+    if (!frost_copy_ || frost_copy_->GetPixelSize().width != pixels.width || frost_copy_->GetPixelSize().height != pixels.height) {
+        frost_copy_.Reset();
+        if (FAILED(target_->CreateBitmap(pixels, D2D1::BitmapProperties(format, 96, 96), frost_copy_.GetAddressOf()))) return false;
+    }
+    const auto origin = D2D1::Point2U(0, 0);
+    const auto source = D2D1::RectU(left, top, right, bottom);
+    if (FAILED(frost_copy_->CopyFromRenderTarget(&origin, main_target_ ? main_target_.Get() : target_.Get(), &source))) return false;
+    if (main_target_) {
+        if (!frost_foreground_ || frost_foreground_->GetPixelSize().width != pixels.width || frost_foreground_->GetPixelSize().height != pixels.height) {
+            frost_foreground_.Reset();
+            if (FAILED(target_->CreateBitmap(pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), frost_foreground_.GetAddressOf()))) return false;
+        }
+        if (FAILED(frost_foreground_->CopyFromRenderTarget(&origin, target_.Get(), &source))) return false;
+    }
+    const float down = sigma >= 12.0f ? 0.25f : sigma >= 5.0f ? 0.5f : 1.0f;
+    const UINT sw = std::max<UINT>(1, static_cast<UINT>(std::ceil(static_cast<float>(w) * down)));
+    const UINT sh = std::max<UINT>(1, static_cast<UINT>(std::ceil(static_cast<float>(h) * down)));
+    const auto ensureRt = [&](ComPtr<ID2D1BitmapRenderTarget>& rt, UINT rw, UINT rh, bool& recreated) -> bool {
+        recreated = false;
+        if (rt) {
+            const auto cur = rt->GetPixelSize();
+            if (cur.width >= rw && cur.height >= rh) return true;
+        }
+        rt.Reset();
+        const UINT aw = std::min(pixels.width, ((rw + 127) / 128) * 128);
+        const UINT ah = std::min(pixels.height, ((rh + 127) / 128) * 128);
+        const auto sz = D2D1::SizeF(static_cast<float>(aw), static_cast<float>(ah));
+        if (FAILED(target_->CreateCompatibleRenderTarget(sz, D2D1::SizeU(aw, ah), rt.GetAddressOf()))) return false;
+        recreated = true;
+        return true;
+    };
+    bool down_new = false, baked_new = false;
+    if (!ensureRt(frost_down_rt_, sw, sh, down_new) || !ensureRt(frost_baked_rt_, sw, sh, baked_new)) return false;
+    if (baked_new || !frost_baked_ctx_) {
+        frost_baked_ctx_.Reset(); frost_crop_.Reset(); frost_baked_sat_.Reset(); frost_baked_blur_.Reset();
+        if (FAILED(frost_baked_rt_.As(&frost_baked_ctx_))) return false;
+    }
+    if (!frost_crop_ && FAILED(frost_baked_ctx_->CreateEffect(CLSID_D2D1Crop, frost_crop_.GetAddressOf()))) return false;
+    if (!frost_baked_blur_ && FAILED(frost_baked_ctx_->CreateEffect(CLSID_D2D1GaussianBlur, frost_baked_blur_.GetAddressOf()))) return false;
+    const auto small_rect = D2D1::RectF(0, 0, static_cast<float>(sw), static_cast<float>(sh));
+    const auto copy_rect = D2D1::RectF(0, 0, static_cast<float>(w), static_cast<float>(h));
+    frost_down_rt_->BeginDraw();
+    frost_down_rt_->SetTransform(D2D1::Matrix3x2F::Identity());
+    frost_down_rt_->Clear(D2D1::ColorF(0, 0, 0, 0));
+    frost_down_rt_->DrawBitmap(frost_copy_.Get(), small_rect, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, copy_rect);
+    if (main_target_) {
+        frost_down_rt_->DrawBitmap(frost_foreground_.Get(), small_rect, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, copy_rect);
+    }
+    ComPtr<ID2D1Bitmap> down_bmp;
+    if (FAILED(frost_down_rt_->EndDraw()) || FAILED(frost_down_rt_->GetBitmap(down_bmp.GetAddressOf()))) return false;
+    frost_crop_->SetInput(0, down_bmp.Get());
+    frost_crop_->SetValue(D2D1_CROP_PROP_RECT, small_rect);
+    if (hq_effects_ && (frost_baked_sat_ || SUCCEEDED(frost_baked_ctx_->CreateEffect(CLSID_D2D1Saturation, frost_baked_sat_.GetAddressOf())))) {
+        frost_baked_sat_->SetInputEffect(0, frost_crop_.Get());
+        frost_baked_sat_->SetValue(D2D1_SATURATION_PROP_SATURATION, 1.3f);
+        frost_baked_blur_->SetInputEffect(0, frost_baked_sat_.Get());
+    } else {
+        frost_baked_blur_->SetInputEffect(0, frost_crop_.Get());
+    }
+    const float small_sigma = sigma * down;
+    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, small_sigma);
+    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION,
+                                small_sigma >= 4.0f ? D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED : D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED);
+    frost_baked_ctx_->BeginDraw();
+    frost_baked_ctx_->SetTransform(D2D1::Matrix3x2F::Identity());
+    frost_baked_ctx_->DrawImage(frost_baked_blur_.Get(), D2D1::Point2F(0, 0), small_rect,
+                                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_COPY);
+    if (FAILED(frost_baked_ctx_->EndDraw())) return false;
+    frost_baked_blur_->SetInput(0, nullptr);
+    frost_crop_->SetInput(0, nullptr);
+    frost_dest_rect_ = D2D1::RectF(static_cast<float>(left), static_cast<float>(top), static_cast<float>(right), static_cast<float>(bottom));
+    frost_src_rect_ = small_rect;
+    frost_baked_ready_ = true;
+    frost_ready_ = true;
+    return true;
+#else
+    // The copy in steps of 256 pixels (more of the scene around it, never less): a panel that grows or
     // slides keeps using the same bitmaps instead of making new ones every frame.
     const auto grow = [](UINT& low, UINT& high, UINT limit) {
-        constexpr UINT step = 64;
+        constexpr UINT step = 256;
         const UINT size = std::min(limit, (high - low + step - 1) / step * step);
         if (low + size > limit) low = limit - size;
         high = low + size;
@@ -114,23 +200,12 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
         frost_composite_->SetInput(1, frost_foreground_.Get());
         frost_blur_->SetInputEffect(0, frost_composite_.Get());
     } else frost_blur_->SetInput(0, copy);
-#ifdef _WIN32
-    // Efekty wysokiej jakości: the colours behind the glass a little richer (as vibrancy does), blurred with
-    // Direct2D's quality kernel instead of the balanced one.
-    if (hq_effects_ && (frost_saturation_ || SUCCEEDED(realizer_->CreateEffect(CLSID_D2D1Saturation, frost_saturation_.GetAddressOf())))) {
-        if (main_target_) frost_saturation_->SetInputEffect(0, frost_composite_.Get());
-        else frost_saturation_->SetInput(0, copy);
-        frost_saturation_->SetValue(D2D1_SATURATION_PROP_SATURATION, 1.3f);
-        frost_blur_->SetInputEffect(0, frost_saturation_.Get());
-    }
-    frost_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION,
-                          hq_effects_ ? D2D1_GAUSSIANBLUR_OPTIMIZATION_QUALITY : D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED);
-#endif
     frost_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
     frost_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
     frost_origin_ = D2D1::Point2F(static_cast<float>(left), static_cast<float>(top));
     frost_ready_ = true;
     return true;
+#endif
 }
 
 void Renderer::frostDraw(ID2D1Geometry* shape, float opacity) {
@@ -143,6 +218,22 @@ void Renderer::frostDraw(ID2D1Geometry* shape, float opacity) {
         LaunchmeFrostDraw(target_.Get(), frost_bounds_, frost_sigma_, std::min(opacity, 1.0f));
         realizer_->PopLayer();
         return;
+    }
+#endif
+#ifdef _WIN32
+    if (frost_baked_ready_ && frost_baked_rt_) {
+        ComPtr<ID2D1Bitmap> baked;
+        if (SUCCEEDED(frost_baked_rt_->GetBitmap(baked.GetAddressOf()))) {
+            D2D1_MATRIX_3X2_F previous{};
+            realizer_->GetTransform(&previous);
+            realizer_->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), shape, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                                        D2D1::IdentityMatrix(), std::min(opacity, 1.0f)), nullptr);
+            realizer_->SetTransform(D2D1::Matrix3x2F::Identity());
+            realizer_->DrawBitmap(baked.Get(), frost_dest_rect_, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, frost_src_rect_);
+            realizer_->SetTransform(previous);
+            realizer_->PopLayer();
+            return;
+        }
     }
 #endif
     D2D1_MATRIX_3X2_F previous{};

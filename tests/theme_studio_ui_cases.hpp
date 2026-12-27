@@ -94,7 +94,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     const auto has = [&](Id id) {
         return std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const Row& row) { return row.id == id; });
     };
-    if (!has(Id::theme_studio) || !has(Id::ready_look) || !has(Id::home_layout) || !has(Id::launch_tv_mode) || has(Id::font) || has(Id::tile_shape)) return 8101;
+    if (!has(Id::theme_studio) || !has(Id::launch_tv_mode) || has(Id::font) || has(Id::tile_shape) || has(Id::tv_text) || has(Id::less_motion)) return 8101;
     if (!capture(L"settings-interface-short.png")) return 8102;
     // The pictures of layouts stand in the theme's colours: the chosen one, the others in greys.
     {
@@ -162,7 +162,7 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
         if (app.theme_.tab != 2 || app.theme_.tab + 1 != static_cast<int>(theme_ui::Tab::tiles)) return 15610;
         const int bar_row = find(Id::quick_bar_audio);
-        if (bar_row < 0 || find(Id::overlay_style) != 0 || find(Id::quick_bar_fold) != 1 || find(Id::quick_bar_store) != 2 || find(Id::quick_bar_widgets) < 0) return 15605;
+        if (bar_row < 0 || find(Id::panel_mode) != 0 || find(Id::overlay_style) != 1 || find(Id::quick_bar_fold) != 2 || find(Id::quick_bar_store) != 3 || find(Id::quick_bar_widgets) < 0) return 15605;
         app.theme_.row = bar_row;
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.themeBarItem() != quick_menu::bar_item::audio || app.theme_.bar_shown < 0.99f) return 15606;
@@ -180,13 +180,13 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.settings_.guide_overlay = true; app.settingsChanged();
         app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
         const int style = find(Id::overlay_style);
-        if (style != 0 || app.theme_.options[0].cards.size() != 2 || find(Id::guide_overlay) < 0) return 15611;
+        if (style != 1 || app.theme_.options[static_cast<size_t>(style)].cards.size() != 2 || find(Id::guide_overlay) < 0) return 15611;
 #ifdef _WIN32 // Its shortcuts are Windows'.
         if (find(Id::overlay_pad) < 0) return 15611;
 #endif
-        app.theme_.row = style; app.theme_.card = app.theme_.options[0].current;
+        app.theme_.row = style; app.theme_.card = app.theme_.options[static_cast<size_t>(style)].current;
         key(VK_RIGHT);
-        if (app.settings_.overlay_style != AppSettings::OverlayStyle::glass || app.theme_.options[0].current != 1) return 15612;
+        if (app.settings_.overlay_style != AppSettings::OverlayStyle::glass || app.theme_.options[static_cast<size_t>(style)].current != 1) return 15612;
         app.theme_.row = find(Id::guide_overlay);
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.theme_.overlay_shown < 0.99f) return 15613;

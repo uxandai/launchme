@@ -17,6 +17,27 @@ namespace box_scans {
 namespace {
 constexpr size_t list_limit = 32 * 1024 * 1024, table_limit = 8 * 1024 * 1024, picture_limit = 24 * 1024 * 1024;
 std::filesystem::path folder(const std::filesystem::path& root) { return root / L"artwork" / L"boxes"; }
+std::filesystem::path customFolder(const Game& game, const std::filesystem::path& root) {
+    const std::string key = gameKey(game);
+    const std::wstring platform = hasDisplayPlatform(game) ? game.display_platform.get() :
+                                  game.kind == GameKind::nonsteam ? game.platform : std::wstring{};
+    const std::string id = key + "|" + text_encoding::utf8(platform);
+    uint64_t h = 14695981039346656037ull;
+    for (const unsigned char c : id) h = (h ^ c) * 1099511628211ull;
+    wchar_t hex[20]{};
+    swprintf_s(hex, L"%016llx", static_cast<unsigned long long>(h));
+    return folder(root) / L"custom" / hex;
+}
+Scans readCustom(const Game& game, const std::filesystem::path& root) {
+    if (gameKey(game).empty()) return {};
+    const auto dir = customFolder(game, root);
+    Scans out;
+    out.front = file_io::readBytes(dir / L"front.img", picture_limit);
+    out.back = file_io::readBytes(dir / L"back.img", picture_limit);
+    out.spine = file_io::readBytes(dir / L"spine.img", picture_limit);
+    out.medium = file_io::readBytes(dir / L"medium.img", picture_limit);
+    return out;
+}
 // "0a1b2c3d-....-............jpg", as the list's maker writes them: nothing else goes into an address or a path.
 bool pictureName(std::string_view name) {
     if (name.size() != 40 || (!name.ends_with(".jpg") && !name.ends_with(".png"))) return false;
@@ -37,14 +58,16 @@ std::vector<uint8_t> picture(const std::string& name, const std::filesystem::pat
     return std::move(response.body);
 }
 std::vector<std::string_view> tables(const Game& game) {
-    if (game.kind != GameKind::nonsteam || game.platform.empty() || game.platform == L"PC") return {"PC", "DOS"};
+    const std::wstring platform = hasDisplayPlatform(game) ? game.display_platform.get() :
+                                  game.kind == GameKind::nonsteam ? game.platform : std::wstring{};
+    if (platform.empty() || platform == L"PC") return {"PC", "DOS"};
     static constexpr std::string_view known[] = {"DOS", "Amiga", "PS1", "PS2", "PS3", "PS4", "PS5", "PSP", "PS Vita", "Xbox", "Xbox 360", "Xbox One", "Xbox Series",
         "GameCube", "Wii", "Wii U", "Switch", "Switch 2", "DS", "3DS", "N64", "SNES", "NES", "Game Boy", "Game Boy Color", "Game Boy Advance", "Mega Drive",
         "Dreamcast", "Saturn", "Master System"};
-    if (game.platform == L"Retro") return {"Atari 2600", "PC Engine", "Neo Geo", "Famicom Disk System", "Commodore 64", "ZX Spectrum", "Amstrad CPC"};
-    if (game.platform == L"Wii / GameCube") return {"Wii", "GameCube"};
-    if (game.platform == L"Game Boy") return {"Game Boy", "Game Boy Color"};
-    for (const auto name : known) if (text_encoding::utf8(game.platform) == name) return {name};
+    if (platform == L"Retro") return {"Atari 2600", "PC Engine", "Neo Geo", "Famicom Disk System", "Commodore 64", "ZX Spectrum", "Amstrad CPC"};
+    if (platform == L"Wii / GameCube") return {"Wii", "GameCube"};
+    if (platform == L"Game Boy") return {"Game Boy", "Game Boy Color"};
+    for (const auto name : known) if (text_encoding::utf8(platform) == name) return {name};
     return {};
 }
 }
@@ -142,7 +165,50 @@ Scans cut(const std::vector<uint8_t>& wrap, float spine_share) {
     return {part(image->width - side, side), part(0, side), part(side, image->width - 2 * side)};
 }
 
-Scans scans(const Game& game, const std::filesystem::path& config_root, const Get& get) {
+bool saveCustom(const Game& game, const Scans& box, const std::filesystem::path& config_root) {
+    if (gameKey(game).empty() || !box.any()) return false;
+    const auto dir = customFolder(game, config_root);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    bool ok = false;
+    const auto save = [&](const wchar_t* name, const std::vector<uint8_t>& bytes) {
+        if (bytes.empty()) return;
+        if (writeCachedImage(dir / name, bytes)) ok = true;
+    };
+    save(L"front.img", box.front);
+    save(L"back.img", box.back);
+    save(L"spine.img", box.spine);
+    save(L"medium.img", box.medium);
+    return ok;
+}
+
+Scans cached(const Game& game, const std::filesystem::path& config_root) {
+    if (auto custom = readCustom(game, config_root); custom.any()) return custom;
+    Scans out;
+    if (const auto names = find(game, config_root)) {
+        const auto local = [&](const std::string& name) -> std::vector<uint8_t> {
+            if (!pictureName(name)) return {};
+            return file_io::readBytes(folder(config_root) / L"scans" / (text_encoding::wideLenient(name.substr(0, 36)) + L".img"), picture_limit);
+        };
+        out.front = local(names->front);
+        out.back = local(names->back);
+        out.spine = local(names->spine);
+        out.medium = local(names->medium);
+    }
+    if (!out.back.empty()) return out;
+    artwork_sources::Context context;
+    context.config = config_root;
+    context.title = game.name;
+    const auto no_net = [](const std::wstring&, const std::wstring&, size_t) -> HttpResponse { return {}; };
+    const auto wrap = artwork_sources::gametdbWrap(game, context, no_net);
+    if (wrap.bytes.empty()) return out;
+    auto whole = cut(wrap.bytes, wrap.spine_share);
+    if (!whole.any()) return out;
+    whole.medium = std::move(out.medium);
+    return whole;
+}
+
+Scans lookup(const Game& game, const std::filesystem::path& config_root, const Get& get) {
     Scans out;
     if (prepare(config_root, get))
         if (const auto names = find(game, config_root)) {
@@ -162,5 +228,10 @@ Scans scans(const Game& game, const std::filesystem::path& config_root, const Ge
     if (!whole.any()) return out;
     whole.medium = std::move(out.medium);
     return whole;
+}
+
+Scans scans(const Game& game, const std::filesystem::path& config_root, const Get& get) {
+    if (auto custom = readCustom(game, config_root); custom.any()) return custom;
+    return lookup(game, config_root, get);
 }
 }

@@ -206,7 +206,7 @@ bool Launcher::profileAvailable() const {
     return !launchAnimationActive() && !pending_launch_ && !closing_ && (topModal() == Modal::none || topModal() == Modal::profile);
 }
 
-void Launcher::openProfile() {
+void Launcher::openProfile(profile_ui::Section jump_to) {
     if (friends_open_) closeFriends();
     if (!profileAvailable() || profile_.open) return;
     cancelEnterHold(); cancelTabHold(); closeKeyboard(); dismissMenu(); closeQuick();
@@ -216,6 +216,17 @@ void Launcher::openProfile() {
     profile_.alpha = alpha;
     profile_.open = true;
     rebuildProfile();
+    if (jump_to != Section::close) {
+        Section target = jump_to;
+        if (!profile_.count(target) && jump_to == Section::recent && profile_.count(Section::completion)) target = Section::completion;
+        if (profile_.count(target)) {
+            profile_.focus = {target, 0};
+            const auto view = profileViewport();
+            const profile_ui::Layout layout{view.width, view.height, profileDocked()};
+            profile_.scroll_target = layout.reveal(profile_, profile_.focus, 0);
+            profile_.scroll = profile_.scroll_target;
+        }
+    }
     startProfileScan(true);
     audio_.drawer();
     InvalidateRect(hwnd_, nullptr, FALSE);

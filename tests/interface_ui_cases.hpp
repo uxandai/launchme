@@ -159,7 +159,7 @@ int LauncherUiTest::interfacePack(HWND window) {
     app.back(); app.openSearch(); type(L"celinna"); // A friend's name too, when nothing else answers.
     if (rowOf(Kind::person) < 0) return 29025;
     app.back();
-    // Okładki: large covers with the actions in a list beside them.
+    // Okładki: full-width covers. Neither pad nor mouse can reach a hidden action.
     app.settings_.search_look = AppSettings::SearchLook::covers;
     for (const auto shape : {AppSettings::SearchArt::poster, AppSettings::SearchArt::square, AppSettings::SearchArt::landscape}) {
         app.settings_.search_art = shape; app.openSearch(); type(L"e"); settle();
@@ -172,13 +172,14 @@ int LauncherUiTest::interfacePack(HWND window) {
         if (app.finder_.focus != std::min(columns, app.finder_.covers - 1)) return 29028;
         app.changeCategory(-1); settle();
         if (app.finder_.focus != 0 || !capture(shape == AppSettings::SearchArt::poster ? L"search-covers-posters.png" : shape == AppSettings::SearchArt::square ? L"search-covers-squares.png" : L"search-covers-wide.png")) return 29029;
-        for (int i = 0; i < columns; ++i) app.navigate(1, true); // Past the last cover of the row: the actions, one under another.
-        if (app.finder_.action != 0 || app.finder_.focus != columns - 1) return 29030;
-        app.changeCategory(1);
-        if (app.finder_.action != 1 || layout.action(1, 4).top <= layout.action(0, 4).bottom) return 29031;
-        if (shape == AppSettings::SearchArt::poster && !capture(L"search-covers-action.png")) return 29032;
+        for (int i = 0; i < columns; ++i) app.navigate(1, true);
+        if (app.finder_.action != -1 || app.finder_.focus != columns - 1 || layout.hasPreview()) return 29030;
+        if (layout.listRight() != layout.width - finder::Layout::margin || !app.finderActionList().empty()) return 29031;
+        const auto last = layout.row(columns - 1, 0);
+        const float x = last.right - 10, y = (last.top + last.bottom) * 0.5f;
+        if (layout.hitAction(x, y, 4) != -1 || layout.hitRow(x, y, app.finder_.covers, 0) != columns - 1) return 29032;
         app.navigate(-1, true);
-        if (app.finder_.action != -1 || app.finder_.focus != columns - 1) return 29033;
+        if (app.finder_.action != -1 || app.finder_.focus != columns - 2) return 29033;
         app.back();
     }
     app.openSearch(); type(L"cel"); settle();

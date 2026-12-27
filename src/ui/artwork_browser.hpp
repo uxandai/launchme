@@ -8,10 +8,10 @@
 namespace artwork_ui {
 // Rail order. Poster (600x900) and wide tile (920x430 / 460x215) are the Flix rows' artwork
 // (and the screensaver's boxes); cover is the square card image.
-inline constexpr std::array<ArtworkKind, 6> kinds{ArtworkKind::cover, ArtworkKind::hero, ArtworkKind::logo,
-                                                   ArtworkKind::poster, ArtworkKind::landscape, ArtworkKind::disc};
-inline constexpr std::array<const wchar_t*, 6> names{trKey(L"Kwadrat"), trKey(L"Tło"), trKey(L"Logo"),
-                                                      trKey(L"Plakat"), trKey(L"Kafel poziomy"), trKey(L"Płyta")};
+inline constexpr std::array<ArtworkKind, 7> kinds{ArtworkKind::cover, ArtworkKind::hero, ArtworkKind::logo,
+                                                   ArtworkKind::poster, ArtworkKind::landscape, ArtworkKind::disc, ArtworkKind::scan};
+inline constexpr std::array<const wchar_t*, 7> names{trKey(L"Kwadrat"), trKey(L"Tło"), trKey(L"Logo"),
+                                                      trKey(L"Plakat"), trKey(L"Kafel poziomy"), trKey(L"Płyta"), trKey(L"Skan")};
 // The wallpaper picker (Interfejs → Tapeta) in the same screen: pictures, then videos.
 inline constexpr std::array<const wchar_t*, 2> wallpaper_names{trKey(L"Zdjęcia"), trKey(L"Animowane")};
 // The startup video picker (Interfejs → Start → Wideo startowe): SteamDeckRepo + local collection.
@@ -76,33 +76,34 @@ struct State {
         if (!tile_key.empty()) return names[static_cast<size_t>(artwork_ui::category(tile_kind))];
         return boot_video ? boot_video_names[static_cast<size_t>(std::clamp(index, 0, 3))] :
                wallpaper ? wallpaper_names[static_cast<size_t>(std::clamp(index, 0, 1))] :
-                           names[static_cast<size_t>(std::clamp(index, 0, 5))];
+                           names[static_cast<size_t>(std::clamp(index, 0, static_cast<int>(names.size()) - 1))];
     }
-    ArtworkKind kind() const { return !tile_key.empty() ? tile_kind : picker() ? ArtworkKind::hero : kinds[static_cast<size_t>(std::clamp(category, 0, 5))]; }
+    ArtworkKind kind() const { return !tile_key.empty() ? tile_kind : picker() ? ArtworkKind::hero : kinds[static_cast<size_t>(std::clamp(category, 0, static_cast<int>(kinds.size()) - 1))]; }
     bool videoWallpapers() const { return (wallpaper && category == 1) || boot_video; }
     // The types the player has set an artwork for (a filled dot on the list and on the "Z dysku" board, else an empty one).
-    std::array<bool, 6> custom{};
+    std::array<bool, 7> custom{};
     bool hasLocal() const { return std::find(choices.begin(), choices.end(), ArtworkProvider::local) != choices.end(); }
-    // The sources offered for the type in view: Płyta has ScreenScraper (and the player's own files).
+    // The sources offered for the type in view: Płyta has ScreenScraper (and the player's own files); Skan uses box_scans directly.
     std::vector<ArtworkProvider> shown() const {
         if (boot_video) return {category == 3 ? ArtworkProvider::local : ArtworkProvider::steamdeckrepo};
+        if (!wallpaper && kind() == ArtworkKind::scan) return {ArtworkProvider::local};
         if (wallpaper || kind() != ArtworkKind::disc) return choices;
         std::vector<ArtworkProvider> list{ArtworkProvider::screenscraper};
         if (hasLocal()) list.push_back(ArtworkProvider::local);
         return list;
     }
     bool providerChoice() const { return shown().size() > 1; }
-    // The gallery's source: Płyta always ScreenScraper; otherwise the chosen one while it is offered.
+    // The gallery's source: Płyta always ScreenScraper; Skan always box_scans; otherwise the chosen one while it is offered.
     ArtworkProvider activeProvider() const {
         if (boot_video) return category == 3 ? ArtworkProvider::local : ArtworkProvider::steamdeckrepo;
+        if (!wallpaper && kind() == ArtworkKind::scan) return ArtworkProvider::local;
         if (!wallpaper && kind() == ArtworkKind::disc) return provider == ArtworkProvider::local && hasLocal() ? ArtworkProvider::local : ArtworkProvider::screenscraper;
         if (std::find(choices.begin(), choices.end(), provider) != choices.end()) return provider;
         return choices.empty() ? ArtworkProvider::steamgriddb : choices.front();
     }
-    // "Kadruj": the cover's square or the part of the background a screen shows (src/app/crop.cpp).
-    // Backgrounds shown whole ("Cały obraz tła gry") have nothing to crop.
+    // "Kadruj": the cover's square or the background's crop focus (src/app/crop.cpp).
     bool whole_backgrounds = false;
-    bool croppable() const { return tile_key.empty() && !picker() && (kind() == ArtworkKind::cover || (kind() == ArtworkKind::hero && !whole_backgrounds)); }
+    bool croppable() const { return tile_key.empty() && !picker() && (kind() == ArtworkKind::cover || kind() == ArtworkKind::hero); }
     Layout layout(float width, float height) const;
 };
 struct Layout {
@@ -146,7 +147,7 @@ struct Layout {
     float bottom() const { return height - 78; }
     int columns() const {
         switch (kind) {
-        case ArtworkKind::cover: case ArtworkKind::disc: return 4;
+        case ArtworkKind::cover: case ArtworkKind::disc: case ArtworkKind::scan: return 4;
         case ArtworkKind::hero: return 2;
         case ArtworkKind::poster: return 5;
         default: return 3; // Logo, wide tile.
@@ -157,6 +158,7 @@ struct Layout {
         switch (kind) {
         case ArtworkKind::cover: case ArtworkKind::disc: return cellWidth();
         case ArtworkKind::poster: return cellWidth() * 1.5f;
+        case ArtworkKind::scan: return cellWidth() * 1.35f;
         case ArtworkKind::landscape: return cellWidth() * 430.0f / 920.0f;
         default: return cellWidth() * 0.5625f;
         }
@@ -197,11 +199,11 @@ struct Layout {
         return next ? settings_ui::Rect{center + 30, y, base().railRight() - 22, y + 48} :
                       settings_ui::Rect{56, y, center - 30, y + 48};
     }
-    // Panel: a board of the six types as small illustrations (3 x 2), then "Wskaż plik…".
-    static constexpr int board_columns = 3;
+    // Panel: a board of the seven types as small illustrations (4 x 2), then "Wskaż plik…".
+    static constexpr int board_columns = 4;
     static constexpr float tile_h = 150, tile_gap = 14;
     settings_ui::Rect localPanel() const {
-        const float w = std::min(700.0f, width - 96), h = 83 + 2 * tile_h + tile_gap + 22 + 44 + 28;
+        const float w = std::min(820.0f, width - 96), h = 83 + 2 * tile_h + tile_gap + 22 + 44 + 28;
         return {(width - w) * 0.5f, (height - h) * 0.5f, (width + w) * 0.5f, (height + h) * 0.5f};
     }
     settings_ui::Rect localChoice(int index) const {

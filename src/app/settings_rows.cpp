@@ -72,7 +72,14 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::home_row: return homeRowTitle(frame->key);
     case Page::library_visibility: return tr(L"Co pokazywać");
     case Page::library_views: return tr(L"Widoki bibliotek");
-    case Page::default_grid: return tr(L"Opcje siatki");
+    case Page::default_grid: {
+        const wchar_t* group = frame->key == "pc" ? trKey(L"Platformy PC") :
+                               frame->key == "console" ? trKey(L"Emulatory i konsole") :
+                               frame->key == "collection" ? trKey(L"Kolekcje") :
+                               frame->key == "studio" ? trKey(L"Wydawcy i developerzy") :
+                               frame->key == "all" ? trKey(L"Wszystkie gry") : nullptr;
+        return group ? std::wstring(tr(L"Układ siatki: ")) + tr(group) : std::wstring(tr(L"Układ siatki"));
+    }
 #ifdef __APPLE__
     case Page::launching: return tr(L"Uruchamianie");
 #else
@@ -213,10 +220,11 @@ void Launcher::buildSettingsRows() {
     };
     const wchar_t* gridShapes[] = {tr(L"Kwadratowe"), tr(L"Pionowe plakaty"), tr(L"Poziome")};
     const auto viewRows = [&] {
-        // Default view per library kind. When some libraries of that kind have custom overrides,
-        // the value shows "Mieszany" and a focusable "Przywróć domyślny" row appears right below it.
-        const auto viewRow = [&](Id id, const wchar_t* title, const wchar_t* description, int saved, const char* kind) {
-            Row row{id, Control::choice, title, description};
+        // Default view per library kind, grouped into clear sections. When some libraries of a kind
+        // have custom overrides, the value shows "Mieszany" and an indented reset row appears under it.
+        const auto viewSection = [&](const wchar_t* heading, Id id, const wchar_t* description, int saved, const char* kind) {
+            section(heading);
+            Row row{id, Control::choice, tr(L"Domyślny widok"), description};
             for (const auto view : library_view::default_views) row.choices.push_back({library_view::label(view)});
             row.choice = library_view::defaultViewChoice(library_view::viewFromPersisted(std::clamp(saved, 0, library_view::persisted_view_count - 1)));
             const int own = libraryViewOverrides(kind);
@@ -230,29 +238,33 @@ void Launcher::buildSettingsRows() {
             add(std::move(row));
             if (own > 0) {
                 Row reset{Id::default_view_reset, Control::action, tr(L"Przywróć domyślny widok"),
-                          tr(L"Ujednolica wszystkie biblioteki tego typu (usuwa własne widoki: ") + std::to_wstring(own) + L").",
+                          tr(L"Ujednolica wszystkie biblioteki w tej grupie (usuwa własne widoki: ") + std::to_wstring(own) + L").",
                           tr(L"Przywróć")};
                 reset.key = kind;
+                reset.indent = 1;
                 add(std::move(reset));
             }
             if (library_view::viewFromPersisted(saved) == library_view::View::grid) {
                 const auto options = gridOptions(kind);
                 const auto columns = options.grid_columns ? std::to_wstring(options.grid_columns) : std::wstring(tr(L"Automatycznie"));
-                Row detail{Id::default_grid_options, Control::action, tr(L"Opcje siatki"), title,
+                Row detail{Id::default_grid_options, Control::page, tr(L"Układ siatki"), tr(L"Kształt okładek i liczba kolumn."),
                            std::wstring(gridShapes[library_view::gridArt(options)]) + L" · " + columns};
+                detail.page = Page::default_grid;
                 detail.key = kind;
+                detail.indent = 1;
                 add(std::move(detail));
             }
         };
-        viewRow(Id::default_view_pc, tr(L"Domyślny widok platform PC"),
-                tr(L"Biblioteki sklepów PC (Steam, GOG, Epic, DRM-free) bez własnego widoku."), settings_.default_view_pc, "pc");
-        viewRow(Id::default_view_console, tr(L"Domyślny widok emulatorów"),
-                tr(L"Biblioteki konsol bez własnego widoku."), settings_.default_view_console, "console");
-        viewRow(Id::default_view_collection, tr(L"Domyślny widok kolekcji"),
-                tr(L"Kolekcje Steam i własne bez własnego widoku."), settings_.default_view_collection, "collection");
-        viewRow(Id::default_view_studio, tr(L"Domyślny widok wydawców"),
-                tr(L"Wydawcy i developerzy bez własnego widoku."), settings_.default_view_studio, "studio");
-        viewRow(Id::default_view_all, tr(L"Wszystkie gry"), tr(L"Domyślny widok całej biblioteki."), settings_.default_view_all, "all");
+        viewSection(tr(L"Platformy PC"), Id::default_view_pc,
+                    tr(L"Sklepy PC (Steam, GOG, Epic, Amazon, Xbox, Battle.net) i gry DRM-free."), settings_.default_view_pc, "pc");
+        viewSection(tr(L"Emulatory i konsole"), Id::default_view_console,
+                    tr(L"Biblioteki konsol i emulatorów."), settings_.default_view_console, "console");
+        viewSection(tr(L"Kolekcje"), Id::default_view_collection,
+                    tr(L"Kolekcje Steam i własne."), settings_.default_view_collection, "collection");
+        viewSection(tr(L"Wydawcy i developerzy"), Id::default_view_studio,
+                    tr(L"Biblioteki wydawców i studiów."), settings_.default_view_studio, "studio");
+        viewSection(tr(L"Wszystkie gry"), Id::default_view_all,
+                    tr(L"Domyślny widok całej biblioteki."), settings_.default_view_all, "all");
     };
     // Biblioteka → Skróty poza Launchme: the place exists (Menu Start, Steam) and an installed game has none there yet.
     const auto shortcutsEverywhere = [&](bool steam) {
@@ -1221,6 +1233,10 @@ void Launcher::buildSettingsRows() {
                 userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt").empty() ? std::wstring(tr(L"Brak")) : std::wstring(tr(L"Zapisane"))});
             break;
         }
+        if (profileAllows(profiles::Action::phone)) {
+            section(tr(L"Telefon"));
+            pageRow(Page::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), settings_.phone ? tr(L"Włączone") : tr(L"Wyłączone"));
+        }
         section(tr(L"Pamięć masowa"));
         add(storageSummaryRow());
         section(tr(L"Aktualizacje"));
@@ -1293,8 +1309,6 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
                 tr(L"Ustawienia, biblioteka i grafiki; także import z Playnite."),
                 transfer_.restart_ready ? std::wstring(tr(L"Import gotowy")) : std::wstring{});
-        if (profileAllows(profiles::Action::phone))
-            pageRow(Page::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), settings_.phone ? tr(L"Włączone") : tr(L"Wyłączone"));
         pageRow(Page::sunshine, L"Sunshine / Apollo", tr(L"Granie na innym urządzeniu przez Moonlight."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone"));
         pageRow(Page::performance, tr(L"Wydajność"), tr(L"Pamięć, efekty i praca w tle."), {});
         section(tr(L"Pomoc"));

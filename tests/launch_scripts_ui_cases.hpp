@@ -57,7 +57,11 @@ int LauncherUiTest::launchScripts(HWND window) {
     app.customEditorFocus(Item::tab_launch);
     if (editor.focus != Item::tab_launch) return 8702;
     // "Dla zaawansowanych" is a page behind Uruchamianie; Back returns to the row that opened it.
-    for (int i = 0; i < 20 && editor.focus != Item::page_link; ++i) app.customEditorKey(VK_DOWN, false);
+    for (int i = 0; i < 20; ++i) {
+        if (editor.focus == Item::page_link && editor.link >= 0 && static_cast<size_t>(editor.link) < editor.links().size() &&
+            editor.links()[static_cast<size_t>(editor.link)] == custom_game_ui::Link::advanced) break;
+        app.customEditorKey(VK_DOWN, false);
+    }
     if (editor.focus != Item::page_link) return 8702;
     app.customEditorAccept();
     if (!editor.scripts() || !editor.subpage() || editor.shows(ui::arguments_field) || !editor.shows(ui::exited_field)) return 8703;

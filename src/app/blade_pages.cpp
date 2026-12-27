@@ -27,6 +27,7 @@ std::vector<places::Tile> Launcher::bladePageTiles() {
         const auto playing = std::count_if(all.begin(), all.end(), [](const FriendInfo& person) { return !person.game.empty(); });
         const auto online = std::count_if(all.begin(), all.end(), [](const FriendInfo& person) { return person.status > 0; });
         auto& everyone = add(Id::friends, tr(L"Wszyscy znajomi"), playing ? std::wstring(tr(L"Grają teraz: ")) + std::to_wstring(playing) : online ? std::wstring(tr(L"Dostępni: ")) + std::to_wstring(online) :
+            friends_loading_ ? std::wstring(tr(L"Wczytywanie…")) :
             !friends_.error.empty() ? friends_.error : std::wstring(tr(L"Nikogo teraz nie ma")), glyph::people);
         if (!playing && !online) everyone.columns = 2;
         for (const bool in_game : {true, false})

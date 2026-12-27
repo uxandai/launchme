@@ -214,6 +214,7 @@ struct CompanionState {
     int goodnight_day = 0;   // yyyymmdd of her last goodnight.
     uint64_t quiet_until = 0; // No remark before this tick (GetTickCount64).
     std::function<SYSTEMTIME()> clock = [] { SYSTEMTIME local{}; GetLocalTime(&local); return local; };
+    std::function<uint64_t()> utc_now; // Empty: unix_time::now(). Tests override for deterministic day/night.
     CompanionVoice voice;
     // Her photos (src/app/companion_photos.cpp).
     uint32_t photo_chat = 0;  // Grows with every new conversation.

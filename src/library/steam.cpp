@@ -163,23 +163,19 @@ std::optional<Game> manifest(const std::filesystem::path& path, bool& complete) 
     return game;
 }
 // Non-game Steam apps (tools, applications like Wallpaper Engine / Lossless Scaling, DLC, music,
-// video) filtered via Steam's appcache/appinfo.vdf, cached by file stamp so download-progress
-// rescans never re-read the whole cache.
+// video) filtered via Steam's appcache/appinfo.vdf or sharded appcache/appinfo/appinfo_*.vdf,
+// cached by stamp so download-progress rescans never re-read the whole cache.
 std::unordered_set<uint32_t> nonGameAppInfo(const std::filesystem::path& steam_root, const std::map<uint32_t, Game>& unique) {
     if (steam_root.empty() || unique.empty()) return {};
-    const auto file = steam_root / L"appcache" / L"appinfo.vdf";
-    std::error_code ec;
-    const auto mtime = std::filesystem::last_write_time(file, ec);
-    const auto size = ec ? 0 : std::filesystem::file_size(file, ec);
-    if (ec || !size) return {};
+    const uint64_t stamp = steam_appinfo::stamp(steam_root);
+    if (!stamp) return {};
     static std::mutex mutex;
-    static std::filesystem::path cached_file;
-    static std::filesystem::file_time_type cached_mtime{};
-    static uintmax_t cached_size = 0;
+    static std::filesystem::path cached_root;
+    static uint64_t cached_stamp = 0;
     static std::unordered_set<uint32_t> cached_checked, cached_non_games;
     {
         std::lock_guard lock(mutex);
-        if (cached_file == file && cached_mtime == mtime && cached_size == size) {
+        if (cached_root == steam_root && cached_stamp == stamp) {
             bool all_checked = true;
             for (const auto& [id, game] : unique) if (!cached_checked.contains(id)) { all_checked = false; break; }
             if (all_checked) return cached_non_games;
@@ -192,14 +188,13 @@ std::unordered_set<uint32_t> nonGameAppInfo(const std::filesystem::path& steam_r
     for (const auto& app : *info)
         if (!app.type.empty() && app.type != L"game" && app.type != L"demo") non_games.insert(app.app_id);
     std::lock_guard lock(mutex);
-    if (cached_file == file && cached_mtime == mtime && cached_size == size) {
+    if (cached_root == steam_root && cached_stamp == stamp) {
         cached_checked.insert(checked.begin(), checked.end());
         cached_non_games.insert(non_games.begin(), non_games.end());
         return cached_non_games;
     }
-    cached_file = file;
-    cached_mtime = mtime;
-    cached_size = size;
+    cached_root = steam_root;
+    cached_stamp = stamp;
     cached_checked = std::move(checked);
     cached_non_games = std::move(non_games);
     return cached_non_games;

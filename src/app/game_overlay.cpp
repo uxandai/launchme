@@ -342,10 +342,11 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
         }
     }
     // The widgets are what Guide is opened for in a game: shown at once, Back leaves them for the bar.
-    if (panelCombined() || (widgets_first && settings_.guide_open_widgets)) { openOverlayDrawer(); invalidateGameOverlay(); }
+    const bool opened_drawer = panelCombined() || (widgets_first && settings_.guide_open_widgets);
+    if (opened_drawer) { openOverlayDrawer(); invalidateGameOverlay(); }
     // Opening Guide never freezes the game. Some titles keep reading XInput in
     // the background; focus alone cannot universally block their controller.
-    audio_.quick();
+    if (!opened_drawer) audio_.quick();
     return true;
 }
 

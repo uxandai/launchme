@@ -1,4 +1,5 @@
 #include "cloud_saves.hpp"
+#include "epic_identifier.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/hashing.hpp"
@@ -35,9 +36,21 @@ fs::path checked(std::string resolved, const Folders& folders) {
     if (!path.has_filename()) path = path.parent_path(); // A trailing slash.
     if (!path.is_absolute() || path == path.root_path()) return {};
     path = asOnDisk(path);
-    for (const auto* shared : {&folders.home, &folders.documents, &folders.local, &folders.roaming, &folders.local_low, &folders.saved_games, &folders.support, &folders.library})
-        if (!shared->empty() && unicode_text::equalIgnoreCase(path.wstring(), shared->lexically_normal().wstring())) return {};
-    return path;
+    // Legendary clears its download destination. Require a game-specific subfolder of a known
+    // location, even when the store supplied an absolute path or a path with parent components.
+    bool inside = false;
+    for (const auto* shared : {&folders.install, &folders.home, &folders.documents, &folders.local, &folders.roaming, &folders.local_low,
+                               &folders.saved_games, &folders.support, &folders.library}) {
+        if (shared->empty()) continue;
+        auto base = shared->lexically_normal();
+        if (!base.has_filename()) base = base.parent_path();
+        const auto [a, b] = std::mismatch(path.begin(), path.end(), base.begin(), base.end(), [](const fs::path& x, const fs::path& y) {
+            return unicode_text::equalIgnoreCase(x.wstring(), y.wstring());
+        });
+        if (a == path.end()) return {}; // A shared folder or one of its parents.
+        if (b == base.end() && base != base.root_path()) inside = true;
+    }
+    return inside ? path : fs::path{};
 }
 // `value` for `token`; a folder this computer does not know leaves the token, which `checked` refuses.
 void fill(std::string& location, std::string_view token, const fs::path& value) {
@@ -273,7 +286,7 @@ std::optional<EpicState> readEpicState(const fs::path& file, std::string_view ac
     std::istringstream lines(file_io::readText(file, 4096));
     std::string head;
     EpicState state;
-    if (!std::getline(lines, head) || head != "launchme-epic-saves-1" || !std::getline(lines, state.account) || state.account != account ||
+    if (!std::getline(lines, head) || head != "launchme-epic-saves-1" || !std::getline(lines, state.account) || state.account.empty() || (!account.empty() && state.account != account) ||
         !std::getline(lines, state.fingerprint) || !(lines >> state.cloud)) return {};
     return state;
 }
@@ -284,7 +297,7 @@ bool writeEpicState(const fs::path& file, const EpicState& state) {
 }
 
 Result syncEpic(const std::string& app, const std::string& account, std::string_view location, const EpicRequest& request, const Legendary& run, const Cancel& cancel) {
-    if (location.empty() || account.empty()) return {Outcome::unsupported};
+    if (location.empty() || !epic::identifier(account)) return {Outcome::unsupported};
     const auto folder = epicLocation(location, request.folders, account);
     if (folder.empty()) return {Outcome::unsupported};
     auto files = localFiles(folder);
@@ -301,10 +314,27 @@ Result syncEpic(const std::string& app, const std::string& account, std::string_
     int64_t newest = 0;
     for (const auto& file : *files) newest = std::max(newest, file.time);
     const auto print = fingerprint(*files);
-    const auto step = epicStep(probe, readEpicState(request.state, account), print, request.side);
-    if (step == Step::conflict) return {Outcome::conflict, 0, probe.cloud, newest};
+    if (!files->empty() && print.empty()) return {Outcome::failed};
+    // Per-user save paths have independent baselines. A shared directory must retain
+    // the last writer's identity even if the player changes accounts.
+    auto state_file = request.state;
+    const bool separate = lowered(location).find("{epicid}") != std::string::npos;
+    if (separate) state_file += "." + account;
+    auto before = readEpicState(state_file, {});
+    if (separate && !before) before = readEpicState(request.state, account); // Legacy baseline.
+    if (before && before->account != account) {
+        // Never seed another account's empty cloud with this player's saves.
+        if (!print.empty() && (!probe.cloud || !probe.local)) return {Outcome::failed};
+        before.reset(); // With two versions, request an explicit choice.
+    }
+    const auto step = epicStep(probe, before, print, request.side);
+    const auto revision = account + ':' + print + ':' + std::to_string(probe.cloud);
+    if (step == Step::conflict || (!request.expected_revision.empty() && request.expected_revision != revision)) {
+        if (!probe.cloud || !probe.local || print.empty()) return {Outcome::failed};
+        return {Outcome::conflict, 0, probe.cloud, newest, revision};
+    }
     if (step == Step::nothing) {
-        if (probe.state != S::none) writeEpicState(request.state, {account, print, probe.cloud ? probe.cloud : newest});
+        if (probe.state != S::none) writeEpicState(state_file, {account, print, probe.cloud ? probe.cloud : newest});
         return {Outcome::synced};
     }
     if (step == Step::upload) {
@@ -312,7 +342,7 @@ Result syncEpic(const std::string& app, const std::string& account, std::string_
         if (!sent) return {cancel() ? Outcome::cancelled : Outcome::failed};
         if (!said(*sent, "Uploading local savegame") || said(*sent, "ERROR") || said(*sent, "CRITICAL")) return {Outcome::failed};
         // Legendary names the cloud's save by the newest file's time.
-        writeEpicState(request.state, {account, print, newest});
+        writeEpicState(state_file, {account, print, newest});
         return {Outcome::uploaded, static_cast<uint32_t>(files->size())};
     }
     // Legendary clears the folder before it downloads: a copy first, and the copy back when anything went wrong.
@@ -327,7 +357,7 @@ Result syncEpic(const std::string& app, const std::string& account, std::string_
         if (!files->empty() && request.safety.undo) request.safety.undo();
         return {cancel() ? Outcome::cancelled : Outcome::failed};
     }
-    writeEpicState(request.state, {account, fingerprint(*after), probe.cloud});
+    writeEpicState(state_file, {account, fingerprint(*after), probe.cloud});
     return {Outcome::downloaded, static_cast<uint32_t>(after->size())};
 }
 }

@@ -10,6 +10,7 @@
 namespace exit_prompt {
 enum class Choice { resume, keep, cancel };
 inline constexpr auto question = trKey(L"Wznowić gry przed wyjściem?");
+inline constexpr auto save_note = trKey(L"Wybrana wersja zastąpi drugą. Przed pobraniem utworzymy kopię lokalnych zapisów.");
 inline constexpr std::array<const wchar_t*, 3> labels{trKey(L"Wznów gry"), trKey(L"Zostaw wstrzymane"), trKey(L"Anuluj")};
 inline constexpr int count = static_cast<int>(labels.size());
 struct Layout {

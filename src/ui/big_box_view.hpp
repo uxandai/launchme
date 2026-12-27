@@ -23,6 +23,9 @@ inline game_case::Kind kindOf(std::wstring_view platform, const std::filesystem:
     return kind;
 }
 inline game_case::Kind kindOf(std::wstring_view platform, const std::filesystem::path& rom, library_view::Box box) { return game_case::packed(kindOf(platform, rom), box); }
+inline game_case::Kind kindFor(const Game& game, library_view::Box box) {
+    return kindOf(game_case::platformOf(game), game.rom, game_case::boxFor(game, box));
+}
 // The box's real thickness, of its height (the shelf draws plastic cases slimmer than life).
 inline float thickness(const game_case::Kind& kind) {
     return (kind.package == game_case::Package::big_box ? game_case::depth(kind) : game_case::depth(kind) / 0.62f) * game_case::aspect(kind);

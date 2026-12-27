@@ -35,6 +35,9 @@ struct ProfilesState {
         std::wstring message;
         std::function<void()> approved; // An administrator's PIN is asked for this instead of a person.
         float alpha = 0, time = 0;
+        float ring_x = 0, ring_y = 0;
+        bool ring_valid = false, ring_pin = false;
+        std::vector<float> person_focus;
         float wrong = -1;       // Seconds since a wrong PIN: its dots shake, red, and go.
         int wrong_dots = 0;
         std::wstring refused;   // What was said then: that message is red, others are not.

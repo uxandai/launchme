@@ -97,7 +97,7 @@ bool emulatedGame(const Game& game) { return game.kind == GameKind::nonsteam && 
 std::wstring lower(std::wstring value) { for (auto& ch : value) ch = static_cast<wchar_t>(std::towlower(ch)); return value; }
 // GameTDB's folder for the game's console; empty when it has none.
 std::wstring gametdbPlatform(const Game& game) {
-    const auto platform = lower(game.platform);
+    const auto platform = lower(hasDisplayPlatform(game) ? game.display_platform.get() : game.platform);
     if (platform.find(L"switch") != std::wstring::npos) return L"switch";
     if (platform.find(L"wii u") != std::wstring::npos || platform.find(L"wiiu") != std::wstring::npos) return L"wiiu";
     if (platform.find(L"wii") != std::wstring::npos || platform.find(L"gamecube") != std::wstring::npos) return L"wii";
@@ -572,7 +572,7 @@ bool applicable(ArtworkProvider provider, const Game& game) {
     switch (provider) {
     case ArtworkProvider::screenscraper: case ArtworkProvider::esde: return emulated;
     case ArtworkProvider::steam: case ArtworkProvider::gog: case ArtworkProvider::xbox: return !emulated;
-    case ArtworkProvider::gametdb: return emulated && !gametdbPlatform(game).empty();
+    case ArtworkProvider::gametdb: return (emulated || hasDisplayPlatform(game)) && !gametdbPlatform(game).empty();
     case ArtworkProvider::titledb: return emulated && gametdbPlatform(game) == L"switch";
     case ArtworkProvider::steamgriddb: case ArtworkProvider::nintendo: case ArtworkProvider::thegamesdb: case ArtworkProvider::wikimedia: return true;
     default: return false;
@@ -580,7 +580,7 @@ bool applicable(ArtworkProvider provider, const Game& game) {
 }
 
 Wrap gametdbWrap(const Game& game, const Context& context, const ArtworkHttp& get) {
-    const auto platform = game.kind == GameKind::nonsteam ? gametdbPlatform(game) : std::wstring{};
+    const auto platform = (game.kind == GameKind::nonsteam || hasDisplayPlatform(game)) ? gametdbPlatform(game) : std::wstring{};
     if (platform.empty()) return {};
     const std::wstring extension = platform == L"wii" ? L".png" : L".jpg";
     Wrap wrap;

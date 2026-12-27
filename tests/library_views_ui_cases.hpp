@@ -1284,12 +1284,13 @@ int LauncherUiTest::libraryViews(HWND window) {
     app.openLibraryPanel(library_ui::Panel::views);
     settle();
     const auto track = library_ui::views::track(1); // Under Kinowy's Wariant.
+    const float vscale = app.renderer_.viewport().scale;
     app.mouse_transition_until_ = 0;
-    app.click(track.left * scale, track.top * scale, false);
+    app.click(track.left * vscale, track.top * vscale, false);
     if (!app.library_view_drag_ || app.libraryColumns() != 2) return 2846;
-    app.mouseMove(track.right * scale, track.top * scale);
+    app.mouseMove(track.right * vscale, track.top * vscale);
     if (app.libraryColumns() != 5) return 2847;
-    app.mouseMove(track.left * scale, track.top * scale); app.pointerUp();
+    app.mouseMove(track.left * vscale, track.top * vscale); app.pointerUp();
     if (app.library_view_drag_ || app.libraryColumns() != 2) return 2848;
     settle(); if (!capture(L"library-options-overview-columns.png")) return 2849;
     chooseView(library_view::View::coverflow); app.focusCard(2);
@@ -1394,8 +1395,8 @@ int LauncherUiTest::libraryViews(HWND window) {
     settle();
     if (!capture(L"library-view-last-choice.png")) return 2878;
     app.mouse_transition_until_ = 0;
-    if (!app.hoverButton((footer.left + 40) * scale, (footer.top + 24) * scale)) return 2879;
-    app.click((footer.left + 40) * scale, (footer.top + 24) * scale, false);
+    if (!app.hoverButton((footer.left + 40) * vscale, (footer.top + 24) * vscale)) return 2879;
+    app.click((footer.left + 40) * vscale, (footer.top + 24) * vscale, false);
     if (app.library_controls_.open()) return 2880;
     frame();
     if (app.library_views_progress_ <= 0 || app.library_views_progress_ >= 1) return 2881;

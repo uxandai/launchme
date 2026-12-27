@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
     std::cout << "verify_failure=" << static_cast<int>(result.failure) << '\n';
     if (result && argc == 3 && std::string_view(argv[1]) == "--installers") {
         std::vector<gog::InstallerVariant> variants;
-        result = backend->installers(argv[2], next.tokens, config, running, variants);
+        result = backend->installers(argv[2], next.dlc, next.tokens, config, running, variants);
         std::cout << "windows_variants=" << variants.size() << '\n';
         if (result && !variants.empty()) {
             std::vector<gog::InstallerPart> parts;

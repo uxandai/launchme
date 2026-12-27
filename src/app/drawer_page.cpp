@@ -254,7 +254,7 @@ void Launcher::gamePowerEnded(const std::string& key) {
 }
 
 // ---- The page ------------------------------------------------------------------------------------------
-void Launcher::openDrawerPage(Page page) {
+void Launcher::openDrawerPage(Page page, bool silent) {
     if (!friends_open_ || friends_list_ || plugin_drawer_active_) return;
     if (dashboard_editing_) dashboardEdit(false);
     drawer_page_ = {page, {}, -1, 0};
@@ -262,7 +262,7 @@ void Launcher::openDrawerPage(Page page) {
     drawerPageBuild();
     drawer_page_.reset();
     drawer_glide_.valid = false;
-    audio_.context();
+    if (!silent) audio_.context();
     invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -362,10 +362,14 @@ void Launcher::drawerPageRepaint() {
 
 void Launcher::drawerPageMove(int horizontal, int vertical) {
     if (vertical) {
+        if ((drawer_page_.page == Page::music || panelCombined()) && vertical < 0 && drawer_page_.focus <= 0) { navigationBoundary(); return; }
         if (!drawer_page_.move(vertical > 0 ? 1 : -1)) { navigationBoundary(); return; }
         drawer_page_asked_ = Id::note;
         audio_.navigate();
-        drawerPageRepaint();
+        if (drawer_page_.page == Page::music) {
+            drawer_page_.scroll = drawer_page::Layout{drawer_page_, 0, drawerViewport().height}.ensureVisible();
+            panelRepaint();
+        } else drawerPageRepaint();
         return;
     }
     const auto* row = drawer_page_.focused();
@@ -448,6 +452,27 @@ void Launcher::drawerPageClick(float x, float y) {
     if (drawer_page_.focus != hit) drawer_page_asked_ = Id::note;
     drawer_page_.focus = hit;
     const auto& row = drawer_page_.rows[static_cast<size_t>(hit)];
+    if (row.kind == Kind::player) {
+        const auto card = layout.row(hit);
+        const auto seek = drawer_page::Layout::playerSeekBar(card);
+        if (music_.active && seek.contains(x, y)) {
+            music_ui::NowPlaying np;
+            musicFillNow(np);
+            if (np.duration > 0.1) {
+                const float frac = std::clamp((x - seek.left) / std::max(1.0f, seek.right - seek.left), 0.0f, 1.0f);
+                musicSeek(frac * np.duration);
+                panelRepaint();
+                return;
+            }
+        }
+        const int count = (!music_.active && media_.active) ? 3 : 4;
+        auto& control = drawer_page_.rows[static_cast<size_t>(hit)].chosen;
+        control = 1;
+        for (int i = 0; i < count; ++i)
+            if (drawer_page::Layout::playerButton(card, i, count).contains(x, y)) control = i;
+        drawerPageAccept();
+        return;
+    }
     if (row.kind == Kind::choice) {
         for (int i = 0; i < static_cast<int>(row.options.size()); ++i) if (layout.option(hit, i).contains(x, y)) { drawerPageChoose(i); return; }
         drawerPageRepaint();
@@ -466,6 +491,10 @@ void Launcher::drawerPageDrag(float x) {
     const auto* row = drawer_page_.focused();
     if (!row || row->kind != Kind::slider) { drawer_page_drag_ = false; return; }
     const int value = drawer_page::Layout{drawer_page_, 0, drawerViewport().height}.valueAt(drawer_page_.focus, x);
-    if (value != row->value) powerLimitChoose(value);
+    if (value != row->value) {
+        if (row->id == Id::music_volume) musicSetVolume(static_cast<float>(value) / 100.0f);
+        else if (row->id == Id::volume && panel_.devices) deviceVolume(*panel_.devices, static_cast<float>(value) / 100.0f);
+        else powerLimitChoose(value);
+    }
     drawerPageRepaint();
 }

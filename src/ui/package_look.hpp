@@ -27,6 +27,41 @@
 #include <vector>
 
 namespace package_look {
+// Artwork slots describe the requested image, not its actual shape. Keep mismatched art whole.
+inline float ratio(ID2D1Bitmap* bitmap) {
+    if (!bitmap) return 0;
+    const auto size = bitmap->GetSize();
+    return size.height > 0 ? size.width / size.height : 0;
+}
+inline bool square(float aspect) { return aspect >= 0.85f && aspect <= 1.18f; }
+// Pick whichever of cover / poster matches the target frame aspect best.
+inline bool preferCover(float cover_ratio, float poster_ratio, float target_aspect, bool scan_first) {
+    if (cover_ratio <= 0) return false;
+    if (poster_ratio <= 0) return true;
+    if (scan_first && square(cover_ratio)) return true;
+    const float target = target_aspect > 0 ? target_aspect : 1.0f;
+    const float cover_diff = std::abs(std::log(cover_ratio / target));
+    const float poster_diff = std::abs(std::log(poster_ratio / target));
+    return scan_first ? cover_diff <= poster_diff + 0.05f : cover_diff + 0.05f < poster_diff;
+}
+inline bool preferSquare(float cover_ratio, float poster_ratio) { return preferCover(cover_ratio, poster_ratio, 1.0f, true); }
+struct Insert { float x = 0, y = 0; };
+inline Insert fit(float image, float frame) {
+    if (image <= 0 || frame <= 0) return {};
+    const float relative = image / frame;
+    if (relative > 1.36f) return {0, (1 - 1 / relative) * 0.5f};
+    if (relative < 1 / 1.36f) return {(1 - relative) * 0.5f, 0};
+    return {};
+}
+inline float mediumLabelAspect(const game_case::Kind& kind) {
+    const auto box = media_relief::label(kind.shape);
+    const float w = box.right - box.left;
+    float h = box.bottom - box.top;
+    if (kind.shape == media_relief::Shape::card || kind.shape == media_relief::Shape::ds)
+        h *= 1.0f - (kind.style == game_case::Style::switch2 ? 0.27f : 0.24f) - 0.125f;
+    return h > 0.01f ? w / h : 1.0f;
+}
+
 // The shapes of a cover's printed console mark: a band across its head, a stripe down its left, a corner
 // tile; and the band atop a game card's label (its logo in the middle).
 enum class Band : uint8_t { across, down, square, card };

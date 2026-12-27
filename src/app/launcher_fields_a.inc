@@ -501,6 +501,8 @@
     std::vector<Game> bulk_games_;
     std::optional<bulk_covers::Operations> bulk_ops_; // Injected offline UI tests.
     std::unordered_set<uint32_t> completed_installs_;
+    std::unordered_map<std::string, uint64_t> completed_install_order_, completed_install_at_;
+    uint64_t completed_install_seq_ = 0;
     std::vector<Game> store_library_;
     std::vector<Game> store_private_library_;
     std::vector<StoreClient> pc_clients_;
@@ -682,7 +684,7 @@
     uint64_t custom_poster_at_ = 0;
     uint64_t custom_poster_generation_ = 0;
     ImageBytes custom_poster_;
-    std::array<ImageBytes, 6> props_art_; // Unified Game Properties → Grafika: cover, poster, landscape, hero, logo, disc previews.
+    std::array<ImageBytes, 7> props_art_; // Unified Game Properties → Grafika: cover, poster, landscape, hero, logo, disc, box scan previews.
     uint64_t props_art_generation_ = 0;
     // When Artwork Browser / Crop / Identify was launched from Game Properties, closing it returns here.
     std::optional<Game> props_return_game_;

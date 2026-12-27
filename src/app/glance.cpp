@@ -60,12 +60,55 @@ bool Launcher::glanceAvailable(bool allow_closing) const { return settings_.glan
 
 void Launcher::openGlance() {
     if (!glanceAvailable()) return;
+    glance_prefetch_cancel_->store(true);
     desktopLeaveLibrary(); rememberPlace(); cancelEnterHold();
     glance_ = {}; glance_chip_.clear(); glance_hover_ = false; glance_hover_motion_.snap(0);
     screen_ = ScreenMode::glance;
     renderer_.resetGlanceThumbnails(0);
     requestGlance();
     audio_.quick(); InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::pollGlancePrefetch() {
+    if (!runtime_started_ || !settings_.glance || glanceOpen() || glance_busy_ || scanning_ || closing_ || pending_launch_ || anyActiveSession()) return;
+    if (glance_prefetch_busy_->load()) return;
+    const auto now = GetTickCount64();
+    if (!glance_prefetch_at_) { glance_prefetch_at_ = now + 20000; return; }
+    if (now < glance_prefetch_at_) return;
+    // Wait until the user has been idle for a few seconds so background prefetch never competes with active navigation.
+    if (std::chrono::steady_clock::now() - last_input_ < std::chrono::seconds(5)) return;
+    glance_prefetch_at_ = now + 30ull * 60ull * 1000ull; // Refresh disk cache every 30 minutes on idle.
+    auto busy = glance_prefetch_busy_;
+    busy->store(true);
+    auto cancel = glance_prefetch_cancel_ = std::make_shared<std::atomic_bool>(false);
+    auto games = glanceGames();
+    const auto language = i18n::language();
+    const bool english = i18n::english();
+    const auto cache = userConfigDirectory() / L"glance";
+    const auto titles = userConfigDirectory() / L"metadata";
+    const auto promos_cache = userConfigDirectory() / L"store-hub" / L"promos";
+    std::optional<promos::Owned> have;
+    if (profileAllows(profiles::Action::stores)) have = ownedTitles();
+    const auto region = promos_region_ ? promos_region_() : promos::systemRegion(i18n::steamLanguage(), i18n::localeName());
+    work_.start([alive = alive_, busy, cancel, games = std::move(games), language, english, cache, titles, promos_cache, have = std::move(have), region, get = glance_get_] {
+        struct Guard { std::shared_ptr<std::atomic_bool> flag; ~Guard() { flag->store(false); } } guard{busy};
+        HttpCancellation cancellation(*cancel);
+        const auto stopped = [&] { return cancel->load() || !alive->load(); };
+        if (stopped()) return;
+        const auto owned = glance::loadOwned(games, english, cache, false, get, [&](const glance::OwnedGame& game) {
+            return steamAppForTitle(game.title, titles, key_codec::encode(game.key), get);
+        });
+        if (have && !stopped()) {
+            const auto ts = static_cast<int64_t>(unix_time::now());
+            promos::loadEpic(promos_cache, region, false, ts, [&](const std::wstring& url) { return get(url, L"Accept: application/json\r\n", 4 * 1024 * 1024); });
+        }
+        glance::ImageSession images;
+        for (size_t i = 0; i < std::min<size_t>(owned.items.size(), 6) && !stopped(); ++i)
+            glance::thumbnail(owned.items[i], cache / (L"card-0-" + std::to_wstring(i) + L".img"), get, english, &images);
+        if (!stopped()) glance::loadUpcoming(cache, false, get, {});
+        if (!stopped()) glance::loadNews(language, cache, false, get, {});
+        if (!stopped()) glance::loadSteam(language, cache, false, get);
+    }, [busy](std::exception_ptr) { busy->store(false); });
 }
 
 void Launcher::closeGlance() {

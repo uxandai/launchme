@@ -84,6 +84,9 @@ bool Box3D::create(ID3D11Device* device) {
 }
 
 void Box3D::reset() {
+    if (film_job_.valid()) film_job_.wait();
+    film_job_ = {};
+    pending_seed_ = 0;
     bitmap_.Reset();
     for (auto& view : views_) view.Reset();
     target_view_.Reset(); depth_view_.Reset();
@@ -96,6 +99,7 @@ void Box3D::reset() {
     width_ = height_ = count_ = seed_ = 0;
     samples_ = 1;
     printed_ = 0;
+    printed_slots_[0] = printed_slots_[1] = printed_slots_[2] = 0;
     shaped_ = {};
 }
 
@@ -169,9 +173,20 @@ bool levelled(ID3D11Device* device, ID3D11DeviceContext* context, UINT width, UI
     description.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
     description.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
     ComPtr<ID3D11Texture2D> texture;
-    view.Reset();
-    if (FAILED(device->CreateTexture2D(&description, nullptr, texture.GetAddressOf())) ||
-        FAILED(device->CreateShaderResourceView(texture.Get(), nullptr, view.GetAddressOf()))) { view.Reset(); return false; }
+    if (view) {
+        ComPtr<ID3D11Resource> resource;
+        view->GetResource(resource.GetAddressOf());
+        if (SUCCEEDED(resource.As(&texture))) {
+            D3D11_TEXTURE2D_DESC existing{};
+            texture->GetDesc(&existing);
+            if (existing.Width != width || existing.Height != height) texture.Reset();
+        }
+    }
+    if (!texture) {
+        if (FAILED(device->CreateTexture2D(&description, nullptr, texture.GetAddressOf()))) return false;
+        view.Reset();
+        if (FAILED(device->CreateShaderResourceView(texture.Get(), nullptr, view.GetAddressOf()))) return false;
+    }
     if (from) context->CopySubresourceRegion(texture.Get(), 0, 0, 0, 0, from, 0, nullptr);
     else context->UpdateSubresource(texture.Get(), 0, nullptr, pixels, width * 4, 0);
     context->GenerateMips(view.Get());
@@ -181,9 +196,20 @@ bool levelled(ID3D11Device* device, ID3D11DeviceContext* context, UINT width, UI
 
 bool Box3D::film(uint32_t seed) {
     if (views_[3] && seed_ == seed) return true;
-    const auto pixels = box3d::film(seed);
+    // Keep the full-resolution material during navigation. Only the CPU-generated creases change
+    // with the game. The worker owns its input, and only the render thread touches Direct3D.
+    if (views_[3]) {
+        if (film_job_.valid() && film_job_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return true;
+        if (!film_job_.valid() || pending_seed_ != seed) {
+            pending_seed_ = seed;
+            film_job_ = std::async(std::launch::async, [seed] { return box3d::film(seed); });
+            return true;
+        }
+    }
+    const auto pixels = views_[3] ? film_job_.get() : box3d::film(seed);
+    if (!levelled(device_, immediate_.Get(), box3d::film_size, box3d::film_size, nullptr, pixels.data(), views_[3])) return false;
     seed_ = seed;
-    return levelled(device_, immediate_.Get(), box3d::film_size, box3d::film_size, nullptr, pixels.data(), views_[3]);
+    return true;
 }
 
 bool Box3D::print(ID2D1Bitmap1* bitmap, int slot) {
@@ -202,14 +228,26 @@ ID2D1Bitmap1* Box3D::render(ID3D11Device* device, ID2D1DeviceContext* context, c
     if (!context || size.width < 8 || size.height < 8 || size.width > 8192 || size.height > 8192 || !supported(device)) return nullptr;
     const auto frame_width = static_cast<uint32_t>(size.width), frame_height = static_cast<uint32_t>(size.height);
     if (!frame(frame_width, frame_height, context) || !shape(pose)) return nullptr;
-    if (drawn_valid_ && faces_version == drawn_faces_ && pose == drawn_) return bitmap_.Get();
+    if (drawn_valid_ && seed_ == pose.seed && faces_version == drawn_faces_ && pose == drawn_) return bitmap_.Get();
 
     // The faces were just drawn by Direct2D: its work goes to the device first.
-    context->Flush();
+    const uint64_t want[3] = {
+        faces.front_version ? faces.front_version : faces_version,
+        faces.back_version ? faces.back_version : faces_version,
+        faces.spine_version ? faces.spine_version : faces_version,
+    };
+    const bool need_upload = printed_ != faces_version || !views_[0] || !views_[1] || !views_[2] ||
+                             want[0] != printed_slots_[0] || want[1] != printed_slots_[1] || want[2] != printed_slots_[2];
+    if (need_upload) context->Flush();
     if (!film(pose.seed)) return nullptr;
-    if (printed_ != faces_version || !views_[0]) {
-        printed_ = 0;
-        if (!print(faces.front, 0) || !print(faces.back, 1) || !print(faces.spine, 2)) return nullptr;
+    if (need_upload) {
+        ID2D1Bitmap1* const src[3] = {faces.front, faces.back, faces.spine};
+        for (int slot = 0; slot < 3; ++slot) {
+            if (!views_[slot] || printed_slots_[slot] != want[slot]) {
+                if (!print(src[slot], slot)) return nullptr;
+                printed_slots_[slot] = want[slot];
+            }
+        }
         printed_ = faces_version;
     }
     ComPtr<ID3DDeviceContextState> previous;

@@ -20,10 +20,12 @@ bool OverlayWindow::create(bool passive, Dispatch dispatch) {
     WNDCLASSW type{}; type.lpfnWndProc = proc; type.hInstance = GetModuleHandleW(nullptr);
     type.hCursor = LoadCursorW(nullptr, IDC_ARROW); type.lpszClassName = L"LaunchmeGameOverlay";
     if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
-    window_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
-        (passive ? WS_EX_NOACTIVATE | WS_EX_TRANSPARENT : 0), type.lpszClassName, L"Launchme Guide",
+    const bool use_comp = !passive && SwapChainTarget::compositionSupported();
+    const DWORD ex = (use_comp ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED) | WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
+        (passive ? WS_EX_NOACTIVATE | WS_EX_TRANSPARENT : 0);
+    window_ = CreateWindowExW(ex, type.lpszClassName, L"Launchme Guide",
         WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, type.hInstance, this);
-    if (window_ && renderer_.initialize(window_, true)) return true;
+    if (window_ && renderer_.initialize(window_, true, use_comp)) return true;
     if (window_) DestroyWindow(window_);
     window_ = nullptr; return false;
 }
@@ -39,7 +41,7 @@ bool OverlayWindow::show(const RECT& rect, bool activate, const Activate& focus)
     if (activate && focus) focus(window_);
     return IsWindowVisible(window_) != FALSE;
 }
-void OverlayWindow::hide() { if (window_) ShowWindow(window_, SW_HIDE); }
+void OverlayWindow::hide() { if (window_) ShowWindow(window_, SW_HIDE); renderer_.trimGraphics(); }
 void OverlayWindow::appearance(const AppSettings& settings) {
     renderer_.setDrawerStyle(settings.drawer); renderer_.setFontFamily(settings.font_family);
     renderer_.setUiAccent(settings.ui_accent_rgb); renderer_.setTileShape(settings.tile_shape);

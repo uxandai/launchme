@@ -80,8 +80,10 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
         if (flixActive()) for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindFlixArt(i, true);
         metroArtArrived(cover->key, cover->kind);
         if (cover->kind == CoverMessage::Kind::landscape) desktopRecentArtArrived(cover->key, cover->kind, asset.landscape); // Kontynuuj grę.
-        if ((shelfPosters() || stripsActive() || showcaseActive() || bladesActive()) && cover->kind == CoverMessage::Kind::poster)
+        if ((shelfPosters() || stripsActive() || showcaseActive() || (bladesActive() && settings_.blades_art == AppSettings::BladeArt::posters)) && cover->kind == CoverMessage::Kind::poster)
             for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindLibraryPoster(i, true);
+        if (bladesActive() && settings_.blades_art == AppSettings::BladeArt::landscape && (cover->kind == CoverMessage::Kind::landscape || cover->kind == CoverMessage::Kind::hero))
+            for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindLibraryLandscape(i, true);
         const size_t wide = mistTop() ? selected_ : 0;
         if ((cover->kind == CoverMessage::Kind::landscape || (mistTop() && cover->kind == CoverMessage::Kind::hero)) &&
             shelfWideCard(wide) && gameKey(cards_[wide].game) == cover->key) bindLibraryLandscape(wide, true);
@@ -97,7 +99,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
                 if (desktopCardKind(i) == cover->kind && gameKey(cards_[i].game) == cover->key)
                     renderer_.setPoster(i, cover->kind == CoverMessage::Kind::poster ? asset.poster : asset.landscape, edge);
         }
-        if ((libraryListPlus() || libraryAlbum() || glassyActive()) && cover->kind == CoverMessage::Kind::poster && selected_ < cards_.size() && gameKey(cards_[selected_].game) == cover->key)
+        if ((libraryListPlus() || libraryAlbum() || libraryBigBox() || glassyActive()) && cover->kind == CoverMessage::Kind::poster && selected_ < cards_.size() && gameKey(cards_[selected_].game) == cover->key)
             bindLibraryPoster(selected_, true);
         if (libraryCarousel() && library_view::posterArt(libraryPresentation()) && cover->kind == CoverMessage::Kind::poster) {
             const auto view = renderer_.viewport();
@@ -143,7 +145,11 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
     // A TV grid the same: the screens around the one in view, and the focused game. The others take the picture from
     // art_ when they come near (requestVisibleArt).
     size_t bind_first = desktop ? range.keep_first : 0, bind_end = desktop ? range.keep_end : cards_.size();
-    if (!desktop && !desktop_mode_ && gridScreen(screen_) && !finderShown() && !libraryCarousel() && !libraryListPlus()) {
+    if (libraryCarousel()) {
+        const auto view = renderer_.viewport();
+        const auto carousel = coverflow_layout::Layout{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd}.visibleRange(cards_.size(), selected_);
+        bind_first = carousel.first; bind_end = carousel.second;
+    } else if (!desktop && !desktop_mode_ && gridScreen(screen_) && !finderShown() && !libraryListPlus()) {
         const auto [first, end] = gridCards();
         const size_t margin = 2 * (end > first ? end - first : 0);
         bind_first = first > margin ? first - margin : 0; bind_end = end + margin;
@@ -546,7 +552,9 @@ void Launcher::requestVisibleArt() {
             cover(i);
             if (library_view::posterArt(libraryPresentation())) bindLibraryPoster(i);
         }
-        release(first, end);
+        // Keep a small margin on both sides so reversing does not immediately decode the same artwork again.
+        const size_t margin = settings_.low_memory ? 0 : 3;
+        release(first > margin ? first - margin : 0, end + margin);
     } else if (libraryListPlus()) {
         bindLibraryPoster(selected_);
         release(selected_, selected_ + 1); // The right-hand list has titles only.
@@ -569,7 +577,7 @@ void Launcher::requestVisibleArt() {
             if (grid_back_) for (size_t i = first, left = std::min(first, ahead); left; --left) bind(--i);
             else for (size_t i = end; i < std::min(cards_.size(), end + ahead); ++i) bind(i);
         }
-        if (libraryAlbum()) bindLibraryPoster(selected_);
+        if (libraryAlbum() || libraryBigBox()) bindLibraryPoster(selected_);
         const size_t margin = (settings_.low_memory ? 1 : 2) * (end - first); // Two screens above and below (low memory: one).
         release(first > margin ? first - margin : 0, end + margin);
     } else if (xmbActive()) {
@@ -603,7 +611,11 @@ void Launcher::requestVisibleArt() {
         for (size_t i = first; i < end; ++i) {
             if (cards_[i].game.kind == GameKind::category) { bindCollectionTile(i); continue; }
             cover(i);
-            if (!logoTile(cards_[i].game)) bindLibraryPoster(i);
+            if (!logoTile(cards_[i].game)) {
+                if (settings_.blades_art == AppSettings::BladeArt::posters) bindLibraryPoster(i);
+                else if (settings_.blades_art == AppSettings::BladeArt::landscape) bindLibraryLandscape(i);
+                else renderer_.setPoster(i, {}); // Squares: never show stale vertical posters over square covers.
+            }
         }
         const size_t near_by = settings_.low_memory ? 8 : 24;
         release(first > near_by ? first - near_by : 0, end + near_by);

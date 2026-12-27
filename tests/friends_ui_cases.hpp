@@ -55,7 +55,7 @@ int LauncherUiTest::friendNetworksList(HWND window) {
     };
     app.toggleFriendsDrawer();
     app.friends_list_ = true; app.friends_progress_ = 1;
-    if (!app.friendTabs() || app.friend_networks_.size() != 4) return 14001;
+    if (!app.friendTabs() || app.friend_networks_.size() != 3) return 14001;
     if (!wait([&] { return !app.friend_pending_.contains(FriendNetwork::xbox) && !app.friend_pending_.contains(FriendNetwork::epic); })) return 14002; // Steam's answer is given below.
     steam({{{76561198000000001ULL, L"Ala", L"Hades II", L"", 1}, {76561198000000002ULL, L"Kuba", L"", L"", 1}}, {}});
     if (app.friends_.friends.size() != 6 || app.friends_.friends[0].name != L"Ala" || app.friends_.friends[1].name != L"Luna#4821" ||
@@ -74,17 +74,15 @@ int LauncherUiTest::friendNetworksList(HWND window) {
     if (opened.size() != 1 || opened.back().target != L"https://www.xbox.com/play/user/Luna4821") return 14007;
     app.navigate(1); app.friendsAccept();
     if (opened.size() != 2 || !opened.back().target.starts_with(L"https://store.epicgames.com/u/")) return 14008;
-    // Battle.net: nothing to list, its client one press away; Up reaches Back, Down the button again.
-    app.navigate(1);
-    if (!app.friendClientOffered() || !app.friends_.friends.empty() || app.friends_.error.empty()) return 14009;
-    if (!capture(L"friends-battlenet-tv.png")) return 14010;
+    // No client-only network. From the first row go up to the tabs, then to Back.
+    app.navigate(1); if (app.friendTab() != 3) return 14009;
+    app.friendsMove(-1); if (!app.friends_tabs_focus_) return 14010;
     app.friendsMove(-1); if (!app.friends_back_) return 14011;
-    app.friendsMove(1); if (app.friends_back_) return 14012;
-    app.navigate(1); if (app.friendTab() != 4) return 14013;
-    const auto button = friends_layout::clientButton(app.friendsFrame().list_left);
-    if (!app.friendsListHit(app.friendsFrame().list_left, button.left + 5, button.top + 5, true)) return 14014;
+    app.friendsMove(1); if (!app.friends_tabs_focus_) return 14012;
+    app.navigate(-1); if (app.friendTab() != 2 || !app.friends_tabs_focus_) return 14013;
+    app.friendsAccept(); if (app.friends_tabs_focus_ || app.friends_back_) return 14014;
     // A click on the first tab brings everyone back; a network that fails says so in its own tab only.
-    const auto tab = friends_layout::tab(app.friendsFrame().list_left, 0, 5);
+    const auto tab = friends_layout::tab(app.friendsFrame().list_left, 0, 4);
     app.friendsListClick(app.friendsFrame().list_left, tab.left + 10, tab.top + 10, true);
     if (app.friendTab() != 0 || app.friends_.friends.size() != 6) return 14015;
     // Opened again within the minute: no second question. After it, asked; the error stays in its tab.

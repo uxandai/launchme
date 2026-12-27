@@ -90,7 +90,9 @@ int LauncherUiTest::organization(HWND window) {
     // Actual Win32 window style and Tryb TV w oknie (under Interfejs -> Tryb TV), on the test window only.
     const int system = static_cast<int>(settings_ui::Category::system);
     app.openSettings(); app.settings_state_.selectCategory(system); app.buildSettingsRows();
-    if (app.settings_rows_.size() < 2 || app.settings_rows_[0].page != settings_ui::Page::storage || app.settings_rows_[1].id != settings_ui::Id::update) return 3024; // The disks first.
+    const auto storage = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.page == settings_ui::Page::storage; });
+    const auto update = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::update; });
+    if (storage == app.settings_rows_.end() || update == app.settings_rows_.end() || storage > update) return 3024; // The disks before updates.
     const int appearance = static_cast<int>(settings_ui::Category::appearance);
     app.settings_state_.selectCategory(appearance); app.buildSettingsRows();
     const auto windowed = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::windowed; });

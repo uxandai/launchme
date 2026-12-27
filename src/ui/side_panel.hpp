@@ -10,16 +10,16 @@
 
 namespace side_panel {
 using friends_layout::Rect;
-enum class Section { game, widgets, power, screenshots, audio, network, controllers, friends, settings, leave };
+enum class Section { game, widgets, music, power, screenshots, audio, network, controllers, friends, settings, leave };
 struct Item { Section section = Section::widgets; std::wstring title; wchar_t icon = 0; int badge = 0; };
 inline bool atFoot(Section section) { return section == Section::settings || section == Section::leave; }
 
 constexpr float rail_width = 76, cell = 52, step = 62, head = 62;
-constexpr float shortcuts_room = 82; // What the shortcuts over the widgets push them down by.
+constexpr float shortcuts_room = 104; // What the square shortcuts over the widgets push them down by.
 constexpr Rect shortcut(float drawer_left, int index, int count) {
     const float inner = friends_layout::drawer_width - 2 * friends_layout::dashboard::margin, w = (inner - 10 * static_cast<float>(count - 1)) / static_cast<float>(std::max(1, count));
     const float x = drawer_left + friends_layout::dashboard::margin + static_cast<float>(index) * (w + 10);
-    return {x, friends_layout::dashboard::grid_top - 8.0f, x + w, friends_layout::dashboard::grid_top + 66.0f};
+    return {x, friends_layout::dashboard::grid_top - 8.0f, x + w, friends_layout::dashboard::grid_top + 84.0f};
 }
 constexpr float width(bool rail) { return friends_layout::drawer_width + (rail ? rail_width : 0); }
 // Where the drawer's content starts, `progress` of the way in.

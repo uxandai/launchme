@@ -174,6 +174,7 @@ inline wchar_t categoryGlyph(int category) {
 
 // focused: a dense row (Row::dense) shows its description only then.
 inline float rowHeight(const Row& row, bool compact, bool focused = true) {
+    if (row.id == settings_ui::Id::theme_studio) return 148;
     switch (row.control) {
     case Control::layout: return 200;
     case Control::avatar: return 292;
@@ -189,7 +190,7 @@ inline float rowHeight(const Row& row, bool compact, bool focused = true) {
 }
 inline bool tall(Control control) { return control == Control::layout || control == Control::avatar || control == Control::pictures || settings_ui::tiled(control); }
 // Rows that sit together inside one shared section card with hairline separators between them.
-inline bool groupable(const Row& row) { return !tall(row.control) && row.control != Control::fold && row.indent == 0 && !row.lifted; }
+inline bool groupable(const Row& row) { return !tall(row.control) && row.control != Control::fold && row.id != settings_ui::Id::theme_studio && row.indent == 0 && !row.lifted; }
 
 struct Layout : Sheet {
     std::vector<float> tops, heights;

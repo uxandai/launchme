@@ -41,6 +41,9 @@ private:
     std::string glance_chip_;              // Asked for; Feed::chip is what came.
     bool glance_chip_only_ = false;        // A chip of the page just read: nothing to download but pictures.
     std::shared_ptr<std::atomic_bool> glance_cancel_ = std::make_shared<std::atomic_bool>(false);
+    uint64_t glance_prefetch_at_ = 0;
+    std::shared_ptr<std::atomic_bool> glance_prefetch_busy_ = std::make_shared<std::atomic_bool>(false);
+    std::shared_ptr<std::atomic_bool> glance_prefetch_cancel_ = std::make_shared<std::atomic_bool>(false);
     // Injectable transport; the UI and parser tests never contact real providers.
     glance::Get glance_get_ = httpGet;
     big_box::State big_box_;        // How Big Box's box is turned.
@@ -883,6 +886,8 @@ private:
     void requestPreview();
     bool heroFactsShown() const; // Default home: the focused game's facts under its logo.
     bool psfiveSummaryShown() const; // PSfive: the focused game's short summary over Graj / … (Krótki opis).
+    bool mistSummaryShown() const;   // Mist: short description under the logo/stats (Opis gry pod logo).
+    void pollGlancePrefetch();       // Idle periodic warm-up of Glance's disk cache when Glance is enabled.
     std::wstring gameSummary(const Game& game); // Krótki opis' text (PSfive, Scena): one language, never switching.
     void applyLibraryFilters(std::vector<Game>& games, uint32_t filters) const; // Filtry (library_view::Filter bits).
     bool desktopFiltered() const; // The desktop window's Zainstalowane or Filtry in force.

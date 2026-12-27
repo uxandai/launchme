@@ -310,7 +310,7 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
         const bool frozen = session == SessionState::frozen;
         drawCardBadge(x, y, size, size, transparency * status_fade, frozen);
         drawCardStatus(x, y, size, size, transparency * status_fade, frozen ? tr(L"Wstrzymana") : tr(L"W grze"));
-    } else if (selected && !card.game.installed && card.game.kind != GameKind::catalog && !context_->snitch)
+    } else if (selected && !card.game.installed && card.game.kind != GameKind::catalog && !context_->snitch && context_->blades.empty())
         textLine(uninstalledBadge(card.game), x + 8, y + size - 21, size - 16,
                  toast_font_.Get(), color(0.95f, 0.95f, 0.95f, transparency), DWRITE_TEXT_ALIGNMENT_CENTER); // 17 px: readable from the sofa.
     if (!card.game.installation.active() && session == SessionState::none && !context_->snitch) drawNativeMark(card.game, {x, y, x + size, y + size}, toast_font_.Get(), 26, transparency);

@@ -22,6 +22,7 @@ struct Result {
     Outcome outcome = Outcome::failed;
     uint32_t files = 0;
     int64_t cloud_time = 0, local_time = 0; // Unix seconds of the newest save of each side (a conflict shows them).
+    std::string revision; // Both versions the player was shown, including their account.
 };
 
 // Copies what is on this computer now; `backup` false: it could not. `undo` puts that copy back.
@@ -73,6 +74,7 @@ struct EpicRequest {
     std::filesystem::path state; // The file of the last sync.
     Side side = Side::automatic;
     Safety safety;
+    std::string expected_revision;
 };
 // Legendary, run with these arguments: its log lines, nullopt when it failed or was stopped.
 using Legendary = std::function<std::optional<std::vector<std::string>>(const std::vector<std::wstring>&)>;

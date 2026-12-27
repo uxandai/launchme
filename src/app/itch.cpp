@@ -230,7 +230,7 @@ void Launcher::itchInstallAnswer(const std::shared_ptr<std::atomic_bool>& job, c
                 if (std::to_string(item.game) == answer.product && answer.choices[i].id == std::to_string(item.upload)) ui.variant = static_cast<int>(i);
     if (last && answer.state == gog::InstallState::completed) {
         storeUpdateInstalled(ui.game);
-        completed_pc_installs_.insert(gameKey(ui.game));
+        markCompletedInstall(ui.game);
         refreshItchInstalls();
         downloadFinished(ui.game.name, &ui.game);
     }

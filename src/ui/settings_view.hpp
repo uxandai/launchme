@@ -78,7 +78,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
                    theme_studio, ready_look,
                    // Opcje układu: the default home's facts under the logo.
-                   shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories,
+                   shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, mist_summary, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, blades_shape, blades_art,
                    blades_library, blades_stores, blades_downloads, blades_shots, blades_glance, blades_assistant, blades_music, blades_achievements, blades_longest, blades_gallery, blades_phone,
                    strips_slanted, showcase_ground, showcase_letters, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // System → Funkcje: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
@@ -212,7 +212,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_keys, ui_sound_jingles, ui_sound_packs,
                    sound_themes, sound_theme, sound_themes_more, sound_themes_retry,
                    // Media i dane → Zrzuty ekranu: gallery visibility, folder, format and shortcuts.
-                   screenshots_tile, screenshots_bar, screenshots_steam, screenshots_jpeg, screenshots_outside_games, clips,
+                   screenshots_tile, glance_tile, screenshots_bar, screenshots_steam, screenshots_jpeg, screenshots_outside_games, clips,
                    screenshots_folder, screenshots_folder_reset, screenshots_extra, screenshots_extra_add, screenshots_extra_minecraft, screenshot_key, screenshot_key_custom,
                    screenshot_pad, screenshot_pad_custom, screenshots_open,
                    // System → Pamięć masowa (src/app/storage.cpp): drive bars, largest games, duplicates and caches.
@@ -305,6 +305,8 @@ inline constexpr std::array<const wchar_t*, 10> home_layouts{L"Mist", L"XMB", L"
 // Gablota's ground and letters, indexed like AppSettings::ShowcaseGround and ShowcaseLetters.
 inline constexpr std::array<const wchar_t*, 5> showcase_grounds{trKey(L"Noc"), trKey(L"Kolor pudełka"), trKey(L"Papier"), trKey(L"Tapeta"), trKey(L"Tło gry")};
 inline constexpr std::array<const wchar_t*, 2> showcase_letters{trKey(L"Cienkie"), trKey(L"Grube")};
+inline constexpr std::array<const wchar_t*, 3> blade_shapes{trKey(L"Klasyczny"), trKey(L"Łuk gładki"), trKey(L"Prosty")};
+inline constexpr std::array<const wchar_t*, 3> blade_arts{trKey(L"Plakaty"), trKey(L"Kwadraty"), trKey(L"Poziome")};
 inline constexpr std::array<const wchar_t*, 3> glassy_tints{trKey(L"Ciemne szkło"), trKey(L"Neutralne"), trKey(L"Kolor okładki")};
 inline constexpr int home_layout_count = static_cast<int>(home_layouts.size());
 // The layout tiles of Settings, the desktop window's settings and the walkthrough are a slider:
@@ -777,7 +779,7 @@ struct Layout {
     // The categories along the top: the row slides so that the open one (`category`) stays in the middle.
     bool icons_top = false, subpage = false;
     int category = 0;
-    static constexpr float top_offset = 128, top_tile = 128, top_step = 138, top_tile_top = 98, top_tile_height = 92;
+    static constexpr float top_offset = 146, top_tile = 188, top_step = 200, top_tile_top = 98, top_tile_height = 110;
     float side() const { return std::max(57.0f, (width - 1240) * 0.5f); }
     float topScroll() const {
         const float total = static_cast<float>(categorySlot(static_cast<int>(categories.size()))) * top_step - (top_step - top_tile), room = width - 2 * 57;
@@ -793,6 +795,7 @@ struct Layout {
     static constexpr float description_line = 22;
     // focused: a dense row (Row::dense) shows its description only then.
     static float rowHeightOf(const Row& row, bool focused = true) {
+        if (row.id == Id::theme_studio) return 184.0f;
         if (tall(row.control)) return tallHeight(row.control);
         if (row.dense && !focused) return compact_height;
         return row.lines > 2 ? row_height + (row.lines - 2) * description_line : row_height;
@@ -1035,7 +1038,8 @@ struct Layout {
     Rect connect(int index, float scroll) const {
         return actionButton(index, scroll);
     }
-    int hitRail(float x, float y) const {
+    int hitRail(float x, float y, std::optional<float> scroll = {}) const {
+        if (icons_top && scroll) x += *scroll - topScroll();
         for (int i = 0; i < static_cast<int>(categories.size()); ++i) if (categoryOpen(i) && categoryRail(i).contains(x, y)) return i;
         return -1;
     }

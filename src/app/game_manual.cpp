@@ -23,8 +23,9 @@ void Launcher::requestCaseExtras(const Game& game) {
     if (case_extras_key_ == key) return; // Asked already (the answers stay with the renderer and case_manuals_).
     case_extras_key_ = key;
     const uint32_t generation = ++case_extras_generation_;
-    if (!runtime_started_ || (!emulated(game) && !settings_.box_scans)) return;
-    work_.start([game, key, generation, real = settings_.box_scans, kind = big_box::kindOf(activePlatformName(game), game.rom), alive = alive_, hwnd = hwnd_] {
+    const bool overridden = hasDisplayPlatform(game);
+    if (!runtime_started_ || (!emulated(game) && !settings_.box_scans && !overridden)) return;
+    work_.start([game, key, generation, real = settings_.box_scans, cached_only = !settings_.box_scans && overridden, kind = big_box::kindOf(game_case::platformOf(game), game.rom), alive = alive_, hwnd = hwnd_] {
         const auto post = [&](box_scans::Scans box, std::filesystem::path manual, std::optional<media_relief::Tint> shell = {}) {
             auto message = std::make_unique<RemoteMessage>();
             message->run = [generation, key, box = std::move(box), manual = std::move(manual), shell](Launcher& app) mutable {
@@ -37,8 +38,9 @@ void Launcher::requestCaseExtras(const Game& game) {
         // ScreenScraper's two, which may be another's.
         box_scans::Scans box;
         if (real) box = box_scans::scans(game, root);
+        else if (cached_only) box = box_scans::cached(game, root);
         if (!alive->load()) return;
-        if (box.back.empty() && emulated(game)) {
+        if (box.back.empty() && emulated(game) && !hasDisplayPlatform(game)) {
             box.back = case_extras::back(game, root);
             if (!alive->load()) return;
             if (box.spine.empty()) box.spine = case_extras::side(game, root);
@@ -58,6 +60,67 @@ void Launcher::requestCaseExtras(const Game& game) {
         if (!emulated(game)) return;
         auto manual = case_extras::manual(game, root);
         if (!manual.empty()) post({}, std::move(manual));
+    });
+}
+
+void Launcher::fetchGameBoxScan(const Game& game, bool report_note) {
+    const auto key = gameKey(game);
+    if (!runtime_started_ || key.empty()) return;
+    case_extras_key_ = key;
+    const uint32_t generation = ++case_extras_generation_;
+    const uint64_t props_generation = props_art_generation_;
+    const std::wstring platform = hasDisplayPlatform(game) ? game.display_platform.get() :
+                                  !game.platform.empty() ? game.platform : std::wstring(L"PC");
+    work_.start([game, key, platform, generation, props_generation, report_note,
+                 kind = big_box::kindOf(game_case::platformOf(game), game.rom), alive = alive_, hwnd = hwnd_] {
+        const auto root = userConfigDirectory();
+        auto box = box_scans::scans(game, root);
+        if (!alive->load()) return;
+        if (box.back.empty() && emulated(game) && !hasDisplayPlatform(game)) {
+            box.back = case_extras::back(game, root);
+            if (!alive->load()) return;
+            if (box.spine.empty()) box.spine = case_extras::side(game, root);
+            if (!alive->load()) return;
+        }
+        std::optional<media_relief::Tint> shell;
+        if (!box.medium.empty()) {
+            if (game_case::bareDisc(kind)) box.medium = medium_scan::disc(box.medium);
+            else {
+                auto label = medium_scan::label(box.medium, kind.shape);
+                box.medium = std::move(label.picture);
+                shell = label.shell;
+            }
+        }
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [generation, props_generation, report_note, key, platform, box = std::move(box), shell](Launcher& app) mutable {
+            auto front = box.front.empty() ? ImageBytes{} : shareImage(std::move(box.front));
+            auto back = box.back.empty() ? ImageBytes{} : shareImage(std::move(box.back));
+            auto spine = box.spine.empty() ? ImageBytes{} : shareImage(std::move(box.spine));
+            auto medium = box.medium.empty() ? ImageBytes{} : shareImage(std::move(box.medium));
+            if (generation == app.case_extras_generation_) {
+                app.renderer_.setCaseFront(key, front);
+                app.renderer_.setCaseBack(key, back);
+                app.renderer_.setCaseSide(key, spine);
+                app.renderer_.setCaseMedium(key, medium, shell);
+            }
+            if (app.custom_editor_.open && props_generation == app.props_art_generation_ &&
+                gameKey(app.launch_choices_.game) == key) {
+                auto preview = front ? front : back ? back : spine ? spine : medium;
+                app.props_art_[6] = preview;
+                if (report_note) {
+                    app.custom_editor_.error.clear();
+                    if (preview) {
+                        app.custom_editor_.note = std::wstring(tr(L"Pobrano skan pudełka")) + L" (" + platform + L")";
+                        app.custom_editor_.note_failed = false;
+                    } else {
+                        app.custom_editor_.note = std::wstring(tr(L"Brak skanu dla platformy")) + L": " + platform;
+                        app.custom_editor_.note_failed = true;
+                    }
+                }
+            }
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        };
+        if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     });
 }
 

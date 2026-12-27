@@ -208,7 +208,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
-    renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
+    renderer_.setWallpaperUpscale(false); // Temporarily disabled: heavy GPU load.
     renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity);
     setBackgrounds4k(settings_.backgrounds_4k);
     noteScreen();
@@ -388,6 +388,16 @@ void Launcher::settingsAdjust(int amount) {
         if (amount < 0 && next < 0) settings_state_.options = false; // Nobody to the left.
         else if (next >= companion::lookCount()) { navigationBoundary(); return; }
         else { settings_.companion_look = std::string(companion::lookKey(static_cast<companion::Look>(next))); settingsChanged(); audio_.navigate(); }
+    } else if (!settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].id == Id::profile_avatar) {
+        // Profile avatar: Left/Right cycle directly through avatars instead of opening a numbered list dialog.
+        const auto& row = settings_rows_[settings_state_.row()];
+        if (row.locked) { navigationBoundary(); return; }
+        const int count = static_cast<int>(row.choices.size());
+        if (count > 0) {
+            settings_state_.choice = ((row.choice + amount) % count + count) % count;
+            profileSettingsChoose(row);
+        }
+        return;
     } else if (!settings_state_.editing && !settings_rows_.empty() && tiled(settings_rows_[settings_state_.row()].control)) {
         // Tiles: Left/Right move between them; Left on the first one returns to the category rail.
         const int count = static_cast<int>(settings_rows_[settings_state_.row()].tiles.size());
@@ -824,6 +834,11 @@ void Launcher::settingsActivate() {
             settings_state_.editing = true;
         }
     } else if (row.control == Control::choice) {
+        if (row.id == Id::profile_avatar) {
+            const int count = static_cast<int>(row.choices.size());
+            if (count > 0) { settings_state_.choice = (row.choice + 1) % count; profileSettingsChoose(row); }
+            return;
+        }
         if (!settings_state_.editing) { settings_state_.choice = row.choice; settings_state_.editing = true; }
         else if (row.choices[settings_state_.choice].custom) { openColorEditor(row); return; } // "Inny…".
         else settingsChoose(row);
@@ -934,7 +949,7 @@ void Launcher::settingsClick(float x, float y) {
         return;
     }
     if (settings_save_failed_ && layout.saveStatus().contains(x, y)) { saveSettings(); return; }
-    const int category = layout.hitRail(x, y);
+    const int category = layout.hitRail(x, y, settings_motion_.valid ? std::optional{settings_motion_.top_scroll.value} : std::nullopt);
     if (category >= 0) {
         settings_state_.selectCategory(category);
         buildSettingsRows();
@@ -1072,12 +1087,17 @@ void Launcher::setHomeLayout(int option) {
     prefetchPosters(); // Queue artwork needed by the chosen layout; drop unused poster/capsule jobs.
 }
 
-void Launcher::settingsWheel(float mouse_x, int amount) {
+void Launcher::settingsWheel(float mouse_x, float mouse_y, int amount) {
     if (!settingsOpen() || customEditorOpen()) return;
     const auto view = renderer_.viewport();
     if (!settings_state_.editing) {
         settings_state_.page_back_focused = false;
-        settings_state_.options = mouse_x / view.scale > Layout{view.width, view.height}.railRight() && !settings_rows_.empty();
+        if (settings_state_.icons_top && mouse_y / view.scale >= Layout::top_tile_top &&
+            mouse_y / view.scale <= Layout::top_tile_top + Layout::top_tile_height) {
+            settingsTopCategory(amount);
+            return;
+        }
+        settings_state_.options = (settings_state_.icons_top || mouse_x / view.scale > Layout{view.width, view.height}.railRight()) && !settings_rows_.empty();
     }
     settingsMove(amount);
 }

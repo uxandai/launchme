@@ -354,6 +354,8 @@ public:
         const auto marker = root_ / L"installed" / L"epic" / (key_codec::encode(game.source_id) + ".path");
         const auto installed = json::parse(readText(profile_ / L"installed.json"));
         // Only its extras change: the game stays installed whatever becomes of them.
+        auto owner = marker; owner.replace_extension(".owner");
+        const auto previous_owner = regular(marker) ? readText(owner, 128) : std::string{};
         const bool extras_only = request.extras_only && request.extras && installed && installed->get(game.source_id) && regular(marker);
         std::error_code ec; if (!extras_only) std::filesystem::remove(marker, ec);
         const auto* before = installed ? installed->get(game.source_id) : nullptr;
@@ -430,6 +432,7 @@ public:
             } else if (!field(*prereq, "path").empty()) return {Failure::invalid};
         }
         if (cancel()) return {Failure::cancelled};
+        if (!identifier(previous_owner) && !atomic_file::write(owner, t.account)) return {Failure::storage};
         if (!atomic_file::write(marker, utf8(dir.wstring()))) return {Failure::storage};
         return dlc_ok ? Result{} : Result{Failure::helper}; // The game can be played; Ponów asks for its DLC again.
     }
@@ -610,6 +613,8 @@ std::vector<Game> installedGames(const std::filesystem::path& root) {
         Game g; g.kind = GameKind::store; g.source = GameSource::epic; g.source_id = id; g.epic_managed = true;
         g.name = text_encoding::wideLenient(field(item, "title")); if (g.name.empty()) continue;
         g.install_directory = dir; g.executable = executable; g.manifest_path = marker;
+        auto owner = marker; owner.replace_extension(".owner");
+        if (auto player = readText(owner, 128); identifier(player)) g.epic_installer = std::move(player);
         g.extras = readText(extrasMark(root, id), 16) != "0"; // Not asked yet: it may have some.
         if (const auto* sz = item.get("install_size"); sz && sz->type == json::Value::Type::number && sz->numeric > 0)
             g.size_bytes = static_cast<uint64_t>(sz->numeric);
@@ -660,6 +665,8 @@ bool uninstallManaged(const std::filesystem::path& root, const Game& game, const
     if (own && std::filesystem::exists(folder, ec)) std::filesystem::remove_all(folder, ec);
     const bool gone = !own || !std::filesystem::exists(folder, ec);
     std::filesystem::remove(marker, ec);
+    auto owner = marker; owner.replace_extension(".owner");
+    std::filesystem::remove(owner, ec);
     std::filesystem::remove(extrasMark(root, game.source_id), ec);
     return gone; // Files something still holds open: said, so that the player can look.
 }

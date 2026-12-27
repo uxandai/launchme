@@ -311,7 +311,18 @@ void Launcher::refreshDownloadStorage(uint64_t now_ms, bool force) {
     // On a worker: a network drive that is asleep or gone answers after seconds.
     if (download_storage_busy_) return;
     download_storage_busy_ = true;
-    runOnWorker([ordered] {
+    runOnWorker([ordered]() mutable {
+#ifdef _WIN32
+        const DWORD mask = GetLogicalDrives();
+        for (int i = 0; i < 26; ++i) {
+            if (!(mask & (1u << i))) continue;
+            std::wstring root;
+            root.push_back(static_cast<wchar_t>(L'A' + i));
+            root += L":\\";
+            if (GetDriveTypeW(root.c_str()) != DRIVE_FIXED) continue;
+            if (std::find(ordered.begin(), ordered.end(), root) == ordered.end()) ordered.push_back(std::move(root));
+        }
+#endif
         std::vector<downloads_ui::StorageSummary> drives;
         for (const auto& root : ordered) {
             std::error_code ec;
@@ -332,10 +343,18 @@ void Launcher::refreshDownloadStorage(uint64_t now_ms, bool force) {
             if (row.total_bytes <= row.done_bytes || row.total_bytes < 1024 * 1024 || row.preallocated) continue;
             if ((row.destination.empty() ? fallback : storage::driveRoot(row.destination)) == summary.root) summary.queued += row.total_bytes - row.done_bytes;
         }
+        const std::wstring previous_root = app.downloads_state_.activeStorage().root;
         app.download_storage_drives_ = std::move(*drives);
         app.download_storage_ = app.download_storage_drives_.empty() ? downloads_ui::StorageSummary{} : app.download_storage_drives_.front();
-        app.downloads_state_.storage = app.download_storage_;
         app.downloads_state_.storage_drives = app.download_storage_drives_;
+        int keep = 0;
+        if (!previous_root.empty()) {
+            for (size_t i = 0; i < app.downloads_state_.storage_drives.size(); ++i)
+                if (app.downloads_state_.storage_drives[i].root == previous_root) { keep = static_cast<int>(i); break; }
+        }
+        app.downloads_state_.storage_index = keep;
+        if (!app.downloads_state_.multipleDrives()) app.downloads_state_.storage_focus = false;
+        app.downloads_state_.storage = app.downloads_state_.activeStorage();
         if (app.downloadsOpen()) InvalidateRect(app.hwnd_, nullptr, FALSE);
     });
 }
@@ -691,13 +710,38 @@ void Launcher::onDownloadArt(std::unique_ptr<DownloadArtMessage> message) {
     trimArt();
 }
 
-// Up past the first row: Back; Down from Back: the first row.
+bool Launcher::downloadsHasMultipleDrives() const {
+    return downloads_state_.multipleDrives();
+}
+
+void Launcher::downloadsCycleStorage(int delta) {
+    if (!downloadsOpen() || !delta) return;
+    auto& state = downloads_state_;
+    const int n = static_cast<int>(state.storage_drives.size());
+    if (n < 2) { navigationBoundary(); return; }
+    state.storage_index = ((state.storage_index + delta) % n + n) % n;
+    state.storage = state.storage_drives[static_cast<size_t>(state.storage_index)];
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// Up past the first row: Back; Down from Back or the drive switcher: the first row (or Otwórz sklepy).
 void Launcher::downloadsMove(int amount) {
     if (!downloadsOpen() || !amount) return;
     auto& state = downloads_state_;
     const int count = static_cast<int>(downloads_games_.size());
-    if (state.back) {
+    if (state.storage_focus) {
+        if (amount > 0) {
+            state.storage_focus = false;
+            if (count || state.store) { state.back = false; selected_ = 0; }
+            else state.back = true;
+            audio_.navigate();
+        } else { navigationBoundary(); return; }
+    } else if (state.back) {
         if (amount > 0 && (count || state.store)) { state.back = false; selected_ = 0; audio_.navigate(); }
+        else { navigationBoundary(); return; }
+    } else if (!count && state.store) {
+        if (amount < 0) { state.back = true; audio_.navigate(); }
         else { navigationBoundary(); return; }
     } else {
         const int next = static_cast<int>(selected_) + (amount > 0 ? 1 : -1);
@@ -707,7 +751,7 @@ void Launcher::downloadsMove(int amount) {
         audio_.navigate();
     }
     state.button = 0; state.confirm.clear();
-    if (!state.back && count) {
+    if (!state.back && !state.storage_focus && count) {
         const auto view = renderer_.viewport();
         state.scroll = downloads_ui::Layout{view.width, view.height}.reveal(static_cast<int>(selected_), count, state.scroll);
     }
@@ -715,11 +759,31 @@ void Launcher::downloadsMove(int amount) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-// Along the row's buttons; left of the first one: Back.
+// Along the top bar (Back ↔ drive switcher) or the row's buttons; left of the first one: Back.
 void Launcher::downloadsSide(int amount) {
     if (!downloadsOpen() || !amount) return;
     auto& state = downloads_state_;
-    if (state.back) { if (amount > 0) downloadsMove(1); else navigationBoundary(); return; }
+    if (state.storage_focus) {
+        if (state.multipleDrives()) { downloadsCycleStorage(amount > 0 ? 1 : -1); return; }
+        state.storage_focus = false; state.back = true;
+        audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (state.back) {
+        if (amount > 0 && state.multipleDrives()) {
+            state.back = false; state.storage_focus = true;
+            audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
+        } else if (amount > 0) {
+            downloadsMove(1);
+        } else navigationBoundary();
+        return;
+    }
+    if (downloads_games_.empty() && state.store) {
+        if (amount < 0) { state.back = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else if (amount > 0 && state.multipleDrives()) { state.storage_focus = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else navigationBoundary();
+        return;
+    }
     const int count = selected_ < state.rows.size() ? static_cast<int>(state.rows[selected_].buttons.size()) : 0;
     const int next = state.button + (amount > 0 ? 1 : -1);
     if (next >= count) { navigationBoundary(); return; }
@@ -732,6 +796,7 @@ void Launcher::downloadsSide(int amount) {
 
 void Launcher::downloadsAccept() {
     if (!downloadsOpen()) return;
+    if (downloads_state_.storage_focus && downloads_state_.multipleDrives()) { downloadsCycleStorage(1); return; }
     if (!downloads_state_.back && downloads_state_.store) { openStores(); return; }
     if (downloads_state_.back || selected_ >= downloads_games_.size()) { back(); return; }
     const auto& buttons = downloads_state_.rows[selected_].buttons;
@@ -832,11 +897,15 @@ void Launcher::downloadsClick(float x, float y) {
     const downloads_ui::Layout layout{view.width, view.height};
     if (layout.back().contains(x, y)) { back(); return; }
     auto& state = downloads_state_;
-    if (state.store && layout.store().contains(x, y)) { state.back = false; downloadsAccept(); return; }
+    if (state.multipleDrives() && layout.storage(true).contains(x, y)) {
+        downloadsCycleStorage(layout.storagePrev().contains(x, y) ? -1 : 1);
+        return;
+    }
+    if (state.store && layout.store().contains(x, y)) { state.back = false; state.storage_focus = false; downloadsAccept(); return; }
     const int row = layout.hit(x, y, static_cast<int>(downloads_games_.size()), state.scroll);
     if (row < 0 || static_cast<size_t>(row) >= state.rows.size()) return;
     const int button = layout.hitButton(state.rows[static_cast<size_t>(row)], row, x, y, state.scroll);
-    state.back = false; selected_ = static_cast<size_t>(row);
+    state.back = false; state.storage_focus = false; selected_ = static_cast<size_t>(row);
     if (button >= 0) { state.button = button; downloadsAccept(); return; }
     // Beside its buttons: only the focus moves here.
     state.button = 0; state.confirm.clear();
@@ -847,5 +916,7 @@ void Launcher::downloadsClick(float x, float y) {
 bool Launcher::downloadsHover(float x, float y) const {
     const auto view = renderer_.viewport();
     const downloads_ui::Layout layout{view.width, view.height};
-    return layout.back().contains(x, y) || (downloads_state_.store && layout.store().contains(x, y)) || layout.hit(x, y, static_cast<int>(downloads_games_.size()), downloads_state_.scroll) >= 0;
+    return layout.back().contains(x, y) || (downloads_state_.multipleDrives() && layout.storage(true).contains(x, y)) ||
+           (downloads_state_.store && layout.store().contains(x, y)) ||
+           layout.hit(x, y, static_cast<int>(downloads_games_.size()), downloads_state_.scroll) >= 0;
 }

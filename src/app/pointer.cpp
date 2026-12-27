@@ -488,7 +488,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         if (settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].picker())
             return layout.hitChoice(x, y, static_cast<int>(settings_rows_[settings_state_.row()].pickList(settings_state_.tile).size()), settings_state_.choice) >= 0;
         if (settingsModeShown() && layout.modeSwitch().contains(x, y)) return true;
-        return layout.hitRail(x, y) >= 0 || layout.backButton().contains(x, y) || (settings_state_.subpage() && layout.pageBack().contains(x, y)) ||
+        return layout.hitRail(x, y, settings_motion_.valid ? std::optional{settings_motion_.top_scroll.value} : std::nullopt) >= 0 || layout.backButton().contains(x, y) || (settings_state_.subpage() && layout.pageBack().contains(x, y)) ||
                (settings_save_failed_ && layout.saveStatus().contains(x, y)) ||
                layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset()) >= 0;
     }
@@ -830,8 +830,11 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         if (downloadsOpen() && !desktop_mode_ && !friends_open_ && topModal() == Modal::none) {
             const downloads_ui::Layout dl{view.width, view.height};
             if (dl.back().contains(vx, vy)) next_dl_hover = -1;
+            else if (downloads_state_.multipleDrives() && dl.storage(true).contains(vx, vy)) {
+                next_dl_hover = dl.storagePrev().contains(vx, vy) ? -5 : dl.storageNext().contains(vx, vy) ? -6 : -4;
+            }
             else next_dl_hover = dl.hit(vx, vy, static_cast<int>(downloads_state_.rows.size()), downloads_state_.scroll);
-            if (next_dl_hover < -1) next_dl_hover = -2;
+            if (next_dl_hover < -1 && next_dl_hover > -4) next_dl_hover = -2;
             if (downloads_state_.store && dl.store().contains(vx, vy)) next_dl_hover = -3;
             const int button = next_dl_hover >= 0 ? dl.hitButton(downloads_state_.rows[static_cast<size_t>(next_dl_hover)], next_dl_hover, vx, vy, downloads_state_.scroll) : -1;
             if (downloads_state_.hover_button != button) { downloads_state_.hover_button = button; InvalidateRect(hwnd_, nullptr, FALSE); }

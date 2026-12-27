@@ -302,9 +302,9 @@ void Renderer::drawRecompButtons(const State& ui, const Layout& layout, float al
             if (focused) desktopFocusRing(place, 8);
             continue;
         }
-        auto ink = item.primary ? drawPrimary(r, focused ? 1.0f : 0.0f, alpha, ui.hover == i, item.enabled) : drawButton(r, focused ? 1.0f : 0.0f, alpha, false, ui.hover == i, item.enabled);
+        auto ink = drawButton(r, focused ? 1.0f : 0.0f, alpha, false, ui.hover == i, item.enabled);
         if (item.danger && !focused) ink = palette::danger(alpha);
-        labelLine(item.label, r.left + 16, (r.top + r.bottom) * 0.5f, r.right - r.left - 32, action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        fadingLine(item.label, r.left + 16, (r.top + r.bottom) * 0.5f, r.right - r.left - 32, menu_font_.Get(), ink, focused, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }
 
@@ -372,8 +372,33 @@ void Renderer::drawRecompRows(const State& ui, const Layout& layout, float alpha
 void Renderer::drawRecompStatus(const State& ui, const Layout& layout, float alpha) {
     if (!layout.hasStatus(ui)) return;
     const auto r = layout.status(ui);
-    const auto ink = ui.failed && !ui.notice ? palette::danger(alpha) : ui.notice ? palette::muted(alpha) : palette::text(alpha);
+    const auto ink = ui.failed && !ui.notice ? palette::danger(alpha) : ui.notice ? palette::text(0.88f * alpha) : palette::text(alpha);
     const bool bar = ui.progress > -1 || ui.progress == -2;
+    if (ui.panel()) {
+        const float corner = desktopDialogs() ? 8.0f : 14.0f;
+        const auto shape = corners::rect(box(r), corner, corner);
+        const bool bad = ui.failed && !ui.notice;
+        brush(bad ? rgba(1.0f, 0.36f, 0.32f, 0.13f * alpha) : cardLift(0.035f, alpha));
+        target_->FillRoundedRectangle(shape, solid_.Get());
+        brush(bad ? palette::danger(0.32f * alpha) : palette::gray(1, 0.08f * alpha));
+        target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
+        if (!bar) {
+            const float cy = (r.top + r.bottom) * 0.5f;
+            desktopGlyph(bad ? desktop_ui::glyph::close : ui.notice ? desktop_ui::glyph::download : desktop_ui::glyph::info,
+                         r.left + 26, cy, 16, bad ? palette::danger(alpha) : palette::muted(alpha));
+            const float left = r.left + 48, width = std::max(40.0f, r.right - left - 18);
+            if (textAdvance(ui.status, settings_body_font_.Get()) <= width) {
+                fadingLine(ui.status, left, cy, width, settings_body_font_.Get(), ink, false);
+            } else {
+                paragraph(ui.status, left, r.top + 11, width, settings_body_font_.Get(), ink, 2);
+            }
+            return;
+        }
+        paragraph(ui.status, r.left + 18, r.top + 12, std::max(40.0f, r.right - r.left - 36), settings_body_font_.Get(), ink, 2);
+        draw(ui::Bar{.left = r.left + 18, .right = r.right - 18, .y = r.bottom - 14, .value = ui.progress, .height = 8, .alpha = alpha});
+        ui_animating_ = true;
+        return;
+    }
     paragraph(ui.status, r.left, r.top, r.right - r.left, settings_body_font_.Get(), ink, bar ? 2 : 3);
     if (!bar) return;
     draw(ui::Bar{.left = r.left, .right = r.right, .y = r.bottom - 6, .value = ui.progress, .height = 8, .alpha = alpha});
@@ -512,12 +537,25 @@ void Renderer::drawRecompCard(const State& ui, const Layout& layout, float ease,
             if (!text.empty() && textAdvance(text, settings_heading_font_.Get()) <= wide) { const float in = all ? modalEntrance(0x57E9D0u, 0.24f) : 1.0f; textLine(text, x - 1, y + 10 * (1 - in), wide + 1, settings_heading_font_.Get(), palette::text(ease * in)); y += 66 * fit; }
             else if (!text.empty()) { paragraph(text, x, y - 26 * fit, wide, details_body_font_.Get(), palette::text(0.9f * ease), 3); y += 66 * fit; }
         }
-        // Where it goes and what it is.
-        for (const auto& [name, value] : ui.facts) {
-            if (y + 40 > limit) break;
-            textLine(name, x, y + 6, wide, toast_sub_font_.Get(), palette::muted(ease));
-            fadingLine(value, x, y + 27, wide, settings_body_font_.Get(), palette::text(0.9f * ease), false);
-            y += 54;
+        // Where it goes and what it is, tucked into one compact card.
+        if (!ui.facts.empty() && y + 48 <= limit) {
+            constexpr float row_h = 34.0f, pad = 10.0f;
+            const size_t shown_facts = std::min(ui.facts.size(), static_cast<size_t>(std::max(1, static_cast<int>((limit - y - 12 - 2 * pad) / row_h))));
+            const float card_h = 2 * pad + static_cast<float>(shown_facts) * row_h;
+            const float card_top = std::min(y + 12.0f, limit - card_h);
+            const auto card = D2D1::RectF(x, card_top, layout.formRight(), card_top + card_h);
+            const float corner = desktopDialogs() ? 8.0f : 14.0f;
+            const auto shape = corners::rect(card, corner, corner);
+            brush(cardLift(0.035f, ease)); target_->FillRoundedRectangle(shape, solid_.Get());
+            brush(palette::gray(1, 0.08f * ease)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
+            float fy = card.top + pad + row_h * 0.5f;
+            for (size_t i = 0; i < shown_facts; ++i) {
+                const auto& [name, value] = ui.facts[i];
+                const float named = std::min(wide * 0.42f, std::ceil(textAdvance(name, toast_sub_font_.Get())) + 16);
+                textLine(name, card.left + 18, fy, named, toast_sub_font_.Get(), palette::muted(ease));
+                fadingLine(value, card.left + 18 + named, fy, std::max(40.0f, wide - 36 - named), settings_body_font_.Get(), palette::text(0.92f * ease), false, DWRITE_TEXT_ALIGNMENT_TRAILING);
+                fy += row_h;
+            }
         }
     }
     // Only its glyph: closing the card is never the way forward.

@@ -2,6 +2,7 @@
 #include "../ui/artwork_fit.hpp"
 #include "../artwork/local_artwork.hpp"
 #include "../artwork/artwork_sources.hpp"
+#include "../artwork/box_scans.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../artwork/esde_art.hpp"
 #include "../artwork/screenscraper_art.hpp"
@@ -172,6 +173,48 @@ void Launcher::initializeArtworkBrowser() {
             } else if (job.wallpaper && job.type == ArtworkBrowserMessage::Type::apply) {
                 result->file = wallpaper_sources::store(job.provider, job.asset, wallpapers, result->error);
                 result->video = wallpaper_sources::video(job.provider);
+            } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::local) {
+                auto bytes = file_io::readBytes(std::filesystem::path(job.query), 20 * 1024 * 1024);
+                if (bytes.empty() || !decodableArtwork(bytes)) result->error = tr(L"Wybierz obraz PNG lub JPEG (do 20 MB).");
+                else if (!box_scans::saveCustom(job.game, {bytes, {}, {}, {}}, userConfigDirectory()))
+                    result->error = tr(L"Nie można zapisać grafiki w cache.");
+                else { result->asset_id = 0x60000001u; result->bytes = std::move(bytes); }
+            } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::list) {
+                const auto root = userConfigDirectory();
+                auto box = box_scans::lookup(job.game, root);
+                if (!box.any()) box = box_scans::cached(job.game, root);
+                const auto dir = cache.parent_path() / L"artwork" / L"thumbnails" / L"scan";
+                std::error_code ec;
+                std::filesystem::create_directories(dir, ec);
+                const std::wstring plat = hasDisplayPlatform(job.game) ? job.game.display_platform.get() :
+                                          !job.game.platform.empty() ? job.game.platform : std::wstring(L"PC");
+                const auto pushPart = [&](const std::vector<uint8_t>& bytes, uint32_t tag, const wchar_t* label) {
+                    if (bytes.empty()) return;
+                    const uint32_t id = 0x60000000u | ((fnv(job.game.name + L"|" + plat + L"|" + label) & 0x0ffffff0u) | tag);
+                    const auto file = dir / (std::to_wstring(id) + L".img");
+                    saveThumbnail(file, bytes);
+                    GridAsset asset;
+                    asset.id = id;
+                    asset.url = asset.thumbnail = file.wstring();
+                    asset.author = std::wstring(tr(label)) + L" (" + plat + L")";
+                    result->page.assets.push_back(std::move(asset));
+                };
+                pushPart(box.front, 1, L"Skan · Przód");
+                pushPart(box.back, 2, L"Skan · Tył");
+                pushPart(box.spine, 3, L"Skan · Grzbiet");
+                pushPart(box.medium, 4, L"Skan · Nośnik");
+                if (result->page.assets.empty())
+                    result->page.error = std::wstring(tr(L"Brak skanu dla platformy")) + L": " + plat;
+            } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::thumbnail) {
+                result->bytes = cachedImage(std::filesystem::path(job.asset.thumbnail));
+            } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::apply) {
+                const auto root = userConfigDirectory();
+                auto box = box_scans::lookup(job.game, root);
+                if (!box.any()) box = box_scans::cached(job.game, root);
+                if (!box.any()) result->error = tr(L"Nie można pobrać wybranej grafiki.");
+                else if (!box_scans::saveCustom(job.game, box, root)) result->error = tr(L"Nie można zapisać grafiki w cache.");
+                else result->bytes = !box.front.empty() ? std::move(box.front) : !box.back.empty() ? std::move(box.back) :
+                                     !box.spine.empty() ? std::move(box.spine) : std::move(box.medium);
             } else if (job.type == ArtworkBrowserMessage::Type::local) {
                 // An image from disk becomes one more variant of this game, kept like a SteamGridDB pick.
                 auto imported = local_artwork::store(job.game, job.kind, job.query, cache);
@@ -294,8 +337,11 @@ void Launcher::refreshArtworkSet() {
         return;
     }
     const auto cache = coverCacheDirectory();
+    const auto config_root = userConfigDirectory();
     for (size_t i = 0; i < artwork_ui::kinds.size(); ++i)
-        state.custom[i] = selectedArtworkId(state.game, artwork_ui::kinds[i], cache) != 0 || cachedArtworkAvailable(state.game, artwork_ui::kinds[i], cache, false);
+        state.custom[i] = artwork_ui::kinds[i] == ArtworkKind::scan
+            ? box_scans::cached(state.game, config_root).any()
+            : (selectedArtworkId(state.game, artwork_ui::kinds[i], cache) != 0 || cachedArtworkAvailable(state.game, artwork_ui::kinds[i], cache, false));
 }
 
 void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial, std::string tile_key) {
@@ -399,6 +445,7 @@ bool Launcher::artworkInUse(GridAsset& asset, std::vector<uint8_t>& bytes) {
     const auto& state = artwork_state_;
     if (state.picker() || state.page != 0 || state.results_mode || (!state.tile_key.empty() && !state.custom[0])) return false;
     const auto kind = state.kind();
+    if (kind == ArtworkKind::scan) return false;
     ImageBytes shown;
     if (const auto* art = art_.find(gameKey(state.game)); state.tile_key.empty() && art) {
         switch (kind) {
@@ -461,8 +508,8 @@ std::string Launcher::artworkPageKey() const {
     const auto provider = state.activeProvider();
     auto key = std::string(state.boot_video ? "b|" : state.wallpaper ? "w|" : "") + std::to_string(state.category) + '|' + std::to_string(state.page) + '|' +
                std::to_string(static_cast<int>(provider)) + '|' + std::to_string(state.source.id) + (state.source.steam ? "s" : "g");
-    // Płyta, the sources beside SteamGridDB and the wallpapers / boot videos follow the field.
-    if (state.picker() || state.kind() == ArtworkKind::disc || provider != ArtworkProvider::steamgriddb) key += '|' + text_encoding::utf8(state.query);
+    // Płyta, Skan, the sources beside SteamGridDB and the wallpapers / boot videos follow the field.
+    if (state.picker() || state.kind() == ArtworkKind::disc || state.kind() == ArtworkKind::scan || provider != ArtworkProvider::steamgriddb) key += '|' + text_encoding::utf8(state.query);
     return key;
 }
 
@@ -511,7 +558,7 @@ void Launcher::loadArtworkPage() {
         job.provider = state.provider;
         job.wallpaper = state.wallpaper;
         job.boot_video = state.boot_video;
-        if (state.kind() == ArtworkKind::disc && !state.query.empty() && !state.picker()) job.game.name = state.query;
+        if ((state.kind() == ArtworkKind::disc || state.kind() == ArtworkKind::scan) && !state.query.empty() && !state.picker()) job.game.name = state.query;
         // The other sources look the field's text up (the game's name until it is edited).
         if (state.picker() || artwork_sources::own(job.provider)) job.query = state.query;
         job.steam_app_id = steamArtwork(state.game) ? state.game.app_id : state.source.steam ? state.source.id : 0;
@@ -559,8 +606,8 @@ void Launcher::clearArtworkQuery() {
 }
 void Launcher::searchArtwork() {
     if (artwork_state_.applying) return;
-    // Płyta, wallpapers and the sources beside SteamGridDB: the gallery of the typed text at once.
-    if (artwork_state_.kind() == ArtworkKind::disc || artwork_state_.picker() || artwork_state_.activeProvider() != ArtworkProvider::steamgriddb) {
+    // Płyta, Skan, wallpapers and the sources beside SteamGridDB: the gallery of the typed text at once.
+    if (artwork_state_.kind() == ArtworkKind::disc || artwork_state_.kind() == ArtworkKind::scan || artwork_state_.picker() || artwork_state_.activeProvider() != ArtworkProvider::steamgriddb) {
         artwork_state_.page = 0;
         loadArtworkPage();
         artwork_state_.gallery = false;
@@ -770,7 +817,7 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
         const bool unmatched = !message->page.source.id && (message->page.error.empty() || message->page.error == tr(L"Nie znaleziono tej gry w SteamGridDB."));
         const bool nothing = std::all_of(state.assets.begin(), state.assets.end(), [](const GridAsset& asset) { return asset.current; }); // The art in use aside.
         if (unmatched && nothing && !state.auto_searched && !state.picker() && state.page == 0 &&
-            state.provider == ArtworkProvider::steamgriddb && state.kind() != ArtworkKind::disc && !state.query.empty()) {
+            state.provider == ArtworkProvider::steamgriddb && state.kind() != ArtworkKind::disc && state.kind() != ArtworkKind::scan && !state.query.empty()) {
             state.auto_searched = true;
             searchArtwork();
         }
@@ -792,6 +839,20 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
         state.applying = false;
         state.status = message->error;
         const auto kind = local ? message->kind : state.kind();
+        if (kind == ArtworkKind::scan) {
+            if (state.status.empty() && message->bytes.empty()) state.status = tr(L"Nie można zastosować grafiki.");
+            if (state.status.empty()) {
+                state.applied_id = message->asset_id;
+                refreshArtworkSet();
+                state.status = local ? tr(L"Zastosowano grafikę z dysku.") : tr(L"Zastosowano skan pudełka.");
+                const auto key = gameKey(state.game);
+                if (case_extras_key_ == key) case_extras_key_.clear();
+                fetchGameBoxScan(state.game, false);
+                audio_.context();
+            }
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
         if (state.status.empty() && (message->bytes.empty() ||
             !selectArtworkVariant(state.game, kind, message->asset_id, coverCacheDirectory())))
             state.status = tr(L"Nie można zastosować grafiki.");

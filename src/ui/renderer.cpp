@@ -52,8 +52,9 @@ ComPtr<ID2D1PathGeometry> squircleRect(ID2D1Factory* factory, float width, float
 }
 }
 
-bool Renderer::initialize(HWND hwnd, bool layered) {
+bool Renderer::initialize(HWND hwnd, bool layered, bool composition) {
     layered_ = layered;
+    composition_ = layered && composition;
 #ifdef LAUNCHME_UI_TEST
     if (std::getenv("LAUNCHME_UI_SQUARE")) corners::square = true; // Every UI case with square corners.
 #endif
@@ -129,7 +130,7 @@ void Renderer::loadLocalFonts() {
 
 void Renderer::resize() {
     updateViewport();
-    if (layered_) { discardTarget(); return; }
+    if (layered_ && !composition_) { discardTarget(); return; }
     RECT rect{};
     GetClientRect(hwnd_, &rect);
     const auto width = static_cast<UINT32>(std::max(1L, rect.right)), height = static_cast<UINT32>(std::max(1L, rect.bottom));
@@ -192,6 +193,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         if (hover_anims_.size() > 768) std::erase_if(hover_anims_, [&](const auto& one) { return one.second.last_frame + 2 < frame_seq_; }); // Places left behind.
         wallpaper_drawn_ = false; // Set again by whatever draws the wallpaper this frame.
         context_ = &context;
+        if (desktop_style_ != context.desktop_window) editor_scene_.Reset();
         desktop_style_ = context.desktop_window;
         desktop_modal_ = desktop_ui::DialogKind::none; // Set again by the desktop dialog drawn this frame.
         desktop_modal_hotspots_.clear();
@@ -212,7 +214,12 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         target_->Clear(shown(color(0.025f, 0.030f, 0.036f)));
         theme_scene_bitmap_.Reset();
         const bool theme_scene = context.theme_scene && context.theme_studio && context.launch_animation_seconds < 0 && beginThemeScene();
-        if (context.launch_animation_seconds >= 0) {
+        const bool cache_editor = editorSceneReady(context);
+        const bool reuse_editor = cache_editor && editor_scene_;
+        if (reuse_editor) {
+            target_->DrawBitmap(editor_scene_.Get(), D2D1::RectF(0, 0, viewport_.width, viewport_.height), 1,
+                                D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+        } else if (context.launch_animation_seconds >= 0) {
             drawBackground();
             drawLaunchAnimation();
         } else if (context.desktop) { drawDesktop(); captureDesktopBackdrop(); }
@@ -303,7 +310,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             squircle_corner_ = full_corner;
             corner_reference_ = 0;
         }
-        if (context.music_bar.shown && (context.desktop || context.desktop_sheet) && context.launch_animation_seconds < 0)
+        if (!reuse_editor && context.music_bar.shown && (context.desktop || context.desktop_sheet) && context.launch_animation_seconds < 0)
             drawDesktopMusicBar();
         const auto screen_viewport = viewport_;
         if ((context.desktop || context.desktop_sheet) && context.launch_animation_seconds < 0) {
@@ -314,7 +321,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         }
         HRESULT foreground_result = S_OK;
         if (context.launch_animation_seconds < 0) {
-            if (!context.desktop && !context.desktop_sheet && !context.desktop_embed) { // Desktop mode draws its own chrome (desktop_renderer.cpp).
+            if (!reuse_editor && !context.desktop && !context.desktop_sheet && !context.desktop_embed) { // Desktop mode draws its own chrome (desktop_renderer.cpp).
                 // Gablota's page has colours of its own: what stands on it is dark on paper and light elsewhere, whatever the interface.
                 const bool light = std::exchange(light_, context.showcase && !scanning_ && !cards.empty() ? showcaseDarkInk() : light_);
                 drawFooter();
@@ -329,6 +336,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 light_ = light;
             }
             foreground_result = endScreenForeground();
+            if (cache_editor && !reuse_editor && SUCCEEDED(foreground_result)) captureEditorScene();
             keepScene();
             if (theme_scene) {
                 // Dostosuj wygląd: the bar belongs to the home in the preview, not over the studio; on the Nakładka
@@ -396,6 +404,23 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 brush(color(0.015f, 0.02f, 0.025f, 0.94f));
                 target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(viewport_.width - 676, 20, viewport_.width - 20, 144), 10, 10), solid_.Get());
                 text(context.performance, viewport_.width - 658, 31, 620, 110, settings_body_font_.Get(), color(0.92f, 0.96f, 0.94f));
+            }
+            if (!context.launcher_fps.empty()) {
+                const OwnColours own(*this);
+                const float top = !context.performance.empty() ? 152.0f : (context.desktop || context.window_strip) ? 46.0f : 16.0f;
+                const float w = std::max(84.0f, textAdvance(context.launcher_fps, settings_body_font_.Get()) + 24.0f);
+                const float h = 28.0f;
+                const auto r = D2D1::RectF(viewport_.width - 16.0f - w, top, viewport_.width - 16.0f, top + h);
+                brush(D2D1::ColorF(0.02f, 0.03f, 0.04f, 0.84f));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(r, 8, 8), solid_.Get());
+                brush(D2D1::ColorF(1, 1, 1, 0.14f));
+                target_->DrawRoundedRectangle(D2D1::RoundedRect(r, 8, 8), solid_.Get(), 1.0f);
+                const int v = context.launcher_fps_value;
+                const auto ink = v <= 0 ? D2D1::ColorF(0.62f, 0.66f, 0.70f, 0.95f) :
+                                 v >= 55 ? D2D1::ColorF(0.45f, 0.96f, 0.62f, 1.0f) :
+                                 v >= 30 ? D2D1::ColorF(0.98f, 0.78f, 0.34f, 1.0f) :
+                                           D2D1::ColorF(0.98f, 0.42f, 0.40f, 1.0f);
+                textLine(context.launcher_fps, r.left, (r.top + r.bottom) * 0.5f, w, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             if (context.screensaver) { // Dimming in above the launcher screen.
                 target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
@@ -533,6 +558,9 @@ float Renderer::reveal(const Cover& cover) const {
 }
 
 bool Renderer::animating() const {
+    // A cached page cannot advance its hero or wallpaper until properties close.
+    if (editor_scene_) return ui_animating_ || decoder_.pending() > 0 || decoder_.completed() != decoded_seen_ || uploads_left_ ||
+                              std::chrono::steady_clock::now() - last_reveal_ < reveal_duration;
     return ui_animating_ || status_fading_ || decoder_.pending() > 0 || decoder_.completed() != decoded_seen_ || uploads_left_ ||
            std::chrono::steady_clock::now() - cinematic_changed_ < std::chrono::milliseconds(350) || cinematic_waiting_ ||
            hero_mix_ < 1 || hero_waiting_ ||
@@ -580,7 +608,8 @@ float Renderer::smoothHover(uint64_t key, bool hovered) {
         entry.last_frame = frame_seq_;
         return entry.value;
     }
-    const float dt = std::clamp(std::chrono::duration<float>(now - entry.stamp).count(), 0.0f, 0.05f);
+    const float max_step = editor_scene_ && (entry.value == 0 || entry.value == 1) ? 1.0f / 60 : 0.05f;
+    const float dt = std::clamp(std::chrono::duration<float>(now - entry.stamp).count(), 0.0f, max_step);
     entry.stamp = now;
     entry.last_frame = frame_seq_;
     if (std::abs(entry.value - target) > 0.003f) {
@@ -618,12 +647,15 @@ float Renderer::smoothFlow(int page, float target) {
 #else
     const auto now = std::chrono::steady_clock::now();
     if (flow_page_ != page || flow_last_frame_ + 2 < frame_seq_) flow_at_ = target;
-    const float dt = std::clamp(std::chrono::duration<float>(now - flow_stamp_).count(), 0.0f, 0.05f);
+    // After a still page the time since its last paint predates the scroll input.
+    // Only the first step needs a cap of one 60 Hz frame. Follow real time thereafter.
+    const float dt = std::clamp(std::chrono::duration<float>(now - flow_stamp_).count(), 0.0f, flow_moving_ ? 0.05f : 1.0f / 60);
     flow_page_ = page;
     flow_stamp_ = now;
     flow_last_frame_ = frame_seq_;
     flow_at_ += (target - flow_at_) * (1.0f - std::exp(-dt * 18.0f));
-    if (std::abs(flow_at_ - target) <= 0.4f) flow_at_ = target;
+    flow_moving_ = std::abs(flow_at_ - target) > 0.4f;
+    if (!flow_moving_) flow_at_ = target;
     else ui_animating_ = true;
     return flow_at_;
 #endif

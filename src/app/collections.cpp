@@ -407,7 +407,11 @@ void Launcher::collectionDialogAccept() {
     if (ui.focus == -2) { ui.focus = 0; rebuildCollectionDialog(); return; }
     if (ui.focus < 0 || ui.focus >= static_cast<int>(ui.rows.size())) return;
     const auto row = ui.rows[ui.focus];
-    if (ui.page == Page::pick_set) { launchSetChosen(ui.focus); return; }
+    if (ui.page == Page::pick_set) {
+        if (ui.epic_pick != library_manager_ui::EpicPick::none) epicAccountChosen();
+        else launchSetChosen(ui.focus);
+        return;
+    }
     if (ui.page == Page::rules || ui.page == Page::rule || ui.page == Page::rule_field) { ruleDialogAccept(row); return; }
     if (ui.page == Page::merge) { mergeDialogAccept(row.key); return; }
     if (ui.page == Page::excluded) {

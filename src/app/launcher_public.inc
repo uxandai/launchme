@@ -168,6 +168,7 @@
     // The back of a box, its spine and the game's manual (src/app/game_manual.cpp, src/artwork/case_extras.hpp), and
     // Instrukcja: the manual read like its booklet (Modal::game_manual, src/ui/game_manual_view.hpp).
     void requestCaseExtras(const Game& game);
+    void fetchGameBoxScan(const Game& game, bool report_note = false);
     void caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual, std::optional<media_relief::Tint> shell);
     void fetchBoxList();
     std::filesystem::path gameManualFile(const Game& game) const;
@@ -194,7 +195,7 @@
     void toggleNotificationCenter();
     void notificationsScroll(float delta);
     bool profileAvailable() const;
-    void openProfile();
+    void openProfile(profile_ui::Section jump_to = profile_ui::Section::close);
     void closeProfile();
     void profileKey(WPARAM key, bool repeated);
     void profileClick(float x, float y);   // Logical coordinates, as the renderer's viewport.
@@ -713,7 +714,9 @@
     void onDownloadArt(std::unique_ptr<DownloadArtMessage> message);
     download_art::Target downloadArtTarget(const Game& game) const;
     void downloadsMove(int amount);
-    void downloadsSide(int amount); // Left/right: the row's buttons, then Back.
+    void downloadsSide(int amount); // Left/right: the row's buttons, then Back (or drive switcher).
+    void downloadsCycleStorage(int delta);
+    bool downloadsHasMultipleDrives() const;
     void downloadsAccept();
     void downloadsClick(float x, float y);
     bool downloadsHover(float x, float y) const;
@@ -999,7 +1002,7 @@
     void recompWheel(int rows);
     plugin_ui::Page promosPage();
     bool gridBackHit(float x, float y) const;
-    void settingsWheel(float mouse_x, int amount);
+    void settingsWheel(float mouse_x, float mouse_y, int amount);
     void mouseMove(float mouse_x, float mouse_y);
     void mouseLeave();
     void pointerUp(bool cancelled = false);
@@ -1138,6 +1141,7 @@
     bool gameOverlayOpen() const { return overlay_target_.has_value(); }
     HWND frameWindow() const { return gameOverlayOpen() && game_overlay_ ? game_overlay_->handle() : hwnd_; }
     void togglePerformance();
+    void toggleLauncherFps();
     void noteUserInput();
     bool homeUntouched() const; // Before the first key, click or pad press, on the home's first row.
     // Start-up: the libraries come in one after another (Steam, GOG, Epic, the PC stores, ROMs) and

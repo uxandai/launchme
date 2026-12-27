@@ -1,4 +1,5 @@
 #include "epic_account.hpp"
+#include "../platform/text_encoding.hpp"
 #ifdef _WIN32
 #include <Windows.h>
 #endif
@@ -11,6 +12,25 @@
 #include <thread>
 
 namespace epic {
+std::string Snapshot::resolve(const Game& game, const std::string& preference) const {
+    const auto it = owners.find(game.source_id);
+    if (it == owners.end()) return {};
+    const auto& ids = it->second;
+    const auto owns = [&](const auto& id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
+    if (!game.epic_player.empty()) return owns(game.epic_player.get()) ? game.epic_player.get() : std::string{};
+    if (owns(preference)) return preference;
+    if (owns(game.epic_installer.get())) return game.epic_installer.get();
+    return ids.size() == 1 ? ids.front() : std::string{};
+}
+std::wstring Snapshot::accountLabel(const std::string& id) const {
+    for (const auto& a : accounts) if (a.id == id && !a.name.empty()) {
+        auto label = text_encoding::wideLenient(a.name);
+        if (std::count_if(accounts.begin(), accounts.end(), [&](const Account& b) { return b.name == a.name; }) > 1)
+            label += L" (" + text_encoding::wideLenient(id) + L")";
+        return label;
+    }
+    return text_encoding::wideLenient(id);
+}
 namespace {
 class AccountService final : public Service {
     std::unique_ptr<Backend> backend_;
@@ -39,13 +59,64 @@ class AccountService final : public Service {
     bool install_dirty_ = false, login_ = false;
     uint64_t login_generation_ = 0, retry_at_ = 0;
     std::chrono::steady_clock::time_point deadline_;
-    std::optional<Session> session_;
+    std::vector<Session> sessions_;
+    bool loaded_ = false;
     Config config_;
     std::thread worker_;
     Snapshot snapshot(State state, Result result = {}) const {
         Snapshot s; s.state = state; s.failure = result.failure;
-        if (session_) { s.account = session_->tokens.account; s.games = session_->games; s.synced_at = session_->synced_at; }
+        std::map<std::string, size_t> index;
+        for (const auto& session : sessions_) {
+            const auto& id = session.tokens.account;
+            if (s.account.empty()) s.account = id; // Primary account for the friends/plugin API.
+            s.accounts.push_back({id, session.tokens.name});
+            s.synced_at = std::max(s.synced_at, session.synced_at);
+            for (const auto& g : session.games) {
+                s.owners[g.source_id].push_back(id);
+                const auto [it, first] = index.emplace(g.source_id, s.games.size());
+                if (first) {
+                    s.games.push_back(g);
+                    s.games.back().account_id = id;
+                } else {
+                    auto& shared = s.games[it->second];
+                    shared.visibility = std::max(shared.visibility, g.visibility);
+                }
+            }
+        }
         return s;
+    }
+    Result load() {
+        if (loaded_) return {};
+        const auto result = vault_->loadAll(sessions_);
+        loaded_ = static_cast<bool>(result);
+        return result;
+    }
+    bool disconnect(const std::wstring& input) {
+        if (input.empty()) {
+            if (!vault_->clear()) return false;
+            sessions_.clear(); loaded_ = true;
+            return true;
+        }
+        if (!load()) return false;
+        const std::string id(input.begin(), input.end());
+        if (std::none_of(sessions_.begin(), sessions_.end(), [&](const Session& s) { return s.tokens.account == id; })) return true;
+        auto remaining = sessions_;
+        std::erase_if(remaining, [&](const Session& s) { return s.tokens.account == id; });
+        if (!vault_->saveAll(remaining)) return false;
+        sessions_ = std::move(remaining);
+        return true;
+    }
+    Session* sessionFor(const Game& game) {
+        Session* only = nullptr;
+        bool multiple = false;
+        for (auto& s : sessions_) {
+            if (!game.epic_player.empty() && s.tokens.account != game.epic_player.get()) continue;
+            if (std::none_of(s.games.begin(), s.games.end(), [&](const Game& g) { return g.source_id == game.source_id; })) continue;
+            if (s.tokens.account == game.epic_installer.get()) return &s;
+            if (only) multiple = true;
+            only = &s;
+        }
+        return multiple ? nullptr : only;
     }
     void publish(uint64_t generation, Snapshot s) {
         std::lock_guard lock(mutex_); if (!stop_ && generation == generation_) result_ = std::move(s);
@@ -55,29 +126,47 @@ class AccountService final : public Service {
         if (result.failure == Failure::rate_limit) retry_at_ = nowSeconds() + result.retry_after;
         publish(generation, snapshot(result.failure == Failure::offline || result.failure == Failure::rate_limit ? State::offline : State::error, result));
     }
-    Result verify(const Cancel& cancel) {
-        if (!session_) return {Failure::expired};
-        if (nowSeconds() < retry_at_) return {Failure::rate_limit, static_cast<uint32_t>(retry_at_ - nowSeconds())};
+    Result verify(Session& session, const Cancel& cancel) {
+        const auto now = nowSeconds();
+        if (now < retry_at_) return {Failure::rate_limit, static_cast<uint32_t>(retry_at_ - now)};
         config_ = configuration_();
         if (!config_.valid()) return {Failure::configuration};
-        auto result = backend_->verify(config_, session_->tokens, cancel);
-        if (!vault_->save(*session_)) return {Failure::storage};
+        const auto previous = session.tokens;
+        auto result = backend_->verify(config_, session.tokens, cancel);
+        if ((previous.access != session.tokens.access || previous.refresh != session.tokens.refresh) &&
+            !vault_->saveAll(sessions_)) return {Failure::storage};
         return result;
     }
-    void sync(uint64_t generation, const Cancel& cancel) {
-        if (!session_) { publish(generation, {}); return; }
+    void sync(uint64_t generation, const Cancel& cancel, const std::string& just_verified = {}) {
+        if (sessions_.empty()) { publish(generation, {}); return; }
         publish(generation, snapshot(State::syncing));
-        auto result = verify(cancel);
-        if (result && !cancel()) {
-            auto next = *session_;
-            result = backend_->library(config_, next, cancel);
-            if (!result || cancel()) { next.games = session_->games; next.synced_at = session_->synced_at; }
-            // Commit rotating tokens together with the last complete membership.
-            if (!vault_->save(next)) { failed(generation, {Failure::storage}); return; }
-            session_ = std::move(next);
+        Result overall;
+        for (auto& session : sessions_) {
+            if (cancel()) return;
+            if (!just_verified.empty() && session.tokens.account != just_verified) continue;
+            auto result = just_verified.empty() ? verify(session, cancel) : Result{};
+            if (result && !cancel()) {
+                auto next = session;
+                result = backend_->library(config_, next, cancel);
+                // Keep this account's previous complete library on failure, including offline.
+                const bool complete = result && !cancel();
+                if (complete) std::swap(session, next);
+                else session.tokens = std::move(next.tokens);
+                if (!vault_->saveAll(sessions_)) {
+                    if (complete) {
+                        session.games = std::move(next.games);
+                        session.synced_at = next.synced_at;
+                    }
+                    failed(generation, {Failure::storage}); return;
+                }
+            }
+            if (!result) {
+                overall = result;
+                if (result.failure == Failure::rate_limit || result.failure == Failure::storage) break;
+            }
         }
         if (cancel()) return;
-        if (!result) failed(generation, result); else publish(generation, snapshot(State::connected));
+        if (!overall) failed(generation, overall); else publish(generation, snapshot(State::connected));
     }
     void progress(uint64_t generation, gog::InstallState state, uint64_t done = 0, uint64_t total = 0, gog::InstallError error = gog::InstallError::none) {
         std::lock_guard lock(mutex_);
@@ -88,14 +177,14 @@ class AccountService final : public Service {
         Result result{Failure::expired};
         const auto& game = *work.game;
         // Never trust UI/catalog membership to authorize an installation or game token.
-        if (session_ && std::any_of(session_->games.begin(), session_->games.end(), [&](const Game& g) { return g.source_id == game.source_id; })) {
-            result = verify(cancel);
+        if (auto* session = sessionFor(game)) {
+            result = verify(*session, cancel);
             if (result || (!work.install && result.failure == Failure::offline)) {
-                if (work.install) result = runner_->install(session_->tokens, game, *work.install, cancel,
+                if (work.install) result = runner_->install(session->tokens, game, *work.install, cancel,
                     [&](auto state, auto done, auto total) { progress(work.generation, state, done, total); });
                 else {
                     GameAction action;
-                    result = runner_->launch(session_->tokens, game, action, cancel, result.failure == Failure::offline);
+                    result = runner_->launch(session->tokens, game, action, cancel, result.failure == Failure::offline);
                     std::lock_guard lock(mutex_);
                     if (!cancel()) launch_ = LaunchResult{game, result ? std::move(action) : GameAction{}, result.failure};
                     return;
@@ -116,13 +205,13 @@ class AccountService final : public Service {
         };
         try {
             const auto& game = *work.game;
-            if (!cancel() && session_ && std::any_of(session_->games.begin(), session_->games.end(), [&](const Game& g) { return g.source_id == game.source_id; }) && verify(cancel)) {
+            if (auto* session = sessionFor(game); session && !cancel() && verify(*session, cancel)) {
                 Extras extras;
                 const auto early = [&](const Extras& first) {
                     std::lock_guard lock(mutex_);
                     if (work.ticket == extras_asked_) extras_ = ExtrasAnswer{answer.product, answer.system, first};
                 };
-                if (runner_->extras(session_->tokens, game, *work.extras, extras, cancel, early) && !cancel()) answer.extras = std::move(extras);
+                if (runner_->extras(session->tokens, game, *work.extras, extras, cancel, early) && !cancel()) answer.extras = std::move(extras);
             }
         } catch (...) { answer.extras.reset(); }
         std::lock_guard lock(mutex_);
@@ -132,23 +221,26 @@ class AccountService final : public Service {
     void serve(Work& work) {
         std::optional<HttpResponse> answer;
         try {
-            if (session_ && nowSeconds() >= retry_at_) {
+            if (!sessions_.empty() && nowSeconds() >= retry_at_) {
                 config_ = configuration_();
                 if (config_.valid()) {
                     const Cancel cancel = [&] { return stop_.load(); };
-                    auto next = *session_;
+                    auto& primary = sessions_.front().tokens;
+                    auto next = primary;
                     // "{account}" in the URL or body: this account's ID, which the caller need not know.
                     auto call = *work.call;
                     const auto fill = [&](auto& text, const auto& marker, const auto& value) {
                         for (size_t at = text.find(marker); at != text.npos; at = text.find(marker, at + value.size())) text.replace(at, std::size(marker) - 1, value);
                     };
-                    fill(call.url, L"{account}", std::wstring(next.tokens.account.begin(), next.tokens.account.end()));
-                    fill(call.body, "{account}", next.tokens.account);
+                    fill(call.url, L"{account}", std::wstring(next.account.begin(), next.account.end()));
+                    fill(call.body, "{account}", next.account);
                     HttpResponse response;
-                    const auto result = backend_->call(config_, call, next.tokens, cancel, response);
+                    const auto result = backend_->call(config_, call, next, cancel, response);
                     if (result || response.status) answer = std::move(response);
-                    if ((next.tokens.access != session_->tokens.access || next.tokens.refresh != session_->tokens.refresh) && vault_->save(next))
-                        session_ = std::move(next);
+                    if (next.access != primary.access || next.refresh != primary.refresh) {
+                        primary = std::move(next);
+                        if (!vault_->saveAll(sessions_)) answer.reset();
+                    }
                 }
             }
         } catch (...) { answer.reset(); }
@@ -159,7 +251,7 @@ class AccountService final : public Service {
         try {
             const Cancel cancel = [&] { return stop_.load() || (work.stop && work.stop->load()); };
             // A token good for the whole sync; a rotation is kept.
-            if (session_ && !cancel()) if (const auto result = verify(cancel)) answer = runner_->saves(session_->tokens, *work.game, *work.saves, cancel);
+            if (auto* session = sessionFor(*work.game); session && !cancel() && verify(*session, cancel)) answer = runner_->saves(session->tokens, *work.game, *work.saves, cancel);
             if (cancel()) answer = {cloud_saves::Outcome::cancelled};
         } catch (...) { answer = {cloud_saves::Outcome::failed}; }
         work.saves_reply->set_value(answer);
@@ -173,8 +265,9 @@ class AccountService final : public Service {
         // Logout stays ordered even when immediately followed by a new Connect.
         if (work.command == Command::logout) {
             runner_->cleanup();
-            login_ = false; session_.reset(); retry_at_ = 0;
-            if (!vault_->clear()) failed(generation, {Failure::storage}); else publish(generation, {});
+            login_ = false; retry_at_ = 0;
+            if (!disconnect(work.input)) failed(generation, {Failure::storage});
+            else publish(generation, snapshot(sessions_.empty() ? State::disconnected : State::connected));
             return;
         }
         if (cancel()) return;
@@ -182,20 +275,19 @@ class AccountService final : public Service {
         switch (work.command) {
         case Command::restore: {
             runner_->cleanup();
-            const auto r = vault_->load(session_);
+            const auto r = load();
             if (!r) failed(generation, r);
-            else { if (session_) publish(generation, snapshot(State::offline)); sync(generation, cancel); }
+            else { if (!sessions_.empty()) publish(generation, snapshot(State::offline)); sync(generation, cancel); }
             break;
         }
         case Command::connect: {
-            // An explicit account switch cannot restore old membership on Cancel/restart.
-            login_ = false; session_.reset(); retry_at_ = 0;
-            if (!vault_->clear()) { failed(generation, {Failure::storage}); break; }
+            login_ = false;
+            if (const auto r = load(); !r) { failed(generation, r); break; }
             publish(generation, snapshot(State::preparing)); config_ = configuration_();
             if (cancel()) break;
             if (!config_.valid()) { failed(generation, {Failure::configuration}); break; }
             login_ = true; login_generation_ = generation; deadline_ = std::chrono::steady_clock::now() + timeout_;
-            Snapshot s; s.state = State::signing_in; s.browser_url = authorizationUrl(config_); publish(generation, std::move(s)); break;
+            auto s = snapshot(State::signing_in); s.browser_url = authorizationUrl(config_); publish(generation, std::move(s)); break;
         }
         case Command::complete: {
             auto code = authorizationCode(work.input);
@@ -207,12 +299,17 @@ class AccountService final : public Service {
             if (result && !cancel()) result = backend_->verify(config_, next.tokens, cancel);
             if (cancel()) break;
             if (!result) { failed(generation, result); break; }
-            if (!vault_->save(next)) { failed(generation, {Failure::storage}); break; }
-            if (cancel()) { vault_->clear(); break; }
-            session_ = std::move(next); sync(generation, cancel); break;
+            const auto account = next.tokens.account;
+            auto updated = sessions_;
+            auto old = std::find_if(updated.begin(), updated.end(), [&](const Session& s) { return s.tokens.account == next.tokens.account; });
+            if (old == updated.end()) updated.push_back(std::move(next));
+            else old->tokens = std::move(next.tokens);
+            if (!vault_->saveAll(updated)) { failed(generation, {Failure::storage}); break; }
+            sessions_ = std::move(updated);
+            sync(generation, cancel, account); break;
         }
         case Command::sync: login_ = false; sync(generation, cancel); break;
-        case Command::cancel: login_ = false; publish(generation, snapshot(session_ ? State::offline : State::disconnected)); break;
+        case Command::cancel: login_ = false; publish(generation, snapshot(sessions_.empty() ? State::disconnected : State::offline)); break;
         default: break;
         }
     }
@@ -237,7 +334,7 @@ class AccountService final : public Service {
                 else failed(work.generation, {Failure::invalid});
             }
             SecureZeroMemory(work.input.data(), work.input.size() * sizeof(wchar_t));
-            if (work.game && !work.extras) { std::lock_guard lock(mutex_); if (work.generation == generation_) busy_ = false; }
+            if (work.game && !work.extras && !work.saves) { std::lock_guard lock(mutex_); if (work.generation == generation_) busy_ = false; }
         }
     }
 public:
@@ -247,7 +344,12 @@ public:
         // The stop predicate and wait must share this mutex, including shutdown.
         { std::lock_guard lock(mutex_); stop_ = true; ++generation_; }
         wake_.notify_all(); worker_.join();
-        for (auto& work : queue_) { if (work.command == Command::logout) vault_->clear(); SecureZeroMemory(work.input.data(), work.input.size() * sizeof(wchar_t)); }
+        for (auto& work : queue_) {
+            if (work.command == Command::logout) {
+                try { disconnect(work.input); } catch (...) {} // Shutdown cannot report a vault failure.
+            }
+            SecureZeroMemory(work.input.data(), work.input.size() * sizeof(wchar_t));
+        }
     }
     void submit(Command command, std::wstring input) override {
         std::lock_guard lock(mutex_);

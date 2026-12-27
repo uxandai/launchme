@@ -693,6 +693,7 @@ int LauncherUiTest::run(HWND window) {
         }
         if (app.plugins_.plugins.size() != 1 || !app.plugins_.plugins[0].enabled) return 1002;
         app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::plugins));
+        app.settings_state_.options = false;
         app.buildSettingsRows();
         app.settingsActivate();
         if (std::none_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) {
@@ -2237,8 +2238,11 @@ int LauncherUiTest::language(HWND window) {
     const auto* language_row = english_row(settings_ui::Id::language);
     const auto* tour_row = english_row(settings_ui::Id::tour);
     const auto* discord_row = english_row(settings_ui::Id::discord);
-    if (app.settings_rows_.size() < 2 || !language_row || language_row->title != L"Language" || language_row->value != L"English" ||
-        app.settings_rows_[0].page != settings_ui::Page::storage || app.settings_rows_[1].id != settings_ui::Id::update || app.settings_rows_[1].section != L"Updates" || app.settings_rows_[1].value != L"Check now" ||
+    const auto* update_row = english_row(settings_ui::Id::update);
+    const auto storage_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
+        [](const settings_ui::Row& row) { return row.page == settings_ui::Page::storage; });
+    if (app.settings_rows_.size() < 3 || !language_row || language_row->title != L"Language" || language_row->value != L"English" ||
+        storage_row == app.settings_rows_.end() || !update_row || update_row->section != L"Updates" || update_row->value != L"Check now" ||
         language_row->section != L"Window and language" ||
         !tour_row || tour_row->title != L"Walkthrough" || tour_row->value != L"Show" ||
         !discord_row || discord_row->title != L"Discord" || discord_row->value != L"Open" ||
@@ -2332,8 +2336,9 @@ int LauncherUiTest::language(HWND window) {
     if (!choose(1)) return 515;
     // Aurelia adds a section: assert the language/window rows by identity, not ordinal.
     const auto* polish_language = english_row(settings_ui::Id::language);
-    if (i18n::language() != i18n::Language::pl || !polish_language ||
-        app.settings_rows_[1].section != L"Aktualizacje" || app.settings_rows_[1].value != L"Sprawdź teraz" ||
+    const auto* polish_update = english_row(settings_ui::Id::update);
+    if (i18n::language() != i18n::Language::pl || !polish_language || !polish_update ||
+        polish_update->section != L"Aktualizacje" || polish_update->value != L"Sprawdź teraz" ||
         polish_language->section != L"Okno i język" || polish_language->title != L"Język" ||
         app.categories_[0].title != L"Ostatnio grane" || stand_in() != L"Ładowanie nazwy…" ||
         app.actionLabel(app.installed_library_[0]) != L"Graj") return 516;

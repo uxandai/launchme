@@ -7,7 +7,7 @@
         DialogMotion& operator=(const DialogMotion&) = delete;
     private:
         Renderer& renderer_;
-        bool active_ = false;
+        bool active_ = false, was_layered_ = false;
         D2D1::Matrix3x2F transform_{};
     };
     void desktopSelection(const std::wstring& value, float left, float cy, float width, IDWriteTextFormat* format); // Its highlight, if any.
@@ -55,7 +55,7 @@
     bool createSaverResources();
 
     HWND hwnd_ = nullptr;
-    bool layered_ = false;
+    bool layered_ = false, composition_ = false;
     bool low_memory_ = false, block_compress_ = false; // setLowMemory.
     bool bc1_supported_ = false; // The target samples BC1 bitmaps (ID2D1DeviceContext, Windows 8.1+).
     bool bc3_supported_ = false; // BC3 too (logos with transparency); not on Linux.
@@ -106,11 +106,16 @@
     struct SoftShadow { Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap; float pad = 0; uint64_t used = 0; };
     std::unordered_map<uint64_t, SoftShadow> soft_shadows_;
     uint64_t soft_shadow_clock_ = 0;
-    // Its blurred focus glow: the outline drawn into this surface, blurred onto the scene.
-    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> glow_target_;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glow_ink_;
-    Microsoft::WRL::ComPtr<ID2D1Effect> glow_blur_;
-    float glow_stamp_ = -1; // The frame (elapsed_) that last drew into glow_target_.
+    // Its blurred focus glow: the outline drawn into a half-resolution surface, baked through GaussianBlur
+    // into a pool of reusable targets and drawn directly with DrawBitmap (no full-screen PushLayer).
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> glow_shape_rt_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glow_shape_ink_;
+    std::array<Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget>, 8> glow_targets_;
+    std::array<Microsoft::WRL::ComPtr<ID2D1DeviceContext>, 8> glow_ctxs_;
+    std::array<Microsoft::WRL::ComPtr<ID2D1Effect>, 8> glow_crops_;
+    std::array<Microsoft::WRL::ComPtr<ID2D1Effect>, 8> glow_blurs_;
+    std::array<float, 8> glow_stamps_{-1, -1, -1, -1, -1, -1, -1, -1};
+    size_t glow_next_ = 0;
     Microsoft::WRL::ComPtr<ID2D1Effect> frost_saturation_; // More colour under the glass (Efekty wysokiej jakości).
     // Scales of the frosted glass: the blur radius and how much of the tint stays over it.
     float glassBlur(float blur) const { return blur * (0.6f + 0.8f * glass_level_); }
@@ -234,7 +239,7 @@
     D2D1_RECT_F notification_undo_{}; // The toast's "Cofnij" as last drawn; empty without one.
     Cover snitch_avatar_; // Snitch: the profile shortcut's picture (ViewContext::snitch_avatar).
     Cover custom_poster_; // Dodaj / Edytuj grę: the poster beside the fields (ViewContext::custom_poster).
-    std::array<Cover, 6> props_art_; // Właściwości gry → Grafika: cover, poster, landscape, hero, logo, disc previews.
+    std::array<Cover, 7> props_art_; // Właściwości gry → Grafika: cover, poster, landscape, hero, logo, disc, box scan previews.
     Cover meta_poster_;   // Edytuj metadane: the game's poster beside the fields (ViewContext::meta_poster).
     std::vector<Cover> find_thumbs_ = std::vector<Cover>(meta_find::visible); // Identyfikuj grę: each row's picture.
     std::vector<Cover> band_covers_; // Siatka's collection tiles: three covers each (ViewContext::band_tiles).
@@ -498,6 +503,9 @@
     // The library's last frame before a page opened over it (armed by Launcher::desktopLeaveLibrary): the
     // page sits over it, barely dimmed. Stale once the library is drawn again.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_backdrop_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> editor_scene_; // Game properties keep the page below them still.
+    bool editorSceneReady(const ViewContext& context);
+    void captureEditorScene();
     Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_scene_; // Szczegóły w oknie: the screen it was opened from, until it is blurred.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_blur_;  // That screen blurred, a quarter of its size: once, not in every frame.
     bool keep_scene_armed_ = false;
@@ -565,8 +573,8 @@
     std::optional<std::chrono::steady_clock::time_point> fade_started_;
     struct CountAnim { std::wstring text, old; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
     std::unordered_map<uint64_t, CountAnim> count_anims_;
-    // What moves only when Animacje przejść ekranów is on (ViewContext::keep_frame); how long ago it began.
-    bool moves() const { return context_ && context_->keep_frame; }
+    // What moves only when Animacje przejść ekranów is on and how long ago it began.
+    bool moves() const { return context_ && context_->motion_enabled; }
     float motionAge(std::chrono::steady_clock::time_point from) const;
     // The home's logo or title: the last game's goes out while the new one comes in.
     struct HeroName { std::string key; Cover logo; std::wstring text; D2D1_RECT_F at{}, source{}; float alpha = 0; };
@@ -603,6 +611,7 @@
     // The game's panel, its scrolling column (custom_game_ui::State::flow_scroll) on its way; another page starts at its place.
     int flow_page_ = -1;
     float flow_at_ = 0;
+    bool flow_moving_ = false;
     std::chrono::steady_clock::time_point flow_stamp_{};
     uint64_t flow_last_frame_ = 0;
     float hints_width_ = 0;
@@ -653,6 +662,18 @@
     Microsoft::WRL::ComPtr<ID2D1Effect> orbit_blur_;
     D2D1_POINT_2F frost_origin_{};
     bool frost_ready_ = false;
+#ifdef _WIN32
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> frost_copy_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> frost_down_rt_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> frost_baked_rt_;
+    Microsoft::WRL::ComPtr<ID2D1DeviceContext> frost_baked_ctx_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> frost_crop_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> frost_baked_sat_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> frost_baked_blur_;
+    D2D1_RECT_F frost_dest_rect_{};
+    D2D1_RECT_F frost_src_rect_{};
+    bool frost_baked_ready_ = false;
+#endif
     // Linux: the capture is Impeller's (launchme_d2d.h), drawn with a backdrop blur, not a copy.
     bool frost_native_ = false;
     D2D1_RECT_F frost_bounds_{};

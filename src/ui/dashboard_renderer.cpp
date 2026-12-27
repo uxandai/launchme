@@ -114,11 +114,21 @@ void Renderer::drawDashboard(float x) {
     if (frame) { brush(gray(1, 0.1f)); target_->FillGeometry(frame.Get(), solid_.Get()); }
     for (const auto& item : board.layout.items) drawDashboardTile(item.source, x, !frame);
     if (layout.inactive_top > 0) {
-        // Organizing: the hidden widgets below, as icons (X / Delete or a click brings one back).
+        // Organizing: the hidden widgets below, as icons (or a drop zone when none are hidden yet).
         const float y = layout.inactive_top - board.scroll;
-        brush(gray(1, 0.12f));
+        const bool has_hidden = std::any_of(board.layout.items.begin(), board.layout.items.end(), [](const auto& i) { return i.hidden; });
+        brush(board.grabbed && !has_hidden ? uiAccent(0.55f) : gray(1, 0.12f));
         target_->FillRectangle(D2D1::RectF(left, y, left + inner, y + 1), solid_.Get());
-        text(tr(L"Nieaktywne"), left, y + 8, inner, 26, friend_section_font_.Get(), gray(0.62f));
+        text(tr(L"Nieaktywne"), left, y + 8, inner, 26, friend_section_font_.Get(), board.grabbed && !has_hidden ? uiAccent(0.95f) : gray(0.62f));
+        if (!has_hidden) {
+            const auto drop = corners::rect(D2D1::RectF(left, y + dashboard::inactive_caption, left + inner, y + dashboard::inactive_caption + 52), 14, 14);
+            brush(board.grabbed ? uiAccent(0.10f) : gray(1, 0.03f));
+            target_->FillRoundedRectangle(drop, solid_.Get());
+            brush(board.grabbed ? uiAccent(0.65f) : gray(1, 0.12f));
+            target_->DrawRoundedRectangle(drop, solid_.Get(), board.grabbed ? 1.5f : 1.0f);
+            textLine(tr(L"Przeciągnij tutaj, aby ukryć"), left + 12, y + dashboard::inactive_caption + 26, inner - 24,
+                     friend_status_font_.Get(), board.grabbed ? gray(0.92f) : gray(0.55f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
     }
     if (layout.quick_top > 0) {
         const float y = layout.quick_top - board.scroll;
@@ -426,12 +436,13 @@ void Renderer::drawMediaTile(const friends_layout::Rect& r, bool wide, bool focu
     const auto& media = context_->dashboard.media;
     const float left = r.left + tile_padding, inner = r.right - r.left - 2 * tile_padding;
     const bool has_cover = media.active && context_->media_cover_slot >= 0;
+    const bool playing = media.active && media.playing;
     if (has_cover) {
         const float side = 46.0f;
         drawMusicCoverRounded(context_->media_cover_slot, D2D1::RectF(left, r.top + tile_padding - 2.0f, left + side, r.top + tile_padding - 2.0f + side), 9.0f);
-        drawMediaWave(left + side + 18.0f, r.top + tile_padding + 19.0f, 18.0f, media.active && media.playing, focused ? 1.0f : 0.85f);
-    } else {
-        drawMediaWave(left + 46, r.top + tile_padding + 15, 22, media.active && media.playing, focused ? 1.0f : 0.85f);
+        if (playing) drawMediaWave(left + side + 18.0f, r.top + tile_padding + 21.0f, 18.0f, true, focused ? 1.0f : 0.85f);
+    } else if (playing) {
+        drawMediaWave(left + 44.0f, r.top + tile_padding + 15.0f, 20.0f, true, focused ? 1.0f : 0.85f);
     }
     if (wide && media.active) {
         for (int i = 0; i < 3; ++i) {
@@ -673,12 +684,7 @@ void Renderer::drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink) 
         }
         const auto monogram = widget.icon_text.empty() ? widget.title.substr(0, 1) : widget.icon_text;
         brush(gray(1, 0.08f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15, y + 15), 19, 19), solid_.Get());
-        // Center monograms (a manifest's icon_text) independently of font metrics.
-        ComPtr<IDWriteTextLayout> label;
-        if (SUCCEEDED(dwrite_->CreateTextLayout(monogram.c_str(), static_cast<UINT32>(monogram.size()), friend_status_font_.Get(), 38, 38, label.GetAddressOf()))) {
-            label->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER); label->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            brush(ink); target_->DrawTextLayout(D2D1::Point2F(x - 4, y - 4), label.Get(), solid_.Get());
-        }
+        textLine(monogram, x - 4, y + 15, 38, friend_status_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         return;
     }
     constexpr float stroke = 2.2f;
@@ -840,15 +846,11 @@ void Renderer::drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink) 
         }
         break;
     case dashboard::Tile::profile: {
-        // The player: a round badge with their initials (as the profile's own picture stands in).
+        // The player: a round badge with their initials (cached text layout, no per-frame allocation).
         const auto& board = context_->dashboard;
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15, y + 15), 14, 14), solid_.Get(), stroke);
         const auto initials = board.profile_initials.empty() ? std::wstring(L"?") : board.profile_initials;
-        ComPtr<IDWriteTextLayout> label;
-        if (SUCCEEDED(dwrite_->CreateTextLayout(initials.c_str(), static_cast<UINT32>(initials.size()), friend_status_font_.Get(), 30, 30, label.GetAddressOf()))) {
-            label->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER); label->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            brush(ink); target_->DrawTextLayout(D2D1::Point2F(x, y), label.Get(), solid_.Get());
-        }
+        textLine(initials, x, y + 15, 30, friend_status_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         break;
     }
     case dashboard::Tile::gpu:

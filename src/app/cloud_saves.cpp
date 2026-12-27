@@ -54,6 +54,7 @@ bool Launcher::storeCloudWanted(const Game& game) const {
 void Launcher::storeCloudRun(const Game& game, Side side, std::shared_ptr<std::atomic_bool> stop, std::function<void(Launcher&, const cloud_saves::Result&)> done) {
     const auto alive = alive_; const auto hwnd = hwnd_;
     const auto key = gameKey(game);
+    const auto expected = side == Side::automatic ? std::string{} : store_cloud_.at(key).revision;
     const auto prefix = saveWinePrefix(game);
     const auto safe = safety(key, game.name, save_center::keepCount(settings_));
     const auto folder = userConfigDirectory() / L"cloud-saves";
@@ -73,6 +74,7 @@ void Launcher::storeCloudRun(const Game& game, Side side, std::shared_ptr<std::a
             request.folders = folders();
             request.state = folder / (L"epic-" + text_encoding::wideLenient(key_codec::encode(game.source_id)) + L".state");
             request.side = side; request.safety = safe;
+            request.expected_revision = expected;
             UiPost{hwnd, alive}([=, request = std::move(request)](Launcher& app) mutable {
                 if (!app.epic_service_) { done(app, {Outcome::unreachable}); return; }
                 auto answer = std::make_shared<std::future<cloud_saves::Result>>(app.epic_service_->saves(game, std::move(request), stop));
@@ -90,6 +92,7 @@ void Launcher::storeCloudRun(const Game& game, Side side, std::shared_ptr<std::a
         request.folders = folders();
         request.state = folder / (L"gog-" + text_encoding::wideLenient(key_codec::encode(game.source_id)) + L".state");
         request.side = side; request.safety = safe;
+        request.expected_revision = expected;
         const auto client = gog_cloud::client(game.source_id, !request.folders.windows, gog_cloud::send, cancel);
         if (!client) { finish({cancel() ? Outcome::cancelled : Outcome::unreachable}); return; }
         if (!client->enabled) { finish({Outcome::unsupported}); return; }
@@ -112,6 +115,11 @@ void Launcher::storeCloudRun(const Game& game, Side side, std::shared_ptr<std::a
 void Launcher::storeCloudSync(const Game& game, Side side, std::function<void(Launcher&, const cloud_saves::Result&)> then) {
     const auto key = gameKey(game);
     auto& state = store_cloud_[key];
+    if (state.account != game.epic_player.get()) {
+        if (state.running) { if (then) then(*this, {Outcome::cancelled}); return; }
+        state = {};
+        state.account = game.epic_player.get();
+    }
     if (then) state.then.push_back(std::move(then));
     if (state.running) return;
     state.running = true;
@@ -123,6 +131,7 @@ void Launcher::storeCloudSync(const Game& game, Side side, std::function<void(La
         state.outcome = result.outcome;
         state.at = GetTickCount64();
         state.cloud_time = result.cloud_time; state.local_time = result.local_time;
+        state.revision = result.revision;
         diagnostics::log("info", "Cloud saves of a store: outcome " + std::to_string(static_cast<int>(result.outcome)) + ", files " + std::to_string(result.files));
         if (result.outcome == Outcome::downloaded || result.outcome == Outcome::uploaded)
             app.showNotification(NotificationKind::download, name,
@@ -142,9 +151,22 @@ bool Launcher::storeCloudBefore(const Game& game, bool via_steam) {
         if (store_cloud_wait_ == key) if (const auto state = store_cloud_.find(key); state != store_cloud_.end() && state->second.stop) state->second.stop->store(true);
         return true;
     }
-    if (!storeCloudWanted(game) || (game.source == GameSource::epic && epic_service_->busy())) return false;
-    if (const auto state = store_cloud_.find(key); state != store_cloud_.end() && !state->second.running && GetTickCount64() - state->second.at < fresh_ms &&
-        state->second.outcome != Outcome::conflict) return false; // Told already when it did not work.
+    // A manual restore may be writing files even when automatic sync is off or Legendary is busy.
+    auto state = store_cloud_.find(key);
+    if (state != store_cloud_.end() && state->second.account != game.epic_player.get()) {
+        if (state->second.running) { navigationBoundary(); return true; }
+        store_cloud_.erase(state);
+        state = store_cloud_.end();
+    }
+    if (state == store_cloud_.end() || !state->second.running) {
+        if (!storeCloudWanted(game)) return false;
+        const bool conflict = state != store_cloud_.end() && state->second.outcome == Outcome::conflict;
+        if (game.source == GameSource::epic && epic_service_->busy()) {
+            if (conflict) askStoreCloud(game, true, via_steam);
+            return conflict;
+        }
+        if (!conflict && state != store_cloud_.end() && GetTickCount64() - state->second.at < fresh_ms) return false;
+    }
     store_cloud_wait_ = key;
     dismissMenu();
     showNotification(NotificationKind::launch, game.name, tr(L"Synchronizacja zapisów w chmurze…"));
@@ -180,6 +202,11 @@ void Launcher::storeCloudAfter(const Game& game) {
 }
 
 void Launcher::askStoreCloud(const Game& game, bool launch, bool via_steam) {
+    if (exit_prompt_ && (prompt_kind_ != PromptKind::cloud_saves || gameKey(store_cloud_game_) != gameKey(game))) {
+        showNotification(NotificationKind::error, game.name, tr(L"Inne zapisy w chmurze i na tym komputerze. Wybierz, które zostają."), 0,
+                         {NoticeTarget::Action::saves, gameKey(game), account_});
+        return;
+    }
     dismissMenu();
     store_cloud_game_ = game;
     store_cloud_launch_ = launch; store_cloud_via_steam_ = via_steam;
@@ -191,6 +218,8 @@ void Launcher::askStoreCloud(const Game& game, bool launch, bool via_steam) {
 void Launcher::storeCloudAnswer(int choice) { // 0 the cloud's, 1 this computer's, 2 cancel.
     const auto game = std::exchange(store_cloud_game_, Game{});
     if (choice != 0 && choice != 1) return;
+    const auto state = store_cloud_.find(gameKey(game));
+    if (state == store_cloud_.end() || state->second.running || state->second.account != game.epic_player.get() || state->second.outcome != Outcome::conflict) return;
     if (sessionState(game) != SessionState::none) { // Started since.
         showNotification(NotificationKind::error, game.name, tr(L"Zamknij grę przed przywróceniem zapisów."), 0, {NoticeTarget::Action::temporary});
         return;
@@ -200,22 +229,30 @@ void Launcher::storeCloudAnswer(int choice) { // 0 the cloud's, 1 this computer'
     storeCloudSync(game, choice == 0 ? Side::cloud : Side::local, [game, launch, via_steam](Launcher& app, const cloud_saves::Result& result) {
         if (launch) app.store_cloud_wait_.clear();
         // Not settled: the game does not start over a choice that did not go through.
-        if (result.outcome == Outcome::unreachable || result.outcome == Outcome::failed) { app.storeCloudFailed(game, result); return; }
+        if (result.outcome == Outcome::conflict) { app.askStoreCloud(game, launch, via_steam); return; }
+        if (result.outcome != Outcome::downloaded && result.outcome != Outcome::uploaded && result.outcome != Outcome::synced) {
+            if (result.outcome != Outcome::cancelled) app.storeCloudFailed(game, result);
+            return;
+        }
         if (launch) app.storeCloudLaunch(game, via_steam);
     });
 }
-std::wstring Launcher::storeCloudConflictText() const {
+std::array<std::wstring, 2> Launcher::storeCloudDates() const {
     const auto state = store_cloud_.find(gameKey(store_cloud_game_));
     const auto when = [](int64_t time) { return time > 0 ? save_center::whenLabel(static_cast<uint64_t>(time)) : std::wstring(tr(L"nieznana data")); };
-    std::wstring text;
-    if (state != store_cloud_.end()) text = tr(L"Chmura: ") + when(state->second.cloud_time) + L" · " + tr(L"ten komputer: ") + when(state->second.local_time) + L"\n";
-    return text + tr(L"Zapisy zmieniły się w obu miejscach. Zapisy z tego komputera trafią najpierw do kopii.");
+    if (state == store_cloud_.end()) return {};
+    return {when(state->second.cloud_time), when(state->second.local_time)};
 }
 
 std::wstring Launcher::storeCloudLabel(const Game& game) const {
     const auto found = store_cloud_.find(gameKey(game));
     if (found == store_cloud_.end()) return tr(L"Synchronizuj");
     if (found->second.running) return tr(L"Synchronizacja…");
+    if (game.source == GameSource::epic) {
+        const auto pref = settings_.epic_launch_accounts.find(game.source_id);
+        if (found->second.account != epic_state_.resolve(game, pref == settings_.epic_launch_accounts.end() ? std::string{} : pref->second))
+            return tr(L"Synchronizuj");
+    }
     switch (found->second.outcome) {
     case Outcome::synced: case Outcome::downloaded: case Outcome::uploaded: return tr(L"Zsynchronizowane");
     case Outcome::conflict: return tr(L"Wybierz wersję");
@@ -224,12 +261,14 @@ std::wstring Launcher::storeCloudLabel(const Game& game) const {
     }
 }
 // Its row on the game's Zapisy page.
-void Launcher::storeCloudActivate(const Game& game) {
+void Launcher::storeCloudActivate(const Game& original) {
+    Game game = original;
     if (const auto state = store_cloud_.find(gameKey(game)); state != store_cloud_.end() && state->second.running) { navigationBoundary(); return; }
     if (sessionState(game) != SessionState::none || (game.source == GameSource::epic && epic_service_->busy())) {
         showNotification(NotificationKind::error, game.name, sessionState(game) != SessionState::none ? tr(L"Gra jest uruchomiona") : tr(L"Najpierw dokończ lub anuluj bieżące pobieranie."), 0, {NoticeTarget::Action::temporary});
         return;
     }
+    if (chooseEpicAccount(game, library_manager_ui::EpicPick::saves)) return;
     audio_.context();
     storeCloudSync(game, Side::automatic, [game](Launcher& app, const cloud_saves::Result& result) {
         if (result.outcome == Outcome::conflict) app.askStoreCloud(game, false, false);

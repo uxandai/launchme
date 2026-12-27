@@ -11,6 +11,7 @@
 #include "desktop_theme.hpp"
 
 #include <algorithm>
+#include <utility>
 
 using namespace render_detail;
 
@@ -32,6 +33,8 @@ Renderer::DialogMotion::DialogMotion(Renderer& renderer, settings_ui::Rect panel
     const float shown = std::clamp(renderer.dialog_motion_, 0.0f, 1.0f);
     if (shown >= 0.999f || !renderer.target_) return;
     active_ = true;
+    // CopyFromRenderTarget cannot capture the glass behind a pushed opacity layer.
+    was_layered_ = std::exchange(renderer.layered_, true);
     renderer.target_->GetTransform(&transform_);
     const float scale = 0.96f + 0.04f * shown;
     const D2D1_POINT_2F center{(panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f};
@@ -43,6 +46,7 @@ Renderer::DialogMotion::DialogMotion(Renderer& renderer, settings_ui::Rect panel
 Renderer::DialogMotion::~DialogMotion() {
     if (!active_) return;
     renderer_.target_->PopLayer();
+    renderer_.layered_ = was_layered_;
     renderer_.target_->SetTransform(transform_);
 }
 
@@ -169,9 +173,9 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
         const int id = static_cast<int>(MetaItem::find);
         const auto ink = drawButton(box(b), 0, 1, false, meta.hover == id, true);
         const std::wstring label = meta.identify ? (meta.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę")) : tr(L"Znajdź metadane");
-        const float label_w = std::min(textAdvance(label, body), b.right - b.left - 76), start = (b.left + b.right - label_w - 26) * 0.5f;
+        const float label_w = std::min(textAdvance(label, menu_font_.Get()), b.right - b.left - 54), start = (b.left + b.right - label_w - 26) * 0.5f;
         drawSearchGlyph(start + 7, middle(b), 7, ink, 2.0f);
-        textLine(label, start + 26, middle(b), label_w + 2, body, ink);
+        fadingLine(label, start + 26, middle(b), label_w + 2, menu_font_.Get(), ink, meta.focus == id);
         if (meta.focus == id) { ring = b; ring_radius = (b.bottom - b.top) * 0.5f; }
     }
 
@@ -179,7 +183,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
         const auto r = layout.button(item);
         const int id = static_cast<int>(item);
         const auto ink = primary ? drawPrimary(box(r), 0, 1, meta.hover == id && enabled, enabled) : drawButton(box(r), 0, 1, false, meta.hover == id && enabled, enabled);
-        labelLine(label, r.left + 12, middle(r), r.right - r.left - 24, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        fadingLine(label, r.left + 10, middle(r), r.right - r.left - 20, menu_font_.Get(), ink, meta.focus == id, DWRITE_TEXT_ALIGNMENT_CENTER);
         if (meta.focus == id) { ring = r; ring_radius = (r.bottom - r.top) * 0.5f; }
     };
     if (!meta.error.empty()) {

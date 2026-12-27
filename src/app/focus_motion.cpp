@@ -110,9 +110,9 @@ void Launcher::animateMenuFocus(float dt, bool& needs_paint) {
             const auto tile = dashboardLayout().tile(dashboard_tile_, 0, dashboard_scroll_);
             glideBox(drawer_glide_, true, 0, tile.left, tile.top, tile.right, tile.bottom);
             if (panel_.shortcut >= 0) drawer_glide_.valid = false; // The focus is on the shortcuts over them.
-        } else if (friendClientOffered() && !friends_back_) {
-            const auto button = clientButton(0);
-            glideBox(drawer_glide_, true, 1, button.left, button.top, button.right, button.bottom);
+        } else if (friends_tabs_focus_ && friendTabs()) {
+            const auto t = friends_layout::tab(0, friendTab(), static_cast<int>(friend_networks_.size()) + 1);
+            glideBox(drawer_glide_, true, 1, t.left + 3, t.top + 3, t.right - 3, t.bottom - 3);
         } else if (friendsDocked() && (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size())) {
             drawer_glide_.valid = false; // The desktop page has no Back to land on.
         } else if (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size()) {
@@ -143,10 +143,12 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         auto& motion = settings_motion_;
         const auto& state = settings_state_;
         const auto layout = Layout::of(view.width, view.height, state, settings_rows_);
+        const float top_scroll = state.icons_top ? layout.topScroll() : 0.0f;
         const auto pill = state.backFocused() ? layout.backButton() : layout.categoryRail(state.category);
         const float rail_focus = state.options || state.pageBackFocused() || state.modeFocused() ? 0.0f : 1.0f;
         const float row = layout.rowOffset(state.row()), scroll = state.offset(), height = layout.rowHeight(state.row());
         if (!motion.valid) {
+            motion.top_scroll.snap(top_scroll);
             motion.pill_top.snap(pill.top); motion.pill_bottom.snap(pill.bottom); motion.rail_focus.snap(rail_focus);
             motion.row.snap(row); motion.scroll.snap(scroll); motion.height.snap(height);
             motion.category = state.category;
@@ -154,6 +156,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         } else {
             // Another category is another list: its row and scroll start in place.
             if (motion.category != state.category) { motion.row.snap(row); motion.scroll.snap(scroll); motion.height.snap(height); motion.category = state.category; }
+            motion.top_scroll.step(top_scroll, dt, tuning.omega, tuning.zeta);
             motion.pill_top.step(pill.top, dt, tuning.omega, tuning.zeta);
             motion.pill_bottom.step(pill.bottom, dt, tuning.omega, tuning.zeta);
             motion.row.step(row, dt, tuning.omega, tuning.zeta);
@@ -162,7 +165,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
             motion.rail_focus.step(rail_focus, dt, spring::glide.omega, spring::glide.zeta);
             motion.scroll.step(scroll, dt, spring::glide.omega, spring::glide.zeta);
         }
-        if (!motion.pill_top.settled(pill.top) || !motion.pill_bottom.settled(pill.bottom) || !motion.row.settled(row) ||
+        if (!motion.top_scroll.settled(top_scroll) || !motion.pill_top.settled(pill.top) || !motion.pill_bottom.settled(pill.bottom) || !motion.row.settled(row) ||
             !motion.scroll.settled(scroll) || !motion.height.settled(height) || !motion.rail_focus.settled(rail_focus, 0.004f)) needs_paint = true;
     } else settings_motion_.valid = false;
 
@@ -316,7 +319,9 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
             else downloads_scroll_glide_.snap(downloads_state_.scroll);
         }
         const downloads_ui::Layout layout{view.width, view.height};
-        const auto r = !downloads_state_.back && downloads_state_.store ? layout.store() : downloads_state_.back || downloads_games_.empty() ? layout.back() :
+        const auto r = downloads_state_.storage_focus && downloads_state_.multipleDrives() ? layout.storage(true) :
+                       !downloads_state_.back && downloads_state_.store ? layout.store() :
+                       downloads_state_.back || downloads_games_.empty() ? layout.back() :
                        layout.row(static_cast<int>(selected_), downloads_scroll_glide_.value);
         glideBox(downloads_glide_, true, 0, r.left, r.top, r.right, r.bottom);
     } else {
@@ -487,20 +492,22 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
     // Experimental spring outline: its centre and size spring toward the focused card's resting
     // rectangle, so it arrives before the easing cover and swings past it.
     auto& ring = focus_ring_;
-    if (!settings_.focus_spring || target_w <= 0 || target_h <= 0 || cards_.empty() || selected_ >= cards_.size()) {
+    const bool places_ring = bladesActive() && placesFocused() && !quick_open_ && !friends_open_ && !menu_open_ && !category_menu_open_ && !power_menu_ && !exit_prompt_;
+    const size_t ring_id = places_ring ? (static_cast<size_t>(1) << 30) + static_cast<size_t>(place_focus_) : selected_;
+    if (!settings_.focus_spring || target_w <= 0 || target_h <= 0 || (!places_ring && (cards_.empty() || selected_ >= cards_.size()))) {
         ring.valid = false;
         return;
     }
     const float cx = target_x + target_w * 0.5f, cy = target_y + target_h * 0.5f;
     // First frame, or a rebuilt screen whose cards are rising in: start at the card, no flight.
-    if (!ring.valid || arrived_ <= 0.06f) {
+    if (!ring.valid || (!places_ring && arrived_ <= 0.06f)) {
         ring.x.snap(cx); ring.y.snap(cy); ring.width.snap(target_w); ring.height.snap(target_h);
-        ring.selected = selected_;
+        ring.selected = ring_id;
         ring.glow = 0;
         ring.valid = true;
         return;
     }
-    if (ring.selected != selected_) {
+    if (ring.selected != ring_id) {
         const bool keyed = nav_direction_ && GetTickCount64() - nav_direction_at_ < move_window_ms;
         // The resting slot may stay put while the cards slide under it (shelves, XMB lists):
         // a kick along the move keeps the outline visibly on its own.
@@ -517,7 +524,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         }
         ring.width.velocity += breath_kick;
         ring.height.velocity += breath_kick;
-        ring.selected = selected_;
+        ring.selected = ring_id;
     }
     ring.x.step(cx, dt, tuning.omega, tuning.zeta);
     ring.y.step(cy, dt, tuning.omega, tuning.zeta);
@@ -541,7 +548,7 @@ void Launcher::focusContext(ViewContext& context) const {
     if (settingsOpen() && motion.valid)
         context.settings_motion = ViewContext::SettingsMotion{motion.pill_top.value, motion.pill_bottom.value,
             std::clamp(motion.rail_focus.value, 0.0f, 1.0f), motion.row.value, motion.scroll.value,
-            motion.category == settings_state_.category, motion.height.value};
+            motion.category == settings_state_.category, motion.height.value, motion.top_scroll.value};
     if (menu_glide_.valid) context.menu_glide = menu_glide_.value.value;
     if (flix_rail_glide_.valid && flixRailFocused()) context.flix_rail_glide = flix_rail_glide_.value.value;
     bool picker_motion = true;

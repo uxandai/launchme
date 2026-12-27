@@ -11,17 +11,35 @@ void Launcher::initializeEpic() {
     epic_service_->submit(epic::Command::restore);
     std::lock_guard lock(store_gateway_->mutex); store_gateway_->epic = epic_service_.get(); // Plugins' store requests.
 }
-void Launcher::epicCommand(epic::Command command) {
+void Launcher::epicCommand(epic::Command command, std::string account) {
     if (!epic_service_) return;
-    if (command == epic::Command::sync && epic_service_->busy()) return;
+    if (command == epic::Command::connect && epic_service_->busy()) {
+        showNotification(NotificationKind::error, L"Epic Games", tr(L"Najpierw dokończ lub anuluj bieżące pobieranie."));
+        return;
+    }
+    if (command == epic::Command::sync && (epic_service_->busy() || epic_state_.state == epic::State::preparing ||
+        epic_state_.state == epic::State::signing_in || epic_state_.state == epic::State::verifying)) return;
     if (command == epic::Command::connect && (gog_state_.state == gog::State::preparing || gog_state_.state == gog::State::signing_in || gog_state_.state == gog::State::verifying)) gogCommand(gog::Command::cancel);
     if (command == epic::Command::complete) {
         epic_service_->submit(command, std::move(settings_secret_input_)); settings_secret_input_.clear();
         settings_state_.editing = false; epic_state_.state = epic::State::verifying;
     } else {
-        epic_service_->submit(command);
-        if (command == epic::Command::connect || command == epic::Command::logout) {
-            epic_enable_on_connect_ = command == epic::Command::connect;
+        epic_service_->submit(command, std::wstring(account.begin(), account.end()));
+        if (command == epic::Command::connect) {
+            epic_enable_on_connect_ = true;
+            epic_state_.state = epic::State::preparing;
+            epic_state_.failure = epic::Failure::none;
+        } else if (command == epic::Command::logout) {
+            epic_enable_on_connect_ = false;
+            clearSecretInput();
+            settings_state_.editing = false;
+            if (!account.empty() && epic_state_.accounts.size() > 1) {
+                // Keep the remaining accounts visible until the vault confirms the removal.
+                epic_launch_pending_ = false;
+                epic_state_.state = epic::State::syncing;
+                buildSettingsRows();
+                return;
+            }
             resetStoreUpdates(GameSource::epic);
             epic_state_ = {}; epic_launch_pending_ = false;
             if (gog_install_ui_.game.source == GameSource::epic) { gog_install_ui_.snapshot.state = gog::InstallState::none; applyGogInstallProgress(); gog_install_ui_ = {}; }
@@ -39,7 +57,6 @@ void Launcher::epicCommand(epic::Command command) {
             pc_token_->fetch_add(1); buildShelves();
             if (screen_ == ScreenMode::search) updateSearch();
             else if (screen_ == ScreenMode::library || screen_ == ScreenMode::shelves) rebuildCards(false);
-            if (command == epic::Command::connect) epic_state_.state = epic::State::preparing;
             refreshPcLibraries();
         } else if (command == epic::Command::sync) epic_state_.state = epic::State::syncing;
         else if (command == epic::Command::cancel) {
@@ -53,12 +70,13 @@ void Launcher::epicCommand(epic::Command command) {
 void Launcher::pollEpic() {
     if (!epic_service_) return;
     if (auto next = epic_service_->take()) {
-        const bool changed = !epic_initial_ready_ || next->account != epic_state_.account || next->synced_at != epic_state_.synced_at || next->games.size() != epic_state_.games.size();
+        const bool changed = !epic_initial_ready_ || next->account != epic_state_.account || next->synced_at != epic_state_.synced_at || next->games.size() != epic_state_.games.size() ||
+            next->accounts != epic_state_.accounts || next->owners != epic_state_.owners;
         epic_initial_ready_ = true;
         if (epic_state_.state == epic::State::signing_in && next->state != epic::State::signing_in && editingSecret() && settings_rows_[settings_state_.row()].id == settings_ui::Id::epic_callback) {
             clearSecretInput(); settings_state_.editing = false;
         }
-        if (epic_state_.account != next->account) resetStoreUpdates(GameSource::epic);
+        if (epic_state_.account != next->account || epic_state_.owners != next->owners) resetStoreUpdates(GameSource::epic);
         epic_state_ = std::move(*next);
         const bool open_callback = !epic_state_.browser_url.empty();
         if (open_callback) {
@@ -67,7 +85,8 @@ void Launcher::pollEpic() {
                 epicCommand(epic::Command::cancel); showNotification(NotificationKind::error, L"Epic Games", tr(L"Nie można otworzyć przeglądarki."));
             }
         }
-        if (epic_enable_on_connect_ && !epic_state_.account.empty()) {
+        if (epic_enable_on_connect_ && !epic_state_.account.empty() &&
+            (epic_state_.state == epic::State::connected || epic_state_.state == epic::State::syncing)) {
             epic_enable_on_connect_ = false;
             if (settings_.enabled_pc_sources.insert("epic").second) settingsChanged(true);
         }
@@ -93,7 +112,7 @@ void Launcher::pollEpic() {
             gog_install_ui_.snapshot = std::move(*next); applyGogInstallProgress();
             const auto& status = gog_install_ui_.snapshot;
             if (status.state == gog::InstallState::completed) {
-                completed_pc_installs_.insert(gameKey(gog_install_ui_.game)); storeUpdateInstalled(gog_install_ui_.game);
+                markCompletedInstall(gog_install_ui_.game); storeUpdateInstalled(gog_install_ui_.game);
                 if (previous_state != gog::InstallState::completed) downloadFinished(gog_install_ui_.game.name, &gog_install_ui_.game);
             }
             if (!status.busy()) { pc_token_->fetch_add(1); refreshPcLibraries(); }
@@ -125,15 +144,56 @@ void Launcher::pollEpic() {
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 }
-void Launcher::openEpicInstall(const Game& game) {
+bool Launcher::chooseEpicAccount(Game& game, library_manager_ui::EpicPick pick, bool via_steam) {
+    if (game.source != GameSource::epic || epic_state_.accounts.empty()) return false;
+    const auto pref = settings_.epic_launch_accounts.find(game.source_id);
+    const auto id = epic_state_.resolve(game, pref == settings_.epic_launch_accounts.end() ? std::string{} : pref->second);
+    if (!id.empty()) { game.epic_player = id; return false; }
+    const auto owners = epic_state_.owners.find(game.source_id);
+    if (!game.epic_player.empty() || owners == epic_state_.owners.end() || owners->second.empty()) {
+        showNotification(NotificationKind::error, game.name, tr(L"Połącz konto Epic w Ustawieniach → Biblioteka."));
+        return true;
+    }
+    auto& ui = library_dialog_;
+    ui = {}; ui.open = true; ui.page = library_manager_ui::Page::pick_set;
+    ui.game = game; ui.account = account_; ui.epic_pick = pick; ui.epic_via_steam = via_steam;
+    ui.title = std::wstring(tr(L"Konto Epic")) + L"  ·  " + game.name;
+    for (const auto& owner : owners->second) ui.rows.push_back({epic_state_.accountLabel(owner), {}, owner});
+    dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
+    audio_.drawer(); InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+void Launcher::epicAccountChosen() {
+    using library_manager_ui::EpicPick;
+    auto& ui = library_dialog_;
+    Game game = ui.game;
+    game.epic_player = ui.rows[ui.focus].key;
+    const auto pick = ui.epic_pick;
+    const bool via_steam = ui.epic_via_steam;
+    ui = {};
+    mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    switch (pick) {
+    case EpicPick::launch: launchGame(game, via_steam); break;
+    case EpicPick::install: openEpicInstall(game); break;
+    case EpicPick::extras: openExtras(game); break;
+    case EpicPick::saves: storeCloudActivate(game); break;
+    default: break;
+    }
+}
+void Launcher::openEpicInstall(const Game& original) {
+    Game game = original;
     if (game.giveaway_ends) { claimGiveaway(game); return; } // Not owned yet.
     if (!epic_service_ || epic_state_.account.empty()) return;
+    const bool same = gog_install_ui_.game.source == GameSource::epic && gog_install_ui_.game.source_id == game.source_id;
+    if (same && gog_install_ui_.snapshot.busy()) game.epic_player = gog_install_ui_.game.epic_player;
+    if (chooseEpicAccount(game, library_manager_ui::EpicPick::install)) return;
     if ((gog_install_ui_.snapshot.busy() && gog_install_ui_.game.source != GameSource::epic) ||
-        (gog_service_ && gog_service_->installBusy()) || (epic_service_->busy() && (gog_install_ui_.game.source != GameSource::epic || gog_install_ui_.game.source_id != game.source_id))) {
+        (gog_service_ && gog_service_->installBusy()) || (epic_service_->busy() && !same)) {
         queueInstall(game); return; // Its turn comes (install_queue.cpp).
     }
     dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
-    if (gog_install_ui_.game.source != GameSource::epic || gog_install_ui_.game.source_id != game.source_id) {
+    if (!same || gog_install_ui_.game.epic_player != game.epic_player) {
         gog_install_ui_ = {}; gog_install_ui_.game = game;
         PWSTR path = nullptr; std::filesystem::path root = userConfigDirectory();
         if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &path))) { root = path; CoTaskMemFree(path); }
@@ -186,12 +246,14 @@ bool Launcher::extrasAvailable(const Game& game) const {
     return game.source == GameSource::epic ? game.epic_managed && epic_service_ && !epic_state_.account.empty() :
         game.source == GameSource::gog && gog_service_ && !gog_state_.account.empty();
 }
-void Launcher::openExtras(const Game& game) {
+void Launcher::openExtras(const Game& original) {
+    Game game = original;
     if (!extrasAvailable(game)) return;
     if (gog_install_ui_.snapshot.busy() || (epic_service_ && epic_service_->busy()) || (gog_service_ && gog_service_->installBusy())) {
         showNotification(NotificationKind::error, game.name, tr(L"Najpierw dokończ lub anuluj bieżące pobieranie.")); return;
     }
     if (game.source == GameSource::gog) { openGogExtras(game); return; }
+    if (chooseEpicAccount(game, library_manager_ui::EpicPick::extras)) return;
     dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
     auto& ui = gog_install_ui_;
     ui = {}; ui.game = game;

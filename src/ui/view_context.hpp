@@ -266,6 +266,8 @@ struct ViewContext {
     const music_ui::View* music = nullptr;
     const music_ui::PopupView* music_popup = nullptr;
     music_ui::DesktopBarView music_bar;
+    music_ui::NowPlaying panel_music;     // Side panel → Muzyka: live mini-player snapshot.
+    std::wstring panel_music_resume;      // Last album title when idle, for one-click resume.
     bool music_playing = false;      // Soundtrack player is currently playing (bar/sidebar/tile indicator).
     int media_cover_slot = -1;       // Renderer music_covers_ slot for dashboard Media tile cover art.
     bool screenshots_bar = true;
@@ -296,12 +298,14 @@ struct ViewContext {
     const plugin_ui::Page* plugin_drawer = nullptr;
     const drawer_page::State* drawer_page = nullptr; // Zasilanie or Sieć in the drawer, over its widgets.
     std::wstring performance;
+    std::wstring launcher_fps; // Shift+F9: compact corner FPS counter.
+    int launcher_fps_value = 0;
     ScreenMode screen = ScreenMode::shelves;
     float screen_transition = 1; // 1 = settled; 0..1 = the new screen fades in, rising from 98%.
     // motion_renderer.cpp. fade_serial: another number, and the last frame fades out over this one (a closed window,
     // another screen or category); keep_frame: Windows keeps each frame for that. press_seconds: since the last press.
     uint32_t fade_serial = 0;
-    bool keep_frame = false;
+    bool motion_enabled = false, keep_frame = false;
     float press_seconds = -1;
     float wallpaper_zoom = 1; // Shared crop: a slow, centred 1% approach in Details, eased back elsewhere.
     std::wstring search_query;
@@ -448,7 +452,7 @@ struct ViewContext {
     const desktop_ui::MetaView* tv_meta = nullptr; // Tryb TV: Edytuj metadane (the desktop dialog, on the TV canvas).
     const custom_game_ui::State* custom_editor = nullptr; // Settings → Library add/edit panel.
     ImageBytes custom_poster; // Its poster beside the fields (custom_game_ui::State::poster says why there is none).
-    std::array<ImageBytes, 6> props_art; // Unified Game Properties → Grafika: cover, poster, landscape, hero, logo, disc previews.
+    std::array<ImageBytes, 7> props_art; // Unified Game Properties → Grafika: cover, poster, landscape, hero, logo, disc, box scan previews.
     ImageBytes meta_poster;   // Edytuj metadane: the game's poster (else its cover) beside the fields.
     bool meta_shown = false;  // Edytuj metadane is drawn (open or fading away), in Tryb TV or the window.
     float meta_motion = 1, editor_motion = 1; // Edytuj metadane's and Dodaj / Edytuj grę's entrance and exit, 0..1.
@@ -544,6 +548,7 @@ struct ViewContext {
     // Another question in the same prompt (moving videos); empty: the exit question.
     std::wstring prompt_question;
     std::array<std::wstring, 3> prompt_labels;
+    std::array<std::wstring, 2> save_dates; // Conflict: the cloud and local dates on their respective buttons.
     bool prompt_danger = false; // Its first answer destroys something (Usuń kolekcję): drawn red.
     uint8_t prompt_danger_mask = 0; // Optional per-button danger bitmask (bit i = answer i is destructive).
     std::wstring prompt_body;   // What the answer changes, under the question (the desktop window's dialog).
@@ -583,6 +588,7 @@ struct ViewContext {
     bool xmb_icons_only = false; // Unfocused top-row tiles translucent (PS3).
     bool mist_top = false, title_text = false, hide_meta = false;
     float mist_bottom = 0;
+    std::wstring mist_summary; // Short store description shown under the Mist logo/stats.
     bool shelf_posters = false; // Default layout: the shown shelf's cards are 2:3 posters (GameCard::aspect).
     float xmb_scale = 1;
     size_t xmb_top = 0;
@@ -718,6 +724,7 @@ struct ViewContext {
     // The Blades home (hub_renderer.cpp): the open page, its places' tiles under the row of games, and the other blades.
     bool hub = false;
     hub_layout::Layout hub_page;
+    blade_layout::Shape blade_shape = blade_layout::Shape::classic;
     bool hub_tabs = false; // The categories' strip stands in the title's place.
     std::vector<places::Tile> places;
     int place_focus = -1; // -1: the focus is in the row.
@@ -785,7 +792,7 @@ struct ViewContext {
     const FriendsResult* friends = nullptr;
     std::vector<std::wstring> friends_tabs; // "Wszyscy" and the networks; empty with Steam alone.
     int friends_tab = 0;
-    std::wstring friends_client;            // The chosen network shows its friends in its client only: that client's name.
+    bool friends_tabs_focus = false;
     float friends_progress = 0;
     // The drawer as the side panel (side_panel.hpp): its rail of sections, the shortcuts over the widgets, and over
     // a game the running games as cards beside it.
@@ -795,12 +802,14 @@ struct ViewContext {
         bool rail_focus = false, rail_left = false;
         std::vector<places::Tile> shortcuts;
         int shortcut_focus = -1;
+        float section_fade = 1.0f;
     };
     std::optional<SidePanel> side_panel;
     bool panel_away = false;    // The focus is on the rail, a shortcut or a card: nothing in the contents shows it.
     struct RecentApp { std::wstring name, status; ImageBytes frame, cover; bool current = false, frozen = false; };
     std::vector<RecentApp> recent_apps;
     float recent_app = 0;       // The chosen card, fractional while it glides.
+    float recent_fade = 1.0f;   // Smooth fade in/out when switching between Gra and other sections.
     int recent_app_action = -1; // -1: the focus is in the panel; 0 Wróć do gry, 1 Zamknij grę.
     bool recent_app_asked = false; // Zamknij grę waits for its second press.
 #ifdef LAUNCHME_UI_TEST
@@ -830,7 +839,7 @@ struct ViewContext {
     float quick_ring_time = 0; // Seconds driving the light travelling around the focus ring.
     // Rail pill (a category or Back), row highlight in list pixels and list scroll. rows = false:
     // the category changed since the last tick, the row and scroll are drawn at their targets.
-    struct SettingsMotion { float pill_top = 0, pill_bottom = 0, rail_focus = 1, row = 0, scroll = 0; bool rows = true; float height = settings_ui::Layout::row_height; };
+    struct SettingsMotion { float pill_top = 0, pill_bottom = 0, rail_focus = 1, row = 0, scroll = 0; bool rows = true; float height = settings_ui::Layout::row_height, top_scroll = 0; };
     std::optional<SettingsMotion> settings_motion;
     // Settings choice picker: its row (also while it fades out after closing), the source tile, the
     // highlighted choice, how far it is shown (0..1, it rises while fading in) and the highlight's

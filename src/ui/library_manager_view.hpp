@@ -13,6 +13,7 @@ namespace library_manager_ui {
 enum class Page { collections, collection, games, membership, name, versions, excluded, rules, rule, rule_field, merge, pick_set, sets };
 // Whose rules the rules page edits: a dynamic collection's (State::collection), Tryb TV's library or the
 // desktop window's games (both for this session).
+enum class EpicPick { none, launch, install, extras, saves };
 enum class RuleTarget { collection, library, desktop };
 struct Row {
     std::wstring title, subtitle;
@@ -46,6 +47,9 @@ struct State {
     smart_filter::Rule draft;          // Page::rule: the rule being made or changed.
     int rule_index = -1;               // Page::rule: which rule (-1: a new one).
     int matching = -1;                 // Page::rules: games the rules match now (-1: not counted).
+    // The Epic account picker uses the same single-choice list as pick_set.
+    EpicPick epic_pick = EpicPick::none;
+    bool epic_via_steam = false;
     // Page::sets and pick_set.
     launch_sets::Sets sets, saved_sets; // As typed, as kept.
     int set = 0, set_field = 0;         // The way shown (0: the original); its field typed in (0 name, 1 options).

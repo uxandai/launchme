@@ -253,25 +253,25 @@ void Renderer::drawDesktopCustomEditor() {
     const auto picker = [&](Rect r, const std::wstring& value, float hv, bool enabled) {
         draw(ui::Select{.r = r, .value = value, .hover = hv, .available = enabled});
     };
-    const auto body = [&](const custom_game_ui::State& state) {
-        if (state.general()) return 5.0f * 68.0f + 50.0f;
-        if (state.artwork()) return 412.0f + 60.0f;
-        if (state.mods() || state.variables() || state.changes()) return custom_game_ui::desktop_page; // What does not fit scrolls.
-        if (state.extras()) return state.sectionLines() * 58.0f;
-        if (state.music()) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
-        if (state.lined()) return state.lineUnits() * line_step;
+    const auto active_lines = ui.pageLines();
+    const auto body = [&](custom_game_ui::Tab page) {
+        if (ui.general(page)) return 5.0f * 68.0f + 50.0f;
+        if (ui.artwork(page)) return 412.0f + 60.0f;
+        if (ui.mods(page) || ui.variables(page) || ui.changes(page)) return custom_game_ui::desktop_page; // What does not fit scrolls.
+        if (ui.extras(page)) return ui.sectionLines(page) * 58.0f;
+        if (ui.music(page)) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
+        if (ui.lined(page)) return (page == ui.tab ? custom_game_ui::State::lineUnits(active_lines) : custom_game_ui::State::lineUnits(ui.pageLines(page))) * line_step;
         int fields = 0;
-        for (int index = 0; index < custom_game_ui::field_count; ++index) fields += state.shows(index);
-        return static_cast<float>(fields) * field_step + (state.pills() ? 52.0f : 0.0f);
+        for (int index = 0; index < custom_game_ui::field_count; ++index) fields += ui.shows(index, page);
+        return static_cast<float>(fields) * field_step + (ui.pills(page) ? 52.0f : 0.0f);
     };
-    float content = body(ui);
+    float content = body(ui.tab);
     if (ui.tabs()) {
         std::array<custom_game_ui::Tab, custom_game_ui::max_tabs> all{};
         const int count = ui.pages(all);
         for (int i = 0; i < count; ++i) {
-            auto other = ui;
-            other.tab = all[static_cast<size_t>(i)];
-            content = std::max(content, body(other));
+            const auto page = all[static_cast<size_t>(i)];
+            if (page != ui.tab) content = std::max(content, body(page));
         }
     }
     // With tabs: a band with the game's picture, its cover, title and tabs; a new game has the tabs alone under the title.
@@ -451,13 +451,13 @@ void Renderer::drawDesktopCustomEditor() {
         }
         y += 50;
     } else if (ui.artwork()) {
-        // Grafika: 6 preview slots in a 3×2 grid (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta) + 3 action buttons.
+        // Grafika: 7 preview slots (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta, Skan) + 3 action buttons.
         bindCustomPoster();
         const float total_w = fields_right - content_left;
         const float slot_gap = 12.0f, slot_h = 168.0f;
-        const std::array<const wchar_t*, 6> slot_names{tr(L"Kwadrat"), tr(L"Plakat"), tr(L"Kafel poziomy"), tr(L"Tło"), tr(L"Logo"), tr(L"Płyta")};
-        constexpr Item slot_items[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
-        for (int i = 0; i < 6; ++i) {
+        const std::array<const wchar_t*, 7> slot_names{tr(L"Kwadrat"), tr(L"Plakat"), tr(L"Kafel poziomy"), tr(L"Tło"), tr(L"Logo"), tr(L"Płyta"), tr(L"Skan")};
+        constexpr Item slot_items[7] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc, Item::art_scan};
+        for (int i = 0; i < 7; ++i) {
             const auto card_r = custom_game_ui::artSlotRect(i, content_left, y + 8, total_w, slot_h, slot_gap, 8, 36);
             const SheetHit hit{Kind::action, static_cast<int>(slot_items[i])};
             const float hv = smoothHover(0x6700u + static_cast<uint32_t>(i), hover == hit);
@@ -466,7 +466,7 @@ void Renderer::drawDesktopCustomEditor() {
             auto& art = props_art_[static_cast<size_t>(i)];
             if (!art.bitmap) desktopFill(prev, 8, gray(0.02f));
             if (art.bitmap) drawPropsPicture(art, D2D1::RectF(prev.left, prev.top, prev.right, prev.bottom), 8, i == 4);
-            else textLine(tr(L"Brak"), prev.left + 6, middle(prev), prev.right - prev.left - 12, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            else textLine(i == 6 ? tr(L"Pobierz") : tr(L"Brak"), prev.left + 6, middle(prev), prev.right - prev.left - 12, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
             desktopStroke(card_r, 10, hv > 0.01f ? uiAccent(0.65f * hv + 0.10f) : gray(1, 0.08f), 1.0f + 0.5f * hv);
             textLine(slot_names[static_cast<size_t>(i)], card_r.left + 8, card_r.bottom - 18, card_r.right - card_r.left - 16,
                      desktop_strong_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -596,7 +596,7 @@ void Renderer::drawDesktopCustomEditor() {
         const Rect list{content_left, y, fields_right, y + ui.desktopFlowView()};
         const auto lines = ui.flow(sizes);
         const float page_h = list.bottom - list.top, over = lines.empty() ? 0.0f : std::max(0.0f, lines.back().bottom - page_h);
-        const float scroll = smoothFlow(static_cast<int>(ui.tab), ui.flowShowing(sizes, page_h, false));
+        const float scroll = smoothFlow(static_cast<int>(ui.tab), ui.flowShowing(lines, sizes, page_h, false));
         target_->PushAxisAlignedClip(D2D1::RectF(list.left - 4, list.top - 1, list.right + 4, list.bottom + 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         for (const auto& item : lines) {
             const Rect r{list.left, list.top + item.top - scroll, list.right, list.top + item.bottom - scroll};
@@ -916,7 +916,7 @@ void Renderer::drawDesktopCustomEditor() {
         // anywhere on a switch's row flips it, Aurelia's "…" goes to Zarządzaj · Aurelia.
         constexpr float inset = 48;
         const float from = y, half = (fields_right - content_left - 8) * 0.5f;
-        for (const auto& item : ui.pageLines()) {
+        for (const auto& item : active_lines) {
             using Line = custom_game_ui::PageLine::Kind;
             const int index = item.index;
             const float left = item.column == 1 ? content_left + half + 8 : content_left, top = from + item.top * line_step;
@@ -1026,7 +1026,7 @@ void Renderer::drawDesktopCustomEditor() {
             if (focused) desktopFocusRing(r, 8);
             if (!option.more) desktopModalHot(hit, r);
         }
-        y = from + ui.lineUnits() * line_step;
+        y = from + custom_game_ui::State::lineUnits(active_lines) * line_step;
     }
     y = std::max(y, p.top + header + 14 + subtitle + std::max(content, min_body)); // The shorter tab: its note where the taller one's would be.
     if (note) {
@@ -1235,6 +1235,28 @@ void Renderer::drawDesktopPrompts() {
             y += item_h;
         }
         desktop_modal_ = DialogKind::power_menu;
+    } else if (context_->exit_prompt >= 0 && !context_->save_dates[0].empty()) {
+        // Keep the order identical to pad navigation and show both dates beside their choices.
+        const auto p = desktopDialogFrame(view, 580, sheet_header + 260, context_->prompt_question, false);
+        const float left = p.left + 22, right = p.right - 22, top = p.top + sheet_header;
+        textLine(context_->prompt_body, left, top + 23, right - left, desktop_button_font_.Get(), palette::text());
+        paragraph(tr(exit_prompt::save_note), left, top + 40, right - left, desktop_font_.Get(), palette::muted(), 2);
+        for (int i = 0; i < exit_prompt::count; ++i) {
+            const float y = top + 92 + i * 50;
+            const Rect r{i == 2 ? std::max(left, right - 148) : left, y, right, y + 40};
+            const float over = smoothHover(0xD740u + static_cast<uint64_t>(i), hover == SheetHit{Kind::row, i});
+            if (i == 2) desktopButton(r, 1, over, false, true, 0, context_->prompt_labels[i]);
+            else {
+                desktopFill(r, 8, gray(1, 0.07f + over * 0.07f));
+                desktopGlyph(i ? glyph::monitor : glyph::cloud, left + 22, middle(r), 16, palette::text());
+                const float half = (right - left) * 0.5f;
+                textLine(context_->prompt_labels[i], left + 42, middle(r), half - 42, desktop_button_font_.Get(), palette::text());
+                textLine(context_->save_dates[i], left + half, middle(r), half - 14, desktop_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            }
+            if (context_->exit_prompt == i) desktopFocusRing(r, 8);
+            desktopModalHot({Kind::row, i}, r);
+        }
+        desktop_modal_ = DialogKind::exit_prompt;
     } else if (context_->exit_prompt >= 0) {
         // The question, then its answers side by side; the first is the suggested one.
         const std::wstring question = context_->prompt_question.empty() ? std::wstring(tr(exit_prompt::question)) : context_->prompt_question;

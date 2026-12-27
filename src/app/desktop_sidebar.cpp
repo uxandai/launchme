@@ -108,6 +108,7 @@ void Launcher::desktopOpenFriends() {
     if (!friends_open_) toggleFriendsDrawer();
     if (friends_open_ && plugin_drawer_active_) { plugin_drawer_active_ = false; renderer_.resetPluginThumbnails(0); }
     if (friends_open_ && !friends_list_) dashboardActivate(static_cast<int>(friends_layout::dashboard::Tile::steam));
+    if (friends_open_) friends_tabs_focus_ = false;
     if (!friends_open_) friends_docked_ = false;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

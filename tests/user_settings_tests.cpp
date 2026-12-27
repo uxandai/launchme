@@ -395,7 +395,7 @@ int main() {
     {
         const AppSettings plain;
         if (!plain.hints_clean || parseAppSettings("hints_clean=0\n").hints_clean) return 269;
-        if (plain.panel_combined || plain.panel_icons_left || plain.details_window || plain.settings_icons_top || plain.glass_rgb || plain.blades_categories) return 260;
+        if (plain.panel_combined || !plain.panel_icons_left || plain.details_window || plain.settings_icons_top || plain.glass_rgb || plain.blades_categories) return 260;
         auto pack = config;
         pack.home_layout = AppSettings::HomeLayout::blades;
         pack.panel_combined = pack.panel_icons_left = pack.details_window = pack.settings_icons_top = pack.blades_categories = true;
@@ -600,10 +600,13 @@ int main() {
     auto steam = config; steam.steam_enabled = false; steam.aurelia_default = true; steam.aurelia_windows_builds = true; steam.aurelia_stand_in = true; steam.friends_bar = false; steam.steam_windows_mode = "steamplay-mac"; steam.aurelia_cloud = false;
     steam.openbnet_enabled = true;
     steam.openbnet_folder = std::filesystem::absolute(file).parent_path() / "Battle.net Games";
+    steam.epic_launch_accounts["Example-01"] = "account-B";
     steam.aurelia_steam = {"620"}; steam.steam_launch_accounts["400"] = 76561198000000002ULL;
     if (!saveAppSettings(steam, file)) return 31;
     {
         const auto loaded = loadAppSettings(file);
+        if (loaded.epic_launch_accounts != steam.epic_launch_accounts ||
+            !parseAppSettings("epic_account=../x:abc\nepic_account=Game:a:b\n").epic_launch_accounts.empty()) return 718;
         if (AppSettings{}.openbnet_enabled || !loaded.openbnet_enabled || loaded.openbnet_folder != steam.openbnet_folder ||
             !parseAppSettings("openbnet_folder=relative\n").openbnet_folder.empty()) return 701;
         if (loaded.steam_enabled || !loaded.aurelia_default || !loaded.aurelia_windows_builds || !loaded.aurelia_stand_in || loaded.friends_bar || loaded.steam_windows_mode != "steamplay-mac" || loaded.aurelia_cloud || loaded.aurelia_steam != std::unordered_set<std::string>{"620"} ||

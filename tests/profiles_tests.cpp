@@ -115,6 +115,7 @@ int settings(const std::filesystem::path& root) {
     CHECK(saveAppSettings(all, path));
     std::ifstream input(path, std::ios::binary);
     const std::string text{std::istreambuf_iterator<char>(input), {}};
+    input.close(); // Release the handle on Windows before saveAppSettings replaces path atomically.
     size_t lines = 0;
     for (size_t at = 0; at < text.size();) {
         const auto end = text.find('\n', at), equals = text.find('=', at);
@@ -133,16 +134,21 @@ int settings(const std::filesystem::path& root) {
     CHECK(settings_owner::of("dualsense_color_054c") == Owner::computer);
     // Two people, one computer: a volume is one's own, a ROM folder everybody's.
     const auto theirs = root / L"profiles" / L"0123456789abcdef" / L"settings.ini";
+#ifdef _WIN32
+    const std::wstring roms = L"C:\\roms", other = L"C:\\other";
+#else
+    const std::wstring roms = L"/roms", other = L"/other";
+#endif
     AppSettings owner;
-    owner.ui_volume = 80; owner.emulation_roms = L"/roms"; owner.tour_done = true;
+    owner.ui_volume = 80; owner.emulation_roms = roms; owner.tour_done = true;
     CHECK(saveAppSettings(owner, path));
     auto child = loadPersonSettings(path, theirs);
-    CHECK(!child.load_failed && !child.first_start && child.tour_done && child.emulation_roms == L"/roms" && child.ui_volume == AppSettings{}.ui_volume);
-    child.ui_volume = 20; child.emulation_roms = L"/other";
+    CHECK(!child.load_failed && !child.first_start && child.tour_done && child.emulation_roms == roms && child.ui_volume == AppSettings{}.ui_volume);
+    child.ui_volume = 20; child.emulation_roms = other;
     CHECK(savePersonSettings(child, path, theirs));
     const auto again = loadPersonSettings(path, theirs), owners_now = loadAppSettings(path);
-    CHECK(again.ui_volume == 20 && again.emulation_roms == L"/other");
-    CHECK(owners_now.ui_volume == 80 && owners_now.emulation_roms == L"/other");
+    CHECK(again.ui_volume == 20 && again.emulation_roms == other);
+    CHECK(owners_now.ui_volume == 80 && owners_now.emulation_roms == other);
     // An owner's file that cannot be read is never replaced by somebody else's save.
     std::ofstream(path, std::ios::binary | std::ios::trunc) << std::string("ui_volume=80\n\0\0\0", 16);
     CHECK(loadPersonSettings(path, theirs).load_failed && !savePersonSettings(child, path, theirs) && std::filesystem::file_size(path) == 16);

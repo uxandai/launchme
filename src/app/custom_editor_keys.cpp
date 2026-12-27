@@ -111,17 +111,31 @@ void Launcher::customEditorSpot(Item item, int sub) {
 // The column goes with the focus: its row is seen whole.
 void Launcher::customEditorReveal() {
     auto& ui = custom_editor_;
+    if (!desktop_mode_ && ui.lined()) {
+        const auto view = renderer_.viewport();
+        ui.flow_scroll = custom_game_ui::Layout::of(ui, view.width, view.height).pageShowing(ui);
+        return;
+    }
     if (!ui.onFlow()) return;
     if (desktop_mode_) { ui.flow_scroll = ui.flowShowing(custom_game_ui::desktop_flow, ui.desktopFlowView(), true); return; }
-    const auto view = custom_game_ui::Layout::of(ui, 1600, 900).flowView();
+    const auto viewport = renderer_.viewport();
+    const auto view = custom_game_ui::Layout::of(ui, viewport.width, viewport.height).flowView();
     ui.flow_scroll = ui.flowShowing(custom_game_ui::tv_flow, view.bottom - view.top, true);
 }
 
 bool Launcher::customEditorScroll(float notches) {
     auto& ui = custom_editor_;
+    if (!desktop_mode_ && ui.lined()) {
+        const auto view = renderer_.viewport();
+        const auto layout = custom_game_ui::Layout::of(ui, view.width, view.height);
+        ui.flow_scroll = std::clamp(layout.flow_scroll - notches * layout.page_step, 0.0f, layout.flowOver());
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
     if (!ui.variables() && !ui.mods() && !ui.changes()) return false;
     const auto& sizes = desktop_mode_ ? custom_game_ui::desktop_flow : custom_game_ui::tv_flow;
-    const auto view = custom_game_ui::Layout::of(ui, 1600, 900).flowView();
+    const auto viewport = renderer_.viewport();
+    const auto view = custom_game_ui::Layout::of(ui, viewport.width, viewport.height).flowView();
     ui.flow_scroll -= notches * (sizes.row + sizes.gap);
     ui.flow_scroll = ui.flowShowing(sizes, desktop_mode_ ? ui.desktopFlowView() : view.bottom - view.top, false);
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -399,7 +413,7 @@ void Launcher::customEditorAccept() {
     case Item::music_current: case Item::music_forget: case Item::music_search: case Item::music_row: case Item::music_use: musicTabAccept(); break;
     case Item::meta_identify: propsIdentify(); break;
     case Item::meta_restore: propsRestoreMetadata(); break;
-    case Item::art_cover: case Item::art_poster: case Item::art_landscape: case Item::art_hero: case Item::art_logo: case Item::art_disc:
+    case Item::art_cover: case Item::art_poster: case Item::art_landscape: case Item::art_hero: case Item::art_logo: case Item::art_disc: case Item::art_scan:
     case Item::art_crop_cover: case Item::art_crop_hero: case Item::art_retry: propsArtAction(ui.focus); break;
     case Item::extra_row: propsExtraAccept(ui.extra_row); break;
     case Item::nfc_bind: nfcPanelTogglePair(); break;

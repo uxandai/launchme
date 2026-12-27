@@ -178,7 +178,9 @@ bool Launcher::desktopKey(WPARAM key, bool repeated) {
         }
         return true;
     case VK_PRIOR: case VK_NEXT:
-        if (desktop_zone_ == 1 && !cards_.empty()) {
+        if (downloadsOpen() && downloadsHasMultipleDrives()) {
+            downloadsCycleStorage(key == VK_PRIOR ? -1 : 1);
+        } else if (desktop_zone_ == 1 && !cards_.empty()) {
             const auto L = desktopLayout();
             const int rows = std::max(1, static_cast<int>(L.viewHeight() / L.rowStep()));
             desktopMove(0, key == VK_PRIOR ? -rows : rows, shift);

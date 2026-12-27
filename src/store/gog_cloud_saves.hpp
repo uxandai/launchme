@@ -36,6 +36,7 @@ struct Request {
     std::filesystem::path state;
     cloud_saves::Side side = cloud_saves::Side::automatic;
     cloud_saves::Safety safety;
+    std::string expected_revision;
 };
 cloud_saves::Result sync(const Request& request, const Send& send, const cloud_saves::Cancel& cancel);
 

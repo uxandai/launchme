@@ -231,8 +231,8 @@ void Renderer::drawLibraryShelf() {
     const auto cover = [&](size_t index, bool mirrored) {
         const auto& card = cards[index];
         // Each game in its own package (package_look.hpp): a keep case, a Switch case, an Amiga big box.
-        const auto platform = activePlatformName(card.game);
-        const auto kind = game_case::packed(game_case::kindOf(platform), context_->library_options.box);
+        const auto platform = game_case::platformOf(card.game);
+        const auto kind = game_case::packed(game_case::kindOf(platform, card.game.rom), game_case::boxFor(card.game, context_->library_options.box));
         const auto look = package_look::of(kind);
         const float package_aspect = game_case::aspect(kind), package_height = game_case::height(kind);
         const float offset = static_cast<float>(index) - flow, along = std::abs(offset);
@@ -274,22 +274,26 @@ void Renderer::drawLibraryShelf() {
             return SUCCEEDED(sink->Close()) ? path : ComPtr<ID2D1PathGeometry>{};
         };
         const float alpha = card.opacity;
-        // PS1: the square box scan first (package_look::scanFirst), else the poster, else a square cover.
+        // Pick the artwork whose proportions best fit this case (jewel cases prefer square scans; keep cases prefer posters).
         auto* square_art = index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
-        const bool scan = package_look::scanFirst(kind) && square_art;
-        auto* poster = !scan && index < posters_.size() && posters_[index].bitmap ? &posters_[index] : nullptr;
-        auto* square = !poster ? square_art : nullptr;
-        auto* image = poster ? poster : square;
+        auto* poster = index < posters_.size() && posters_[index].bitmap ? &posters_[index] : nullptr;
+        const float cover_r = square_art ? package_look::ratio(square_art->bitmap.Get()) : 0.0f;
+        const float poster_r = poster ? package_look::ratio(poster->bitmap.Get()) : 0.0f;
+        const bool scan_first = package_look::scanFirst(kind);
+        auto* image = package_look::preferCover(cover_r, poster_r, scan_first ? 1.0f : package_aspect, scan_first) ? square_art : poster;
+        const bool scan = scan_first && image == square_art && package_look::square(cover_r);
         const bool frozen = sessionOf(card.game) == SessionState::frozen;
         struct Art { ID2D1Bitmap* bitmap = nullptr; ID2D1BitmapBrush* brush = nullptr; };
+        // Full colour only in the middle unless the view's option keeps every case in colour (a suspended game stays grey, as everywhere).
+        const float colourful = frozen ? 0.0f : context_->library_options.bookshelf_gray ? smoothFade(1 - along * 1.6f) : 1.0f;
         Art colour, grey;
         if (image) {
             colour = {image->bitmap.Get(), image->brush.Get()};
-            if (context) grey.bitmap = desaturatedArt(*image);
-            if (!grey.bitmap && grayBrush(*image)) grey = {image->gray_bitmap.Get(), image->gray_brush.Get()};
+            if (colourful < 0.999f) {
+                if (context) grey.bitmap = desaturatedArt(*image);
+                if (!grey.bitmap && grayBrush(*image)) grey = {image->gray_bitmap.Get(), image->gray_brush.Get()};
+            }
         }
-        // Full colour only in the middle unless the view's option keeps every case in colour (a suspended game stays grey, as everywhere).
-        const float colourful = frozen ? 0.0f : context_->library_options.bookshelf_gray ? smoothFade(1 - along * 1.6f) : 1.0f;
         const float shown = image ? alpha * reveal(*image) : 0;
         // A picture onto (a part of) a face: in perspective, or without Direct2D 1.1 an affine fill
         // through the part's outline (its first three corners; close for the moderate turns).
@@ -374,11 +378,12 @@ void Renderer::drawLibraryShelf() {
         face.print = [&](float l, float t, float r, float b, float art_aspect, float) {
             if (!image) return;
             const auto paper = partOf(l, t, r, b);
-            if (poster) { print(paper, art_aspect, shown); return; }
-            // A square cover stands in for the poster: its own blur behind it fills the face.
+            const float ratio = package_look::ratio(image->bitmap.Get());
+            const auto inset = package_look::fit(ratio, art_aspect);
+            if (!inset.x && !inset.y) { print(paper, art_aspect, shown); return; }
             if (context && colourful > 0.001f) if (auto* blur = blurredArt(*image))
                 picture({blur, nullptr}, flat(paper), perspective::cropTo(blur->GetSize(), art_aspect), shown * 0.85f * colourful);
-            print(art_aspect < 1 ? paper.inset(0, (1 - art_aspect) * 0.5f) : paper.inset((1 - 1 / art_aspect) * 0.5f, 0), 1, shown);
+            print(paper.inset(inset.x, inset.y), ratio, shown);
         };
         face.gloss = 0.5f - std::clamp(offset, -1.6f, 1.6f) * 0.32f;
         face.gloss_strength = 0.075f + 0.035f * turned;
@@ -449,7 +454,7 @@ void Renderer::drawLibraryShelf() {
         add(gameReleaseYear(info->release_date)); add(info->developer);
         if (info->playtime_minutes && *info->playtime_minutes) add(std::wstring(tr(L"Czas gry: ")) + formatPlaytime(*info->playtime_minutes));
     }
-    const auto platform = activePlatformName(card.game);
+    const auto platform = game_case::platformOf(card.game);
     const auto body = settings_body_font_.Get();
     const float y = layout.factsY() + rise * 1.4f, gap = facts.empty() ? 0.0f : 16.0f;
     float facts_width = facts.empty() ? 0.0f : std::min(textAdvance(facts, body), text_width);

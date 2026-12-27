@@ -292,7 +292,9 @@ struct State {
     }
     Telemetry telemetry;
     StorageSummary storage;
-    std::vector<StorageSummary> storage_drives; // Active transfer drive(s) + every drive holding installed games.
+    std::vector<StorageSummary> storage_drives; // Active transfer drive(s) + library and local fixed drives.
+    int storage_index = 0; // Active index inside storage_drives.
+    bool storage_focus = false; // Tryb TV: top-right drive switcher has focus.
     bool back = false;    // Back (top left) has the focus instead of a row.
     bool store = false;   // Nothing under way: "Otwórz sklepy" is offered (and has the focus unless Back does).
     int button = 0;       // The focused row's focused button.
@@ -300,6 +302,12 @@ struct State {
     float scroll = 0;
     std::string confirm; // The game whose Przerwij asks "Na pewno przerwać?".
     std::vector<std::string> stopped; // Taken out by the player: gone without "Zakończono".
+    const StorageSummary& activeStorage() const {
+        if (!storage_drives.empty())
+            return storage_drives[static_cast<size_t>(std::clamp(storage_index, 0, static_cast<int>(storage_drives.size()) - 1))];
+        return storage;
+    }
+    bool multipleDrives() const { return storage_drives.size() > 1; }
 };
 
 // Where a row's buttons stand: from the left under the tall row's text, else at the right end.
@@ -341,9 +349,19 @@ struct Layout {
     settings_ui::Rect back() const { return {64, 42, 108, 86}; }
     float right() const { return width - 64; }
     float bottom() const { return height - 72; } // Clear of the button hints.
+    settings_ui::Rect storage(bool multiple = true) const {
+        const float w = std::min(multiple ? 420.0f : 310.0f, std::max(240.0f, width * 0.34f));
+        return {right() - w, 40.0f, right(), 88.0f};
+    }
+    settings_ui::Rect storagePrev() const { const auto s = storage(true); return {s.left, s.top, s.left + 38.0f, s.bottom}; }
+    settings_ui::Rect storageNext() const { const auto s = storage(true); return {s.right - 38.0f, s.top, s.right, s.bottom}; }
     settings_ui::Rect hero() const { return {left, hero_top, right(), hero_bottom}; }
-    // Nothing under way: "Otwórz sklepy" in the tall row's place.
-    settings_ui::Rect store() const { const float cx = (left + right()) * 0.5f, y = (hero_top + hero_bottom) * 0.5f + 108; return {cx - 130, y, cx + 130, y + 52}; }
+    // Nothing under way: empty state centred vertically in the content area.
+    float emptyCenterY(bool has_store = true) const {
+        const float mid = (hero_top + bottom()) * 0.5f;
+        return std::max(hero_top + 64.0f, mid - (has_store ? 72.0f : 38.0f));
+    }
+    settings_ui::Rect store() const { const float cx = (left + right()) * 0.5f, y = emptyCenterY(true) + 136.0f; return {cx - 130, y, cx + 130, y + 52}; }
     // Row 0 is the tall one and stays; the others scroll under it.
     settings_ui::Rect row(int index, float scroll) const {
         if (!index) return hero();

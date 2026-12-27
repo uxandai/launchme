@@ -34,18 +34,28 @@ void Renderer::drawWallpaper(ID2D1Bitmap* image, float opacity, float offset, Cr
     else target_->DrawBitmap(image, dest, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 }
 
-std::optional<Renderer::ArtworkPlace> Renderer::wholeArtwork(ID2D1Bitmap* image, float zoom) const {
+std::optional<Renderer::ArtworkPlace> Renderer::wholeArtwork(ID2D1Bitmap* image, float zoom, CropFocus focus) const {
     if (!image || artwork_fit_ == AppSettings::ArtworkFit::fill) return std::nullopt;
     const auto pixels = image->GetSize();
     if (pixels.width <= 0 || pixels.height <= 0 || pixels.width < pixels.height * 1.3f) return std::nullopt; // A poster or a square cover stands in.
     if (artwork_fit_ == AppSettings::ArtworkFit::automatic && artwork_fit::fills(pixels.width / pixels.height, viewport_.width / viewport_.height)) return std::nullopt;
-    const float scale = std::min(viewport_.width / pixels.width, viewport_.height / pixels.height);
+    float scale = std::min(viewport_.width / pixels.width, viewport_.height / pixels.height);
     ArtworkPlace place;
     place.below = viewport_.height - pixels.height * scale > viewport_.height * 0.03f; // The free place is under it…
     if (!place.below && viewport_.width - pixels.width * scale <= viewport_.width * 0.03f) return std::nullopt; // …or at its left.
+    // Very wide banners (e.g. 3840x1240 store heroes) would only cover ~half the screen height at fit-width;
+    // gently zoom them up toward 72% height (capped at 1.42x) and respect horizontal CropFocus.
+    if (place.below && pixels.height * scale < viewport_.height * 0.72f) {
+        const float target = std::min(viewport_.height / pixels.height, std::min(scale * 1.42f, (viewport_.height * 0.72f) / pixels.height));
+        scale = std::max(scale, target);
+    }
     const float closer = std::clamp(context_->wallpaper_zoom, 1.0f, 1.01f) * depth_zoom_;
     const auto corner = [&](float width, float height) {
-        return D2D1::Point2F(place.below ? (viewport_.width - width) * 0.5f : viewport_.width - width, place.below ? 0.0f : (viewport_.height - height) * 0.5f);
+        const float x = place.below
+            ? (width > viewport_.width ? std::clamp(viewport_.width * 0.5f - focus.x * width, viewport_.width - width, 0.0f)
+                                       : (viewport_.width - width) * 0.5f)
+            : viewport_.width - width;
+        return D2D1::Point2F(x, place.below ? 0.0f : (viewport_.height - height) * 0.5f);
     };
     // The edge is the picture's own without `zoom`: two pictures of one shape keep one edge while either grows into place.
     const float width = pixels.width * scale * closer, height = pixels.height * scale * closer, reach = (place.below ? height : width) * 0.42f;
@@ -102,7 +112,7 @@ void Renderer::drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, f
 }
 
 void Renderer::drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom, int upscale_slot) {
-    const auto place = opacity > 0.001f ? wholeArtwork(image, zoom) : std::nullopt;
+    const auto place = opacity > 0.001f ? wholeArtwork(image, zoom, focus) : std::nullopt;
     if (!place) { drawWallpaper(image, opacity, 0, focus, zoom, upscale_slot); return; }
     if (!pushArtworkFade(*place)) { drawArtworkBands(image, *place, opacity, std::max(0, upscale_slot)); return; }
     drawUpscaledBitmap(image, place->dest, opacity, std::max(0, upscale_slot));
@@ -136,7 +146,7 @@ void Renderer::drawWallpapers(const Wallpaper& under, const Wallpaper& over) {
     }
     // In a layer of their own, added together: (1 - f)·A + f·B, then laid over the screen once. Pictures of one
     // shape (a store's are) share the edge: that layer fades it for both.
-    const auto from = wholeArtwork(under.image, under.zoom), to = wholeArtwork(over.image, over.zoom);
+    const auto from = wholeArtwork(under.image, under.zoom, under.focus), to = wholeArtwork(over.image, over.zoom, over.focus);
     const bool shared = from && to && from->below == to->below && std::abs(from->edge - to->edge) < 1 && pushArtworkFade(*to);
     if (!shared) target_->PushLayer(D2D1::LayerParameters(), nullptr);
     context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
@@ -462,58 +472,100 @@ void Renderer::drawHero() {
     if (key.empty()) return;
     const float inset = context_->category_rail ? category_rail::Layout{viewport_.width, viewport_.height}.right() : 0;
     const auto& logo = logos_[selected_];
-    // With the facts under it (Opcje układu → Informacje pod logo) the logo stands on a raised line.
     const bool facts = !context_->hero_facts.empty();
-    const bool reason = !facts && !context_->pick_reason.empty() && !context_->mist_top;
-    // A raised or larger row of tiles pushes the logo and what is under it up, then the logo gets smaller.
-    constexpr float highest = 96.0f;
-    const float under = facts ? 376.0f : reason ? 388.0f : 350.0f;
-    const float pushed = context_->shelf_top > 0 && !context_->mist_top ? std::max(0.0f, under - (context_->shelf_top - 22.0f)) : 0.0f;
-    const float facts_base = context_->mist_top ? context_->mist_bottom + 159.0f : 296.0f - pushed;
-    const float box_bottom = 348.0f - pushed, box_height = std::clamp(box_bottom - highest, 50.0f, 165.0f);
-    const float most_height = context_->mist_top ? 126.0f : facts ? std::clamp(facts_base - highest, 50.0f, 150.0f) : box_height - 5.0f;
+    const bool has_summary = !context_->mist_summary.empty();
+    const bool reason = !facts && !has_summary && !context_->pick_reason.empty() && !context_->mist_top;
     const float middle = inset + (viewport_.width - inset) * 0.5f;
     const bool centered = context_->logo_center && !context_->mist_top;
-    float left = context_->mist_top ? 72.0f : inset + 112.0f;
-    float center = centered ? middle : left + 255; // The logo's horizontal centre: the facts centre under it.
-    if (!context_->title_text && logo.bitmap) {
+    float left = context_->mist_top ? 72.0f : inset + 104.0f;
+    const float max_block_w = std::min(viewport_.width - left - 96.0f, 680.0f);
+    const float max_logo_w = std::min(max_block_w, 640.0f);
+
+    // Measure available vertical room so Mist fits logo + summary + stats cleanly even with tall vertical posters.
+    const float zone_top = context_->mist_top ? context_->mist_bottom + 24.0f : 78.0f;
+    const float zone_bottom = context_->mist_top ? viewport_.height - 96.0f
+                                                 : (context_->shelf_top > 0 ? context_->shelf_top - 22.0f : 440.0f);
+    const float avail = std::max(120.0f, zone_bottom - zone_top);
+    const float facts_h = facts ? 52.0f : reason ? 34.0f : 0.0f;
+    const float facts_gap = facts ? 16.0f : reason ? 14.0f : 0.0f;
+    const int summary_lines = !has_summary ? 0 : (avail - facts_h - facts_gap >= 230.0f ? 2 : avail - facts_h - facts_gap >= 185.0f ? 1 : 0);
+    std::wstring summary_text;
+    float summary_h = 0.0f;
+    const float summary_gap = summary_lines > 0 ? 14.0f : 0.0f;
+    if (summary_lines > 0) {
+        summary_text = shortSummary(context_->mist_summary, max_block_w, psfive_summary_font_.Get(), summary_lines);
+        if (!summary_text.empty()) summary_h = paragraph(summary_text, left, 0, max_block_w, psfive_summary_font_.Get(), palette::gray(0.9f, fade), summary_lines, false);
+    }
+    const float below_logo = (summary_h > 0 ? summary_gap + summary_h : 0.0f) + (facts || reason ? facts_gap + facts_h : 0.0f);
+    const float most_height = std::clamp(avail - below_logo - 6.0f, 76.0f, context_->mist_top ? 164.0f : 178.0f);
+
+    float logo_h = 0.0f, logo_w = 0.0f;
+    const bool draw_logo = !context_->title_text && logo.bitmap;
+    if (draw_logo) {
         const auto size = logo.bitmap->GetPixelSize();
         const auto source = logo.has_ink_bounds ? logo.ink_bounds :
                             D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
-        const float ink_width = source.right - source.left, ink_height = source.bottom - source.top;
-        const float factor = std::min(510.0f / ink_width, most_height / ink_height);
-        const float width = ink_width * factor, height = ink_height * factor;
-        if (centered) left = middle - width * 0.5f;
-        const float top = (context_->mist_top ? context_->mist_bottom + 32 : facts ? facts_base - height : box_bottom - box_height + (box_height - height) / 2) + (1.0f - named) * 8.0f;
-        drawLogo(logo, D2D1::RectF(left, top, left + width, top + height), named * reveal(logo), source);
+        const float ink_width = std::max(1.0f, source.right - source.left), ink_height = std::max(1.0f, source.bottom - source.top);
+        const float factor = std::min(max_logo_w / ink_width, most_height / ink_height);
+        logo_w = ink_width * factor;
+        logo_h = ink_height * factor;
+    } else if (context_->mist_top || context_->title_text || (!context_->logo_pending && !logo.decoding)) {
+        logo_h = 78.0f;
+        logo_w = std::min(viewport_.width - inset - 185.0f, textAdvance((*cards_)[selected_].game.name, hero_font_.Get()));
+    }
+    const float total_h = logo_h + below_logo;
+    const float block_top = context_->mist_top
+        ? zone_top
+        : std::clamp(zone_top + (avail - total_h) * 0.44f, zone_top, std::max(zone_top, zone_bottom - total_h));
+    float center = centered ? middle : left + std::max(logo_w * 0.5f, 255.0f);
+
+    if (draw_logo) {
+        const auto size = logo.bitmap->GetPixelSize();
+        const auto source = logo.has_ink_bounds ? logo.ink_bounds :
+                            D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
+        if (centered) left = middle - logo_w * 0.5f;
+        const float top = block_top + (1.0f - named) * 8.0f;
+        drawLogo(logo, D2D1::RectF(left, top, left + logo_w, top + logo_h), named * reveal(logo), source);
         if (hero_name_.logo.bitmap != logo.bitmap) hero_name_.logo = logo;
-        hero_name_.at = D2D1::RectF(left, top, left + width, top + height); hero_name_.source = source; hero_name_.alpha = named * reveal(logo);
-        center = left + width * 0.5f;
-    } else if (context_->mist_top || context_->title_text || (!context_->logo_pending && !logo.decoding)) { // Wait for the lookup/download as well as decoding.
+        hero_name_.at = D2D1::RectF(left, top, left + logo_w, top + logo_h); hero_name_.source = source; hero_name_.alpha = named * reveal(logo);
+        center = left + logo_w * 0.5f;
+    } else if (logo_h > 0.0f) {
         const auto& name = (*cards_)[selected_].game.name;
-        const float box = viewport_.width - inset - 185;
-        if (centered) left = middle - std::min(box, textAdvance(name, hero_font_.Get())) * 0.5f;
-        const float top = (context_->mist_top ? context_->mist_bottom + 28 : (facts ? 165.0f : 205.0f) - pushed) + (1 - named) * 12;
+        const float box = viewport_.width - inset - 185.0f;
+        if (centered) left = middle - std::min(box, logo_w) * 0.5f;
+        const float top = block_top + (1.0f - named) * 12.0f;
         text(name, left - 2, top, box, 92, hero_font_.Get(), color(0.93f, 0.96f, 0.95f, named));
         hero_name_.logo = {}; hero_name_.text = name; hero_name_.at = D2D1::RectF(left - 2, top, left - 2 + box, top + 92); hero_name_.alpha = named;
-        center = left - 2 + std::min(box, textAdvance(name, hero_font_.Get())) * 0.5f;
+        center = left - 2 + std::min(box, logo_w) * 0.5f;
+    }
+
+    float cursor_y = block_top + logo_h;
+    if (summary_h > 0.0f && fade > 0.004f) {
+        cursor_y += summary_gap;
+        const float sum_x = centered ? std::max(inset + 56.0f, middle - max_block_w * 0.5f) : (context_->mist_top ? 72.0f : inset + 104.0f);
+        const float lift = (1.0f - fade) * 6.0f;
+        paragraph(summary_text, sum_x + 1.0f, cursor_y + 1.5f + lift, max_block_w, psfive_summary_font_.Get(), D2D1::ColorF(0, 0, 0, 0.58f * fade), summary_lines);
+        paragraph(summary_text, sum_x, cursor_y + lift, max_block_w, psfive_summary_font_.Get(), D2D1::ColorF(0.91f, 0.94f, 0.96f, 0.92f * fade), summary_lines);
+        cursor_y += summary_h;
     }
     if (facts) {
-        const float y = context_->mist_top && (context_->title_text || !logo.bitmap) ? context_->mist_bottom + 142 : facts_base + 30;
-        drawHeroFacts(context_->mist_top ? left : center, y, context_->mist_top ? left : inset + 56, fade);
+        cursor_y += facts_gap;
+        const float min_left = context_->mist_top ? 72.0f : (centered ? inset + 56.0f : inset + 104.0f);
+        drawHeroFacts(centered ? middle : min_left, cursor_y, min_left, fade);
     } else if (reason) {
+        cursor_y += facts_gap;
         const float width = std::min(viewport_.width - inset - 185, textAdvance(context_->pick_reason, menu_font_.Get()) + 4), x = std::max(inset + 56, center - width * 0.5f);
-        textLine(context_->pick_reason, x + 1, 375.5f - pushed, width, menu_font_.Get(), D2D1::ColorF(0, 0, 0, 0.55f * fade), DWRITE_TEXT_ALIGNMENT_CENTER);
-        textLine(context_->pick_reason, x, 374 - pushed, width, menu_font_.Get(), palette::text(fade), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(context_->pick_reason, x + 1, cursor_y + 1.5f, width, menu_font_.Get(), D2D1::ColorF(0, 0, 0, 0.55f * fade), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(context_->pick_reason, x, cursor_y, width, menu_font_.Get(), palette::text(fade), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }
 
-// The default home's facts under the logo: columns of a small capitalised heading over its value
-// (the platform as its mark), centred on the logo, kept clear of the screen's left edge.
+// The default home's facts under the logo: a sleek frosted metadata strip of columns (heading over
+// value, platform as its mark), left-aligned with the logo (or centred when Logo na środku is on).
 void Renderer::drawHeroFacts(float center, float top, float min_left, float alpha) {
     const auto& facts = context_->hero_facts;
     if (facts.empty() || alpha < 0.004f) return;
-    constexpr float gap = 46, mark_height = 26, mark_width = 120;
+    constexpr float gap = 34.0f, pad_x = 18.0f, mark_height = 22.0f, mark_width = 110.0f, strip_h = 52.0f;
     // The platform's mark: its badge's fitted width, or its name.
     const auto markWidth = [&](const std::wstring& platform) {
         const auto found = platform_badges_.find(platform);
@@ -528,22 +580,31 @@ void Renderer::drawHeroFacts(float center, float top, float min_left, float alph
     float total = 0;
     for (const auto& fact : facts) {
         const bool mark = &fact == &facts.back() && !context_->hero_platform.empty();
-        const float value = mark ? markWidth(context_->hero_platform) : std::min(260.0f, textAdvance(fact.value, menu_font_.Get()));
+        const float value = mark ? markWidth(context_->hero_platform) : std::min(240.0f, textAdvance(fact.value, menu_font_.Get()));
         widths.push_back(std::max(textAdvance(fact.heading, friend_section_font_.Get()), value));
         total += widths.back();
     }
     total += gap * (facts.size() - 1);
-    float x = std::max(min_left, center - total * 0.5f);
-    const float heading_y = top, value_y = top + 32;
-    // A soft dark copy under each line keeps it legible over a bright background.
+    const float pill_w = total + 2.0f * pad_x;
+    const bool align_left = std::abs(center - min_left) < 1.0f;
+    const float pill_left = align_left ? min_left : std::max(min_left, center - pill_w * 0.5f);
+    const auto pill = D2D1::RectF(pill_left, top, pill_left + pill_w, top + strip_h);
+    const auto shape = corners::rect(pill, 14.0f, 14.0f);
+    brush(flipped() ? D2D1::ColorF(1, 1, 1, 0.72f * alpha) : D2D1::ColorF(0.03f, 0.036f, 0.048f, 0.56f * alpha));
+    target_->FillRoundedRectangle(shape, solid_.Get());
+    brush(flipped() ? D2D1::ColorF(0, 0, 0, 0.09f * alpha) : D2D1::ColorF(1, 1, 1, 0.14f * alpha));
+    target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f);
+
+    float x = pill_left + pad_x;
+    const float heading_y = top + 14.0f, value_y = top + 36.0f;
     const auto shadowed = [&](const std::wstring& value, float left, float y, float w, IDWriteTextFormat* font, D2D1_COLOR_F ink) {
-        textLine(value, left + 1, y + 1.5f, w, font, D2D1::ColorF(0, 0, 0, 0.55f * alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(value, left + 1, y + 1.0f, w, font, D2D1::ColorF(0, 0, 0, 0.45f * alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         textLine(value, left, y, w, font, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     };
     for (size_t i = 0; i < facts.size(); ++i) {
         const float w = widths[i], mid = x + w * 0.5f;
-        if (i) line(x - gap * 0.5f, heading_y - 8, x - gap * 0.5f, value_y + 14, palette::gray(1, 0.18f * alpha), 1);
-        shadowed(facts[i].heading, x, heading_y, w, friend_section_font_.Get(), D2D1::ColorF(0.74f, 0.77f, 0.8f, alpha));
+        if (i) line(x - gap * 0.5f, top + 11.0f, x - gap * 0.5f, top + strip_h - 11.0f, palette::gray(1, 0.15f * alpha), 1);
+        shadowed(facts[i].heading, x, heading_y, w, friend_section_font_.Get(), D2D1::ColorF(0.74f, 0.78f, 0.82f, 0.92f * alpha));
         if (i + 1 == facts.size() && !context_->hero_platform.empty()) {
             const float mark = markWidth(context_->hero_platform);
             drawPlatformMark(context_->hero_platform, mid - mark * 0.5f, value_y, mark_height, mark_width, alpha, menu_font_.Get());

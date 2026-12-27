@@ -201,10 +201,17 @@ std::string settingsText(const AppSettings& settings) {
     output << "mist_expand=" << settings.mist_expand << '\n';
     output << "mist_text=" << settings.mist_text << '\n';
     output << "mist_compact=" << settings.mist_compact << '\n';
+    output << "mist_summary=" << settings.mist_summary << '\n';
     output << "xmb_text=" << settings.xmb_text << '\n';
     output << "xmb_lower=" << settings.xmb_lower << '\n';
     output << "xmb_compact=" << settings.xmb_compact << '\n';
     output << "xmb_hide_meta=" << settings.xmb_hide_meta << '\n';
+    {
+        static constexpr const char* blade_shapes[]{"classic", "arc", "straight"};
+        static constexpr const char* blade_arts[]{"posters", "squares", "landscape"};
+        output << "blade_shape=" << blade_shapes[std::clamp(static_cast<int>(settings.blade_shape), 0, 2)] << '\n';
+        output << "blades_art=" << blade_arts[std::clamp(static_cast<int>(settings.blades_art), 0, 2)] << '\n';
+    }
     output << "blades_categories=" << settings.blades_categories << '\n';
     output << "blades_library=" << settings.blades_library << '\n';
     output << "blades_stores=" << settings.blades_stores << '\n';
@@ -300,6 +307,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "screenshots_folder=" << text_encoding::utf8Lenient(settings.screenshots_folder.wstring()) << '\n'
            << "screenshots_steam=" << settings.screenshots_steam << '\n'
            << "screenshots_tile=" << settings.screenshots_tile << '\n'
+           << "glance_tile=" << settings.glance_tile << '\n'
            << "screenshots_bar=" << settings.screenshots_bar << '\n'
            << "shortcuts_direct=" << settings.shortcuts_direct << '\n'
            << "music_tile=" << settings.music_tile << '\n'
@@ -473,6 +481,7 @@ std::string settingsText(const AppSettings& settings) {
     for (const auto& id : settings.aurelia_cloud_skip) output << "aurelia_cloud_skip=" << id << '\n';
     for (const auto& id : settings.aurelia_cloud_pending) output << "aurelia_cloud_pending=" << id << '\n';
     output << "steam_enabled=" << settings.steam_enabled << '\n';
+    for (const auto& [app, account] : settings.epic_launch_accounts) output << "epic_account=" << app << ':' << account << '\n';
     for (const auto& [app, steam_id] : settings.steam_launch_accounts) output << "steam_account=" << app << ':' << steam_id << '\n';
     for (const auto& [app, plugin_id] : settings.plugin_launch) output << "plugin_launch=" << app << ':' << plugin_id << '\n';
     output << "aurelia_stand_in=" << settings.aurelia_stand_in << '\n' << "aurelia_default=" << settings.aurelia_default << '\n' << "steam_windows_mode=" << settings.steam_windows_mode << '\n' << "aurelia_windows_builds=" << settings.aurelia_windows_builds << '\n' << "aurelia_cloud=" << settings.aurelia_cloud << '\n';

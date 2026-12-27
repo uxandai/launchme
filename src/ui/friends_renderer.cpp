@@ -42,6 +42,12 @@ void Renderer::drawDrawerGround(float x, float width, float progress) {
         drawSoftShadow(D2D1::RectF(x, -40, viewport_.width + 40, height + 40), 0, 34, 0, 0.22f * edge);
         brush(palette::gray(0.045f)); target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, height), solid_.Get());
         line(x, 0, x, height, palette::gray(1, 0.10f), 1);
+    } else if (layered_) {
+        // In-game overlay: cannot frost the game underneath, so use a crisp solid pane
+        // with a subtle edge highlight instead of a muddy semi-transparent gradient.
+        brush(D2D1::ColorF(0.055f, 0.062f, 0.075f, progress));
+        target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, height), solid_.Get());
+        line(x, 0, x, height, palette::gray(1, 0.12f * progress), 1.0f);
     } else if (const bool frosted = frostPane(D2D1::RectF(x, 0, viewport_.width, height), progress); friends_backdrop_) {
         const float edge = viewport_.width - width;
         friends_backdrop_->SetStartPoint(D2D1::Point2F(edge - viewport_.width * drawer_style_.fade_fraction, 0));
@@ -62,12 +68,29 @@ void Renderer::drawFriends() {
     if (context_->scene_for_test) if (auto* scene = placeImage(240, context_->scene_for_test)) fillImage(*scene, D2D1::RectF(0, 0, viewport_.width, height), 0, 1);
 #endif
     drawDrawerGround(x, width, progress);
-    if (rail) { drawRecentApps(x, progress); drawPanelRail(contents == x ? x + friends_layout::drawer_width : x, progress); }
+    if (rail) {
+        drawRecentApps(x, progress * smoothFade(context_->recent_fade));
+        drawPanelRail(contents == x ? x + friends_layout::drawer_width : x, progress);
+    }
+    const float sf = rail ? smoothFade(context_->side_panel->section_fade) : 1.0f;
+    const bool fade_content = sf < 0.996f && realizer_;
+    D2D1_MATRIX_3X2_F saved_tx{};
+    if (fade_content) {
+        target_->GetTransform(&saved_tx);
+        const auto clip = D2D1::RectF(contents, 0, contents + friends_layout::drawer_width, height);
+        realizer_->PushLayer(D2D1::LayerParameters1(clip, nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                                    D2D1::IdentityMatrix(), sf), nullptr);
+        target_->SetTransform(D2D1::Matrix3x2F::Translation(0, (1.0f - sf) * 12.0f) * saved_tx);
+    }
     if (context_->plugin_drawer) drawPluginPage(contents, true);
     else if (context_->drawer_page) drawDrawerPage(contents);
     else if (context_->dashboard.list && context_->friend_chat) drawFriendChat(contents);
     else if (context_->dashboard.list) drawFriendsList(contents);
     else drawDashboard(contents);
+    if (fade_content) {
+        target_->SetTransform(saved_tx);
+        realizer_->PopLayer();
+    }
 }
 
 // A friend's conversation (friend_chat_view.hpp): Back and the name as the list's header, the
@@ -295,8 +318,7 @@ void Renderer::drawFriendsList(float x) {
     };
     highlight(0.13f);
     // Back: a glass circle with the dot; the focus frame gliding onto it marks it as well.
-    const bool client = !context_->friends_client.empty();
-    const bool back_focus = context_->friends_back || (!client && context_->friends && context_->friends->friends.empty());
+    const bool back_focus = context_->friends_back || (!context_->friends_tabs_focus && context_->friends && context_->friends->friends.empty());
     if (page) { // The docked Profil's Back and title.
         pageBack(D2D1::RectF(back.left, back.top, back.right, back.bottom), back_focus ? 1.0f : 0.0f, false);
         pageTitle(tr(L"Znajomi"), D2D1::RectF(back.left, back.top, back.right, back.bottom), width - (back.right - x) - 40);
@@ -314,9 +336,9 @@ void Renderer::drawFriendsList(float x) {
         for (int i = 0; i < count; ++i) {
             const auto t = friends_layout::tab(x, i, count);
             const bool active = i == context_->friends_tab;
-            if (active) { brush(gray(1, 0.16f)); target_->FillRoundedRectangle(pill(D2D1::RectF(t.left + 3, t.top + 3, t.right - 3, t.bottom - 3)), solid_.Get()); }
+            if (active) { brush(context_->friends_tabs_focus ? uiAccent() : gray(1, 0.16f)); target_->FillRoundedRectangle(pill(D2D1::RectF(t.left + 3, t.top + 3, t.right - 3, t.bottom - 3)), solid_.Get()); }
             labelLine(context_->friends_tabs[static_cast<size_t>(i)], t.left + 4, (t.top + t.bottom) * 0.5f, t.right - t.left - 8, friend_status_font_.Get(),
-                     active ? gray(0.97f) : palette::muted(0.9f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                     active ? (context_->friends_tabs_focus ? inkOn(uiAccent()) : gray(0.97f)) : palette::muted(0.9f), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     }
     const float header = friends_layout::listTop(tabs);
@@ -336,13 +358,6 @@ void Renderer::drawFriendsList(float x) {
     if (!context_->friends || !context_->friends->error.empty()) {
         const auto value = context_->friends ? context_->friends->error : std::wstring(tr(L"Brak danych Steam"));
         paragraph(value, x + 26, header + 18, width - 50, toast_sub_font_.Get(), color(0.78f, 0.78f, 0.78f), 4);
-        if (client) {
-            const auto button = friends_layout::clientButton(x);
-            const auto box = D2D1::RectF(button.left, button.top, button.right, button.bottom);
-            const auto ink = drawButton(box, context_->friends_back ? 0.0f : 1.0f, 1, false);
-            textLine(std::wstring(tr(L"Otwórz")) + L" " + context_->friends_client, box.left + 16, (box.top + box.bottom) * 0.5f, box.right - box.left - 32,
-                     friend_name_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
-        }
         return;
     }
     const auto& people = context_->friends->friends;
@@ -368,7 +383,7 @@ void Renderer::drawFriendsList(float x) {
             const auto& person = people[index];
             if (!matches(person)) continue;
             if (y + friends_layout::row_height >= header && y < height - 8) {
-                if (!glide && !context_->friends_back && index == context_->friends_cursor)
+                if (!glide && !context_->friends_back && !context_->friends_tabs_focus && index == context_->friends_cursor)
                     rowPlate(D2D1::RectF(x + 18, y + 5, x + width - 17, y + friends_layout::row_height - 5), 0.13f);
                 const float ax = x + 30, ay = y + 14;
                 friendPicture(person.id, person.name, person.network, D2D1::RectF(ax, ay, ax + 52, ay + 52));
@@ -377,7 +392,7 @@ void Renderer::drawFriendsList(float x) {
                 if (join) {
                     const auto b = friends_layout::joinButton(x, y);
                     const auto box = D2D1::RectF(b.left, b.top, b.right, b.bottom);
-                    const bool chosen = !context_->friends_back && index == context_->friends_cursor;
+                    const bool chosen = !context_->friends_back && !context_->friends_tabs_focus && index == context_->friends_cursor;
                     const auto fill = uiAccent(chosen ? 1.0f : 0.22f);
                     brush(fill); target_->FillRoundedRectangle(pill(box), solid_.Get());
                     textLine(tr(L"Dołącz"), box.left + 6, (box.top + box.bottom) * 0.5f, box.right - box.left - 12, friend_status_font_.Get(),

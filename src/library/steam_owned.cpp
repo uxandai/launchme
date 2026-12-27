@@ -162,28 +162,53 @@ std::optional<std::vector<uint32_t>> steamAppInfoIds(std::span<const uint8_t> da
 
 namespace {
 std::optional<std::vector<uint32_t>> readSteamAppInfoIds(const std::filesystem::path& root) {
-    if (auto legacy = steamAppInfoIds(bytes(root / L"appcache" / L"appinfo.vdf", 128 * 1024 * 1024)))
-        return legacy;
+    const auto legacy_path = root / L"appcache" / L"appinfo.vdf";
+    std::error_code lec;
+    const bool has_legacy = std::filesystem::is_regular_file(legacy_path, lec);
+    const auto legacy_mtime = has_legacy ? std::filesystem::last_write_time(legacy_path, lec) : std::filesystem::file_time_type{};
     const auto shard_dir = root / L"appcache" / L"appinfo";
     std::error_code ec;
-    if (!std::filesystem::is_directory(shard_dir, ec)) return {};
-    std::vector<uint32_t> all;
-    bool parsed_any = false;
-    for (std::filesystem::directory_iterator it(shard_dir, std::filesystem::directory_options::skip_permission_denied, ec), end;
-         !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec)) continue;
-        const auto name = it->path().filename().wstring();
-        if (!name.starts_with(L"appinfo_") || !name.ends_with(L".vdf")) continue;
-        if (auto shard = steamAppInfoIds(bytes(it->path(), 64 * 1024 * 1024))) {
-            parsed_any = true;
-            all.insert(all.end(), shard->begin(), shard->end());
-            if (all.size() >= 250000) break;
+    std::vector<std::filesystem::path> shards;
+    std::filesystem::file_time_type newest_shard{};
+    if (std::filesystem::is_directory(shard_dir, ec)) {
+        for (std::filesystem::directory_iterator it(shard_dir, std::filesystem::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            const auto name = it->path().filename().wstring();
+            if (!name.starts_with(L"appinfo_") || !name.ends_with(L".vdf")) continue;
+            std::error_code fec;
+            const auto mtime = std::filesystem::last_write_time(it->path(), fec);
+            if (!fec && (shards.empty() || mtime > newest_shard)) newest_shard = mtime;
+            shards.push_back(it->path());
         }
+        std::sort(shards.begin(), shards.end());
     }
-    if (!parsed_any) return {};
-    std::sort(all.begin(), all.end());
-    all.erase(std::unique(all.begin(), all.end()), all.end());
-    return all;
+    const auto readShards = [&]() -> std::optional<std::vector<uint32_t>> {
+        if (shards.empty()) return {};
+        std::vector<uint32_t> all;
+        bool parsed_any = false;
+        for (const auto& path : shards) {
+            if (auto shard = steamAppInfoIds(bytes(path, 64 * 1024 * 1024))) {
+                parsed_any = true;
+                all.insert(all.end(), shard->begin(), shard->end());
+                if (all.size() >= 250000) break;
+            }
+        }
+        if (!parsed_any) return {};
+        std::sort(all.begin(), all.end());
+        all.erase(std::unique(all.begin(), all.end()), all.end());
+        return all;
+    };
+    const auto readLegacy = [&]() -> std::optional<std::vector<uint32_t>> {
+        if (!has_legacy) return {};
+        return steamAppInfoIds(bytes(legacy_path, 128 * 1024 * 1024));
+    };
+    if (!shards.empty() && (!has_legacy || newest_shard >= legacy_mtime)) {
+        if (auto sharded = readShards()) return sharded;
+        return readLegacy();
+    }
+    if (auto legacy = readLegacy()) return legacy;
+    return readShards();
 }
 }
 

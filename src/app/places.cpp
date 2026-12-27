@@ -136,7 +136,8 @@ void Launcher::placeRun(const places::Tile& tile) {
         else { settings_state_.category = static_cast<int>(settings_ui::Category::profiles); openSettings(); }
         break;
     case Id::music: openMusicPlayer(); break;
-    case Id::profile: case Id::achievements: openProfile(); break;
+    case Id::profile: openProfile(); break;
+    case Id::achievements: openProfile(profile_ui::Section::recent); break;
     case Id::assistant: openCompanion(); break;
     case Id::settings: openSettings(); break;
     case Id::power: openPowerMenu(); break;

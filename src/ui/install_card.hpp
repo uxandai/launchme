@@ -87,7 +87,7 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
     };
     const auto facts = [&] { // Under the steps.
         if (const auto what = ui.steam ? std::wstring{} : gog_install_ui::sourceValue(ui); !what.empty()) card.facts.emplace_back(gog_install_ui::sourceLabel(ui), what);
-        if (!ui.request.install_directory.empty()) card.facts.emplace_back(tr(L"Folder gry"), ui.request.install_directory.wstring());
+        if (!ui.request.install_directory.empty()) card.facts.emplace_back(tr(L"Folder gry"), gog_install_ui::shortPath(ui.request.install_directory));
     };
     // OpenBNet: playable before its last files are in.
     const bool early = ui.game.source == GameSource::battlenet && state.playable && !state.waiting_for_game;
@@ -151,13 +151,13 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
         } else {
             if (early) button(0, tr(L"Graj"), true);
             row(0, gog_install_ui::sourceLabel(ui), listing ? std::wstring(tr(L"Sprawdzam dostępne wersje…")) : gog_install_ui::sourceValue(ui), state.choices.size() > 1, of_count(ui.variant, state.choices.size()));
-            row(1, tr(L"Folder gry"), ui.request.install_directory.wstring(), !(ui.game.source == GameSource::battlenet && ui.update), {tr(L"Zmień")});
+            row(1, tr(L"Folder gry"), gog_install_ui::shortPath(ui.request.install_directory), !(ui.game.source == GameSource::battlenet && ui.update), {tr(L"Zmień")});
             if (const bool some = !ui.extras.items.empty(); some || ui.asked == gog_install_ui::State::Asked::waiting || gog_install_ui::dlcOnSite(ui)) {
                 std::vector<std::wstring> chips; // How much they are, before the list is opened.
                 if (some) { if (auto size = gog_install_ui::extrasSize(ui); !size.empty()) chips.push_back(std::move(size)); chips.push_back(tr(L"Zmień")); }
                 row(extras, tr(L"Dodatki"), gog_install_ui::extrasText(ui), some, std::move(chips));
             }
-            if (!gog_install_ui::helperInstall(ui.game.source)) row(2, tr(L"Folder pobierania (tymczasowo)"), ui.request.download_root.wstring(), true, {tr(L"Zmień")});
+            if (!gog_install_ui::helperInstall(ui.game.source)) row(2, tr(L"Folder pobierania (tymczasowo)"), gog_install_ui::shortPath(ui.request.download_root), true, {tr(L"Zmień")});
         }
         if (!ui.picking) {
             button(action, gog_install_ui::action(ui), !early, !ui.aurelia || !ui.libraries.empty());

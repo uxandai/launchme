@@ -296,7 +296,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
-    renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
+    renderer_.setWallpaperUpscale(false); // Temporarily disabled: heavy GPU load.
     renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity);
     setBackgrounds4k(settings_.backgrounds_4k);
     noteScreen();
@@ -639,6 +639,7 @@ void Launcher::tick() {
     pollPhone();
     tickDeviceStatus();
     tickEnergy();
+    pollGlancePrefetch();
     pollPluginDownloads();
     pollPluginLibraries();
     aureliaPoll(GetTickCount64());
@@ -725,7 +726,7 @@ void Launcher::tick() {
                              now - fast_scroll_started_ >= std::chrono::milliseconds(550);
     fast_scroll_alpha_ += ((fast_scroll ? 1.0f : 0.0f) - fast_scroll_alpha_) * ease(dt, fast_scroll ? 16.0f : 6.0f);
     if (!alphabetic_scroll) fast_scroll_alpha_ = 0;
-    if (library_view::metadata(libraryPresentation()) || finderShown() || heroFactsShown() || psfiveSummaryShown()) requestPreview(); // The preview component debounces focus changes.
+    if (library_view::metadata(libraryPresentation()) || finderShown() || heroFactsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive()) requestPreview(); // The preview component debounces focus changes.
     // Library search field: unfolds under the title; typed text filters the games a moment later.
     const bool library_search = screen_ == ScreenMode::library && library_controls_.search;
     library_search_progress_ += ((library_search ? 1.0f : 0.0f) - library_search_progress_) * ease(dt, 12.0f);
@@ -1085,6 +1086,13 @@ void Launcher::tick() {
     if (psfive_intro_ && ((psfive && !cards_.empty() && arrived_ >= psfive_layout::intro::end) ||
         (!desktop_mode_ && settings_.home_layout == AppSettings::HomeLayout::psfive && screen_ != ScreenMode::shelves) ||
         settings_.home_layout != AppSettings::HomeLayout::psfive)) psfive_intro_ = false;
+    if (bladesActive() && placesFocused()) {
+        const auto cells = hubLayout().grid().cells(places_);
+        if (place_focus_ >= 0 && place_focus_ < static_cast<int>(cells.size())) {
+            const auto& cell = cells[static_cast<size_t>(place_focus_)];
+            focus_x = cell.left; focus_y = cell.top; focus_w = cell.right - cell.left; focus_h = cell.bottom - cell.top;
+        }
+    }
     if (!desktop) animateFocus(dt, focus_x, focus_y, focus_w, focus_h, needs_paint);
     else if (!gameOverlayOpen()) animateMenuFocus(dt, needs_paint); // The Znajomi page's frame and scroll; over a game the overlay steps them.
     tickTour(dt, needs_paint);
@@ -1109,13 +1117,14 @@ void Launcher::tick() {
         (recompOpen() && recomps_.ui.stage == recomps_ui::Stage::running) || (emuSetupOpen() && (emu_setup_.plan || emu_setup_.searching || emu_setup_.looking)) ||
         cardsInstalling().moving;
     const bool watched = windowWatched();
-    const bool ambient = watched && (now - last_input_ < std::chrono::seconds(60) || visible_activity);
-    if (ambient) ambient_time_ += dt;
+    const bool active_view = watched && (now - last_input_ < std::chrono::seconds(60) || visible_activity);
+    if (active_view) ambient_time_ += dt;
+    const bool ambient = active_view && !(custom_editor_.open && renderer_.hasEditorScene());
     // The desktop library repaints only for its own motion and visible activity (an install's bar).
     if ((ambient && !desktop && !cards_.empty() && (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games ||
         screen_ == ScreenMode::details || grid)) || (ambient && desktop && visible_activity) || (ambient && searching()) ||
         (ambient && !desktop && (quick_open_ || quick_progress_ > 0.003f || snitch_profile_progress_ > 0.003f)) || // The quick bar's focus ring light travels.
-        profiler_.overlay() || renderer_.animating())
+        profiler_.overlay() || profiler_.fpsNeedsDecayPaint() || renderer_.animating())
         needs_paint = true;
     const auto input_started = std::chrono::steady_clock::now();
 #ifdef LAUNCHME_UI_TEST
@@ -1124,6 +1133,7 @@ void Launcher::tick() {
     constexpr bool read_pads = true;
 #endif
     if (!guide_timer_active_) { if (read_pads) controller(); tickGameOverlay(GetTickCount64()); }
+    else if (gameOverlayOpen()) tickGameOverlay(GetTickCount64());
     autoKeyboard();
     pollGameOverlay();
     const auto input_finished = std::chrono::steady_clock::now();

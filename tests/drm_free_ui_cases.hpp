@@ -327,7 +327,7 @@ int LauncherUiTest::drmFree(HWND window) {
         app.closeArtworkBrowser(); app.openArtworkBrowser(celeste_game);
         art.category = artwork_ui::category(ArtworkKind::hero);
         app.artworkMove(1, 0); app.artworkMove(1, 0);
-        if (art.crop_focus) return 2180; // The whole picture is shown: nothing of a background to crop.
+        if (!art.crop_focus) return 2180; // Wide backgrounds can still be framed horizontally in whole-picture mode.
         app.settings_.artwork_fit = AppSettings::ArtworkFit::fill;
         app.closeArtworkBrowser(); app.openArtworkBrowser(celeste_game);
         art.category = artwork_ui::category(ArtworkKind::hero);

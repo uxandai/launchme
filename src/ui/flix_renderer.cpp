@@ -109,7 +109,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
     // Landscape capsules fill their tile (Kinowy, Przegląd, Siatka's and the search's landscape tiles).
     const bool cinematic = (library_view::landscape(context_->library_mode) && context_->screen == ScreenMode::library) ||
         (gridScreen(context_->screen) && context_->library_mode == library_view::View::grid && library_view::gridLandscape(context_->library_options));
-    const bool landscape_fill = cinematic || (context_->xmb && context_->xmb_landscape);
+    const bool landscape_fill = cinematic || (context_->xmb && context_->xmb_landscape) || (context_->hub && context_->hub_page.art == hub_layout::Art::landscape);
     const bool xmb = context_->xmb && !cinematic;
     const float emphasis = xmb ? (focused ? 1.0f - smoothFade(context_->quick_progress) : 0.0f) : card.emphasis;
     const float launch = focused ? smoothFade(context_->launch_progress) : 0.0f;
@@ -158,7 +158,8 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
     const auto session = sessionOf(game);
     const float status_fade = game.installation.active() ? 1.0f : statusFade(game);
     const bool frozen = session == SessionState::frozen;
-    Cover* poster = index < posters_.size() && posters_[index].bitmap ? &posters_[index] : nullptr;
+    const bool square_blades = !context_->blades.empty() && context_->hub_page.art == hub_layout::Art::squares;
+    Cover* poster = !square_blades && index < posters_.size() && posters_[index].bitmap ? &posters_[index] : nullptr;
     Cover* cover = index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
     D2D1_COLOR_F accent = cover_accent_ ? D2D1::ColorF(((cover_accent_ >> 16) & 255) / 255.0f, ((cover_accent_ >> 8) & 255) / 255.0f, (cover_accent_ & 255) / 255.0f) :
                           poster ? poster->accent : cover ? cover->accent : D2D1::ColorF(0.94f, 0.96f, 0.97f);
@@ -217,7 +218,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         };
         const auto standIn = [&](Cover& image, float opacity) {
             const float ratio = ratioOf(image);
-            if (std::abs(ratio / tile_ratio - 1) < 0.12f || (landscape_fill && ratio >= 1.5f)) {
+            if (std::abs(ratio / tile_ratio - 1) < (square_blades ? 0.22f : 0.12f) || (landscape_fill && ratio >= 1.5f)) {
                 if (landscape_fill) fillWidth(image, opacity); else fillImage(image, rect, tile_radius, opacity, frozen, shape.Get());
                 return;
             }
@@ -286,7 +287,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         drawCardBadge(x, y, tile_w, tile_h, transparency * status_fade, frozen);
         drawCardStatus(x, y, tile_w, tile_h, transparency * status_fade, frozen ? tr(L"Wstrzymana") : tr(L"W grze"));
     } else if (game.mac_build == MacBuild::apple_silicon) drawNativeMark(game, {x, y, x + tile_w, y + tile_h}, toast_font_.Get(), 26, transparency);
-    else if (emphasis > 0.004f && isGame(game) && !game.installed && game.kind != GameKind::catalog && !cinematic) // Library tiles: the dimming says it.
+    else if (emphasis > 0.004f && isGame(game) && !game.installed && game.kind != GameKind::catalog && !cinematic && context_->blades.empty()) // Library tiles: the dimming says it.
         text(uninstalledBadge(game), x + 8, y + tile_h - 36, tile_w - 16, 28,
              button_font_.Get(), gray(0.95f, emphasis * transparency));
 }
@@ -312,7 +313,8 @@ void Renderer::drawFlixUnfolded(const GameCard& card, size_t index, float alpha)
     }
     brush(D2D1::ColorF(0.075f, 0.08f, 0.09f, transparency));
     target_->FillGeometry(shape.Get(), solid_.Get());
-    Cover* poster = index < posters_.size() && posters_[index].bitmap ? &posters_[index] : nullptr;
+    const bool square_blades = !context_->blades.empty() && context_->hub_page.art == hub_layout::Art::squares;
+    Cover* poster = !square_blades && index < posters_.size() && posters_[index].bitmap ? &posters_[index] : nullptr;
     Cover* cover = index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
     Cover* hero = index < heroes_.size() && heroes_[index].bitmap ? &heroes_[index] : nullptr;
     Cover* logo = index < logos_.size() && logos_[index].bitmap ? &logos_[index] : nullptr;

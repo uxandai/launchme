@@ -318,7 +318,10 @@ void Launcher::trackSession(const std::string& key, const Game& game, std::vecto
     const auto previous = game_activity_jobs_->active.find(key);
     auto history_key = previous == game_activity_jobs_->active.end() ? recent_games::historyKey(game, account_, gog_state_.account, epic_state_.account) : previous->second.history_key;
     if (!job && previous != game_activity_jobs_->active.end()) job = previous->second.job; // Kept through a suspend/resume.
-    game_activity_jobs_->active[key] = TrackedGame{game, std::move(processes), std::move(history_key), std::move(job)};
+    TrackedGame tracked{game, std::move(processes), std::move(history_key), std::move(job)};
+    if (previous != game_activity_jobs_->active.end() && !previous->second.game.epic_player.empty())
+        tracked.game.epic_player = previous->second.game.epic_player;
+    game_activity_jobs_->active[key] = std::move(tracked);
     game_activity_jobs_->generation.fetch_add(1); game_activity_jobs_->wake.notify_one();
 }
 void Launcher::onGameActivity(std::unique_ptr<GameActivityMessage> message) {

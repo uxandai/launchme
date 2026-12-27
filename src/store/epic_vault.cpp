@@ -26,17 +26,36 @@ bool valid(const Session& s) {
     return true;
 }
 class DpapiVault final : public Vault {
+    static constexpr size_t limit = 64 * 1024 * 1024;
     std::filesystem::path file_;
 public:
     explicit DpapiVault(std::filesystem::path p) : file_(std::move(p)) {}
-    Result load(std::optional<Session>& out) override {
-        out.reset(); std::error_code ec;
+    Result loadAll(std::vector<Session>& out) override {
+        out.clear(); std::error_code ec;
         if (!std::filesystem::exists(file_, ec)) return ec ? Result{Failure::storage} : Result{};
-        auto text = protected_file::read(file_, 32 * 1024 * 1024);
+        auto text = protected_file::read(file_, limit);
         if (!text) return {Failure::storage};
         if (text->empty()) return {};
         std::istringstream data(*text); SecureZeroMemory(text->data(), text->size()); data.imbue(std::locale::classic());
-        Session s; std::string header; size_t count = 0;
+        std::string header;
+        size_t count = 1;
+        if (!(data >> header)) return {Failure::storage};
+        if (header == "launchme-epic-accounts-v1") {
+            if (!(data >> count) || !count || count > 256) return {Failure::storage};
+        } else data.seekg(0);
+        std::vector<Session> sessions;
+        std::set<std::string> ids;
+        for (size_t i = 0; i < count; ++i) {
+            auto& session = sessions.emplace_back();
+            if (!readSession(data, session) || !ids.insert(session.tokens.account).second) return {Failure::storage};
+        }
+        data >> std::ws;
+        if (!data.eof()) return {Failure::storage};
+        out = std::move(sessions);
+        return {};
+    }
+    static Result readSession(std::istream& data, Session& s) {
+        std::string header; size_t count = 0;
         // v2 adds play time, v3 art, v4 acquisition dates; older files still load.
         if (!(data >> header) || (header != "launchme-epic-v1" && header != "launchme-epic-v2" && header != "launchme-epic-v3" && header != "launchme-epic-v4") ||
             !(data >> std::quoted(s.tokens.access) >> std::quoted(s.tokens.refresh) >> std::quoted(s.tokens.account) >> std::quoted(s.tokens.name) >> s.tokens.expires >> s.synced_at >> count) || count > 10000) return {Failure::storage};
@@ -51,18 +70,26 @@ public:
             g.source = GameSource::epic; g.kind = GameKind::store; g.installed = false;
             g.name = text_encoding::wide(name); g.visibility = static_cast<GameVisibility>(visibility); s.games.push_back(std::move(g));
         }
-        data >> std::ws;
-        if (!data.eof() || !valid(s)) return {Failure::storage};
-        out = std::move(s); return {};
+        return valid(s) ? Result{} : Result{Failure::storage};
     }
-    bool save(const Session& s) override {
-        if (!valid(s)) return false;
-        std::ostringstream data; data.imbue(std::locale::classic());
+    static void writeSession(std::ostream& data, const Session& s) {
         data << "launchme-epic-v4\n" << std::quoted(s.tokens.access) << ' ' << std::quoted(s.tokens.refresh) << ' ' << std::quoted(s.tokens.account) << ' ' <<
             std::quoted(s.tokens.name) << ' ' << s.tokens.expires << ' ' << s.synced_at << ' ' << s.games.size() << '\n';
         for (const auto& g : s.games) data << std::quoted(g.source_id) << ' ' << std::quoted(text_encoding::utf8(g.name)) << ' ' << std::quoted(g.epic_namespace.get()) << ' ' <<
             std::quoted(g.epic_catalog.get()) << ' ' << std::quoted(g.epic_partner.get()) << ' ' << static_cast<int>(g.visibility) << ' ' << g.store_playtime_minutes << ' ' <<
             std::quoted(g.store_tall_art.get()) << ' ' << std::quoted(g.store_wide_art.get()) << ' ' << std::quoted(g.store_logo_art.get()) << ' ' << g.added_at << '\n';
+    }
+    bool saveAll(const std::vector<Session>& sessions) override {
+        if (sessions.empty()) return clear();
+        if (sessions.size() > 256) return false;
+        std::ostringstream data; data.imbue(std::locale::classic());
+        std::set<std::string> ids;
+        if (sessions.size() > 1) data << "launchme-epic-accounts-v1 " << sessions.size() << '\n';
+        for (const auto& s : sessions) {
+            if (!valid(s) || !ids.insert(s.tokens.account).second) return false;
+            writeSession(data, s);
+            if (!data || static_cast<std::streamoff>(data.tellp()) > static_cast<std::streamoff>(limit - 4096)) return false;
+        }
         auto text = data.str(); const auto saved = protected_file::write(file_, text, L"Launchme Epic account");
         SecureZeroMemory(text.data(), text.size()); return saved;
     }

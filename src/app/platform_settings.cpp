@@ -185,7 +185,7 @@ void Launcher::pcSettingsRows() {
         const bool busy = is_gog ? working(gog_state_.state) : working(epic_state_.state);
         const bool connected = is_gog ? !gog_state_.account.empty() : !epic_state_.account.empty();
         const bool callback = is_gog ? gog_state_.state == gog::State::signing_in : epic_state_.state == epic::State::signing_in;
-        add({Id::pc_connect, Control::action, tr(L"Konto"), account(source), busy ? tr(L"Anuluj") : connected ? tr(L"Zmień konto") : tr(L"Połącz")});
+        add({Id::pc_connect, Control::action, tr(L"Konto"), account(source), busy ? tr(L"Anuluj") : connected ? (is_gog ? tr(L"Zmień konto") : tr(L"Dodaj konto")) : tr(L"Połącz")});
         if (callback) add({is_gog ? Id::gog_callback : Id::epic_callback, Control::secret,
             is_gog ? tr(L"Adres powrotu") : tr(L"Kod logowania"),
             is_gog ? tr(L"Wklej tutaj cały adres z przeglądarki po logowaniu.") : tr(L"Wklej authorizationCode lub całą odpowiedź JSON po logowaniu."),
@@ -218,7 +218,14 @@ void Launcher::pcSettingsRows() {
             gogGalaxyServiceRow(service);
             for (auto& row : service) add(std::move(row));
         }
-        if (connected) add({is_gog ? Id::gog_logout : Id::epic_logout, Control::action, tr(L"Połączenie konta"),
+        if (!is_gog && !epic_state_.accounts.empty()) {
+            for (const auto& user : epic_state_.accounts) {
+                Row logout{Id::epic_logout, Control::action, epic_state_.accountLabel(user.id),
+                    tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")};
+                logout.key = user.id;
+                add(std::move(logout));
+            }
+        } else if (connected || (!is_gog && epic_state_.failure == epic::Failure::storage)) add({is_gog ? Id::gog_logout : Id::epic_logout, Control::action, tr(L"Połączenie konta"),
             tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
         return;
     }
@@ -666,7 +673,7 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         gogOverlayActivate();
     }
     else if (row.id == Id::epic_refresh) epicCommand(epic::Command::sync);
-    else if (row.id == Id::epic_logout) epicCommand(epic::Command::logout);
+    else if (row.id == Id::epic_logout) epicCommand(epic::Command::logout, row.key);
     else if (row.id == Id::amazon_helper) {
         // Nile on request only: "Pobierz" fetches it, "Usuń" removes the file again (the account stays signed in).
         if (amazon_state_.downloading) return true;

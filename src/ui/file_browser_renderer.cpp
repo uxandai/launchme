@@ -146,13 +146,13 @@ void Renderer::drawFileBrowser() {
     for (int i = 0; i < shown_places; ++i) {
         const auto r = layout.place(i);
         const bool solid = ui.focus == Focus::places && ui.place == i;
-        const auto ink = draw(ui::Entry{.r = r, .current = i == active, .focused = solid});
+        const auto ink = draw(ui::Entry{.r = r, .current = i == active, .focused = solid, .hover = ui.hover_place == i ? 1.0f : 0.0f});
         drawPlaceGlyph(ui.places[i].icon, r.left + 34, middle(r), ink);
         textLine(ui.places[i].label, r.left + 62, middle(r), r.right - r.left - 74, category_font_.Get(), ink);
     }
     const auto back = layout.back();
     const bool back_focus = ui.focus == Focus::back;
-    drawBackArrow(box(back), drawButton(box(back), back_focus ? 1.0f : 0.0f, 1, false), 6.0f);
+    drawBackArrow(box(back), drawButton(box(back), back_focus ? 1.0f : 0.0f, 1, false, ui.hover_back), 6.0f);
 
     // Rows.
     const float list_top = layout.listTop(), list_bottom = layout.listBottom();
@@ -194,13 +194,13 @@ void Renderer::drawFileBrowser() {
             textLine(tr(L"Brak podglądu"), box.left + 16, middle(box), box.right - box.left - 32, body, gray(0.42f), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 
-    // Buttons along the bottom, beside Back.
+    // Buttons along the bottom, matching the app's TV pills (menu_font_ + fadingLine).
     const auto buttons = ui.buttons();
     for (int i = 0; i < static_cast<int>(buttons.size()); ++i) {
         const auto r = layout.button(i, static_cast<int>(buttons.size()));
         const bool focused = ui.focus == Focus::buttons && ui.button == i;
         const bool enabled = buttons[i] != Button::choose_folder || !ui.root();
-        const auto ink = drawButton(box(r), focused ? 1.0f : 0.0f, 1, false, false, enabled);
+        const auto ink = drawButton(box(r), focused ? 1.0f : 0.0f, 1, false, ui.hover_button == i, enabled);
         std::wstring label;
         switch (buttons[i]) {
         case Button::choose_folder: label = tr(L"Wybierz ten folder"); break;
@@ -208,7 +208,7 @@ void Renderer::drawFileBrowser() {
         case Button::hidden: label = ui.show_hidden ? tr(L"Ukryj ukryte pliki") : tr(L"Pokaż ukryte pliki"); break;
         case Button::system_dialog: label = tr(L"Okno systemowe…"); break;
         }
-        textLine(label, r.left + 12, middle(r), r.right - r.left - 24, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        fadingLine(label, r.left + 14, middle(r), r.right - r.left - 28, menu_font_.Get(), ink, focused, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     if (fb_fading) {
         target_->PopLayer();

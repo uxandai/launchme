@@ -110,6 +110,18 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
             ui.options.push_back({emulated ? Kind::rom_file : Kind::game_file,
                                   emulated ? tr(L"Plik ROM lub obraz płyty") : switcher ? tr(L"Plik startowy") : tr(L"Plik wykonywalny"), file.wstring()});
     }
+    if (game.source == GameSource::epic && (game.epic_managed || !game.installed)) {
+        const auto owners = epic_state_.owners.find(game.source_id);
+        if (owners != epic_state_.owners.end()) {
+            auto& ids = choices.epic_accounts;
+            ids.emplace_back(); // Automatic.
+            ids.insert(ids.end(), owners->second.begin(), owners->second.end());
+            const auto saved = settings_.epic_launch_accounts.find(game.source_id);
+            const auto at = saved == settings_.epic_launch_accounts.end() ? ids.end() : std::find(ids.begin(), ids.end(), saved->second);
+            choices.epic_account = at == ids.end() ? 0 : static_cast<int>(at - ids.begin());
+            ui.options.push_back({Kind::epic_account, tr(L"Konto Epic")});
+        }
+    }
     choices.accounts = steamAccountChoices(game);
     if (!choices.accounts.empty()) {
         const auto found = settings_.steam_launch_accounts.find(std::to_string(game.app_id));
@@ -211,6 +223,9 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
         } else if (option.kind == Kind::emulator && choices.emulator >= 0 && choices.emulator < static_cast<int>(choices.emulators.size())) {
             const auto& choice = choices.emulators[static_cast<size_t>(choices.emulator)];
             option.value = choice.pick && !choices.picked.empty() ? fileName(choices.picked) : choice.label;
+        } else if (option.kind == Kind::epic_account && choices.epic_account >= 0 && choices.epic_account < static_cast<int>(choices.epic_accounts.size())) {
+            const auto& id = choices.epic_accounts[choices.epic_account];
+            option.value = id.empty() ? std::wstring(tr(L"Automatycznie")) : epic_state_.accountLabel(id);
         } else if (option.kind == Kind::steam_account && choices.account >= 0 && choices.account < static_cast<int>(choices.accounts.size())) {
             option.value = accountName(rememberedSteamAccounts(), choices.accounts[static_cast<size_t>(choices.account)]);
         } else if (option.kind == Kind::gpu_profile || option.kind == Kind::gpu_profile_after)
@@ -254,6 +269,7 @@ void Launcher::customEditorOption(int index) {
     if (index == ui.limitRow()) ui.ring = custom_game_ui::ringOf(ui.options[static_cast<size_t>(index)].limit);
     ui.focus = custom_game_ui::Item::option;
     ui.selected = ui.confirm_remove = false;
+    customEditorReveal();
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -281,6 +297,7 @@ void Launcher::customEditorOptionStep(int step) {
         if (next == choices.display_platform) { navigationBoundary(); return; }
         choices.display_platform = next;
     } else if (option.kind == Kind::emulator) { if (!walk(choices.emulator, static_cast<int>(choices.emulators.size()))) return; }
+    else if (option.kind == Kind::epic_account) { if (!walk(choices.epic_account, static_cast<int>(choices.epic_accounts.size()))) return; }
     else if (option.kind == Kind::steam_account) { if (!walk(choices.account, static_cast<int>(choices.accounts.size()))) return; }
     else if (option.kind == Kind::fps_limit) { customEditorLimitChoose(std::clamp(ui.ring + step, 0, custom_game_ui::own_ring)); return; }
     else if (option.kind == Kind::gpu_profile || option.kind == Kind::gpu_profile_after) {
@@ -435,6 +452,10 @@ void Launcher::customEditorDropdown(Item owner, int index) {
             for (const auto& choice : choices.emulators)
                 list.items.push_back(choice.pick && !choices.picked.empty() ? choice.label + L"  ·  " + fileName(choices.picked) : choice.label);
             list.chosen = choices.emulator;
+        } else if (kind == Kind::epic_account) {
+            for (const auto& id : choices.epic_accounts)
+                list.items.push_back(id.empty() ? std::wstring(tr(L"Automatycznie")) : epic_state_.accountLabel(id));
+            list.chosen = choices.epic_account;
         } else if (kind == Kind::steam_account) {
             for (const auto id : choices.accounts) list.items.push_back(accountName(rememberedSteamAccounts(), id));
             list.chosen = choices.account;
@@ -522,7 +543,8 @@ void Launcher::customEditorDropdownChoose(int item) {
     if (kind == Kind::display_platform && item < static_cast<int>(choices.display_platforms.size()) &&
         !choices.display_platforms[static_cast<size_t>(item)].divider) {
         choices.display_platform = item;
-    } else if (kind == Kind::steam_account) choices.account = item;
+    } else if (kind == Kind::epic_account) choices.epic_account = item;
+    else if (kind == Kind::steam_account) choices.account = item;
     else if (kind == Kind::gpu_profile || kind == Kind::gpu_profile_after) choices.gpu[kind == Kind::gpu_profile_after] = item;
     else if (kind == Kind::emulator && item < static_cast<int>(choices.emulators.size())) {
         choices.emulator = item;
@@ -643,6 +665,15 @@ void Launcher::launchChoicesSave(const std::string& key) {
             saveLibraryPreferences();
         }
     }
+    if (choices.epic_account >= 0 && choices.epic_account < static_cast<int>(choices.epic_accounts.size())) {
+        const auto& wanted = choices.epic_accounts[choices.epic_account];
+        auto& prefs = settings_.epic_launch_accounts;
+        const auto found = prefs.find(game.source_id);
+        if (wanted != (found == prefs.end() ? std::string{} : found->second)) {
+            if (wanted.empty()) prefs.erase(game.source_id); else prefs[game.source_id] = wanted;
+            settings_changed = true;
+        }
+    }
     if (choices.account >= 0 && choices.account < static_cast<int>(choices.accounts.size())) {
         const auto id = std::to_string(game.app_id);
         const uint64_t wanted = choices.accounts[static_cast<size_t>(choices.account)];
@@ -694,6 +725,9 @@ void Launcher::launchChoicesSave(const std::string& key) {
 }
 
 void Launcher::applyDisplayPlatformChange(const std::string& key) {
+    if (case_extras_key_ == key) { case_extras_key_.clear(); ++case_extras_generation_; }
+    renderer_.setCaseFront(key, {}); renderer_.setCaseBack(key, {}); renderer_.setCaseSide(key, {}); renderer_.setCaseMedium(key, {}, {});
+    if (big_box_.key == key) big_box_.asked = false;
     const auto found = library_state_.display_platform.find(key);
     const std::wstring next = found == library_state_.display_platform.end() ? std::wstring{} : found->second;
     if (pending_launch_ && gameKey(pending_game_) == key) pending_game_.display_platform = next;
@@ -706,6 +740,7 @@ void Launcher::applyDisplayPlatformChange(const std::string& key) {
         launch_choices_.game.display_platform = next;
         invalidateArtwork(launch_choices_.game, CoverMessage::Kind::badge);
         requestArt(launch_choices_.game, CoverMessage::Kind::badge);
+        if (custom_editor_.open) propsLoadArtwork(launch_choices_.game);
     }
     const auto selected_key = cards_.empty() ? std::string{} : library_view::selectionKey(cards_[selected_].game);
     const auto category_id = categories_.empty() ? std::string{} : categories_[category_].id;

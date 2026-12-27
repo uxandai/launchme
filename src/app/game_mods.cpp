@@ -189,7 +189,14 @@ bool Launcher::modBadgesShown(const Game& game) const {
     const auto key = gameKey(game);
     if (key.empty()) return false;
     if (aureliaManaged(game)) return true;
-    if (!nfcTagForGame(key).empty() || pluginBadges(game).size() > pluginPills(game).size()) return true; // The pills are not among them.
+    if (!nfcTagForGame(key).empty()) return true;
+    const auto badges = pluginBadges(game);
+    if (!badges.empty()) {
+        const auto pills = pluginPills(game);
+        for (const auto& badge : badges) {
+            if (std::none_of(pills.begin(), pills.end(), [&](const PluginBadge& pill) { return pill.badge == badge.badge; })) return true;
+        }
+    }
     if (settings_.pcgw_enabled && settings_.pcgw_badges) {
         if (const auto pcgw = pcgw_facts_.find(key); pcgw != pcgw_facts_.end() &&
             (pcgw->second.hdr == pcgamingwiki::Support::full || pcgw->second.hdr == pcgamingwiki::Support::limited))

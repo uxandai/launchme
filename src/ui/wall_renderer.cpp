@@ -67,7 +67,15 @@ void Renderer::drawGameBadges(float x, float cy, float right, float alpha) {
 std::wstring Renderer::gameFactsLine(const Game& game, bool score) const {
     std::wstring facts;
     const auto add = [&](const std::wstring& value) { if (!value.empty()) facts += (facts.empty() ? L"" : L"   ·   ") + value; };
-    add(libraryStatus(game, sessionOf(game)));
+    const auto session = sessionOf(game);
+    if (!context_->blades.empty()) {
+        // Blades tiles stay clean: show active session or install progress, not "Zainstalowane" / "Do instalacji".
+        if (session == SessionState::frozen) add(tr(L"Wstrzymana"));
+        else if (session == SessionState::running) add(tr(L"W grze"));
+        else if (game.installation.active()) add(installationText(game.installation));
+    } else {
+        add(libraryStatus(game, session));
+    }
     if (const auto* info = context_->preview) {
         add(gameReleaseYear(info->release_date));
         add(info->genres);
@@ -141,7 +149,8 @@ void Renderer::drawWallCard(const GameCard& card, size_t index, float alpha, flo
     const auto frame = D2D1::RectF(x, y, x + w, y + h);
     std::optional<OwnColours> own(std::in_place, *this); // Words on a picture: the same in the light interface.
     const float previous_corner = squircle_corner_;
-    squircle_corner_ = std::lerp(0.4f, 0.2f, open);
+    const float wall_corner = std::lerp(0.4f, 0.2f, open);
+    squircle_corner_ = wall_corner;
     const auto shape = tileShape(frame, tile_shape_);
     ComPtr<ID2D1Geometry> outline = shape;
     if (const float out = focusOutset(3.2f); out > 0 && emphasis > 0.004f)
@@ -156,8 +165,9 @@ void Renderer::drawWallCard(const GameCard& card, size_t index, float alpha, flo
     if (!shape) return;
     const auto imageOf = [&](CoverSlots& images) -> Cover* { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
     Cover* hero = imageOf(heroes_);
-    Cover* still = imageOf(posters_);
-    if (!still) still = imageOf(covers_);
+    const bool square_blades = !context_->blades.empty() && context_->hub_page.art == hub_layout::Art::squares;
+    Cover* still = square_blades ? imageOf(covers_) : imageOf(posters_);
+    if (!still) still = square_blades ? imageOf(posters_) : imageOf(covers_);
     const auto tone = pictureTone(index, 0.06f);
     const float shown = hero ? open * reveal(*hero) : 0.0f;
     target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.Get()), nullptr);
@@ -209,7 +219,13 @@ void Renderer::drawWallCard(const GameCard& card, size_t index, float alpha, flo
         if (room > 40) drawLogoOrName(game, D2D1::RectF(left, bottom - room + lift, left + std::min(520.0f, (right - left) * 0.6f), bottom + lift), words);
     }
     const auto accent = uiAccent();
-    if (focused && context_->focus_ring) { if (emphasis > 0.004f) drawFocusRing(accent, emphasis * transparency, grown, false); }
+    if (focused && context_->focus_ring) {
+        if (emphasis > 0.004f) {
+            squircle_corner_ = wall_corner;
+            drawFocusRing(accent, emphasis * transparency, grown, false);
+            squircle_corner_ = previous_corner;
+        }
+    }
     else if (emphasis > 0.004f) {
         if (glowAlpha() > 0.004f) {
             brush(faded(accent, std::min(1.0f, emphasis * transparency * glowAlpha() * (0.045f + glowPulse() * 0.14f))));

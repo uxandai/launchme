@@ -247,6 +247,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
         audio_.context(); return;
     }
     // Its store's cloud saves first; the start comes back here once they are in.
+    if (active.epic_managed && chooseEpicAccount(active, library_manager_ui::EpicPick::launch, via_steam)) return;
     if (storeCloudBefore(active, via_steam)) return;
     // Wersje: which one, asked every time; a program of its own starts past the store's client.
     if (askLaunchSet(active, via_steam)) return;

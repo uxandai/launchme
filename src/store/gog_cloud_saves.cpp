@@ -244,7 +244,7 @@ Result sync(const Request& request, const Send& send, const Cancel& cancel) {
     Result result{Outcome::synced};
     for (const auto& [key, file] : cloud) result.cloud_time = std::max(result.cloud_time, file.time);
     for (const auto& [key, file] : local) result.local_time = std::max(result.local_time, file.time);
-    if (cloud.empty() && local.empty()) return result;
+    if (cloud.empty() && local.empty()) return request.expected_revision.empty() ? result : Result{Outcome::failed};
 
     // ---- Which side changed since the last sync ----
     const auto before = readBaseline(request.state, owner);
@@ -260,6 +260,18 @@ Result sync(const Request& request, const Send& send, const Cancel& cancel) {
     else if (here && there) way = Way::compare;
     else if (here) way = Way::up;
     else if (there) way = Way::down;
+    if (way == Way::compare || !request.expected_revision.empty()) {
+        std::string versions = owner + '\n';
+        for (const auto& [key, file] : local) versions += key + '\t' + file.hash + '\n';
+        versions += '\n';
+        for (const auto& [key, file] : cloud) versions += key + '\t' + file.hash + '\n';
+        result.revision = hashing::bytesHex(hashing::Algorithm::sha256, {reinterpret_cast<const uint8_t*>(versions.data()), versions.size()});
+        if (result.revision.empty()) return {Outcome::failed};
+        if (!request.expected_revision.empty()) {
+            if (cloud.empty() || local.empty()) return {Outcome::failed};
+            way = Way::compare;
+        }
+    }
     if (way == Way::none) return result;
 
     // ---- The cloud's files, whole, beside the saves before any of them is touched ----
@@ -303,12 +315,21 @@ Result sync(const Request& request, const Send& send, const Cancel& cancel) {
             writeBaseline(request.state, owner, baseline);
             return result;
         }
-        if (request.side == Side::automatic) { result.outcome = Outcome::conflict; return result; }
+        // Prefer the save's modification time to the time it was uploaded. A different pair of
+        // saves needs a new decision, even if the player already picked a side.
+        if (request.side == Side::automatic || (!request.expected_revision.empty() && request.expected_revision != result.revision)) {
+            result.cloud_time = 0;
+            for (const auto& [key, file] : staged) result.cloud_time = std::max(result.cloud_time, file.time);
+            result.outcome = Outcome::conflict;
+            return result;
+        }
         way = request.side == Side::cloud ? Way::down : Way::up;
         if (way == Way::up) { // The cloud's version about to be replaced stays beside (the last one).
             auto kept = request.state; kept += L".cloud";
             fs::remove_all(kept, ec);
+            if (ec) return {Outcome::failed};
             fs::rename(staging, kept, ec);
+            if (ec) return {Outcome::failed};
         }
     }
 
@@ -376,6 +397,7 @@ Result sync(const Request& request, const Send& send, const Cancel& cancel) {
         ++result.files;
     }
     if (ok) for (const auto& [key, file] : cloud) if (!local.contains(key)) { // Deleted here since the last sync, or the player chose this side.
+        if (cancel()) { ok = false; break; }
         const auto answer = send(L"DELETE", base + L"/" + encodedPath(file.name), headers, nullptr);
         if ((answer.status < 200 || answer.status > 299) && answer.status != 404) { ok = false; break; }
         sent.erase(key);

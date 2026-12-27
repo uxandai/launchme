@@ -75,30 +75,119 @@ void Renderer::drawDownloadSpeed(D2D1_RECT_F area, const downloads_ui::Telemetry
     }
 }
 
-// The drive the games go to, in one line: its name, what is free, and a hair-thin bar with the share the
-// queue will take. Red only when the queue does not fit.
+// The selected drive in one compact line: its name, free space, thin usage+queued bar, and
+// (when multiple drives exist) interactive left/right switcher chevrons + index counter.
 float Renderer::drawDownloadStorage(float right, float cy, const downloads_ui::State& state, bool tv) {
-    const auto& drive = state.storage;
+    const auto& drive = state.activeStorage();
     if (!drive.valid()) return right;
+    const bool multi = state.multipleDrives();
+    const int total = std::max(1, static_cast<int>(state.storage_drives.size()));
+    const int idx = std::clamp(state.storage_index, 0, total - 1);
     const bool comma = useCommaDecimal(), short_of = drive.queued > drive.free;
     auto* font = tv ? friend_status_font_.Get() : desktop_small_font_.Get();
     std::wstring name = drive.label.empty() ? drive.root : drive.label;
-    if (name.size() > 24) name = name.substr(0, 23) + L"…";
-    const auto text = name + L"  ·  " + (short_of ? std::wstring(tr(L"Brakuje")) + L" " + downloads_ui::formatStorageSize(drive.queued - drive.free, comma)
-                                                  : downloads_ui::formatStorageSize(drive.free, comma) + L" " + tr(L"wolne"));
-    const float width = std::max(tv ? 260.0f : 190.0f, std::ceil(textAdvance(text, font)) + 2), left = right - width;
-    textLine(text, left, cy - (tv ? 8.0f : 6.0f), width, font, short_of ? palette::danger() : palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
-    const float y = cy + (tv ? 9.0f : 8.0f), h = 3;
-    // The disc as one thin line: all of it, what is taken, what the queue will take.
-    const auto part = [&](float from, float to, D2D1_COLOR_F ink) {
-        brush(ink);
-        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left + width * from, y, left + width * to, y + h), h * 0.5f, h * 0.5f), solid_.Get());
+    const size_t max_name = multi ? 18u : 24u;
+    if (name.size() > max_name) name = name.substr(0, max_name - 1) + L"…";
+    const auto free_text = short_of ? std::wstring(tr(L"Brakuje")) + L" " + downloads_ui::formatStorageSize(drive.queued - drive.free, comma)
+                                    : downloads_ui::formatStorageSize(drive.free, comma) + L" " + tr(L"wolne");
+    const auto text = name + L"  ·  " + free_text;
+    const std::wstring counter = multi ? (std::to_wstring(idx + 1) + L"/" + std::to_wstring(total)) : std::wstring{};
+
+    const auto drawBar = [&](float bar_left, float bar_width, float bar_y, float bar_h) {
+        const auto part = [&](float from, float to, D2D1_COLOR_F ink) {
+            brush(ink);
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(bar_left + bar_width * from, bar_y, bar_left + bar_width * to, bar_y + bar_h), bar_h * 0.5f, bar_h * 0.5f), solid_.Get());
+        };
+        const float used = drive.usedShare(), queued = drive.queued ? std::max(drive.queuedShare(), 0.012f) : 0.0f;
+        part(0, 1, gray(1, 0.12f));
+        part(0, used, gray(1, 0.44f));
+        if (queued > 0) part(std::min(used, 1 - queued), std::min(1.0f, used + queued), short_of ? palette::dangerStrong() : uiAccent());
     };
-    const float used = drive.usedShare(), queued = drive.queued ? std::max(drive.queuedShare(), 0.012f) : 0.0f;
-    part(0, 1, gray(1, 0.12f));
-    part(0, used, gray(1, 0.42f));
-    if (queued > 0) part(std::min(used, 1 - queued), std::min(1.0f, used + queued), short_of ? palette::dangerStrong() : uiAccent());
-    return left;
+    const auto drawArrow = [&](float cx, float ay, float dir, D2D1_COLOR_F ink, float size) {
+        line(cx - dir * size * 0.45f, ay - size, cx + dir * size * 0.55f, ay, ink, tv ? 1.8f : 1.5f);
+        line(cx + dir * size * 0.55f, ay, cx - dir * size * 0.45f, ay + size, ink, tv ? 1.8f : 1.5f);
+    };
+
+    if (!multi) {
+        const float width = std::max(tv ? 260.0f : 190.0f, std::ceil(textAdvance(text, font)) + 2), left = right - width;
+        textLine(text, left, cy - (tv ? 8.0f : 6.0f), width, font, short_of ? palette::danger() : palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        drawBar(left, width, cy + (tv ? 9.0f : 8.0f), 3.0f);
+        return left;
+    }
+
+    if (tv) {
+        const downloads_ui::Layout layout{viewport_.width, viewport_.height};
+        const auto pill = layout.storage(true);
+        const bool focused = state.storage_focus;
+        const bool hover_prev = context_->downloads_hover == -5;
+        const bool hover_next = context_->downloads_hover == -6;
+        const bool hover_any = hover_prev || hover_next || context_->downloads_hover == -4;
+        const float hv = smoothHover(0x7310u, hover_any || focused);
+        const float rad = (pill.bottom - pill.top) * 0.5f;
+        const auto rr = corners::rect(box(pill), rad, rad);
+        brush(gray(1, (focused ? 0.11f : 0.05f) + 0.06f * hv));
+        target_->FillRoundedRectangle(rr, solid_.Get());
+        brush(gray(1, focused ? 0.24f : 0.10f + 0.14f * hv));
+        target_->DrawRoundedRectangle(rr, solid_.Get(), 1.2f);
+        const float prev_hv = smoothHover(0x7311u, hover_prev);
+        const float next_hv = smoothHover(0x7312u, hover_next);
+        if (prev_hv > 0.01f) {
+            brush(gray(1, 0.12f * prev_hv));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.left + 21.0f, cy), 14.0f, 14.0f), solid_.Get());
+        }
+        if (next_hv > 0.01f) {
+            brush(gray(1, 0.12f * next_hv));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.right - 21.0f, cy), 14.0f, 14.0f), solid_.Get());
+        }
+        drawArrow(pill.left + 21.0f, cy, -1.0f, gray(focused || hover_prev ? 0.96f : 0.62f + 0.24f * hv), 5.0f);
+        drawArrow(pill.right - 21.0f, cy, 1.0f, gray(focused || hover_next ? 0.96f : 0.62f + 0.24f * hv), 5.0f);
+        const float inner_l = pill.left + 40.0f, inner_r = pill.right - 40.0f, inner_w = inner_r - inner_l;
+        const float counter_w = std::ceil(textAdvance(counter, font)) + 8.0f;
+        textLine(text, inner_l, cy - 8.0f, std::max(40.0f, inner_w - counter_w), font,
+                 short_of ? palette::danger() : gray(focused ? 0.96f : 0.78f + 0.14f * hv), DWRITE_TEXT_ALIGNMENT_LEADING);
+        textLine(counter, inner_r - counter_w, cy - 8.0f, counter_w, font,
+                 gray(focused ? 0.80f : 0.48f + 0.18f * hv), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        drawBar(inner_l, inner_w, cy + 9.0f, 3.0f);
+        return pill.left;
+    }
+
+    // Desktop sheet header pill with clickable < and > arrows.
+    using Kind = desktop_ui::SheetHit::Kind;
+    const float counter_w = std::ceil(textAdvance(counter, font)) + 10.0f;
+    const float inner_w = std::clamp(std::ceil(textAdvance(text, font)) + counter_w + 10.0f, 180.0f, 300.0f);
+    const float arrow_w = 26.0f;
+    const float pill_w = inner_w + arrow_w * 2.0f;
+    const settings_ui::Rect pill{right - pill_w, cy - 17.0f, right, cy + 17.0f};
+    const settings_ui::Rect prev_r{pill.left, pill.top, pill.left + arrow_w, pill.bottom};
+    const settings_ui::Rect next_r{pill.right - arrow_w, pill.top, pill.right, pill.bottom};
+    const settings_ui::Rect body_r{prev_r.right, pill.top, next_r.left, pill.bottom};
+    const bool h_prev = context_->desktop_sheet && context_->desktop_sheet->hover.kind == Kind::action && context_->desktop_sheet->hover.index == 3;
+    const bool h_next = context_->desktop_sheet && context_->desktop_sheet->hover.kind == Kind::action && context_->desktop_sheet->hover.index == 4;
+    const bool h_body = context_->desktop_sheet && context_->desktop_sheet->hover.kind == Kind::action && context_->desktop_sheet->hover.index == 5;
+    const float hv = smoothHover(0xD510u, h_prev || h_next || h_body);
+    const float rad = (pill.bottom - pill.top) * 0.5f;
+    desktopFill(pill, rad, gray(1, 0.04f + 0.06f * hv));
+    desktopStroke(pill, rad, gray(1, 0.09f + 0.14f * hv));
+    if (h_prev) {
+        brush(gray(1, 0.11f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.left + arrow_w * 0.5f, cy), 10.5f, 10.5f), solid_.Get());
+    }
+    if (h_next) {
+        brush(gray(1, 0.11f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.right - arrow_w * 0.5f, cy), 10.5f, 10.5f), solid_.Get());
+    }
+    drawArrow(pill.left + arrow_w * 0.5f, cy, -1.0f, gray(h_prev ? 0.95f : 0.60f + 0.22f * hv), 4.0f);
+    drawArrow(pill.right - arrow_w * 0.5f, cy, 1.0f, gray(h_next ? 0.95f : 0.60f + 0.22f * hv), 4.0f);
+    const float inner_l = pill.left + arrow_w + 2.0f, inner_r = pill.right - arrow_w - 2.0f, inner_span = inner_r - inner_l;
+    textLine(text, inner_l, cy - 6.0f, std::max(40.0f, inner_span - counter_w), font,
+             short_of ? palette::danger() : palette::text(0.84f + 0.14f * hv), DWRITE_TEXT_ALIGNMENT_LEADING);
+    textLine(counter, inner_r - counter_w, cy - 6.0f, counter_w, font,
+             palette::muted(0.75f + 0.20f * hv), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    drawBar(inner_l, inner_span, cy + 7.5f, 2.5f);
+    desktopHot({Kind::action, 3}, prev_r);
+    desktopHot({Kind::action, 5}, body_r);
+    desktopHot({Kind::action, 4}, next_r);
+    return pill.left;
 }
 
 // A row's buttons (downloads_ui::buttonRect): Tryb TV's pills or the window's buttons.
@@ -229,8 +318,10 @@ void Renderer::drawDownloads() {
     const bool comma = useCommaDecimal();
     const downloads_ui::Layout layout{viewport_.width, viewport_.height};
     const int count = static_cast<int>(std::min(state.rows.size(), cards_ ? cards_->size() : 0));
-    const bool on_store = !count && state.store && !state.back;
-    const bool on_back = !on_store && (state.back || !count);
+    const bool on_storage = state.storage_focus && state.multipleDrives();
+    const bool on_store = !on_storage && !count && state.store && !state.back;
+    const bool on_back = !on_storage && !on_store && (state.back || !count);
+    const bool on_header = on_back || on_storage;
     const auto glide = [&](settings_ui::Rect target) {
         if (!context_->downloads_glide) return box(target);
         const auto& g = *context_->downloads_glide;
@@ -249,16 +340,17 @@ void Renderer::drawDownloads() {
     drawBackArrow(box(back), buttonInk(on_back ? 1.0f : 0.0f));
     const float head_cy = (back.top + back.bottom) * 0.5f;
     const float storage_left = drawDownloadStorage(layout.right(), head_cy, state, true);
+    if (on_storage) drawButtonFocus(glide(layout.storage(true)));
     textLine(tr(L"Pobieranie i instalacja"), back.right + 26, head_cy, storage_left - back.right - 60, settings_heading_font_.Get(), gray(0.96f));
 
-    if (!count) { // Nothing under way: the tall row's place says so, with a sad little cloud.
-        const auto area = box(layout.hero());
-        const float cx = (area.left + area.right) * 0.5f, cy = (area.top + area.bottom) * 0.5f - 24;
+    if (!count) { // Nothing under way: centred vertically in the content area.
+        const float cx = (layout.left + layout.right()) * 0.5f, cy = layout.emptyCenterY(state.store);
+        const float text_w = layout.right() - layout.left - 80.0f;
         brush(gray(1, 0.05f)); // As in the desktop window: no panel under it.
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 44, 44), solid_.Get());
         desktopGlyph(desktop_ui::glyph::download, cx, cy, 32, gray(0.62f));
-        textLine(tr(L"Nic się teraz nie pobiera"), area.left + 40, cy + 72, area.right - area.left - 80, category_font_.Get(), gray(0.80f), DWRITE_TEXT_ALIGNMENT_CENTER);
-        textLine(tr(L"Instalacje ze sklepów pojawią się tutaj."), area.left + 40, cy + 106, area.right - area.left - 80, settings_body_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(tr(L"Nic się teraz nie pobiera"), layout.left + 40, cy + 72, text_w, category_font_.Get(), gray(0.80f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(tr(L"Instalacje ze sklepów pojawią się tutaj."), layout.left + 40, cy + 106, text_w, settings_body_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
         if (state.store) {
             const auto r = layout.store();
             const auto ink = drawButton(box(r), on_store ? 1.0f : 0.0f, 1, false, context_->downloads_hover == -3);
@@ -268,7 +360,7 @@ void Renderer::drawDownloads() {
     }
     {
         const auto& first = state.rows[0];
-        const bool here = !on_back && selected_ == 0;
+        const bool here = !on_header && selected_ == 0;
         const float vis = std::max(0.0f, first.exitAlpha());
         drawDownloadHero(state, 0, box(layout.hero()), true, here, vis);
         drawDownloadButtons(first, box(layout.hero()), true, true, here ? state.button : -1, context_->downloads_hover == 0 ? state.hover_button : -1, 0x7340u, vis);
@@ -278,7 +370,7 @@ void Renderer::drawDownloads() {
     const float scroll = context_->downloads_scroll_glide.value_or(state.scroll);
     target_->PushAxisAlignedClip(D2D1::RectF(layout.left - 4, layout.top - 4, layout.right() + 4, layout.bottom()), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // The focused row: a lighter card gliding between the rows (and in from Back).
-    if (!on_back && selected_ > 0) {
+    if (!on_header && selected_ > 0) {
         const auto r = glide(layout.row(static_cast<int>(selected_), scroll));
         brush(gray(1, 0.10f));
         target_->FillRoundedRectangle(corners::rect(r, 18, 18), solid_.Get());
@@ -291,7 +383,7 @@ void Renderer::drawDownloads() {
         cur_y += layout.step * vis;
         if (vis <= 0.005f || r.bottom < layout.top - 4 || r.top > layout.bottom()) continue;
         const auto& game = (*cards_)[static_cast<size_t>(i)].game;
-        const bool is_sel = !on_back && static_cast<int>(selected_) == i && !row.finishing;
+        const bool is_sel = !on_header && static_cast<int>(selected_) == i && !row.finishing;
         const float hv = smoothHover(0x7301u + static_cast<uint32_t>(i), context_->downloads_hover == i && !is_sel && !row.finishing);
         const bool collapsing = row.finishing && vis < 0.999f;
         if (collapsing) {

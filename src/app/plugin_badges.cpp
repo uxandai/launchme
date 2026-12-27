@@ -145,13 +145,28 @@ std::vector<Launcher::PluginBadge> Launcher::pluginBadges(const Game& game) cons
     return out;
 }
 
-// What the game already has or is on (a list, a translation) is a button, when its plugin has a command for the game.
+// Badges with a matching game command become buttons. The Backlog picker can also start an empty list.
 std::vector<Launcher::PluginBadge> Launcher::pluginPills(const Game& game) const {
     auto pills = pluginBadges(game);
     const auto actions = plugins_.contributions("context", &game);
     std::erase_if(pills, [&](const PluginBadge& one) {
         return !one.badge->installed || std::none_of(actions.begin(), actions.end(), [&](const auto& action) { return action.plugin == one.plugin; });
     });
+    if (screen_ == ScreenMode::details && game.visibility == GameVisibility::public_game &&
+        profileAllows(profiles::Action::plugins) && !gameKey(game).empty()) {
+        const auto backlog = std::find_if(actions.begin(), actions.end(), [](const auto& action) {
+            return action.plugin == "launchme.backlog" && action.item.command == "state";
+        });
+        if (backlog != actions.end()) {
+            // Keep the same slot when the first status arrives, without creating a badge in the library.
+            const auto found = std::find_if(pills.begin(), pills.end(), [&](const PluginBadge& one) { return one.plugin == backlog->plugin; });
+            if (found != pills.end()) std::rotate(pills.begin(), found, found + 1);
+            else {
+                static const plugins::badges::Badge unset{L"Backlog", {}, false, "bookmark"};
+                pills.insert(pills.begin(), PluginBadge{backlog->plugin, &unset});
+            }
+        }
+    }
     if (pills.size() > details_layout::max_pills) pills.resize(details_layout::max_pills);
     return pills;
 }

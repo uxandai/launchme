@@ -81,6 +81,7 @@ void Launcher::paint(bool overlay) {
         context.performance += tr(L"\nGrafiki: ") + std::to_wstring(jobs_->jobs.size() + jobs_->secondary.size()) +
             tr(L" priorytet / ") + std::to_wstring(jobs_->prefetch.size()) + tr(L" tło / ") + std::to_wstring(jobs_->disk_cached.size()) + tr(L" gotowe");
     }
+    if (profiler_.fpsOverlay()) context.launcher_fps = profiler_.fpsLabel(context.launcher_fps_value);
     syncScreenTransition();
     context.screen = screen_;
     const auto widget_spots = homeWidgetSpots();
@@ -101,6 +102,11 @@ void Launcher::paint(bool overlay) {
     if (musicPlayerOpen()) { musicFillView(music_view, desktop_mode_); context.music = &music_view; }
     if (music_.popup_open) { musicFillPopup(music_popup_view); context.music_popup = &music_popup_view; }
     musicFillDesktopBar(context.music_bar);
+    if (friends_open_ || friends_progress_ > 0.003f) {
+        musicFillNow(context.panel_music);
+        if (!music_.active && !music_.session.current_album.tracks.empty())
+            context.panel_music_resume = music_.session.current_album.title;
+    }
     context.music_playing = music_.active && soundtrack_playing_();
     if (music_.active) {
         if (const auto it = music_.cover_slots.find(music_.playing_album.id); it != music_.cover_slots.end())
@@ -118,7 +124,9 @@ void Launcher::paint(bool overlay) {
     context.screen_transition = screen_transition_;
     if (!overlay) fadeWindows();
     context.fade_serial = fade_serial_;
-    context.keep_frame = !overlay && fadesWanted();
+    context.motion_enabled = !overlay && fadesWanted();
+    // Properties animate their own exit. Only a window above them needs the last frame for a fade.
+    context.keep_frame = context.motion_enabled && (!custom_editor_.open || fade_windows_ != 0);
     if (settings_.screen_transitions && pressed_at_ != std::chrono::steady_clock::time_point{})
         context.press_seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - pressed_at_).count();
     if (theme_.open && !desktop_mode_) { context.theme_scene = true; context.screen_transition = 1; } // The home behind the studio is drawn into its preview.
@@ -182,7 +190,7 @@ void Launcher::paint(bool overlay) {
         const auto* own = metadataOverride(game);
         // Scena shows playtime and achievements side by side: every source of both, a Steam game's too
         // (Steam's own file, Aurelia's or the store's count; the game index's achievements).
-        const bool stage = libraryView() == library_view::View::stage || libraryWall() || libraryAlbum() || libraryBigBox();
+        const bool stage = libraryView() == library_view::View::stage || libraryWall() || libraryAlbum() || libraryBigBox() || showcaseActive();
         if (!steamArtwork(game) || (own && own->playtime) || stage) {
             // What Szczegóły shows: the game index fills the gaps (store descriptions, RAWG, Edytuj metadane).
             // Drawn every frame: made again only when something it is made from changes.
@@ -397,7 +405,7 @@ void Launcher::paint(bool overlay) {
         for (const auto& one : pluginPills(cards_[0].game)) {
             const auto icon = plugins::icons::find(one.badge->icon);
             detail_pills_.push_back({one.badge->label, icon, renderer_.detailPillWidth(one.badge->label, icon != 0)});
-            std::erase_if(context.mod_badges, [&](const GameBadge& badge) { return badge.mark == GameBadge::Mark::plugin && badge.text == one.badge->label; });
+            if (one.badge->installed) std::erase_if(context.mod_badges, [&](const GameBadge& badge) { return badge.mark == GameBadge::Mark::plugin && badge.text == one.badge->label; });
         }
         if (details_layout::pillAction(detail_action_) && detail_action_ - details_layout::pill_action >= static_cast<int>(detail_pills_.size())) detail_action_ = 0;
         context.plugin_pills = detail_pills_;
@@ -652,9 +660,11 @@ void Launcher::paint(bool overlay) {
         context.prompt_labels = {std::wstring(tr(L"Przywróć")), std::wstring(tr(L"Najpierw zrób kopię obecnych")), std::wstring(tr(L"Anuluj"))};
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::cloud_saves) {
-        context.prompt_question = std::wstring(tr(L"Które zapisy zostają?")) + L" " + store_cloud_game_.name;
+        context.prompt_question = tr(L"Które zapisy zostają?");
         context.prompt_labels = {std::wstring(tr(L"Z chmury")), std::wstring(tr(L"Z tego komputera")), std::wstring(tr(L"Anuluj"))};
-        context.prompt_body = storeCloudConflictText();
+        context.save_dates = storeCloudDates();
+        context.prompt_body = std::wstring(sourceName(store_cloud_game_.source)) + L" · " + store_cloud_game_.name;
+        if (!store_cloud_game_.epic_player.empty()) context.prompt_body += L" · " + epic_state_.accountLabel(store_cloud_game_.epic_player.get());
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::steam_controller) {
         context.prompt_question = tr(L"Wykryto Steam Controller (2026)");
@@ -852,6 +862,7 @@ void Launcher::paint(bool overlay) {
     context.shelf_posters = shelfPosters();
     context.mist_top = mistTop();
     context.mist_bottom = mist_layout::Row{renderer_.viewport().height, settings_.mist_compact, false}.bottom();
+    if (mistSummaryShown()) context.mist_summary = gameSummary(cards_[selected_].game);
     context.title_text = xmbActive() ? settings_.xmb_text : psfiveActive() ? settings_.psfive_text :
         settings_.home_layout == AppSettings::HomeLayout::shelves && settings_.mist_text;
     context.hide_meta = (xmbActive() && settings_.xmb_hide_meta) || (psfiveActive() && settings_.psfive_hide_meta);
@@ -1070,7 +1081,7 @@ void Launcher::paint(bool overlay) {
         context.friends_tabs.push_back(tr(L"Wszyscy"));
         for (const auto network : friend_networks_) context.friends_tabs.push_back(network == FriendNetwork::epic ? L"Epic" : friend_networks::name(network));
         context.friends_tab = friendTab();
-        if (friendClientOffered()) context.friends_client = friend_networks::name(*friend_filter_);
+        context.friends_tabs_focus = friends_tabs_focus_ && panel_.rail < 0;
     }
     context.friends_scroll = friends_scroll_;
     context.friends_cursor = friends_cursor_;
@@ -1377,6 +1388,11 @@ void Launcher::updateFrame() {
 
 void Launcher::togglePerformance() {
     profiler_.toggle(); renderer_.profile(profiler_.enabled());
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::toggleLauncherFps() {
+    profiler_.toggleFps(); renderer_.profile(profiler_.enabled());
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

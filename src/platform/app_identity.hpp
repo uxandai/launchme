@@ -4,6 +4,10 @@
 // the icon of a game started from it.
 #ifdef _WIN32
 #include <Windows.h>
+#include <exdisp.h>
+#include <shlobj.h>
+#include <shldisp.h>
+#include <shlguid.h>
 #include <propkey.h>
 #include <propsys.h>
 #include <shobjidl.h>
@@ -16,6 +20,41 @@ namespace app_identity {
 inline constexpr const wchar_t* id = L"uxandai.launchme";
 
 inline void setProcess() { SetCurrentProcessExplicitAppUserModelID(id); }
+
+// Inno Setup's per-user install passes its RedirectionGuard policy down to games, which
+// prevents e.g. Eden from scanning EmuDeck's media junction. Ask the desktop shell to
+// open this executable just as it would from the Start menu. No arguments are forwarded.
+inline bool startFromDesktop() {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IShellWindows> windows;
+    if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(windows.GetAddressOf())))) return false;
+    VARIANT location{}, empty{};
+    location.vt = VT_I4;
+    location.lVal = CSIDL_DESKTOP;
+    long hwnd = 0;
+    ComPtr<IDispatch> desktop;
+    if (windows->FindWindowSW(&location, &empty, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH, desktop.GetAddressOf()) != S_OK || !desktop) return false;
+    ComPtr<IServiceProvider> provider;
+    ComPtr<IShellBrowser> browser;
+    ComPtr<IShellView> view;
+    ComPtr<IDispatch> background, application;
+    ComPtr<IShellFolderViewDual> folder;
+    ComPtr<IShellDispatch2> shell;
+    if (FAILED(desktop.As(&provider)) ||
+        FAILED(provider->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(browser.GetAddressOf()))) ||
+        FAILED(browser->QueryActiveShellView(view.GetAddressOf())) ||
+        FAILED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(background.GetAddressOf()))) ||
+        FAILED(background.As(&folder)) || FAILED(folder->get_Application(application.GetAddressOf())) ||
+        FAILED(application.As(&shell))) return false;
+    wchar_t path[32768]{};
+    const auto length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+    if (!length || length >= std::size(path)) return false;
+    BSTR program = SysAllocStringLen(path, length);
+    if (!program) return false;
+    const HRESULT result = shell->ShellExecute(program, empty, empty, empty, empty);
+    SysFreeString(program);
+    return result == S_OK;
+}
 
 // The window's own properties: the same ID, and what a pin or a relaunch from the taskbar runs and shows.
 inline void setWindow(HWND window) {

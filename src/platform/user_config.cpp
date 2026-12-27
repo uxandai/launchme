@@ -1,4 +1,5 @@
 #include "user_config.hpp"
+#include "../store/epic_identifier.hpp"
 #include "settings_owner.hpp"
 #include "float_text.hpp"
 #include "../dualsense_bridge/dualsense_effects.hpp"
@@ -181,6 +182,7 @@ constexpr FlagSetting flag_settings[] = {
     {"mist_expand", &AppSettings::mist_expand},
     {"mist_text", &AppSettings::mist_text},
     {"mist_compact", &AppSettings::mist_compact},
+    {"mist_summary", &AppSettings::mist_summary},
     {"xmb_text", &AppSettings::xmb_text},
     {"xmb_lower", &AppSettings::xmb_lower},
     {"xmb_compact", &AppSettings::xmb_compact},
@@ -225,6 +227,7 @@ constexpr FlagSetting flag_settings[] = {
     {"add_game_tile", &AppSettings::add_game_tile},
     {"screenshots_steam", &AppSettings::screenshots_steam},
     {"screenshots_tile", &AppSettings::screenshots_tile},
+    {"glance_tile", &AppSettings::glance_tile},
     {"screenshots_bar", &AppSettings::screenshots_bar},
     {"shortcuts_direct", &AppSettings::shortcuts_direct},
     {"music_tile", &AppSettings::music_tile},
@@ -547,6 +550,16 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         }
         return true;
     }
+    if (key == "blade_shape") {
+        using Shape = AppSettings::BladeShape;
+        settings.blade_shape = value == "arc" ? Shape::arc : value == "straight" ? Shape::straight : Shape::classic;
+        return true;
+    }
+    if (key == "blades_art") {
+        using Art = AppSettings::BladeArt;
+        settings.blades_art = value == "squares" ? Art::squares : value == "landscape" ? Art::landscape : Art::posters;
+        return true;
+    }
     if (key == "showcase_ground") {
         using Ground = AppSettings::ShowcaseGround;
         settings.showcase_ground = value == "night" ? Ground::night : value == "paper" ? Ground::paper : value == "wallpaper" ? Ground::wallpaper : value == "game" ? Ground::game : Ground::colour;
@@ -831,6 +844,13 @@ AppSettings parseAppSettings(std::string_view text) {
         }
         // Before 0.4.6 (opt-in under the low memory mode): on stays on; off takes the new default.
         if (key == "low_memory_bc1") { if (value == "1") settings.texture_compression = true; continue; }
+        if (key == "epic_account") {
+            if (const auto colon = value.find(':'); colon != std::string_view::npos) {
+                const auto app = value.substr(0, colon), id = value.substr(colon + 1);
+                if (epic::identifier(app) && epic::identifier(id)) settings.epic_launch_accounts[std::string(app)] = std::string(id);
+            }
+            continue;
+        }
         if (key == "steam_account") { // <app id>:<SteamID64>
             const auto colon = value.find(':');
             const auto app = value.substr(0, colon == std::string_view::npos ? 0 : colon), id = colon == std::string_view::npos ? std::string_view{} : value.substr(colon + 1);

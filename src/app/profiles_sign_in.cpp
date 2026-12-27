@@ -141,7 +141,8 @@ void Launcher::signInDigit(int digit) {
     s.typed += static_cast<char>('0' + digit);
     if (!s.approved) s.message.clear();
     audio_.navigate();
-    // Nothing says how long the PIN is: from four digits each one is a try only when Enter asks for it.
+    // Auto-submit as soon as 4 digits are entered (no extra Enter needed).
+    if (s.typed.size() == 4) { signInTry(); return; }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -255,9 +256,44 @@ void Launcher::tickSignIn(float dt, bool& needs_paint) {
     if (std::abs(target - s.alpha) > 0.003f) { s.alpha += (target - s.alpha) * ease(dt, 12.0f); needs_paint = true; }
     else s.alpha = target;
     if (s.wrong >= 0) { s.wrong = s.wrong + dt < 0.42f && s.pin && s.typed.empty() ? s.wrong + dt : -1.0f; needs_paint = true; }
-    if (s.open && !desktop_mode_) { s.time += dt; needs_paint = true; } // The slow light.
-    // The pointed person's wallpaper: the last one goes dark, then theirs comes up.
     const int count = static_cast<int>(s.backdrops.size());
+    const int people_count = static_cast<int>(profiles_.store.people.size());
+    if (s.open && people_count > 0) {
+        const auto view = renderer_.viewport();
+        const auto layout = sign_in::layoutOf(view.width, view.height, signInView());
+        const bool animate = settings_.screen_transitions && !settings_.less_motion;
+        if (static_cast<int>(s.person_focus.size()) != people_count) {
+            s.person_focus.assign(static_cast<size_t>(people_count), 0.0f);
+            if (s.selected >= 0 && s.selected < people_count) s.person_focus[static_cast<size_t>(s.selected)] = 1.0f;
+        }
+        for (int i = 0; i < people_count; ++i) {
+            const float want = i == s.selected ? 1.0f : i == s.hover ? 0.55f : 0.0f;
+            float& cur = s.person_focus[static_cast<size_t>(i)];
+            if (!animate || std::abs(want - cur) < 0.003f) {
+                if (cur != want) { cur = want; needs_paint = true; }
+            } else {
+                cur += (want - cur) * ease(dt, 16.0f);
+                needs_paint = true;
+            }
+        }
+        const auto r = s.pin ? layout.key(std::clamp(s.key, 0, sign_in::key_count - 1))
+                             : layout.person(std::clamp(s.selected, 0, people_count - 1));
+        const float tx = (r.left + r.right) * 0.5f, ty = (r.top + r.bottom) * 0.5f;
+        if (!s.ring_valid || s.ring_pin != s.pin || !animate) {
+            s.ring_x = tx; s.ring_y = ty; s.ring_valid = true; s.ring_pin = s.pin;
+        } else if (std::abs(tx - s.ring_x) > 0.2f || std::abs(ty - s.ring_y) > 0.2f) {
+            const float k = ease(dt, 18.0f);
+            s.ring_x += (tx - s.ring_x) * k;
+            s.ring_y += (ty - s.ring_y) * k;
+            needs_paint = true;
+        } else {
+            s.ring_x = tx; s.ring_y = ty;
+        }
+    } else if (!s.open && s.alpha <= 0.003f) {
+        s.ring_valid = false;
+        s.person_focus.clear();
+    }
+    // The pointed person's wallpaper: the last one goes dark, then theirs comes up.
     const int wanted = !s.open && s.alpha <= 0 ? -1 : (!desktop_mode_ || s.start) && !s.approved && count ? std::clamp(!s.pin && s.hover >= 0 ? s.hover : s.selected, 0, count - 1) : -1;
     if (wanted != s.backdrop) {
         s.backdrop_mix = std::max(0.0f, s.backdrop_mix - dt * 6.0f);
@@ -296,6 +332,8 @@ sign_in::View Launcher::signInView() const {
     view.tv = !desktop_mode_;
     view.opaque = s.start || s.leaving;
     view.alpha = s.alpha; view.time = s.time;
+    view.ring_x = s.ring_x; view.ring_y = s.ring_y; view.ring_valid = s.ring_valid;
+    view.person_focus = s.person_focus;
     if (s.typed.empty()) { view.wrong = s.wrong; view.wrong_dots = s.wrong_dots; }
     view.refused = !s.message.empty() && s.message == s.refused;
     view.still = !settings_.screen_transitions;

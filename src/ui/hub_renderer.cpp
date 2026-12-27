@@ -16,6 +16,40 @@ namespace render_detail { D2D1_COLOR_F pageTone(D2D1_COLOR_F accent, float light
 
 namespace {
 D2D1_COLOR_F faded(D2D1_COLOR_F c, float alpha) { c.a = alpha; return c; }
+struct PlacePalette { D2D1_COLOR_F top, bottom; };
+PlacePalette placeTone(const places::Tile& tile, D2D1_COLOR_F accent) {
+    using places::Id;
+    const auto rgb = [](uint32_t hex, float a = 0.94f) {
+        return D2D1::ColorF(((hex >> 16) & 255) / 255.0f, ((hex >> 8) & 255) / 255.0f, (hex & 255) / 255.0f, a);
+    };
+    const auto mix = [](D2D1_COLOR_F a, D2D1_COLOR_F b, float t, float alpha = 0.94f) {
+        return D2D1::ColorF(std::lerp(a.r, b.r, t), std::lerp(a.g, b.g, t), std::lerp(a.b, b.b, t), alpha);
+    };
+    switch (tile.id) {
+    case Id::library:      return {rgb(0x18556E), rgb(0x0D3042)};
+    case Id::stores:       return {rgb(0x284D94), rgb(0x162C59)};
+    case Id::downloads:    return {rgb(0x19695B), rgb(0x0E3D36)};
+    case Id::screenshots:  return {rgb(0x523B87), rgb(0x2D1F4F)};
+    case Id::glance:       return {rgb(0x73328E), rgb(0x411B54)};
+    case Id::assistant:    return {rgb(0x8C2D5B), rgb(0x521936)};
+    case Id::music:        return {rgb(0x8F501F), rgb(0x522C10)};
+    case Id::friends:      return {rgb(0x1E5E8F), rgb(0x103657)};
+    case Id::person:       return {rgb(0x1D5C6E), rgb(0x103542)};
+    case Id::profile:      return {mix(D2D1::ColorF(0.08f, 0.10f, 0.13f), accent, 0.44f), mix(D2D1::ColorF(0.05f, 0.06f, 0.08f), accent, 0.24f)};
+    case Id::achievements: return {rgb(0x8A661A), rgb(0x4F380C)};
+    case Id::phone:        return {rgb(0x1B667D), rgb(0x0F3B4A)};
+    case Id::profiles:     return {rgb(0x463E8C), rgb(0x262152)};
+    case Id::settings_category: {
+        static constexpr std::pair<uint32_t, uint32_t> tones[] = {
+            {0x1B5773, 0x0F3347}, {0x2B4D8C, 0x182C54}, {0x1A6658, 0x0F3B34},
+            {0x5A3A82, 0x331F4D}, {0x7D4920, 0x472811}, {0x38526E, 0x1F3042},
+        };
+        const auto& pair = tones[static_cast<size_t>(std::max(0, tile.category)) % std::size(tones)];
+        return {rgb(pair.first), rgb(pair.second)};
+    }
+    default:               return {rgb(0x23384D), rgb(0x142130)};
+    }
+}
 }
 
 Renderer::Cover* Renderer::placeImage(size_t slot, const ImageBytes& bytes) {
@@ -40,12 +74,29 @@ void Renderer::drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, s
     constexpr float radius = 18, pad = 20;
     const float w = r.right - r.left, h = r.bottom - r.top;
     const auto shape = corners::rect(r, radius, radius);
-    softShadow(r, radius, 12, 6, 0.28f);
-    brush(flipped() ? cardFill() : D2D1::ColorF(0.085f, 0.092f, 0.106f, 0.84f));
-    target_->FillRoundedRectangle(shape, solid_.Get());
-    if (glass_colour_) {
-        ComPtr<ID2D1RoundedRectangleGeometry> pane;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, pane.GetAddressOf()))) glassColour(pane.Get(), 1);
+    softShadow(r, radius, 12, 6, 0.32f);
+    // Metro-inspired rich coloured tiles: light text & icons over a diagonal colour gradient,
+    // staying vibrant in both dark and light schemes.
+    std::optional<OwnColours> own(std::in_place, *this);
+    const auto tone = placeTone(tile, uiAccent());
+    {
+        const D2D1_GRADIENT_STOP stops[] = {{0.0f, tone.top}, {1.0f, tone.bottom}};
+        ComPtr<ID2D1LinearGradientBrush> fill;
+        if (auto* list = gradientStops(stops, 2);
+            list && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(r.right, r.bottom)), list, fill.GetAddressOf())))
+            target_->FillRoundedRectangle(shape, fill.Get());
+        else {
+            brush(tone.top);
+            target_->FillRoundedRectangle(shape, solid_.Get());
+        }
+    }
+    // Subtle top-left sheen for depth.
+    {
+        const D2D1_GRADIENT_STOP sheen[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.11f)}, {0.55f, D2D1::ColorF(1, 1, 1, 0.0f)}};
+        ComPtr<ID2D1LinearGradientBrush> gloss;
+        if (auto* list = gradientStops(sheen, 2);
+            list && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(r.left, r.bottom)), list, gloss.GetAddressOf())))
+            target_->FillRoundedRectangle(shape, gloss.Get());
     }
     bool on_picture = false;
     if (tile.pictures.size() == 1) {
@@ -60,12 +111,10 @@ void Renderer::drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, s
             const float x = r.right - pad + 4 - static_cast<float>(shown - i) * (cover_w + 8) + 8, y = r.top + (h - cover_h) * 0.5f;
             const auto place = D2D1::RectF(x, y, x + cover_w, y + cover_h);
             if (auto* image = placeImage(slot + static_cast<size_t>(i), tile.pictures[static_cast<size_t>(i)])) fillImage(*image, place, corners::square ? 0.0f : 9.0f, reveal(*image));
-            else { brush(gray(1, 0.06f)); target_->FillRoundedRectangle(corners::rect(place, 9, 9), solid_.Get()); }
+            else { brush(gray(1, 0.08f)); target_->FillRoundedRectangle(corners::rect(place, 9, 9), solid_.Get()); }
         }
     }
-    std::optional<OwnColours> own;
     if (on_picture) { // Dark at the left and the foot, where the words are.
-        own.emplace(*this);
         ComPtr<ID2D1RoundedRectangleGeometry> clip;
         if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, clip.GetAddressOf()))) {
             for (const bool down : {false, true}) {
@@ -79,24 +128,24 @@ void Renderer::drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, s
             }
         }
     }
-    if (focus > 0.004f && !on_picture) { brush(gray(1, 0.07f * focus)); target_->FillRoundedRectangle(shape, solid_.Get()); }
+    if (focus > 0.004f && !on_picture) { brush(gray(1, 0.09f * focus)); target_->FillRoundedRectangle(shape, solid_.Get()); }
     ComPtr<ID2D1RoundedRectangleGeometry> rim;
-    if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, rim.GetAddressOf()))) glassRim(rim.Get(), 0.5f);
+    if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, rim.GetAddressOf()))) glassRim(rim.Get(), 0.65f);
     const float words = (tile.pictures.size() > 1 ? w * 0.4f : w - 2 * pad);
     if (tile.person || (tile.id == places::Id::profile && !tile.key.empty())) { // Someone's picture.
         const auto face = D2D1::RectF(r.left + pad, r.top + pad, r.left + pad + 56, r.top + pad + 56);
         if (tile.person) friendPicture(tile.person, tile.title, tile.network, face, 1);
         else drawAvatar(tile.key, face, 1);
-    } else if (tile.id == places::Id::settings_category) drawSettingsIcon(tile.category, r.left + pad + 13, r.top + pad + 12, gray(0.96f));
-    else desktopGlyph(tile.icon, r.left + pad + 13, r.top + pad + 12, 27, gray(0.96f));
-    if (tile.badge > 0) draw(ui::Chip{.text = std::to_wstring(tile.badge), .left = r.left + pad + 36, .y = r.top + pad + 11, .tone = ui::Tone::accent, .solid = true});
+    } else if (tile.id == places::Id::settings_category) drawSettingsIcon(tile.category, r.left + pad + 15, r.top + pad + 14, gray(0.98f));
+    else desktopGlyph(tile.icon, r.left + pad + 15, r.top + pad + 14, 30, gray(0.98f));
+    if (tile.badge > 0) draw(ui::Chip{.text = std::to_wstring(tile.badge), .left = r.left + pad + 38, .y = r.top + pad + 12, .tone = ui::Tone::accent, .solid = true});
     const float text_y = r.bottom - pad - (tile.progress >= 0 ? 12.0f : 0.0f);
     const bool told = !tile.text.empty();
-    labelLine(tile.title, r.left + pad, text_y - (told ? 27.0f : 8.0f), words, menu_font_.Get(), gray(0.97f));
-    if (told) fadingLine(tile.text, r.left + pad, text_y - 5, words, friend_status_font_.Get(), gray(on_picture ? 0.82f : 0.64f), focus > 0.5f);
+    labelLine(tile.title, r.left + pad, text_y - (told ? 27.0f : 8.0f), words, menu_font_.Get(), gray(0.99f));
+    if (told) fadingLine(tile.text, r.left + pad, text_y - 5, words, friend_status_font_.Get(), gray(0.84f), focus > 0.5f);
     if (tile.progress >= 0) draw(ui::Bar{.left = r.left + pad, .right = r.right - pad, .y = r.bottom - pad + 2, .value = tile.progress});
     own.reset();
-    if (focus > 0.004f) {
+    if (focus > 0.004f && !context_->focus_ring) {
         const float out = focusOutset(3.2f);
         ComPtr<ID2D1RoundedRectangleGeometry> ring;
         if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(r.left - out, r.top - out, r.right + out, r.bottom + out), radius + out, radius + out), ring.GetAddressOf())))
@@ -109,7 +158,7 @@ void Renderer::drawHubPage() {
     const auto& cards = *cards_;
     const float launch = smoothFade(context_->launch_progress);
     if (layout.kind == hub_layout::Kind::games_and_places) {
-        const float poster = 2.0f / 3.0f, wide = layout.wide() / layout.rowHeight();
+        const float poster = layout.posterAspect(), wide = layout.wide() / layout.rowHeight();
         const auto unfolded = [&](const GameCard& card) { return std::clamp((card.aspect - poster) / std::max(0.01f, wide - poster), 0.0f, 1.0f); };
         // No edge of its own at the sides: the row goes on under the blades, whose curve cuts it (drawn after the page).
         target_->PushAxisAlignedClip(D2D1::RectF(0, layout.top - 34, layout.width, layout.top + layout.rowHeight() + 38), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
@@ -126,11 +175,29 @@ void Renderer::drawHubPage() {
         target_->PopAxisAlignedClip();
         const auto cells = layout.grid().cells(context_->places);
         for (size_t i = 0; i < cells.size(); ++i) if (static_cast<int>(i) != context_->place_focus) drawPlace(context_->places[i], box(cells[i]), 0, 8 * i);
-        if (const int at = context_->place_focus; at >= 0 && at < static_cast<int>(cells.size())) drawPlace(context_->places[static_cast<size_t>(at)], box(cells[static_cast<size_t>(at)]), 1, 8 * static_cast<size_t>(at));
+        if (const int at = context_->place_focus; at >= 0 && at < static_cast<int>(cells.size())) {
+            drawPlace(context_->places[static_cast<size_t>(at)], box(cells[static_cast<size_t>(at)]), 1, 8 * static_cast<size_t>(at));
+            if (context_->focus_ring) {
+                const auto& fr = *context_->focus_ring;
+                const float out = focusOutset(3.2f);
+                ComPtr<ID2D1RoundedRectangleGeometry> ring;
+                if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(fr.x - out, fr.y - out, fr.x + fr.width + out, fr.y + fr.height + out), 18.0f + out, 18.0f + out), ring.GetAddressOf())))
+                    drawCoverOutline(ring.Get(), uiAccent(), 1.0f, false);
+            }
+        }
     } else if (layout.kind == hub_layout::Kind::board) {
         const auto cells = layout.grid().cells(context_->places);
         for (size_t i = 0; i < cells.size(); ++i) if (static_cast<int>(i) != context_->place_focus) drawPlace(context_->places[i], box(cells[i]), 0, 8 * i);
-        if (const int at = context_->place_focus; at >= 0 && at < static_cast<int>(cells.size())) drawPlace(context_->places[static_cast<size_t>(at)], box(cells[static_cast<size_t>(at)]), 1, 8 * static_cast<size_t>(at));
+        if (const int at = context_->place_focus; at >= 0 && at < static_cast<int>(cells.size())) {
+            drawPlace(context_->places[static_cast<size_t>(at)], box(cells[static_cast<size_t>(at)]), 1, 8 * static_cast<size_t>(at));
+            if (context_->focus_ring) {
+                const auto& fr = *context_->focus_ring;
+                const float out = focusOutset(3.2f);
+                ComPtr<ID2D1RoundedRectangleGeometry> ring;
+                if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(fr.x - out, fr.y - out, fr.x + fr.width + out, fr.y + fr.height + out), 18.0f + out, 18.0f + out), ring.GetAddressOf())))
+                    drawCoverOutline(ring.Get(), uiAccent(), 1.0f, false);
+            }
+        }
     } else {
         // The rows come up under the title and end over the hints, fading at both.
         const auto area = D2D1::RectF(layout.left - 24, layout.top - 24, layout.width - layout.right + 24, layout.bottom() + 14);
@@ -196,7 +263,7 @@ void Renderer::drawBlades() {
         tone = D2D1::ColorF(std::lerp(tone.r, wanted.r, much), std::lerp(tone.g, wanted.g, much), std::lerp(tone.b, wanted.b, much));
     }
     ComPtr<ID2D1RectangleGeometry> all;
-    const bool frosted = SUCCEEDED(factory_->CreateRectangleGeometry(D2D1::RectF(0, 0, width, height), all.GetAddressOf())) && frostCapture(all.Get(), 22);
+    const bool frosted = glass_level_ > 0.01f && SUCCEEDED(factory_->CreateRectangleGeometry(D2D1::RectF(0, 0, width, height), all.GetAddressOf())) && frostCapture(all.Get(), glassBlur(18));
     int depth_left = 0, depth_right = 0;
     for (const auto& blade : context_->blades) {
         const bool left = blade.left;
@@ -206,8 +273,10 @@ void Renderer::drawBlades() {
         if (FAILED(factory_->CreatePathGeometry(shape.GetAddressOf())) || FAILED(shape->Open(sink.GetAddressOf())) ||
             FAILED(factory_->CreatePathGeometry(rim.GetAddressOf())) || FAILED(rim->Open(line_sink.GetAddressOf()))) return;
         constexpr int parts = 48;
+        const auto blade_shape = corners::square && context_->blade_shape == blade_layout::Shape::classic ? blade_layout::Shape::straight : context_->blade_shape;
+        const float bulge_used = blade_shape == blade_layout::Shape::straight ? 0.0f : blade_layout::bulge;
         const auto at = [&](int i) {
-            const float y = -4 + (height + 8) * static_cast<float>(i) / parts, out = corners::square ? 0.0f : blade_layout::lean(y, height);
+            const float y = -4 + (height + 8) * static_cast<float>(i) / parts, out = blade_layout::lean(y, height, blade_shape);
             return D2D1::Point2F(left ? base + out : base - out, y);
         };
         sink->BeginFigure(D2D1::Point2F(outside, -4), D2D1_FIGURE_BEGIN_FILLED);
@@ -217,7 +286,7 @@ void Renderer::drawBlades() {
         sink->EndFigure(D2D1_FIGURE_END_CLOSED); line_sink->EndFigure(D2D1_FIGURE_END_OPEN);
         if (FAILED(sink->Close()) || FAILED(line_sink->Close())) return;
         std::optional<OwnColours> own(std::in_place, *this); // Its shades are chosen for each theme.
-        for (int layer = 6; layer >= 1; --layer) { brush(D2D1::ColorF(0, 0, 0, light ? 0.02f : 0.055f)); target_->DrawGeometry(rim.Get(), solid_.Get(), 5.0f * static_cast<float>(layer)); }
+        for (int layer = 3; layer >= 1; --layer) { brush(D2D1::ColorF(0, 0, 0, light ? 0.036f : 0.095f)); target_->DrawGeometry(rim.Get(), solid_.Get(), 9.0f * static_cast<float>(layer)); }
         if (frosted) frostDraw(shape.Get(), 1);
         // Lighter towards its edge, as a sheet bent towards the light; the ones further out lie deeper.
         const float deep = 1.0f - 0.16f * static_cast<float>(left ? depth_left++ : depth_right++);
@@ -228,20 +297,23 @@ void Renderer::drawBlades() {
             return D2D1::ColorF(std::min(1.0f, tone.r * m + 0.012f), std::min(1.0f, tone.g * m + 0.013f), std::min(1.0f, tone.b * m + 0.016f), frosted ? 0.78f : 0.97f);
         };
         const D2D1_GRADIENT_STOP list[] = {{0, lit(0.72f)}, {0.72f, lit(1.15f)}, {0.93f, lit(1.75f)}, {1, lit(1.35f)}};
-        const float from = left ? base - blade_layout::strip : base + blade_layout::strip, to = left ? base + blade_layout::bulge : base - blade_layout::bulge;
+        const float from = left ? base - blade_layout::strip : base + blade_layout::strip, to = left ? base + bulge_used : base - bulge_used;
         if (SUCCEEDED(createStops(list, 4, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(from, 0), D2D1::Point2F(to, 0)), stops.Get(), sheet.GetAddressOf())))
             target_->FillGeometry(shape.Get(), sheet.Get());
         glassColour(shape.Get(), 1);
         brush(light ? D2D1::ColorF(1, 1, 1, 0.9f) : D2D1::ColorF(1, 1, 1, 0.30f)); target_->DrawGeometry(rim.Get(), solid_.Get(), 1.4f);
         own.reset();
-        // Its name along it, its icon under the name; both stand on the bulge.
-        const float cx = base + (left ? 1.0f : -1.0f) * (blade_layout::bulge * 0.5f - blade_layout::strip * 0.5f + (corners::square ? -12.0f : 6.0f)), cy = height * 0.43f;
+        // Its name along it, its icon under the name; centered on the tab/bulge.
+        const float cx = blade_shape == blade_layout::Shape::straight
+            ? base + (left ? -blade_layout::strip * 0.5f : blade_layout::strip * 0.5f)
+            : base + (left ? 1.0f : -1.0f) * (bulge_used * 0.5f - blade_layout::strip * 0.5f + 4.0f);
+        const float cy = height * 0.43f;
         D2D1_MATRIX_3X2_F upright{};
         target_->GetTransform(&upright);
         target_->SetTransform(D2D1::Matrix3x2F::Rotation(left ? -90.0f : 90.0f, D2D1::Point2F(cx, cy)) * upright);
         textLine(blade.title, cx - height * 0.2f, cy, height * 0.4f, category_font_.Get(), gray(0.9f), DWRITE_TEXT_ALIGNMENT_CENTER);
         target_->SetTransform(upright);
-        desktopGlyph(blade.icon, cx, height * 0.68f, 24, gray(0.8f));
+        desktopGlyph(blade.icon, cx, height * 0.68f, 21, gray(0.8f));
     }
 }

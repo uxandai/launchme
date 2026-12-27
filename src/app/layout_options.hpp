@@ -23,6 +23,8 @@ inline constexpr Switch switches[]{
         trKey(L"Zawsze pokazuj tytuł gry jako tekst.")},
     {Home::shelves, Id::mist_compact, &AppSettings::mist_compact, trKey(L"Mniejsze odstępy"),
         trKey(L"Zbliż kafle w górnym rzędzie.")},
+    {Home::shelves, Id::mist_summary, &AppSettings::mist_summary, trKey(L"Opis gry pod logo"),
+        trKey(L"Krótki opis ze sklepu pod logo i informacjami.")},
     {Home::shelves, Id::shelves_logo_center, &AppSettings::shelves_logo_center, trKey(L"Logo na środku"),
         trKey(L"Logo i informacje o grze na środku ekranu zamiast po lewej.")},
     {Home::xmb, Id::xmb_text, &AppSettings::xmb_text, trKey(L"Tekst zamiast logo"),
@@ -105,7 +107,10 @@ inline void reset(AppSettings& s) {
         s.metro_light = defaults.metro_light;
         s.metro_title_corner = defaults.metro_title_corner;
         break;
-    case Home::blades: break; // Its switch is above.
+    case Home::blades:
+        s.blade_shape = defaults.blade_shape;
+        s.blades_art = defaults.blades_art;
+        break;
     case Home::strips: break; // Its switch is above.
     case Home::showcase:
         s.showcase_ground = defaults.showcase_ground;

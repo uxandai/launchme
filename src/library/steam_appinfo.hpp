@@ -44,6 +44,8 @@ InstallSize installSize(const App& app, GameSystem system);
 // nullopt: not an appinfo cache or a torn/unknown layout.
 std::optional<std::vector<App>> parse(std::span<const uint8_t> data, const std::function<bool(uint32_t)>& wanted);
 std::optional<std::vector<App>> read(const std::filesystem::path& steam_root, const std::function<bool(uint32_t)>& wanted);
+// Change stamp across monolithic appcache/appinfo.vdf and sharded appcache/appinfo/appinfo_*.vdf; 0 if absent.
+uint64_t stamp(const std::filesystem::path& steam_root);
 
 // The store's genre IDs (Action = 1, RPG = 3, …) by their English names; nullptr when unknown.
 const wchar_t* genreName(uint32_t id);

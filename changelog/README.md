@@ -2,6 +2,7 @@
 
 One file per release, newest first. Downloads are on the [Releases](../../../releases) page.
 
+- [1.4.3](1.4.3.md)
 - [0.9.24](0.9.24.md)
 - [0.9.23](0.9.23.md)
 - [0.9.22](0.9.22.md)

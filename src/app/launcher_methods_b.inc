@@ -17,8 +17,6 @@ private:
     bool friendTabs() const { return friend_networks_.size() > 1; }
     int friendTab() const;                 // 0 all, then friend_networks_.
     void friendsSelectTab(int tab);
-    bool friendClientOffered() const { return friend_filter_ == FriendNetwork::battlenet; }
-    void openFriendClient();
     void friendsListClick(float left, float x, float y, bool back);
     bool friendsListHit(float left, float x, float y, bool back) const;
     void startDashboardPoll();
@@ -33,6 +31,7 @@ private:
     void dashboardEnsureVisible();
     void dashboardEdit(bool editing);
     void dashboardReorder(int target);
+    bool dashboardSetHidden(int source, bool hide);
     bool dashboardEditing() const;
     bool dashboardPress(int source, bool down, uint64_t now);
     void dashboardPollHold(uint64_t now);
@@ -78,7 +77,7 @@ private:
     // The drawer's own pages, Zasilanie and Sieć, and the widgets that open them (drawer_page.cpp).
     bool drawerPageOpen() const { return friends_open_ && !friends_list_ && !plugin_drawer_active_ && drawer_page_; }
     bool dashboardShown() const { return friends_open_ && !friends_list_ && !plugin_drawer_active_ && !drawer_page_; } // The widgets themselves.
-    void openDrawerPage(drawer_page::Page page);
+    void openDrawerPage(drawer_page::Page page, bool silent = false);
     void closeDrawerPage();
     void drawerPageBuild();
     void drawerPageRepaint();
@@ -139,7 +138,9 @@ private:
     void importBnetAccount(std::string library);
 #endif
     void initializeEpic();
-    void epicCommand(epic::Command command);
+    void epicCommand(epic::Command command, std::string account = {});
+    bool chooseEpicAccount(Game& game, library_manager_ui::EpicPick pick, bool via_steam = false);
+    void epicAccountChosen();
     void pollEpic();
     // Epic's giveaways: in the library, Glance and the Stores (giveaways.cpp).
     bool giveawaysWanted() const;
@@ -203,6 +204,8 @@ private:
     void xboxOfflineAction();
     bool xbox_offline_asked_ = false; // Asked once per sign-in.
     void updateSteamInstallations(const LibraryMessage& library);
+    void markCompletedInstall(const Game& game);
+    uint64_t completedInstallRank(const Game& game) const;
     void pollGog();
     void openGogInstall(const Game& game);
     // Steam in Launchme's hands (src/app/steam_install.cpp): the install dialog picks the library
@@ -350,6 +353,8 @@ private:
         std::filesystem::path picked; // "Inny program…", once picked.
         std::vector<uint64_t> accounts;
         int account = -1;
+        std::vector<std::string> epic_accounts;
+        int epic_account = -1;
         std::array<int, 2> gpu{};     // The graphics card's profile during the game and after it: 0 = no change, else gpu_choices_[n - 1].
         bool aurelia = false, aurelia_shown = false;
         std::string launch_provider; // A plugin launch provider offered for the game (empty: none).
@@ -369,7 +374,7 @@ private:
     void customEditorLimitKey(WPARAM key, bool repeated);
     // The list a choice or a mod's method opens (custom_game_ui::Dropdown): its items, a step, a pick.
     void customEditorDropdown(custom_game_ui::Item owner, int index);
-    bool customEditorScroll(float notches); // The scrolling column of "Proton i zmienne" and Mody; false: the page has none.
+    bool customEditorScroll(float notches); // Scroll the current editor page if it has a scrolling column.
     void customEditorReveal();              // ...to the focused row.
     void customEditorDropdownMove(int step);
     void customEditorDropdownChoose(int item);
@@ -627,11 +632,13 @@ private:
     Game restore_game_;
     // Cloud saves of GOG and Epic games (src/app/cloud_saves.cpp): synced before a start, which waits for them, and after the game.
     struct StoreCloud {
+        std::string account;
         bool running = false;
         std::shared_ptr<std::atomic_bool> stop;
         cloud_saves::Outcome outcome = cloud_saves::Outcome::synced;
         uint64_t at = 0;
         int64_t cloud_time = 0, local_time = 0;
+        std::string revision;
         std::vector<std::function<void(Launcher&, const cloud_saves::Result&)>> then;
     };
     std::map<std::string, StoreCloud> store_cloud_; // By game key, this run's.
@@ -657,7 +664,7 @@ private:
     void storeCloudAfter(const Game& game);
     void askStoreCloud(const Game& game, bool launch, bool via_steam);
     void storeCloudAnswer(int choice);
-    std::wstring storeCloudConflictText() const;
+    std::array<std::wstring, 2> storeCloudDates() const;
     std::wstring storeCloudLabel(const Game& game) const;
     void storeCloudActivate(const Game& game);
     // Zapisy (src/app/save_center.cpp, save_center_rows.cpp): Settings' category of every backup.

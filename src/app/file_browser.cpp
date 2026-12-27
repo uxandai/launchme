@@ -131,7 +131,7 @@ void Launcher::fileBrowserOpenFolder(const std::filesystem::path& folder_in, con
     // Copies: callers pass paths of the entries (or the folder) replaced below.
     const auto folder = folder_in, select = select_in;
     ui.entries.clear(); ui.error.clear(); ui.typed.clear();
-    ui.scroll = 0; ui.selected = 0; ui.hover = -1;
+    ui.scroll = 0; ui.selected = 0; ui.hover = ui.hover_button = ui.hover_place = -1; ui.hover_back = false;
     ui.folder = folder;
     if (folder.empty()) {
         for (const auto& drive : file_listing::drives()) {
@@ -475,8 +475,11 @@ void Launcher::fileBrowserHover(float x, float y) {
     const auto view = renderer_.viewport();
     const Layout layout{view.width, view.height, ui.request.images};
     const int row = layout.hitRow(x, y, static_cast<int>(ui.entries.size()), ui.scroll);
-    if (row == ui.hover) return;
-    ui.hover = row;
+    const int button = layout.hitButton(x, y, static_cast<int>(ui.buttons().size()));
+    const int place = layout.hitPlace(x, y, static_cast<int>(ui.places.size()));
+    const bool back = layout.back().contains(x, y);
+    if (row == ui.hover && button == ui.hover_button && place == ui.hover_place && back == ui.hover_back) return;
+    ui.hover = row; ui.hover_button = button; ui.hover_place = place; ui.hover_back = back;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

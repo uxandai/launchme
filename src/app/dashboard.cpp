@@ -10,7 +10,7 @@ board::Layout Launcher::dashboardLayout() const {
     const bool overlay = gameOverlayOpen();
     const bool profile = !overlay;
     const bool editing = dashboardEditing();
-    std::vector<std::string> ids{"steam", "discord", "perf", "", profile ? "profile" : "", "media", "downloads", "controllers", "audio",
+    std::vector<std::string> ids{"steam", "discord", "perf", "", profile ? "profile" : "", panelCombined() ? "" : "media", "downloads", "controllers", "audio",
                                  powerWidgetOffered() ? "battery" : "", networkWidgetOffered() ? "network" : "",
                                  // The side panel has the game's own section.
                                  !panelCombined() && !panelGameKey().empty() ? "game" : "",
@@ -164,16 +164,39 @@ void Launcher::dashboardEdit(bool editing) {
     invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+bool Launcher::dashboardSetHidden(int source, bool hide) {
+    if (!dashboardEditing() || source < 0) return false;
+    const auto layout = dashboardLayout();
+    const auto* item = layout.find(source);
+    if (!item || item->hidden == hide) return false;
+    auto& saved = settings_.widget_layout;
+    auto found = std::find_if(saved.begin(), saved.end(), [&](const auto& p) { return p.id == item->id; });
+    if (found == saved.end()) { saved.push_back({item->id, item->size}); found = saved.end() - 1; }
+    auto preference = *found;
+    preference.hidden = hide;
+    saved.erase(found);
+    if (hide) saved.push_back(preference);
+    else {
+        const auto first_hidden = std::find_if(saved.begin(), saved.end(), [](const auto& p) { return p.hidden; });
+        saved.insert(first_hidden, preference);
+    }
+    settings_dirty_ = true; drawer_glide_.valid = false;
+    dashboardEnsureVisible();
+    audio_.navigate(); invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
 void Launcher::dashboardReorder(int target) {
     if (!dashboardEditing() || target < 0 || target == dashboard_tile_) return;
     const auto layout = dashboardLayout();
     const auto find = [&](int source) { return std::find_if(layout.items.begin(), layout.items.end(), [&](const auto& i) { return i.source == source; }); };
     const auto from = find(dashboard_tile_), to = find(target);
-    if (from == layout.items.end() || to == layout.items.end() || from->hidden != to->hidden) return;
+    if (from == layout.items.end() || to == layout.items.end()) return;
     auto& saved = settings_.widget_layout;
     const auto a = std::find_if(saved.begin(), saved.end(), [&](const auto& p) { return p.id == from->id; });
     const auto b = std::find_if(saved.begin(), saved.end(), [&](const auto& p) { return p.id == to->id; });
     if (a == saved.end() || b == saved.end()) return;
+    a->hidden = to->hidden;
     // Insert at the target's position, shifting intervening widgets, not their identities.
     if (a < b) std::rotate(a, a + 1, b + 1);
     else std::rotate(b, a, a + 1);
@@ -247,9 +270,20 @@ void Launcher::dashboardPointerMove(float x, float y) {
     else if (y > view.height - 36) dashboard_scroll_ += 14;
     dashboard_scroll_ = std::clamp(dashboard_scroll_, 0.0f, layout.maxScroll(dashboardHeight()));
     const int hit = dashboardHit(panelContents(), x, y);
+    const float push = panelShortcuts().empty() ? 0.0f : side_panel::shortcuts_room;
+    const float grid_y = y - push + dashboard_scroll_;
+    const auto* grabbed = layout.find(dashboard_tile_);
     // Require fresh movement after reflow; a stationary pointer must not shuffle back.
-    if (std::hypot(x - dashboard_pointer_x_, y - dashboard_pointer_y_) > 7 && hit >= 0 && hit != dashboard_tile_) {
-        dashboardReorder(hit); dashboard_pointer_x_ = x; dashboard_pointer_y_ = y;
+    if (std::hypot(x - dashboard_pointer_x_, y - dashboard_pointer_y_) > 7) {
+        if (hit >= 0 && hit != dashboard_tile_) {
+            dashboardReorder(hit); dashboard_pointer_x_ = x; dashboard_pointer_y_ = y;
+        } else if (grabbed && layout.inactive_top > 0) {
+            if (!grabbed->hidden && grid_y >= layout.inactive_top) {
+                dashboardSetHidden(dashboard_tile_, true); dashboard_pointer_x_ = x; dashboard_pointer_y_ = y;
+            } else if (grabbed->hidden && grid_y >= board::grid_top && grid_y < layout.inactive_top - 4) {
+                dashboardSetHidden(dashboard_tile_, false); dashboard_pointer_x_ = x; dashboard_pointer_y_ = y;
+            }
+        }
     }
     invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE);
 }

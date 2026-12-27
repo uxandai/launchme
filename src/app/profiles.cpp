@@ -185,6 +185,16 @@ void Launcher::profileFilterSettings(std::vector<Row>& rows) const {
             }
         });
         std::erase_if(rows, [&](const Row& row) { return row.id == Id::profile_person && row.key != person.id; });
+        if (category == settings_ui::Category::appearance && settings_state_.pages.empty() && rows.empty()) {
+            // The short Interface page moves colours to Customize look, which children cannot open: keep theme choice here.
+            Row scheme{desktop_mode_ ? Id::desktop_scheme : Id::tv_scheme, Control::choice,
+                       desktop_mode_ ? tr(L"Kolory okna") : tr(L"Kolory trybu TV"),
+                       tr(L"Ciemne, jasne albo takie jak w systemie.")};
+            for (const auto* name : settings_ui::schemes) scheme.choices.push_back({tr(name)});
+            scheme.choice = std::clamp(static_cast<int>(desktop_mode_ ? settings_.desktop_scheme : settings_.tv_scheme), 0, static_cast<int>(scheme.choices.size()) - 1);
+            scheme.value = scheme.choices[static_cast<size_t>(scheme.choice)].label;
+            rows.push_back(std::move(scheme));
+        }
         if (category == settings_ui::Category::audio && settings_state_.pages.empty()) { // Their pages hold nothing else for a child.
             const auto volume = [&](Id id, const wchar_t* title, float level) {
                 rows.push_back({id, Control::slider, tr(title), L"", std::to_wstring(std::lround(level * 100)) + L"%", false, level});
@@ -281,7 +291,7 @@ std::vector<Row> Launcher::profileSettingsRows() {
             picture.choices.back().key = text_encoding::wideLenient(avatar_names[i]);
             if (person->avatar == avatar_names[i]) picture.choice = static_cast<int>(i);
         }
-        picture.value = std::to_wstring(picture.choice + 1) + L" / " + std::to_wstring(avatar_names.size());
+        picture.value = L"\u2039 " + std::to_wstring(picture.choice + 1) + L" / " + std::to_wstring(avatar_names.size()) + L" \u203A";
         picture.avatar = person->avatar.empty() ? avatar_names.front() : person->avatar;
         put(std::move(picture), manages || own);
         put({Id::profile_pin, Control::secret, L"PIN", child ? tr(L"Od 4 do 8 cyfr. Pusty: dziecko wchodzi bez PIN-u.")

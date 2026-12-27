@@ -137,7 +137,12 @@ void Renderer::drawExitPrompt() {
     if (has_body) {
         const auto body = layout.body();
         prompt_body_font_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-        paragraph(context_->prompt_body, body.left, body.top, body.right - body.left, prompt_body_font_.Get(), palette::muted(0.95f), 3);
+        if (!context_->save_dates[0].empty()) {
+            textLine(context_->prompt_body, body.left, body.top + 8, body.right - body.left, prompt_body_font_.Get(),
+                     palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            paragraph(tr(exit_prompt::save_note), body.left, body.top + 26, body.right - body.left,
+                      prompt_body_font_.Get(), palette::muted(0.95f), 2);
+        } else paragraph(context_->prompt_body, body.left, body.top, body.right - body.left, prompt_body_font_.Get(), palette::muted(0.95f), 3);
         prompt_body_font_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
     }
     // PSfive's pills inside the glass panel; the white one glides to the chosen answer.
@@ -149,6 +154,13 @@ void Renderer::drawExitPrompt() {
         const bool focused = i == context_->exit_prompt;
         const bool is_danger = (context_->prompt_danger_mask & (1u << i)) != 0 || (context_->prompt_danger && i == 0);
         const auto ink = is_danger ? (focused ? palette::dangerStrong() : palette::danger()) : buttonInk(focused ? 1.0f : 0.0f);
+        if (i < 2 && !context_->save_dates[i].empty()) {
+            const float y = (r.top + r.bottom) * 0.5f, half = (r.right - r.left) * 0.5f;
+            desktopGlyph(i ? desktop_ui::glyph::monitor : desktop_ui::glyph::cloud, r.left + 30, y, 20, ink);
+            textLine(context_->prompt_labels[i], r.left + 52, y, half - 52, settings_body_font_.Get(), ink);
+            textLine(context_->save_dates[i], r.left + half, y, half - 24, prompt_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            continue;
+        }
         textLine(context_->prompt_question.empty() ? std::wstring(tr(exit_prompt::labels[i])) : context_->prompt_labels[static_cast<size_t>(i)],
             r.left + 24, (r.top + r.bottom) * 0.5f, r.right - r.left - 48,
             action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);

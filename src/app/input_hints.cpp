@@ -134,7 +134,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         else if (panel_.rail >= 0) add(HintButton::accept, side_panel::atFoot(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
         else if (row && row->kind == drawer_page::Kind::toggle) add(HintButton::accept, tr(L"Przełącz"));
         else if (!row || row->kind != drawer_page::Kind::slider) add(HintButton::accept, tr(L"Wybierz"));
-        hints.push_back({HintButton::shoulders, tr(L"Sekcje"), L"PgUp PgDn"});
+        if (pad_input_) hints.push_back({HintButton::shoulders, tr(L"Sekcje"), {}});
         add(HintButton::back, tr(L"Zamknij"));
         return;
     }
@@ -330,7 +330,13 @@ void Launcher::buttonHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::downloads:
-        if (!downloads_state_.back && (!downloads_games_.empty() || downloads_state_.store)) add(HintButton::accept, tr(L"Wybierz"));
+        if (downloads_state_.storage_focus && downloads_state_.multipleDrives()) {
+            add(HintButton::accept, tr(L"Następny dysk"));
+            hints.push_back({HintButton::shoulders, tr(L"Zmień dysk"), L"←/→"});
+        } else {
+            if (!downloads_state_.back && (!downloads_games_.empty() || downloads_state_.store)) add(HintButton::accept, tr(L"Wybierz"));
+            if (downloads_state_.multipleDrives()) add(HintButton::shoulders, tr(L"Dysk"));
+        }
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::details:

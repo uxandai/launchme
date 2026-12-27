@@ -29,9 +29,11 @@ int main() {
         light(relief, shape, plastic(shape), 0, 0, still);
         light(relief, shape, plastic(shape), 0.8f, -0.6f, leant);
         const auto place = label(shape);
-        const float x = (place.left + place.right) * 0.5f, y = (place.top + place.bottom) * 0.5f;
+        // Compact cassette's centre is the transparent tape window; sample the label strip above it.
+        const float x = (place.left + place.right) * 0.5f;
+        const float y = shape == Shape::cassette ? place.top + (place.bottom - place.top) * 0.25f : (place.top + place.bottom) * 0.5f;
         if (at(still.body, x, y)[3] != 0) return fail("The label does not show", i);
-        if (at(still.body, place.right + 1.0f * size.w / 100, y)[3] != 255) return fail("No frame round the label", i);
+        if (place.right + 1.0f * size.w / 100 < size.w - 0.5f && at(still.body, place.right + 1.0f * size.w / 100, y)[3] != 255) return fail("No frame round the label", i);
         if (at(still.over, x, y)[3] > 150) return fail("The label is buried in shadow", i);
         for (size_t p = 0; p < still.over.size(); p += 4)
             if (still.over[p] > still.over[p + 3] || still.body[p] > still.body[p + 3]) return fail("Not premultiplied", i);

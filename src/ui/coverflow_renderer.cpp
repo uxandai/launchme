@@ -1,6 +1,8 @@
 #include "renderer.hpp"
 #include "coverflow_layout.hpp"
 #include "occlusion_mask.hpp"
+#include "package_look.hpp"
+#include "perspective.hpp"
 #include "steelbook_material.hpp"
 #include "../library/steam_stats.hpp"
 #include <d2d1effects.h>
@@ -200,17 +202,24 @@ void Renderer::drawArtGlow(Cover& image, D2D1_RECT_F rect, float alpha) {
 void Renderer::drawCoverflowDisc(const GameCard& card, size_t index) {
     const OwnColours own(*this);
     if (card.disc < 0.003f || !visible(card, viewport_.width)) return;
-    auto* image = index < posters_.size() && posters_[index].bitmap ? &posters_[index] :
-                  index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
+    auto* poster = index < posters_.size() && posters_[index].bitmap ? &posters_[index] : nullptr;
+    auto* cover = index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
     const auto disc = coverflow_layout::disc(card);
     // A console's cartridge or card, a DOS or Amiga diskette: the thing itself, as far out as a disc would be.
-    if (const auto kind = game_case::kindOf(activePlatformName(card.game), card.game.rom); !game_case::bareDisc(kind)) {
+    const auto platform = game_case::platformOf(card.game);
+    if (const auto kind = game_case::kindOf(platform, card.game.rom); !game_case::bareDisc(kind)) {
+        const float cover_r = cover ? package_look::ratio(cover->bitmap.Get()) : 0.0f;
+        const float poster_r = poster ? package_look::ratio(poster->bitmap.Get()) : 0.0f;
+        const float label_aspect = package_look::mediumLabelAspect(kind);
+        auto* image = package_look::preferCover(cover_r, poster_r, label_aspect, label_aspect >= 0.85f) ? cover : poster;
         const float aspect = media_relief::aspect(kind.shape), longer = 2 * disc.radius * (aspect > 1.2f ? 1.16f : 1.0f);
         const float w = aspect >= 1 ? longer : longer * aspect, h = w / aspect, right = disc.x + disc.radius;
-        drawGameCartridge(D2D1::RectF(right - w, disc.y - h * 0.5f, right, disc.y + h * 0.5f), card.opacity, kind, activePlatformName(card.game), image,
+        drawGameCartridge(D2D1::RectF(right - w, disc.y - h * 0.5f, right, disc.y + h * 0.5f), card.opacity, kind, platform, image,
                           sessionOf(card.game) == SessionState::frozen, card.game.name);
         return;
     }
+    auto* image = package_look::preferSquare(cover ? package_look::ratio(cover->bitmap.Get()) : 0.0f,
+                                             poster ? package_look::ratio(poster->bitmap.Get()) : 0.0f) ? cover : poster;
     auto* scan = index < discs_.size() && discs_[index].bitmap ? &discs_[index] : nullptr;
     const float radius = disc.radius, cx = disc.x, cy = disc.y;
     // The ambient clock pauses spinning when the launcher is idle or not being watched.
@@ -266,9 +275,25 @@ void Renderer::drawCdCase(const GameCard& card, size_t index) {
     brush(gray(0.025f, alpha)); target_->FillRectangle(D2D1::RectF(r.left + 3, r.top + 3, r.left + spine, r.bottom - 3), solid_.Get());
     for (float x = r.left + 5; x < r.left + spine - 3; x += std::max(2.5f, w * 0.005f))
         line(x, r.top + 6, x, r.bottom - 6, gray(0.38f, 0.45f * alpha), 1);
-    auto* image = index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
-    if (image) fillImage(*image, insert, 0, alpha * reveal(*image), sessionOf(card.game) == SessionState::frozen);
-    else {
+    auto* cover = index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
+    auto* poster = index < posters_.size() && posters_[index].bitmap ? &posters_[index] : nullptr;
+    auto* image = package_look::preferSquare(cover ? package_look::ratio(cover->bitmap.Get()) : 0.0f,
+                                             poster ? package_look::ratio(poster->bitmap.Get()) : 0.0f) ? cover : poster;
+    const bool frozen = sessionOf(card.game) == SessionState::frozen;
+    if (image) {
+        const float shown = alpha * reveal(*image);
+        const float iw = insert.right - insert.left, ih = insert.bottom - insert.top;
+        const auto inset = package_look::fit(package_look::ratio(image->bitmap.Get()), iw / std::max(1.0f, ih));
+        if (!inset.x && !inset.y) fillImage(*image, insert, 0, shown, frozen);
+        else {
+            if (!frozen) if (auto* blur = blurredArt(*image)) {
+                const auto source = perspective::cropTo(blur->GetSize(), iw / std::max(1.0f, ih));
+                target_->DrawBitmap(blur, insert, shown * 0.85f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+            }
+            const auto inner = D2D1::RectF(insert.left + iw * inset.x, insert.top + ih * inset.y, insert.right - iw * inset.x, insert.bottom - ih * inset.y);
+            fillImage(*image, inner, 0, shown, frozen, nullptr, true);
+        }
+    } else {
         brush(gray(0.89f, alpha)); target_->FillRectangle(insert, solid_.Get());
         paragraph(card.game.name, insert.left + 20, insert.top + h * 0.35f, insert.right - insert.left - 40, cd_pen_font_.Get(), gray(0.12f, alpha), 3);
     }

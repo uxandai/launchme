@@ -170,12 +170,16 @@ struct Layout {
         for (const auto& id : available) add(id, defaultSize(id), false);
         place(shown, grid_top);
         items = std::move(shown);
-        if (editing && !hidden.empty()) {
+        if (editing) {
             inactive_top = bottom + 18;
             const float start = inactive_top + inactive_caption;
             bottom = start;
-            place(hidden, start);
-            items.insert(items.end(), hidden.begin(), hidden.end());
+            if (!hidden.empty()) {
+                place(hidden, start);
+                items.insert(items.end(), hidden.begin(), hidden.end());
+            } else {
+                bottom = start + 58; // Drop zone so a grabbed widget can be moved down to hide it.
+            }
         }
         if (full && !editing) {
             quick_top = bottom + 22;
@@ -255,8 +259,17 @@ struct Layout {
                 const auto& r = i.box;
                 const float dx = (r.left + r.right) / 2 - fx, dy = (r.top + r.bottom) / 2 - fy;
                 if ((horizontal && dx * horizontal <= 1) || (vertical && dy * vertical <= 1)) continue;
-                const bool overlap = horizontal ? r.top < from.bottom && r.bottom > from.top : r.left < from.right && r.right > from.left;
-                const float score = (overlap ? 0 : 10000) + (horizontal ? std::abs(dx) + std::abs(dy) * 2 : std::abs(dy) + std::abs(dx) * 2);
+                const bool overlap = horizontal ? r.top < from.bottom - 1 && r.bottom > from.top + 1
+                                                : r.left < from.right - 1 && r.right > from.left + 1;
+                if (horizontal && !overlap) continue; // Horizontal never teleports diagonally to another row.
+                float score = 0;
+                if (horizontal) {
+                    const float gap_x = std::max(0.0f, horizontal > 0 ? r.left - from.right : from.left - r.right);
+                    score = gap_x + std::abs(dy) * 0.5f;
+                } else {
+                    const float gap_y = std::max(0.0f, vertical > 0 ? r.top - from.bottom : from.top - r.bottom);
+                    score = (overlap ? 0.0f : 10000.0f) + gap_y * 4.0f + std::abs(dy) * 0.5f + std::abs(dx) * 0.6f;
+                }
                 if (score < best) { best = score; next = i.source; }
             }
         if (next != source || vertical >= 0) return next;

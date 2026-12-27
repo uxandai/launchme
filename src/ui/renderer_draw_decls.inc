@@ -198,7 +198,7 @@ private:
     // Cały obraz tła gry: the whole picture at the top (a wide one) or at the right (a narrow one), its free edge
     // fading from `solid` to `edge`. Nothing: the picture is cropped (off, it fills the screen as it is, or no landscape picture).
     struct ArtworkPlace { D2D1_RECT_F dest{}; bool below = true; float solid = 0, edge = 0; };
-    std::optional<ArtworkPlace> wholeArtwork(ID2D1Bitmap* image, float zoom) const;
+    std::optional<ArtworkPlace> wholeArtwork(ID2D1Bitmap* image, float zoom, CropFocus focus = {}) const;
     static float artworkFall(float t) { return 1.0f - t * t * (3.0f - 2.0f * t); }
     bool pushArtworkFade(const ArtworkPlace& place); // A layer that fades that edge; PopLayer ends it.
     void drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, float opacity, int upscale_slot);
@@ -739,7 +739,7 @@ private:
     void drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_RECT_F front, float yaw, float pitch, float alpha);
     void drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, const big_box::State& state, float alpha, float showcase = 0);
     void drawGameManual();
-    bool caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height);
+    bool caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height, float yaw);
     Cover* manualPage(int page);
     // The renderer's Direct3D device: the swap chain's, a GPU capture's (tests), else none.
     ID3D11Device* device3d() const;
@@ -752,13 +752,15 @@ private:
         game_case::Style style{};
         const void* side_art = nullptr;
         const void* logo = nullptr;
+        const void* hero = nullptr;
+        const void* other_art = nullptr;
         const void* target = nullptr;
-        bool installed = false, frozen = false;
-        std::wstring description, platform;
+        bool installed = false, frozen = false, back_detailed = false;
+        std::wstring description, platform, back_meta;
         float aspect = 0, depth = 0;
         Microsoft::WRL::ComPtr<ID2D1Bitmap> front, back, spine;
         Microsoft::WRL::ComPtr<ID2D1Bitmap1> front1, back1, spine1; // Copies Direct3D samples.
-        uint64_t version = 0;
+        uint64_t version = 0, front_ver = 0, back_ver = 0, spine_ver = 0;
     };
     CaseFaces case_faces_;
     // A printed face on a surface of its own: the renderer's helpers draw on target_, so it is the surface meanwhile.

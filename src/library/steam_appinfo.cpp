@@ -220,26 +220,95 @@ std::optional<std::vector<App>> parse(std::span<const uint8_t> data, const std::
     return std::nullopt;
 }
 
+namespace {
+struct Sources {
+    std::filesystem::path legacy;
+    std::filesystem::file_time_type legacy_mtime{};
+    uintmax_t legacy_size = 0;
+    bool has_legacy = false;
+    struct Shard { std::filesystem::path path; std::filesystem::file_time_type mtime{}; uintmax_t size = 0; };
+    std::vector<Shard> shards;
+    std::filesystem::file_time_type newest_shard{};
+
+    bool preferShards() const { return !shards.empty() && (!has_legacy || newest_shard >= legacy_mtime); }
+};
+
+Sources collectSources(const std::filesystem::path& steam_root) {
+    Sources out;
+    if (steam_root.empty()) return out;
+    std::error_code ec;
+    out.legacy = steam_root / L"appcache" / L"appinfo.vdf";
+    if (std::filesystem::is_regular_file(out.legacy, ec)) {
+        const auto mtime = std::filesystem::last_write_time(out.legacy, ec);
+        const auto size = ec ? 0 : std::filesystem::file_size(out.legacy, ec);
+        if (!ec && size) { out.has_legacy = true; out.legacy_mtime = mtime; out.legacy_size = size; }
+    }
+    ec.clear();
+    const auto shard_dir = steam_root / L"appcache" / L"appinfo";
+    if (std::filesystem::is_directory(shard_dir, ec)) {
+        for (std::filesystem::directory_iterator it(shard_dir, std::filesystem::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            const auto name = it->path().filename().wstring();
+            if (!name.starts_with(L"appinfo_") || !name.ends_with(L".vdf")) continue;
+            std::error_code fec;
+            const auto mtime = std::filesystem::last_write_time(it->path(), fec);
+            const auto size = fec ? 0 : std::filesystem::file_size(it->path(), fec);
+            if (fec || !size) continue;
+            if (out.shards.empty() || mtime > out.newest_shard) out.newest_shard = mtime;
+            out.shards.push_back({it->path(), mtime, size});
+        }
+        std::sort(out.shards.begin(), out.shards.end(), [](const auto& a, const auto& b) { return a.path.filename() < b.path.filename(); });
+    }
+    return out;
+}
+}
+
+uint64_t stamp(const std::filesystem::path& steam_root) {
+    const auto sources = collectSources(steam_root);
+    if (!sources.has_legacy && sources.shards.empty()) return 0;
+    uint64_t hash = 1469598103934665603ULL;
+    const auto mix = [&](uint64_t value) { hash = (hash ^ value) * 1099511628211ULL; };
+    if (sources.preferShards()) {
+        mix(1);
+        for (const auto& s : sources.shards) {
+            for (const wchar_t c : s.path.filename().wstring()) mix(static_cast<uint64_t>(c));
+            mix(static_cast<uint64_t>(s.size));
+            mix(static_cast<uint64_t>(s.mtime.time_since_epoch().count()));
+        }
+    } else if (sources.has_legacy) {
+        mix(2);
+        mix(static_cast<uint64_t>(sources.legacy_size));
+        mix(static_cast<uint64_t>(sources.legacy_mtime.time_since_epoch().count()));
+    }
+    return hash ? hash : 1;
+}
+
 std::optional<std::vector<App>> read(const std::filesystem::path& steam_root, const std::function<bool(uint32_t)>& wanted) {
     if (steam_root.empty()) return std::nullopt;
-    if (auto legacy = parse(bytes(steam_root / L"appcache" / L"appinfo.vdf", 512ull * 1024 * 1024), wanted))
-        return legacy;
-    const auto shard_dir = steam_root / L"appcache" / L"appinfo";
-    std::error_code ec;
-    if (!std::filesystem::is_directory(shard_dir, ec)) return std::nullopt;
-    std::vector<App> combined;
-    bool parsed_any = false;
-    for (std::filesystem::directory_iterator it(shard_dir, std::filesystem::directory_options::skip_permission_denied, ec), end;
-         !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec)) continue;
-        const auto name = it->path().filename().wstring();
-        if (!name.starts_with(L"appinfo_") || !name.ends_with(L".vdf")) continue;
-        if (auto shard = parse(bytes(it->path(), 64ull * 1024 * 1024), wanted)) {
-            parsed_any = true;
-            for (auto& app : *shard) combined.push_back(std::move(app));
+    const auto sources = collectSources(steam_root);
+    const auto readShards = [&]() -> std::optional<std::vector<App>> {
+        if (sources.shards.empty()) return std::nullopt;
+        std::vector<App> combined;
+        bool parsed_any = false;
+        for (const auto& shard_file : sources.shards) {
+            if (auto shard = parse(bytes(shard_file.path, 64ull * 1024 * 1024), wanted)) {
+                parsed_any = true;
+                for (auto& app : *shard) combined.push_back(std::move(app));
+            }
         }
+        return parsed_any ? std::optional(std::move(combined)) : std::nullopt;
+    };
+    const auto readLegacy = [&]() -> std::optional<std::vector<App>> {
+        if (!sources.has_legacy) return std::nullopt;
+        return parse(bytes(sources.legacy, 512ull * 1024 * 1024), wanted);
+    };
+    if (sources.preferShards()) {
+        if (auto sharded = readShards()) return sharded;
+        return readLegacy();
     }
-    return parsed_any ? std::optional(std::move(combined)) : std::nullopt;
+    if (auto legacy = readLegacy()) return legacy;
+    return readShards();
 }
 
 InstallSize installSize(const App& app, GameSystem system) {

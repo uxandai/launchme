@@ -49,11 +49,13 @@ int Launcher::bladeIndex() const {
 }
 blade_layout::Layout Launcher::bladeLayout() const {
     const auto view = renderer_.viewport();
-    return {view.width, view.height, static_cast<int>(categories_.size() + bladePages().size()) + (homeInsideOpen() ? 1 : 0), bladeIndex()};
+    return {view.width, view.height, static_cast<int>(categories_.size() + bladePages().size()) + (homeInsideOpen() ? 1 : 0), bladeIndex(),
+            static_cast<blade_layout::Shape>(settings_.blade_shape)};
 }
 hub_layout::Layout Launcher::hubLayout() const {
     const auto blade = bladeLayout();
     hub_layout::Layout layout{blade.width, blade.height, blade.left(), blade.right()};
+    layout.art = static_cast<hub_layout::Art>(settings_.blades_art);
     if (bladePageOpen()) layout.kind = Kind::board;
     else if (category_ && category_ < categories_.size()) {
         const auto& games = categories_[category_].games;
@@ -284,12 +286,15 @@ bool Launcher::tickBlades(float dt) {
         motion.tabs = std::move(tabs); motion.open = open; motion.progress = 0;
     } else for (size_t i = 0; i < tabs.size(); ++i) { motion.tabs[i].title = tabs[i].title; motion.tabs[i].category = tabs[i].category; }
     if (motion.progress >= 1) return false;
-    motion.progress = std::min(1.0f, motion.progress + dt / 0.42f);
+    motion.progress = std::min(1.0f, motion.progress + dt / 0.34f);
     if (motion.progress >= 1) motion.leaving.reset();
     return true;
 }
 float Launcher::BladeMotion::x(const Tab& tab) const {
-    const float t = 1 - std::pow(1 - std::clamp(progress, 0.0f, 1.0f), 3.0f);
+    // Crisp exponential deceleration: fast decisive glide with a silky settle.
+    const float p = std::clamp(progress, 0.0f, 1.0f);
+    constexpr float norm = 1.0f / (1.0f - 0.001953125f); // 1 / (1 - 2^-9)
+    const float t = p >= 1.0f ? 1.0f : (1.0f - std::pow(2.0f, -9.0f * p)) * norm;
     return tab.from + (tab.to - tab.from) * t;
 }
 
@@ -297,6 +302,7 @@ void Launcher::hubContext(ViewContext& context) {
     if (!bladesActive()) return;
     context.hub = true;
     context.hub_page = hubLayout();
+    context.blade_shape = static_cast<blade_layout::Shape>(settings_.blade_shape);
     context.hub_tabs = settings_.blades_categories;
     context.home_clock = drawer_clock::time(local_time_(), i18n::localeName());
     clock_minute_ = drawer_clock::minute(local_time_());

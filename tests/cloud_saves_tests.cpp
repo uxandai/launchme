@@ -86,6 +86,8 @@ int main() {
     CHECK(gogLocation("<?DOCUMENTS?>", folders).empty() && gogLocation("<?UNKNOWN?>/x", folders).empty() && gogLocation("<?DOCUMENTS?>/..", folders).empty());
     CHECK(epicLocation("{AppData}/../Roaming/Game/{EpicID}", folders, "abc") == user / "AppData" / "Roaming" / "Game" / "abc");
     CHECK(epicLocation("{UserDir}/x/{EpicId}/", folders, "abc") == user / "Documents" / "x" / "abc" && epicLocation("{Nothing}/x", folders, "abc").empty());
+    CHECK(epicLocation("{InstallDir}", folders, "abc").empty());
+    CHECK(epicLocation("{InstallDir}/../unrelated", folders, "abc").empty());
 
     // ---- GOG: two computers ----
     Cloud cloud;
@@ -132,7 +134,15 @@ int main() {
     const auto puts = cloud.puts;
     result = gog_cloud::sync(a, send, never);
     CHECK(result.outcome == Outcome::conflict && result.cloud_time && result.local_time && cloud.puts == puts && get(slot("a", "slot1.dat")) == "from a");
-    a.side = Side::cloud; CHECK(gog_cloud::sync(a, send, never).outcome == Outcome::downloaded && get(slot("a", "slot1.dat")) == "from b"); a.side = Side::automatic;
+    CHECK(!result.revision.empty());
+    a.side = Side::cloud; a.expected_revision = result.revision;
+    put(slot("a", "slot1.dat"), "changed while deciding");
+    result = gog_cloud::sync(a, send, never);
+    CHECK(result.outcome == Outcome::conflict && result.revision != a.expected_revision && !result.revision.empty());
+    CHECK(get(slot("a", "slot1.dat")) == "changed while deciding" && cloud.puts == puts);
+    a.expected_revision = result.revision;
+    CHECK(gog_cloud::sync(a, send, never).outcome == Outcome::downloaded && get(slot("a", "slot1.dat")) == "from b");
+    a.side = Side::automatic; a.expected_revision.clear();
     put(slot("a", "slot1.dat"), "a again"); put(slot("b", "slot1.dat"), "b again"); CHECK(gog_cloud::sync(b, send, never).outcome == Outcome::uploaded);
     a.side = Side::local; CHECK(gog_cloud::sync(a, send, never).outcome == Outcome::uploaded); a.side = Side::automatic;
     CHECK(get(root / "a.state.cloud" / "saves" / "slot1.dat") == "b again"); // The cloud's version is kept beside.
@@ -225,11 +235,19 @@ int main() {
     CHECK(run() == Outcome::synced);
     put(saves / "s.sav", "one"); setFileTime(saves / "s.sav", 100000);
     CHECK(run() == Outcome::uploaded && stored == "one" && run() == Outcome::synced);
+    stored.clear();
+    CHECK(syncEpic("g", "second", "{InstallDir}/Saves", epic, legendary, never).outcome == Outcome::failed && stored.empty());
     stored = "cloud"; stored_time = 200000;
+    CHECK(syncEpic("g", "second", "{InstallDir}/Saves", epic, legendary, never).outcome == Outcome::conflict);
     CHECK(run() == Outcome::downloaded && get(saves / "s.sav") == "cloud");
     CHECK(run() == Outcome::synced && stored == "cloud"); // Its files are newer now, yet nobody played.
     put(saves / "s.sav", "mine"); setFileTime(saves / "s.sav", 300000); stored = "theirs"; stored_time = 400000;
+    result = syncEpic("g", "me", "{InstallDir}/Saves", epic, legendary, never);
+    CHECK(result.outcome == Outcome::conflict && !result.revision.empty() && get(saves / "s.sav") == "mine" && stored == "theirs");
+    epic.side = Side::local; epic.expected_revision = result.revision;
+    stored_time += 120;
     CHECK(run() == Outcome::conflict && get(saves / "s.sav") == "mine" && stored == "theirs");
+    epic.expected_revision.clear();
     epic.side = Side::cloud; breaks = true; CHECK(run() == Outcome::failed && get(saves / "s.sav") == "mine"); // Cut short: put back.
     breaks = false; CHECK(run() == Outcome::downloaded && get(saves / "s.sav") == "theirs");
     CHECK(syncEpic("g", "me", "", epic, legendary, never).outcome == Outcome::unsupported);

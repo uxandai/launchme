@@ -127,7 +127,7 @@ struct Layout {
     float side = 0.40f; // The left part of the card.
     bool wide = false;  // State::wide.
 
-    static constexpr float button_height = 52, button_gap = 12, row_gap = 8;
+    static constexpr float button_height = 50, button_gap = 12, row_gap = 8;
     float margin() const { return std::clamp(width * 0.07f, 40.0f, 124.0f); }
 
     // ---- The game's page ----
@@ -194,11 +194,25 @@ struct Layout {
         return lines ? static_cast<float>(lines) * (button_height + button_gap) - button_gap : 0;
     }
 
-    // Status and progress bar: beneath the page's buttons, above the card's.
+    // Status and progress bar: beneath the page's buttons, or as a compact card directly under the panel's rows.
+    float statusHeight(const State& state) const {
+        if (!state.panel()) return textHeight(state.status, textRight() - contentLeft(), 7.6f, 22, 3) + (state.progress != -1 ? 24.0f : 2.0f);
+        if (state.progress != -1) return 74.0f;
+        if (state.brief) return 44.0f;
+        const float lines = textHeight(state.status, formRight() - formLeft() - 64, 7.8f, 22, 2);
+        return std::clamp(lines + 26.0f, 48.0f, 68.0f);
+    }
     Rect status(const State& state) const {
-        if (state.panel()) { const float bottom = panel().bottom - 32 - buttonsHeight(state) - 20; return {formLeft(), bottom - (state.brief ? 30 : 74), formRight(), bottom}; }
+        if (state.panel()) {
+            const float h = statusHeight(state);
+            const float limit = panel().bottom - 32 - buttonsHeight(state) - 16;
+            const float rows_end = state.rows.empty() ? panel().top + 126
+                : panel().top + 126 + static_cast<float>(state.rows.size()) * (rowHeight(state) + row_gap) - row_gap;
+            const float top = std::min(rows_end + 12.0f, limit - h);
+            return {formLeft(), top, formRight(), top + h};
+        }
         const float top = buttonsTop() + buttonsHeight(state) + 18;
-        return {contentLeft(), top, textRight(), top + textHeight(state.status, textRight() - contentLeft(), 7.6f, 22, 3) + (state.progress != -1 ? 24.0f : 2.0f)};
+        return {contentLeft(), top, textRight(), top + statusHeight(state)};
     }
     // With its steps on it the card says all of this under them.
     bool hasStatus(const State& state) const { return !(state.panel() && !state.steps.empty()) && (!state.status.empty() || state.progress != -1); }
@@ -216,7 +230,10 @@ struct Layout {
     // ---- Rows ----
     float rowHeight(const State& state) const { return state.stage == Stage::files || state.stage == Stage::settings ? 78.0f : 60.0f; }
     Rect list(const State& state) const {
-        if (state.panel()) return {formLeft(), panel().top + 126, formRight(), hasStatus(state) ? status(state).top - 12 : panel().bottom - 32 - buttonsHeight(state) - 20};
+        if (state.panel()) {
+            const float limit = panel().bottom - 32 - buttonsHeight(state) - 16 - (hasStatus(state) ? statusHeight(state) + 12 : 0);
+            return {formLeft(), panel().top + 126, formRight(), limit};
+        }
         const auto d = description(state);
         return {d.left, d.bottom + 22, d.right, height - 76}; // Clear of the button hints.
     }

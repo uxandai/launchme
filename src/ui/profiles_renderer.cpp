@@ -37,18 +37,6 @@ void Renderer::drawSignIn() {
                 target_->FillRectangle(screen, solid_.Get());
             }
         }
-        if (view->tv) { // A slow light behind the chosen one.
-            const auto chosen = view->pin ? layout.face() : layout.person(view->selected);
-            const auto centre = D2D1::Point2F((chosen.left + chosen.right) * 0.5f, (chosen.top + chosen.bottom) * 0.5f);
-            const float radius = height * (0.62f + 0.03f * std::sin(view->time * 0.8f));
-            const auto accent = view->accent ? D2D1::ColorF(view->accent) : D2D1::ColorF(uiAccent().r, uiAccent().g, uiAccent().b);
-            const D2D1_GRADIENT_STOP stops[]{{0, D2D1::ColorF(accent.r, accent.g, accent.b, (0.30f - 0.18f * view->backdrop) * alpha)}, {1, D2D1::ColorF(accent.r, accent.g, accent.b, 0)}};
-            ComPtr<ID2D1GradientStopCollection> collection;
-            ComPtr<ID2D1RadialGradientBrush> glow;
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 2, collection.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(centre, {}, radius, radius), collection.Get(), glow.GetAddressOf())))
-                target_->FillRectangle(screen, glow.Get());
-        }
     }
     const OwnColours own(*this, view->tv || own_colours_); // Tryb TV's screen is dark in either look; the window's panel follows it.
     if (!view->tv) {
@@ -72,19 +60,16 @@ void Renderer::drawSignIn() {
             const auto& person = view->people[static_cast<size_t>(i)];
             const auto r = layout.person(i);
             const bool chosen = i == view->selected, over = i == view->hover;
+            const float f = i < static_cast<int>(view->person_focus.size()) ? view->person_focus[static_cast<size_t>(i)] : (chosen ? 1.0f : over ? 0.55f : 0.0f);
             const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
-            const float half = layout.disc() * 0.5f * (chosen ? 1.06f : over ? 1.02f : 0.94f);
-            if (!chosen && !over && view->backdrop > 0) { // Dimmed, not see-through: a wallpaper is behind.
-                brush(D2D1::ColorF(0.03f, 0.035f, 0.05f, view->backdrop * alpha));
+            const float half = layout.disc() * 0.5f * std::lerp(0.94f, 1.06f, f);
+            if (f < 0.99f && view->backdrop > 0) { // Dimmed, not see-through: a wallpaper is behind.
+                brush(D2D1::ColorF(0.03f, 0.035f, 0.05f, view->backdrop * alpha * (1.0f - f)));
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), half, half), solid_.Get());
             }
-            drawAvatar(person.avatar, D2D1::RectF(cx - half, cy - half, cx + half, cy + half), alpha * (chosen || over ? 1.0f : 0.72f));
-            if (chosen) {
-                brush(uiAccent(alpha));
-                target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), half + 6, half + 6), solid_.Get(), 3);
-            }
+            drawAvatar(person.avatar, D2D1::RectF(cx - half, cy - half, cx + half, cy + half), alpha * std::lerp(0.72f, 1.0f, f));
             const float name_y = r.bottom + (view->tv ? 34.0f : 24.0f);
-            centred(person.name, cx, name_y, layout.pitch() - 8, name_font, gray(chosen ? 0.98f : 0.72f, alpha));
+            centred(person.name, cx, name_y, layout.pitch() - 8, name_font, gray(std::lerp(0.72f, 0.98f, f), alpha));
             if (!person.note.empty()) centred(person.note, cx, name_y + (view->tv ? 26.0f : 18.0f), layout.pitch() - 8, note_font, gray(0.55f, alpha));
             if (person.pin) { // A lock on a disc of its own, clear of the ring.
                 const float x = cx + half * 0.74f, y = cy + half * 0.74f, size = view->tv ? 19.0f : 12.0f;
@@ -92,6 +77,15 @@ void Renderer::drawSignIn() {
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), size, size), solid_.Get());
                 desktopGlyph(L'\uE72E', x, y, size, gray(0.95f, alpha));
             }
+        }
+        // Smoothly gliding accent ring around the selected profile circle.
+        if (!view->people.empty()) {
+            const auto r = layout.person(std::clamp(view->selected, 0, static_cast<int>(view->people.size()) - 1));
+            const float rx = view->ring_valid ? view->ring_x : (r.left + r.right) * 0.5f;
+            const float ry = view->ring_valid ? view->ring_y : (r.top + r.bottom) * 0.5f;
+            const float ring_r = layout.disc() * 0.5f * 1.06f + 6.0f;
+            brush(uiAccent(alpha));
+            target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(rx, ry), ring_r, ring_r), solid_.Get(), 3.0f);
         }
         if (!view->message.empty())
             centred(view->message, middle, layout.person(static_cast<int>(view->people.size()) - 1).bottom + (view->tv ? 110.0f : 72.0f), width - 80, note_font, gray(0.8f, alpha));
@@ -119,11 +113,19 @@ void Renderer::drawSignIn() {
         const bool chosen = i == view->key, over = i == view->hover_key;
         const float round = layout.keySize() * 0.5f;
         desktopFill(r, round, gray(1, (chosen ? 0.20f : over ? 0.14f : 0.08f) * alpha));
-        if (chosen) desktopStroke({r.left - 3, r.top - 3, r.right + 3, r.bottom + 3}, round + 3, uiAccent(alpha));
         const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
         const float glyph_size = view->tv ? 22.0f : 16.0f;
         if (i == sign_in::key_erase) desktopGlyph(view->typed ? L'\uE750' : L'\uE72B', cx, cy, glyph_size, gray(0.9f, alpha));
         else if (i == sign_in::key_accept) desktopGlyph(L'\uE73E', cx, cy, glyph_size, gray(0.9f, alpha));
         else centred(std::to_wstring(sign_in::digitOf(i)), cx, cy, layout.keySize(), view->tv ? category_font_.Get() : menu_font_.Get(), gray(0.97f, alpha));
+    }
+    // Smoothly gliding accent ring around the focused PIN key circle.
+    {
+        const auto r = layout.key(std::clamp(view->key, 0, sign_in::key_count - 1));
+        const float rx = view->ring_valid ? view->ring_x : (r.left + r.right) * 0.5f;
+        const float ry = view->ring_valid ? view->ring_y : (r.top + r.bottom) * 0.5f;
+        const float ring_r = layout.keySize() * 0.5f + 3.0f;
+        brush(uiAccent(alpha));
+        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(rx, ry), ring_r, ring_r), solid_.Get(), 2.5f);
     }
 }

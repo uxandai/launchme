@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-bool Launcher::friendsWanted() const { return friends_open_ || (device_popup_ && device_popup_->friends) || static_cast<int64_t>(unix_time::now()) < phone_.friends_until; }
+bool Launcher::friendsWanted() const { return friends_open_ || (device_popup_ && device_popup_->friends) || (bladesActive() && blade_page_ == places::Page::friends) || static_cast<int64_t>(unix_time::now()) < phone_.friends_until; }
 
 void Launcher::openFriendsPopup() {
     if (!profileMay(profiles::Action::friends)) return;

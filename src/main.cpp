@@ -347,6 +347,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             if (wparam != VK_F8 && wparam != VK_F11) { app->noteUserInput(); app->noteDesktopInput(); }
             if ((wparam == VK_RETURN || wparam == VK_SPACE) && !(lparam & (1LL << 30))) app->notePress();
             if (app->screenshotsRecordKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
+            if (wparam == VK_F9 && (GetKeyState(VK_SHIFT) & 0x8000) && !(lparam & (1LL << 30))) { app->toggleLauncherFps(); return 0; }
             // The topmost modal layer (exit prompt, power menu, walkthrough, dialogs) takes the key first.
             if (app->modalKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             // A friend's conversation in the drawer: its field takes the keys (Tab, F8, F11 and the Guide stay global).
@@ -394,36 +395,38 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             // A/D double as Left/Right, except where letters are text (search fields, and the
             // library screen, where typing opens its search).
             else if (wparam == VK_LEFT || (wparam == 'A' && !app->searching() && !app->artworkOpen() && !app->libraryTypeAhead() && !app->editingSecret())) {
-                if (app->settingsOpen()) app->settingsAdjust(-1);
+                if (app->friendsOpen()) app->navigate(-1);
+                else if (app->settingsOpen()) app->settingsAdjust(-1);
                 else if (app->quickOpen()) app->quickMove(-1);
                 else if (app->categoryMenuOpen()) app->categoryMenuHorizontal(-1, (lparam & (1LL << 30)) != 0);
                 else app->navigate(-1);
             }
             else if (wparam == VK_RIGHT || (wparam == 'D' && !app->searching() && !app->artworkOpen() && !app->libraryTypeAhead() && !app->editingSecret())) {
-                if (app->settingsOpen()) app->settingsAdjust(1);
+                if (app->friendsOpen()) app->navigate(1);
+                else if (app->settingsOpen()) app->settingsAdjust(1);
                 else if (app->quickOpen()) app->quickMove(1);
                 else if (app->categoryMenuOpen()) app->categoryMenuHorizontal(1, (lparam & (1LL << 30)) != 0);
                 else app->navigate(1);
             }
-            else if (wparam == VK_DOWN) {
-                if (app->settingsOpen() && (GetKeyState(VK_SHIFT) & 0x8000)) app->settingsReorder(1);
+            else if (wparam == VK_DOWN || (wparam == 'S' && app->friendsOpen() && !app->friendChatOpen() && !app->searching())) {
+                if (app->friendsOpen()) app->friendsMove(1);
+                else if (app->settingsOpen() && (GetKeyState(VK_SHIFT) & 0x8000)) app->settingsReorder(1);
                 else if ((GetKeyState(VK_CONTROL) & 0x8000) && app->jumpLibraryLetter(1)) {}
-                else if (app->friendsOpen()) app->friendsMove(1);
                 else if (app->categoryMenuOpen()) app->categoryMenuMove(1);
                 else if (app->menuOpen()) app->menuMove(1);
                 else app->changeCategory(1);
-            } else if (wparam == VK_UP) {
-                if (app->settingsOpen() && (GetKeyState(VK_SHIFT) & 0x8000)) app->settingsReorder(-1);
+            } else if (wparam == VK_UP || (wparam == 'W' && app->friendsOpen() && !app->friendChatOpen() && !app->searching())) {
+                if (app->friendsOpen()) app->friendsMove(-1);
+                else if (app->settingsOpen() && (GetKeyState(VK_SHIFT) & 0x8000)) app->settingsReorder(-1);
                 else if ((GetKeyState(VK_CONTROL) & 0x8000) && app->jumpLibraryLetter(-1)) {}
-                else if (app->friendsOpen()) app->friendsMove(-1);
                 else if (app->categoryMenuOpen()) app->categoryMenuMove(-1);
                 else if (app->menuOpen()) app->menuMove(-1);
                 else app->changeCategory(-1);
             } else if (wparam == VK_SPACE && !app->searching() && !app->artworkOpen() && !app->libraryScreen()) { // Not a pick in the library.
                 if (lparam & (1LL << 30)) return 0;
-                if (app->settingsOpen()) app->settingsActivate();
+                if (app->friendsOpen()) app->friendsAccept();
+                else if (app->settingsOpen()) app->settingsActivate();
                 else if (app->quickOpen()) app->quickAccept();
-                else if (app->friendsOpen()) app->friendsAccept();
                 else if (app->categoryMenuOpen()) app->categoryMenuAccept();
                 else if (app->menuOpen()) app->menuAccept();
                 else app->accept();
@@ -436,14 +439,16 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (wparam == VK_F5 && app->settingsOpen()) { app->saveSettings(); app->retryStore(); }
             else if (wparam == VK_F5) app->retryStore();
             else {
-                const bool qe_shoulder = (app->qeCategories() || app->settingsIconsOnTop()) && !app->desktopMode() && !app->searching() &&
+                const bool qe_shoulder = (app->qeCategories() || app->settingsIconsOnTop() || (app->friendsOpen() && app->panelCombined())) && !app->desktopMode() && !app->searching() &&
                                          !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen() &&
                                          !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000);
                 const bool shoulder_prev = wparam == VK_PRIOR || (qe_shoulder && wparam == 'Q');
                 const bool shoulder_next = wparam == VK_NEXT || (qe_shoulder && wparam == 'E');
                 const bool shoulder = shoulder_prev || shoulder_next;
                 const int shoulder_dir = shoulder_prev ? -1 : 1;
-                if (shoulder && app->friendsOpen() && app->panelCombined() && !app->friendChatOpen()) { if (!(lparam & (1LL << 30))) app->panelStep(shoulder_dir); }
+                if (shoulder && app->friendsOpen()) {
+                    if (app->panelCombined() && !app->friendChatOpen() && !(lparam & (1LL << 30))) app->panelStep(shoulder_dir);
+                }
                 else if (shoulder && app->mainTabsReady()) {
                     if (GetKeyState(VK_CONTROL) & 0x8000) app->mainCategoryStep(shoulder_dir);
                     else if (!(lparam & (1LL << 30))) app->mainTabStep(shoulder_dir);
@@ -453,6 +458,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 else if (shoulder_prev && app->artworkOpen()) app->artworkPage(-1);
                 else if (shoulder_next && app->artworkOpen()) app->artworkPage(1);
                 else if (shoulder && app->settingsOpen()) app->settingsShoulder(shoulder_dir);
+                else if (shoulder && app->downloadsOpen() && app->downloadsHasMultipleDrives()) app->downloadsCycleStorage(shoulder_dir);
                 else if (shoulder && app->storeTabsShown()) app->switchStoreTab(shoulder_dir);
                 else if (shoulder && app->finderShown() && !app->friendsOpen()) app->finderGroupStep(shoulder_dir);
                 else if (shoulder && (GetKeyState(VK_SHIFT) & 0x8000) && app->jumpLibraryLetter(shoulder_dir)) {}
@@ -560,7 +566,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (app->cropOpen()) app->changeCategory(step);
             else if (app->devicesOpen()) app->deviceWheel(static_cast<float>(point.x), step);
             else if (app->artworkOpen()) app->artworkWheel(static_cast<float>(point.x), step);
-            else if (app->settingsOpen()) app->settingsWheel(static_cast<float>(point.x), step);
+            else if (app->settingsOpen()) app->settingsWheel(static_cast<float>(point.x), static_cast<float>(point.y), step);
             else if (app->friendsOpen() && app->overFriends(static_cast<float>(point.x))) app->scrollFriends(step);
             else if (app->categoryMenuOpen()) app->scrollCategoryMenu(step);
             else if (app->menuOpen() && app->menuDialog()) app->menuMove(step); // Duże menu gry scrolls.
@@ -648,6 +654,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     DWORD updated_from = 0;
     int argument_count = 0;
     if (auto** arguments = CommandLineToArgvW(GetCommandLineW(), &argument_count)) {
+        // Only Setup requests the handoff. Explorer starts a plain instance, before any
+        // profile, single-instance lock or application window is opened in this process.
+        if (argument_count == 2 && std::wstring_view(arguments[1]) == L"--from-setup" &&
+            SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
+            const bool started = app_identity::startFromDesktop();
+            CoUninitialize();
+            if (started) { LocalFree(arguments); return 0; }
+            // A machine without Explorer still gets the normal startup below.
+        }
         for (int i = 1; i < argument_count; ++i) {
             if (std::wstring_view(arguments[i]).starts_with(L"--jump=")) jump = arguments[i] + 7;
             else if (std::wstring_view(arguments[i]).starts_with(L"--after-update=")) updated_from = static_cast<DWORD>(_wtoi(arguments[i] + 15));

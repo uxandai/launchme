@@ -66,7 +66,7 @@ namespace achievement_toast { struct View; }
 
 class Renderer {
 public:
-    bool initialize(HWND hwnd, bool layered = false);
+    bool initialize(HWND hwnd, bool layered = false, bool composition = false);
     bool paintOverlay(const ViewContext& context);
     bool paintHud(const ViewContext& context); // The pinned widgets, small, in a corner of the game's screen.
     bool paintAchievementToast(const achievement_toast::View& toast); // An unlocked achievement over the game.
@@ -167,6 +167,7 @@ public:
     float desktopSheetHeight() const { return desktop_sheet_height_; }
     void armDesktopBackdrop() { desktop_backdrop_armed_ = true; } // The next library frame is kept.
     bool hasDesktopBackdrop() const { return desktop_backdrop_ && desktop_backdrop_fresh_; }
+    bool hasEditorScene() const { return editor_scene_ != nullptr; }
     // The caret index nearest to x (DIPs from where the text starts) in a desktop field's text.
     size_t desktopCaretAt(const std::wstring& value, float x, bool title_font);
     void resetCovers(size_t count, bool preserve_background = true);

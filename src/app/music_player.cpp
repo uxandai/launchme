@@ -1047,6 +1047,7 @@ void Launcher::musicPlayTrackIndex(int index, double start_pos) {
         music_.active_stream_yt_id == next_track.youtube_id &&
         audio_.soundtrackActive() && !music_.buffering) {
         music_.playing_index = index;
+        if (drawer_page_.page == drawer_page::Page::music) drawerPageRepaint();
         const double target = start_pos > 0.0 ? start_pos : next_track.start_sec;
         music_.track_duration = next_track.duration > 0.0 ? next_track.duration : music_.track_duration;
         audio_.setSoundtrackUserPaused(false);
@@ -1060,6 +1061,7 @@ void Launcher::musicPlayTrackIndex(int index, double start_pos) {
     music_.playing_index = index;
     music_.active_stream_yt_id.clear();
     music_.active = true;
+    if (drawer_page_.page == drawer_page::Page::music) drawerPageRepaint();
     music_.buffering = true;
     music_.bar_dismissed = false;
     music_.track_duration = next_track.duration;
@@ -1453,6 +1455,7 @@ void Launcher::musicStop() {
     music_.active = false;
     music_.buffering = false;
     music_.playing_index = -1;
+    if (drawer_page_.page == drawer_page::Page::music) drawerPageRepaint();
     music_.active_stream_yt_id.clear();
     music_.spectrum.fill(0.0f);
     audio_.setSoundtrackUserPaused(false);
@@ -1535,6 +1538,7 @@ void Launcher::musicToggleShuffle() {
             if (it != music_.play_order.end()) std::iter_swap(music_.play_order.begin(), it);
         }
     }
+    if (drawer_page_.page == drawer_page::Page::music) drawerPageRepaint();
     musicCancelPrebuffer();
     if (music_.active && !music_.buffering) musicPrefetchNext();
     musicSaveSession(true);

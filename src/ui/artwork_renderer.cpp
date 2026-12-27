@@ -26,7 +26,7 @@ void Renderer::setArtworkThumbnail(size_t index, ImageBytes bytes, bool logo) {
 // A type drawn as a small picture in its own proportions, fitted in the rectangle (the "Z dysku" board, the lists).
 void Renderer::drawKindIllustration(ArtworkKind kind, float left, float top, float right, float bottom, bool lit) {
     const float aspect = kind == ArtworkKind::hero ? 2.4f : kind == ArtworkKind::landscape ? 920.0f / 430.0f : kind == ArtworkKind::poster ? 2.0f / 3.0f :
-                         kind == ArtworkKind::logo ? 2.2f : 1.0f;
+                         kind == ArtworkKind::scan ? 0.78f : kind == ArtworkKind::logo ? 2.2f : 1.0f;
     const float room_w = right - left, room_h = bottom - top;
     float w = std::min(room_w, room_h * aspect), h = w / aspect;
     const float x = (left + right - w) * 0.5f, y = (top + bottom - h) * 0.5f;
@@ -43,7 +43,12 @@ void Renderer::drawKindIllustration(ArtworkKind kind, float left, float top, flo
     const auto shape = D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), radius, radius);
     brush(body); target_->FillRoundedRectangle(shape, solid_.Get());
     brush(edge); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.5f);
-    if (kind == ArtworkKind::logo) { // Two bars of lettering.
+    if (kind == ArtworkKind::scan) { // Box spine strip on left + top header bar.
+        const float sp = std::max(5.0f, w * 0.16f);
+        brush(edge);
+        target_->DrawLine(D2D1::Point2F(x + sp, y + 1.5f), D2D1::Point2F(x + sp, y + h - 1.5f), solid_.Get(), 1.2f);
+        target_->DrawLine(D2D1::Point2F(x + sp, y + h * 0.18f), D2D1::Point2F(x + w - 1.5f, y + h * 0.18f), solid_.Get(), 1.2f);
+    } else if (kind == ArtworkKind::logo) { // Two bars of lettering.
         const float bar = h * 0.14f;
         for (float row : {0.30f, 0.58f}) {
             const float by = y + h * row, bw = w * (row < 0.4f ? 0.62f : 0.40f), bx = x + (w - bw) * 0.5f;

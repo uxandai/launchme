@@ -105,6 +105,8 @@ struct Game {
     // client's catalog (library/battlenet_art.hpp).
     SharedText store_tall_art, store_wide_art, store_logo_art;
     bool epic_managed = false;
+    SharedText epic_installer; // Local installation marker, independent of connected accounts.
+    SharedText epic_player;    // Bound to one operation, including its pre/post-game saves.
     bool extras = false; // Installed by Launchme from Epic or GOG, and it may have optional parts (Dodatki).
     bool openbnet_managed = false; // Native Windows installer, including resumable games.
     // Xbox account games (store/xbox_account.hpp): the Store product ID (BigId) and whether its PC

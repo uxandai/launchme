@@ -11,6 +11,16 @@
 using Microsoft::WRL::ComPtr;
 
 namespace {
+using CreateDCompDeviceFn = HRESULT(WINAPI*)(IDXGIDevice*, REFIID, void**);
+CreateDCompDeviceFn loadDCompCreate() {
+    static CreateDCompDeviceFn fn = []() -> CreateDCompDeviceFn {
+        HMODULE mod = GetModuleHandleW(L"dcomp.dll");
+        if (!mod) mod = LoadLibraryW(L"dcomp.dll");
+        return mod ? reinterpret_cast<CreateDCompDeviceFn>(GetProcAddress(mod, "DCompositionCreateDevice")) : nullptr;
+    }();
+    return fn;
+}
+
 HRESULT createDevice(D3D_DRIVER_TYPE type, UINT flags, ComPtr<ID3D11Device>& device, ComPtr<ID3D11DeviceContext>& context) {
     static constexpr D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1,
                                                    D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_9_3, D3D_FEATURE_LEVEL_9_2, D3D_FEATURE_LEVEL_9_1};
@@ -71,11 +81,58 @@ bool SwapChainTarget::create(ID2D1Factory* factory, HWND window, UINT width, UIN
     return true;
 }
 
+bool SwapChainTarget::compositionSupported() { return loadDCompCreate() != nullptr; }
+
+bool SwapChainTarget::createComposition(ID2D1Factory* factory, HWND window, UINT width, UINT height) {
+    reset();
+    const auto create_dcomp = loadDCompCreate();
+    ComPtr<ID2D1Factory1> factory1;
+    if (!create_dcomp || !factory || !window || FAILED(factory->QueryInterface(IID_PPV_ARGS(factory1.GetAddressOf())))) return false;
+    constexpr UINT bgra = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    if (FAILED(createDevice(D3D_DRIVER_TYPE_HARDWARE, bgra, device3d_, immediate_)) &&
+        FAILED(createDevice(D3D_DRIVER_TYPE_WARP, bgra, device3d_, immediate_))) { reset(); return false; }
+    ComPtr<IDXGIDevice1> dxgi;
+    ComPtr<IDXGIAdapter> adapter;
+    ComPtr<IDXGIFactory2> dxgi_factory;
+    if (FAILED(device3d_.As(&dxgi)) || FAILED(dxgi->GetAdapter(adapter.GetAddressOf())) ||
+        FAILED(adapter->GetParent(IID_PPV_ARGS(dxgi_factory.GetAddressOf()))) ||
+        FAILED(factory1->CreateDevice(dxgi.Get(), device2d_.GetAddressOf())) ||
+        FAILED(device2d_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, context_.GetAddressOf()))) { reset(); return false; }
+    DXGI_SWAP_CHAIN_DESC1 description{};
+    description.Width = std::max(1u, width);
+    description.Height = std::max(1u, height);
+    description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    description.SampleDesc = {1, 0};
+    description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    description.BufferCount = 2;
+    description.Scaling = DXGI_SCALING_STRETCH;
+    description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    description.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+    if (FAILED(dxgi_factory->CreateSwapChainForComposition(device3d_.Get(), &description, nullptr, swap_chain_.GetAddressOf()))) {
+        description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+        if (FAILED(dxgi_factory->CreateSwapChainForComposition(device3d_.Get(), &description, nullptr, swap_chain_.GetAddressOf()))) {
+            reset();
+            return false;
+        }
+    }
+    if (FAILED(create_dcomp(dxgi.Get(), IID_PPV_ARGS(dcomp_device_.GetAddressOf()))) ||
+        FAILED(dcomp_device_->CreateTargetForHwnd(window, TRUE, dcomp_target_.GetAddressOf())) ||
+        FAILED(dcomp_device_->CreateVisual(dcomp_visual_.GetAddressOf())) ||
+        FAILED(dcomp_visual_->SetContent(swap_chain_.Get())) ||
+        FAILED(dcomp_target_->SetRoot(dcomp_visual_.Get())) ||
+        FAILED(dcomp_device_->Commit())) { reset(); return false; }
+    composition_ = true;
+    context_->SetDpi(96, 96);
+    if (!bindBackBuffer()) { reset(); return false; }
+    return true;
+}
+
 bool SwapChainTarget::bindBackBuffer() {
     ComPtr<IDXGISurface> surface;
     // The swap chain's buffers are no shader input: drawn into and copied from, never drawn.
+    const auto alpha = composition_ ? D2D1_ALPHA_MODE_PREMULTIPLIED : D2D1_ALPHA_MODE_IGNORE;
     const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                                                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
+                                                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, alpha), 96, 96);
     if (FAILED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(surface.GetAddressOf()))) ||
         FAILED(context_->CreateBitmapFromDxgiSurface(surface.Get(), &properties, back_buffer_.ReleaseAndGetAddressOf()))) return false;
     context_->SetTarget(back_buffer_.Get());
@@ -85,6 +142,13 @@ bool SwapChainTarget::bindBackBuffer() {
 void SwapChainTarget::reset() {
     if (context_) context_->SetTarget(nullptr);
     back_buffer_.Reset();
+    dcomp_visual_.Reset();
+    dcomp_target_.Reset();
+    dcomp_device_.Reset();
+#ifdef LAUNCHME_UI_TEST
+    test_readback_.Reset();
+    test_w_ = test_h_ = 0;
+#endif
     context_.Reset();
     swap_chain_.Reset();
     device2d_.Reset();
@@ -94,7 +158,7 @@ void SwapChainTarget::reset() {
     if (frame_latency_) { CloseHandle(frame_latency_); frame_latency_ = nullptr; }
     missed_waits_ = 0;
     flags_ = 0;
-    tearing_ = protected_ = false;
+    tearing_ = protected_ = composition_ = false;
 }
 
 bool SwapChainTarget::resize(UINT width, UINT height) {
@@ -102,9 +166,14 @@ bool SwapChainTarget::resize(UINT width, UINT height) {
     // ResizeBuffers needs every reference to the old buffers gone, the device context's too.
     context_->SetTarget(nullptr);
     back_buffer_.Reset();
+#ifdef LAUNCHME_UI_TEST
+    test_readback_.Reset();
+    test_w_ = test_h_ = 0;
+#endif
     immediate_->OMSetRenderTargets(0, nullptr, nullptr);
     immediate_->Flush();
     if (FAILED(swap_chain_->ResizeBuffers(0, std::max(1u, width), std::max(1u, height), DXGI_FORMAT_UNKNOWN, flags_))) return false;
+    if (dcomp_device_) dcomp_device_->Commit();
     return bindBackBuffer();
 }
 
@@ -115,10 +184,42 @@ void SwapChainTarget::waitForFrame(DWORD timeout_ms) {
 
 HRESULT SwapChainTarget::present(bool immediate) {
     if (!swap_chain_) return E_POINTER;
-    const HRESULT shown = swap_chain_->Present(immediate ? 0 : 1, immediate && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+#ifdef LAUNCHME_UI_TEST
+    if (composition_ && device3d_ && immediate_) {
+        ComPtr<ID3D11Texture2D> back;
+        if (SUCCEEDED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(back.GetAddressOf())))) {
+            D3D11_TEXTURE2D_DESC desc{};
+            back->GetDesc(&desc);
+            if (!test_readback_ || test_w_ != desc.Width || test_h_ != desc.Height) {
+                test_readback_.Reset();
+                D3D11_TEXTURE2D_DESC stage = desc;
+                stage.Usage = D3D11_USAGE_STAGING;
+                stage.BindFlags = 0;
+                stage.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                stage.MiscFlags = 0;
+                if (SUCCEEDED(device3d_->CreateTexture2D(&stage, nullptr, test_readback_.GetAddressOf()))) {
+                    test_w_ = desc.Width; test_h_ = desc.Height;
+                }
+            }
+            if (test_readback_) immediate_->CopyResource(test_readback_.Get(), back.Get());
+        }
+    }
+#endif
+    const HRESULT shown = swap_chain_->Present(immediate ? 0 : 1, !composition_ && immediate && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
     // Occluded (minimized, a locked screen) and the like are no failures: the next frame tries again.
     return shown == DXGI_ERROR_DEVICE_REMOVED || shown == DXGI_ERROR_DEVICE_RESET || shown == DXGI_ERROR_DEVICE_HUNG ? shown : S_OK;
 }
+
+#ifdef LAUNCHME_UI_TEST
+int SwapChainTarget::readAlpha(int x, int y) const {
+    if (!test_readback_ || !immediate_ || x < 0 || y < 0 || static_cast<UINT>(x) >= test_w_ || static_cast<UINT>(y) >= test_h_) return -1;
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(immediate_->Map(test_readback_.Get(), 0, D3D11_MAP_READ, 0, &mapped)) || !mapped.pData) return -1;
+    const int alpha = static_cast<const uint8_t*>(mapped.pData)[static_cast<size_t>(y) * mapped.RowPitch + static_cast<size_t>(x) * 4 + 3];
+    immediate_->Unmap(test_readback_.Get(), 0);
+    return alpha;
+}
+#endif
 
 void SwapChainTarget::protectForVideo() {
     if (protected_ || !device3d_) return;

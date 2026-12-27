@@ -24,6 +24,9 @@ struct View {
     bool opaque = false; // At the start: nothing of the last person's launcher shows through.
     float alpha = 1, pick = 0; // pick: 0 the row of people … 1 the PIN pad.
     float time = 0;
+    float ring_x = 0, ring_y = 0;
+    bool ring_valid = false;
+    std::vector<float> person_focus;
     float wrong = -1;    // Seconds since a wrong PIN.
     int wrong_dots = 0;  // How many digits it had.
     bool refused = false; // The message says that the PIN was not taken.

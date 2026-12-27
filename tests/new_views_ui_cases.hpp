@@ -223,6 +223,12 @@ int LauncherUiTest::newViews(HWND window) {
         answer(plugins::Job::Kind::command, R"({"close":true,"changed":true,"message":"Backlog: Gram"})"); settle();
         if (!app.catalogShown() || app.cards_.size() != 2) return 26046; // Back in the list the game's menu was opened in.
         app.openDetails(app.public_library_[0]); settle(); pictures();
+        // The picker is present even before assigning a status and never duplicates an existing badge.
+        const auto unset = app.pluginPills(app.public_library_[1]);
+        if (unset.size() != 1 || unset.front().badge->label != L"Backlog" || !app.pluginBadges(app.public_library_[1]).empty()) return 260921;
+        app.plugins_.plugins.back().enabled = false;
+        if (!app.pluginPills(app.public_library_[1]).empty()) return 260922;
+        app.plugins_.plugins.back().enabled = true;
         const auto shown = app.modBadges(app.public_library_[0]);
         if (shown.empty() || shown.front().text != L"Backlog: Gram" || shown.front().icon != plugins::icons::find("play")) return 26048;
         app.paint(); // A pill among the page's buttons: right of Kolekcje, and not a badge as well.

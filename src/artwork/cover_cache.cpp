@@ -333,7 +333,7 @@ std::vector<uint8_t> artworkForGame(const Game& game, ArtworkKind kind,
         case ArtworkKind::hero: return heroForSteamApp(game.app_id, game.name, cache, steam_root);
         case ArtworkKind::poster: return posterForSteamApp(game.app_id, game.name, cache, steam_root);
         case ArtworkKind::landscape: return landscapeForSteamApp(game.app_id, game.name, cache, steam_root);
-        case ArtworkKind::disc: break; // Discs have no Steam variant: the game's own folder below.
+        case ArtworkKind::disc: case ArtworkKind::scan: break; // Discs and scans have no Steam variant: the game's own folder below.
         }
     }
     const auto directory = gameArtworkDirectory(game, cache);
@@ -558,7 +558,8 @@ std::vector<uint8_t> landscapeForSteamApp(uint32_t app_id, const std::wstring& t
 
 const wchar_t* artworkKindSlug(ArtworkKind kind) {
     return kind == ArtworkKind::cover ? L"cover" : kind == ArtworkKind::hero ? L"hero" :
-           kind == ArtworkKind::poster ? L"poster" : kind == ArtworkKind::landscape ? L"landscape" : kind == ArtworkKind::disc ? L"disc" : L"logo";
+           kind == ArtworkKind::poster ? L"poster" : kind == ArtworkKind::landscape ? L"landscape" :
+           kind == ArtworkKind::disc ? L"disc" : kind == ArtworkKind::scan ? L"scan" : L"logo";
 }
 
 namespace {

@@ -28,7 +28,7 @@ bool sameAction(const GameAction& a, const GameAction& b) {
 bool sameStructure(const Game& a, const Game& b) {
     return gameKey(a) == gameKey(b) && a.name == b.name && a.installed == b.installed && a.openbnet_managed == b.openbnet_managed &&
         a.installation.active() == b.installation.active() && a.visibility == b.visibility &&
-        a.last_played == b.last_played && a.last_updated == b.last_updated && a.added_at == b.added_at && a.account_id == b.account_id &&
+        a.last_played == b.last_played && a.last_updated == b.last_updated && a.added_at == b.added_at && a.account_id == b.account_id && a.epic_installer == b.epic_installer &&
         a.install_directory == b.install_directory && a.executable == b.executable &&
         sameAction(a.play_action, b.play_action) && sameAction(a.install_action, b.install_action);
 }
@@ -435,7 +435,7 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
             }
             if (game.source == GameSource::battlenet && !game.openbnet_managed && old->second.installation.active() &&
                 old->second.installation.phase != InstallPhase::unknown && game.installed && game.visibility == GameVisibility::public_game)
-                completed_pc_installs_.insert(key);
+                markCompletedInstall(game);
         }
     }
     if (previous.size() != current.size()) structure = changed = true;

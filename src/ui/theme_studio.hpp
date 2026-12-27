@@ -18,23 +18,24 @@ enum class Tab { layout, wallpaper, bar, tiles, colors, startup, other, looks };
 // The Looks tab (Wyglądy: Cofnij zmiany, Zapisz wygląd, the ready-made and saved looks), the last tab.
 inline constexpr bool looks_tab_shown = true;
 inline constexpr int tab_count = looks_tab_shown ? 8 : 7;
-inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tapeta"), trKey(L"Paski"), trKey(L"Kafelki"), trKey(L"Kolory"),
+inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tło"), trKey(L"Widżety"), trKey(L"Kafelki"), trKey(L"Kolory"),
                                                trKey(L"Rozruch"), trKey(L"Inne"), trKey(L"Wyglądy")};
 
 // cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button.
 enum class Kind { cards, toggle, slider, action };
 // How a card is drawn.
-enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, hint, art, place, idle, overlay, scheme, corners, top, backdrop, menu, finder };
+enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, text_size, hint, art, place, idle, overlay, scheme, corners, top, backdrop, menu, panel, details, finder };
 
 struct Card { std::wstring label; uint32_t color = 0; };
 struct Option {
     settings_ui::Id id = settings_ui::Id::font;
     Kind kind = Kind::cards;
     Look look = Look::text;
-    std::wstring title, section, value; // value: a slider's readout or an action's caption.
+    std::wstring title, section, value, note; // value: a slider's readout or an action's caption; note: subtitle under title.
     std::vector<Card> cards;
     int current = 0;
     bool on = false;
+    bool locked = false;
     float level = 0; // A slider, 0..1.
     float on_shown = 0, level_shown = 0; // What is drawn: they glide to on and level.
     bool trash = false; // An action with a bin beside it (Tapeta: take the wallpaper off).
@@ -129,19 +130,19 @@ struct Layout {
     // Cards: width and height by look; they wrap to more lines when the list is too narrow.
     static float cardWidth(Look look) {
         switch (look) {
-        case Look::layout: case Look::menu: case Look::finder: return 178;
+        case Look::layout: case Look::menu: case Look::panel: case Look::details: case Look::finder: return 178;
         case Look::overlay: return 190;
         case Look::swatch: return 56;
-        case Look::font: return 140;
+        case Look::font: case Look::text_size: return 140;
         default: return 140;
         }
     }
     static float cardHeight(Look look) {
         switch (look) {
-        case Look::layout: case Look::menu: case Look::finder: return 126;
+        case Look::layout: case Look::menu: case Look::panel: case Look::details: case Look::finder: return 126;
         case Look::overlay: return 100;
         case Look::swatch: return 56;
-        case Look::font: return 84;
+        case Look::font: case Look::text_size: return 84;
         default: return 88;
         }
     }
@@ -173,7 +174,7 @@ struct Layout {
             const int lines = (static_cast<int>(option.cards.size()) + perLine(option) - 1) / perLine(option);
             return title_h + 8 + lines * cardHeight(option.look) + (lines - 1) * card_gap;
         }
-        case Kind::toggle: return toggle_h;
+        case Kind::toggle: return option.note.empty() ? toggle_h : toggle_h + 18.0f;
         case Kind::slider: return slider_h;
         default: return action_h;
         }

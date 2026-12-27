@@ -615,6 +615,14 @@ int LauncherUiTest::companionAppearance(HWND window) {
     // Launchfeed replaces the conversation; wheel and pad scroll in both directions, and only
     // the selected profile's response can land. An explicit reference survives in the chat.
     app.companion_.persist = false;
+    app.companion_.clock = [] { SYSTEMTIME t{}; t.wYear = 2026; t.wMonth = 12; t.wDay = 26; t.wHour = 14; return t; };
+    {
+        uint64_t day_utc = 1798293600; // 2026-12-26 14:00 UTC, shifted to 14:00 in Rin's local clock.
+        if (const auto* ch = companion::character(rin))
+            if (const auto lc = companion::localClock(*ch, day_utc))
+                day_utc += static_cast<uint64_t>((14 - lc->hour + 24) % 24) * 3600;
+        app.companion_.utc_now = [day_utc] { return day_utc; };
+    }
     app.companionFeedReset();
     auto& feed = app.companion_.feed;
     feed.view.loaded = true;
@@ -695,15 +703,28 @@ int LauncherUiTest::companionAppearance(HWND window) {
     auto described = std::make_shared<std::atomic_bool>(false);
     const auto ui_thread = GetCurrentThreadId();
     app.companion_.post = [calls, described, ui_thread](const std::wstring&, const std::wstring&, const std::string& body) {
-        ++*calls;
-        described->store(body.find("photoshoot for myself") != std::string::npos && GetCurrentThreadId() != ui_thread);
         HttpResponse response; response.status = 200;
+        if (body.empty()) { // Ollama capability probe (GET /api/tags).
+            const std::string tags = R"({"models":[{"name":"fixture"}]})";
+            response.body.assign(tags.begin(), tags.end());
+            return response;
+        }
+        ++*calls;
+        if (body.find("photoshoot for myself") != std::string::npos && GetCurrentThreadId() != ui_thread) described->store(true);
         const std::string answer = body.find("Launchfeed comments") == std::string::npos
             ? R"({"message":{"role":"assistant","content":"[smile]Moj nowy post z sesji."},"done":true})"
             : R"({"message":{"role":"assistant","content":"[\"Bardzo fajne swiatlo!\",\"Podoba mi sie ten kadr.\",\"Super pomysl na sesje.\",\"Swietnie wyszlo!\"]"},"done":true})";
         response.body.assign(answer.begin(), answer.end());
         return response;
     };
+    app.companion_.clock = [] { SYSTEMTIME t{}; t.wYear = 2026; t.wMonth = 12; t.wDay = 26; t.wHour = 14; return t; };
+    {
+        uint64_t day_utc = 1798293600; // 2026-12-26 14:00 UTC, shifted to 14:00 in Rin's local clock.
+        if (const auto* ch = companion::character(rin))
+            if (const auto lc = companion::localClock(*ch, day_utc))
+                day_utc += static_cast<uint64_t>((14 - lc->hour + 24) % 24) * 3600;
+        app.companion_.utc_now = [day_utc] { return day_utc; };
+    }
     app.companionFeedReset();
     app.companion_.seed = 0; // Four community authors, deterministic fixture response.
     app.pollCompanionFeed(true);

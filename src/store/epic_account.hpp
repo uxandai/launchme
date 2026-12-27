@@ -5,11 +5,13 @@
 #include "../net/http.hpp"
 #include "account_request.hpp"
 #include "epic_extras.hpp"
+#include "epic_identifier.hpp"
 #include "gog_install.hpp" // Shared install progress/modal DTOs; Epic has its own backend.
 #include <chrono>
 #include <functional>
 #include <future>
 #include <memory>
+#include <map>
 #include <optional>
 
 namespace epic {
@@ -25,7 +27,6 @@ struct Config { std::string client, secret; bool valid() const; };
 struct Tokens { std::string access, refresh, account, name; uint64_t expires = 0; };
 struct Session { Tokens tokens; std::vector<Game> games; uint64_t synced_at = 0; };
 uint64_t nowSeconds();
-bool identifier(std::string_view);
 Config prepareConfig(const std::filesystem::path&, const Http& = {});
 std::wstring authorizationUrl(const Config&);
 std::optional<std::string> authorizationCode(std::wstring_view);
@@ -45,13 +46,25 @@ std::unique_ptr<Backend> makeBackend(Http = {});
 class Vault {
 public:
     virtual ~Vault() = default;
-    virtual Result load(std::optional<Session>&) = 0;
-    virtual bool save(const Session&) = 0;
+    virtual Result loadAll(std::vector<Session>&) = 0;
+    virtual bool saveAll(const std::vector<Session>&) = 0;
+    Result load(std::optional<Session>& out) {
+        out.reset();
+        std::vector<Session> all;
+        auto r = loadAll(all);
+        if (r && !all.empty()) out = std::move(all.front());
+        return r;
+    }
+    bool save(const Session& session) { return saveAll({session}); }
     virtual bool clear() = 0;
 };
 std::unique_ptr<Vault> makeVault(const std::filesystem::path&);
 enum class State { disconnected, preparing, signing_in, verifying, syncing, connected, offline, error };
 enum class Command { restore, connect, complete, sync, cancel, logout };
+struct Account {
+    std::string id, name;
+    bool operator==(const Account&) const = default;
+};
 struct Snapshot {
     State state = State::disconnected;
     Failure failure = Failure::none;
@@ -59,6 +72,10 @@ struct Snapshot {
     std::vector<Game> games;
     uint64_t synced_at = 0;
     std::wstring browser_url;
+    std::vector<Account> accounts;
+    std::map<std::string, std::vector<std::string>> owners;
+    std::string resolve(const Game&, const std::string& preference = {}) const;
+    std::wstring accountLabel(const std::string& id) const;
 };
 struct LaunchResult { Game game; GameAction action; Failure failure = Failure::none; };
 class Runner {

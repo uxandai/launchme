@@ -70,7 +70,7 @@ bool Renderer::drawAsset(const wchar_t* kind, const std::wstring& file, D2D1_REC
 }
 
 // Type scale: heading (settings_heading_font_), row title (category_font_), value
-// (menu_font_), description (settings_body_font_), control caption (button_font_).
+// (menu_font_), description (settings_body_font_), control caption (menu_font_).
 // Every row is a title/description group centred on the row's centre line; the
 // controls on the right share that line. No rules or dividers: fills and focus
 // outlines carry the structure.
@@ -108,9 +108,9 @@ void Renderer::drawSettings() {
         brush(ink);
         target_->DrawRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get(), thickness);
     };
-    // button_font_ is centre-aligned: a caption centred in its rectangle.
-    const auto centered = [&](const std::wstring& value, Rect r, D2D1_COLOR_F ink) {
-        labelLine(value, r.left, middle(r), r.right - r.left, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    // Match the TV editor's buttons. A long caption moves when selected.
+    const auto centered = [&](const std::wstring& value, Rect r, D2D1_COLOR_F ink, bool active = false) {
+        fadingLine(value, r.left, middle(r), r.right - r.left, menu_font_.Get(), ink, active, DWRITE_TEXT_ALIGNMENT_CENTER);
     };
     // PSfive's pills: glass over the frosted backdrop, the focused one white. Returns the ink.
     const auto button = [&](Rect r, bool focused, bool hovered, bool enabled = true) {
@@ -295,6 +295,57 @@ void Renderer::drawSettings() {
         }
         const int size_steps = sizeSteps(item.id);
         const bool stepped_size = size_steps > 1;
+        if (item.id == Id::theme_studio) {
+            // Prominent featured banner for Dostosuj wygląd with a live preview of the current TV dashboard.
+            const float rad = 18.0f;
+            const auto card = corners::rect(box(r), rad, rad);
+            const D2D1_GRADIENT_STOP stops[] = {
+                {0.0f, uiAccent(selected ? 0.24f : hovered ? 0.17f : 0.12f)},
+                {0.55f, uiAccent(selected ? 0.12f : 0.06f)},
+                {1.0f, gray(1, selected ? 0.07f : 0.03f)}
+            };
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> grad_stops;
+            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
+            if (SUCCEEDED(createStops(stops, 3, grad_stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(r.right, r.bottom)),
+                                                             grad_stops.Get(), grad.GetAddressOf()))) {
+                target_->FillRoundedRectangle(card, grad.Get());
+            } else {
+                fill(r, uiAccent(selected ? 0.18f : 0.10f), rad);
+            }
+            outline(r, uiAccent(selected ? 0.90f : hovered ? 0.56f : 0.34f), selected ? 2.2f : 1.25f, rad);
+
+            // Live miniature preview of the currently active TV dashboard on the left.
+            const float pad = 16.0f;
+            const float ph = (r.bottom - r.top) - 2.0f * pad;
+            const float pw = std::min((r.right - r.left) * 0.34f, ph * 16.0f / 9.0f);
+            const D2D1_RECT_F preview = D2D1::RectF(r.left + pad, r.top + pad, r.left + pad + pw, r.bottom - pad);
+            drawLayoutScene(item.choice, preview, (selected || hovered) ? elapsed_ : 0.0f, (selected || hovered) ? 1.0f : 0.78f);
+            brush(uiAccent(selected ? 0.65f : 0.28f));
+            target_->DrawRoundedRectangle(corners::rect(preview, 12.0f, 12.0f), solid_.Get(), 1.3f);
+
+            // Prominent primary CTA button on the right.
+            const auto cta_label = item.value.empty() ? std::wstring(tr(L"Otwórz")) : item.value;
+            const float cta_w = std::clamp(textAdvance(cta_label, action_font_.Get()) + 64.0f, 156.0f, 250.0f);
+            const float cta_h = 48.0f;
+            const D2D1_RECT_F cta = D2D1::RectF(r.right - pad - 8.0f - cta_w, y - cta_h * 0.5f, r.right - pad - 8.0f, y + cta_h * 0.5f);
+            const auto cta_ink = drawPrimary(cta, selected ? 1.0f : 0.0f, 1.0f, hovered);
+            textLine(cta_label, cta.left + 14.0f, y, cta_w - 28.0f, action_font_.Get(), cta_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+            // Active dashboard pill, bold heading, and description in the middle.
+            const float info_l = preview.right + 26.0f;
+            const float info_w = std::max(80.0f, cta.left - 24.0f - info_l);
+            float title_y = r.top + 66.0f;
+            if (!item.badge.empty()) {
+                draw(ui::Chip{.text = item.badge, .left = info_l, .y = r.top + 38.0f, .tone = ui::Tone::accent});
+                title_y = r.top + 78.0f;
+            }
+            textLine(item.title, info_l, title_y, info_w, settings_heading_font_.Get(), gray(0.98f));
+            if (!item.description.empty()) {
+                paragraph(item.description, info_l, title_y + 24.0f, info_w, body, gray(selected ? 0.78f : 0.64f), 2);
+            }
+            continue;
+        }
         if (item.control == Control::avatar) {
             drawCompanionPreviews(layout, item, i, scroll, selected);
             continue;
@@ -324,8 +375,9 @@ void Renderer::drawSettings() {
         const int description_lines = layout.compact || dense ? 1 : !item.tags.empty() ? (item.lines > 2 ? item.lines - 1 : 1) : std::max(2, item.lines);
         const float badge_room = (item.badge.empty() || item.badge_danger) ? 0.0f : Layout::badge_space;
         textGroup(item.title, dense ? item.detail : item.description, text_left, y - (!item.tags.empty() ? 12.0f : item.progress >= 0 ? 7.0f : 0.0f),
-                  controls_left - (stepped_size ? 72 : 24) - badge_room - text_left, category_font_.Get(), gray(item.locked || item.faded ? 0.56f : 0.93f), body,
-                  gray(dense ? 0.46f : 0.52f), description_lines);
+                  controls_left - (stepped_size ? 72 : 24) - badge_room - text_left, category_font_.Get(),
+                  item.locked ? gray(0.93f, 0.36f) : gray(item.faded ? 0.56f : 0.93f), body,
+                  item.locked ? gray(0.52f, 0.42f) : gray(dense ? 0.46f : 0.52f), description_lines);
         // The badge: the game's own value (resettable with pad X / Delete), or the trailing red trash button.
         if (!item.badge.empty()) {
             const auto b = layout.badge(i, scroll, item);
@@ -388,7 +440,7 @@ void Renderer::drawSettings() {
                     continue;
                 }
                 const auto ink = button(action, control_focus, hovered && !badge_focused, !item.locked);
-                centered(item.value.empty() ? tr(L"Otwórz") : item.value, {action.left + 16, action.top, action.right - 16, action.bottom}, ink);
+                centered(item.value.empty() ? tr(L"Otwórz") : item.value, {action.left + 16, action.top, action.right - 16, action.bottom}, ink, selected || hovered);
                 continue;
             }
             const auto field = layout.field(i, scroll);
@@ -396,7 +448,7 @@ void Renderer::drawSettings() {
             const bool shape = item.id == Id::tile_shape;
             if (shape) shapePreview(field.left + 18, y, item.choice);
             const float value_left = field.left + (shape ? 66 : 22);
-            labelLine(item.value, value_left, y, field.right - value_left - 44, body, ink);
+            fadingLine(item.value, value_left, y, field.right - value_left - 44, menu_font_.Get(), ink, selected || hovered);
             chevron(field.right - 24, y, 1, faint(ink, 0.75f));
         } else if (item.control == Control::count) {
             // A total that opens its list: the number large and bold, a chevron after it.
@@ -441,7 +493,7 @@ void Renderer::drawSettings() {
             stateLabel(item.checked, false, r.right - 292, y);
             toggle(r.right - 228, y, toggle_on);
             const auto connect = layout.connect(i, scroll);
-            centered(item.value, connect, button(connect, selected && state.editing, hovered));
+            centered(item.value, connect, button(connect, selected && state.editing, hovered), selected || hovered);
         } else {
             const float toggle_on = i < static_cast<int>(context_->settings_toggles.size()) ?
                                     context_->settings_toggles[static_cast<size_t>(i)] : (item.checked ? 1.0f : 0.0f);

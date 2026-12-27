@@ -253,9 +253,10 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{ap
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Let the desktop start the app. A per-user Setup passes RedirectionGuard to its children even with postinstall.
+Filename: "{app}\{#AppExe}"; Parameters: "--from-setup"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 ; The launcher's own update (/RELAUNCH=1): the new version starts again, as the user, not elevated.
-Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: Relaunch
+Filename: "{app}\{#AppExe}"; Parameters: "--from-setup"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [UninstallRun]
 ; The DualSense over Bluetooth bridge's service (registered only if the player set it up): stopped and removed,

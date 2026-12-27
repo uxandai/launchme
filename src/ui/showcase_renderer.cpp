@@ -296,7 +296,7 @@ void Renderer::drawShowcase() {
                 const auto& r = showcase_actions_[static_cast<size_t>(i)];
                 const bool on = context_->showcase_focus == i;
                 brush(faded(on ? look.ink : look.soft, told));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(r, h * 0.5f, h * 0.5f), solid_.Get());
+                target_->FillRoundedRectangle(pill(r), solid_.Get());
                 const auto ink = faded(on ? look.on : look.ink, told);
                 if (i == 0) textLine(context_->showcase_action, r.left, (r.top + r.bottom) * 0.5f, r.right - r.left, psfive_button_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
                 else {

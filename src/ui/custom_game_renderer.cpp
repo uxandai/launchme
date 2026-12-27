@@ -6,6 +6,32 @@
 #include <algorithm>
 #include <cmath>
 
+// On Windows, keep one copy of the page, before any menus or dialogs. Navigating properties
+// then doesn't redraw the library (including the PSfive glass and the game's 3D box) each frame.
+bool Renderer::editorSceneReady(const ViewContext& context) {
+#if defined(_WIN32) && !defined(LAUNCHME_UI_TEST)
+    if (context.custom_editor && context.custom_editor->open && context.custom_editor->flags &&
+        context.launch_animation_seconds < 0 && !context.theme_scene && !context.desktop_embed &&
+        context.screen_transition >= 0.999f && !screen_changed_ && !scanning_ && !layered_ &&
+        !keep_scene_armed_ && !desktop_backdrop_armed_ && !crt_frame_) {
+        const auto size = target_->GetPixelSize();
+        if (editor_scene_ && (editor_scene_->GetPixelSize().width != size.width || editor_scene_->GetPixelSize().height != size.height))
+            editor_scene_.Reset();
+        return size.width && size.height;
+    }
+#else
+    (void)context;
+#endif
+    editor_scene_.Reset();
+    return false;
+}
+
+void Renderer::captureEditorScene() {
+    const auto properties = D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96);
+    if (SUCCEEDED(target_->CreateBitmap(target_->GetPixelSize(), properties, editor_scene_.GetAddressOf())) &&
+        FAILED(editor_scene_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr))) editor_scene_.Reset();
+}
+
 // A picture of Grafika, whole and in its own proportions, in the middle of its slot. A logo is made for a dark
 // picture: it gets a dark plate, in light mode too.
 void Renderer::drawPropsPicture(Cover& art, D2D1_RECT_F room, float radius, bool logo) {
@@ -59,11 +85,10 @@ void Renderer::drawLimitRing(D2D1_RECT_F r, int which, const custom_game_ui::Opt
 void Renderer::drawPropsBand(D2D1_RECT_F band, float radius) {
     auto& art = props_art_[3].bitmap ? props_art_[3] : props_art_[2].bitmap ? props_art_[2] : props_art_[0];
     if (!art.bitmap) return;
-    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> fade;
     const D2D1_GRADIENT_STOP thin[] = {{0, D2D1::ColorF(0, 0, 0, 0.62f)}, {0.45f, D2D1::ColorF(0, 0, 0, 0.42f)}, {1, D2D1::ColorF(0, 0, 0, 0)}};
-    if (FAILED(createStops(thin, 3, stops.GetAddressOf())) ||
-        FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, band.top), D2D1::Point2F(0, band.bottom)), stops.Get(), fade.GetAddressOf()))) return;
+    auto* stops = gradientStops(thin, 3);
+    if (!stops || FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, band.top), D2D1::Point2F(0, band.bottom)), stops, fade.GetAddressOf()))) return;
     target_->PushLayer(D2D1::LayerParameters(band, nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), 1.0f, fade.Get()), nullptr);
     // Its top corners are the panel's; the rounded foot lies under the band.
     target_->PushAxisAlignedClip(band, D2D1_ANTIALIAS_MODE_ALIASED);
@@ -127,6 +152,8 @@ LinkText linkText(const State& ui, Link link) {
 
 void Renderer::drawCustomGameEditor() {
     if (!context_->custom_editor || !context_->custom_editor->open) {
+        tab_slide_ = {};
+        flow_page_ = -1;
         if (custom_poster_.loaded()) custom_poster_ = {};
         for (auto& slot : props_art_) if (slot.loaded()) slot = {};
         return;
@@ -151,20 +178,18 @@ void Renderer::drawCustomGameEditor() {
     };
     auto* const title_font = category_font_.Get();
     auto* const body = settings_body_font_.Get();
-    auto* const value_font = details_body_font_.Get();
-    const auto measure = [&](const std::wstring& value) {
-        if (value.empty()) return 0.0f;
-        Microsoft::WRL::ComPtr<IDWriteTextLayout> text_layout;
-        DWRITE_TEXT_METRICS metrics{};
-        if (FAILED(dwrite_->CreateTextLayout(value.c_str(), static_cast<UINT32>(value.size()), value_font, 100000.0f, 60.0f, text_layout.GetAddressOf())) ||
-            FAILED(text_layout->GetMetrics(&metrics))) return 0.0f;
-        return metrics.widthIncludingTrailingWhitespace;
+    auto* const control_font = menu_font_.Get(); // Same size and weight as the tabs, including long labels.
+    const auto focused_rect = layout.focusRect(ui);
+    const auto captionLine = [&](Rect r, const std::wstring& label, float pad, float end, D2D1_COLOR_F ink, DWRITE_TEXT_ALIGNMENT align) {
+        const bool active = focused_rect && focused_rect->contains((r.left + r.right) * 0.5f, middle(r));
+        fadingLine(label, r.left + pad, middle(r), r.right - r.left - pad - end, control_font, ink, active, align);
     };
-    // A glass pill with its caption (no white fill: the focus is the outline); danger: the caption in the warning colour;
-    // primary: the dialog's own action.
-    const auto button = [&](Rect r, const std::wstring& label, bool enabled = true, bool danger = false, bool primary = false) {
-        const auto ink = primary ? drawPrimary(rect(r), 0, 1, false, enabled) : drawButton(rect(r), 0, 1, false, false, enabled);
-        labelLine(label, r.left + 10, middle(r), r.right - r.left - 20, body, danger && enabled ? palette::danger() : ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    auto* const value_font = details_body_font_.Get();
+    const auto measure = [&](const std::wstring& value) { return textAdvance(value, value_font); };
+    // The moving focus ring is the only accent around a button.
+    const auto button = [&](Rect r, const std::wstring& label, bool enabled = true, bool danger = false) {
+        const auto ink = drawButton(rect(r), 0, 1, false, false, enabled);
+        captionLine(r, label, 10, 10, danger && enabled ? palette::danger() : ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     };
     const auto chevronDown = [&](float x, float y, D2D1_COLOR_F ink) {
         line(x - 6, y - 3, x, y + 3, ink, 1.8f);
@@ -173,7 +198,7 @@ void Renderer::drawCustomGameEditor() {
     // A list's control: its value on a glass pill, a chevron pointing down (A or a click opens the list).
     const auto picker = [&](Rect r, const std::wstring& value, bool enabled = true) {
         const auto ink = drawButton(rect(r), 0, 1, false, false, enabled);
-        textLine(value, r.left + 20, middle(r), r.right - r.left - 60, body, ink);
+        captionLine(r, value, 18, 38, ink, DWRITE_TEXT_ALIGNMENT_LEADING);
         chevronDown(r.right - 26, middle(r), ink);
     };
     // Settings' switch, its state written before it.
@@ -237,9 +262,9 @@ void Renderer::drawCustomGameEditor() {
                 ink = D2D1::ColorF(std::lerp(ink.r, lit.r, under), std::lerp(ink.g, lit.g, under), std::lerp(ink.b, lit.b, under), ink.a);
             }
             const auto name = tabLabel(ui, tab);
-            const float text = std::min(textAdvance(name, menu_font_.Get()), r.right - r.left - 62), x = (r.left + r.right - text - 30) * 0.5f;
+            const float text = std::min(textAdvance(name, control_font), r.right - r.left - 62), x = (r.left + r.right - text - 30) * 0.5f;
             desktopGlyph(tabIcon(ui, tab), x + 10, middle(r), 19, ink);
-            labelLine(name, x + 30, middle(r), text + 2, menu_font_.Get(), ink);
+            fadingLine(name, x + 30, middle(r), text + 2, control_font, ink, on);
         }
         if (const auto page = custom_game_ui::pageTitle(ui); !page.empty()) { // A page of its own: its name at the end of the tabs' line.
             const auto last = layout.tab(layout.tab_count - 1);
@@ -254,6 +279,16 @@ void Renderer::drawCustomGameEditor() {
         page_in.emplace(*this, D2D1::Matrix3x2F::Translation(tab_slide_.way * left, 0), 1 - left);
     }
 
+    const auto flowBegin = [&] {
+        const auto view = layout.flowView();
+        target_->PushAxisAlignedClip(D2D1::RectF(view.left - 6, view.top - 1, view.right + 6, view.bottom + 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    };
+    const auto flowEnd = [&] {
+        target_->PopAxisAlignedClip();
+        const auto view = layout.flowView();
+        draw(ui::Scrollbar{.x = view.right + 18, .top = view.top, .bottom = view.bottom, .offset = layout.flow_scroll, .range = layout.flowOver(), .page = view.bottom - view.top});
+    };
+    if (!layout.lines.empty()) flowBegin();
     if (layout.pills) {
         // A new game: what to point at, a file, a folder, or an installer (.exe / .msi).
         button(layout.pill(0), tr(L"Wskaż plik"));
@@ -356,7 +391,7 @@ void Renderer::drawCustomGameEditor() {
             const auto r = layout.chip(index);
             const bool on = ui.chipOn(index);
             const auto ink = drawButton(rect(r), on ? 1.0f : 0.0f, 1, false);
-            labelLine(tr(chips[static_cast<size_t>(index)].label), r.left + 8, middle(r), r.right - r.left - 16, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            captionLine(r, tr(chips[static_cast<size_t>(index)].label), 8, 8, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     }
     for (int index = 0; index < static_cast<int>(layout.link_list.size()); ++index) {
@@ -370,8 +405,8 @@ void Renderer::drawCustomGameEditor() {
             fill(disc, uiAccent(0.16f), 12);
             desktopGlyph(text.icon, (disc.left + disc.right) * 0.5f, y, size * 0.48f, gray(0.96f));
         }
-        const float action = textAdvance(text.action, body);
-        labelLine(text.action, r.right - 48 - action, y, action + 2, body, gray(0.80f));
+        const float action = textAdvance(text.action, control_font);
+        labelLine(text.action, r.right - 48 - action, y, action + 2, control_font, gray(0.80f));
         desktopGlyph(0xE76C, r.right - 26, y, 14, gray(0.70f));
         textGroup(text.title, text.detail, disc.right + 16, y, r.right - 64 - action - disc.right - 16, title_font, gray(0.95f), body, gray(0.55f), 1);
     }
@@ -399,7 +434,7 @@ void Renderer::drawCustomGameEditor() {
             const bool able = option.blocked.empty();
             const float left = r.left + layout.labelInset(), room = layout.ring(0).left - left - 16;
             rowIcon(r, optionIcon(option.kind), able ? 0.94f : 0.42f);
-            for (int which = 0; which < limit_rings; ++which) drawLimitRing(rect(layout.ring(which)), which, option, false, false, which ? title_font : body);
+            for (int which = 0; which < limit_rings; ++which) drawLimitRing(rect(layout.ring(which)), which, option, false, false, which ? title_font : control_font);
             textGroup(option.label, able ? option.value : option.blocked, left, y, room, title_font, gray(able ? 0.95f : 0.50f), body, gray(0.55f), able ? 1 : 2);
             continue;
         }
@@ -427,16 +462,13 @@ void Renderer::drawCustomGameEditor() {
         else textGroup(option.label.substr(0, dot), option.label.substr(dot + 3), left, y, right - left, title_font, gray(0.93f), body, gray(0.55f), 1);
     }
 
-    // "Proton i zmienne" and Mody: under the page's fixed rows one column that scrolls; its headings here, its rows below.
-    const auto flowBegin = [&] {
-        const auto view = layout.flowView();
-        target_->PushAxisAlignedClip(D2D1::RectF(view.left - 6, view.top - 1, view.right + 6, view.bottom + 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    const auto sectionLine = [&](Rect r, const std::wstring& title) { // A section: its name.
+        textLine(title, r.left + 4, middle(r), r.right - r.left, body, gray(0.72f));
     };
-    const auto flowEnd = [&] {
-        target_->PopAxisAlignedClip();
-        const auto view = layout.flowView();
-        draw(ui::Scrollbar{.x = view.right + 18, .top = view.top, .bottom = view.bottom, .offset = layout.flow_scroll, .range = layout.flowOver(), .page = view.bottom - view.top});
-    };
+    for (const auto& line : layout.lines)
+        if (line.kind == PageLine::Kind::heading) sectionLine(layout.lineRect(line), line.index ? tr(L"Więcej") : tr(L"Obraz i wydajność"));
+    if (!layout.lines.empty()) flowEnd();
+
     const auto flowHeading = [&](Rect r, const std::wstring& text) { textLine(text, r.left + 4, middle(r), r.right - r.left - 8, body, gray(0.66f)); };
     const auto flowSeen = [&](Rect r) { const auto view = layout.flowView(); return r.bottom > view.top && r.top < view.bottom; };
     const auto disc = [&](Rect r, wchar_t icon, float ink, bool on) {
@@ -597,9 +629,9 @@ void Renderer::drawCustomGameEditor() {
 
     if (layout.artwork) {
         bindCustomPoster();
-        const std::array<const wchar_t*, 6> slot_names{tr(L"Kwadrat"), tr(L"Plakat"), tr(L"Kafel poziomy"), tr(L"Tło"), tr(L"Logo"), tr(L"Płyta")};
-        constexpr Item slot_items[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
-        for (int i = 0; i < 6; ++i) {
+        const std::array<const wchar_t*, 7> slot_names{tr(L"Kwadrat"), tr(L"Plakat"), tr(L"Kafel poziomy"), tr(L"Tło"), tr(L"Logo"), tr(L"Płyta"), tr(L"Skan")};
+        constexpr Item slot_items[7] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc, Item::art_scan};
+        for (int i = 0; i < 7; ++i) {
             const auto r = layout.artSlot(i);
             const float hv = smoothHover(0x7400u + static_cast<uint32_t>(i),
                                          context_->custom_editor_hover == slot_items[i] && ui.focus != slot_items[i]);
@@ -613,7 +645,7 @@ void Renderer::drawCustomGameEditor() {
             if (art.bitmap) drawPropsPicture(art, preview, 10, i == 4);
             else {
                 fill({preview.left, preview.top, preview.right, preview.bottom}, gray(0.025f), 10);
-                textLine(tr(L"Brak"), preview.left + 8, (preview.top + preview.bottom) * 0.5f, preview.right - preview.left - 16, body, gray(0.45f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                textLine(i == 6 ? tr(L"Pobierz") : tr(L"Brak"), preview.left + 8, (preview.top + preview.bottom) * 0.5f, preview.right - preview.left - 16, body, gray(0.45f), DWRITE_TEXT_ALIGNMENT_CENTER);
                 outline({preview.left, preview.top, preview.right, preview.bottom}, gray(1, 0.08f + 0.14f * hv), 1.0f, 10);
             }
             textLine(slot_names[static_cast<size_t>(i)], r.left + 12, r.bottom - 17, r.right - r.left - 24, body, gray(0.94f + 0.04f * hv), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -677,11 +709,6 @@ void Renderer::drawCustomGameEditor() {
         }
     }
 
-    const auto sectionLine = [&](Rect r, const std::wstring& title) { // A section: its name.
-        textLine(title, r.left + 4, middle(r), r.right - r.left, body, gray(0.72f));
-    };
-    for (const auto& line : layout.lines)
-        if (line.kind == PageLine::Kind::heading) sectionLine(layout.lineRect(line), line.index ? tr(L"Więcej") : tr(L"Obraz i wydajność"));
     if (layout.extras) {
         for (int i = 0; i < static_cast<int>(layout.section_list.size()); ++i) sectionLine(layout.sectionHeading(i), layout.section_list[static_cast<size_t>(i)].title);
         if (layout.saves) { // The saves in one row: when the last copy was made, what can be done.
@@ -752,23 +779,27 @@ void Renderer::drawCustomGameEditor() {
         outline(box, gray(1, 0.10f), 1.0f, radius);
         button(layout.identify(), tr(L"Zidentyfikuj grę"));
     }
+    page_in.reset();
+    if (layout.flowOver() > 0) {
+        const auto view = layout.flowView();
+        line(view.left, view.bottom + 14, view.right, view.bottom + 14, gray(1, 0.10f), 1.0f);
+    }
     if (!ui.error.empty() || !ui.note.empty()) {
         // An error, else a script test's or a mod's outcome (red when it failed).
         const auto error = layout.error();
         textLine(ui.error.empty() ? ui.note : ui.error, error.left, middle(error), error.right - error.left, body, ui.error.empty() && !ui.note_failed ? gray(0.70f) : palette::danger());
     }
-    page_in.reset();
     if (ui.subpage()) {
         const auto r = layout.button(Item::page_back);
         const auto ink = drawButton(rect(r), 0, 1, false, false, true);
         const auto name = tabLabel(ui, ui.tab);
-        const float width = std::min(textAdvance(name, body), r.right - r.left - 60), x = (r.left + r.right - width - 24) * 0.5f;
+        const float width = std::min(textAdvance(name, control_font), r.right - r.left - 60), x = (r.left + r.right - width - 24) * 0.5f;
         desktopGlyph(0xE72B, x + 7, middle(r), 15, ink);
-        labelLine(name, x + 24, middle(r), width + 2, body, ink);
+        fadingLine(name, x + 24, middle(r), width + 2, control_font, ink, ui.focus == Item::page_back);
     } else if (ui.editing()) // Only the entry goes; the game's file stays (red: it cannot be undone).
         button(layout.button(Item::remove), ui.confirm_remove ? tr(L"Potwierdź usunięcie") : tr(L"Usuń z biblioteki"), true, true);
     if (!ui.instantTab()) button(layout.button(Item::cancel), ui.flags ? tr(L"Cofnij zmiany") : tr(L"Anuluj"));
-    button(layout.button(Item::save), ui.saved ? tr(L"Zapisane") : ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"), true, false, true);
+    button(layout.button(Item::save), ui.saved ? tr(L"Zapisane") : ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"));
 
     if (ui.dropdown.open && !ui.dropdown.items.empty()) {
         // The list a choice or a method opened, over everything: the chosen value ticked.
@@ -789,7 +820,7 @@ void Renderer::drawCustomGameEditor() {
             }
             if (item == ui.dropdown.focus) fill(r, gray(1, 0.08f), 12);
             const bool chosen = item == ui.dropdown.chosen;
-            textLine(ui.dropdown.items[static_cast<size_t>(item)], r.left + 18, middle(r), r.right - r.left - 64, body, chosen ? gray(0.98f) : gray(0.80f));
+            fadingLine(ui.dropdown.items[static_cast<size_t>(item)], r.left + 18, middle(r), r.right - r.left - 58, control_font, chosen ? gray(0.98f) : gray(0.80f), item == ui.dropdown.focus);
             if (chosen) { // A tick.
                 const float x = r.right - 28, y = middle(r);
                 line(x - 7, y, x - 2, y + 5, accent, 2.2f);
@@ -826,7 +857,7 @@ void Renderer::drawCustomGameEditor() {
     // The focus: one outline that springs from item to item (no fill, so nothing behind it flickers).
     std::optional<Rect> ring;
     if (const auto& glide = context_->editor_glide) ring = Rect{glide->left, glide->top, glide->right, glide->bottom};
-    else ring = layout.focusRect(ui);
+    else ring = focused_rect;
     if (ring) {
         // Round by focused control kind (never by oscillating spring height) so the corner radius never flickers.
         const bool card_focus = !ui.dropdown.open && (
@@ -834,7 +865,7 @@ void Renderer::drawCustomGameEditor() {
             ui.focus == Item::nfc_suspend || ui.focus == Item::page_link || ui.focus == Item::var_card || metaField(field(ui.focus)) || custom_game_ui::artSlotItem(ui.focus));
         const bool text_focus = !ui.dropdown.open && ui.fieldEditable();
         const float h = ring->bottom - ring->top;
-        const bool inside = !ui.dropdown.open && layout.flows() && ui.onFlow(); // Scrolled away by the wheel, it goes with its row.
+        const bool inside = !ui.dropdown.open && layout.flows() && layout.scrolls(ui.focus); // Scrolled away by the wheel, it goes with its row.
         if (inside) { const auto view = layout.flowView(); target_->PushAxisAlignedClip(D2D1::RectF(view.left - 7, view.top - 7, view.right + 7, view.bottom + 7), D2D1_ANTIALIAS_MODE_ALIASED); }
         const float radius = ui.dropdown.open ? 12.0f : card_focus ? std::min(16.0f, h * 0.5f) : h * 0.5f;
         if (text_focus && !ui.field_editing) {

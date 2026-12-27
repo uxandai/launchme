@@ -256,6 +256,7 @@ bool Launcher::askLaunchSet(const Game& game, bool via_steam) {
 
 void Launcher::launchSetChosen(int index) {
     const auto key = gameKey(library_dialog_.game);
+    const auto player = library_dialog_.game.epic_player;
     library_dialog_ = {};
     mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -266,7 +267,8 @@ void Launcher::launchSetChosen(int index) {
     // The game as it is in the library now.
     for (const auto* games : {&public_library_, &private_category_.games})
         for (const auto& game : *games) if (gameKey(game) == key) {
-            const Game copy = game;
+            Game copy = game;
+            copy.epic_player = player;
             launch_set_choice_ = {key, index};
             launchGame(copy);
             return;

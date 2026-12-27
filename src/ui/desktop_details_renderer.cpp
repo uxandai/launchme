@@ -709,7 +709,7 @@ void Renderer::drawDesktopArtwork() {
             if (!live && i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap) {
                 ComPtr<ID2D1RoundedRectangleGeometry> clip;
                 factory_->CreateRoundedRectangleGeometry(corners::rect(box(r), 8, 8), clip.GetAddressOf());
-                const bool contain = kind == ArtworkKind::logo || kind == ArtworkKind::disc;
+                const bool contain = kind == ArtworkKind::logo || kind == ArtworkKind::disc || kind == ArtworkKind::scan;
                 const float inset = kind == ArtworkKind::logo ? 14.0f : 0.0f;
                 fillImage(artwork_thumbnails_[i], D2D1::RectF(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset), 8,
                           reveal(artwork_thumbnails_[i]), false, contain ? nullptr : clip.Get(), contain);
@@ -775,14 +775,14 @@ void Renderer::drawDesktopArtwork() {
     // "Z dysku": which type the picked file becomes, then the file.
     if (state->local_open) {
         desktopFill(p, 14, gray(0, 0.45f));
-        const auto d = sheet.dialog(560, 352);
+        const auto d = sheet.dialog(620, 352);
         draw(ui::Popover{.r = d, .radius = 12});
         desktopHot({Kind::dialog}, d);
         textLine(tr(L"Grafika z dysku"), d.left + 24, d.top + 32, d.right - d.left - 48, desktop_title_font_.Get(), palette::text());
-        // A board of the six types as small pictures in their proportions; a filled dot marks one already set.
-        const float gap = 12, tile_w = (d.right - d.left - 48 - 2 * gap) / 3, tile_h = 100;
+        // A board of the seven types as small pictures in their proportions; a filled dot marks one already set.
+        const float gap = 12, tile_w = (d.right - d.left - 48 - 3 * gap) / 4, tile_h = 100;
         for (int i = 0; i < static_cast<int>(artwork_ui::kinds.size()); ++i) {
-            const float tx = d.left + 24 + static_cast<float>(i % 3) * (tile_w + gap), ty = d.top + 58 + static_cast<float>(i / 3) * (tile_h + gap);
+            const float tx = d.left + 24 + static_cast<float>(i % 4) * (tile_w + gap), ty = d.top + 58 + static_cast<float>(i / 4) * (tile_h + gap);
             const Rect r{tx, ty, tx + tile_w, ty + tile_h};
             const SheetHit hit{Kind::dropdown_item, i};
             const bool chosen = state->local_kind == i;

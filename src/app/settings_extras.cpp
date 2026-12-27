@@ -16,6 +16,31 @@ using namespace settings_ui;
 bool Launcher::settingsExtraToggle(const Row& row) {
     if (gameModsSettingsToggle(row)) return true; // Uruchamianie → Mody gier (game_mods.cpp).
     if (studioSettingsToggle(row)) return true; // Wydawcy, Developerzy, the Steam rows, the tab icons (studio_libraries.cpp).
+    if (row.id == Id::settings_icons_top) {
+        settings_.settings_icons_top = !settings_.settings_icons_top;
+        settingsChanged(false); buildSettingsRows(); ensureSettingVisible(); audio_.context();
+        return true;
+    }
+    if (row.id == Id::box_scans) {
+        settings_.box_scans = !settings_.box_scans;
+        case_extras_key_.clear(); // The box looked at last asks again.
+        settingsChanged(false); buildSettingsRows(); audio_.context();
+        if (settings_.box_scans) fetchBoxList();
+        return true;
+    }
+    if (row.id == Id::hints_clean) {
+        settings_.hints_clean = !settings_.hints_clean;
+        settingsChanged(false); buildSettingsRows(); audio_.context();
+        return true;
+    }
+    if (row.id == Id::show_battery || row.id == Id::show_wifi || row.id == Id::home_inside) {
+        auto& flag = row.id == Id::show_battery ? settings_.show_battery : row.id == Id::show_wifi ? settings_.show_wifi : settings_.home_inside;
+        flag = !flag;
+        device_status_at_ = 0;
+        if (row.id == Id::home_inside && !flag && homeInsideOpen()) homeInsideRestore();
+        settingsChanged(row.id == Id::home_inside); audio_.context();
+        return true;
+    }
     if (row.id == Id::artwork_source) {
         if (row.key.empty()) return true;
         if (!settings_.artwork_sources_off.erase(row.key)) settings_.artwork_sources_off.insert(row.key);
@@ -61,6 +86,11 @@ bool Launcher::settingsExtraToggle(const Row& row) {
     }
     if (row.id == Id::screenshots_tile) {
         settings_.screenshots_tile = !settings_.screenshots_tile;
+        settingsChanged(true); audio_.context();
+        return true;
+    }
+    if (row.id == Id::glance_tile) {
+        settings_.glance_tile = !settings_.glance_tile;
         settingsChanged(true); audio_.context();
         return true;
     }
@@ -197,11 +227,14 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context(); // Visual only.
         return true;
     }
-    if (row.id == Id::boot_video_random || row.id == Id::emulation_launch_intro || row.id == Id::boot_logo || row.id == Id::launch_status || row.id == Id::wallpaper_upscale) {
+    if (row.id == Id::wallpaper_upscale) {
+        navigationBoundary();
+        return true;
+    }
+    if (row.id == Id::boot_video_random || row.id == Id::emulation_launch_intro || row.id == Id::boot_logo || row.id == Id::launch_status) {
         auto& flag = row.id == Id::boot_video_random ? settings_.boot_video_random :
                      row.id == Id::emulation_launch_intro ? settings_.emulation_launch_intro :
-                     row.id == Id::launch_status ? settings_.launch_status :
-                     row.id == Id::wallpaper_upscale ? settings_.wallpaper_upscale : settings_.boot_logo;
+                     row.id == Id::launch_status ? settings_.launch_status : settings_.boot_logo;
         flag = !flag;
         if (row.id == Id::boot_video_random && flag) settings_.boot_logo = false; // A video starts now.
         settingsChanged(); audio_.context();
@@ -238,6 +271,13 @@ bool Launcher::settingsExtraChoose(const Row& row) {
     if (emulationSettingsChoose(row)) return true; // Gry emulowane (emulation_library.cpp).
     if (gameModsSettingsChoose(row)) return true;  // Uruchamianie → Mody gier (game_mods.cpp).
     if (readyLookChoose(row)) return true;         // Interfejs → Gotowy wygląd (theme_looks.cpp).
+    if (row.id == Id::blades_shape || row.id == Id::blades_art) {
+        if (row.id == Id::blades_shape) settings_.blade_shape = static_cast<AppSettings::BladeShape>(std::clamp(settings_state_.choice, 0, 2));
+        else settings_.blades_art = static_cast<AppSettings::BladeArt>(std::clamp(settings_state_.choice, 0, 2));
+        settings_state_.editing = false;
+        settingsChanged(row.id == Id::blades_art);
+        return true;
+    }
     if (row.id == Id::showcase_ground || row.id == Id::showcase_letters) {
         if (row.id == Id::showcase_ground) settings_.showcase_ground = static_cast<AppSettings::ShowcaseGround>(std::clamp(settings_state_.choice, 0, 4));
         else settings_.showcase_letters = static_cast<AppSettings::ShowcaseLetters>(std::clamp(settings_state_.choice, 0, 1));
@@ -357,31 +397,6 @@ bool Launcher::settingsExtraChoose(const Row& row) {
 bool Launcher::settingsExtraActivate(const Row& row) {
     if (row.id == Id::settings_basic) { settingsMode(!settings_.settings_basic); return true; }
     if (row.id == Id::settings_hidden) { settings_reveal_ = true; buildSettingsRows(); audio_.context(); return true; }
-    if (row.id == Id::settings_icons_top) {
-        settings_.settings_icons_top = !settings_.settings_icons_top;
-        settingsChanged(false); buildSettingsRows(); ensureSettingVisible(); audio_.context();
-        return true;
-    }
-    if (row.id == Id::box_scans) {
-        settings_.box_scans = !settings_.box_scans;
-        case_extras_key_.clear(); // The box looked at last asks again.
-        settingsChanged(false); buildSettingsRows(); audio_.context();
-        if (settings_.box_scans) fetchBoxList();
-        return true;
-    }
-    if (row.id == Id::hints_clean) {
-        settings_.hints_clean = !settings_.hints_clean;
-        settingsChanged(false); buildSettingsRows(); audio_.context();
-        return true;
-    }
-    if (row.id == Id::show_battery || row.id == Id::show_wifi || row.id == Id::home_inside) {
-        auto& flag = row.id == Id::show_battery ? settings_.show_battery : row.id == Id::show_wifi ? settings_.show_wifi : settings_.home_inside;
-        flag = !flag;
-        device_status_at_ = 0;
-        if (row.id == Id::home_inside && !flag && homeInsideOpen()) homeInsideRestore();
-        settingsChanged(row.id == Id::home_inside); audio_.context();
-        return true;
-    }
     if (phoneSettingsActivate(row)) return true;     // System → Telefon (phone.cpp).
     if (emulationSettingsActivate(row)) return true; // Folder ROM-ów (emulation_library.cpp).
     if (gameModsSettingsActivate(row)) return true;  // Uruchamianie → Mody gier: Pobrane mody (game_mods.cpp).

@@ -12,13 +12,13 @@
 
 namespace drawer_page {
 using friends_layout::Rect;
-enum class Page { none, power, network, game, screenshots, audio, controllers };
+enum class Page { none, power, network, game, screenshots, audio, controllers, music };
 // battery: the charge, large; choice: several beside each other, one chosen; slider: a number; toggle; action: opens
 // something; note: a sentence under the rows.
 // game: a game's cover, name and how long it has been played; readouts: numbers side by side; pictures: two
 // screenshots; pick: one of several things below each other, a check at the chosen one.
-enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick };
-enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip };
+enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick, player };
+enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip, player, music_volume, soundtrack, track };
 struct Row {
     Id id = Id::note;
     Kind kind = Kind::note;
@@ -40,6 +40,7 @@ inline bool focusable(const Row& row) { return row.enabled && row.kind != Kind::
 inline constexpr float margin = 24, top = 104, gap = 10, padding = 18, foot = 96; // foot: the hints' bar stands there.
 inline float height(const Row& row) {
     switch (row.kind) {
+    case Kind::player: return 208;
     case Kind::battery: return 132;
     case Kind::choice: return 112;
     case Kind::slider: return 96;
@@ -106,6 +107,16 @@ struct Layout {
         const float h = index >= 0 && index < static_cast<int>(state.rows.size()) ? height(state.rows[static_cast<size_t>(index)]) : 0;
         return {left + margin, y, left + friends_layout::drawer_width - margin, y + h};
     }
+    static Rect playerButton(Rect card, int index, int count = 4) {
+        constexpr float size = 40.0f, gap = 14.0f;
+        const float total = static_cast<float>(count) * size + static_cast<float>(count - 1) * gap;
+        const float x = (card.left + card.right - total) * 0.5f + static_cast<float>(index) * (size + gap);
+        const float bottom = card.bottom - 14.0f;
+        return {x, bottom - size, x + size, bottom};
+    }
+    static Rect playerSeekBar(Rect card) {
+        return {card.left + padding, card.bottom - 76.0f, card.right - padding, card.bottom - 62.0f};
+    }
     Rect option(int index, int at) const { // choice: its pills along the row's foot.
         const auto r = row(index);
         const auto count = static_cast<float>(std::max<size_t>(1, state.rows[static_cast<size_t>(index)].options.size()));
@@ -126,7 +137,13 @@ struct Layout {
     int hit(float x, float y) const { // -1: Back; -2: nothing.
         if (back(left).contains(x, y)) return -1;
         if (y < top - 8) return -2;
-        for (int i = 0; i < static_cast<int>(state.rows.size()); ++i) if (focusable(state.rows[static_cast<size_t>(i)]) && row(i).contains(x, y)) return i;
+        float at = top - std::clamp(state.scroll, 0.0f, maxScroll());
+        for (int i = 0; i < static_cast<int>(state.rows.size()); ++i) {
+            const auto& item = state.rows[static_cast<size_t>(i)];
+            if (y < at) break;
+            if (y <= at + height(item)) return focusable(item) && row(i).contains(x, y) ? i : -2;
+            at += height(item) + gap;
+        }
         return -2;
     }
     // The scroll that shows the focused row whole; the first ones with what stands above them.

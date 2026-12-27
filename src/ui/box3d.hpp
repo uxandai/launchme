@@ -11,6 +11,7 @@
 #include <wrl/client.h>
 
 #include <cstdint>
+#include <future>
 
 class Box3D {
 public:
@@ -18,6 +19,7 @@ public:
         ID2D1Bitmap1* front = nullptr;
         ID2D1Bitmap1* back = nullptr;
         ID2D1Bitmap1* spine = nullptr;
+        uint64_t front_version = 0, back_version = 0, spine_version = 0; // 0 = use faces_version.
     };
     Box3D() = default;
     ~Box3D() { reset(); }
@@ -30,6 +32,7 @@ public:
     // bitmap of `context` (the same device), else null. The faces' Direct2D drawing is flushed first. The last picture is
     // returned again while nothing changed.
     ID2D1Bitmap1* render(ID3D11Device* device, ID2D1DeviceContext* context, const Faces& faces, const box3d::Pose& pose, uint64_t faces_version);
+    bool pendingFilm() const { return film_job_.valid(); }
     // Device lost or the renderer's target rebuilt: everything goes.
     void reset();
 
@@ -58,9 +61,13 @@ private:
     Ptr<ID3D11DepthStencilView> depth_view_;
     Ptr<ID2D1Bitmap1> bitmap_;
     Ptr<ID3D11ShaderResourceView> views_[4]; // Front, back, spine, film: with smaller levels, so a turned face does not flicker.
+    // One CPU job at a time. Rapid changes skip intermediate games, never wait on their film.
+    std::future<std::vector<uint8_t>> film_job_;
+    uint32_t pending_seed_ = 0;
     uint32_t width_ = 0, height_ = 0, samples_ = 1, count_ = 0, seed_ = 0;
     box3d::Pose shaped_, drawn_;
     uint64_t printed_ = 0, drawn_faces_ = 0;
+    uint64_t printed_slots_[3]{};
     bool drawn_valid_ = false;
 };
 #endif

@@ -1,8 +1,7 @@
 #pragma once
 // Szukaj (1.2.0): one search over everything, with what can be done with each thing found. A field, the groups as
-// chips, the list, and beside it the focused thing with its actions; or (Układ: Okładki) the games as large covers
-// with the actions as a list at the right. Pure state and geometry: the launcher, the
-// renderer and the tests share it.
+// chips and either a list with a preview or a full-width grid of covers.
+// The launcher, the renderer and the tests share this geometry.
 #include "settings_view.hpp"
 
 #include <algorithm>
@@ -34,7 +33,6 @@ struct Preview {
     wchar_t icon = 0; // What is not a game.
     int card = -1;
     uint64_t person = 0;
-    std::wstring note; // Why it was found, when the title does not say.
 };
 struct State {
     std::wstring query, placeholder;
@@ -56,9 +54,9 @@ struct Layout {
     float aspect = 1;    // Of those covers.
     static constexpr float margin = 57, row_height = 84, row_gap = 8, foot = 84, cover_gap = 22, cover_title = 40;
     bool grid() const { return covers >= 0; }
-    bool wide() const { return width >= 1180; } // Room for the preview.
-    float previewWidth() const { return grid() ? std::clamp(width * 0.23f, 330.0f, 420.0f) : std::clamp(width * 0.36f, 420.0f, 640.0f); }
-    // Upright posters stand five in a row on a TV, squares four, wide pictures three.
+    bool hasPreview() const { return !grid() && width >= 1180; }
+    float previewWidth() const { return std::clamp(width * 0.36f, 420.0f, 640.0f); }
+    // Fit more upright posters than square or wide covers.
     int columns() const {
         const float target = aspect < 0.9f ? 206.0f : aspect < 1.2f ? 256.0f : 344.0f;
         return std::max(2, static_cast<int>((listRight() - margin + cover_gap) / (target + cover_gap) + 0.35f));
@@ -72,7 +70,7 @@ struct Layout {
     Rect field() const { return {margin + 62, 34, width - margin, 90}; }
     float listTop() const { return 168; }
     float listBottom() const { return height - foot; }
-    float listRight() const { return wide() ? width - margin - previewWidth() - 32 : width - margin; }
+    float listRight() const { return hasPreview() ? width - margin - previewWidth() - 32 : width - margin; }
     Rect row(int index, float scroll) const {
         if (cover(index)) {
             const float w = coverWidth(), x = margin + static_cast<float>(index % columns()) * (w + cover_gap), top = listTop() + static_cast<float>(index / columns()) * coverStep() - scroll;
@@ -102,17 +100,12 @@ struct Layout {
         else if (bottom > scroll + room) scroll = bottom - room;
         return std::clamp(scroll, 0.0f, maxScroll(count));
     }
-    static constexpr float actions_top = 96; // Okładki: the list of actions in its panel.
     Rect preview() const { return {width - margin - previewWidth(), listTop(), width - margin, listBottom()}; }
     Rect picture() const { const auto p = preview(); return {p.left, p.top, p.right, p.top + (p.right - p.left) * 9.0f / 16.0f}; }
     // The actions under the picture: two in a row, as many rows as they need, from the foot up.
     Rect action(int index, int count) const {
         const auto p = preview();
         constexpr float h = 54, gap = 10, pad = 20;
-        if (grid()) { // One under another, below the words.
-            const float top = p.top + actions_top + static_cast<float>(index) * (h + 8);
-            return {p.left + 14, top, p.right - 14, top + h};
-        }
         const float w = (p.right - p.left - 2 * pad - gap) * 0.5f;
         const int rows = (count + 1) / 2;
         const float x = p.left + pad + static_cast<float>(index % 2) * (w + gap), y = p.bottom - pad - static_cast<float>(rows - index / 2) * (h + gap) + gap;
@@ -124,7 +117,8 @@ struct Layout {
         return -1;
     }
     int hitAction(float x, float y, int count) const {
-        for (int i = 0; wide() && i < count; ++i) if (action(i, count).contains(x, y)) return i;
+        if (!hasPreview()) return -1;
+        for (int i = 0; i < count; ++i) if (action(i, count).contains(x, y)) return i;
         return -1;
     }
 };

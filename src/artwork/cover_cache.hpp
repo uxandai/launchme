@@ -12,7 +12,7 @@
 std::filesystem::path coverCacheDirectory();
 // poster: a 600x900 vertical grid (screensaver boxes, Flix rows); landscape: a 920x430 /
 // 460x215 horizontal grid (Flix "recently played" row). Neither is user-selected.
-enum class ArtworkKind { cover, logo, hero, poster, landscape, disc };
+enum class ArtworkKind { cover, logo, hero, poster, landscape, disc, scan };
 const wchar_t* artworkKindSlug(ArtworkKind kind);
 std::filesystem::path artworkVariantPath(const Game& game, ArtworkKind kind, uint32_t asset_id,
                                          const std::filesystem::path& cache);

@@ -162,6 +162,11 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
     case Look::font:
         textLine(L"Aa", left, art_cy + 1, right - left, fontSample(static_cast<size_t>(index)), gray(1, chosen ? 1.0f : 0.75f), DWRITE_TEXT_ALIGNMENT_CENTER);
         break;
+    case Look::text_size: {
+        auto* const sample_font = index == 0 ? settings_body_font_.Get() : index == 1 ? category_font_.Get() : settings_heading_font_.Get();
+        textLine(L"Aa", left, art_cy + 1, right - left, sample_font, gray(1, chosen ? 1.0f : 0.75f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        break;
+    }
     case Look::hint: { // A key cap: glass, or white with dark ink.
         const auto cap = corners::rect(D2D1::RectF(cx - 22, art_cy - 13, cx + 22, art_cy + 13), 8, 8);
         brush(index == 0 ? gray(1, 0.22f) : gray(0.96f, 1)); target_->FillRoundedRectangle(cap, solid_.Get());
@@ -179,20 +184,20 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         brush(gray(1, chosen ? 0.8f : 0.25f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f);
         break;
     }
-    case Look::finder: { // The field, then rows with a preview or large covers with a list beside them.
-        const float x0 = left + 14, x1 = right - 14, y0 = top + 14, y1 = bottom - 36, side = index == 0 ? (x1 - x0) * 0.40f : (x1 - x0) * 0.26f;
+    case Look::finder: { // The field, then rows with a preview or full-width covers.
+        const float x0 = left + 14, x1 = right - 14, y0 = top + 14, y1 = bottom - 36;
         const OwnColours own(*this);
         sceneColours(chosen ? 1.0f : 0.0f, light_);
         sceneSlab(x0, y0, x1 - x0, 9, 4.5f, 0.7f);
-        const float split = x1 - side, body = y0 + 15;
+        const float body = y0 + 15;
         if (index == 0) {
+            const float side = (x1 - x0) * 0.40f, split = x1 - side;
             const float h = (y1 - body - 8) / 3;
             for (int i = 0; i < 3; ++i) sceneSlab(x0, body + static_cast<float>(i) * (h + 4), split - x0 - 6, h, 3, i ? 0.55f : 1.0f);
             sceneSlab(split, body, side, y1 - body, 5, 0.8f);
         } else {
-            const float w = (split - x0 - 6 - 8) / 3;
-            for (int i = 0; i < 3; ++i) sceneSlab(x0 + static_cast<float>(i) * (w + 4), body, w, y1 - body, 4, i ? 0.6f : 1.0f);
-            for (int i = 0; i < 4; ++i) sceneSlab(split, body + static_cast<float>(i) * 13, side, 9, 3, i ? 0.55f : 0.9f);
+            const float w = (x1 - x0 - 12) / 4;
+            for (int i = 0; i < 4; ++i) sceneSlab(x0 + static_cast<float>(i) * (w + 4), body, w, y1 - body, 4, i ? 0.6f : 1.0f);
         }
         break;
     }
@@ -312,6 +317,12 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
     }
     case Look::menu: // The home with the game's menu: beside the cover, a large window, a column on the right.
         drawMenuScene(index, D2D1::RectF(left + 8, top + 8, right - 8, bottom - 32), chosen ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
+        break;
+    case Look::panel: // Bottom bar + side drawer vs everything combined in the side panel.
+        drawPanelScene(index, D2D1::RectF(left + 8, top + 8, right - 8, bottom - 32), chosen ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
+        break;
+    case Look::details: // Full-screen game page vs modal card over the home screen.
+        drawDetailsScene(index, D2D1::RectF(left + 8, top + 8, right - 8, bottom - 32), chosen ? 1.0f : 0.0f);
         break;
     case Look::corners: { // A button and a list row, in either shape whatever is chosen now.
         const float w = std::min(art_w * 0.8f, 96.0f), x = cx - w * 0.5f, radius = index == 0 ? 1.0f : 0.0f;
@@ -526,17 +537,24 @@ void Renderer::drawThemeStudio() {
             }
             break;
         case Kind::toggle: {
-            row_panel(state.hover.index == i && state.hover.kind == theme_ui::Hit::toggle);
+            row_panel(!o.locked && state.hover.index == i && state.hover.kind == theme_ui::Hit::toggle);
             const float y = middle(r), right = r.right - 22;
-            const auto* label = o.on ? tr(L"Włączone") : tr(L"Wyłączone");
+            const auto* label = (!o.locked && o.on) ? tr(L"Włączone") : tr(L"Wyłączone");
             const float label_width = std::max(textAdvance(tr(L"Włączone"), settings_body_font_.Get()),
                                                textAdvance(tr(L"Wyłączone"), settings_body_font_.Get())) + 4;
             const float room = right - 52 - 16 - (r.left + 22);
             const bool show_label = textAdvance(o.title, settings_body_font_.Get()) + label_width + 16 <= room;
-            textLine(o.title, r.left + 22, y, show_label ? room - label_width - 16 : room, settings_body_font_.Get(), name_ink);
+            const auto title_ink = o.locked ? gray(1, 0.36f) : name_ink;
+            if (!o.note.empty()) {
+                const float text_w = show_label ? room - label_width - 16 : room;
+                textLine(o.title, r.left + 22, y - 10, text_w, settings_body_font_.Get(), title_ink);
+                textLine(o.note, r.left + 22, y + 12, room, toast_sub_font_.Get(), gray(1, o.locked ? 0.32f : 0.54f));
+            } else {
+                textLine(o.title, r.left + 22, y, show_label ? room - label_width - 16 : room, settings_body_font_.Get(), title_ink);
+            }
             if (show_label) textLine(label, right - 52 - 16 - label_width, y, label_width, settings_body_font_.Get(),
-                                     palette::stateLabel(false), DWRITE_TEXT_ALIGNMENT_TRAILING);
-            draw(ui::Switch{.right = right, .y = y, .on = o.on_shown});
+                                     palette::stateLabel(o.locked, o.locked ? 0.48f : 1.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            draw(ui::Switch{.right = right, .y = y, .on = o.locked ? 0.0f : o.on_shown, .locked = o.locked});
             break;
         }
         case Kind::slider: {

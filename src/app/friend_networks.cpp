@@ -43,9 +43,6 @@ std::vector<FriendNetwork> Launcher::friendNetworks() const {
     const auto on = [&](GameSource source) { return settings_.enabled_pc_sources.contains(sourceSlug(source)); };
     if (on(GameSource::xbox) && xboxConnected()) networks.push_back(FriendNetwork::xbox);
     if (on(GameSource::epic) && !epic_state_.account.empty()) networks.push_back(FriendNetwork::epic);
-    // Beside other tabs only: alone it would be a tab with nothing but a button.
-    if (networks.size() > 1 && on(GameSource::battlenet) && std::any_of(pc_clients_.begin(), pc_clients_.end(), [](const auto& client) {
-            return client.source == GameSource::battlenet && !client.executable.empty(); })) networks.push_back(FriendNetwork::battlenet);
     return networks;
 }
 
@@ -53,10 +50,6 @@ void Launcher::loadNetworkFriends(uint32_t generation) {
     const auto now = std::chrono::steady_clock::now();
     for (const auto network : friend_networks_) {
         if (network == FriendNetwork::steam || friend_pending_.contains(network)) continue;
-        if (network == FriendNetwork::battlenet) {
-            friend_sources_[network] = {{}, tr(L"Battle.net pokazuje znajomych i czat tylko we własnym kliencie.")};
-            continue;
-        }
         const auto at = friend_sources_at_.find(network);
         if (friend_sources_.contains(network) && at != friend_sources_at_.end() && now - at->second < fresh_for) {
             loadFriendAvatars(friend_sources_[network].friends, generation); // The drawer opened with no pictures.
@@ -89,7 +82,7 @@ void Launcher::composeFriends() {
     std::wstring error;
     bool waiting = false;
     for (const auto network : friend_networks_) {
-        if (friend_filter_ ? *friend_filter_ != network : network == FriendNetwork::battlenet) continue;
+        if (friend_filter_ && *friend_filter_ != network) continue;
         waiting |= friend_pending_.contains(network);
         const auto source = friend_sources_.find(network);
         if (source == friend_sources_.end()) continue;
@@ -112,6 +105,7 @@ void Launcher::composeFriends() {
     } else friendsEnsureVisible();
     friendsPopupRefresh();
     friendChatPresence();
+    if (bladesActive() && blade_page_ == places::Page::friends) refreshPlaces(true);
     invalidateGameOverlay();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -139,20 +133,14 @@ void Launcher::friendsSelectTab(int tab) {
     composeFriends();
 }
 
-void Launcher::openFriendClient() {
-    if (execute_(hwnd_, connectPcClient(GameSource::battlenet, pc_clients_)) <= 32)
-        showNotification(NotificationKind::error, tr(L"Nie można otworzyć klienta"), L"Battle.net");
-}
-
 void Launcher::friendsListClick(float left, float x, float y, bool back) {
     if (back && friends_layout::listBack(left).contains(x, y)) { friendsBack(); return; }
     if (friendTabs())
         if (const int tab = friends_layout::tabHit(left, static_cast<int>(friend_networks_.size()) + 1, x, y); tab >= 0) { friendsSelectTab(tab); return; }
-    if (friendClientOffered()) { if (friends_layout::clientButton(left).contains(x, y)) openFriendClient(); return; }
     if (y < friends_layout::listTop(friendTabs())) return; // Rows scrolled under the header are hidden.
     const auto index = friends_layout::hit(friends_.friends, y + static_cast<float>(friends_scroll_), friendTabs());
     if (index) {
-        friends_cursor_ = *index; friends_back_ = false;
+        friends_cursor_ = *index; friends_back_ = friends_tabs_focus_ = false;
         const float top = friends_layout::rowTop(friends_.friends, *index, friendTabs()) - static_cast<float>(friends_scroll_);
         if (friendJoinable(friends_.friends[*index]) && friends_layout::joinButton(left, top).contains(x, y)) friendsJoinFocused();
         else friendsChat();
@@ -162,7 +150,6 @@ void Launcher::friendsListClick(float left, float x, float y, bool back) {
 bool Launcher::friendsListHit(float left, float x, float y, bool back) const {
     if (back && friends_layout::listBack(left).contains(x, y)) return true;
     if (friendTabs() && friends_layout::tabHit(left, static_cast<int>(friend_networks_.size()) + 1, x, y) >= 0) return true;
-    if (friendClientOffered()) return friends_layout::clientButton(left).contains(x, y);
     return y >= friends_layout::listTop(friendTabs()) && x < left + friends_layout::drawer_width &&
            friends_layout::hit(friends_.friends, y + static_cast<float>(friends_scroll_), friendTabs()).has_value();
 }

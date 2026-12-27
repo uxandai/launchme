@@ -42,6 +42,7 @@ void Launcher::loadFriends(bool retry) {
         friends_scroll_ = 0;
         friends_cursor_ = 0;
         friend_filter_.reset();
+        friends_tabs_focus_ = friends_back_ = false;
         friend_networks_ = friendNetworks();
         std::erase_if(friend_sources_, [&](const auto& source) { return std::find(friend_networks_.begin(), friend_networks_.end(), source.first) == friend_networks_.end(); });
         friend_pending_.clear();
@@ -286,7 +287,7 @@ void Launcher::friendsBack() {
     if (friend_chat_.open) { closeFriendChat(); audio_.navigate(); return; } // The conversation: the list again.
     if (friendsDocked()) { closeFriends(); audio_.navigate(); return; } // The Znajomi page: the library again.
     friends_list_ = false;
-    friends_back_ = false;
+    friends_back_ = friends_tabs_focus_ = false;
     clock_check_at_ = 0; // The clock may have changed while the list covered it.
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -317,20 +318,25 @@ void Launcher::friendsMove(int amount) {
     if (plugin_drawer_active_) { pluginPageMove(amount); return; }
     if (!friends_list_) { dashboardMove(0, amount); return; }
     if (friend_chat_.open) { friendChatKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
-    // Back (top left) is the last stop above the first friend, also in an empty list.
-    if (friends_back_) {
-        if (amount < 0 || (friends_.friends.empty() && !friendClientOffered())) { navigationBoundary(); return; }
-        friends_back_ = false;
-        audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
-        return;
-    }
-    if (amount < 0 && (friends_.friends.empty() || friends_cursor_ == 0)) {
-        friends_back_ = true;
+    // The tab strip is a stop between Back and the first row, even on an empty network.
+    if (friends_back_ || friends_tabs_focus_ || (amount < 0 && (friends_.friends.empty() || !friends_cursor_))) {
+        if (amount < 0) {
+            if (friends_back_) { navigationBoundary(); return; }
+            if (panelCombined() && (!friendTabs() || friends_tabs_focus_)) { navigationBoundary(); return; }
+            friends_back_ = !friendTabs() || friends_tabs_focus_;
+            friends_tabs_focus_ = !friends_back_;
+        } else if (friends_back_ && friendTabs()) {
+            friends_back_ = false;
+            friends_tabs_focus_ = true;
+        } else {
+            if (friends_.friends.empty()) { navigationBoundary(); return; }
+            friends_back_ = friends_tabs_focus_ = false;
+        }
         friends_scroll_ = 0;
-        audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
+        audio_.navigate(); panelRepaint();
         return;
     }
-    if (friends_.friends.empty()) { if (friendClientOffered()) navigationBoundary(); return; }
+    if (friends_.friends.empty()) { navigationBoundary(); return; }
     const auto before = friends_cursor_;
     friends_cursor_ = static_cast<size_t>(std::clamp(static_cast<int>(friends_cursor_) + amount,
                                     0, static_cast<int>(friends_.friends.size()) - 1));
@@ -351,7 +357,7 @@ void Launcher::friendsAccept() {
         return;
     }
     if (drawerPageOpen()) { drawerPageAccept(); return; }
-    if (friends_list_ && !friends_back_ && friendClientOffered()) openFriendClient();
+    if (friends_list_ && friends_tabs_focus_) friendsMove(1);
     else if (friends_list_ && (friends_back_ || friends_.friends.empty())) friendsBack(); // Enter/A on Back: the tiles again.
     else if (friends_list_) friendsChat();
     else dashboardActivate(dashboard_tile_);
@@ -359,7 +365,7 @@ void Launcher::friendsAccept() {
 
 void Launcher::friendsChat() {
     if (!friends_open_ || !friends_list_ || friends_cursor_ >= friends_.friends.size()) return;
-    friends_back_ = false; // A click on a row moves the focus there.
+    friends_back_ = friends_tabs_focus_ = false; // A click on a row moves the focus there.
     openFriend(friends_.friends[friends_cursor_]);
 }
 
@@ -394,13 +400,24 @@ void Launcher::dashboardMove(int horizontal, int vertical) {
     if (!friends_open_ || friends_list_) return;
     if (drawer_page_) { drawerPageMove(horizontal, vertical); return; }
     dashboardPollHold(GetTickCount64());
-    int next = dashboardLayout().move(dashboard_tile_, horizontal, vertical);
+    const auto layout = dashboardLayout();
+    int next = layout.move(dashboard_tile_, horizontal, vertical);
     if (next == dashboard::power && dashboardEditing()) next = dashboard::reorganize; // Organizing: its check alone up there.
-    if (next == dashboard_tile_) { navigationBoundary(); return; }
     if (dashboard_press_source_) {
-        if (!dashboard_grabbed_ || next < 0) return;
+        if (!dashboard_grabbed_) return;
+        const auto* current = layout.find(dashboard_tile_);
+        if (vertical > 0 && current && !current->hidden && next == dashboard_tile_) {
+            if (dashboardSetHidden(dashboard_tile_, true)) return;
+        }
+        if (vertical < 0 && current && current->hidden && (next < 0 || next == dashboard_tile_)) {
+            if (dashboardSetHidden(dashboard_tile_, false)) return;
+        }
+        if (next < 0 || next == dashboard_tile_) { navigationBoundary(); return; }
         dashboardReorder(next);
-    } else dashboard_tile_ = next;
+    } else {
+        if (next == dashboard_tile_) { navigationBoundary(); return; }
+        dashboard_tile_ = next;
+    }
     dashboardEnsureVisible();
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -451,6 +468,7 @@ void Launcher::dashboardActivate(int tile) {
     switch (static_cast<dashboard::Tile>(tile)) {
     case dashboard::Tile::steam:
         friends_list_ = true;
+        friends_tabs_focus_ = friendTabs();
         friends_back_ = false;
         friends_cursor_ = 0;
         friends_scroll_ = 0;

@@ -22,8 +22,15 @@ bool Renderer::paintOverlay(const ViewContext& context) {
         drawNotification();
         const auto result = target_->EndDraw();
         context_ = nullptr;
-        if (SUCCEEDED(result)) painted = layered_surface_.present(hwnd_);
-        else discardTarget();
+        if (SUCCEEDED(result)) {
+#ifdef _WIN32
+            if (composition_) {
+                if (SUCCEEDED(swap_.present(true))) painted = true;
+                else discardTarget();
+            } else
+#endif
+                painted = layered_surface_.present(hwnd_);
+        } else discardTarget();
     }
     EndPaint(hwnd_, &ps);
     return painted;
@@ -35,6 +42,7 @@ int Renderer::overlayAlphaForTest(int x, int y) const {
     (void)x; (void)y;
     return -1;
 #else
+    if (composition_) return swap_.readAlpha(x, y);
     DIBSECTION bitmap{};
     if (!layered_surface_.dc() || GetObjectW(GetCurrentObject(layered_surface_.dc(), OBJ_BITMAP), sizeof(bitmap), &bitmap) != sizeof(bitmap) ||
         !bitmap.dsBm.bmBits || x < 0 || y < 0 || x >= bitmap.dsBm.bmWidth || y >= bitmap.dsBm.bmHeight) return -1;

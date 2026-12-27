@@ -110,7 +110,9 @@ bool Renderer::drawMediumInRound(Shape shape, D2D1_RECT_F r, media_relief::Tint 
                 const auto own = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
                 if (FAILED(context->CreateBitmap(from->GetPixelSize(), nullptr, 0, &own, to.ReleaseAndGetAddressOf())) || FAILED(to->CopyFromBitmap(nullptr, from, nullptr))) to.Reset();
             };
-            copy(faces.print.Get(), faces.print1); copy(faces.relief.Get(), faces.relief1); copy(faces.material.Get(), faces.material1);
+            copy(faces.print.Get(), faces.print1);
+            if (!faces.relief1) copy(faces.relief.Get(), faces.relief1);
+            if (!faces.material1) copy(faces.material.Get(), faces.material1);
         }
 #endif
     }
@@ -190,7 +192,7 @@ void Renderer::drawFloppyDisk(D2D1_RECT_F r, float alpha, float light, Cover* ar
         const auto print = wide ? D2D1::RectF(paper.left + margin, paper.top + margin, paper.left + h * 1.25f, paper.bottom - margin)
                                 : D2D1::RectF(paper.left + margin, paper.top + margin, paper.right - margin, paper.top + h * 0.74f);
         brush(D2D1::ColorF(0.17f, 0.22f, 0.32f, alpha)); target_->FillRectangle(print, solid_.Get());
-        if (art && art->bitmap) fillImage(*art, print, 0, alpha * reveal(*art), frozen);
+        if (art && art->bitmap) fillImage(*art, print, 0, medium_stand_ ? alpha : alpha * reveal(*art), frozen);
         if (wide) {
             const float left = print.right + margin * 1.5f;
             brush(D2D1::ColorF(0.86f, 0.33f, 0.18f, alpha)); target_->FillRectangle(D2D1::RectF(left, paper.top + margin, paper.right - margin, paper.top + h * 0.24f), solid_.Get());
@@ -217,7 +219,7 @@ void Renderer::drawGameCartridge(D2D1_RECT_F r, float alpha, const game_case::Ki
         const float band_bottom = rect.top + (card ? h * (red ? 0.27f : 0.24f) : 0), code_top = rect.bottom - (card ? h * 0.125f : 0);
         brush(gray(0.10f, alpha)); target_->FillRectangle(rect, solid_.Get());
         const auto picture = D2D1::RectF(rect.left, band_bottom, rect.right, code_top);
-        if (art && art->bitmap) fillImage(*art, picture, 0, alpha * reveal(*art), frozen);
+        if (art && art->bitmap) fillImage(*art, picture, 0, medium_stand_ ? alpha : alpha * reveal(*art), frozen);
         else text(name, picture.left + w * 0.05f, picture.top + (picture.bottom - picture.top) * 0.30f, w * 0.90f, (picture.bottom - picture.top) * 0.5f, menu_font_.Get(), gray(0.92f, alpha));
         if (!card) return;
         if (auto* band = packageBand(kind, platform, w / std::max(1.0f, band_bottom - rect.top), package_look::Band::card))
@@ -252,7 +254,7 @@ void Renderer::drawUmd(D2D1_RECT_F r, float alpha, float lean_x, float lean_y, C
         brush(gray(0.86f, alpha)); target_->FillEllipse(circle(0.955f), solid_.Get());
         if (art && art->bitmap) {
             const float reach = radius * 0.955f;
-            fillImage(*art, D2D1::RectF(centre.x - reach, centre.y - reach, centre.x + reach, centre.y + reach), reach, alpha * reveal(*art), frozen);
+            fillImage(*art, D2D1::RectF(centre.x - reach, centre.y - reach, centre.x + reach, centre.y + reach), reach, medium_stand_ ? alpha : alpha * reveal(*art), frozen);
         }
         brush(gray(0.05f, 0.35f * alpha)); target_->DrawEllipse(circle(0.945f), solid_.Get(), radius * 0.02f);
         // The hub under its cap, with the name of the thing on it.

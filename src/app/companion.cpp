@@ -57,7 +57,7 @@ home_widgets::Placement Launcher::homeWidgets() const {
 
 home_widgets::Spots Launcher::homeWidgetSpots() const {
     const auto view = renderer_.viewport();
-    auto spots = home_widgets::spots(homeWidgets(), view.width, view.height, settings_.glance, settings_.companion);
+    auto spots = home_widgets::spots(homeWidgets(), view.width, view.height, settings_.glance && !settings_.glance_tile, settings_.companion);
     if (snitchActive()) { // Small shortcuts beside the profile; the clock owns the right corner.
         float left = 164;
         if (spots.companion) { spots.companion = settings_ui::Rect{left, 60, left + home_widgets::companion_pill_width, 100}; left += home_widgets::companion_pill_width + 10; }

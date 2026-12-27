@@ -121,7 +121,8 @@ void Launcher::startLibraryWorker() {
                     user = (user ^ fileStamp(file)) * 1099511628211ULL;
                 result.user = user;
             }
-            result.appinfo = fileStamp(steam / L"appcache" / L"appinfo.vdf");
+            result.appinfo = (fileStamp(steam / L"appcache" / L"appinfo.vdf") ^
+                              folderStamp(steam / L"appcache" / L"appinfo", L"appinfo_*.vdf")) * 1099511628211ULL;
             return result;
         };
         // The running Steam client and its signed-in user (0 when closed or signed out).
@@ -173,6 +174,7 @@ void Launcher::startLibraryWorker() {
             watch.clear();
             watch.directory(steam / L"config");
             watch.directory(steam / L"appcache");
+            watch.directory(steam / L"appcache" / L"appinfo");
             for (const auto& library : libraries) watch.directory(library / L"steamapps");
             if (const auto config = userConfig(id); !config.empty()) { watch.directory(config); watch.directory(config / L"cloudstorage"); }
 #ifdef _WIN32

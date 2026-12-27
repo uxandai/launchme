@@ -29,10 +29,84 @@ using render_detail::smoothFade;
 D2D1_COLOR_F faded(D2D1_COLOR_F c, float alpha) { c.a *= alpha; return c; }
 // The plastic round a case's print, of the front's width.
 float boxBorder(const package_look::Look& look) { return std::max(0.022f, look.border); }
+uint32_t stableHash(std::string_view text) {
+    uint32_t h = 2166136261u;
+    for (const unsigned char c : text) h = (h ^ c) * 16777619u;
+    return h;
+}
+std::wstring catalogCode(const game_case::Kind& kind, uint32_t hash) {
+    using game_case::Style;
+    const wchar_t* prefix = L"PC";
+    switch (kind.style) {
+    case Style::ps1: prefix = L"SLES"; break;
+    case Style::ps2: prefix = L"SLES"; break;
+    case Style::ps3: prefix = L"BLES"; break;
+    case Style::ps4: prefix = L"CUSA"; break;
+    case Style::ps5: prefix = L"PPSA"; break;
+    case Style::psp: prefix = L"ULES"; break;
+    case Style::vita: prefix = L"PCSB"; break;
+    case Style::switch1: prefix = L"LA-H"; break;
+    case Style::switch2: prefix = L"LB-H"; break;
+    case Style::wii: prefix = L"RVL"; break;
+    case Style::wii_u: prefix = L"WUP"; break;
+    case Style::gamecube: prefix = L"DOL"; break;
+    case Style::ds: prefix = L"NTR"; break;
+    case Style::n3ds: prefix = L"CTR"; break;
+    case Style::xbox: case Style::xbox360: case Style::xbox_one: case Style::xbox_series: prefix = L"XBX"; break;
+    default: prefix = kind.package == game_case::Package::big_box ? L"BOX" : L"PC"; break;
+    }
+    wchar_t buf[32]{};
+    swprintf_s(buf, L"%ls-%05u", prefix, hash % 100000u);
+    return buf;
+}
+struct PegiLook { const wchar_t* age; D2D1_COLOR_F colour; };
+PegiLook pegiOf(std::wstring_view genres, uint32_t hash) {
+    std::wstring low;
+    low.reserve(genres.size());
+    for (const wchar_t c : genres) low += (c >= L'A' && c <= L'Z') ? static_cast<wchar_t>(c - L'A' + L'a') : c;
+    const auto has = [&](std::wstring_view word) { return low.find(word) != std::wstring::npos; };
+    if (has(L"horror") || has(L"shooter") || has(L"strzel") || has(L"gore") || has(L"survival"))
+        return {L"18", D2D1::ColorF(0.84f, 0.14f, 0.16f, 1)};
+    if (has(L"action") || has(L"akcj") || has(L"fighting") || has(L"bijaty") || has(L"rpg") || has(L"hack"))
+        return {L"16", D2D1::ColorF(0.92f, 0.45f, 0.10f, 1)};
+    if (has(L"puzzle") || has(L"logicz") || has(L"sport") || has(L"racing") || has(L"wyścig") || has(L"family") || has(L"platform"))
+        return {L"7", D2D1::ColorF(0.42f, 0.72f, 0.18f, 1)};
+    if (has(L"adventure") || has(L"przygod") || has(L"strateg") || has(L"simul") || has(L"indie"))
+        return {L"12", D2D1::ColorF(0.92f, 0.62f, 0.10f, 1)};
+    static constexpr PegiLook fallback[] = {
+        {L"7", {0.42f, 0.72f, 0.18f, 1}},
+        {L"12", {0.92f, 0.62f, 0.10f, 1}},
+        {L"16", {0.92f, 0.45f, 0.10f, 1}},
+    };
+    return fallback[hash % 3];
+}
+const wchar_t* mediaSpecLabel(const game_case::Kind& kind) {
+    using game_case::Style;
+    if (kind.media == game_case::Media::floppy) return L"DISK";
+    if (kind.media == game_case::Media::cartridge) {
+        if (kind.style == Style::switch1 || kind.style == Style::switch2 || kind.style == Style::ds ||
+            kind.style == Style::n3ds || kind.style == Style::vita) return L"GAME CARD";
+        return L"CARTRIDGE";
+    }
+    if (kind.style == Style::ps3 || kind.style == Style::ps4 || kind.style == Style::ps5 ||
+        kind.style == Style::xbox_one || kind.style == Style::xbox_series || kind.style == Style::blu_ray) return L"BLU-RAY";
+    if (kind.style == Style::ps1 || kind.style == Style::cd) return L"CD-ROM";
+    if (kind.style == Style::psp) return L"UMD";
+    return L"DVD-ROM";
+}
+const wchar_t* eraSpecLabel(const game_case::Kind& kind) {
+    using game_case::Style;
+    switch (kind.style) {
+    case Style::ps5: case Style::xbox_series: case Style::switch2: return L"4K HDR";
+    case Style::ps3: case Style::ps4: case Style::xbox360: case Style::xbox_one: case Style::switch1: case Style::wii_u: return L"HD 1080p";
+    case Style::ps2: case Style::xbox: case Style::gamecube: case Style::wii: return L"DOLBY";
+    default: return kind.media == game_case::Media::cartridge ? L"STEREO" : L"HD";
+    }
+}
 }
 
 void Renderer::setCaseBack(const std::string& key, ImageBytes pixels) {
-    if (key != case_back_key_) { case_back_ = {}; case_back_key_ = key; }
+    if (key != case_back_key_ || !pixels || pixels->empty()) { case_back_ = {}; case_back_key_ = key; }
     if (!pixels || pixels->empty() || case_back_.pixels == pixels) return;
     case_back_ = {};
     case_back_.pixels = std::move(pixels);
@@ -41,7 +115,7 @@ void Renderer::setCaseBack(const std::string& key, ImageBytes pixels) {
 }
 
 void Renderer::setCaseFront(const std::string& key, ImageBytes pixels) {
-    if (key != case_front_key_) { case_front_ = {}; case_front_key_ = key; }
+    if (key != case_front_key_ || !pixels || pixels->empty()) { case_front_ = {}; case_front_key_ = key; }
     if (!pixels || pixels->empty() || case_front_.pixels == pixels) return;
     case_front_ = {};
     case_front_.pixels = std::move(pixels);
@@ -50,7 +124,7 @@ void Renderer::setCaseFront(const std::string& key, ImageBytes pixels) {
 }
 
 void Renderer::setCaseSide(const std::string& key, ImageBytes pixels) {
-    if (key != case_side_key_) { case_side_ = {}; case_side_key_ = key; }
+    if (key != case_side_key_ || !pixels || pixels->empty()) { case_side_ = {}; case_side_key_ = key; }
     if (!pixels || pixels->empty() || case_side_.pixels == pixels) return;
     case_side_ = {};
     case_side_.pixels = std::move(pixels);
@@ -59,7 +133,7 @@ void Renderer::setCaseSide(const std::string& key, ImageBytes pixels) {
 }
 
 void Renderer::setCaseMedium(const std::string& key, ImageBytes pixels, std::optional<media_relief::Tint> shell) {
-    if (key != case_medium_key_) { case_medium_ = {}; case_medium_key_ = key; case_medium_shell_.reset(); }
+    if (key != case_medium_key_ || !pixels || pixels->empty()) { case_medium_ = {}; case_medium_key_ = key; case_medium_shell_.reset(); }
     if (!pixels || pixels->empty() || case_medium_.pixels == pixels) return;
     case_medium_ = {};
     case_medium_.pixels = std::move(pixels);
@@ -171,31 +245,47 @@ ComPtr<ID2D1Bitmap> Renderer::paintFace(float width, float height, const std::fu
     return bitmap;
 }
 
-// The three printed faces of the focused game's case, drawn again when what they show changes.
-bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height) {
+// The three printed faces of the focused game's case, drawn again independently only when what each shows changes.
+bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height, float yaw) {
     const auto& game = card.game;
     const auto key = gameKey(game);
     Cover* cover = selected_ < covers_.size() && covers_[selected_].bitmap ? &covers_[selected_] : nullptr;
-    const bool box_scan = package_look::scanFirst(kind) && cover; // PS1: the square box scan first.
-    Cover* poster = !box_scan && selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] : nullptr;
-    Cover* art = poster ? poster : cover;
-    Cover* logo = selected_ < logos_.size() && logos_[selected_].bitmap ? &logos_[selected_] : nullptr;
+    Cover* poster = selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] : nullptr;
+    const float cover_r = cover ? package_look::ratio(cover->bitmap.Get()) : 0.0f;
+    const float poster_r = poster ? package_look::ratio(poster->bitmap.Get()) : 0.0f;
+    const bool scan_first = package_look::scanFirst(kind);
+    Cover* art = package_look::preferCover(cover_r, poster_r, scan_first ? 1.0f : aspect, scan_first) ? cover : poster;
+    const bool box_scan = scan_first && art == cover && package_look::square(cover_r);
     Cover* front_art = case_front_key_ == key && case_front_.bitmap ? &case_front_ : nullptr;
     Cover* back_art = case_back_key_ == key && case_back_.bitmap ? &case_back_ : nullptr;
+    Cover* logo = !back_art && selected_ < logos_.size() && logos_[selected_].bitmap ? &logos_[selected_] : nullptr;
+    Cover* hero = !back_art && selected_ < heroes_.size() && heroes_[selected_].bitmap ? &heroes_[selected_] : nullptr;
+    Cover* other_art = !back_art ? (art == cover ? poster : cover) : nullptr;
     Cover* side_art = case_side_key_ == key && case_side_.bitmap ? &case_side_ : nullptr;
     const bool frozen = sessionOf(game) == SessionState::frozen;
     const auto* info = context_->preview_waiting ? nullptr : context_->preview;
-    const std::wstring description = info ? info->description : std::wstring{};
-    const auto platform = activePlatformName(game);
+    const std::wstring_view description = info && !back_art ? std::wstring_view(info->description) : std::wstring_view{};
+    const auto platform = game_case::platformOf(game);
+    std::wstring back_meta;
+    if (info && !back_art) back_meta = info->genres + L"|" + info->developer + L"|" + info->publisher + L"|" + info->release_date + L"|" + info->players;
+    const bool want_rich_back = back_art != nullptr || detail_ >= 0.99f || std::cos(yaw) <= 0.40f;
     auto& faces = case_faces_;
-    const bool same = faces.front && faces.key == key && faces.art == (art ? art->bitmap.Get() : nullptr) &&
-                      faces.front_art == (front_art ? front_art->bitmap.Get() : nullptr) && faces.style == kind.style &&
-                      faces.back_art == (back_art ? back_art->bitmap.Get() : nullptr) && faces.side_art == (side_art ? side_art->bitmap.Get() : nullptr) &&
-                      faces.logo == (logo ? logo->bitmap.Get() : nullptr) &&
-                      faces.installed == game.installed && faces.frozen == frozen && faces.description == description &&
-                      faces.platform == platform &&
-                      faces.aspect == aspect && faces.depth == depth_of_height && faces.target == target_.Get();
-    if (same) return true;
+    const bool base_changed = !faces.front || !faces.back || !faces.spine ||
+                              faces.key != key || faces.style != kind.style || faces.platform != platform ||
+                              faces.aspect != aspect || faces.depth != depth_of_height || faces.target != target_.Get();
+    const bool front_dirty = base_changed || faces.art != (art ? art->bitmap.Get() : nullptr) ||
+                             faces.front_art != (front_art ? front_art->bitmap.Get() : nullptr) ||
+                             faces.installed != game.installed || faces.frozen != frozen;
+    const bool spine_dirty = base_changed || faces.side_art != (side_art ? side_art->bitmap.Get() : nullptr) ||
+                             faces.frozen != frozen;
+    const bool back_dirty = base_changed || faces.back_art != (back_art ? back_art->bitmap.Get() : nullptr) ||
+                            (want_rich_back && (!faces.back_detailed ||
+                             faces.art != (art ? art->bitmap.Get() : nullptr) ||
+                             faces.logo != (logo ? logo->bitmap.Get() : nullptr) ||
+                             faces.hero != (hero ? hero->bitmap.Get() : nullptr) ||
+                             faces.other_art != (other_art ? other_art->bitmap.Get() : nullptr) ||
+                             faces.frozen != frozen || faces.description != description || faces.back_meta != back_meta));
+    if (!front_dirty && !spine_dirty && !back_dirty) return true;
     faces.key = key;
     faces.art = art ? art->bitmap.Get() : nullptr;
     faces.front_art = front_art ? front_art->bitmap.Get() : nullptr;
@@ -203,10 +293,10 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     faces.back_art = back_art ? back_art->bitmap.Get() : nullptr;
     faces.side_art = side_art ? side_art->bitmap.Get() : nullptr;
     faces.logo = logo ? logo->bitmap.Get() : nullptr;
-    faces.installed = game.installed; faces.frozen = frozen; faces.description = description; faces.platform = platform;
+    faces.hero = hero ? hero->bitmap.Get() : nullptr;
+    faces.other_art = other_art ? other_art->bitmap.Get() : nullptr;
+    faces.installed = game.installed; faces.frozen = frozen; faces.description = description; faces.platform = platform; faces.back_meta = back_meta;
     faces.aspect = aspect; faces.depth = depth_of_height; faces.target = target_.Get();
-    faces.front.Reset(); faces.back.Reset(); faces.spine.Reset();
-    faces.front1.Reset(); faces.back1.Reset(); faces.spine1.Reset();
     static uint64_t prints = 0; // Never the same twice, also after the target was lost: the 3D keeps its copies by it.
     faces.version = ++prints;
     const auto look = package_look::of(kind);
@@ -215,7 +305,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     const bool keep = kind.package != game_case::Package::big_box && !package_look::scanFirst(kind);
     const bool wrapped = keep && boxesIn3d();
     const float rim = keep ? boxBorder(look) : 0;
-    const float tall = std::clamp(std::round(viewport_.height * viewport_.scale * 0.85f), 1024.0f, 1600.0f);
+    const float tall = std::clamp(std::round(viewport_.height * viewport_.scale * 0.62f), 768.0f, 1200.0f);
     const float wide = std::round(tall * aspect);
     const auto paint = [&](float w, float h, const auto& draw) { return paintFace(w, h, [&] { draw(w, h); }); };
     const auto artBitmap = [&](Cover& image) { return frozen && grayBrush(image) ? image.gray_bitmap.Get() : image.bitmap.Get(); };
@@ -223,7 +313,8 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     const auto print = [&](D2D1_RECT_F r, float face_aspect, float opacity) {
         if (!art) return;
         auto* bitmap = artBitmap(*art);
-        if (art == poster) {
+        const auto inset = package_look::fit(package_look::ratio(bitmap), face_aspect);
+        if (!inset.x && !inset.y) {
             const auto source = perspective::cropTo(bitmap->GetSize(), face_aspect);
             target_->DrawBitmap(bitmap, r, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
             return;
@@ -233,13 +324,13 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
             target_->DrawBitmap(blur, r, opacity * 0.85f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
         }
         const float w = r.right - r.left, h = r.bottom - r.top;
-        const auto inner = face_aspect < 1 ? D2D1::RectF(r.left, r.top + (h - w) * 0.5f, r.right, r.top + (h + w) * 0.5f)
-                                           : D2D1::RectF(r.left + (w - h) * 0.5f, r.top, r.left + (w + h) * 0.5f, r.bottom);
-        const auto source = perspective::cropTo(bitmap->GetSize(), 1);
-        target_->DrawBitmap(bitmap, inner, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+        const auto inner = D2D1::RectF(r.left + w * inset.x, r.top + h * inset.y, r.right - w * inset.x, r.bottom - h * inset.y);
+        target_->DrawBitmap(bitmap, inner, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     };
 
     // The front: the shelf's own package front, flat, with no lamp of its own (the 3D light is the lamp).
+    if (front_dirty) {
+    faces.front.Reset(); faces.front1.Reset(); faces.front_ver = ++prints;
     faces.front = paint(wide, tall, [&](float w, float h) {
         target_->Clear(D2D1::ColorF(look.rim.r, look.rim.g, look.rim.b, 1));
         if (front_art) {
@@ -252,8 +343,20 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
                 for (float y = b; y < h - b; y += h * 0.0085f) target_->FillRectangle(D2D1::RectF(w * 0.035f, y, w * 0.095f, y + h * 0.0032f), solid_.Get());
             }
             auto* bitmap = artBitmap(*front_art);
-            const auto source = perspective::cropTo(bitmap->GetSize(), (place.right - place.left) / (place.bottom - place.top));
-            target_->DrawBitmap(bitmap, place, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+            const float place_aspect = (place.right - place.left) / std::max(1.0f, place.bottom - place.top);
+            const auto inset = package_look::fit(package_look::ratio(bitmap), place_aspect);
+            if (!inset.x && !inset.y) {
+                const auto source = perspective::cropTo(bitmap->GetSize(), place_aspect);
+                target_->DrawBitmap(bitmap, place, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+            } else {
+                if (auto* blur = blurredArt(*front_art)) {
+                    const auto source = perspective::cropTo(blur->GetSize(), place_aspect);
+                    target_->DrawBitmap(blur, place, 0.85f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+                }
+                const float pw = place.right - place.left, ph = place.bottom - place.top;
+                const auto inner = D2D1::RectF(place.left + pw * inset.x, place.top + ph * inset.y, place.right - pw * inset.x, place.bottom - ph * inset.y);
+                target_->DrawBitmap(bitmap, inner, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            }
             if (!game.installed) { brush(gray(0, 0.26f)); target_->FillRectangle(D2D1::RectF(0, 0, w, h), solid_.Get()); }
             return;
         }
@@ -278,74 +381,254 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
             target_->SetTransform(D2D1::Matrix3x2F::Identity());
         }
     });
+    }
 
-    // The back: the box's own back when one was found, else one made up from the game: its art's blur,
-    // darkened, its logo (or name), what it is about and its platform.
+    // The back: the box's own back scan when one was found, else a retail-styled composite back made
+    // from the game's hero/screenshots, logo, genres, blurb, console specs, PEGI badge and EAN barcode.
+    // While transitioning in facing front, paint a tiny placeholder so switching boxes stays at full framerate.
+    if (back_dirty) {
+    faces.back.Reset(); faces.back1.Reset(); faces.back_ver = ++prints;
+    faces.back_detailed = want_rich_back;
+    if (!want_rich_back) {
+        faces.back = paint(64, 64, [&](float, float) {
+            target_->Clear(D2D1::ColorF(0.05f, 0.055f, 0.07f, 1));
+        });
+    } else
     faces.back = paint(wide, tall, [&](float w, float h) {
-        target_->Clear(D2D1::ColorF(0.05f, 0.055f, 0.07f, 1));
+        const float m = rim * w;
+        const auto place = D2D1::RectF(m, m, wrapped ? w : w - m, h - m);
+        if (m > 0) target_->Clear(D2D1::ColorF(look.rim.r, look.rim.g, look.rim.b, 1));
+        else target_->Clear(D2D1::ColorF(0.05f, 0.055f, 0.07f, 1));
         if (back_art) {
             auto* bitmap = artBitmap(*back_art);
-            const float m = rim * w;
-            const auto place = D2D1::RectF(m, m, wrapped ? w : w - m, h - m);
-            if (m > 0) target_->Clear(D2D1::ColorF(look.rim.r, look.rim.g, look.rim.b, 1));
             const auto source = perspective::cropTo(bitmap->GetSize(), (place.right - place.left) / (place.bottom - place.top));
             target_->DrawBitmap(bitmap, place, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
             return;
         }
-        if (art)
-            if (auto* blur = blurredArt(*art)) {
-                const auto source = perspective::cropTo(blur->GetSize(), aspect);
-                target_->DrawBitmap(blur, D2D1::RectF(0, 0, w, h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
-            }
-        brush(gray(0, 0.62f)); target_->FillRectangle(D2D1::RectF(0, 0, w, h), solid_.Get());
-        // In a page 600 units tall.
-        const float k = h / 600, pw = w / k, margin = pw * 0.09f;
-        target_->SetTransform(D2D1::Matrix3x2F::Scale(k, k));
-        float y = 600 * 0.07f;
-        bool logo_drawn = false;
-        if (logo) {
-            const auto pixels = logo->bitmap->GetPixelSize();
-            const auto source = logo->has_ink_bounds ? logo->ink_bounds : D2D1::RectF(0, 0, static_cast<float>(pixels.width), static_cast<float>(pixels.height));
-            const float lw = source.right - source.left, lh = source.bottom - source.top;
-            if (lw > 0 && lh > 0) {
-                const float f = std::min((pw - 2 * margin) / lw, 72 / lh);
-                const float x = (pw - lw * f) * 0.5f;
-                drawLogo(*logo, D2D1::RectF(x, y, x + lw * f, y + lh * f), 1, source);
-                y += lh * f + 26;
-                logo_drawn = true;
+        const float pw = (place.right - place.left) / (place.bottom - place.top) * 600.0f;
+        const float ph = 600.0f;
+        const float sx = (place.right - place.left) / pw, sy = (place.bottom - place.top) / ph;
+        target_->PushAxisAlignedClip(place, D2D1_ANTIALIAS_MODE_ALIASED);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(sx, sy) * D2D1::Matrix3x2F::Translation(place.left, place.top));
+
+        // Base editorial paper backdrop tinted from hero/art blur + smooth vertical darkening vignette.
+        brush(D2D1::ColorF(0.045f, 0.05f, 0.065f, 1));
+        target_->FillRectangle(D2D1::RectF(0, 0, pw, ph), solid_.Get());
+        if (Cover* bg = hero ? hero : art) {
+            if (auto* blur = blurredArt(*bg)) {
+                const auto source = perspective::cropTo(blur->GetSize(), pw / ph);
+                target_->DrawBitmap(blur, D2D1::RectF(0, 0, pw, ph), 0.72f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
             }
         }
-        if (!logo_drawn) y += paragraph(game.name, margin, y, pw - 2 * margin, settings_heading_font_.Get(), gray(0.96f), 2) + 22;
-        if (art) {
-            // A picture of the game, framed, like the screenshot on a real back.
-            auto* bitmap = artBitmap(*art);
-            const float iw = pw - 2 * margin, ih = std::min(iw * 0.56f, 600 * 0.30f);
-            const auto source = perspective::cropTo(bitmap->GetSize(), iw / ih);
-            const auto frame = D2D1::RectF(margin, y, margin + iw, y + ih);
-            target_->DrawBitmap(bitmap, frame, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
-            brush(gray(1, 0.35f)); target_->DrawRectangle(frame, solid_.Get(), 1.2f);
-            y += ih + 20;
+        {
+            const D2D1_GRADIENT_STOP stops[] = {
+                {0.00f, D2D1::ColorF(0.02f, 0.025f, 0.035f, 0.50f)},
+                {0.34f, D2D1::ColorF(0.02f, 0.025f, 0.035f, 0.76f)},
+                {0.68f, D2D1::ColorF(0.015f, 0.02f, 0.03f, 0.88f)},
+                {1.00f, D2D1::ColorF(0.012f, 0.015f, 0.022f, 0.96f)},
+            };
+            ComPtr<ID2D1GradientStopCollection> coll;
+            ComPtr<ID2D1LinearGradientBrush> grad;
+            if (SUCCEEDED(createStops(stops, 4, coll.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {0, ph}), coll.Get(), grad.GetAddressOf())))
+                target_->FillRectangle(D2D1::RectF(0, 0, pw, ph), grad.Get());
         }
-        if (!description.empty()) {
-            const int lines = std::max(2, static_cast<int>((600 - 86 - y) / 22));
-            paragraph(description, margin, y, pw - 2 * margin, details_body_font_.Get(), gray(0.86f), lines);
-        }
-        // The foot: the platform's mark on the left, the developer on the right.
-        const float foot = 600 - 40;
-        brush(gray(1, 0.18f)); target_->FillRectangle(D2D1::RectF(margin, foot - 24, pw - margin, foot - 23), solid_.Get());
+
+        const uint32_t hash = stableHash(key.empty() ? "launchme" : key);
+        const float margin = pw * 0.068f;
+        const float inner_w = pw - 2 * margin;
+        const bool has_brand = look.band > 0 || look.spine_head_always || look.mark > 0;
+        const auto console = effectiveConsolePlatform(game);
+        const D2D1_COLOR_F brand = has_brand ? look.band_colour :
+                                   !console.empty() ? render_detail::platformColor(console) : D2D1::ColorF(0.14f, 0.18f, 0.26f, 1);
+        const bool light_brand = package_look::brightness(brand) > 0.62f;
+        const D2D1_COLOR_F brand_ink = has_brand ? look.band_ink : (light_brand ? gray(0.08f) : gray(0.96f));
+
+        // 1. Top console header bar with platform mark and catalog code.
+        constexpr float head_h = 34.0f;
+        brush(brand);
+        target_->FillRectangle(D2D1::RectF(0, 0, pw, head_h), solid_.Get());
+        brush(gray(light_brand ? 0.0f : 1.0f, 0.14f));
+        target_->FillRectangle(D2D1::RectF(0, head_h - 1.5f, pw, head_h), solid_.Get());
+        const auto code = catalogCode(kind, hash);
+        ComPtr<IDWriteTextFormat> micro_font, bold_small, body_small;
+        font(micro_font, 9.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING);
+        font(bold_small, 11.5f, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING);
+        font(body_small, 12.2f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
         if (!platform.empty()) {
-            if (hasPlatformMark(platform)) drawPlatformMark(platform, margin, foot, 20, pw * 0.4f, 0.92f, settings_body_font_.Get());
-            else textLine(platform, margin, foot, pw * 0.4f, settings_body_font_.Get(), gray(0.86f));
+            if (hasPlatformMark(platform) && !light_brand)
+                drawPlatformMark(platform, margin, head_h * 0.5f, 16.0f, inner_w * 0.55f, 0.96f, bold_small ? bold_small.Get() : settings_body_font_.Get());
+            else
+                textLine(platform, margin, head_h * 0.5f, inner_w * 0.55f, bold_small ? bold_small.Get() : settings_body_font_.Get(), brand_ink);
         }
-        if (info && !(info->developer.empty() && info->publisher.empty()))
-            textLine(info->developer.empty() ? info->publisher : info->developer, pw * 0.5f, foot, pw * 0.5f - margin, settings_body_font_.Get(), gray(0.70f),
-                     DWRITE_TEXT_ALIGNMENT_TRAILING);
+        textLine(code, pw * 0.5f, head_h * 0.5f, pw * 0.5f - margin, micro_font ? micro_font.Get() : settings_body_font_.Get(), faded(brand_ink, 0.80f),
+                 DWRITE_TEXT_ALIGNMENT_TRAILING);
+
+        // 2. Hero screenshot + twin framed detail thumbnails (classic retail back collage).
+        float y = head_h + 14.0f;
+        const auto drawShot = [&](Cover* src, D2D1_RECT_F frame, float bias_x, float zoom) {
+            brush(gray(0, 0.45f));
+            target_->FillRectangle(D2D1::RectF(frame.left + 2, frame.top + 3, frame.right + 2, frame.bottom + 3), solid_.Get());
+            brush(D2D1::ColorF(0.08f, 0.09f, 0.11f, 1));
+            target_->FillRectangle(frame, solid_.Get());
+            if (src && src->bitmap) {
+                auto* bmp = artBitmap(*src);
+                const auto sz = bmp->GetSize();
+                const float fa = (frame.right - frame.left) / std::max(1.0f, frame.bottom - frame.top);
+                auto crop = perspective::cropTo(sz, fa);
+                if (zoom > 1.01f) {
+                    const float cw = (crop.right - crop.left) / zoom, ch = (crop.bottom - crop.top) / zoom;
+                    const float max_x = std::max(0.0f, sz.width - cw), max_y = std::max(0.0f, sz.height - ch);
+                    const float lx = std::clamp(max_x * bias_x, 0.0f, max_x), ly = std::clamp(max_y * 0.35f, 0.0f, max_y);
+                    crop = D2D1::RectF(lx, ly, lx + cw, ly + ch);
+                }
+                target_->DrawBitmap(bmp, frame, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &crop);
+            }
+            brush(gray(1, 0.72f));
+            target_->DrawRectangle(frame, solid_.Get(), 1.3f);
+        };
+        if (hero || art) {
+            const float main_h = std::min(inner_w * 0.48f, 146.0f);
+            const auto main_rect = D2D1::RectF(margin, y, margin + inner_w, y + main_h);
+            drawShot(hero ? hero : art, main_rect, 0.5f, 1.0f);
+            // Logo / title over bottom scrim of main banner, or just above if wide.
+            const D2D1_GRADIENT_STOP scrim_stops[] = {{0, gray(0, 0.0f)}, {1, gray(0, 0.78f)}};
+            ComPtr<ID2D1GradientStopCollection> sc;
+            ComPtr<ID2D1LinearGradientBrush> sg;
+            if (SUCCEEDED(createStops(scrim_stops, 2, sc.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, main_rect.top + main_h * 0.42f}, {0, main_rect.bottom}), sc.Get(), sg.GetAddressOf())))
+                target_->FillRectangle(D2D1::RectF(main_rect.left + 1, main_rect.top + main_h * 0.42f, main_rect.right - 1, main_rect.bottom - 1), sg.Get());
+            bool logo_drawn = false;
+            if (logo) {
+                const auto pixels = logo->bitmap->GetPixelSize();
+                const auto source = logo->has_ink_bounds ? logo->ink_bounds : D2D1::RectF(0, 0, static_cast<float>(pixels.width), static_cast<float>(pixels.height));
+                const float lw = source.right - source.left, lh = source.bottom - source.top;
+                if (lw > 0 && lh > 0) {
+                    const float f = std::min((inner_w - 24.0f) / lw, (main_h * 0.42f) / lh);
+                    const float dw = lw * f, dh = lh * f;
+                    drawLogo(*logo, D2D1::RectF(main_rect.left + 10.0f, main_rect.bottom - dh - 8.0f, main_rect.left + 10.0f + dw, main_rect.bottom - 8.0f), 1, source);
+                    logo_drawn = true;
+                }
+            }
+            if (!logo_drawn) {
+                ComPtr<IDWriteTextFormat> title_fmt;
+                font(title_fmt, 19.0f, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING);
+                textLine(game.name, main_rect.left + 10.0f, main_rect.bottom - 18.0f, inner_w - 20.0f, title_fmt ? title_fmt.Get() : settings_heading_font_.Get(), gray(0.98f));
+            }
+            y += main_h + 9.0f;
+
+            // Twin smaller framed screenshots right underneath.
+            const float gap = 8.0f, thumb_w = (inner_w - gap) * 0.5f, thumb_h = std::min(thumb_w * 0.56f, 82.0f);
+            Cover* shot_l = hero ? (art ? art : hero) : (other_art ? other_art : art);
+            Cover* shot_r = hero ? hero : (other_art ? other_art : art);
+            drawShot(shot_l, D2D1::RectF(margin, y, margin + thumb_w, y + thumb_h), hero && art ? 0.5f : 0.15f, hero && art ? 1.0f : 1.45f);
+            drawShot(shot_r, D2D1::RectF(margin + thumb_w + gap, y, margin + inner_w, y + thumb_h), 0.85f, 1.45f);
+            y += thumb_h + 13.0f;
+        } else {
+            y += paragraph(game.name, margin, y, inner_w, settings_heading_font_.Get(), gray(0.96f), 2) + 14.0f;
+        }
+
+        // 3. Genre / release year accent tagline + editorial description.
+        const std::wstring year = info ? gameReleaseYear(info->release_date) : std::wstring{};
+        std::wstring tagline;
+        if (info && !info->genres.empty()) tagline = info->genres;
+        if (!year.empty()) tagline += (tagline.empty() ? L"" : L"  ·  ") + year;
+        if (!tagline.empty()) {
+            const auto accent = package_look::brightness(brand) < 0.22f ? D2D1::ColorF(0.68f, 0.78f, 0.94f, 1) :
+                                D2D1::ColorF(std::min(1.0f, brand.r + 0.18f), std::min(1.0f, brand.g + 0.18f), std::min(1.0f, brand.b + 0.18f), 1);
+            textLine(tagline, margin, y + 6.0f, inner_w, bold_small ? bold_small.Get() : settings_body_font_.Get(), accent);
+            y += 20.0f;
+        }
+
+        constexpr float footer_top = 486.0f;
+        if (!description.empty() && footer_top - y > 26.0f) {
+            auto* desc_font = body_small ? body_small.Get() : details_body_font_.Get();
+            const float step = std::max(15.0f, typeMetrics(desc_font).line);
+            const int lines = std::clamp(static_cast<int>((footer_top - 10.0f - y) / step), 1, 9);
+            paragraph(faces.description, margin, y, inner_w, desc_font, gray(0.88f), lines);
+        }
+
+        // 4. Retail technical footer: divider, PEGI rating box, spec pills, EAN barcode, legal credit.
+        brush(gray(1, 0.20f));
+        target_->FillRectangle(D2D1::RectF(margin, footer_top, pw - margin, footer_top + 1.0f), solid_.Get());
+
+        const float block_top = footer_top + 11.0f;
+        // PEGI-style rating badge (left).
+        const auto pegi = pegiOf(info ? std::wstring_view(info->genres) : std::wstring_view{}, hash);
+        const auto pegi_r = D2D1::RectF(margin, block_top, margin + 42.0f, block_top + 52.0f);
+        brush(gray(0.96f));
+        target_->FillRectangle(pegi_r, solid_.Get());
+        brush(pegi.colour);
+        target_->FillRectangle(D2D1::RectF(pegi_r.left + 2, pegi_r.top + 2, pegi_r.right - 2, pegi_r.bottom - 11), solid_.Get());
+        ComPtr<IDWriteTextFormat> pegi_num, tiny_font;
+        font(pegi_num, 20.0f, DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
+        font(tiny_font, 7.5f, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(L"PEGI", pegi_r.left + 2, pegi_r.top + 8.0f, 38.0f, tiny_font ? tiny_font.Get() : micro_font.Get(), gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(pegi.age, pegi_r.left + 2, pegi_r.top + 27.0f, 38.0f, pegi_num ? pegi_num.Get() : settings_heading_font_.Get(), gray(1.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(L"pegi.info", pegi_r.left + 1, pegi_r.bottom - 5.5f, 40.0f, tiny_font ? tiny_font.Get() : micro_font.Get(), gray(0.10f), DWRITE_TEXT_ALIGNMENT_CENTER);
+
+        // EAN-13 style barcode (right).
+        const float bar_w = std::min(102.0f, inner_w * 0.34f);
+        const auto bar_r = D2D1::RectF(pw - margin - bar_w, block_top, pw - margin, block_top + 52.0f);
+        brush(gray(0.96f));
+        target_->FillRectangle(bar_r, solid_.Get());
+        {
+            const float bx0 = bar_r.left + 7.0f, bx1 = bar_r.right - 7.0f, by0 = bar_r.top + 5.0f, by1 = bar_r.bottom - 14.0f;
+            const int modules = 51;
+            const float mw = (bx1 - bx0) / static_cast<float>(modules);
+            brush(gray(0.05f));
+            uint32_t bits = hash ^ 0xA53C91E7u;
+            for (int i = 0; i < modules; ++i) {
+                const bool guard = i == 0 || i == 2 || i == 24 || i == 26 || i == 48 || i == 50;
+                bits = bits * 1664525u + 1013904223u;
+                const bool dark_bar = guard || ((bits >> 28) & 1) != 0;
+                if (dark_bar)
+                    target_->FillRectangle(D2D1::RectF(bx0 + i * mw, by0, bx0 + (i + 1) * mw, guard ? by1 + 3.0f : by1), solid_.Get());
+            }
+            wchar_t digits[24]{};
+            swprintf_s(digits, L"5 0%04u %06u", (hash >> 8) % 10000u, hash % 1000000u);
+            textLine(digits, bar_r.left + 2, bar_r.bottom - 6.5f, bar_w - 4, tiny_font ? tiny_font.Get() : micro_font.Get(), gray(0.08f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+
+        // Spec boxes between PEGI and barcode (players, media format, video/audio).
+        const float spec_l = pegi_r.right + 10.0f, spec_r = bar_r.left - 10.0f;
+        if (spec_r - spec_l > 54.0f) {
+            const std::wstring players = info && !info->players.empty() ? (info->players + L"P") : L"1 PLAYER";
+            const std::array<std::wstring, 3> specs{players, mediaSpecLabel(kind), eraSpecLabel(kind)};
+            float sy_box = block_top;
+            for (const auto& s : specs) {
+                const auto box_r = D2D1::RectF(spec_l, sy_box, spec_r, sy_box + 15.0f);
+                brush(gray(1, 0.09f));
+                target_->FillRectangle(box_r, solid_.Get());
+                brush(gray(1, 0.28f));
+                target_->DrawRectangle(box_r, solid_.Get(), 0.8f);
+                textLine(s, box_r.left + 4, (box_r.top + box_r.bottom) * 0.5f, box_r.right - box_r.left - 8,
+                         tiny_font ? tiny_font.Get() : micro_font.Get(), gray(0.92f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                sy_box += 18.5f;
+            }
+        }
+
+        // Legal / publisher / developer micro-credit line at the foot.
+        std::wstring credit;
+        if (!year.empty()) credit = L"© " + year + L" ";
+        if (info && !info->publisher.empty()) credit += info->publisher;
+        else if (info && !info->developer.empty()) credit += info->developer;
+        else if (!platform.empty()) credit += platform;
+        if (!credit.empty()) {
+            textLine(credit, margin, ph - 18.0f, inner_w, micro_font ? micro_font.Get() : settings_body_font_.Get(), gray(0.56f),
+                     DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+
         target_->SetTransform(D2D1::Matrix3x2F::Identity());
+        target_->PopAxisAlignedClip();
     });
+    }
 
     // The spine: its own scan when there is one (a PS1 case's insert: the black strip with PlayStation
     // along it), 1:1 and full height, the rest of the edge the case's plastic (a jewel case's hinge);
     // else the case's colour, the game's name along it, a console's colour band at its head.
+    if (spine_dirty) {
+    faces.spine.Reset(); faces.spine1.Reset(); faces.spine_ver = ++prints;
     const float thick = std::max(40.0f, std::round(tall * depth_of_height));
     faces.spine = paint(thick, tall, [&](float w, float h) {
         target_->Clear(D2D1::ColorF(look.spine.r, look.spine.g, look.spine.b, 1));
@@ -379,6 +662,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
             target_->DrawBitmap(label, D2D1::RectF(0, 0, w, h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1::RectF(0, 0, size.width, size.height));
         }
     });
+    }
     if (!faces.front || !faces.back || !faces.spine) { faces.front.Reset(); return false; }
 
 #ifdef _WIN32
@@ -390,7 +674,9 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
             const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
             if (FAILED(context->CreateBitmap(size, nullptr, 0, &properties, to.GetAddressOf())) || FAILED(to->CopyFromBitmap(nullptr, from, nullptr))) to.Reset();
         };
-        copy(faces.front.Get(), faces.front1); copy(faces.back.Get(), faces.back1); copy(faces.spine.Get(), faces.spine1);
+        if (front_dirty || !faces.front1) copy(faces.front.Get(), faces.front1);
+        if (back_dirty || !faces.back1) copy(faces.back.Get(), faces.back1);
+        if (spine_dirty || !faces.spine1) copy(faces.spine.Get(), faces.spine1);
     }
 #endif
     return true;
@@ -404,7 +690,7 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
     if (fw < 4 || fh < 4 || alpha < 0.003f) return;
     const float aspect = shape.aspect, depth_of_height = shape.depth;
     const auto& kind = shape.kind;
-    if (!caseFaces(card, kind, aspect, depth_of_height)) return;
+    if (!caseFaces(card, kind, aspect, depth_of_height, yaw)) return;
     const auto look = package_look::of(kind);
     const auto& faces = case_faces_;
     const float cx = (front.left + front.right) * 0.5f, cy = (front.top + front.bottom) * 0.5f;
@@ -433,8 +719,10 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
         ID2D1Bitmap* picture = nullptr;
 #ifdef _WIN32
         ComPtr<ID2D1DeviceContext> context;
-        if (faces.front1 && SUCCEEDED(target_.As(&context)))
-            picture = box3d_.render(device3d(), context.Get(), {faces.front1.Get(), faces.back1.Get(), faces.spine1.Get()}, pose, faces.version);
+        if (faces.front1 && SUCCEEDED(target_.As(&context))) {
+            picture = box3d_.render(device3d(), context.Get(), {faces.front1.Get(), faces.back1.Get(), faces.spine1.Get(), faces.front_ver, faces.back_ver, faces.spine_ver}, pose, faces.version);
+            if (box3d_.pendingFilm()) ui_animating_ = true;
+        }
 #elif defined(__APPLE__)
         const auto pixels = D2D1::SizeU(static_cast<UINT32>(size.width), static_cast<UINT32>(size.height));
         if (box_picture_ && (box_picture_->GetPixelSize().width != pixels.width || box_picture_->GetPixelSize().height != pixels.height)) box_picture_.Reset();
@@ -510,11 +798,16 @@ void Renderer::drawBoxMedium(const GameCard& card, const game_case::Kind& kind, 
     const float h = front.bottom - front.top;
     const float lean_x = std::clamp(state.lean_x * 0.7f + std::sin(state.yaw - big_box::rest_yaw) * 0.6f, -1.0f, 1.0f);
     const float lean_y = std::clamp(-state.lean_y * 0.7f - state.pitch, -1.0f, 1.0f);
-    auto* art = selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] :
-                selected_ < covers_.size() && covers_[selected_].bitmap ? &covers_[selected_] : nullptr;
+    Cover* poster = selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] : nullptr;
+    Cover* cover = selected_ < covers_.size() && covers_[selected_].bitmap ? &covers_[selected_] : nullptr;
+    const bool bare_disc = game_case::bareDisc(kind);
+    const float cover_r = cover ? package_look::ratio(cover->bitmap.Get()) : 0.0f;
+    const float poster_r = poster ? package_look::ratio(poster->bitmap.Get()) : 0.0f;
+    const float label_aspect = bare_disc ? 1.0f : package_look::mediumLabelAspect(kind);
+    auto* art = package_look::preferCover(cover_r, poster_r, label_aspect, bare_disc || label_aspect >= 0.85f) ? cover : poster;
     auto* own_scan = case_medium_key_ == gameKey(game) && case_medium_.bitmap ? &case_medium_ : nullptr;
     const bool frozen = sessionOf(game) == SessionState::frozen;
-    if (game_case::bareDisc(kind)) {
+    if (bare_disc) {
         auto* scan = selected_ < discs_.size() && discs_[selected_].bitmap ? &discs_[selected_] : own_scan;
         const bool small_one = kind.style == game_case::Style::gamecube;
         const float radius = showcase > 0 ? viewport_.height * (small_one ? 0.145f : kind.package == game_case::Package::big_box ? 0.199f : 0.213f) : h * (small_one ? 0.17f : 0.255f);
@@ -525,17 +818,16 @@ void Renderer::drawBoxMedium(const GameCard& card, const game_case::Kind& kind, 
     }
     const float aspect = media_relief::aspect(kind.shape);
     float w = (showcase > 0 ? viewport_.height * 0.29f : h * 0.33f) * std::sqrt(aspect), mh = w / aspect;
-    const auto platform = activePlatformName(game);
+    const auto platform = game_case::platformOf(game);
     if (boxesIn3d()) {
         const float cx = showcase > 0 ? showcase - w * 0.5f : front.right + w * 0.10f, foot = front.bottom + h * 0.035f;
         MediumStand stand;
         stand.yaw = -0.36f + state.shownYaw() - big_box::rest_yaw;
         stand.pitch = 0.07f + state.shownPitch();
-        stand.rest = mh; stand.alpha = alpha; stand.floor = 0.30f;
+        stand.rest = mh; stand.alpha = alpha * (art ? reveal(*art) : 1.0f); stand.floor = 0.30f;
         stand.scan = own_scan; stand.shell = own_scan ? case_medium_shell_ : std::nullopt;
         const auto of = [](const Cover* image) { return std::to_string(reinterpret_cast<uintptr_t>(image ? image->bitmap.Get() : nullptr)); };
-        stand.key = gameKey(game) + "|" + of(art) + "|" + of(own_scan) + "|" + std::to_string(static_cast<int>(kind.style)) + (frozen ? "f" : "") +
-                    (art ? std::to_string(static_cast<int>(reveal(*art) * 100)) : std::string{});
+        stand.key = gameKey(game) + "|" + of(art) + "|" + of(own_scan) + "|" + std::to_string(static_cast<int>(kind.style)) + (frozen ? "f" : "");
         medium_stand_ = stand;
         drawGameCartridge(D2D1::RectF(cx - w * 0.5f, foot - mh, cx + w * 0.5f, foot), 1, kind, platform, art, frozen, game.name, lean_x, lean_y);
         medium_stand_.reset();
@@ -554,8 +846,7 @@ void Renderer::drawLibraryBigBox() {
     const big_box::Layout layout{viewport_.width, viewport_.height};
     const auto& card = (*cards_)[selected_];
     const auto& game = card.game;
-    const auto platform = activePlatformName(game);
-    const auto kind = big_box::kindOf(platform, game.rom, context_->library_options.box);
+    const auto platform = game_case::platformOf(game);
     const auto* info = context_->preview;
     const float fade = smoothFade(detail_), left = layout.infoLeft(), width = layout.infoWidth();
 
@@ -593,7 +884,7 @@ void Renderer::drawLibraryBigBox() {
 // `showcase`: on Gablota, in its place there.
 void Renderer::drawFocusedBox(const GameCard& card, float fade, bool medium, const showcase_layout::Layout* showcase) {
     const auto& game = card.game;
-    const auto kind = big_box::kindOf(activePlatformName(game), game.rom, showcase ? library_view::Box::automatic : library_view::boxOf(context_->library_options));
+    const auto kind = big_box::kindFor(game, showcase ? library_view::Box::automatic : library_view::boxOf(context_->library_options));
     const float launch = smoothFade(context_->launch_progress);
     const auto state = context_->big_box && context_->big_box->key == gameKey(game) ? *context_->big_box : big_box::State{};
     auto shape = boxShape(gameKey(game), kind);

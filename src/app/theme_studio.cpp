@@ -165,6 +165,9 @@ void Launcher::themeBuildOptions() {
             if (!s.psfive_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
         } else if (s.home_layout == HomeLayout::snitch) {
             toggle(Id::snitch_colour_icons, L"Kolorowe ikony", s.snitch_colour_icons);
+        } else if (s.home_layout == HomeLayout::blades) {
+            cards(Id::blades_shape, Look::place, L"Kształt zakładek", static_cast<int>(s.blade_shape), names(blade_shapes, blade_shapes.size()));
+            cards(Id::blades_art, Look::place, L"Kształt grafik", static_cast<int>(s.blades_art), names(blade_arts, blade_arts.size()));
         } else if (s.home_layout == HomeLayout::showcase) {
             cards(Id::showcase_ground, Look::place, L"Tło", static_cast<int>(s.showcase_ground), names(showcase_grounds, showcase_grounds.size()));
             cards(Id::showcase_letters, Look::place, L"Litery", static_cast<int>(s.showcase_letters), names(showcase_letters, showcase_letters.size()));
@@ -191,23 +194,32 @@ void Launcher::themeBuildOptions() {
             toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
             options.back().section = tr(L"Dodatkowe kafelki");
             toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
+            if (s.glance) toggle(Id::glance_tile, L"Kafel „Glance”", s.glance_tile);
             toggle(Id::music_tile, L"Kafel „Muzyka”", s.music_tile);
         }
         break;
     }
-    case theme_ui::Tab::bar: // The bar's look (the same as the overlay's), then what it holds (Szukaj, Wszystkie gry, Ustawienia and Zasilanie always).
-        cards(Id::overlay_style, Look::overlay, L"Styl paska", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
-        toggle(Id::quick_bar_fold, L"Zwijaj dolny pasek", s.quick_bar_fold);
-        toggle(Id::quick_bar_store, L"Sklepy", (s.quick_bar_mask & quick_menu::bar_item::store) != 0);
-        options.back().section = tr(L"Elementy paska");
-        toggle(Id::quick_bar_downloads, L"Pobierania", (s.quick_bar_mask & quick_menu::bar_item::downloads) != 0);
-        toggle(Id::screenshots_bar, L"Zrzuty ekranu", s.screenshots_bar);
-        toggle(Id::quick_bar_controllers, L"Kontrolery", (s.quick_bar_mask & quick_menu::bar_item::controllers) != 0);
-        toggle(Id::quick_bar_audio, L"Dźwięk", (s.quick_bar_mask & quick_menu::bar_item::audio) != 0);
-        toggle(Id::music_bar, L"Muzyka", s.music_bar);
-        toggle(Id::friends_bar, L"Znajomi", s.friends_bar);
-        toggle(Id::quick_bar_widgets, L"Widżety", (s.quick_bar_mask & quick_menu::bar_item::widgets) != 0);
-        cards(Id::device_menu, Look::text, L"Menu kontrolerów i dźwięku", static_cast<int>(s.device_menu), names(device_menus, device_menus.size()));
+    case theme_ui::Tab::bar: // Widżety: mode picker first, then either bottom-bar items or combined side-panel options.
+        cards(Id::panel_mode, Look::panel, L"Pasek i widżety", s.panel_combined ? 1 : 0, {{tr(L"Osobno")}, {tr(L"Razem w panelu")}});
+        if (!s.panel_combined) {
+            cards(Id::overlay_style, Look::overlay, L"Styl paska", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
+            toggle(Id::quick_bar_fold, L"Zwijaj dolny pasek", s.quick_bar_fold);
+            toggle(Id::quick_bar_store, L"Sklepy", (s.quick_bar_mask & quick_menu::bar_item::store) != 0);
+            options.back().section = tr(L"Elementy paska");
+            toggle(Id::quick_bar_downloads, L"Pobierania", (s.quick_bar_mask & quick_menu::bar_item::downloads) != 0);
+            toggle(Id::screenshots_bar, L"Zrzuty ekranu", s.screenshots_bar);
+            toggle(Id::quick_bar_controllers, L"Kontrolery", (s.quick_bar_mask & quick_menu::bar_item::controllers) != 0);
+            toggle(Id::quick_bar_audio, L"Dźwięk", (s.quick_bar_mask & quick_menu::bar_item::audio) != 0);
+            toggle(Id::music_bar, L"Muzyka", s.music_bar);
+            toggle(Id::friends_bar, L"Znajomi", s.friends_bar);
+            toggle(Id::quick_bar_widgets, L"Widżety", (s.quick_bar_mask & quick_menu::bar_item::widgets) != 0);
+            cards(Id::device_menu, Look::text, L"Menu kontrolerów i dźwięku", static_cast<int>(s.device_menu), names(device_menus, device_menus.size()));
+        } else {
+            slider(Id::opacity, L"Krycie tła", s.drawer.opacity / 0.98f, percent(s.drawer.opacity));
+            options.back().section = tr(L"Panel boczny");
+            slider(Id::fade, L"Szerokość zanikania", (s.drawer.fade_fraction - 0.06f) / 0.69f, percent(s.drawer.fade_fraction));
+            slider(Id::glass, L"Efekt szkła", s.glass, percent(s.glass));
+        }
         // The Guide overlay over a game: whether it is on, and its shortcuts.
 #ifndef _WIN32
         toggle(Id::guide_overlay, L"Guide wraca z gry", s.guide_overlay);
@@ -241,8 +253,10 @@ void Launcher::themeBuildOptions() {
             }
         }
         if (!desktop_mode_) {
-            toggle(Id::wallpaper_upscale, L"Wyostrzanie teł poniżej 4K", s.wallpaper_upscale);
+            toggle(Id::wallpaper_upscale, L"Wyostrzanie teł poniżej 4K", false);
             options.back().section = tr(L"Jakość obrazu");
+            options.back().locked = true;
+            options.back().note = tr(L"Tymczasowo wyłączone — mocno obciąża GPU.");
         }
         slider(Id::glass, L"Efekt szkła", s.glass, percent(s.glass));
         options.back().section = tr(L"Szkło i siatka");
@@ -280,14 +294,18 @@ void Launcher::themeBuildOptions() {
         colors(Id::button_color, L"Kolor przycisków", s.button_rgb, button_colors, button_color_names);
         cards(Id::button_idle, Look::idle, L"Pozostałe przyciski", static_cast<int>(s.button_idle), {{tr(idleName(0))}, {tr(idleName(1))}, {tr(idleName(2))}});
         colors(Id::accent, L"Kolor akcentu okładek", s.cover_accent_rgb, accents, accent_names);
-        cards(Id::hint_style, Look::hint, L"Wygląd podpowiedzi", static_cast<int>(s.hint_style), names(hint_styles, hint_styles.size()));
-        toggle(Id::hints_clean, L"Podpowiedzi bez tła", s.hints_clean);
+        toggle(Id::input_hints, L"Podpowiedzi przycisków", s.input_hints);
+        if (s.input_hints) {
+            cards(Id::hint_style, Look::hint, L"Wygląd podpowiedzi", static_cast<int>(s.hint_style), names(hint_styles, hint_styles.size()));
+            toggle(Id::hints_clean, L"Podpowiedzi bez tła", s.hints_clean);
+        }
         {
         std::vector<theme_ui::Card> list;
         int chosen = 0;
         for (size_t i = 0; i < fonts.size(); ++i) { list.push_back({fonts[i]}); if (s.font_family == fonts[i]) chosen = static_cast<int>(i); }
         cards(Id::font, Look::font, L"Czcionka", chosen, std::move(list));
         options.back().section = tr(L"Czcionki");
+        cards(Id::tv_text, Look::text_size, L"Wielkość tekstu", std::clamp(s.tv_text, 0, 2), names(tv_text_sizes, tv_text_sizes.size()));
         }
         break;
     case theme_ui::Tab::startup: {
@@ -318,7 +336,11 @@ void Launcher::themeBuildOptions() {
         cards(Id::search_art, Look::art, L"Grafiki w wyszukiwarce", static_cast<int>(s.search_art), {{tr(artName(0))}, {tr(artName(1))}, {tr(artName(2))}});
         toggle(Id::panel_borders, L"Ramki okien", s.panel_borders);
         toggle(Id::screen_transitions, L"Animacje przejść ekranów", s.screen_transitions);
-        if (!desktop_mode_) cards(Id::menu_dialog, Look::menu, L"Menu gry", menuLook(), names(menu_looks, menu_looks.size()));
+        toggle(Id::less_motion, L"Mniej ruchu", s.less_motion != 0);
+        if (!desktop_mode_) {
+            cards(Id::details_mode, Look::details, L"Szczegóły gry", s.details_window ? 1 : 0, {{tr(L"Cała strona")}, {tr(L"W oknie")}});
+            cards(Id::menu_dialog, Look::menu, L"Menu gry", menuLook(), names(menu_looks, menu_looks.size()));
+        }
         if (desktop_mode_) {
             toggle(Id::desktop_platform_badges, L"Ikona platformy na okładkach", s.desktop_platform_badges);
             options.back().section = tr(L"Okładki");
@@ -406,6 +428,7 @@ void Launcher::themeChooseCard(int option, int card) {
     if (o.kind != theme_ui::Kind::cards || card < 0 || card >= static_cast<int>(o.cards.size()) || card == o.current) return;
     const Id id = o.id;
     if (id == Id::home_layout) setHomeLayout(card);
+    else if (id == Id::panel_mode || id == Id::details_mode) settingsPicture(id, card);
     else if (id == Id::crt_mask) { settings_.crt_mask = std::clamp(card, 0, crt_view::mask_count - 1); settingsChanged(); }
     else if (id == Id::background_grid_style) { // Brak first: no grid; a pattern brings it back.
         if (card == 0) settings_.background_grid = 0;
@@ -437,6 +460,7 @@ void Launcher::themeToggle(int option) {
     if (option < 0 || option >= static_cast<int>(state.options.size())) return;
     const auto& o = state.options[static_cast<size_t>(option)];
     if (o.kind != theme_ui::Kind::toggle) return;
+    if (o.locked) { navigationBoundary(); return; }
     Row row{o.id, Control::toggle, o.title, {}};
     settingsToggle(row);
     state.active = -1;
@@ -582,7 +606,7 @@ int Launcher::themeWantedExample() const {
     if (state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return 0;
     const auto id = state.options[static_cast<size_t>(state.row)].id;
     if (id == Id::shelves_category_all || id == Id::flix_category_all) return 1;
-    if (id == Id::home_tiles || id == Id::add_game_tile || id == Id::screenshots_tile || id == Id::music_tile) return 3;
+    if (id == Id::home_tiles || id == Id::add_game_tile || id == Id::screenshots_tile || id == Id::glance_tile || id == Id::music_tile) return 3;
     return id == Id::font ? 2 : 0;
 }
 
@@ -826,7 +850,7 @@ bool Launcher::themeAnimate(float dt) {
     rise(state.tab_fade, 0.24f);
     rise(state.scene_in, 0.5f);
     const bool overlay = themeOverlayFocused();
-    glide(state.bar_shown, overlay ? 0.0f : themeBarItem() || (state.current() == theme_ui::Tab::bar && !desktop_mode_) ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
+    glide(state.bar_shown, overlay || settings_.panel_combined ? 0.0f : themeBarItem() || (state.current() == theme_ui::Tab::bar && !desktop_mode_) ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
     glide(state.overlay_shown, overlay ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
     glide(state.tab_pos, static_cast<float>(state.tab), k);
     glide(state.shown_scroll, state.scroll, k);

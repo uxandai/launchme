@@ -499,13 +499,6 @@ void Launcher::pluginListRows() {
             row.badge = catalogue.confirm_remove == p.manifest.id ? std::wstring(tr(L"Potwierdź?")) : std::wstring(L"\uE74D");
             row.badge_danger = true; row.reset = "plugin-remove:" + p.manifest.id;
             settings_rows_.push_back(std::move(row));
-            if (!p.enabled || !p.error.empty()) continue;
-            for (const auto& c : p.manifest.contributions) { // Its own screen opens from here.
-                if (c.kind != "page") continue;
-                Row open{Id::plugin_open_page, Control::action, c.title.localized(), c.text.localized().empty() ? p.manifest.name.localized() : c.text.localized(), tr(L"Otwórz")};
-                open.key = p.manifest.id; open.plugin_setting = c.id;
-                settings_rows_.push_back(std::move(open));
-            }
         }
         if (settings_rows_.size() > first) settings_rows_[first].section = active ? tr(L"Aktywne pluginy") : tr(L"Wyłączone");
     }

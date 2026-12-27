@@ -63,7 +63,7 @@ epic::Http fixture(ApiState& state) {
         return response(R"({"catalog":{"id":"catalog","title":"Owned Game","categories":[{"path":"games"}],"keyImages":[{"type":"Thumbnail","url":"https://cdn1.epicgames.com/thumb.jpg"},{"type":"DieselGameBoxTall","url":"https://cdn1.epicgames.com/tall.jpg"},{"type":"DieselGameBox","url":"https://cdn1.epicgames.com/wide.jpg"},{"type":"DieselGameBoxLogo","url":"https://cdn1.epicgames.com/logo.png"},{"type":"OfferImageWide","url":"http://insecure.test/x.jpg"}]}})");
     };
 }
-struct BackendState { std::atomic_bool block{false}, entered{false}; std::atomic_int installs{0}; };
+struct BackendState { std::atomic_bool block{false}, entered{false}; std::atomic_int installs{0}, launches_b{0}; };
 class FakeBackend final : public epic::Backend {
     BackendState& state_;
 public:
@@ -72,7 +72,9 @@ public:
     epic::Result verify(const epic::Config&, epic::Tokens& t, const epic::Cancel&) override { t.refresh = "new-refresh"; return {}; }
     epic::Result library(const epic::Config&, epic::Session& s, const epic::Cancel& cancel) override {
         state_.entered = true; while (state_.block && !cancel()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        if (cancel()) return {epic::Failure::cancelled}; s.games = {game()}; s.synced_at = epic::nowSeconds(); return {};
+        if (cancel()) return {epic::Failure::cancelled};
+        s.games = {game(), game("Only-" + s.tokens.account)};
+        s.synced_at = epic::nowSeconds(); return {};
     }
 };
 class FakeRunner final : public epic::Runner {
@@ -84,7 +86,13 @@ public:
         while (state_.block && !cancel()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
         return cancel() ? epic::Result{epic::Failure::cancelled} : epic::Result{};
     }
-    epic::Result launch(const epic::Tokens&, const Game&, GameAction& action, const epic::Cancel&, bool) override { action = {L"fixture.exe"}; return {}; }
+    epic::Result launch(const epic::Tokens& t, const Game&, GameAction& action, const epic::Cancel&, bool) override {
+        if (t.account == "account-B") ++state_.launches_b;
+        action = {L"fixture.exe"}; return {};
+    }
+    cloud_saves::Result saves(const epic::Tokens& t, const Game&, const cloud_saves::EpicRequest&, const epic::Cancel&) override {
+        return {t.account == "account-B" ? cloud_saves::Outcome::synced : cloud_saves::Outcome::failed};
+    }
 };
 }
 namespace {
@@ -378,6 +386,7 @@ int main() {
         CHECK(lines.feed("Downloaded: 5.00 MiB") && lines.done() == lines.total() && !lines.feed("Progress: 50.00%"));
     }
     CHECK(installedGames(install_root).size() == 1 && installedGames(install_root)[0].epic_managed);
+    CHECK(installedGames(install_root)[0].epic_installer == "account-A");
     CHECK(!std::filesystem::exists(profile / L"user.json"));
     const auto passed = [&](const wchar_t* value) { return std::find(asked.begin(), asked.end(), value) != asked.end(); };
     // The build asked for: Windows' by default, the Mac's own when it was chosen. A launch leaves Wine to Launchme.
@@ -431,6 +440,58 @@ int main() {
     // Shutdown before the first wait, with queued work and just after publishing
     // its result; then interrupt both the timed login wait and an active backend.
     const auto create = [&] { return makeService(std::make_unique<FakeBackend>(worker), makeVault(root / L"epic.session"), std::make_unique<FakeRunner>(worker), [] { return config; }); };
+    // Adding an account preserves the previous library. A shared game has one tile and two possible owners.
+    {
+        auto multi = create();
+        auto add = [&](std::wstring code, size_t count) {
+            multi->submit(Command::connect);
+            if (!wait([&] { auto s = multi->take(); return s && s->state == State::signing_in; })) return false;
+            multi->submit(Command::complete, std::move(code));
+            return wait([&] { auto s = multi->take(); return s && s->state == State::connected && s->accounts.size() == count; });
+        };
+        CHECK(add(L"AAAAAAAAAAAAAAAA", 1));
+        CHECK(add(L"BBBBBBBBBBBBBBBB", 2));
+        CHECK(add(L"BBBBBBBBBBBBBBBB", 2));
+        multi->submit(Command::connect);
+        CHECK(wait([&] { auto s = multi->take(); return s && s->state == State::signing_in && s->games.size() == 3; }));
+        multi->submit(Command::cancel);
+        CHECK(wait([&] { auto s = multi->take(); return s && s->accounts.size() == 2; }));
+        multi.reset();
+        std::vector<Session> all;
+        CHECK(vault->loadAll(all) && all.size() == 2);
+        CHECK(!vault->saveAll({all.front(), all.front()}));
+        multi = create();
+        multi->submit(Command::restore);
+        Snapshot library;
+        CHECK(wait([&] {
+            auto s = multi->take();
+            if (!s || s->state != State::connected) return false;
+            library = std::move(*s); return true;
+        }));
+        CHECK(library.games.size() == 3 && library.owners.at("AppOne").size() == 2);
+        CHECK(library.resolve(game("Only-account-B")) == "account-B");
+        CHECK(library.resolve(game()).empty());
+        auto tiles = library.games;
+        auto played = game(); played.epic_player = "account-B";
+        recent_games::apply(tiles, {{recent_games::historyKey(played, 0, {}, "account-A"), 1234}}, 0, {}, library.account, library.owners);
+        CHECK(tiles.front().last_played == 1234);
+        auto shared = game(); shared.epic_installer = "account-B";
+        CHECK(library.resolve(shared) == "account-B" && library.resolve(shared, "account-A") == "account-A");
+        CHECK(library.resolve(shared, "missing") == "account-B");
+        worker.launches_b = 0;
+        CHECK(multi->launch(shared));
+        CHECK(wait([&] { auto s = multi->takeLaunch(); return s && s->action && worker.launches_b == 1; }));
+        shared.epic_player = "account-B";
+        CHECK(multi->saves(shared, {}, {}).get().outcome == cloud_saves::Outcome::synced);
+        multi->submit(Command::logout, L"account-B");
+        CHECK(wait([&] { auto s = multi->take(); return s && s->account == "account-A" && s->accounts.size() == 1 && s->games.size() == 2; }));
+        CHECK(multi->saves(shared, {}, {}).get().outcome == cloud_saves::Outcome::unreachable);
+        CHECK(multi->launch(shared));
+        CHECK(wait([&] { auto s = multi->takeLaunch(); return s && !s->action && s->failure == Failure::expired; }));
+        multi->submit(Command::logout, L"account-A");
+        multi.reset();
+        CHECK(vault->loadAll(all) && all.empty());
+    }
     for (int i = 0; i < 128; ++i) {
         auto idle = create();
         if (i % 3) idle->submit(Command::restore);

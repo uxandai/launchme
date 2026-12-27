@@ -13,6 +13,7 @@
 #ifdef _WIN32
 #include <d2d1_1.h>
 #include <d3d11.h>
+#include <dcomp.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 
@@ -27,6 +28,9 @@ public:
     // its back buffer at 96 DPI (one DIP a pixel, as the renderer's HWND target). `tearing`: allow
     // DXGI_PRESENT_ALLOW_TEARING where the system supports it (the uncapped benchmark only).
     bool create(ID2D1Factory* factory, HWND window, UINT width, UINT height, bool tearing);
+    // Hardware-accelerated per-pixel alpha overlay via DirectComposition (WS_EX_NOREDIRECTIONBITMAP).
+    static bool compositionSupported();
+    bool createComposition(ID2D1Factory* factory, HWND window, UINT width, UINT height);
     void reset();
     explicit operator bool() const { return context_ != nullptr; }
     // The new client size: the back buffer follows (its old bitmap is let go first).
@@ -39,6 +43,9 @@ public:
     // frames; DWM shows the newest at its next refresh). S_OK, or the device is gone (discard and
     // build everything again).
     HRESULT present(bool immediate);
+#ifdef LAUNCHME_UI_TEST
+    int readAlpha(int x, int y) const;
+#endif
     ID2D1DeviceContext* context() const { return context_.Get(); }
     ID2D1Device* device() const { return device2d_.Get(); }
     ID3D11Device* device3d() const { return device3d_.Get(); }
@@ -57,9 +64,16 @@ private:
     Microsoft::WRL::ComPtr<ID2D1DeviceContext> context_;
     Microsoft::WRL::ComPtr<IDXGISwapChain1> swap_chain_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> back_buffer_;
+    Microsoft::WRL::ComPtr<IDCompositionDevice> dcomp_device_;
+    Microsoft::WRL::ComPtr<IDCompositionTarget> dcomp_target_;
+    Microsoft::WRL::ComPtr<IDCompositionVisual> dcomp_visual_;
+#ifdef LAUNCHME_UI_TEST
+    mutable Microsoft::WRL::ComPtr<ID3D11Texture2D> test_readback_;
+    UINT test_w_ = 0, test_h_ = 0;
+#endif
     HANDLE frame_latency_ = nullptr;
     int missed_waits_ = 0;
     UINT flags_ = 0;
-    bool tearing_ = false, protected_ = false;
+    bool tearing_ = false, protected_ = false, composition_ = false;
 };
 #endif

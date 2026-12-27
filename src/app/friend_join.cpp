@@ -16,7 +16,7 @@ const FriendInfo* Launcher::friendToJoin() const {
         const auto found = std::find_if(friends_.friends.begin(), friends_.friends.end(), [&](const FriendInfo& person) { return id && person.id == id; });
         return found != friends_.friends.end() && friendJoinable(*found) ? &*found : nullptr;
     }
-    if (!friends_open_ || !friends_list_ || friends_back_ || plugin_drawer_active_ || friends_cursor_ >= friends_.friends.size()) return nullptr;
+    if (!friends_open_ || !friends_list_ || friends_back_ || (!friendsDocked() && friends_tabs_focus_) || plugin_drawer_active_ || friends_cursor_ >= friends_.friends.size()) return nullptr;
     const auto& person = friends_.friends[friends_cursor_];
     return friendJoinable(person) ? &person : nullptr;
 }

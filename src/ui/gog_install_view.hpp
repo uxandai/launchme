@@ -95,6 +95,39 @@ inline bool updateReady(const State& ui) {
            v.state != gog::InstallState::cancelled && v.error != gog::InstallError::cleanup;
 }
 inline std::wstring updateStatus() { return tr(L"Dostępna nowsza wersja. Zostanie zainstalowana w folderze gry."); }
+// Shorten long install paths so they fit cleanly in the install card without clutter.
+inline std::wstring shortPath(const std::filesystem::path& path) {
+    if (path.empty()) return {};
+    std::wstring text = path.lexically_normal().wstring();
+    while (text.size() > 3 && (text.back() == L'\\' || text.back() == L'/')) text.pop_back();
+    if (text.size() <= 34) return text;
+    const wchar_t sep = std::filesystem::path::preferred_separator;
+    // C:\Users\<name>\... -> ~\...
+    if (text.size() > 10 && text[1] == L':' && text[2] == L'\\' &&
+        (text[3] == L'U' || text[3] == L'u') && (text[4] == L's' || text[4] == L'S') &&
+        (text[5] == L'e' || text[5] == L'E') && (text[6] == L'r' || text[6] == L'R') &&
+        (text[7] == L's' || text[7] == L'S') && text[8] == L'\\') {
+        if (const auto next = text.find(L'\\', 9); next != std::wstring::npos) {
+            text = L"~" + text.substr(next);
+            if (text.size() <= 38) return text;
+        }
+    }
+    // Keep root + … + last two segments.
+    std::vector<std::wstring> parts;
+    size_t pos = 0;
+    while (pos <= text.size()) {
+        const auto slash = text.find_first_of(L"\\/", pos);
+        const auto end = slash == std::wstring::npos ? text.size() : slash;
+        if (end > pos) parts.push_back(text.substr(pos, end - pos));
+        if (slash == std::wstring::npos) break;
+        pos = slash + 1;
+    }
+    if (parts.size() >= 4) {
+        std::wstring compact = parts.front() + sep + L"…" + sep + parts[parts.size() - 2] + sep + parts.back();
+        if (compact.size() < text.size()) return compact;
+    }
+    return text;
+}
 // "812 GB wolne z 1,8 TB" for a library's drive.
 inline std::wstring spaceText(uint64_t free, uint64_t total) {
     if (!total) return free ? size_text::of(free) + tr(L" wolne") : std::wstring(tr(L"wolne miejsce nieznane"));
@@ -129,25 +162,26 @@ inline std::wstring steamInstallStatus(const State& ui) {
     std::wstring text;
     if (ui.steam_disk) {
         if (ui.steam_download) text = std::wstring(tr(L"Do pobrania ")) + L"~" + size_text::of(ui.steam_download) + L" · ";
-        text += std::wstring(tr(L"na dysku ")) + L"~" + size_text::of(ui.steam_disk) + L".  ";
+        text += std::wstring(tr(L"na dysku ")) + L"~" + size_text::of(ui.steam_disk);
         if (ui.library >= 0 && ui.library < static_cast<int>(ui.libraries.size()))
-            if (const auto& folder = ui.libraries[static_cast<size_t>(ui.library)]; folder.total && folder.free < ui.steam_disk) return text + tr(L"Za mało miejsca na dysku.");
+            if (const auto& folder = ui.libraries[static_cast<size_t>(ui.library)]; folder.total && folder.free < ui.steam_disk) return text + tr(L" · Za mało miejsca");
+        return text;
     }
-    if (ui.aurelia) return text + tr(L"Aurelia pobierze grę do wybranej biblioteki.");
-    return text + tr(L"Steam pobierze grę do wybranej biblioteki. Jeśli działa, uruchomi się ponownie w tle.");
+    if (ui.aurelia) return tr(L"Pobieranie przez Aurelię do wybranej biblioteki.");
+    return tr(L"Steam pobierze grę do wybranej biblioteki.");
 }
 inline std::wstring steamLibraryText(const State& ui) {
     if (ui.aurelia_listing) return tr(L"Wczytywanie…");
     if (ui.library < 0 || ui.library >= static_cast<int>(ui.libraries.size())) return tr(L"Brak bibliotek Steam");
     const auto& folder = ui.libraries[static_cast<size_t>(ui.library)];
-    return folder.path.wstring() + L"  ·  " + spaceText(folder.free, folder.total);
+    return shortPath(folder.path) + L"  ·  " + spaceText(folder.free, folder.total);
 }
 inline std::wstring action(const gog::InstallSnapshot& value);
 inline std::wstring openBnetStatus(const State& ui) {
     const auto& s = ui.snapshot;
     if (s.waiting_for_game) return tr(L"Pobrano pozostałe pliki. Zamknij grę, aby dokończyć instalację.");
     if (s.state == gog::InstallState::ready || s.state == gog::InstallState::cancelled)
-        return ui.resuming ? tr(L"Wstrzymano. Wznów pobieranie w tym samym folderze.") : tr(L"Wybierz folder gry. OpenBNet pobierze pliki bezpośrednio od Blizzard.");
+        return ui.resuming ? tr(L"Wstrzymano · wznów w tym samym folderze.") : tr(L"Pobieranie bezpośrednio przez OpenBNet.");
     if (s.state == gog::InstallState::loading) return tr(L"Przygotowywanie…");
     if (s.state == gog::InstallState::completed) return tr(L"Zainstalowana w całości");
     return gog::installStatusText(s);

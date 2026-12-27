@@ -138,6 +138,44 @@ PerformanceSummary FrameProfiler::summary() const {
     }
     return result;
 }
+double FrameProfiler::recentFps() const {
+    if (!count_) return 0;
+    const double now_ms = std::chrono::duration<double, std::milli>(Clock::now() - start_).count();
+    double newest = -1;
+    for (size_t i = 0; i < count_; ++i) newest = std::max(newest, frames_[i].time_ms);
+    if (newest < 0 || now_ms - newest > 550.0) return 0;
+    double elapsed = 0;
+    size_t samples = 0;
+    for (size_t i = 0; i < count_; ++i) {
+        const auto& f = frames_[i];
+        if (f.time_ms >= newest - 550.0 && f.interval_ms > 0 && f.interval_ms < 500.0) {
+            elapsed += f.interval_ms;
+            ++samples;
+        }
+    }
+    if (samples > 0 && elapsed > 0) return static_cast<double>(samples) * 1000.0 / elapsed;
+    return 0;
+}
+
+bool FrameProfiler::fpsNeedsDecayPaint() const {
+    return fps_overlay_ && fps_shown_ > 0 && last_frame_ != Clock::time_point{} &&
+           Clock::now() - last_frame_ > std::chrono::milliseconds(650);
+}
+
+std::wstring FrameProfiler::fpsLabel(int& value_out) {
+    const auto now = Clock::now();
+    if (!fps_label_.empty() && now - fps_label_time_ < std::chrono::milliseconds(250) && !fpsNeedsDecayPaint()) {
+        value_out = std::max(0, fps_shown_);
+        return fps_label_;
+    }
+    fps_label_time_ = now;
+    const int fps = static_cast<int>(recentFps() + 0.5);
+    fps_shown_ = fps;
+    value_out = fps;
+    fps_label_ = std::to_wstring(fps) + L" FPS";
+    return fps_label_;
+}
+
 std::wstring FrameProfiler::label(int refresh_hz, int target_hz) {
     const auto now = Clock::now();
     if (!label_.empty() && now - label_time_ < std::chrono::milliseconds(400)) return label_;

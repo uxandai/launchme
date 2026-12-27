@@ -3,6 +3,7 @@
 // medium. Półka's shelf, Coverflow and Big Box share it; package_look.hpp has the colours and the print.
 #include "media_relief.hpp"
 #include "../library/view_options.hpp"
+#include "../model/game.hpp"
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -35,6 +36,7 @@ inline Kind kindOf(std::wstring_view platform) {
     if (platform == L"PS Vita") return {Package::switch_case, Media::cartridge, false, Style::vita, media_relief::Shape::vita};
     if (platform == L"DS") return {Package::switch_case, Media::cartridge, false, Style::ds, media_relief::Shape::ds};
     if (platform == L"3DS") return {Package::switch_case, Media::cartridge, false, Style::n3ds, media_relief::Shape::n3ds};
+    if (platform == L"Dreamcast") return {Package::keep_case, Media::disc, false, Style::cd};
     if (platform == L"PSP") return {Package::keep_case, Media::disc, false, Style::psp, media_relief::Shape::umd};
     const struct { std::wstring_view name; Style style; } discs[] = {
         {L"Xbox", Style::xbox}, {L"Xbox 360", Style::xbox360}, {L"Xbox One", Style::xbox_one}, {L"Xbox Series", Style::xbox_series},
@@ -61,6 +63,13 @@ inline Kind retroKind(const std::filesystem::path& rom) {
     return {};
 }
 inline Kind kindOf(std::wstring_view platform, const std::filesystem::path& rom) { return platform == L"Retro" ? retroKind(rom) : kindOf(platform); }
+// An explicit per-game platform also identifies the packaging of a grouped copy.
+inline std::wstring platformOf(const Game& game) {
+    return hasDisplayPlatform(game) ? game.display_platform.get() : activePlatformName(game);
+}
+inline library_view::Box boxFor(const Game& game, library_view::Box fallback) {
+    return hasDisplayPlatform(game) ? library_view::Box::automatic : fallback;
+}
 // The kind with the package the player chose (Pudełko in a view's options); what lay in it stays.
 inline Kind packed(Kind kind, library_view::Box box) {
     using library_view::Box;

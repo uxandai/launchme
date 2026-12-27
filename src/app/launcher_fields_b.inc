@@ -143,6 +143,8 @@
     struct Panel {
         int rail = -1, recent = -1, recent_action = 0, shortcut = -1, shot = 0;
         float recent_at = 0;
+        float recent_fade = 0;
+        float section_fade = 1.0f;
         std::vector<Game> games;
         std::map<std::string, ImageBytes> frames;
         std::string asked;                          // The game whose card was told to close it once: the next press does.
@@ -345,7 +347,7 @@
     Spring quick_circle_;
     bool quick_circle_valid_ = false;
     struct SettingsMotion {
-        Spring pill_top, pill_bottom, rail_focus, row, scroll, height;
+        Spring pill_top, pill_bottom, rail_focus, row, scroll, height, top_scroll;
         int category = -1;
         bool valid = false;
     } settings_motion_;
@@ -432,6 +434,7 @@
     Spring psfive_top_opacity_{0.66f};
     Spring friends_scroll_glide_;
     bool friends_scroll_valid_ = false;
+    bool friends_tabs_focus_ = false;
     bool friends_back_ = false; // Friends list: Back (top left) has the keyboard/pad focus.
     // Search and Store: Back (top left) has the focus (Up from the first row; with no results the only target).
     bool grid_back_focus_ = false;

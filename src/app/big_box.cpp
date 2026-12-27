@@ -12,7 +12,7 @@ bool Launcher::libraryBigBox() const { return libraryView() == library_view::Vie
 game_case::Kind Launcher::bigBoxKind() const {
     if (selected_ >= cards_.size()) return {};
     const auto& game = cards_[selected_].game;
-    return big_box::kindOf(activePlatformName(game), game.rom, showcaseActive() ? library_view::Box::automatic : library_view::boxOf(libraryPresentation()));
+    return big_box::kindFor(game, showcaseActive() ? library_view::Box::automatic : library_view::boxOf(libraryPresentation()));
 }
 
 bool Launcher::boxShown() const { return showcaseActive() || (screen_ == ScreenMode::library && big_box::shown(libraryPresentation())); }

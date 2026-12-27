@@ -238,10 +238,6 @@ public:
 };
 }
 uint64_t nowSeconds() { return unix_time::now(); }
-bool identifier(std::string_view s) {
-    return !s.empty() && s.size() <= 96 && s != "." && s != ".." && s.front() != '-' &&
-        std::all_of(s.begin(), s.end(), [](unsigned char c) { return (c < 128 && isalnum(c)) || c == '-' || c == '_' || c == '.'; });
-}
 bool Config::valid() const { return identifier(client) && printable(secret); }
 Config prepareConfig(const std::filesystem::path& file, const Http& custom) {
     const auto parse = [](std::string_view text) {

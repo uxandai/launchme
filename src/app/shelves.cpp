@@ -71,6 +71,8 @@ void Launcher::onLibrary(std::unique_ptr<LibraryMessage> library) {
         store_loading_ = details_loading_ = false;
         account_ = library->account;
         completed_installs_.clear();
+        std::erase_if(completed_install_order_, [](const auto& entry) { return entry.first.starts_with("steam:"); });
+        std::erase_if(completed_install_at_, [](const auto& entry) { return entry.first.starts_with("steam:"); });
         art_.clear();
         renderer_.resetCovers(0, false);
         if (friends_open_) closeFriends();
@@ -82,6 +84,21 @@ void Launcher::onLibrary(std::unique_ptr<LibraryMessage> library) {
         screen_ = ScreenMode::shelves;
         quick_open_ = false;
         search_query_.clear(); search_after_ = 0;
+    }
+    if (refresh && !installed_library_.empty()) {
+        // When Steam finishes an install and also touches localconfig.vdf, library_worker sends a full refresh
+        // instead of an installation_update; record newly installed public Steam games here too.
+        std::unordered_map<uint32_t, std::pair<bool, bool>> prev;
+        for (const auto* list : {&installed_library_, &private_category_.games})
+            for (const auto& g : *list)
+                if (g.source == GameSource::steam && g.kind == GameKind::steam && g.visibility != GameVisibility::hidden)
+                    prev.emplace(g.app_id, std::pair{g.installed, g.installation.update});
+        for (const auto& g : library->games) {
+            if (!g.installed || g.visibility != GameVisibility::public_game || !g.app_id) continue;
+            const auto found = prev.find(g.app_id);
+            if (found == prev.end() || (!found->second.first && !found->second.second))
+                markCompletedInstall(g);
+        }
     }
     installed_library_ = std::move(library->games);
     collections_source_ = steam_sync_snapshot_ && steam_sync_snapshot_->account == account_ ? steam_sync_snapshot_->collections : std::move(library->collections);
@@ -277,7 +294,7 @@ void Launcher::buildShelves() {
     public_library_.shrink_to_fit(); // Grown game by game: up to half of its room would stay unused.
     const bool has_drm_pc_games = std::any_of(public_library_.begin(), public_library_.end(),
                                               [](const Game& g) { return effectivePcSource(g) == GameSource::drmfree; });
-    recent_games::apply(public_library_, library_state_.last_played, account_, gog_state_.account, epic_state_.account);
+    recent_games::apply(public_library_, library_state_.last_played, account_, gog_state_.account, epic_state_.account, epic_state_.owners);
     profiles_.art_due = true;
     recordLibraryGames(); // Record fallbacks before sorting and grouping this snapshot.
     indexVersions();
@@ -315,9 +332,11 @@ void Launcher::buildShelves() {
                 if (const auto* session = tileSession(*game); session && session->frozen() == frozen) pick(*game);
     for (const auto* game : played)
         if (game->installation.active() && !game->installation.update) pick(*game);
+    std::vector<std::pair<uint64_t, const Game*>> finished;
     for (const auto* game : played)
-        if (game->installed && ((game->source == GameSource::steam && game->kind == GameKind::steam && completed_installs_.contains(game->app_id)) ||
-            completed_pc_installs_.contains(gameKey(*game)))) pick(*game);
+        if (const uint64_t rank = completedInstallRank(*game); rank > 0) finished.emplace_back(rank, game);
+    std::stable_sort(finished.begin(), finished.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (const auto& entry : finished) pick(*entry.second);
     if (settings_.recent_uninstalled) {
         // With the games not installed (and added without their file): those by the date they were added.
         std::vector<std::pair<uint64_t, const Game*>> timed;
@@ -835,6 +854,8 @@ std::vector<Game> Launcher::homeSpecialTiles() const {
     if (settings_.home_tiles != AppSettings::HomeTiles::layout && !desktop_mode_) {
         if (settings_.glance) tile(GameKind::glance, L"Glance");
         if (settings_.companion) tile(GameKind::companion, companion::name(companionLook()));
+    } else if (settings_.glance && settings_.glance_tile && !desktop_mode_) {
+        tile(GameKind::glance, L"Glance");
     }
     if (settings_.add_game_tile && !desktop_mode_) tile(GameKind::add, tr(L"Dodaj grę"));
     if (settings_.screenshots_tile && !desktop_mode_ && !public_library_.empty()) tile(GameKind::screenshots, tr(L"Zrzuty ekranu"));

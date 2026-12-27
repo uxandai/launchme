@@ -187,18 +187,17 @@ bool Service::process(Inbox inbox) {
             std::unique_lock lock(index_mutex_);
             index_.syncLibrary(patches, config_.now());
         }
-        // Steam's appinfo cache: read again when it changed or new games appeared in it.
+        // Steam's appinfo cache (monolithic or sharded): read again when it changed or new games appeared in it.
         std::vector<uint32_t> ids;
         for (const auto& [key, item] : games_) if (item.app_id) ids.push_back(item.app_id);
-        std::error_code ec;
-        const auto time = std::filesystem::last_write_time(config_.steam_root / L"appcache" / L"appinfo.vdf", ec);
+        const uint64_t stamp = steam_appinfo::stamp(config_.steam_root);
         const bool new_ids = std::any_of(ids.begin(), ids.end(), [&](uint32_t id) { return !appinfo_requested_.contains(id); });
-        if (!ids.empty() && !config_.steam_root.empty() && !ec && (time != appinfo_time_ || new_ids)) {
+        if (!ids.empty() && stamp && (stamp != appinfo_stamp_ || new_ids)) {
             const std::set<uint32_t> wanted(ids.begin(), ids.end());
             if (const auto apps = steam_appinfo::read(config_.steam_root, [&](uint32_t id) { return wanted.contains(id); })) {
                 appinfo_.clear();
                 for (const auto& app : *apps) appinfo_[app.app_id] = app;
-                appinfo_time_ = time;
+                appinfo_stamp_ = stamp;
                 appinfo_requested_ = wanted;
                 // Every Steam game again: its appinfo part may have changed.
                 for (const auto& [key, item] : games_) if (item.app_id) read_.erase(key);

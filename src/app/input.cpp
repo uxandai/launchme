@@ -701,12 +701,13 @@ void Launcher::controllerInput(const PadReading& state) {
     }
     // Y: the focused game's menu on every screen (as a held A); on Gablota the box's other side; the library bar is above the first row. In Settings: the search.
     if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); if (settingsOpen()) openSettingsSearch(); else if (showcaseActive() && bigBoxReachable()) bigBoxTurn(); else openContextMenu(); }
-    // The drawers, the quick bar and the category menu keep LB/RB as Left/Right on the other layouts.
-    const bool home_shoulders = ((metroActive() || psfiveActive()) && !menu_open_) ||
+    // The drawers, the quick bar and the category menu keep LB/RB from leaking to the screens behind them.
+    const bool home_shoulders = ((metroActive() || psfiveActive()) && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_) ||
         (homeShoulderCategories() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_);
-    const bool main_shoulders = mainTabsReady();
-    const bool shoulders_page = main_shoulders || settingsOpen() || artworkOpen() || cropOpen() || devicesOpen() || home_shoulders ||
-                                ((libraryTabsShown() || catalogShown()) && !menu_open_) || (storeTabsShown() && !pluginPageTyping()) || finderShown();
+    const bool main_shoulders = mainTabsReady() && !friends_open_;
+    const bool shoulders_page = !friends_open_ && (main_shoulders || settingsOpen() || artworkOpen() || cropOpen() || devicesOpen() || home_shoulders ||
+                                (downloadsOpen() && downloads_state_.multipleDrives()) ||
+                                ((libraryTabsShown() || catalogShown()) && !menu_open_) || (storeTabsShown() && !pluginPageTyping()) || finderShown());
     const int shoulder = pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) ? -1 : pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) ? 1 : 0;
     if (main_shoulders) { // The launcher's tabs; the triggers step the library's category.
         if (shoulder) { noteUserInput(); mainTabStep(shoulder); controller_buttons_ = buttons; return; }
@@ -717,13 +718,14 @@ void Launcher::controllerInput(const PadReading& state) {
         if (shoulder) cropTab(shoulder);
         if (pressed(XINPUT_GAMEPAD_X)) cropReset();
     } else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); if (friendsJoinFocused() || dashboardSecondary()) {} else if (recentSearchFocused()) askForgetSearch(); else if (!settingsResetFocused()) openKeyboard(); } // Settings: a row's own value back to the default.
-    if (shoulder && settingsOpen() && !settings_state_.editing) { noteUserInput(); settingsShoulder(shoulder); }
-    if (shoulder && artworkOpen()) artworkPage(shoulder);
-    if (shoulder && devicesOpen()) deviceColumn(shoulder);
+    if (shoulder && !friends_open_ && settingsOpen() && !settings_state_.editing) { noteUserInput(); settingsShoulder(shoulder); }
+    if (shoulder && !friends_open_ && artworkOpen()) artworkPage(shoulder);
+    if (shoulder && !friends_open_ && devicesOpen()) deviceColumn(shoulder);
+    if (shoulder && !friends_open_ && downloadsOpen() && downloads_state_.multipleDrives()) { noteUserInput(); downloadsCycleStorage(shoulder); }
     if (shoulder && finderShown() && !menu_open_ && !friends_open_ && !quick_open_) { noteUserInput(); finderGroupStep(shoulder); }
-    if (shoulder && storeTabsShown() && !pluginPageTyping()) { noteUserInput(); switchStoreTab(shoulder); }
-    if (shoulder && (libraryTabsShown() || catalogShown()) && !menu_open_) { noteUserInput(); switchLibraryTab(shoulder); } // Kinowy / Przegląd categories.
-    if (shoulder && home_shoulders) { noteUserInput(); homePage(shoulder); } // Metro pages, PSfive tabs, the other layouts' categories.
+    if (shoulder && !friends_open_ && storeTabsShown() && !pluginPageTyping()) { noteUserInput(); switchStoreTab(shoulder); }
+    if (shoulder && !friends_open_ && (libraryTabsShown() || catalogShown()) && !menu_open_) { noteUserInput(); switchLibraryTab(shoulder); } // Kinowy / Przegląd categories.
+    if (shoulder && !friends_open_ && home_shoulders) { noteUserInput(); homePage(shoulder); } // Metro pages, PSfive tabs, the other layouts' categories.
     if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls widgets that do not fit.
     if (boxShown()) bigBoxStick(state.rx, state.ry); // It turns the box.
     int direction = 0;
@@ -754,11 +756,11 @@ void Launcher::controllerInput(const PadReading& state) {
     }
     if (pressed(XINPUT_GAMEPAD_A) && !dashboardPress(2, true, now)) {
         noteUserInput();
-        if (settingsOpen()) { if (homeRowHoldable()) beginSettingsHold(); else settingsActivate(); } // Held on a home row: lift it.
+        if (friends_open_) friendsAccept();
+        else if (settingsOpen()) { if (homeRowHoldable()) beginSettingsHold(); else settingsActivate(); } // Held on a home row: lift it.
         else if (mainTabsFocused()) mainTabAccept();
         else if (flixRailFocused()) flixRailAccept(flix_rail_focus_);
         else if (quick_open_) quickAccept();
-        else if (friends_open_) friendsAccept();
         else if (category_menu_open_) categoryMenuAccept();
         else if (menu_open_) menuAccept();
         else if (acceptHoldsForMenu()) {

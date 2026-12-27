@@ -47,7 +47,7 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
   BIOS files checked ([guide](docs/emulation.md)). Your [RomM server](docs/emulation.md#your-romm-server) works too.
 - **Recomps**: thousands of PC ports of console games. Drop in your own disc or cartridge image, launchme does the rest
   ([how](docs/recomps.md)). On a Mac also [Switch games as native applications](docs/nxnative.md).
-- **Saves**: backups of PC and emulated games, and the cloud saves of GOG and Epic without their launchers.
+- **Saves**: back up PC and emulated games and sync GOG and Epic saves without their launchers. If both copies change, compare their dates and choose which one to keep.
 - **Deals**: free games to keep and discounts from many shops on one page.
 - **Mods**: ReShade, RenoDX, OptiScaler and DLSS in and out with one button ([list](docs/recommended-mods.md)), and a
   [catalogue of plugins](https://github.com/uxandai/launchme-plugins), or [your own](https://github.com/uxandai/launchme-plugins/blob/main/CONTRIBUTING.md).
@@ -84,6 +84,7 @@ More in the [changelog](changelog/) and in [docs](docs/); how the code is laid o
 | Clear recent TV searches | Select *Clear search history* and confirm with Enter | Select and confirm with A |
 | Screensaver: open the shown game / step through games | Enter / ← → or PgUp PgDn | A / LB RB |
 | Soundtrack Player playback | Space (play/pause), PgUp / PgDn (prev/next track), Ctrl+F (search) | X (play/pause), LB / RB (prev/next), Y (search) |
+| Toggle launcher FPS counter | Shift+F9 | — |
 
 </details>
 

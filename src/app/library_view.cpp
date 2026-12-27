@@ -386,27 +386,36 @@ std::unordered_map<std::string, uint64_t> Launcher::orderValues(const std::vecto
 // any: its manifest's last update. Unix seconds; 0 for a game that is not installed.
 uint64_t Launcher::installTime(const Game& game) const {
     if (!game.installed) return 0;
-    for (const auto* path : {&game.install_directory, &game.manifest_path, &game.executable}) {
-        if (path->empty()) continue;
-        if (const auto found = install_times_.find(path->wstring()); found != install_times_.end()) return found->second;
+    uint64_t session_at = 0;
+    if (const auto found = completed_install_at_.find(gameKey(game)); found != completed_install_at_.end())
+        session_at = found->second;
+    const auto pathCreated = [&](const std::filesystem::path& path) -> uint64_t {
+        if (path.empty()) return 0;
+        if (const auto found = install_times_.find(path.wstring()); found != install_times_.end()) return found->second;
         uint64_t created = 0;
 #ifdef _WIN32
         WIN32_FILE_ATTRIBUTE_DATA data{};
-        if (GetFileAttributesExW(path->c_str(), GetFileExInfoStandard, &data)) {
+        if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) {
             const uint64_t ticks = (static_cast<uint64_t>(data.ftCreationTime.dwHighDateTime) << 32) | data.ftCreationTime.dwLowDateTime;
             if (ticks > 116444736000000000ULL) created = (ticks - 116444736000000000ULL) / 10000000ULL; // 1601 → 1970, 100 ns.
         }
 #else
         std::error_code error;
-        if (const auto changed = std::filesystem::last_write_time(*path, error); !error) { // No creation time: its last change.
+        if (const auto changed = std::filesystem::last_write_time(path, error); !error) { // No creation time: its last change.
             const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::file_clock::to_sys(changed).time_since_epoch()).count();
             if (seconds > 0) created = static_cast<uint64_t>(seconds);
         }
 #endif
-        if (!created) continue;
-        install_times_.emplace(path->wstring(), created);
+        if (created) install_times_.emplace(path.wstring(), created);
         return created;
-    }
+    };
+    uint64_t disk = 0;
+    if (game.source == GameSource::steam && !game.manifest_path.empty())
+        disk = std::max(pathCreated(game.install_directory), pathCreated(game.manifest_path));
+    else
+        for (const auto* path : {&game.install_directory, &game.manifest_path, &game.executable})
+            if (const uint64_t created = pathCreated(*path)) { disk = created; break; }
+    if (const uint64_t best = std::max(session_at, disk)) return best;
     return game.last_updated;
 }
 
@@ -1144,8 +1153,12 @@ std::wstring Launcher::gameSummary(const Game& game) {
 bool Launcher::psfiveSummaryShown() const {
     return settings_.psfive_summary && psfiveActive() && !cards_.empty() && selected_ < cards_.size() && isGame(cards_[selected_].game);
 }
+bool Launcher::mistSummaryShown() const {
+    return settings_.mist_summary && screen_ == ScreenMode::shelves && settings_.home_layout == AppSettings::HomeLayout::shelves &&
+           !desktopActive() && !cards_.empty() && selected_ < cards_.size() && isGame(cards_[selected_].game);
+}
 void Launcher::requestPreview() {
-    const bool hero = finderShown() || heroFactsShown() || psfiveSummaryShown(); // The focused game alone (a Steam game's store text).
+    const bool hero = finderShown() || heroFactsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive(); // The focused game alone (a Steam game's store text).
     if (!runtime_started_ || (!library_view::metadata(libraryPresentation()) && !hero) || cards_.empty()) return;
     const auto& selected = cards_[selected_].game;
     preview_.request(selected, account_);
@@ -1167,7 +1180,7 @@ void Launcher::requestPreview() {
 }
 void Launcher::onPreview(std::unique_ptr<PreviewMessage> message) {
     if (message->app_id) gameIndexTouch({"steam:" + std::to_string(message->app_id)}); // Its store page is cached now.
-    if (preview_.accept(std::move(*message)) && (library_view::metadata(libraryPresentation()) || finderShown() || heroFactsShown() || psfiveDetailsShown() || psfiveSummaryShown()))
+    if (preview_.accept(std::move(*message)) && (library_view::metadata(libraryPresentation()) || finderShown() || heroFactsShown() || psfiveDetailsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive()))
         InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::noteFastScroll() {

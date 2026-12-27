@@ -63,7 +63,8 @@ struct State {
     int selected = 0, place = 0, button = 0;
     float scroll = 0;
     bool show_hidden = false, all_files = false;
-    int hover = -1; // Row under the mouse.
+    int hover = -1, hover_button = -1, hover_place = -1; // Under the mouse.
+    bool hover_back = false;
     std::wstring typed; // Type-ahead prefix and when its last character came.
     uint64_t typed_at = 0;
 

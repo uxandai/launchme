@@ -57,9 +57,9 @@ void Renderer::drawDesktopDownloadsPage() {
     float y = h.bottom + 14 - s;
 
     if (!visible_count) {
-        const float empty_top = y + 12.0f;
-        const float empty_h = std::max(170.0f, (p.bottom - empty_top - 24.0f) * 0.72f);
-        const float cx = (left + right) * 0.5f, cy = empty_top + empty_h * 0.42f;
+        const float avail = std::max(0.0f, p.bottom - h.bottom);
+        const float cx = (left + right) * 0.5f;
+        const float cy = std::max(h.bottom + 48.0f, (h.bottom + p.bottom) * 0.5f - (state->store ? 53.0f : 28.0f));
         brush(gray(1, 0.04f));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 28, 28), solid_.Get());
         desktopGlyph(glyph::download, cx, cy, 20, gray(0.62f));
@@ -73,7 +73,7 @@ void Renderer::drawDesktopDownloadsPage() {
             desktopButton(r, 2, smoothHover(0xD501, view.hover == SheetHit{Kind::action, 2}), view.pressed == SheetHit{Kind::action, 2}, true, 0, label);
             desktopHot({Kind::action, 2}, r);
         }
-        desktop_sheet_height_ = y + s - h.bottom + empty_h + 16.0f;
+        desktop_sheet_height_ = avail;
         target_->PopAxisAlignedClip();
         return;
     }

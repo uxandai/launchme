@@ -212,6 +212,24 @@ int LauncherUiTest::epicAccount(HWND window) {
     epic::Snapshot connected; connected.state = epic::State::connected; connected.account = "account-A"; connected.games = {owned}; connected.synced_at = 1;
     fake->result = connected; app.pollEpic();
     if (!app.settings_.enabled_pc_sources.contains("epic")) return 1706;
+    auto combined = connected;
+    combined.accounts = {{"account-A", "First"}, {"account-B", "Second"}};
+    combined.owners[owned.source_id] = {"account-A", "account-B"};
+    fake->result = combined; app.pollEpic();
+    if (app.settings_rows_[0].value != tr(L"Dodaj konto") ||
+        std::count_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) {
+            return r.id == settings_ui::Id::epic_logout && (r.key == "account-A" || r.key == "account-B");
+        }) != 2) return 1781;
+    auto choice = owned;
+    if (!app.chooseEpicAccount(choice, library_manager_ui::EpicPick::install) || app.library_dialog_.rows.size() != 2) return 1782;
+    app.library_dialog_.focus = 1;
+    app.collectionDialogAccept();
+    if (!app.gogInstallOpen() || app.gog_install_ui_.game.epic_player != "account-B") return 1783;
+    app.gogInstallKey(VK_ESCAPE, false);
+    app.settings_.epic_launch_accounts[owned.source_id] = "account-A";
+    if (app.chooseEpicAccount(choice, library_manager_ui::EpicPick::launch) || choice.epic_player != "account-A") return 1784;
+    app.settings_.epic_launch_accounts.erase(owned.source_id);
+    fake->result = connected; app.pollEpic();
     auto pc = std::make_unique<PcLibraryMessage>(); pc->generation = app.pc_token_->load(); pc->library.visible = {owned}; app.onPcLibrary(std::move(pc));
     app.openPcLibrary(GameSource::epic); app.openEpicInstall(owned);
     if (!app.gogInstallOpen() || fake->installs) return 1707;

@@ -6,6 +6,7 @@
 #include "../i18n/i18n.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 using namespace render_detail;
@@ -60,15 +61,36 @@ void Renderer::drawFinder() {
     // The groups with something in them; LB and RB step through them.
     float x = finder::Layout::margin;
     const float chips = 128;
-    if (const float hint = drawShoulderHint(true, x, chips, 1, false); hint > 0) x += hint + 12;
-    for (size_t i = 0; i < state.groups.size(); ++i) {
-        const auto& group = state.groups[i];
-        if (i && !group.count) continue;
-        const auto label = group.title + L"  " + std::to_wstring(group.count) + (group.more ? L"+" : L"");
-        const float w = std::ceil(textAdvance(label, friend_status_font_.Get())) + 34;
+    auto* const caption = menu_font_.Get();
+    const float hint = drawShoulderHint(true, x, chips, 1, false);
+    x += hint + 12;
+    // Keep every filter at the same type size. Drop counts first when the row is too wide.
+    std::array<std::wstring, finder::group_count> labels;
+    std::array<float, finder::group_count> widths{};
+    const size_t groups = std::min(state.groups.size(), labels.size());
+    const float available = viewport_.width - finder::Layout::margin - hint - x - 12;
+    float padding = 34;
+    for (const bool counts : {true, false}) {
+        float total = 0, visible = 0;
+        for (size_t i = 0; i < groups; ++i) {
+            const auto& group = state.groups[i];
+            if (i && !group.count) continue;
+            labels[i] = group.title;
+            if (counts) labels[i] += L"  " + std::to_wstring(group.count) + (group.more ? L"+" : L"");
+            widths[i] = std::ceil(textAdvance(labels[i], caption));
+            total += widths[i] + 8;
+            ++visible;
+        }
+        padding = std::clamp((available - total) / std::max(visible, 1.0f), 18.0f, 34.0f);
+        if (total + visible * padding <= available) break;
+    }
+    for (size_t i = 0; i < groups; ++i) {
+        const auto& label = labels[i];
+        if (label.empty()) continue;
+        const float w = widths[i] + padding;
         const settings_ui::Rect r{x, chips - 18, x + w, chips + 18};
         finder_chips_[i] = r;
-        draw(ui::Pick{.r = r, .text = label, .selected = static_cast<int>(i) == state.group, .font = friend_status_font_.Get()});
+        draw(ui::Pick{.r = r, .text = label, .selected = static_cast<int>(i) == state.group, .font = caption});
         x += w + 8;
     }
     drawShoulderHint(true, x + 4, chips, 1);
@@ -204,34 +226,13 @@ void Renderer::drawFinder() {
         drawRow(row, r, art, column, image, from_card, focused, held);
     }
     endEdgeFade();
-    if (!layout.wide()) return;
+    if (!layout.hasPreview()) return;
 
     // The focused thing: its picture, a line of facts, a few words and what can be done with it.
     const auto& preview = state.preview;
     const auto pane = layout.preview();
     draw(ui::Card{.r = pane, .radius = 20});
     const int count = static_cast<int>(preview.actions.size());
-    const auto drawActions = [&](bool listed) { // A list has its icons and words in one column, two in a row stand centred.
-        for (int i = 0; i < count; ++i) {
-            const auto& action = preview.actions[static_cast<size_t>(i)];
-            const auto r = box(layout.action(i, count));
-            const auto ink = drawButton(r, state.action == i ? 1.0f : 0.0f, 1, false);
-            const float mid = (r.top + r.bottom) * 0.5f, label = std::min(r.right - r.left - 64, std::ceil(textAdvance(action.title, settings_body_font_.Get())) + 2);
-            const float start = listed ? r.left + 20 : (r.left + r.right - label - 30) * 0.5f;
-            desktopGlyph(action.icon, start + 9, mid, 19, action.on && state.action != i ? uiAccent() : ink);
-            labelLine(action.title, start + (listed ? 36.0f : 30.0f), mid, label, settings_body_font_.Get(), ink);
-        }
-    };
-    if (layout.grid()) { // The covers are the picture: here only words and what can be done.
-        const float left = pane.left + 22, width = pane.right - pane.left - 44;
-        textGroup(preview.title, preview.facts, left, pane.top + 20, width, category_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.64f), 1, true);
-        drawActions(true);
-        float words = (count ? layout.action(count - 1, count).bottom : pane.top + 80) + 22;
-        if (!preview.note.empty()) { draw(ui::Chip{.text = preview.note, .left = left, .y = words + 14, .font = toast_sub_font_.Get()}); words += 44; }
-        const float room = pane.bottom - 18 - words;
-        if (room > 44) paragraph(preview.text, left, words, width, settings_body_font_.Get(), gray(0.70f), static_cast<int>(room / 22));
-        return;
-    }
     const auto picture = box(layout.picture());
     const auto at = static_cast<size_t>(std::max(0, preview.card));
     Cover* scene = preview.card >= 0 ? (at < heroes_.size() && heroes_[at].bitmap ? &heroes_[at] : nullptr) : placeImage(preview_at, preview.picture);
@@ -262,5 +263,13 @@ void Renderer::drawFinder() {
     const float words = picture.bottom + 78;
     const float room = layout.action(0, count).top - 14 - words;
     if (room > 22) paragraph(preview.text, left, words, width, settings_body_font_.Get(), gray(0.74f), std::max(1, static_cast<int>(room / 22)));
-    drawActions(false);
+    for (int i = 0; i < count; ++i) {
+        const auto& action = preview.actions[static_cast<size_t>(i)];
+        const auto r = box(layout.action(i, count));
+        const auto ink = drawButton(r, state.action == i ? 1.0f : 0.0f, 1, false);
+        const float mid = (r.top + r.bottom) * 0.5f, label = std::min(r.right - r.left - 54, std::ceil(textAdvance(action.title, caption)) + 2);
+        const float start = (r.left + r.right - label - 30) * 0.5f;
+        desktopGlyph(action.icon, start + 9, mid, 19, action.on && state.action != i ? uiAccent() : ink);
+        fadingLine(action.title, start + 30, mid, label, caption, ink, state.action == i);
+    }
 }

@@ -30,8 +30,14 @@ std::filesystem::path listFile(const std::filesystem::path& config_root);
 // The list on disk, downloaded when it is missing or a month old. False: there is none and it could not be had.
 bool prepare(const std::filesystem::path& config_root, const Get& get = httpGet);
 std::optional<Names> find(const Game& game, const std::filesystem::path& config_root);
-// The box's scans, kept ones first; empty when nobody has scanned it.
+// The box's scans, kept ones first (including user custom picks); empty when nobody has scanned it.
 Scans scans(const Game& game, const std::filesystem::path& config_root, const Get& get = httpGet);
+// Direct catalog lookup (LaunchBox + GameTDB) ignoring any saved custom override, for searching in Artwork Browser.
+Scans lookup(const Game& game, const std::filesystem::path& config_root, const Get& get = httpGet);
+// Already-downloaded scans on disk only (never touches the network).
+Scans cached(const Game& game, const std::filesystem::path& config_root);
+// Saves user-picked or custom-matched box scans for this game and its active/overridden platform.
+bool saveCustom(const Game& game, const Scans& box, const std::filesystem::path& config_root);
 // A whole wrap (back, spine, front in one picture) cut into three PNGs; `spine_share`: the spine's part of its width.
 Scans cut(const std::vector<uint8_t>& wrap, float spine_share);
 }

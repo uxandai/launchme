@@ -19,22 +19,24 @@ void Renderer::drawSettingsTopRail(const settings_ui::Layout& layout, float soli
     drawBackArrow(box(back), ink, 6.0f);
     textLine(tr(L"Ustawienia"), back.right + 16, (back.top + back.bottom) * 0.5f, 420, category_active_font_.Get(), gray(0.96f));
     target_->PushAxisAlignedClip(D2D1::RectF(0, layout.categoryRail(0).top - 14, viewport_.width, layout.categoryRail(0).bottom + 16), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    const float shift = context_->settings_motion ? layout.topScroll() - context_->settings_motion->top_scroll : 0;
     for (int i = 0; i < static_cast<int>(categories.size()); ++i) {
         if (!categoryOpen(i)) continue;
-        const auto r = layout.categoryRail(i);
+        auto r = layout.categoryRail(i);
+        r.left += shift; r.right += shift;
         if (r.right < 0 || r.left > viewport_.width) continue;
         const bool open = state.category == i, focused = open && !state.backFocused();
         constexpr float radius = 18;
         if (!open) draw(ui::Card{.r = r, .radius = radius});
         else fill(r, gray(std::lerp(1.0f, 0.93f, focused ? solid : 0.0f), std::lerp(0.17f, 1.0f, focused ? solid : 0.0f)), radius);
-        const auto label = open ? gray(std::lerp(0.98f, 0.08f, focused ? solid : 0.0f)) : gray(0.66f);
-        const float cx = (r.left + r.right) * 0.5f, cy = r.top + 37;
+        const auto label = open ? gray(std::lerp(0.98f, 0.08f, focused ? solid : 0.0f)) : gray(0.78f);
+        const float cx = (r.left + r.right) * 0.5f, cy = r.top + 42;
         D2D1_MATRIX_3X2_F upright{};
         target_->GetTransform(&upright);
-        target_->SetTransform(D2D1::Matrix3x2F::Scale(1.3f, 1.3f, D2D1::Point2F(cx, cy)) * upright);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(1.65f, 1.65f, D2D1::Point2F(cx, cy)) * upright);
         drawSettingsIcon(i, cx, cy, label);
         target_->SetTransform(upright);
-        labelLine(tr(categories[i].title), r.left + 7, r.bottom - 21, r.right - r.left - 14, toast_sub_font_.Get(), label, DWRITE_TEXT_ALIGNMENT_CENTER);
+        fadingLine(tr(categories[i].title), r.left + 7, r.bottom - 25, r.right - r.left - 14, menu_font_.Get(), label, open, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     target_->PopAxisAlignedClip();
 }
