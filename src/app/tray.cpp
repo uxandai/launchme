@@ -97,7 +97,7 @@ bool Launcher::closeToTray() {
         // Once: where the launcher went, so that a closed window that keeps running is no surprise.
         settings_.close_to_tray_told = true;
         settingsChanged();
-        trayBalloon(tr(L"launchme działa w zasobniku"), tr(L"Kliknij ikonę, żeby wrócić. Zamknij launchme: prawy klik na ikonie."));
+        trayBalloon(tr(L"Launchme działa w zasobniku"), tr(L"Kliknij ikonę, żeby wrócić. Zamknij Launchme: prawy klik na ikonie."));
     }
     return true;
 }
@@ -249,7 +249,7 @@ std::optional<std::wstring> Launcher::trayDownloads() const {
 std::vector<tray_menu::Entry> Launcher::trayMenu() {
     using tray_menu::Entry;
     std::vector<Entry> menu;
-    menu.push_back({tray_menu::show, tr(L"Pokaż launchme"), true, {}});
+    menu.push_back({tray_menu::show, tr(L"Pokaż Launchme"), true, {}});
     tray_recent_ = trayRecentGames();
     if (!tray_recent_.empty()) {
         Entry recent{tray_menu::none, tr(L"Ostatnio grane"), false, {}};
@@ -263,7 +263,7 @@ std::vector<tray_menu::Entry> Launcher::trayMenu() {
     if (tray_playing_) menu.push_back({tray_menu::end_game, std::wstring(tr(L"Zamknij grę")) + L": " + tray_menu::label(tray_playing_->name), false, {}});
     menu.push_back({tray_menu::settings, tr(L"Ustawienia"), false, {}});
     menu.push_back({});
-    menu.push_back({tray_menu::close, tr(L"Zamknij launchme"), false, {}});
+    menu.push_back({tray_menu::close, tr(L"Zamknij Launchme"), false, {}});
     return menu;
 }
 

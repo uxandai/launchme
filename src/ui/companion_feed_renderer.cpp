@@ -178,7 +178,7 @@ void Renderer::drawCompanionFeed() {
     }
     if (feed.archive.posts.empty()) {
         textLine(feed.busy ? tr(L"Przygotowuje pierwszy post…") : tr(L"Jeszcze tu cicho"), 38, 370, 364, feed_title_font_.Get(), gray(0.88f), DWRITE_TEXT_ALIGNMENT_CENTER);
-        const auto message = !feed.status.empty() ? feed.status : !feed.configured ? tr(L"Ustawienia → Zdjęcia → Folder feedu") : tr(L"Zdjęcie i opis TXT zamienią się w jej post.");
+        const auto message = !feed.status.empty() ? feed.status : !feed.configured ? tr(L"Ustawienia → Asystent → Folder feedu") : tr(L"Zdjęcie i opis TXT zamienią się w jej post.");
         ComPtr<IDWriteTextLayout> text;
         if (SUCCEEDED(dwrite_->CreateTextLayout(message.c_str(), static_cast<UINT32>(message.size()), feed_body_font_.Get(), 332, 180, text.GetAddressOf()))) {
             text->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);

@@ -322,6 +322,8 @@
     void themeClearWallpaper();
     void themeApplyExample();
     std::vector<theme_ui::Option> themeOptions(theme_ui::Tab tab, bool adv, bool desktop);
+    void themeResetTab();
+    float themeSliderStep(int option) const;
     void themeBuildOptions();
     void themeLoadAudio();
     void themeEnsureVisible();

@@ -498,6 +498,10 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
     }
     case Look::waveform: {
         const float spacing = std::min(8.0f, art_w / 16);
+        if (index == 0) { // Silence: a flat line.
+            line(cx - spacing * 7, art_cy, cx + spacing * 7, art_cy, chosen ? uiAccent(1) : gray(1, 0.35f), 2.4f);
+            break;
+        }
         for (int i = -7; i <= 7; ++i) {
             const float amplitude = 0.22f + 0.68f * std::abs(std::sin((i + 9) * (1.45f + index * 0.27f)));
             const float h = art_h * 0.45f * amplitude * (1 - 0.065f * std::abs(i));
@@ -733,7 +737,8 @@ void Renderer::drawThemeStudio() {
         }
         case Kind::slider: {
             row_panel(false);
-            labelLine(o.title, r.left + 22, middle(r), r.right - r.left - 400, settings_body_font_.Get(), name_ink);
+            const float text_y = r.top + theme_ui::Layout::slider_text;
+            labelLine(o.title, r.left + 22, text_y, r.right - r.left - 130, settings_body_font_.Get(), name_ink);
             const auto t = layout.track(r), m = layout.minus(r), p = layout.plus(r);
             for (const auto* button : {&m, &p}) {
                 const bool hovered = state.hover.index == i && state.hover.kind == (button == &m ? theme_ui::Hit::minus : theme_ui::Hit::plus);
@@ -743,7 +748,7 @@ void Renderer::drawThemeStudio() {
                 if (button == &p) line(bx, by - 6, bx, by + 6, gray(1, 0.9f), 2);
             }
             draw(ui::Slider{.left = t.left, .right = t.right, .y = middle(t), .level = o.level_shown, .focused = focused});
-            textLine(o.value, m.left - 78, middle(r), 70, settings_body_font_.Get(), gray(1, 0.6f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            textLine(o.value, r.right - 102, text_y, 80, settings_body_font_.Get(), gray(1, 0.6f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             break;
         }
         case Kind::action: {
@@ -928,7 +933,18 @@ void Renderer::drawThemeStudio() {
         brush(gray(1, 0.14f)); target_->DrawRoundedRectangle(rect, solid_.Get(), 1.0f);
     } else drawThemePreview(pv.left, pv.top, pv.right, pv.bottom);
 
-    if (!state.status.empty()) textLine(state.status, layout.statusLine().left + 4, (layout.statusLine().top + layout.statusLine().bottom) * 0.5f, layout.statusLine().right - layout.statusLine().left, settings_body_font_.Get(), gray(1, 0.6f));
+    // Under it: what just happened, or the focused option's name; and what that option does.
+    const auto caption = layout.statusLine();
+    const theme_ui::Option* focused = !state.bar && state.row >= 0 && state.row < static_cast<int>(state.options.size()) ?
+        &state.options[static_cast<size_t>(state.row)] : nullptr;
+    if (!state.status.empty())
+        textLine(state.status, caption.left + 4, middle(caption), caption.right - caption.left - 8, settings_body_font_.Get(), gray(1, 0.8f));
+    else if (focused && !focused->help.empty() && focused->id != Id::ui_sound)
+        labelLine(focused->title, caption.left + 4, middle(caption), caption.right - caption.left - 8, settings_body_font_.Get(), gray(1, 0.92f));
+    if (focused && !focused->help.empty()) {
+        const auto r = layout.helpText();
+        paragraph(focused->help, r.left + 4, r.top, r.right - r.left - 4, settings_body_font_.Get(), gray(1, 0.6f), 3);
+    }
     target_->PopLayer();
     target_->SetTransform(D2D1::Matrix3x2F::Scale(base, base));
 }

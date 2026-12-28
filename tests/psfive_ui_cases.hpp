@@ -611,40 +611,23 @@ int LauncherUiTest::psfive(HWND window) {
     app.categories_.resize(1);
     if (app.psfiveTabCount() != 1 || app.psfiveTabs() != std::vector<size_t>{0}) return 5009;
     app.categories_ = std::move(saved_categories);
-    // Settings → Interfejs: five layouts and, only on PSfive, the tile size slider.
-    app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-    app.openSettingsPage(settings_ui::Page::appearance_all); // The classic list: the studio has these options as pictures.
-    const auto rowOf = [&](settings_ui::Id id) {
-        const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& row) { return row.id == id; });
-        return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());
-    };
-    // The layout's options are a tile right under its previews; their page has the slider first.
-    const int layout_row = rowOf(settings_ui::Id::home_layout), options_row = layout_row + 1;
-    if (rowOf(settings_ui::Id::psfive_size) >= 0 || options_row >= static_cast<int>(app.settings_rows_.size()) ||
-        app.settings_rows_[options_row].control != settings_ui::Control::page || app.settings_rows_[options_row].page != settings_ui::Page::layout_options ||
-        app.settings_rows_[layout_row].choice != static_cast<int>(AppSettings::HomeLayout::psfive)) return 4939;
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[0] = options_row;
-    app.settingsActivate();
-    const int size_row = rowOf(settings_ui::Id::psfive_size);
-    if (!app.settings_state_.at(settings_ui::Page::layout_options) || size_row != 0 || app.settings_rows_[size_row].value != L"100%") return 4948;
-    app.settings_state_.selected[0] = size_row;
-    app.settings_state_.editing = true;
-    for (int i = 0; i < 4; ++i) app.settingsAdjust(1);
-    if (app.settings_.psfive_size != AppSettings::XmbSize::large || app.settings_rows_[size_row].value != L"120%" ||
-        app.settings_.xmb_size != 110) return 4940;
-    for (int i = 0; i < 4; ++i) app.settingsAdjust(1);
+    // The studio: PSfive's own size slider and, under "Więcej opcji układu", its clock.
+    app.openSettings();
+    const auto option = [&]() -> const theme_ui::Option& { return app.theme_.options[static_cast<size_t>(app.theme_.row)]; };
+    if (studioOption(app, settings_ui::Id::home_layout) != 0 || option().current != static_cast<int>(AppSettings::HomeLayout::psfive)) return 4939;
+    if (studioOption(app, settings_ui::Id::psfive_size) < 0 || option().value != L"100%") return 4948;
+    for (int i = 0; i < 4; ++i) app.themeStudioKey(VK_RIGHT, false);
+    if (app.settings_.psfive_size != AppSettings::XmbSize::large || option().value != L"120%" || app.settings_.xmb_size != 110) return 4940;
+    for (int i = 0; i < 4; ++i) app.themeStudioKey(VK_RIGHT, false);
     if (app.settings_.psfive_size != AppSettings::XmbSize::most) return 4941;
-    app.settingsAdjust(-1); app.settingsAdjust(-1);
+    app.themeStudioKey(VK_LEFT, false); app.themeStudioKey(VK_LEFT, false);
     if (app.settings_.psfive_size != AppSettings::XmbSize::large) return 4941;
     if (!capture(L"settings-psfive.png")) return 4942;
-    // "Zegar" under it: off, the icons move into the clock's place (drawing and hit tests).
-    const int clock_row = rowOf(settings_ui::Id::psfive_clock);
-    if (clock_row != size_row + 1 || !app.settings_rows_[clock_row].checked) return 4977;
-    app.settings_state_.editing = false; app.settings_state_.selected[0] = clock_row;
-    app.settingsActivate();
-    if (app.settings_.psfive_clock || app.settings_rows_[clock_row].checked) return 4978;
-    app.saveSettings();
+    // "Zegar": off, the icons move into the clock's place (drawing and hit tests).
+    if (studioOption(app, settings_ui::Id::psfive_clock) < 0 || !option().on) return 4977;
+    app.themeToggle(app.theme_.row);
+    if (app.settings_.psfive_clock || option().on) return 4978;
+    app.themeStudio(false);
     if (loadAppSettings().psfive_size != AppSettings::XmbSize::large || loadAppSettings().home_layout != AppSettings::HomeLayout::psfive ||
         loadAppSettings().psfive_clock) return 4943;
     if (layout::top_count != 3 || layout::hitTop(view.width - layout::bar_margin - layout::icon_radius, layout::top_center, view.width, false) != layout::top_settings) return 4979; // The icons in the clock's place.
@@ -675,11 +658,12 @@ int LauncherUiTest::psfive(HWND window) {
     app.categoryMenuHorizontal(1, false); // The shelves' side drawer still accepts Right.
     if (app.category_menu_open_ || app.category_ != 1) return 5050;
     app.showCategory(0);
-    app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-    app.openSettingsPage(settings_ui::Page::appearance_all);
-    if (rowOf(settings_ui::Id::psfive_size) >= 0) return 4946;
+    app.openSettings();
+    if (studioOption(app, settings_ui::Id::psfive_size) >= 0) return 4946;
+    app.themeStudio(false);
     app.setHomeLayout(static_cast<int>(AppSettings::HomeLayout::psfive));
-    if (rowOf(settings_ui::Id::psfive_size) >= 0 || app.settings_rows_[layout_row + 1].page != settings_ui::Page::layout_options) return 4947;
+    if (studioOption(app, settings_ui::Id::psfive_size) < 0) return 4947;
+    app.themeStudio(false);
     app.settings_.psfive_size = AppSettings::XmbSize::normal;
     app.settings_.psfive_clock = true;
     app.settings_.home_layout = AppSettings::HomeLayout::shelves;

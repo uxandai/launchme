@@ -193,7 +193,7 @@ void Launcher::updateFound(uint32_t generation, std::optional<updater::Release> 
         if (update_.announced != version && currentProfile().kind != profiles::Kind::child && (manual || version != settings_.update_skipped)) {
             update_.announced = version;
             showNotification(NotificationKind::download, tr(L"Dostępna aktualizacja: Launchme ") + version,
-                             desktop_mode_ ? tr(L"Czeka w Ustawienia → System (albo ikona na górnym pasku)") : tr(L"Czeka w Ustawienia → System → Aktualizacje"), 0, {NoticeTarget::Action::updates});
+                             desktop_mode_ ? tr(L"Czeka w Ustawienia → System i pamięć (albo ikona na górnym pasku)") : tr(L"Czeka w Ustawienia → System i pamięć → Aktualizacje"), 0, {NoticeTarget::Action::updates});
         }
     } else {
         update_.available.reset();

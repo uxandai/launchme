@@ -10,7 +10,8 @@ constexpr uint64_t every_ms = 15000;
 struct Reading { std::optional<BatteryStatus> battery; std::optional<int> wifi; };
 }
 
-bool Launcher::deviceStatusWanted() const { return settings_.show_battery || settings_.show_wifi; }
+// The studio asks too: it shows their switches only where there is a battery, also when both are off.
+bool Launcher::deviceStatusWanted() const { return settings_.show_battery || settings_.show_wifi || theme_.open; }
 
 void Launcher::tickDeviceStatus() {
     const auto now = GetTickCount64();
@@ -27,6 +28,7 @@ void Launcher::tickDeviceStatus() {
         if (!read || (read->battery == app.device_battery_ && read->wifi == app.device_wifi_)) return;
         app.device_battery_ = read->battery;
         app.device_wifi_ = read->wifi;
+        if (app.themeStudioOpen()) app.themeBuildOptions();
         InvalidateRect(app.hwnd_, nullptr, FALSE);
     });
 }

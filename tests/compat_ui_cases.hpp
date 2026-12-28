@@ -163,9 +163,9 @@ int LauncherUiTest::systemWording(HWND window) {
         look("category " + std::to_string(category));
         // The pages the rows of this category lead to.
         std::vector<std::pair<Page, std::string>> pages;
-        for (const auto page : {Page::layout_options, Page::cover_focus, Page::backdrop, Page::videos, Page::service_keys, Page::sounds, Page::screensaver, Page::sound_themes,
+        for (const auto page : {Page::interface_keys, Page::interface_details, Page::videos, Page::service_keys, Page::sounds, Page::screensaver, Page::sound_themes,
                                 Page::fps_limiter, Page::dualsense, Page::library_visibility, Page::library_views, Page::launching, Page::outside_shortcuts, Page::drm_roots,
-                                Page::appearance_all, Page::transfer, Page::storage, Page::screenshots, Page::companion_model, Page::companion_voice, Page::companion_remote, Page::phone, Page::achievements})
+                                Page::transfer, Page::storage, Page::screenshots, Page::companion_model, Page::companion_voice, Page::companion_remote, Page::phone, Page::achievements})
             pages.emplace_back(page, std::string{});
         for (const auto& [page, key] : pages) {
             app.openSettingsPage(page, key);

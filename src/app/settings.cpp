@@ -207,7 +207,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(false); // Temporarily disabled: heavy GPU load.
-    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity, settings_.backdrop_fade);
+    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity, settings_.backdrop_fade, settings_.artwork_zoom);
     setBackgrounds4k(settings_.backgrounds_4k);
     noteScreen();
     renderer_.setTileShape(settings_.tile_shape);
@@ -290,6 +290,7 @@ void Launcher::settingsSetLevel(float level) {
     case Id::hud_size: settings_.hud_size = 50 + 10 * static_cast<int>(std::round(level * 5)); break; // 50..100 %, in tens.
     case Id::glow_level: settings_.glow_level = std::round(level * 20) / 10.0f; settingsChanged(); return; // Visual only.
     case Id::artwork_clarity: settings_.artwork_clarity = std::round(level * 20) / 20.0f; settingsChanged(); return;
+    case Id::artwork_zoom: settings_.artwork_zoom = artworkZoomAt(level); settingsChanged(); return;
     case Id::background_grid: settings_.background_grid = std::round(level * 20) / 20.0f; settingsChanged(); return;
     case Id::trailer_volume: {
         settings_.trailer_volume = std::round(level * 20) / 20.0f;
@@ -904,7 +905,7 @@ bool Launcher::settingsResetRow(const Row& row) {
     return false;
 #endif
 }
-// Delete and the pad's X on the focused row.
+// Delete and the pad's Y on the focused row.
 bool Launcher::settingsResetFocused() {
     if (!settingsOpen() || !settings_state_.options || settings_state_.editing || editingSecret() || settings_rows_.empty()) return false;
     return settingsResetRow(settings_rows_[static_cast<size_t>(settings_state_.row())]);
@@ -1006,6 +1007,7 @@ void Launcher::settingsClick(float x, float y) {
 void Launcher::settingsPicture(settings_ui::Id id, int option) {
     if (id == Id::panel_mode && settings_.panel_combined != (option == 1)) {
         settings_.panel_combined = option == 1;
+        settings_.handheld_panel = false; // The player's own choice: turning the handheld mode off leaves it.
         closeQuick();
         settingsChanged();
         buildSettingsRows();

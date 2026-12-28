@@ -309,6 +309,7 @@ constexpr FlagSetting flag_settings[] = {
     {"launch_tv_mode", &AppSettings::launch_tv_mode},
     {"handheld_mode", &AppSettings::handheld_mode},
     {"handheld_detected", &AppSettings::handheld_detected},
+    {"handheld_panel", &AppSettings::handheld_panel},
     {"pc_sources_detected", &AppSettings::pc_sources_detected},
     {"autostart", &AppSettings::autostart},
     {"low_memory", &AppSettings::low_memory},
@@ -1183,6 +1184,12 @@ AppSettings parseAppSettings(std::string_view text) {
             const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.artwork_clarity = std::clamp(level, 0.0f, 1.0f);
+        }
+        else if (key == "artwork_zoom") {
+            int zoom = 0;
+            const auto result = std::from_chars(value.data(), value.data() + value.size(), zoom);
+            if (result.ec == std::errc{} && result.ptr == value.data() + value.size())
+                settings.artwork_zoom = (std::clamp(zoom, 100, 150) + 5) / 10 * 10;
         }
         else if (key == "background_grid") {
             float level = 0;

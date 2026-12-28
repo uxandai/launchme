@@ -49,6 +49,11 @@ std::optional<Renderer::ArtworkPlace> Renderer::wholeArtwork(ID2D1Bitmap* image,
         const float target = std::min(viewport_.height / pixels.height, std::min(scale * 1.42f, (viewport_.height * 0.72f) / pixels.height));
         scale = std::max(scale, target);
     }
+    if (artwork_fit_ == AppSettings::ArtworkFit::automatic && artwork_zoom_ > 1) { // The player's own zoom, up to the whole screen.
+        const float full = std::max(viewport_.width / pixels.width, viewport_.height / pixels.height);
+        scale *= artwork_zoom_;
+        if (scale >= full * 0.995f) return std::nullopt;
+    }
     const float closer = std::clamp(context_->wallpaper_zoom, 1.0f, 1.01f) * depth_zoom_;
     const auto corner = [&](float width, float height) {
         const float x = place.below

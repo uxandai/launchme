@@ -102,26 +102,24 @@ std::vector<uint8_t> pixel() {
 
 class LauncherUiTest {
 public:
-    // Interfejs's classic list ("Wszystkie opcje wyglądu") has had no tile since 0.7.6 (Dostosuj wygląd has its
-    // options), so revealSetting cannot reach it: open it, then the page behind one of its tiles, and focus the row.
-    static bool revealClassicSetting(Launcher& app, settings_ui::Id id) {
-        const auto here = [&] {
-            return std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& row) { return row.id == id; });
-        };
-        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance));
-        app.settings_state_.closeAll(); app.buildSettingsRows();
-        app.openSettingsPage(settings_ui::Page::appearance_all);
-        if (here()) return app.revealSetting(id);
-        std::vector<std::pair<int, settings_ui::Page>> tiles;
-        for (int i = 0; i < static_cast<int>(app.settings_rows_.size()); ++i)
-            if (app.settings_rows_[static_cast<size_t>(i)].control == settings_ui::Control::page) tiles.push_back({i, app.settings_rows_[static_cast<size_t>(i)].page});
-        for (const auto& [index, page] : tiles) {
-            app.settings_state_.selected[app.settings_state_.category] = index;
-            app.openSettingsPage(page);
-            if (here()) return app.revealSetting(id);
-            app.closeSettingsPage();
+    // The options of the look are in the studio only: opens it on the tab that has `id` (its fold open) and focuses the
+    // option. -1: no tab shows it now.
+    static int studioOption(Launcher& app, settings_ui::Id id) {
+        if (!app.themeStudioOpen()) app.themeStudio(true);
+        for (int tab = 0; tab < theme_ui::tab_count; ++tab) {
+            app.theme_.advanced[static_cast<size_t>(tab)] = true;
+            app.themeSetTab(tab);
+            for (int i = 0; i < static_cast<int>(app.theme_.options.size()); ++i) {
+                const auto& option = app.theme_.options[static_cast<size_t>(i)];
+                if (option.id != id) continue;
+                app.theme_.bar = false;
+                app.theme_.row = i;
+                app.theme_.card = std::max(0, option.current);
+                app.themeEnsureVisible();
+                return i;
+            }
         }
-        return false;
+        return -1;
     }
     static bool waitPlugins(Launcher& app) {
         const auto end = GetTickCount64() + 5000;

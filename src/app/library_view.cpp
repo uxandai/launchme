@@ -266,7 +266,7 @@ std::optional<settings_ui::Rect> Launcher::libraryMenuAnchor() const {
     if (showcaseActive()) return renderer_.showcaseActionRect(1);
     if (glassyActive()) return glassy_layout::actionRect(glassy_layout::action_more, view.width, view.height, selected_ < cards_.size() && isGame(cards_[selected_].game));
     if (!libraryActions()) return std::nullopt;
-    return library_presentation::Layout{view.width, view.height, libraryView()}.action(1);
+    return library_presentation::Layout{view.width, view.height, libraryView()}.action(library_buttons::menu);
 }
 bool Launcher::libraryTypeAhead() const {
     return screen_ == ScreenMode::library && !settings_.qe_categories && !library_controls_.open() && !menu_open_ && !friends_open_ && !pending_launch_ &&
@@ -984,7 +984,8 @@ bool Launcher::libraryAccept() {
         openDetails(cards_[selected_].game); // "Szczegóły" keeps the focus for the way back.
         return true;
     } else if (libraryActions() && library_controls_.action >= 0 && !cards_.empty()) {
-        if (library_controls_.action == 0) return !actionEnabled(cards_[selected_].game); // launch() handles the primary action.
+        if (library_controls_.action == library_buttons::play) return !actionEnabled(cards_[selected_].game); // launch() handles the primary action.
+        if (library_controls_.action == library_buttons::details) { openDetails(cards_[selected_].game); return true; } // Keeps the focus for the way back.
         library_controls_.action = -1;
         openContextMenu();
         library_menu_from_action_ = menu_open_;

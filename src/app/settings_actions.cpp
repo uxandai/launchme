@@ -416,7 +416,9 @@ void Launcher::settingsToggle(const Row& row) {
     }
     else if (row.id == Id::handheld_mode) {
         settings_.handheld_mode = !settings_.handheld_mode;
-        if (settings_.handheld_mode) settings_.panel_combined = true;
+        // One panel on a small screen; the bar the player had apart comes back with the mode off.
+        if (settings_.handheld_mode && !settings_.panel_combined) settings_.panel_combined = settings_.handheld_panel = true;
+        else if (!settings_.handheld_mode && std::exchange(settings_.handheld_panel, false)) settings_.panel_combined = false;
         settingsChanged(true); audio_.context(); // Home rebuilt: Metro's start page has its own shape there.
         buildSettingsRows(); InvalidateRect(hwnd_, nullptr, FALSE); // The whole of Tryb TV redraws at the new size.
         return;

@@ -55,7 +55,7 @@ ScreenScraperGallery screenscraperGallery(const Game& game, const std::vector<st
             result.error = tr(L"ScreenScraper nie zna tego pliku ROM."); return result;
         case ss::Status::rejected:
             ss::pause(metadata, 60 * 60 * 1000);
-            result.error = tr(L"ScreenScraper odrzucił dane dewelopera (devid/devpassword) lub konto. Sprawdź Ustawienia → Biblioteka."); return result;
+            result.error = tr(L"ScreenScraper odrzucił dane dewelopera (devid/devpassword) lub konto. Sprawdź Ustawienia → Media i dane → Klucze usług."); return result;
         case ss::Status::quota:
             ss::pause(metadata, 12ull * 60 * 60 * 1000);
             result.error = tr(L"Dzienny limit zapytań ScreenScraper wyczerpany. Spróbuję jutro."); return result;

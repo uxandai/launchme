@@ -1074,7 +1074,7 @@ private:
     bool clearRemovals();
 public:
     void recentSearchDelete() { if (recentSearchFocused()) askForgetSearch(); } // Delete on Szukaj gier's recent list.
-    bool settingsResetFocused(); // Delete or the pad's X on the focused row; false when it has no reset.
+    bool settingsResetFocused(); // Delete or the pad's Y on the focused row; false when it has no reset.
 private:
     // A text row (settings_text.cpp): the first Enter edits `current`, the next trims spaces and
     // quotes (unless !unquote) and hands it to `commit`; true closes the field and saves Settings,
@@ -1230,7 +1230,7 @@ private:
     bool shelfSteamRow() const;             // Wygląd Steam on Ostatnio grane: carousel::steam_row.
     bool shelfWideCard(size_t index) const; // Its first tile, when a game: the wide capsule.
     void steamTarget(size_t index, const Viewport& view, float inset, float& x, float& y, float& size, float& aspect) const;
-    // Default layout with "Kafelek „Wszystkie” w rzędach": the shown game shelf starts with a
+    // Default layout with "Kafel „Wszystkie” w rzędach": the shown game shelf starts with a
     // tile that opens its category's library (as on Flix).
     bool shelfAllTile() const;
     // Its picture: a 2x2 preview of the category's covers, or (posters) a random game's background.

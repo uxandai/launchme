@@ -397,7 +397,7 @@ void Launcher::compatPrefixAction(const std::filesystem::path& prefix, const std
     const auto title = launch.title;
     const auto failed = [&](int error) {
         showNotification(NotificationKind::error, tr(L"Nie udało się uruchomić narzędzia prefiksu"),
-                         error == ENOENT ? std::wstring(tr(L"Brak Protona lub Wine: pobierz go w Ustawieniach → Proton i Wine.")) : wide(std::strerror(error)));
+                         error == ENOENT ? std::wstring(tr(L"Brak Protona lub Wine: pobierz go w Ustawieniach → Zgodność.")) : wide(std::strerror(error)));
     };
     pid_t pid = 0;
     int error = 0;
@@ -457,7 +457,7 @@ void Launcher::compatGameTool(const Game& game, const std::string& action, const
     const int error = action == "winetricks" ? wine_runner::winetricks(*launch, arguments, pid) : wine_runner::runWineProgram(*launch, action, pid);
     if (error) {
         showNotification(NotificationKind::error, tr(L"Nie udało się uruchomić narzędzia prefiksu"),
-                         error == ENOENT ? std::wstring(tr(L"Brak Protona lub Wine: pobierz go w Ustawieniach → Proton i Wine.")) : wide(std::strerror(error)));
+                         error == ENOENT ? std::wstring(tr(L"Brak Protona lub Wine: pobierz go w Ustawieniach → Zgodność.")) : wide(std::strerror(error)));
         return;
     }
     process_spawn::reapLater(pid);
@@ -538,7 +538,7 @@ void Launcher::compatRunInstaller(const std::filesystem::path& installer, const 
     const uint64_t started = static_cast<uint64_t>(std::time(nullptr));
     if (const int error = wine_runner::runInPrefix(launch, installer, {}, pid); error) {
         showNotification(NotificationKind::error, tr(L"Nie udało się uruchomić instalatora"),
-                         error == ENOENT ? std::wstring(tr(L"Brak Protona lub Wine: pobierz go w Ustawieniach → Proton i Wine.")) : wide(std::strerror(error)));
+                         error == ENOENT ? std::wstring(tr(L"Brak Protona lub Wine: pobierz go w Ustawieniach → Zgodność.")) : wide(std::strerror(error)));
         return;
     }
     compat_.installer = CompatSettings::Installer{prefix, installer, name, store_id};

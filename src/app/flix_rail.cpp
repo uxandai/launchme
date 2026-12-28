@@ -19,7 +19,7 @@ std::vector<flix_rail::Item> Launcher::flixRailItems() const {
             items.push_back({Kind::category, row.category, glyph, categories_[row.category].title});
     items.push_back({Kind::search, 0, L'\uE721', tr(L"Szukaj")});
     items.push_back({Kind::library, 0, L'\uE8F1', tr(L"Wszystkie gry")});
-    items.push_back({Kind::profile, 0, L'\uE716', companionAvailable() ? std::wstring(tr(L"Towarzyszka")) : std::wstring(tr(L"Profil"))});
+    items.push_back({Kind::profile, 0, L'\uE716', companionAvailable() ? std::wstring(tr(L"Asystent")) : std::wstring(tr(L"Profil"))});
     items.push_back({Kind::menu, 0, L'\uE712', tr(L"Menu")});
     items.push_back({Kind::widgets, 0, L'\uEA86', tr(L"Widżety")});
     return items;

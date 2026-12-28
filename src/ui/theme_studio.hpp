@@ -13,11 +13,11 @@
 // launcher's part is src/app/theme_studio*.cpp, the drawing src/ui/theme_studio_renderer.cpp.
 namespace theme_ui {
 using Rect = settings_ui::Rect;
-// 6 focused tabs: Styles first for 1-click themes, then Layout, Background & colours, Tiles, Panel (bar + overlay), Startup.
-enum class Tab { looks, layout, backdrop, tiles, bar, startup, audio };
+// Styles first for 1-click themes, then the home from its layout to its tiles, the screens around it, the panel (bar + overlay).
+enum class Tab { looks, layout, backdrop, tiles, screens, bar, startup, audio };
 inline constexpr bool looks_tab_shown = true;
-inline constexpr int tab_count = 7;
-inline constexpr const wchar_t* tab_names[] = {trKey(L"Style"), trKey(L"Układ"), trKey(L"Tło i kolory"), trKey(L"Kafelki"),
+inline constexpr int tab_count = 8;
+inline constexpr const wchar_t* tab_names[] = {trKey(L"Style"), trKey(L"Układ"), trKey(L"Tło i kolory"), trKey(L"Kafle"), trKey(L"Ekrany"),
                                                trKey(L"Panel"), trKey(L"Rozruch"), trKey(L"Dźwięk")};
 
 // cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button; fold: expandable section.
@@ -31,6 +31,7 @@ struct Option {
     Kind kind = Kind::cards;
     Look look = Look::text;
     std::wstring title, section, value, note; // value: a slider's readout or an action's caption; note: subtitle under title.
+    std::wstring help; // What it does, under the preview while it is focused.
     std::vector<Card> cards;
     int current = 0;
     bool on = false;
@@ -84,6 +85,7 @@ struct State {
     float overlay_shown = 0;    // ...or, on one of the overlay's own options, the Guide overlay over the preview's home.
     float panel_shown = 0;      // ...or, on panel / opacity / glass options, the real side panel in the preview.
     std::array<bool, tab_count> advanced{}; // Per-tab collapsible power-user options (collapsed by default).
+    bool from_desktop = false;  // Opened from the desktop window's settings: closing brings that window back.
     // Opened from another place in Ustawienia (Kontrolery → Wygląd nakładki): closing goes back to that row.
     int back_category = -1;
     settings_ui::Id back_row = settings_ui::Id::theme_studio;
@@ -100,7 +102,7 @@ struct State {
 
 struct Layout {
     float width, height;
-    static constexpr float side = 56, inner = 14, title_h = 32, option_gap = 20, section_h = 62, card_gap = 12, toggle_h = 60, slider_h = 64, action_h = 62, fold_h = 56, bottom_pad = 52;
+    static constexpr float side = 56, inner = 14, title_h = 32, option_gap = 20, section_h = 62, card_gap = 12, toggle_h = 60, slider_h = 92, action_h = 62, fold_h = 56, bottom_pad = 52;
 
     // The heading as on the other screens: the back dot at the top left, the title beside it, the tabs centred.
     Rect backGlass() const { return {56, 86, 92, 122}; }
@@ -114,19 +116,20 @@ struct Layout {
     Rect capRight() const { const auto t = tab(tab_count - 1); return {t.right + 10, t.top + 5, t.right + 52, t.bottom - 5}; }
     float bodyTop() const { return 160; }
     float bodyBottom() const { return height - 36; }
-    float leftWidth() const { return std::clamp(width * 0.40f, 460.0f, 700.0f); }
+    float leftWidth() const { return std::clamp(width * 0.34f, 460.0f, 640.0f); }
     // The options column: items sit `inner` inside the clip so their focus frames are not cut off.
     Rect listClip() const { return {side, bodyTop() - 8, side + leftWidth(), bodyBottom()}; }
     Rect list() const { const auto c = listClip(); return {c.left + inner, bodyTop(), c.right - inner, bodyBottom()}; }
-    // The preview keeps the screen's own proportions, with the saved looks under it.
+    // The preview keeps the screen's own proportions, with what the focused option does under it.
     Rect preview() const {
         const float left = side + leftWidth() + 40, right = width - side;
         float w = right - left, h = w * height / width;
-        const float room = (bodyBottom() - bodyTop()) - 44; // A line for the status under it.
+        const float room = (bodyBottom() - bodyTop()) - 124; // The focused option's name (or the status) and its help.
         if (h > room) { h = room; w = h * width / height; }
         return {right - w, bodyTop(), right, bodyTop() + h};
     }
     Rect statusLine() const { const auto p = preview(); return {p.left, p.bottom + 12, p.right, p.bottom + 40}; }
+    Rect helpText() const { const auto s = statusLine(); return {s.left, s.bottom + 4, std::min(s.right, s.left + 720), bodyBottom()}; }
 
     // Cards: width and height by look; they wrap to more lines when the list is too narrow.
     static float cardWidth(Look look) {
@@ -212,11 +215,12 @@ struct Layout {
         const float x = r.left + (card % per) * (w + card_gap) - (strip(o) ? std::clamp(o.strip_shown, 0.0f, stripMax(o)) : 0.0f), y = r.top + title_h + 8 + (card / per) * (h + card_gap);
         return {x, y, x + w, y + h};
     }
-    // Toggle: the switch on the right; slider: − track + on the right half; action: the button.
+    // Toggle: the switch on the right; slider: its name and value, then − track + the whole width; action: the button.
     Rect toggleSwitch(const Rect& r) const { return {r.right - 76, (r.top + r.bottom) * 0.5f - 15, r.right - 12, (r.top + r.bottom) * 0.5f + 15}; }
-    Rect minus(const Rect& r) const { const float y = (r.top + r.bottom) * 0.5f; return {r.right - 330, y - 18, r.right - 294, y + 18}; }
-    Rect track(const Rect& r) const { const float y = (r.top + r.bottom) * 0.5f; return {r.right - 284, y - 14, r.right - 76, y + 14}; }
-    Rect plus(const Rect& r) const { const float y = (r.top + r.bottom) * 0.5f; return {r.right - 66, y - 18, r.right - 30, y + 18}; }
+    static constexpr float slider_text = 27, slider_track = 63; // From the row's top.
+    Rect minus(const Rect& r) const { const float y = r.top + slider_track; return {r.left + 18, y - 18, r.left + 54, y + 18}; }
+    Rect track(const Rect& r) const { const float y = r.top + slider_track; return {r.left + 68, y - 14, r.right - 68, y + 14}; }
+    Rect plus(const Rect& r) const { const float y = r.top + slider_track; return {r.right - 54, y - 18, r.right - 18, y + 18}; }
     Rect trashButton(const Rect& r) const { const auto b = actionButton(r); return {b.left - 12 - 42, b.top, b.left - 12, b.bottom}; }
     Rect actionButton(const Rect& r) const { const float y = (r.top + r.bottom) * 0.5f; return {r.right - 214, y - 21, r.right - 12, y + 21}; }
 

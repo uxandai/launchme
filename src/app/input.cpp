@@ -699,8 +699,8 @@ void Launcher::controllerInput(const PadReading& state) {
         noteUserInput(); panelStep(pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) ? -1 : 1);
         controller_buttons_ = buttons; return;
     }
-    // Y: the focused game's menu on every screen (as a held A); on Gablota the box's other side; the library bar is above the first row. In Settings: the search.
-    if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); if (settingsOpen()) openSettingsSearch(); else if (showcaseActive() && bigBoxReachable()) bigBoxTurn(); else openContextMenu(); }
+    // Y: the focused game's menu on every screen (as a held A). In Settings: a row's own value back to the default.
+    if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); if (settingsOpen()) settingsResetFocused(); else openContextMenu(); }
     // The drawers, the quick bar and the category menu keep LB/RB from leaking to the screens behind them.
     const bool home_shoulders = ((metroActive() || psfiveActive()) && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_) ||
         (homeShoulderCategories() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_);
@@ -717,7 +717,7 @@ void Launcher::controllerInput(const PadReading& state) {
     if (cropOpen()) {
         if (shoulder) cropTab(shoulder);
         if (pressed(XINPUT_GAMEPAD_X)) cropReset();
-    } else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); if (friendsJoinFocused() || dashboardSecondary()) {} else if (recentSearchFocused()) askForgetSearch(); else if (!settingsResetFocused()) openKeyboard(); } // Settings: a row's own value back to the default.
+    } else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); if (friendsJoinFocused() || dashboardSecondary()) {} else if (recentSearchFocused()) askForgetSearch(); else if (settingsOpen() && !settings_state_.editing && !settings_state_.at(settings_ui::Page::settings_search)) openSettingsSearch(); else openKeyboard(); } // The search, everywhere: Settings has its own.
     if (shoulder && !friends_open_ && settingsOpen() && !settings_state_.editing) { noteUserInput(); settingsShoulder(shoulder); }
     if (shoulder && !friends_open_ && artworkOpen()) artworkPage(shoulder);
     if (shoulder && !friends_open_ && devicesOpen()) deviceColumn(shoulder);

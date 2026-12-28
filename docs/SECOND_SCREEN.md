@@ -9,7 +9,7 @@ launchme puts nothing into the game. The mod connects by itself, only on this co
 
 ## For the player
 
-1. Settings → System → Phone: switch it on and join the phone.
+1. Settings → Assistant → Phone: switch it on and join the phone.
 2. Install the game's mod.
 3. Start the game. On the phone, *Now* shows **Second screen**; open it and turn the phone sideways.
 

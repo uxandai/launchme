@@ -287,7 +287,7 @@ void Launcher::tourView(TourView& view) const {
     switch (step) {
     case Step::welcome:
         view.title = tr(L"Witaj w Launchme");
-        how = tr(L"Krótki przewodnik po ekranie głównym. Uruchomisz go ponownie w Ustawieniach → System.");
+        how = tr(L"Krótki przewodnik po ekranie głównym. Uruchomisz go ponownie w Ustawieniach → System i pamięć → Pomoc i informacje.");
         break;
     case Step::categories:
         view.title = tr(L"Kategorie");
@@ -298,8 +298,8 @@ void Launcher::tourView(TourView& view) const {
         }
         if (xmbActive()) {
             target = Target::xmb_row;
-            how = tr(L"Górny rząd kafelków.");
-            what = tr(L"Gry, kolekcje, platformy i konsole. Gry wybranego kafelka są listą pod nim.");
+            how = tr(L"Górny rząd kafli.");
+            what = tr(L"Gry, kolekcje, platformy i konsole. Gry wybranego kafla są listą pod nim.");
             break;
         }
         what = tr(L"Ostatnio grane, platformy PC, emulacja i kolekcje Steam.");
@@ -352,7 +352,7 @@ void Launcher::tourView(TourView& view) const {
         view.hover_tile = tour_.hover_tile;
         view.preview_option = tour_.preview.option;
         view.preview_seconds = tour_.preview.seconds(now);
-        view.layout_descriptions = {tr(L"Duża okładka wybranej gry i rząd kart."), tr(L"Rząd kafelków, gry jako lista pod nimi."),
+        view.layout_descriptions = {tr(L"Duża okładka wybranej gry i rząd kart."), tr(L"Rząd kafli, gry jako lista pod nimi."),
                                     tr(L"Rzędy plakatów, ostatnio grane na górze."),
                                     tr(L"Strony kafli: ostatnie gry, dalej kategorie."),
                                     tr(L"Rząd ostatnich gier nad dużym tłem."),

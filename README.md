@@ -14,7 +14,7 @@ quick window. Free, open source, and native C++20: there is no web page inside.
 ## Download
 
 Two channels: **stable** ([latest release](../../releases/latest)) and **beta** ([pre-releases](../../releases), built from the
-`beta` branch, new things earlier and sometimes rough). Switch in Settings → System and memory → Updates.
+`beta` branch, new things earlier and sometimes rough). Switch in Settings → System and storage → Updates.
 
 | System | File | Good to know |
 | --- | --- | --- |
@@ -82,6 +82,9 @@ More in the [changelog](changelog/) and in [docs](docs/); how the code is laid o
 | Open a platform or collection menu on the desktop | Right-click the sidebar entry | — |
 | Open a game location in *Game properties → Launching* | Click the path or press Enter | A |
 | Reorder a TV tile after selecting *Move* | ← / →, Enter to save, Esc to cancel | Left / Right, A to save, B to cancel |
+| Search in Settings | Ctrl+F or F3 | X |
+| Use the reset or remove button of the focused Settings row | Delete | Y |
+| Showcase and Big Box: turn the box | F2 or drag it | Press the right stick |
 | Go back from the first option on a nested settings page | ↑ then Enter, or Esc | Up then A, or B |
 | Clear recent TV searches | Select *Clear search history* and confirm with Enter | Select and confirm with A |
 | Screensaver: open the shown game / step through games | Enter / ← → or PgUp PgDn | A / LB RB |

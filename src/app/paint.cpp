@@ -618,11 +618,11 @@ void Launcher::paint(bool overlay) {
     if (exit_prompt_ && prompt_kind_ == PromptKind::exclude) {
         context.prompt_question = std::wstring(tr(L"Wykluczyć grę?")) + L" " + exclude_game_.name;
         context.prompt_labels = {std::wstring(tr(L"Wyklucz")), std::wstring(tr(L"Ukryj")), std::wstring(tr(L"Anuluj"))};
-        context.prompt_body = std::wstring(tr(L"Zniknie z biblioteki, kolekcji i wyszukiwania. Trafi do Biblioteka → Co pokazywać → Wykluczone gry")) +
+        context.prompt_body = std::wstring(tr(L"Zniknie z biblioteki, kolekcji i wyszukiwania. Trafi do Biblioteka → Widoczność gier → Wykluczone gry")) +
                               L" (" + std::to_wstring(library_state_.excluded_games.size() + 1) + L"), " + tr(L"skąd ją przywrócisz.");
         if (!exclude_selection_.empty()) {
             context.prompt_question = std::wstring(tr(L"Wykluczyć zaznaczone gry?")) + L" (" + std::to_wstring(exclude_selection_.size()) + L")";
-            context.prompt_body = tr(L"Pliki pozostaną na dysku. Gry przywrócisz w Biblioteka → Co pokazywać → Wykluczone gry.");
+            context.prompt_body = tr(L"Pliki pozostaną na dysku. Gry przywrócisz w Biblioteka → Widoczność gier → Wykluczone gry.");
         }
         context.prompt_danger = true;
     }
@@ -712,7 +712,7 @@ void Launcher::paint(bool overlay) {
                 context.power_subtitle = overlay_target_ ? libraryGameName(overlay_target_->key) : std::wstring{};
                 context.power_header_icon = 0xE7E8;
             } else {
-                context.power_title = tr(L"Widget na ekranie gry");
+                context.power_title = tr(L"Wskaźniki na ekranie gry");
                 context.power_subtitle = tr(L"Co i jak pokazuje się w grze");
                 context.power_header_icon = 0xE7B3;
             }

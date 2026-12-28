@@ -656,6 +656,10 @@ int main() {
         parseAppSettings("artwork_fit=smart\n").artwork_fit != AppSettings::ArtworkFit::automatic || std::abs(AppSettings{}.artwork_clarity - 0.5f) > 0.001f ||
         std::abs(parseAppSettings("artwork_clarity=0.8\n").artwork_clarity - 0.8f) > 0.001f || parseAppSettings("artwork_clarity=7\n").artwork_clarity != 1.0f ||
         std::abs(parseAppSettings("artwork_clarity=x\n").artwork_clarity - 0.5f) > 0.001f) return 58;
+    // The zoom: 100-150%, in tens; anything else falls on the nearest of them or the default.
+    if (AppSettings{}.artwork_zoom != 100 || parseAppSettings("artwork_zoom=130\n").artwork_zoom != 130 || parseAppSettings("artwork_zoom=900\n").artwork_zoom != 150 ||
+        parseAppSettings("artwork_zoom=20\n").artwork_zoom != 100 || parseAppSettings("artwork_zoom=x\n").artwork_zoom != 100 ||
+        parseAppSettings("artwork_zoom=123\n").artwork_zoom % 10 != 0) return 58;
     if (std::abs(AppSettings{}.background_grid - 0.5f) > 0.001f ||
         std::abs(parseAppSettings("background_grid=0.25\n").background_grid - 0.25f) > 0.001f ||
         parseAppSettings("background_grid=3\n").background_grid != 1.0f || parseAppSettings("background_grid=-1\n").background_grid != 0.0f ||
@@ -666,12 +670,12 @@ int main() {
         parseAppSettings("background_grid_style=x\n").background_grid_style != AppSettings::GridStyle::dots) return 57;
     {
         auto glow = config; glow.glow_level = 1.5f; glow.glow_pulse = false; glow.background_grid = 0.35f;
-        glow.background_grid_style = AppSettings::GridStyle::mesh;
+        glow.background_grid_style = AppSettings::GridStyle::mesh; glow.artwork_zoom = 140; glow.handheld_panel = true;
         glow.file_browser_folder = std::filesystem::temp_directory_path() / L"Gry ąę";
         if (!saveAppSettings(glow, file)) return 55;
         const auto restored = loadAppSettings(file);
         if (std::abs(restored.glow_level - 1.5f) > 0.001f || restored.glow_pulse || restored.file_browser_folder != glow.file_browser_folder ||
-            std::abs(restored.background_grid - 0.35f) > 0.001f || restored.background_grid_style != AppSettings::GridStyle::mesh ||
+            restored.artwork_zoom != 140 || !restored.handheld_panel || std::abs(restored.background_grid - 0.35f) > 0.001f || restored.background_grid_style != AppSettings::GridStyle::mesh ||
             !parseAppSettings("file_browser_folder=relative\n").file_browser_folder.empty() || !saveAppSettings(config, file)) return 56;
     }
     {

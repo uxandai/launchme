@@ -98,7 +98,7 @@
     AppSettings::TileShape tile_shape_ = AppSettings::TileShape::squircle;
     // Frames around dialogs, context menus and the walkthrough (Settings → Appearance).
     bool panel_borders_ = AppSettings{}.panel_borders;
-    bool console_colors_ = AppSettings{}.console_colors; // Settings → Interfejs → Kolorowe kafelki konsol.
+    bool console_colors_ = AppSettings{}.console_colors; // The studio → Kafle → Kolorowe kafle konsol.
     float glass_level_ = AppSettings{}.glass;
     bool desktop_glass_ = AppSettings{}.desktop_glass;
     bool hq_effects_ = false; // Efekty wysokiej jakości (setHighQualityEffects; Windows only).
@@ -162,6 +162,7 @@
 #endif
     bool wallpaper_upscale_ = AppSettings{}.wallpaper_upscale;
     AppSettings::ArtworkFit artwork_fit_ = AppSettings{}.artwork_fit;
+    float artwork_zoom_ = 1;
     AppSettings::BackdropFade backdrop_fade_mode_ = AppSettings{}.backdrop_fade;
     float artwork_clarity_ = AppSettings{}.artwork_clarity;
     bool cover_upscale_off_ = false; // Screens whose images are not cover art (Zrzuty ekranu) draw them plainly.

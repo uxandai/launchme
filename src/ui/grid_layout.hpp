@@ -5,6 +5,7 @@
 #include <cmath>
 #include <optional>
 #include <utility>
+#include "library_buttons.hpp"
 #include "big_box_view.hpp"
 #include "../library/view_options.hpp"
 #include "settings_view.hpp"
@@ -365,9 +366,7 @@ struct Layout {
     }
     float factsCenter() const { return logoBottom() + 34; }
     settings_ui::Rect action(int index) const {
-        const float top = actionsTop(), primary = std::min(300.0f, right() - left() - 84);
-        const float x = left() + (index == 0 ? 0 : primary + 14);
-        return {x, top, x + (index == 0 ? primary : 60), top + 60};
+        return library_buttons::rect(index, left(), actionsTop(), right() - left(), 300, 190, 60, 60, 14);
     }
     float badgesCenter() const { return action(0).bottom + 52; }
 };
@@ -453,16 +452,14 @@ struct Layout {
         return {left(), bottom - std::clamp(height * 0.17f, 100.0f, 190.0f), left() + std::min(560.0f, (right() - left()) * 0.7f), bottom};
     }
     settings_ui::Rect action(int index) const {
-        const float top = actionsTop(), primary = std::min(280.0f, right() - left() - 84);
-        const float x = left() + (index == 0 ? 0 : primary + 14);
-        return {x, top, x + (index == 0 ? primary : 60), top + 60};
+        return library_buttons::rect(index, left(), actionsTop(), right() - left(), 280, 180, 60, 60, 14);
     }
 };
 }
 
 // Shared drawing/hit-test geometry of the larger inline detail panel and its actions.
 namespace library_presentation {
-constexpr int action_count = 2; // Primary action and the compact game menu.
+constexpr int action_count = library_buttons::count;
 inline float listRight(float width) { return std::clamp(width * 0.33f, 420.0f, 600.0f); } // Room for longer titles.
 struct Layout {
     float width, height;
@@ -478,9 +475,7 @@ struct Layout {
         if (view == library_view::View::stage) return stage_layout::Layout{width, height}.action(index);
         if (view == library_view::View::album) return album_layout::Layout{width, height}.action(index);
         if (view == library_view::View::big_box) return big_box::Layout{width, height}.action(index);
-        const float primary_width = std::min(218.0f, right() - left() - 116);
-        const float x = left() + 28 + (index == 0 ? 0 : primary_width + 12);
-        return {x, actionTop(), x + (index == 0 ? primary_width : 48), actionTop() + 48};
+        return library_buttons::rect(index, left() + 28, actionTop(), right() - left() - 56, 218, 150, 48, 48, 12);
     }
     float statsTop() const { return hero().bottom + 18; }
     int hitAction(float x, float y) const {

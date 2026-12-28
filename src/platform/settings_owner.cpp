@@ -28,7 +28,7 @@ constexpr std::string_view computer_keys[] = {
 // Each person's own: how Launchme looks and sounds, what stands on its screens, the assistant.
 constexpr std::string_view personal_keys[] = {
     "accent_color", "achievement_aurelia", "achievement_cards", "achievement_epic", "achievement_gog", "achievement_local", "achievement_place", "achievement_retro", "achievement_sound", "achievement_trophies", "achievement_xbox",
-    "add_game_tile", "album_slanted", "artwork_clarity", "artwork_fit", "artwork_full", "backdrop_fade", "background_grid", "background_grid_style", "blade_shape", "blades_achievements", "blades_art", "blades_assistant", "blades_categories", "blades_downloads", "blades_gallery", "blades_glance", "blades_library", "blades_longest", "blades_music", "blades_phone", "blades_shots", "blades_stores", "box_scans", "button_color", "button_idle", "collection_order", "companion",
+    "add_game_tile", "album_slanted", "artwork_clarity", "artwork_fit", "artwork_full", "artwork_zoom", "backdrop_fade", "background_grid", "background_grid_style", "blade_shape", "blades_achievements", "blades_art", "blades_assistant", "blades_categories", "blades_downloads", "blades_gallery", "blades_glance", "blades_library", "blades_longest", "blades_music", "blades_phone", "blades_shots", "blades_stores", "box_scans", "button_color", "button_idle", "collection_order", "companion",
     "companion_brief", "companion_city", "companion_claude_model", "companion_debug", "companion_feed_folder", "companion_gamification", "companion_guests",
     "companion_import_folder", "companion_look", "companion_memory", "companion_model", "companion_model_in_game", "companion_model_info", "companion_notes",
     "companion_ollama_model", "companion_photo_folder", "companion_photos", "companion_provider", "companion_reply_length", "companion_semantic_memory",
@@ -44,7 +44,7 @@ constexpr std::string_view personal_keys[] = {
     "focus_gap", "focus_spring", "font_family", "fps_badges", "fps_frametime", "fps_frametime_spike", "fps_graph", "friends_bar", "gacha_pin",
     "game_action", "game_fps", "game_fps_low", "game_music", "game_music_normalize", "game_music_volume", "game_videos", "glance", "glance_tile", "glass", "glass_color", "glass_color_level", "glass_sweep",
     "glassy_clock", "glassy_dim", "glassy_large_tiles", "glassy_list_meta", "glassy_tint", "glassy_title", "glassy_video", "glassy_visualizer",
-    "glow_level", "glow_pulse", "glow_trace", "hidden_band", "hidden_collections", "hidden_home_sections", "hidden_library_tabs", "hidden_sidebar",
+    "glow_level", "glow_pulse", "glow_trace", "handheld_panel", "hidden_band", "hidden_collections", "hidden_home_sections", "hidden_library_tabs", "hidden_sidebar",
     "hidden_studios", "hide_details_game_background", "hide_home_game_background", "hint_colors", "hint_glyphs", "hint_style", "hints_clean", "home_inside", "home_layout", "home_row_order",
     "home_rows_migrated", "home_tab_icons", "home_tiles", "home_top", "hud_enabled", "hud_label_colors", "hud_layout", "hud_pins", "hud_size", "input_hints",
     "keep_achievements", "language", "launch_centre", "launch_status", "less_motion", "menu_dialog", "menu_side", "merge_versions", "metro_3d", "metro_category_tabs", "metro_light", "metro_title_corner", "mist_compact", "mist_expand",

@@ -1,7 +1,7 @@
 // Settings → Interfejs → Dostosuj wygląd: the theme studio (src/ui/theme_studio.hpp). Every choice is
 // applied to the running launcher at once through the settings' own handlers, so the screen behind and
 // the preview on the right are the real thing; Cofnij restores the look the studio was opened with.
-// The Wyglądy tab (ready-made and saved looks) is src/app/theme_looks.cpp.
+// The options themselves are theme_options.cpp, the Style tab (ready-made and saved looks) theme_looks.cpp.
 #include "launcher.hpp"
 #include "layout_options.hpp"
 #include "../platform/theme_preset.hpp"
@@ -12,36 +12,6 @@
 #include "../ui/quick_menu.hpp"
 
 using namespace settings_ui;
-
-namespace {
-std::wstring percent(float value) { return std::to_wstring(static_cast<int>(std::round(value * 100))) + L"%"; }
-
-// Short names of the cards that have no short name in the settings lists.
-const wchar_t* gapName(int index) {
-    static constexpr std::array<const wchar_t*, 3> names{trKey(L"Brak"), trKey(L"Na zewnątrz"), trKey(L"Do środka")};
-    return names[static_cast<size_t>(std::clamp(index, 0, 2))];
-}
-const wchar_t* entranceName(int index) {
-    static constexpr std::array<const wchar_t*, 3> names{trKey(L"Rosną"), trKey(L"Wysuwają się"), trKey(L"Od razu")};
-    return names[static_cast<size_t>(std::clamp(index, 0, 2))];
-}
-const wchar_t* placeName(int index) {
-    static constexpr std::array<const wchar_t*, 3> names{trKey(L"W układzie"), trKey(L"Na początku"), trKey(L"Na końcu")};
-    return names[static_cast<size_t>(std::clamp(index, 0, 2))];
-}
-const wchar_t* artName(int index) {
-    static constexpr std::array<const wchar_t*, 3> names{trKey(L"Okładki"), trKey(L"Plakaty"), trKey(L"Kafle")};
-    return names[static_cast<size_t>(std::clamp(index, 0, 2))];
-}
-const wchar_t* idleName(int index) {
-    static constexpr std::array<const wchar_t*, 3> names{trKey(L"Szkło"), trKey(L"Barwione"), trKey(L"Ciemne")};
-    return names[static_cast<size_t>(std::clamp(index, 0, 2))];
-}
-const wchar_t* motionName(int index) {
-    static constexpr std::array<const wchar_t*, 3> names{trKey(L"Bez animacji"), trKey(L"Pulsowanie"), trKey(L"Wędrujący obrys")};
-    return names[static_cast<size_t>(std::clamp(index, 0, 2))];
-}
-}
 
 bool Launcher::themeStudioOpen() const { return theme_.open; }
 
@@ -71,7 +41,7 @@ void Launcher::themeStudio(bool open) {
     } else {
         themeTouch(); // The home leaves with its focus where it was.
         if (state.example != 0 && !desktop_mode_) { state.example = 0; themeApplyExample(); }
-        const bool back_to_settings = state.from_settings;
+        const bool to_desktop = state.from_desktop, back_to_settings = state.from_settings || to_desktop;
         const int back_category = state.back_category;
         const Id back_row = state.back_row;
         state = {};
@@ -79,7 +49,7 @@ void Launcher::themeStudio(bool open) {
         audio_.navigate();
         if (back_to_settings) { // Back to Interfejs on the studio's own row, or to the row that opened it.
             auto search = std::exchange(settings_search_return_, std::nullopt);
-            if (search && search->desktop) setDesktopMode(true);
+            if (to_desktop || (search && search->desktop)) setDesktopMode(true);
             openSettings();
             if (search && search->desktop == desktop_mode_) {
                 settings_search_return_ = std::move(search);
@@ -90,420 +60,6 @@ void Launcher::themeStudio(bool open) {
         }
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv, bool desktop) {
-    std::vector<theme_ui::Option> options;
-    using theme_ui::Kind; using theme_ui::Look; using Option = theme_ui::Option;
-    const auto toggle = [&](Id id, const wchar_t* title, bool on) {
-        Option o; o.id = id; o.kind = Kind::toggle; o.title = tr(title); o.on = on;
-        options.push_back(std::move(o));
-    };
-    const auto cards = [&](Id id, Look look, const wchar_t* title, int current, std::vector<theme_ui::Card> list) {
-        Option o; o.id = id; o.kind = Kind::cards; o.look = look; o.title = tr(title);
-        o.cards = std::move(list); o.current = std::clamp(current, 0, std::max(0, static_cast<int>(o.cards.size()) - 1));
-        options.push_back(std::move(o));
-    };
-    const auto slider = [&](Id id, const wchar_t* title, float level, std::wstring value) {
-        Option o; o.id = id; o.kind = Kind::slider; o.title = tr(title); o.level = std::clamp(level, 0.0f, 1.0f); o.value = std::move(value);
-        options.push_back(std::move(o));
-    };
-    const auto action = [&](Id id, const wchar_t* title, std::wstring caption) {
-        Option o; o.id = id; o.kind = Kind::action; o.title = tr(title); o.value = std::move(caption);
-        options.push_back(std::move(o));
-    };
-    const auto fold = [&](const wchar_t* title, const wchar_t* note, bool open) {
-        Option o; o.id = Id::theme_advanced; o.kind = Kind::fold; o.title = tr(title); o.note = note ? tr(note) : L""; o.on = open;
-        options.push_back(std::move(o));
-    };
-    const auto names = [&](const auto& list, size_t count) {
-        std::vector<theme_ui::Card> result;
-        for (size_t i = 0; i < count; ++i) result.push_back({tr(list[i])});
-        return result;
-    };
-    // A colour list: the presets and, when the current colour is none of them, it as "Własny".
-    const auto colors = [&](Id id, const wchar_t* title, uint32_t current, const auto& values, const auto& labels) {
-        std::vector<theme_ui::Card> list;
-        int chosen = -1;
-        for (size_t i = 0; i < values.size(); ++i) {
-            list.push_back({tr(id == Id::exit_color ? labels[i] : settings_ui::accentName(labels[i], renderer_.light())), values[i]});
-            if (values[i] == current) chosen = static_cast<int>(i);
-        }
-        if (chosen < 0) { wchar_t custom[32]{}; swprintf_s(custom, L"#%06X", current); list.push_back({custom, current}); chosen = static_cast<int>(list.size()) - 1; }
-        cards(id, Look::swatch, title, chosen, std::move(list));
-    };
-    using HomeLayout = AppSettings::HomeLayout;
-    const auto& s = settings_;
-    const auto custom = [&] {
-        auto& option = options.back();
-        option.current = static_cast<int>(option.cards.size());
-        option.cards.push_back({tr(L"Własny")});
-    };
-    const auto nearValue = [](float a, float b) { return std::abs(a - b) < .001f; };
-    switch (tab) {
-    case theme_ui::Tab::looks: break; // Curated styles + Cofnij / Zapisz + user saved looks (first tab!).
-    case theme_ui::Tab::layout: {
-        cards(Id::home_layout, Look::layout, L"Układ trybu TV", std::min(static_cast<int>(s.home_layout), home_layout_count - 1), names(home_layouts, home_layout_count));
-        if (homeTopFits()) {
-            cards(Id::home_top, Look::top, L"Pasek u góry", static_cast<int>(s.home_top), names(home_tops, home_tops.size()));
-            if (s.home_top == AppSettings::HomeTop::categories) {
-                if (s.home_layout == HomeLayout::psfive) {
-                    toggle(Id::psfive_category_tabs, L"Pasek kategorii", s.psfive_category_tabs);
-                    if (!s.psfive_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
-                } else if (s.home_layout == HomeLayout::metro) {
-                    toggle(Id::metro_category_tabs, L"Pasek kategorii", s.metro_category_tabs);
-                    if (!s.metro_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
-                } else if (s.home_layout == HomeLayout::flix) {
-                    toggle(Id::flix_category_tabs, L"Pasek kategorii", s.flix_category_tabs);
-                }
-            }
-        }
-        // Core layout options (the 2–4 choices that define the chosen dashboard).
-        const auto layout_start = options.size();
-        if (s.home_layout == HomeLayout::shelves) {
-            toggle(Id::mist_top, L"Kafle u góry", s.mist_top);
-            if (!s.mist_top) {
-                slider(Id::shelves_size, L"Rozmiar kafli", tileSizeLevel(s.shelves_size), std::to_wstring(s.shelves_size) + L"%");
-                toggle(Id::shelves_posters, L"Pionowe plakaty", s.shelves_posters);
-                toggle(Id::shelves_steam, L"Wygląd Steam", s.shelves_steam);
-            } else {
-                toggle(Id::mist_expand, L"Rozwiń zaznaczoną okładkę", s.mist_expand);
-            }
-        } else if (s.home_layout == HomeLayout::xmb) {
-            slider(Id::xmb_size, L"Rozmiar kafelków XMB", tileSizeLevel(s.xmb_size), std::to_wstring(s.xmb_size) + L"%");
-            toggle(Id::xmb_posters, L"Pionowe plakaty", s.xmb_posters);
-            toggle(Id::xmb_landscape, L"Poziome kafle", s.xmb_landscape);
-        } else if (s.home_layout == HomeLayout::flix) {
-            slider(Id::flix_size, L"Rozmiar kafelków Flix", tileSizeLevel(s.flix_size), std::to_wstring(s.flix_size) + L"%");
-            toggle(Id::flix_rail, L"Pasek boczny", s.flix_rail);
-        } else if (s.home_layout == HomeLayout::metro) {
-            toggle(Id::metro_3d, L"Efekt 3D", s.metro_3d);
-            toggle(Id::metro_light, L"Jasny motyw", s.metro_light);
-        } else if (s.home_layout == HomeLayout::psfive) {
-            slider(Id::psfive_size, L"Rozmiar kafelków PSFive", tileSizeLevel(s.psfive_size), std::to_wstring(s.psfive_size) + L"%");
-            toggle(Id::psfive_details, L"Szczegóły pod rzędem", s.psfive_details);
-            toggle(Id::psfive_summary, L"Krótki opis", s.psfive_summary);
-        } else if (s.home_layout == HomeLayout::snitch) {
-            toggle(Id::snitch_colour_icons, L"Kolorowe ikony", s.snitch_colour_icons);
-        } else if (s.home_layout == HomeLayout::blades) {
-            cards(Id::blades_shape, Look::place, L"Kształt zakładek", static_cast<int>(s.blade_shape), names(blade_shapes, blade_shapes.size()));
-            cards(Id::blades_art, Look::place, L"Kształt grafik", static_cast<int>(s.blades_art), names(blade_arts, blade_arts.size()));
-        } else if (s.home_layout == HomeLayout::showcase) {
-            cards(Id::showcase_ground, Look::place, L"Tło", static_cast<int>(s.showcase_ground), names(showcase_grounds, showcase_grounds.size()));
-            cards(Id::showcase_letters, Look::place, L"Litery", static_cast<int>(s.showcase_letters), names(showcase_letters, showcase_letters.size()));
-        } else if (s.home_layout == HomeLayout::glassy) {
-            cards(Id::glassy_tint, Look::place, L"Odcień paneli", static_cast<int>(s.glassy_tint), names(glassy_tints, glassy_tints.size()));
-            toggle(Id::glassy_large_tiles, L"Duże kafle", s.glassy_large_tiles);
-            toggle(Id::glassy_video, L"Zwiastuny w karcie logo", s.glassy_video);
-        } else if (s.home_layout == HomeLayout::strips) {
-            toggle(Id::strips_slanted, L"Ukośne pasy", s.strips_slanted);
-        }
-        if (options.size() > layout_start) options[layout_start].section = tr(L"Opcje układu");
-        fold(L"Więcej opcji układu", L"Szczegóły układu i dodatkowe kafelki", adv);
-        if (adv) {
-            const auto extra_start = options.size();
-            if (s.home_layout == HomeLayout::shelves) {
-                if (!s.mist_top) {
-                    slider(Id::shelves_lift, L"Wysokość rzędu", liftLevel(s.shelves_lift), L"+" + std::to_wstring(s.shelves_lift) + L"%");
-                    toggle(Id::show_categories, L"Kategorie zawsze widoczne", s.show_categories);
-                    toggle(Id::shelves_logo_center, L"Logo na środku", s.shelves_logo_center);
-                } else {
-                    toggle(Id::mist_compact, L"Mniejsze odstępy", s.mist_compact);
-                }
-                toggle(Id::shelves_hero_facts, L"Informacje pod logo", s.shelves_hero_facts);
-                toggle(Id::mist_summary, L"Opis gry pod logo", s.mist_summary);
-                toggle(Id::mist_text, L"Tekst zamiast logo", s.mist_text);
-                toggle(Id::shelves_category_all, L"Kafelek „Wszystkie” w rzędach", s.shelves_category_all);
-            } else if (s.home_layout == HomeLayout::xmb) {
-                toggle(Id::xmb_recent_icon, L"„Ostatnio grane” jako ikona", s.xmb_recent_icon);
-                toggle(Id::xmb_favorites_icon, L"„Ulubione” jako ikona gwiazdki", s.xmb_favorites_icon);
-                toggle(Id::xmb_title_glow, L"Pulsująca poświata tytułu", s.xmb_title_glow);
-                toggle(Id::xmb_platform_badge, L"Platforma jako logo", s.xmb_platform_badge);
-                toggle(Id::xmb_icons_only, L"Przygaszone ikony", s.xmb_icons_only);
-                for (const auto& opt : layout_options::switches)
-                    if (layout_options::visible(opt, s)) toggle(opt.id, opt.label, s.*opt.field);
-            } else if (s.home_layout == HomeLayout::flix) {
-                toggle(Id::flix_category_all, L"Kafelek „Wszystkie” w rzędach", s.flix_category_all);
-            } else if (s.home_layout == HomeLayout::metro) {
-                toggle(Id::metro_title_corner, L"Tytuł w lewym dolnym rogu", s.metro_title_corner);
-            } else if (s.home_layout == HomeLayout::psfive) {
-                toggle(Id::psfive_clock, L"Zegar", s.psfive_clock);
-                slider(Id::psfive_dim, L"Przyciemnienie tła", s.psfive_dim, percent(s.psfive_dim));
-                for (const auto& opt : layout_options::switches)
-                    if (layout_options::visible(opt, s)) toggle(opt.id, opt.label, s.*opt.field);
-            } else if (s.home_layout == HomeLayout::glassy) {
-                slider(Id::glassy_dim, L"Przyciemnienie tła", s.glassy_dim, percent(s.glassy_dim));
-                toggle(Id::glassy_title, L"Tytuł pod okładką", s.glassy_title);
-                toggle(Id::glassy_list_meta, L"Platforma i rok na liście", s.glassy_list_meta);
-                toggle(Id::glassy_visualizer, L"Visualizer muzyki", s.glassy_visualizer);
-                toggle(Id::glassy_clock, L"Zegar", s.glassy_clock);
-            } else if (s.home_layout == HomeLayout::blades) {
-                for (const auto& opt : layout_options::switches)
-                    if (layout_options::visible(opt, s)) {
-                        toggle(opt.id, opt.label, s.*opt.field);
-                        if (opt.section) options.back().section = tr(opt.section);
-                    }
-            }
-            if (options.size() > extra_start && options[extra_start].section.empty())
-                options[extra_start].section = tr(L"Zaawansowane");
-            if (s.home_layout != HomeLayout::glassy) {
-                cards(Id::home_tiles, Look::place, L"Kafle Wszystkie, Glance i Towarzyszka", static_cast<int>(s.home_tiles),
-                      {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
-                options.back().section = tr(L"Dodatkowe kafelki");
-                toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
-                toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
-                if (s.glance && !s.handheld_mode) toggle(Id::glance_tile, L"Kafel „Glance”", s.glance_tile);
-                toggle(Id::music_tile, L"Kafel „Muzyka”", s.music_tile);
-            }
-        }
-        action(Id::layout_reset, L"Przywróć ustawienia tego układu", tr(L"Przywróć"));
-        break;
-    }
-    case theme_ui::Tab::backdrop: { // Merged Background & Colours: calm essentials first, fine sliders in Zaawansowane.
-        cards(Id::tv_scheme, Look::scheme, L"Kolory trybu TV", static_cast<int>(s.tv_scheme), names(schemes, schemes.size()));
-        colors(Id::ui_accent, L"Kolor akcentu", s.ui_accent_rgb, ui_accents, ui_accent_names);
-        {
-            std::vector<theme_ui::Card> list;
-            int chosen = 0;
-            for (size_t i = 0; i < fonts.size(); ++i) { list.push_back({fonts[i]}); if (s.font_family == fonts[i]) chosen = static_cast<int>(i); }
-            cards(Id::font, Look::font, L"Czcionka", chosen, std::move(list));
-            options.back().section = tr(L"Czcionki");
-            cards(Id::tv_text, Look::text_size, L"Wielkość tekstu", std::clamp(s.tv_text, 0, 2), names(tv_text_sizes, tv_text_sizes.size()));
-        }
-        if (!desktop) {
-            action(Id::wallpaper_pick, L"Tapeta", wallpaperLabel());
-            options.back().section = tr(L"Tło i szkło");
-            options.back().trash = s.wallpaper != AppSettings::WallpaperKind::none;
-            const int bg_preset = (s.hide_home_game_background && s.hide_details_game_background) ? 2 : s.artwork_clarity >= 0.62f ? 0 : 1;
-            cards(Id::theme_backdrop_preset, Look::backdrop_style, L"Styl tła gry", bg_preset, {{tr(L"Pełne tło")}, {tr(L"Wygaszone")}, {tr(L"Tylko tapeta")}});
-            if (s.hide_home_game_background != s.hide_details_game_background ||
-                (bg_preset != 2 && !nearValue(s.artwork_clarity, bg_preset ? .45f : .78f))) custom();
-            if (bg_preset == 1 && !s.hide_home_game_background)
-                cards(Id::backdrop_fade, Look::fade, L"Wygaszanie tła", static_cast<int>(s.backdrop_fade), names(backdrop_fades, backdrop_fades.size()));
-        }
-        const int glass_preset = s.glass < 0.15f ? 0 : s.glass >= 0.82f ? 2 : 1;
-        cards(Id::theme_glass_preset, Look::glass_preset, L"Styl szkła", glass_preset, {{tr(L"Płaskie")}, {tr(L"Szklane")}, {tr(L"Mocne szkło")}});
-        if (!nearValue(s.glass, glass_preset == 0 ? 0.f : glass_preset == 1 ? .65f : .95f) ||
-            !nearValue(s.drawer.opacity, glass_preset == 0 ? .94f : glass_preset == 1 ? .80f : .62f) ||
-            !nearValue(s.drawer.fade_fraction, glass_preset == 0 ? .18f : glass_preset == 1 ? .30f : .42f)) custom();
-        if (desktop) options.back().section = tr(L"Tło i szkło");
-        fold(L"Zaawansowane", L"Kolory przycisków, kadrowanie, szkło i siatka", adv);
-        if (adv) {
-            colors(Id::button_color, L"Kolor przycisków", s.button_rgb, button_colors, button_color_names);
-            options.back().section = tr(L"Kolory szczegółowe");
-            cards(Id::button_idle, Look::idle, L"Pozostałe przyciski", static_cast<int>(s.button_idle), {{tr(idleName(0))}, {tr(idleName(1))}, {tr(idleName(2))}});
-            colors(Id::accent, L"Kolor akcentu okładek", s.cover_accent_rgb, accents, accent_names);
-            if (!desktop) {
-                toggle(Id::hide_home_game_background, L"Ukrywaj tło gry na ekranie głównym i w bibliotece", s.hide_home_game_background);
-                options.back().section = tr(L"Tła gier");
-                toggle(Id::hide_details_game_background, L"Ukrywaj tło gry w szczegółach gry", s.hide_details_game_background);
-                if (!s.hide_home_game_background || !s.hide_details_game_background) {
-                    cards(Id::artwork_fit, Look::backdrop, L"Dopasowanie tła gry", static_cast<int>(s.artwork_fit), names(artwork_fits, artwork_fits.size()));
-                    slider(Id::artwork_clarity, L"Wyrazistość tła gry", s.artwork_clarity, percent(s.artwork_clarity));
-                }
-                if (s.wallpaper != AppSettings::WallpaperKind::none) {
-                    toggle(Id::wallpaper_tiles, L"Pod kategoriami i kaflami bez grafiki", s.wallpaper_tiles);
-                    options.back().section = tr(L"Gdzie wyświetlać tapetę");
-                    toggle(Id::wallpaper_snitch, L"Na ekranie Snitch", s.wallpaper_snitch);
-                    toggle(Id::wallpaper_menus, L"W Ustawieniach i menu", s.wallpaper_menus);
-                    toggle(Id::wallpaper_artwork, L"W „Zmień grafikę”", s.wallpaper_artwork);
-                }
-            }
-            slider(Id::glass, L"Efekt szkła", s.glass, percent(s.glass));
-            options.back().section = tr(L"Szkło i siatka");
-            if (s.glass > 0.01f) {
-                colors(Id::glass_colour, L"Odcień szkła", s.glass_rgb, glass_colours, glass_colour_names);
-                if (s.glass_rgb) slider(Id::glass_colour_level, L"Siła odcienia", s.glass_rgb_level, percent(s.glass_rgb_level));
-            }
-            slider(Id::opacity, L"Krycie tła", s.drawer.opacity / 0.98f, percent(s.drawer.opacity));
-            slider(Id::fade, L"Szerokość zanikania", (s.drawer.fade_fraction - 0.06f) / 0.69f, percent(s.drawer.fade_fraction));
-            slider(Id::background_grid, L"Siatka na tle", s.background_grid, percent(s.background_grid));
-            {
-                std::vector<theme_ui::Card> patterns{{tr(L"Brak")}};
-                for (const auto* name : grid_styles) patterns.push_back({tr(name)});
-                cards(Id::background_grid_style, Look::grid, L"Wzór siatki tła wideo", s.background_grid <= 0.001f ? 0 : static_cast<int>(s.background_grid_style) + 1, std::move(patterns));
-            }
-        }
-        action(Id::layout_reset, L"Przywróć ustawienia tła", tr(L"Przywróć"));
-        break;
-    }
-    case theme_ui::Tab::tiles: {
-        cards(Id::tile_shape, Look::shape, L"Kształt kafelków", static_cast<int>(s.tile_shape), names(tile_shapes, tile_shapes.size()));
-        cards(Id::tv_corners, Look::corners, L"Rogi w trybie TV", s.tv_square ? 1 : 0, names(corner_shapes, corner_shapes.size()));
-        const int focus_preset = (s.glow_level < 0.05f && !s.cover_art_glow && !s.glass_sweep) ? 0
-                               : (s.cover_art_glow || s.glow_level >= 1.15f) ? 2 : 1;
-        cards(Id::theme_focus_preset, Look::focus_preset, L"Styl fokusu", focus_preset, {{tr(L"Czysty")}, {tr(L"Konsolowy")}, {tr(L"Neonowy")}});
-        const bool animated = focus_preset != 0 && !s.less_motion;
-        if (!nearValue(s.glow_level, .7f * focus_preset) || s.cover_art_glow != (focus_preset == 2) ||
-            s.glow_pulse != (animated && focus_preset == 2) || s.glow_trace != (animated && focus_preset == 1) ||
-            s.glass_sweep != animated || s.focus_spring != animated) custom();
-        const int trans_mode = !s.screen_transitions ? 0 : (s.screen_bend && !desktop) ? 2 : 1;
-        if (!desktop) {
-            cards(Id::theme_transition_mode, Look::transition_mode, L"Przejścia ekranów", trans_mode, {{tr(L"Wyłączone")}, {tr(L"Płynne")}, {tr(L"Wygięte")}});
-            options.back().section = tr(L"Ekrany i ruch");
-            cards(Id::details_mode, Look::details, L"Szczegóły gry", s.details_window ? 1 : 0, {{tr(L"Cała strona")}, {tr(L"W oknie")}});
-            cards(Id::menu_dialog, Look::menu, L"Menu gry", menuLook(), names(menu_looks, menu_looks.size()));
-            const int hints_preset = !s.input_hints ? 0 : s.hints_clean ? 1 : 2;
-            cards(Id::theme_hints_preset, Look::hint, L"Podpowiedzi przycisków", hints_preset, {{tr(L"Wyłączone")}, {tr(L"Minimalne")}, {tr(L"Z tłem")}});
-            if (s.input_hints) {
-                cards(Id::input_hints, Look::hint, L"Symbole pada", static_cast<int>(s.hint_glyphs), names(hint_glyph_styles, hint_glyph_styles.size()));
-                toggle(Id::hint_colors, L"Kolorowe przyciski pada", s.hint_colors);
-                cards(Id::hint_style, Look::hint, L"Wygląd podpowiedzi", static_cast<int>(s.hint_style), names(hint_styles, hint_styles.size()));
-            }
-        } else {
-            toggle(Id::screen_transitions, L"Animacje przejść ekranów", s.screen_transitions);
-            options.back().section = tr(L"Ekrany i ruch");
-            toggle(Id::desktop_platform_badges, L"Ikona platformy na okładkach", s.desktop_platform_badges);
-            toggle(Id::desktop_gray_uninstalled, L"Niezainstalowane w czerni i bieli", s.desktop_gray_uninstalled);
-            toggle(Id::desktop_poster_glow, L"Kolorowy obrys i poświata", s.desktop_poster_glow);
-        }
-        fold(L"Zaawansowane", L"Poświata, animacje, wyszukiwarka i CRT", adv);
-        if (adv) {
-            cards(Id::tile_entrance, Look::entrance, L"Pojawianie się kafli", static_cast<int>(s.tile_entrance),
-                  {{tr(entranceName(0))}, {tr(entranceName(1))}, {tr(entranceName(2))}});
-            options.back().section = tr(L"Poświata i fokus");
-            cards(Id::focus_gap, Look::gap, L"Odstęp obrysu od grafiki", static_cast<int>(s.focus_gap), {{tr(gapName(0))}, {tr(gapName(1))}, {tr(gapName(2))}});
-            slider(Id::glow_level, L"Poświata", s.glow_level / 2.0f, percent(s.glow_level));
-            cards(Id::glow_motion, Look::motion, L"Animacja poświaty", s.glow_pulse ? 1 : s.glow_trace ? 2 : 0,
-                  {{tr(motionName(0))}, {tr(motionName(1))}, {tr(motionName(2))}});
-            toggle(Id::cover_art_glow, L"Poświata z okładki", s.cover_art_glow);
-            toggle(Id::glass_sweep, L"Szklany błysk", s.glass_sweep);
-            toggle(Id::focus_spring, L"Sprężysty obrys fokusu", s.focus_spring);
-            toggle(Id::console_colors, L"Kolorowe kafelki konsol", s.console_colors);
-            const auto ui_start = options.size();
-            if (!desktop) cards(Id::search_look, Look::finder, L"Układ wyszukiwarki", static_cast<int>(s.search_look), names(search_looks, search_looks.size()));
-            cards(Id::search_art, Look::art, L"Grafiki w wyszukiwarce", static_cast<int>(s.search_art), {{tr(artName(0))}, {tr(artName(1))}, {tr(artName(2))}});
-            toggle(Id::panel_borders, L"Ramki okien", s.panel_borders);
-            toggle(Id::less_motion, L"Mniej ruchu", s.less_motion != 0);
-            if (options.size() > ui_start) options[ui_start].section = tr(L"Interfejs");
-            if (crt_filter::available && !desktop) {
-                toggle(Id::crt, L"Filtr CRT", s.crt);
-                options.back().section = tr(L"Efekty obrazu");
-                if (s.crt) {
-                    cards(Id::crt_mask, Look::text, L"Rodzaj filtra CRT", s.crt_mask, names(crt_view::mask_names, crt_view::mask_count));
-                    slider(Id::crt_warp_x, L"Wygięcie ekranu w poziomie", s.crt_warp_x, percent(s.crt_warp_x));
-                    slider(Id::crt_warp_y, L"Wygięcie ekranu w pionie", s.crt_warp_y, percent(s.crt_warp_y));
-                    slider(Id::crt_scanlines, L"Linie skanowania", s.crt_scanlines, percent(s.crt_scanlines));
-                    if (s.crt_mask != 0) slider(Id::crt_mask_level, L"Intensywność maski", s.crt_mask_level, percent(s.crt_mask_level));
-                    slider(Id::crt_glow, L"Poświata ekranu", s.crt_glow, percent(s.crt_glow));
-                    slider(Id::crt_phosphor, L"Fosfor (powidok)", s.crt_phosphor, percent(s.crt_phosphor));
-                }
-            }
-        }
-        action(Id::layout_reset, L"Przywróć ustawienia kafelków", tr(L"Przywróć"));
-        break;
-    }
-    case theme_ui::Tab::bar: // Panel: mode picker + Guide overlay on top; individual bottom-bar toggles tucked under fold.
-        cards(Id::panel_mode, Look::panel, L"Pasek i widżety", s.panel_combined ? 1 : 0, {{tr(L"Osobno")}, {tr(L"Razem w panelu")}});
-        if (!s.panel_combined) {
-            cards(Id::overlay_style, Look::overlay, L"Styl paska", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
-            toggle(Id::quick_bar_fold, L"Zwijaj dolny pasek", s.quick_bar_fold);
-        }
-#ifndef _WIN32
-        toggle(Id::guide_overlay, L"Guide wraca z gry", s.guide_overlay);
-        options.back().section = tr(L"Nakładka w grze");
-#else
-        toggle(Id::guide_overlay, L"Nakładka w grze", s.guide_overlay);
-        options.back().section = tr(L"Nakładka w grze");
-        if (s.guide_overlay) {
-            cards(Id::overlay_key, Look::text, L"Skrót klawiaturowy nakładki", static_cast<int>(s.overlay_key), names(overlay_keys, overlay_keys.size()));
-            cards(Id::overlay_pad, Look::text, L"Skrót na padzie nakładki", static_cast<int>(s.overlay_pad), names(overlay_pads, overlay_pads.size()));
-        }
-#endif
-        if (!s.panel_combined) {
-            fold(L"Elementy dolnego paska", L"Ikony na pasku i menu urządzeń", adv);
-            if (adv) {
-                toggle(Id::quick_bar_store, L"Sklepy", (s.quick_bar_mask & quick_menu::bar_item::store) != 0);
-                options.back().section = tr(L"Elementy paska");
-                toggle(Id::quick_bar_downloads, L"Pobierania", (s.quick_bar_mask & quick_menu::bar_item::downloads) != 0);
-                toggle(Id::screenshots_bar, L"Zrzuty ekranu", s.screenshots_bar);
-                toggle(Id::quick_bar_controllers, L"Kontrolery", (s.quick_bar_mask & quick_menu::bar_item::controllers) != 0);
-                toggle(Id::quick_bar_audio, L"Dźwięk", (s.quick_bar_mask & quick_menu::bar_item::audio) != 0);
-                toggle(Id::music_bar, L"Muzyka", s.music_bar);
-                toggle(Id::friends_bar, L"Znajomi", s.friends_bar);
-                toggle(Id::quick_bar_widgets, L"Widżety", (s.quick_bar_mask & quick_menu::bar_item::widgets) != 0);
-                cards(Id::device_menu, Look::text, L"Menu kontrolerów i dźwięku", static_cast<int>(s.device_menu), names(device_menus, device_menus.size()));
-            }
-        }
-        break;
-    case theme_ui::Tab::audio: {
-        if (!categoryOpen(static_cast<int>(settings_ui::Category::audio))) break;
-        std::vector<theme_ui::Card> sounds;
-        for (const auto id : ui_sound_choices) sounds.push_back({tr(ui_sounds[id].name)});
-        int current = s.ui_sound == ui_sound_none ? 0 : 1;
-        for (const auto& pack : ui_sound_packs_) {
-            if (s.ui_sound != ui_sound_none && pack == s.ui_sound_pack) current = static_cast<int>(sounds.size());
-            sounds.push_back({pack});
-        }
-        cards(Id::ui_sound, Look::waveform, L"Zestaw dźwięków", current, std::move(sounds));
-        options.back().section = tr(L"Dźwięki interfejsu");
-        action(Id::sound_themes, L"Motywy AudioLoadera", L"DeckThemes");
-        options.back().note = tr(L"Zestawy graczy z deckthemes.com.");
-        if (s.ui_sound != ui_sound_none) {
-            slider(Id::ui_volume, L"Głośność interfejsu", s.ui_volume / 100.f, percent(s.ui_volume / 100.f));
-            toggle(Id::ui_muted, L"Wycisz", s.ui_muted);
-        }
-        std::vector<theme_ui::Card> tracks;
-        for (const auto& track : music_themes) tracks.push_back({tr(track.name)});
-        int selected = s.music_theme;
-        for (const auto& file : sound_files_) {
-            if (file == s.music_file) selected = static_cast<int>(tracks.size());
-            tracks.push_back({file});
-        }
-        if (!s.music_path.empty() || (!s.music_file.empty() &&
-            std::find(sound_files_.begin(), sound_files_.end(), s.music_file) == sound_files_.end())) {
-            selected = static_cast<int>(tracks.size());
-            tracks.push_back({s.music_path.empty() ? s.music_file : s.music_path.filename().wstring()});
-        }
-        cards(Id::music_theme, Look::waveform, L"Motyw muzyczny", selected, std::move(tracks));
-        options.back().section = tr(L"Muzyka w tle");
-        action(Id::theme_music_file, L"Wybierz plik muzyki", tr(L"Własny plik…"));
-        slider(Id::music, L"Muzyka w tle", s.music_volume / .4f, percent(s.music_volume));
-        if (s.ui_sound == ui_sound_none) break;
-        fold(L"Zaawansowane", L"Dźwięki interfejsu", adv);
-        if (adv) {
-            toggle(Id::ui_sound_moves, L"Przejście między elementami", s.ui_sound_moves);
-            toggle(Id::ui_sound_menus, L"Otwieranie menu i powrót", s.ui_sound_menus);
-            toggle(Id::ui_sound_launch, L"Uruchomienie gry", s.ui_sound_launch);
-            toggle(Id::ui_sound_keys, L"Klawiatura ekranowa", s.ui_sound_keys);
-            toggle(Id::ui_sound_jingles, L"Start i wyłączenie", s.ui_sound_jingles);
-        }
-        break;
-    }
-    case theme_ui::Tab::startup: {
-        if (!desktop) {
-            toggle(Id::boot_logo, L"Animowane logo na start", s.boot_logo);
-            const bool any_stored = hasStoredBootVideos();
-            const bool active_video = (!s.boot_video_file.empty() && any_stored) || (s.boot_video_random && any_stored);
-            action(Id::boot_video_pick, L"Wideo startowe", bootVideoLabel(true));
-            options.back().trash = !s.boot_video_file.empty() || s.boot_video_random;
-            if (any_stored) toggle(Id::boot_video_random, L"Losuj przy uruchomieniu", s.boot_video_random);
-            if (active_video) {
-                cards(Id::boot_video_fill, Look::text, L"Kadr wideo startowego", s.boot_video_fill ? 1 : 0,
-                      names(boot_video_fits, boot_video_fits.size()));
-                action(Id::boot_video_preview, L"Podgląd wideo", tr(L"Odtwórz"));
-            }
-        }
-        cards(Id::launch_centre, Look::text, L"Ekran ładowania gry", static_cast<int>(s.launch_centre), names(launch_centres, launch_centres.size()));
-        options.back().section = tr(L"Animacje");
-        toggle(Id::launch_status, L"Postęp ładowania gry", s.launch_status);
-        toggle(Id::emulation_launch_intro, L"Intro startowe emulacji", s.emulation_launch_intro);
-        cards(Id::exit_animation, Look::text, L"Animacja wyłączenia", s.exit_animation ? 1 + static_cast<int>(s.exit_style) : 0, names(exit_styles, exit_styles.size()));
-        if (s.exit_animation && s.exit_style == AppSettings::ExitStyle::trail) colors(Id::exit_color, L"Kolor animacji wyłączenia", s.exit_color_rgb, exit_colors, exit_color_names);
-        break;
-    }
-    }
-    if (s.less_motion) for (auto& option : options) {
-        switch (option.id) {
-        case Id::theme_transition_mode: case Id::screen_transitions: case Id::glow_motion:
-        case Id::glass_sweep: case Id::focus_spring: case Id::tile_entrance: case Id::boot_logo:
-            option.locked = true;
-            option.note = tr(L"Mniej ruchu");
-            break;
-        default: break;
-        }
-    }
-    return options;
 }
 
 void Launcher::themeBuildOptions() {
@@ -607,6 +163,7 @@ void Launcher::themeChooseCard(int option, int card) {
     } else if (id == Id::theme_transition_mode) {
         settings_.screen_transitions = card > 0;
         settings_.screen_bend = card == 2;
+        if (!card) screen_transition_ = 1.0f; // One under way ends with it.
         settingsChanged();
     } else if (id == Id::theme_backdrop_preset) {
         if (card == 0) {
@@ -677,6 +234,12 @@ void Launcher::themeToggle(int option) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// One press of an arrow, − or +: the next of a slider's own steps, or a twentieth of it.
+float Launcher::themeSliderStep(int option) const {
+    const int steps = sizeSteps(theme_.options[static_cast<size_t>(option)].id);
+    return steps > 1 ? 1.0f / static_cast<float>(steps - 1) : 0.05f;
+}
+
 void Launcher::themeSetLevel(int option, float level) {
     auto& state = theme_;
     if (option < 0 || option >= static_cast<int>(state.options.size())) return;
@@ -690,6 +253,7 @@ void Launcher::themeSetLevel(int option, float level) {
     case Id::psfive_dim: settings_.psfive_dim = std::round(level * 20) / 20.0f; break;
     case Id::glassy_dim: settings_.glassy_dim = std::round(level * 20) / 20.0f; break;
     case Id::artwork_clarity: settings_.artwork_clarity = std::round(level * 20) / 20.0f; break;
+    case Id::artwork_zoom: settings_.artwork_zoom = artworkZoomAt(level); break;
     case Id::background_grid: settings_.background_grid = std::round(level * 20) / 20.0f; break;
     case Id::glow_level: settings_.glow_level = std::round(level * 20) / 10.0f; break;
     case Id::xmb_size: settings_.xmb_size = tileSizeAt(level); break;
@@ -747,45 +311,9 @@ void Launcher::themeAction(int option) {
         return;
     }
     if (id == Id::layout_reset) {
-        const AppSettings defaults{};
-        auto& s = settings_;
-        if (state.current() == theme_ui::Tab::backdrop) {
-            s.wallpaper = defaults.wallpaper;
-            s.wallpaper_file.clear();
-            s.wallpaper_id = defaults.wallpaper_id;
-            s.wallpaper_tiles = defaults.wallpaper_tiles;
-            s.wallpaper_snitch = defaults.wallpaper_snitch;
-            s.wallpaper_menus = defaults.wallpaper_menus;
-            s.wallpaper_artwork = defaults.wallpaper_artwork;
-            s.hide_home_game_background = defaults.hide_home_game_background;
-            s.hide_details_game_background = defaults.hide_details_game_background;
-            s.artwork_fit = defaults.artwork_fit;
-            s.artwork_clarity = defaults.artwork_clarity;
-            s.backdrop_fade = defaults.backdrop_fade;
-            s.glass = defaults.glass;
-            s.glass_rgb = defaults.glass_rgb;
-            s.glass_rgb_level = defaults.glass_rgb_level;
-            s.drawer.opacity = defaults.drawer.opacity;
-            s.drawer.fade_fraction = defaults.drawer.fade_fraction;
-            s.background_grid = defaults.background_grid;
-            s.background_grid_style = defaults.background_grid_style;
-            applyWallpaper();
-        } else if (state.current() == theme_ui::Tab::tiles) {
-            s.tile_shape = defaults.tile_shape;
-            s.tv_square = defaults.tv_square;
-            s.glow_level = defaults.glow_level;
-            s.cover_art_glow = defaults.cover_art_glow;
-            s.focus_gap = defaults.focus_gap;
-            s.console_colors = defaults.console_colors;
-            if (!s.less_motion) {
-                s.glow_pulse = defaults.glow_pulse;
-                s.glow_trace = defaults.glow_trace;
-                s.glass_sweep = defaults.glass_sweep;
-                s.focus_spring = defaults.focus_spring;
-                s.tile_entrance = defaults.tile_entrance;
-            }
-        } else layout_options::reset(s);
+        themeResetTab();
         settingsChanged();
+        themeRefreshActive(); // The look in use may be none of the saved ones now, or one of them again.
         prefetchPosters();
         themeRefreshHome(false);
         themeBuildOptions();
@@ -818,6 +346,7 @@ void Launcher::themeApplyLook(const AppSettings& look) {
     const bool sounds = look.ui_sound != settings_.ui_sound || look.ui_sound_pack != settings_.ui_sound_pack;
     const bool toast = sounds || look.toast_sound != settings_.toast_sound;
     theme_preset::copyLook(look, settings_);
+    settings_.handheld_panel = false; // The look's own panel, whatever the handheld mode had put there.
     if (reduced) setLessMotion(true);
     settings_.home_layout = previous;
     applyWallpaper();
@@ -867,7 +396,7 @@ void Launcher::themeRefreshHome(bool black) {
     if (black) theme_.scene_in = 0;
 }
 
-// What the preview shows suits the option in focus: a collection's row for "Kafelek Wszystkie", the end of the
+// What the preview shows suits the option in focus: a collection's row for "Kafel „Wszystkie”", the end of the
 // first row for the home's own tiles, the library for fonts, the tile without art for the wallpaper; the home otherwise.
 int Launcher::themeWantedExample() const {
     const auto& state = theme_;
@@ -973,7 +502,7 @@ void Launcher::themeStudioKey(WPARAM key, bool repeated) {
             if (o.on == (step > 0)) { navigationBoundary(); return; }
             themeToggle(state.row);
         } else if (o.kind == theme_ui::Kind::slider) {
-            const float next = std::clamp(o.level + step * 0.05f, 0.0f, 1.0f);
+            const float next = std::clamp(o.level + step * themeSliderStep(state.row), 0.0f, 1.0f);
             if (next == o.level) { navigationBoundary(); return; }
             const bool preview = o.id == Id::ui_volume;
             themeSetLevel(state.row, next);
@@ -1063,7 +592,7 @@ void Launcher::themeStudioClick(float x, float y) {
     case H::minus: case H::plus: {
         state.bar = false; state.row = hit.index;
         const bool preview = state.options[static_cast<size_t>(hit.index)].id == Id::ui_volume;
-        themeSetLevel(hit.index, state.options[static_cast<size_t>(hit.index)].level + (hit.kind == H::plus ? 0.05f : -0.05f));
+        themeSetLevel(hit.index, state.options[static_cast<size_t>(hit.index)].level + (hit.kind == H::plus ? 1 : -1) * themeSliderStep(hit.index));
         if (!preview) audio_.navigate();
         return;
     }
@@ -1237,7 +766,7 @@ bool Launcher::themePanelFocused() const {
     const auto& state = theme_;
     if (!state.open || desktop_mode_ || state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return false;
     const auto id = state.options[static_cast<size_t>(state.row)].id;
-    return id == Id::panel_mode || id == Id::theme_glass_preset || id == Id::opacity || id == Id::fade || id == Id::glass ||
+    return id == Id::panel_mode || id == Id::panel_side || id == Id::theme_glass_preset || id == Id::opacity || id == Id::fade || id == Id::glass ||
            id == Id::glass_colour || id == Id::glass_colour_level;
 }
 

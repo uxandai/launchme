@@ -67,7 +67,7 @@ int LauncherUiTest::phoneApp(HWND window) {
 
     // ---- The page in Settings: PIN and QR code ----
     app.phone_.addresses = {{remote::Address::Kind::local, L"192.168.1.20"}, {remote::Address::Kind::tailscale, L"100.101.102.103"}};
-    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows(); app.openSettingsPage(Page::phone);
+    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion)); app.buildSettingsRows(); app.openSettingsPage(Page::phone);
     if (!capture(L"phone-settings.png")) return 27510;
     const auto rowOf = [&](Id id) { return std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const Row& row) { return row.id == id; }); };
     if (rowOf(Id::phone_pin) == app.settings_rows_.end()) return 27511;

@@ -333,11 +333,10 @@ int LauncherUiTest::desktop(HWND window) {
     app.desktopSettingsActivate({SheetHit::Kind::toggle, tv_row});
     if (app.settings_.launch_tv_mode) return 7620;
     // A choice opens its list under the field; a pick applies it.
-    app.openSettingsPage(settings_ui::Page::appearance_all); // The classic list (no tile since 0.7.6).
-    app.revealSetting(settings_ui::Id::font);
-    const int font_row = row(settings_ui::Id::font);
-    if (font_row < 0) return 7621;
-    app.desktopSettingsActivate({SheetHit::Kind::field, font_row});
+    app.revealSetting(settings_ui::Id::desktop_scheme);
+    const int scheme_row = row(settings_ui::Id::desktop_scheme);
+    if (scheme_row < 0) return 7621;
+    app.desktopSettingsActivate({SheetHit::Kind::field, scheme_row});
     if (!app.settingsPicking()) return 7622;
     if (!capture(L"desktop-settings-list.png")) return 7623;
     app.back();

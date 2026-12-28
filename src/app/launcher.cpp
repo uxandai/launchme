@@ -280,7 +280,7 @@ bool Launcher::initialize(HWND hwnd) {
     if (!settings_.handheld_detected) {
         settings_.handheld_detected = true;
         settings_.handheld_mode = settings_.handheld_mode || handheld_detect_();
-        if (settings_.handheld_mode) settings_.panel_combined = true;
+        if (settings_.handheld_mode && !settings_.panel_combined) settings_.panel_combined = settings_.handheld_panel = true;
         settings_dirty_ = true; settings_save_failed_ = false; settings_edited_ = std::chrono::steady_clock::now();
         if (settings_.handheld_mode) diagnostics::log("info", "Handheld detected: Tryb handhelda on");
     }
@@ -298,7 +298,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(false); // Temporarily disabled: heavy GPU load.
-    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity, settings_.backdrop_fade);
+    renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity, settings_.backdrop_fade, settings_.artwork_zoom);
     setBackgrounds4k(settings_.backgrounds_4k);
     noteScreen();
     renderer_.setTileShape(settings_.tile_shape);

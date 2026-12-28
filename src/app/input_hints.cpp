@@ -208,9 +208,10 @@ void Launcher::buttonHints(ViewContext& context) const {
         // A focused button beside the games says what it does (Przegląd: "Szczegóły", the primary action).
         const int button = libraryControls() && libraryButtons() && !library_controls_.open() && library_controls_.focus < 0 ? library_controls_.action : -1;
         if (button >= 0) add(HintButton::accept, libraryOverview() ? (button == 0 ? std::wstring(tr(L"Szczegóły")) : actionLabel(*game)) :
-                                                      button == 0 ? actionLabel(*game) : std::wstring(tr(L"Menu gry")));
+                                                      button == library_buttons::play ? actionLabel(*game) :
+                                                      std::wstring(button == library_buttons::details ? tr(L"Szczegóły") : tr(L"Menu gry")));
         else add(HintButton::accept, !appEntry(*game) && settings_.accept_action == AppSettings::AcceptAction::details ? std::wstring(tr(L"Szczegóły")) : actionLabel(*game));
-        if (pad && (button != 1 || libraryOverview())) add(HintButton::menu, tr(L"Menu gry"));
+        if (pad && (button != library_buttons::menu || libraryOverview())) add(HintButton::menu, tr(L"Menu gry"));
     };
     const auto addTrailerHint = [&] {
         if (!trailerFullscreenReady()) return;
@@ -318,11 +319,11 @@ void Launcher::buttonHints(ViewContext& context) const {
         else add(HintButton::accept, tr(L"Wybierz"));
         if (settings_state_.at(settings_ui::Page::home_rows) && row && row->id == settings_ui::Id::home_row && homeRowMovable(row->key))
             add(HintButton::accept, tr(L"Przytrzymaj: przesuń")); // A or Enter held lifts the row (home_rows.cpp).
-        if (row && !row->reset.empty()) hints.push_back({HintButton::search, row->badge_danger ? tr(L"Odinstaluj") : tr(L"Przywróć domyślne"), L"Del"}); // A game's own value; a plugin's bin.
+        if (row && !row->reset.empty()) hints.push_back({HintButton::menu, row->badge_danger ? tr(L"Odinstaluj") : tr(L"Przywróć domyślne"), L"Del"}); // A game's own value; a plugin's bin.
         if (row && row->control == settings_ui::Control::sources && !row->tiles.empty() &&
             row->tiles[std::clamp(settings_state_.tile, 0, static_cast<int>(row->tiles.size()) - 1)].level >= 0)
             add(HintButton::shoulders, tr(L"Głośność")); // The focused source's volume, LB/RB or PgUp/PgDn.
-        if (hints.size() < 3 && !settings_state_.at(settings_ui::Page::settings_search)) hints.push_back({HintButton::menu, tr(L"Szukaj"), L"F3"});
+        if (hints.size() < 3 && !settings_state_.at(settings_ui::Page::settings_search)) hints.push_back({HintButton::search, tr(L"Szukaj"), L"F3"});
         add(HintButton::back, tr(L"Wstecz"));
         return;
     }
@@ -370,7 +371,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         if (pad && !searching()) add(HintButton::search, tr(L"Szukaj"));
         else if (!pad && screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
         if (game && isGame(*game) && !finderItem() && !finderActions() && !catalogFocused() && !libraryBandFocused()) {
-            if (bigBoxReachable()) hints.push_back({HintButton::stick_press, tr(L"Obróć"), L"F2"});
+            if (bigBoxReachable()) hints.push_back({HintButton::stick_press, tr(L"Obróć pudełko"), L"F2"});
             else addTrailerHint();
         }
         add(HintButton::back, tr(L"Wstecz"));
@@ -392,9 +393,10 @@ void Launcher::buttonHints(ViewContext& context) const {
             if (!real_game || glassy_action_ == 0) add(HintButton::accept, actionLabel(cards_[selected_].game));
             else if (glassy_action_ == 1) add(HintButton::accept, tr(L"Szczegóły"));
             else add(HintButton::accept, tr(L"Menu gry"));
-        } else if (showcaseActive() && bigBoxReachable()) { // Gablota: Y turns the box; the menu is behind "…".
+        } else if (showcaseActive() && bigBoxReachable()) { // Gablota: R3 turns the box, as in the library.
             add(HintButton::accept, showcaseAction() == 1 ? tr(L"Menu gry") : actionLabel(cards_[selected_].game));
-            hints.push_back({HintButton::menu, tr(L"Obróć pudełko"), L"F2"});
+            if (pad && showcaseAction() != 1) add(HintButton::menu, tr(L"Menu gry"));
+            hints.push_back({HintButton::stick_press, tr(L"Obróć pudełko"), L"F2"});
         } else play();
         add(HintButton::search, tr(L"Szukaj"));
         if (!cards_.empty() && !placesFocused()) addTrailerHint();
@@ -402,8 +404,11 @@ void Launcher::buttonHints(ViewContext& context) const {
         if (mainTabs()) add(HintButton::shoulders, tr(L"Zakładki"));
         else if (metroActive() || bladesActive()) add(HintButton::shoulders, tr(L"Strony"));
         else if (!snitchActive() && categories_.size() > 1 && !cards_.empty()) add(HintButton::shoulders, tr(L"Kategorie"));
-        add(HintButton::drawer, tr(L"Widżety"));
-        add(HintButton::home, mainTabs() ? tr(L"Więcej") : tr(L"Menu"));
+        if (panelCombined() && !snitchActive()) add(HintButton::drawer, tr(L"Panel")); // Both buttons open the one panel.
+        else {
+            add(HintButton::drawer, tr(L"Widżety"));
+            add(HintButton::home, mainTabs() ? tr(L"Więcej") : tr(L"Menu"));
+        }
         return;
     default:
         return;

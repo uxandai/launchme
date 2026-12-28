@@ -652,7 +652,7 @@ void Renderer::drawLibraryActions() {
     // PSfive's pair: glass pills, the white one gliding to the focused button.
     const bool on_actions = state.action >= 0 && !state.open() && state.focus < 0;
     for (int i = 0; i < library_presentation::action_count; ++i)
-        drawButtonGlass(box(layout.action(i)), 1, true, false, i != 0 || context_->primary_enabled);
+        drawButtonGlass(box(layout.action(i)), 1, true, false, i != library_buttons::play || context_->primary_enabled);
     if (on_actions) {
         auto r = box(layout.action(state.action));
         if (context_->library_action_glide) { const auto& g = *context_->library_action_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
@@ -665,6 +665,9 @@ void Renderer::drawLibraryActions() {
             const bool focused = on_actions && state.action == 0;
             if (!drawInstallProgress((*cards_)[selected_].game, box(r), ink, focused ? gray(0.05f, 0.15f) : gray(1, 0.2f), settings_body_font_.Get()))
                 text(context_->primary_action, r.left + 20, r.top, r.right - r.left - 40, r.bottom - r.top, stage ? psfive_button_font_.Get() : action_font_.Get(), ink);
+        } else if (i == library_buttons::details) {
+            labelLine(tr(L"Szczegóły"), r.left + 12, (r.top + r.bottom) * 0.5f, r.right - r.left - 24, stage ? psfive_button_font_.Get() : action_font_.Get(), ink,
+                      DWRITE_TEXT_ALIGNMENT_CENTER);
         } else {
             brush(ink);
             const float spacing = stage ? 11.0f : 8.5f, radius = stage ? 3.1f : 2.7f;
@@ -841,7 +844,7 @@ void Renderer::drawLibraryDetailed() {
         drawGameFacts(game, gameFactsLine(game, false), left + 28, layout.factsCenter(), width - 56, fade);
         // Glass captures the scene before any buttons are painted, as on the full details page.
         drawLibraryActions();
-        const float rating_left = layout.action(1).right + 24;
+        const float rating_left = layout.action(library_buttons::menu).right + 24;
         drawRating(rating_left, layout.actionTop() + 9, layout.right() - 28 - rating_left, fade);
     }
     const float stats = drawLibraryStats(left, layout.statsTop(), layout.right(), fade);
@@ -887,7 +890,7 @@ void Renderer::drawLibraryStage() {
     }
     drawLibraryActions();
     drawGameBadges(left, layout.badgesCenter(), layout.right(), fade);
-    const float rating_left = layout.action(1).right + 24;
+    const float rating_left = layout.action(library_buttons::menu).right + 24;
     drawRating(rating_left, layout.action(0).top + 15, layout.right() - rating_left, fade);
 }
 
@@ -965,7 +968,7 @@ void Renderer::drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tab
         if (!tabs[i].mark.empty() && hasPlatformMark(tabs[i].mark)) {
             // A studio's tab: its logo, with no name beside it.
             const float logo_w = platformMarkWidth(tabs[i].mark, 24, r.right - r.left - 40);
-            drawPlatformMark(tabs[i].mark, (r.left + r.right) * 0.5f - logo_w * 0.5f, cy, 24, r.right - r.left - 40, alpha * std::lerp(0.5f, 1.0f, focus), button_font_.Get());
+            drawPlatformMark(tabs[i].mark, (r.left + r.right) * 0.5f - logo_w * 0.5f, cy, 24, r.right - r.left - 40, alpha * std::lerp(0.72f, 1.0f, focus), button_font_.Get());
             continue;
         }
         const auto& title = tabs[i].title;
@@ -977,13 +980,13 @@ void Renderer::drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tab
         const float title_width = std::min(room, std::ceil(textAdvance(title, button_font_.Get())) + 2);
         const float x = (r.left + r.right) * 0.5f - (title_width + (counted ? 8 + count_width : 0.0f)) * 0.5f;
         // A name longer than its pill fades out at the edge; the shown category's glides to its end and back.
-        fadingLine(title, x, cy, title_width, button_font_.Get(), gray(std::lerp(home && context_->showcase ? 0.86f : 0.6f, 0.98f, focus), alpha), static_cast<int>(i) == std::lround(glide),
+        fadingLine(title, x, cy, title_width, button_font_.Get(), gray(std::lerp(home && context_->showcase ? 0.86f : 0.78f, 0.98f, focus), alpha), static_cast<int>(i) == std::lround(glide),
                    DWRITE_TEXT_ALIGNMENT_LEADING);
         if (!counted) continue;
         const float pill_left = x + title_width + 8;
-        brush(gray(1, (0.08f + 0.08f * focus) * alpha));
+        brush(gray(1, (0.12f + 0.06f * focus) * alpha));
         target_->FillRoundedRectangle(Renderer::pill(D2D1::RectF(pill_left, cy - 10, pill_left + count_width, cy + 10)), solid_.Get());
-        textLine(count, pill_left, cy, count_width, toast_sub_font_.Get(), gray(std::lerp(home && context_->showcase ? 0.82f : 0.55f, 0.9f, focus), alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(count, pill_left, cy, count_width, toast_sub_font_.Get(), gray(std::lerp(home && context_->showcase ? 0.82f : 0.74f, 0.9f, focus), alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     target_->PopAxisAlignedClip();
 }

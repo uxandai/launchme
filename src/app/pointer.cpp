@@ -544,7 +544,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         if (libraryBandHit(x, y) >= 0 || catalogHit(x, y) >= 0) return true; // Siatka's collection tiles, Katalog's list.
         if (!menu_open_ && libraryActions() && !cards_.empty()) {
             const int action = library_presentation::Layout{view.width, view.height, libraryView()}.hitAction(x, y);
-            if (action >= 0) return action != 0 || actionEnabled(cards_[selected_].game);
+            if (action >= 0) return action != library_buttons::play || actionEnabled(cards_[selected_].game);
         }
         if (bigBoxOver(x, y)) return true;
         if (!menu_open_ && libraryOverview() && !cards_.empty()) {

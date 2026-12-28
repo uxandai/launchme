@@ -100,8 +100,10 @@ public:
     }
     void setWallpaperUpscale(bool enabled) { wallpaper_upscale_ = enabled; }
     // Tła gier: the whole picture instead of a cropped one, and how clear it is (AppSettings::artwork_clarity).
-    void setArtworkFit(AppSettings::ArtworkFit fit, float clarity, AppSettings::BackdropFade fade = AppSettings::BackdropFade::bottom) {
+    // `zoom`: AppSettings::artwork_zoom, percent.
+    void setArtworkFit(AppSettings::ArtworkFit fit, float clarity, AppSettings::BackdropFade fade = AppSettings::BackdropFade::bottom, int zoom = 100) {
         artwork_fit_ = fit; artwork_clarity_ = std::clamp(clarity, 0.0f, 1.0f); backdrop_fade_mode_ = fade;
+        artwork_zoom_ = static_cast<float>(std::clamp(zoom, 100, 150)) / 100.0f;
     }
     void companionPicturesChanged(); // Her pictures were downloaded or updated: looked up again.
     void setTileShape(AppSettings::TileShape shape) { tile_shape_ = shape; }

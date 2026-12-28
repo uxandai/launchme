@@ -207,7 +207,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    emulation_launch_intro, emulation_intros_folder,
                    exit_animation, exit_color, boot_logo, tv_text, less_motion, quick_bar_fold, launch_centre, launch_status,
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
-                   wallpaper_upscale, backgrounds_4k, artwork_fit, artwork_clarity, backdrop_fade,
+                   wallpaper_upscale, backgrounds_4k, artwork_fit, artwork_zoom, artwork_clarity, backdrop_fade,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
                    ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_keys, ui_sound_jingles, ui_sound_packs,
                    sound_themes, sound_theme, sound_themes_more, sound_themes_retry,
@@ -252,7 +252,7 @@ enum class Control { choice, toggle, slider, secret, platform, action, layout, t
 enum class Page {
     plugin, platform, drm_games, screenscraper, custom_games,
     // Settings grouped behind one tile (Control::page).
-    layout_options, cover_focus, backdrop, videos, service_keys, sounds, screensaver,
+    videos, service_keys, sounds, screensaver,
     sound_themes, // Dźwięki interfejsu → Motywy AudioLoadera: deckthemes.com's sound themes (src/app/sound_themes.cpp).
     companion_model, companion_voice, companion_remote,
     // Linux: Proton i Wine; one download source's releases (key: its id); the prefix manager; one
@@ -264,7 +264,7 @@ enum class Page {
     artwork_sources, // Media i dane → Źródła grafik: the galleries of "Zmień grafikę", each on or off.
     // Biblioteka → Emulacja: the ROM folder, the emulators and the console row; one system (key: its folder).
     emulation, emulation_system,
-    phone, // System → Telefon: launchme in the phone's browser.
+    phone, // Asystent → Telefon: launchme in the phone's browser.
     achievements, // System → Osiągnięcia: the card over a game, by where they are earned, and the lasting copy.
     romm, // Emulacja → Serwer RomM: the player's own ROM server.
     fps_limiter, // Funkcje -> FPS i limiter: the widget, its graph, the frame limiter and the limits of single games.
@@ -277,8 +277,7 @@ enum class Page {
     library_visibility, library_views, default_grid, launching, outside_shortcuts,
     drm_roots, // DRM-free → Katalogi: adding a folder and every folder with its removal.
     settings_search, // Search in every category's settings: the field and the settings found (src/app/settings_search.cpp).
-    system_window, system_help, system_remote, system_notifications, system_updates, system_features, interface_keys, interface_details,
-    appearance_all, // Interfejs → Wszystkie opcje wyglądu: the classic list of every appearance setting (the studio has them as pictures).
+    system_window, system_help, system_notifications, system_updates, interface_keys, interface_details,
     // System → Kopia i przenoszenie: export and its parts; a picked backup's import; Playnite's library read.
     transfer, transfer_import, playnite,
     // System → Pamięć masowa: overview and drill-down library sorted by size or last played.
@@ -323,8 +322,11 @@ inline float tileSizeLevel(int percent) { return std::clamp((percent - 70) / 60.
 inline int tileSizeAt(float level) { return 70 + 5 * static_cast<int>(std::round(std::clamp(level, 0.0f, 1.0f) * 12)); }
 inline float liftLevel(int percent) { return std::clamp(percent / 24.0f, 0.0f, 1.0f); }
 inline int liftAt(float level) { return 2 * static_cast<int>(std::round(std::clamp(level, 0.0f, 1.0f) * 12)); }
+// Powiększenie tła (100..150 %): six stops.
+inline float artworkZoomLevel(int percent) { return std::clamp((percent - 100) / 50.0f, 0.0f, 1.0f); }
+inline int artworkZoomAt(float level) { return 100 + 10 * static_cast<int>(std::round(std::clamp(level, 0.0f, 1.0f) * 5)); }
 // Stepped sliders: the number of positions (0 = a continuous slider).
-inline int sizeSteps(Id id) { return tileSize(id) || id == Id::shelves_lift ? 13 : id == Id::companion_reply_length ? 3 : id == Id::hud_size ? 6 : 0; }
+inline int sizeSteps(Id id) { return tileSize(id) || id == Id::shelves_lift ? 13 : id == Id::companion_reply_length ? 3 : id == Id::hud_size || id == Id::artwork_zoom ? 6 : 0; }
 // Indexed like AppSettings::AcceptAction.
 inline constexpr std::array<const wchar_t*, 2> accept_actions{trKey(L"Uruchom / instaluj"), trKey(L"Szczegóły")};
 inline constexpr std::array<int, 4> video_delays{1, 3, 5, 10};
@@ -384,7 +386,7 @@ inline constexpr std::array<uint32_t, 9> glass_colours{0, 0x3B82F6, 0x22C3D6, 0x
 inline constexpr std::array<const wchar_t*, 9> glass_colour_names{
     trKey(L"Bez odcienia"), trKey(L"Niebieski"), trKey(L"Turkusowy"), trKey(L"Miętowy"), trKey(L"Fioletowy"), trKey(L"Różowy"), trKey(L"Czerwony"),
     trKey(L"Pomarańczowy"), trKey(L"Złoty")};
-inline constexpr std::array<const wchar_t*, 2> panel_sides{trKey(L"Przy krawędzi ekranu"), trKey(L"Po lewej stronie panelu")}; // AppSettings::panel_icons_left.
+inline constexpr std::array<const wchar_t*, 2> panel_sides{trKey(L"Przy krawędzi"), trKey(L"Od środka")}; // AppSettings::panel_icons_left.
 inline constexpr std::array<uint32_t, 8> button_colors{0xF5F5F5, 0, 0x0070D1, 0x52B043, 0xE60012, 0x34BEED, 0x8E6CFF, 0xFF8A2A};
 inline constexpr std::array<const wchar_t*, 8> button_color_names{
     trKey(L"Biały (domyślny)"), trKey(L"Jak akcent interfejsu"), L"PlayStation Blue", L"Xbox Green", L"Switch Red", L"Wii Blue",
@@ -423,7 +425,7 @@ inline constexpr std::array<const wchar_t*, 3> menu_look_hints{trKey(L"Małe men
 inline constexpr std::array<const wchar_t*, 2> corner_shapes{trKey(L"Zaokrąglone"), trKey(L"Kwadratowe")}; // AppSettings::tv_square, desktop_square.
 inline constexpr std::array<const wchar_t*, 3> schemes{trKey(L"Jak w systemie"), trKey(L"Ciemne"), trKey(L"Jasne")}; // AppSettings::Scheme.
 // Animacja wyłączenia: none, then AppSettings::ExitStyle.
-inline constexpr std::array<const wchar_t*, 5> exit_styles{trKey(L"Brak"), trKey(L"Smuga światła"), trKey(L"Rozmazanie"), trKey(L"Gasnący telewizor"), trKey(L"Kafelki")};
+inline constexpr std::array<const wchar_t*, 5> exit_styles{trKey(L"Brak"), trKey(L"Smuga światła"), trKey(L"Rozmazanie"), trKey(L"Gasnący telewizor"), trKey(L"Kafle")};
 inline constexpr std::array<const wchar_t*, 3> tv_text_sizes{trKey(L"Zwykły"), trKey(L"Duży"), trKey(L"Bardzo duży")}; // AppSettings::tv_text.
 inline constexpr std::array<const wchar_t*, 6> launch_centres{trKey(L"Logo"), trKey(L"Plakat"), trKey(L"Kwadratowa okładka"),
     trKey(L"Płyta lub kartridż"), trKey(L"Nazwa"), trKey(L"Samo tło")}; // AppSettings::LaunchCentre.
@@ -750,22 +752,17 @@ struct LayoutPreview {
     }
 };
 
-inline bool described(int category) {
-    return *categories[std::clamp(category, 0, static_cast<int>(categories.size()) - 1)].description != L'\0';
-}
-
 // Geometry is shared by rendering, pointer hit testing and focus scrolling.
-// Header: the heading's capitals start at heading_cap_top; a category description sits
-// directly beneath it and pushes the list down by one line, so the gap to the first row
-// stays the same with and without it. Every row control is centred on the row's centre line.
+// Header: a page opened from a category has its heading (its capitals start at heading_cap_top) with the way back
+// under it. A category's own list has none: the lit category beside it says the same, so its rows start at the
+// top, level with the rail's. Every row control is centred on the row's centre line.
 struct Layout {
     float width, height;
-    bool described = true; // Use of(): the category shows a description under its heading.
     // The page's first row of previews or tiles (home layouts, the companions, sound sources or the
     // controller gallery), -1 none.
     int layout_index = -1;
     bool compact = false; // Thin rows of a long list (DRM-free games).
-    std::vector<int> sections; // Rows with a section heading above them, ascending (Row::section).
+    std::vector<int> sections; // Rows with a section heading (or its room) above them, ascending (Row::section).
     // Every row taller or shorter than row_height (previews, tiles, a long description, a dense row
     // without the focus) with its height, ascending.
     std::vector<std::pair<int, float>> talls;
@@ -774,7 +771,8 @@ struct Layout {
     static constexpr float button_height = 44, button_radius = 8, layout_height = 304;
     static constexpr float sources_height = 178, pads_height = 252, tile_gap = 16, pad_tile_width = 216, avatar_height = 330, pictures_height = 382;
     float tall_height = layout_height;
-    float head = 0; // Taken by the page's head over the first row (Row::hero).
+    float head = 0; // Taken by the page's head over the first row (Row::hero), with the room above it.
+    float head_top = 0; // That room: a category's own list starts level with the rail's first.
     bool import_help = false;
     // The categories along the top: the row slides so that the open one (`category`) stays in the middle.
     bool icons_top = false, subpage = false;
@@ -818,13 +816,14 @@ struct Layout {
         return badge(index, scroll, item.control);
     }
     static constexpr float badge_space = 148; // What a badge takes from the row's text.
-    static constexpr float heading_cap_top = 90, described_top = 186, plain_top = 156, rail_top = plain_top;
+    static constexpr float heading_cap_top = 90, described_top = 186, rail_top = 156;
     static constexpr float footer_logo = 36; // System's logo on the hints line.
     // Extra space above a row that starts a section; its heading is centred section_label above the row.
     static constexpr float section_gap = 78, section_label = 34;
+    static constexpr float first_top = rail_top - section_gap; // A category's own list: its first row level with the rail's first.
     // Without the rows: the Interfejs layout preview is its second row, under Gotowy wygląd (settings_rows_appearance.cpp).
     static Layout of(float width, float height, int category) {
-        Layout result{width, height, settings_ui::described(category)};
+        Layout result{width, height};
         if (category == static_cast<int>(Category::appearance)) { result.layout_index = 1; result.talls = {{1, layout_height}}; }
         return result;
     }
@@ -842,14 +841,18 @@ struct Layout {
         result.import_help = state.row() >= 0 && state.row() < static_cast<int>(rows.size()) && rows[state.row()].id == Id::companion_import_folder;
         result.layout_index = -1;
         result.talls.clear();
-        if (!rows.empty() && rows.front().hero) result.head = rows.front().hero->height(true) + Hero::gap;
+        if (!rows.empty() && rows.front().hero) {
+            result.head_top = result.subpage || result.icons_top ? 0 : section_gap;
+            result.head = result.head_top + rows.front().hero->height(true) + Hero::gap;
+        }
         for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
             if (!result.compact) {
                 const float h = rowHeightOf(rows[i], state.options && state.row() == i);
                 if (h != row_height) result.talls.push_back({i, h});
                 if (tall(rows[i].control) && result.layout_index < 0) { result.layout_index = i; result.tall_height = h; }
             }
-            if (!rows[i].section.empty()) result.sections.push_back(i);
+            // A category's list without a heading over its first row still starts level with the rail's first.
+            if (!rows[i].section.empty() || (i == 0 && !result.subpage && !result.icons_top && !rows[i].hero)) result.sections.push_back(i);
         }
         return result;
     }
@@ -860,8 +863,8 @@ struct Layout {
     float rowStep() const { return compact ? compact_step : row_step; }
     static float middle(const Rect& r) { return (r.top + r.bottom) * 0.5f; }
     float listTop() const {
-        if (icons_top && !subpage) return top_tile_top + top_tile_height + 62; // The lit tile is the heading: only its line of description stands between.
-        return (described ? described_top : plain_top) + (icons_top ? top_offset : 0);
+        if (!subpage) return icons_top ? top_tile_top + top_tile_height + 8 : first_top;
+        return described_top + (icons_top ? top_offset : 0);
     }
     float railRight() const { return std::clamp(width * 0.255f, 326.0f, 374.0f); }
     float contentLeft() const { return icons_top ? side() : railRight() + 56; }
@@ -892,7 +895,7 @@ struct Layout {
     Rect pageBack() const { const float y = 84 + (icons_top ? top_offset : 0); return {contentLeft(), y, contentLeft() + 42, y + 42}; }
     Rect backBar() const { return {56, height - 110, railRight() - 22, height - 62}; }
     Rect saveStatus() const { return {contentLeft(), height - 55, contentLeft() + 340, height - 13}; }
-    Rect hero(float scroll) const { return {contentLeft(), listTop() - scroll, contentRight(), listTop() - scroll + head - Hero::gap}; }
+    Rect hero(float scroll) const { return {contentLeft(), listTop() + head_top - scroll, contentRight(), listTop() - scroll + head - Hero::gap}; }
     Rect row(int index, float scroll) const {
         const float y = listTop() + rowOffset(index) - scroll;
         return {contentLeft(), y, contentRight(), y + rowHeight(index)};

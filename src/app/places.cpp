@@ -123,7 +123,7 @@ void Launcher::placeRun(const places::Tile& tile) {
         navigationBoundary();
         break;
     case Id::phone:
-        settings_state_.category = static_cast<int>(settings_ui::Category::system);
+        settings_state_.category = static_cast<int>(settings_ui::Category::companion);
         openSettings();
         if (!settingsOpen()) break;
         settings_state_.options = true;

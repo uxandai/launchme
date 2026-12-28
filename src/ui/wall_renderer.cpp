@@ -324,7 +324,7 @@ void Renderer::drawLibraryAlbum() {
                   summary_width, psfive_summary_font_.Get(), gray(0.96f, fade), 2);
     }
     drawLibraryActions();
-    const auto more = layout.action(1);
+    const auto more = layout.action(library_buttons::menu);
     drawGameBadges(more.right + 22, (more.top + more.bottom) * 0.5f, layout.right(), fade);
     if (const float launch = smoothFade(context_->launch_progress); launch > 0.001f) {
         brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, launch * 0.82f));

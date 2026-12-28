@@ -177,21 +177,18 @@ void Renderer::drawSettings() {
     }
     }
 
-    // Heading with its description directly beneath (one line); Layout::listTop() leaves the same gap below either.
-    float heading_left = left;
+    // A page's heading with the way back beneath it; a category's own list has none (settings_ui::Layout).
     if (state.subpage()) {
         const auto back_button = layout.pageBack();
         const auto ink = drawButton(box(back_button), state.pageBackFocused() ? 1.0f : 0.0f, 1, false);
         drawBackArrow(box(back_button), ink, 6.0f);
-        heading_left = back_button.right + 16;
+        const float heading_left = back_button.right + 16;
+        const std::wstring category = tr(categories[state.category].title);
+        textGroup(context_->settings_title.empty() ? category : context_->settings_title,
+                  context_->settings_title.empty() ? std::wstring{} : context_->settings_parent.empty() ? category : context_->settings_parent,
+                  heading_left, layout.headingCap(),
+                  right - heading_left, heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
     }
-    if (layout.icons_top && !state.subpage())
-        textLine(tr(categories[state.category].description), left, layout.categoryRail(state.category).bottom + 30, right - left, body, gray(0.6f));
-    else textGroup(context_->settings_title.empty() ? tr(categories[state.category].title) : context_->settings_title,
-              context_->settings_title.empty() ? std::wstring(tr(categories[state.category].description)) :
-                                                 (context_->settings_parent.empty() ? std::wstring(tr(categories[state.category].title)) : context_->settings_parent),
-              heading_left, layout.headingCap(),
-              right - heading_left, heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
     target_->PushAxisAlignedClip(D2D1::RectF(left - 3, list_top - 2, right + 3, list_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // The list scrolls and the row highlight moves smoothly (settings_motion); hit tests use the targets.
     const bool row_motion = motion && motion->rows;

@@ -5,6 +5,7 @@
 // settles with its front and spine to the viewer, or its back and spine. A click (R3, F2) turns it round.
 // Shared by drawing (src/ui/big_box_renderer.cpp) and input (src/app/big_box.cpp).
 #include "game_case_view.hpp"
+#include "library_buttons.hpp"
 #include "settings_view.hpp"
 
 #include <algorithm>
@@ -81,9 +82,7 @@ struct Layout {
     settings_ui::Rect logo() const { return {infoLeft(), top, infoLeft() + std::min(infoWidth(), 460.0f), top + std::clamp(height * 0.14f, 90.0f, 130.0f)}; }
     float factsCenter() const { return logo().bottom + 30; }
     settings_ui::Rect action(int index) const {
-        const float y = logo().bottom + 58, primary = std::min(260.0f, infoWidth() - 70);
-        const float x = infoLeft() + (index == 0 ? 0 : primary + 12);
-        return {x, y, x + (index == 0 ? primary : 56), y + 56};
+        return library_buttons::rect(index, infoLeft(), logo().bottom + 58, infoWidth(), 260, 160, 56, 56, 12);
     }
     settings_ui::Rect description() const { return {infoLeft(), action(0).bottom + 34, right(), height - foot - 20}; }
 };

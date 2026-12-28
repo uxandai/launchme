@@ -340,7 +340,8 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
 
 settings_sheet::Layout Launcher::desktopSettingsLayout() const {
     const auto view = renderer_.desktopViewport();
-    return settings_sheet::Layout::of(view.width, view.height, settings_state_, settings_rows_, desktopSheetDock());
+    return settings_sheet::Layout::of(view.width, view.height, settings_state_, settings_rows_, desktopSheetDock(),
+                                       settings_state_.subpage() || settings_search_return_ || !settings_search_query_.empty());
 }
 
 // The control a picker's list opens from: the row's field, or the source tile being changed.

@@ -15,7 +15,7 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | --- | --- | --- | --- | --- | --- |
 | UC-001 | First start: a short tour, then platforms, a ROM folder, a game from disk, service keys | TV | `src/app/tour.cpp` | `tour` | **fixed**: macOS shows "Windows games on a Mac" instead of a Linux step |
 | UC-002 | First start in the window: the "Getting started" card with its steps | D | `src/app/getting_started.cpp` | `ux-076` | ✓ |
-| UC-003 | Run either introduction again (Settings → System) | TV, D | `src/app/settings_rows.cpp` | `system` | **added** |
+| UC-003 | Run either introduction again (Settings → System and storage → Help and information) | TV, D | `src/app/settings_rows.cpp` | `system` | **added** |
 | UC-004 | Switch between TV mode and the window | TV, D | `src/app/desktop_window.cpp` | `desktop` | ✓ |
 | UC-005 | Move with a pad, keyboard, mouse or the pad's cursor | TV, D | `src/app/input.cpp`, `src/app/pad_cursor.cpp` | `main`, `pad-cursor` | **fixed**: Command works as Ctrl on macOS, and the system's own ⌘Q, ⌘W, ⌘H, ⌘M and ⌘Tab stay the system's |
 | UC-153 | Type with the pad: A types, X erases (held: goes on), Y a space, L3 shift, LB/RB the caret, Start done, B hides the keyboard | TV | `src/app/keyboard.cpp`, `src/ui/onscreen_keyboard.hpp` | `keyboard` | **changed**: B erased and X hid it; the keys now show their pad buttons, and the panel stays clear of the hints |

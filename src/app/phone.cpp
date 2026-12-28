@@ -414,7 +414,7 @@ namespace {
 struct PhonePart { Id id; bool AppSettings::*on; wchar_t icon; const wchar_t *title, *about; };
 constexpr std::array phone_parts{
     PhonePart{Id::phone_remote, &AppSettings::phone_remote, desktop_ui::glyph::phone, trKey(L"Pilot"), trKey(L"Poruszanie się po ekranie i głośność.")},
-    PhonePart{Id::phone_keyboard, &AppSettings::phone_keyboard, desktop_ui::glyph::keyboard, trKey(L"Klawiatura"), trKey(L"Pisanie w polach launchme z telefonu.")},
+    PhonePart{Id::phone_keyboard, &AppSettings::phone_keyboard, desktop_ui::glyph::keyboard, trKey(L"Klawiatura"), trKey(L"Pisanie w polach Launchme z telefonu.")},
     PhonePart{Id::phone_games, &AppSettings::phone_games, desktop_ui::glyph::play, trKey(L"Uruchamianie gier"), trKey(L"Start, instalacja, wstrzymanie i zamknięcie gry. Bibliotekę widać zawsze.")},
     PhonePart{Id::phone_friends, &AppSettings::phone_friends, desktop_ui::glyph::people, trKey(L"Znajomi i czat"), trKey(L"Kto gra i rozmowy ze Steam.")},
     PhonePart{Id::phone_shots, &AppSettings::phone_shots, desktop_ui::glyph::camera, trKey(L"Zrzuty ekranu"), trKey(L"Przeglądanie zrzutów i robienie nowych.")}};
@@ -424,7 +424,7 @@ void Launcher::phoneHero(settings_ui::Hero& hero) const {
     const auto& phone = phone_;
     hero.phones = true;
     hero.icon = desktop_ui::glyph::phone;
-    hero.caption = tr(L"launchme na telefonie");
+    hero.caption = tr(L"Launchme na telefonie");
     if (!settings_.phone || !phone.server) {
         hero.big = tr(L"Połącz telefon"); hero.line = tr(L"Pilot, biblioteka i drugi ekran w przeglądarce.");
         return;
@@ -449,7 +449,7 @@ void Launcher::phoneHero(settings_ui::Hero& hero) const {
 
 void Launcher::phoneSettingsRows() {
     auto& phone = phone_;
-    settings_rows_.push_back({Id::phone, Control::toggle, tr(L"launchme na telefonie"),
+    settings_rows_.push_back({Id::phone, Control::toggle, tr(L"Launchme na telefonie"),
         phone.failed ? tr(L"Port zajęty: ") + std::to_wstring(settings_.phone_port) : std::wstring(tr(L"Biblioteka, uruchamianie gier, pilot i klawiatura. Telefon w tej samej sieci.")), {}, settings_.phone});
     if (!settings_.phone || !phone.server) return;
     if (phone.addresses.empty()) {

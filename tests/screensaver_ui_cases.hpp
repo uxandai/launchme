@@ -111,19 +111,14 @@ int LauncherUiTest::screensaver(HWND window) {
     // A key press as the window procedure passes it: true = swallowed.
     const auto key = [&](WPARAM vk) { return app.screensaverInput(WM_KEYDOWN, vk, 0); };
 
-    // Settings: the category replaced "Szuflady"; its sliders moved to Appearance.
+    // The drawers' two sliders are in the studio, one after the other.
     app.openSettings();
-    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance));
-    app.buildSettingsRows();
-    if (!revealClassicSetting(app, settings_ui::Id::opacity) || !app.settings_state_.at(settings_ui::Page::backdrop)) return 805; // Wszystkie opcje wyglądu → "Tło i szkło".
-    const auto slider = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == settings_ui::Id::opacity; });
-    if (slider == app.settings_rows_.end() || std::none_of(app.settings_rows_.begin(), app.settings_rows_.end(),
-            [](const auto& row) { return row.id == settings_ui::Id::fade; }) || app.settings_rows_.size() < 2 ||
-        std::next(slider, 1)->id != settings_ui::Id::fade) return 805;
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(slider - app.settings_rows_.begin());
-    app.settingsSetLevel(0.5f);
-    app.saveSettings();
+    {
+        const int slider = studioOption(app, settings_ui::Id::opacity);
+        if (slider < 0 || studioOption(app, settings_ui::Id::fade) != slider + 1) return 805;
+        app.themeSetLevel(slider, 0.5f);
+        app.themeStudio(false);
+    }
     if (std::abs(app.settings_.drawer.opacity - 0.49f) > 0.001f || std::abs(loadAppSettings().drawer.opacity - 0.49f) > 0.001f) return 806;
     // Interfejs → "Wygaszacz ekranu": a tile whose page has four rows.
     const int saver_category = static_cast<int>(settings_ui::Category::appearance);

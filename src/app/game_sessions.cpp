@@ -429,7 +429,7 @@ void Launcher::onGameActivity(std::unique_ptr<GameActivityMessage> message) {
     for (const auto& key : finished) returned |= launched_here_.erase(key) > 0;
     if (update_.phase == UpdateState::Phase::ready && !update_.files.empty() && !blockingGame())
         showNotification(NotificationKind::download, tr(L"Aktualizacja gotowa"),
-                         desktop_mode_ ? tr(L"Czeka w Ustawienia → System (albo ikona na górnym pasku)") : tr(L"Czeka w Ustawienia → System → Aktualizacje"), 0, {NoticeTarget::Action::updates});
+                         desktop_mode_ ? tr(L"Czeka w Ustawienia → System i pamięć (albo ikona na górnym pasku)") : tr(L"Czeka w Ustawienia → System i pamięć → Aktualizacje"), 0, {NoticeTarget::Action::updates});
     if (!anyActiveSession() && !another_play) {
         companionModelReturn();
         audio_.resumeMusic();

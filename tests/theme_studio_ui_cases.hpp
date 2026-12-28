@@ -113,7 +113,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.themeSetTab(static_cast<int>(theme_ui::Tab::audio));
     if (find(Id::ui_sound) != 0 || find(Id::theme_music_file) < 0 ||
         app.theme_.options.front().cards.front().label != tr(L"Brak") || !capture(L"theme-studio-sound.png")) return 27002;
-    for (auto tab : {theme_ui::Tab::tiles, theme_ui::Tab::backdrop, theme_ui::Tab::bar})
+    for (auto tab : {theme_ui::Tab::tiles, theme_ui::Tab::screens, theme_ui::Tab::backdrop, theme_ui::Tab::bar})
         app.theme_.advanced[static_cast<int>(tab)] = true;
     app.theme_.advanced[static_cast<int>(theme_ui::Tab::layout)] = true;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
@@ -163,13 +163,13 @@ int LauncherUiTest::themeStudio(HWND window) {
         if (app.settings_.mist_top || app.settings_.mist_expand || app.settings_.mist_text || !app.settings_.psfive_lower) return 10956;
         app.settings_.psfive_lower = false;
     }
-    // Paski (before Kafelki) holds the bottom bar's switches: the bar rises in the live preview, its
+    // Panel (after Ekrany) holds the bottom bar's switches: the bar rises in the live preview, its
     // circle on the focused item; it goes away with the tab.
     {
         if (find(Id::quick_bar_audio) >= 0 || find(Id::screenshots_bar) >= 0) return 15609; // No longer under Układ.
         app.theme_.advanced[static_cast<int>(theme_ui::Tab::bar)] = true;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
-        if (app.theme_.current() != theme_ui::Tab::bar || app.theme_.tab - 1 != static_cast<int>(theme_ui::Tab::tiles)) return 15610;
+        if (app.theme_.current() != theme_ui::Tab::bar || app.theme_.tab - 1 != static_cast<int>(theme_ui::Tab::screens)) return 15610;
         for (int i = 0; i < 45; ++i) app.themeAnimate(.05f);
         if (!capture(L"theme-studio-widget-panel.png")) return 27010;
         const int bar_row = find(Id::quick_bar_audio);
@@ -192,9 +192,7 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
         const int style = find(Id::overlay_style);
         if (style != 1 || app.theme_.options[static_cast<size_t>(style)].cards.size() != 2 || find(Id::guide_overlay) < 0) return 15611;
-#ifdef _WIN32 // Its shortcuts are Windows'.
-        if (find(Id::overlay_pad) < 0) return 15611;
-#endif
+        if (find(Id::overlay_pad) >= 0 || find(Id::overlay_key) >= 0) return 15611; // Its shortcuts are in Granie i kontrolery.
         app.theme_.row = style; app.theme_.card = app.theme_.options[static_cast<size_t>(style)].current;
         key(VK_RIGHT);
         if (app.settings_.overlay_style != AppSettings::OverlayStyle::glass || app.theme_.options[static_cast<size_t>(style)].current != 1) return 15612;
@@ -220,8 +218,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); // Back to the shelves.
     if (app.settings_.home_layout != AppSettings::HomeLayout::shelves || find(Id::shelves_posters) < 0) return 8108;
     // A switch: Down to it, Enter flips it, Left and Right set it.
-    app.themeSetTab(static_cast<int>(theme_ui::Tab::tiles));
-    key(VK_DOWN); // The corners, square and round again.
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::screens)); // The corners, square and round again.
     if (app.theme_.options[static_cast<size_t>(app.theme_.row)].id != Id::tv_corners) return 8109;
     key(VK_RIGHT);
     if (!app.settings_.tv_square) return 8109;
@@ -260,7 +257,7 @@ int LauncherUiTest::themeStudio(HWND window) {
 
     // Colours and fonts.
     app.themeSetTab(static_cast<int>(theme_ui::Tab::backdrop));
-    if (find(Id::ui_accent) < 0 || find(Id::button_color) < 0 || find(Id::accent) < 0) return 8116;
+    if (find(Id::ui_accent) < 0 || find(Id::button_color) < 0 || find(Id::accent) >= 0) return 8116; // The covers' accent is with the tiles.
     app.theme_.row = find(Id::ui_accent); app.theme_.card = app.theme_.options[static_cast<size_t>(app.theme_.row)].current;
     key(VK_RIGHT);
     if (app.settings_.ui_accent_rgb != ui_accents[1]) return 8117;
@@ -299,7 +296,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (!capture(L"theme-studio-wallpaper.png")) return 8122;
     key(VK_RETURN); // Bin: the wallpaper goes.
     if (app.settings_.wallpaper != AppSettings::WallpaperKind::none || app.theme_.options[static_cast<size_t>(find(Id::wallpaper_pick))].trash) return 8142;
-    app.themeSetTab(static_cast<int>(theme_ui::Tab::tiles));
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::screens));
     if (find(Id::panel_borders) < 0 || find(Id::search_art) < 0 || find(Id::search_look) < 0) return 8123;
     if (!capture(L"theme-studio-other.png")) return 8124;
 
@@ -378,6 +375,71 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.theme_.item = theme_ui::State::undo_item;
     key(VK_RETURN);
     if (app.settings_.font_family != L"SST" || app.settings_.tile_shape != AppSettings::TileShape::squircle) return 8133;
+    }
+    // "Przywróć ustawienia…" of a tab: all it shows, nothing of the other tabs.
+    {
+        const auto kept = app.settings_;
+        const AppSettings defaults{};
+        const auto reset = [&](theme_ui::Tab tab) { app.themeSetTab(static_cast<int>(tab)); app.themeAction(find(Id::layout_reset)); };
+        app.settings_.tile_shape = AppSettings::TileShape::square; app.settings_.glow_level = 1.8f; app.settings_.focus_spring = !defaults.focus_spring;
+        app.settings_.tv_square = true; app.settings_.search_art = AppSettings::SearchArt::landscape;
+        app.settings_.artwork_zoom = 130; app.settings_.panel_icons_left = !defaults.panel_icons_left; app.settings_.friends_bar = !defaults.friends_bar;
+        app.settings_.launch_status = !defaults.launch_status; app.settings_.ui_volume = 40;
+        app.settingsChanged();
+        reset(theme_ui::Tab::tiles);
+        if (app.settings_.tile_shape != defaults.tile_shape || std::abs(app.settings_.glow_level - defaults.glow_level) > 0.001f ||
+            app.settings_.focus_spring != defaults.focus_spring || !app.settings_.tv_square || app.settings_.artwork_zoom != 130) return 27020;
+        reset(theme_ui::Tab::screens);
+        if (app.settings_.tv_square || app.settings_.search_art != defaults.search_art || app.settings_.ui_volume != 40) return 27021;
+        reset(theme_ui::Tab::backdrop);
+        if (app.settings_.artwork_zoom != 100 || app.settings_.friends_bar == defaults.friends_bar) return 27022;
+        reset(theme_ui::Tab::bar);
+        if (app.settings_.panel_icons_left != defaults.panel_icons_left || app.settings_.friends_bar != defaults.friends_bar || app.settings_.launch_status == defaults.launch_status) return 27023;
+        reset(theme_ui::Tab::startup);
+        if (app.settings_.launch_status != defaults.launch_status || app.settings_.ui_volume != 40) return 27024;
+        reset(theme_ui::Tab::audio);
+        if (app.settings_.ui_volume != defaults.ui_volume) return 27025;
+        // "Cofnij zmiany" after the resets: also what no look holds.
+        app.theme_backup_ = kept;
+        app.theme_backup_.friends_bar = !defaults.friends_bar; app.theme_backup_.launch_status = !defaults.launch_status;
+        app.theme_backup_.show_wifi = !defaults.show_wifi; app.theme_backup_.tv_text = 1;
+        app.themeRevert();
+        if (app.settings_.friends_bar == defaults.friends_bar || app.settings_.launch_status == defaults.launch_status ||
+            app.settings_.show_wifi == defaults.show_wifi || static_cast<int>(app.settings_.tv_text) != 1 || app.settings_.tile_shape != kept.tile_shape) return 27038;
+        app.settings_.friends_bar = defaults.friends_bar; // Only this differs: there is something to undo.
+        app.themeRevert();
+        if (app.settings_.friends_bar == defaults.friends_bar) return 27039;
+        app.theme_backup_ = kept;
+        app.themeApplyLook(kept); app.settings_ = kept; app.settingsChanged();
+        app.renderer_.setTextSize(kept.tv_text);
+    }
+    // Settings that had no switch: the side of the panel's icons, the battery and Wi-Fi, opening tiles on the home screen.
+    {
+        const auto kept = app.settings_;
+        app.settings_.panel_combined = true; app.themeBuildOptions();
+        const int side = studioOption(app, Id::panel_side);
+        if (side < 0 || find(Id::overlay_style) >= 0 || find(Id::quick_bar_fold) >= 0) return 27030;
+        const bool left = app.settings_.panel_icons_left;
+        app.themeChooseCard(side, left ? 0 : 1);
+        if (app.settings_.panel_icons_left == left || !capture(L"theme-studio-panel-side.png")) return 27031;
+        app.settings_.home_layout = AppSettings::HomeLayout::shelves; app.themeBuildOptions();
+        if (studioOption(app, Id::home_inside) < 0) return 27032;
+        app.themeToggle(app.theme_.row);
+        if (app.settings_.home_inside == kept.home_inside) return 27033;
+        const auto battery = app.device_battery_;
+        app.device_battery_ = BatteryStatus{80, false};
+        app.settings_.show_battery = app.settings_.show_wifi = false;
+        if (!app.deviceStatusWanted()) return 27034; // Both off: their switches still have to know there is a battery.
+        if (studioOption(app, Id::show_battery) < 0 || find(Id::show_wifi) != app.theme_.row + 1 || app.theme_.current() != theme_ui::Tab::screens) return 27034;
+        app.device_battery_.reset(); app.themeBuildOptions();
+        if (find(Id::show_battery) >= 0) return 27035; // No battery: nothing to show.
+        app.device_battery_ = battery;
+        for (int tab = 0; tab < theme_ui::tab_count; ++tab) { // Every tab, as it opens.
+            app.theme_.advanced = {}; app.themeSetTab(tab);
+            for (int i = 0; i < 40; ++i) app.themeAnimate(0.05f);
+            if (!capture((L"theme-studio-tab-" + std::to_wstring(tab) + L".png").c_str())) return 27036;
+        }
+        app.themeApplyLook(kept); app.settings_ = kept; app.settingsChanged(); app.themeBuildOptions();
     }
     app.settings_.glass = 0.35f; app.settingsChanged();
     key(VK_ESCAPE);
@@ -486,7 +548,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     // Kontrolery → Wygląd nakładki: the studio on its Nakładka tab; closing it goes back to that row.
     app.settings_.guide_overlay = true;
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(Category::controllers)); app.buildSettingsRows();
-    if (!has(Id::overlay_style) || !has(Id::overlay_studio)) return 15616;
+    if (has(Id::overlay_style) || has(Id::device_menu) || !has(Id::overlay_pad) || !has(Id::overlay_studio)) return 15616; // The style in the studio, the shortcuts here.
     app.revealSetting(Id::overlay_studio);
     app.settingsActivate();
     if (!app.themeStudioOpen() || app.theme_.current() != theme_ui::Tab::bar || app.theme_.options[static_cast<size_t>(app.theme_.row)].id != Id::guide_overlay) return 15617;
@@ -521,7 +583,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.back(); // The search closes; Settings stay open.
     if (!app.settingsOpen() || app.settings_state_.at(Page::settings_search)) return 8156;
     for (auto id : {Id::hide_home_game_background, Id::hide_details_game_background})
-        if (!revealClassicSetting(app, id) || !app.settings_state_.at(Page::backdrop)) return 15730;
+        if (studioOption(app, id) < 0 || app.theme_.current() != theme_ui::Tab::backdrop) return 15730;
     if (!capture(L"wallpaper-settings.png")) return 15731;
     return 0;
 }

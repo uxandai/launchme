@@ -337,9 +337,11 @@ void Launcher::settingsJumpTo(SettingsHit hit) {
     };
     if (hit.studio_tab >= 0) {
         if (!select([](const Row& row) { return row.id == Id::theme_studio && !row.locked; })) return;
-        if (desktop_mode_) setDesktopMode(false);
+        const bool desktop = desktop_mode_;
+        if (desktop) setDesktopMode(false);
         themeStudio(true);
         if (!themeStudioOpen()) return;
+        theme_.from_desktop = desktop;
         themeSetTab(hit.studio_tab);
         const auto focus = [&] {
             for (size_t i = 0; i < theme_.options.size(); ++i) if (theme_.options[i].id == hit.studio_row) {

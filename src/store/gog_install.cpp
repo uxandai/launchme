@@ -293,7 +293,7 @@ std::wstring installStatusText(const InstallSnapshot& value) {
 #ifdef __APPLE__
     case InstallError::no_wine: return tr(L"Najpierw zainstaluj silnik Soju w Sklepy → Launchery, potem ponów.");
 #else
-    case InstallError::no_wine: return tr(L"Najpierw zainstaluj Protona lub Wine (Ustawienia → Proton / Wine), potem ponów.");
+    case InstallError::no_wine: return tr(L"Najpierw zainstaluj Protona lub Wine (Ustawienia → Zgodność), potem ponów.");
 #endif
     case InstallError::network: return tr(L"Nie udało się pobrać plików. Ponów, aby wznowić.");
     case InstallError::manifest: return tr(L"Nieprawidłowe dane instalatora GOG.");

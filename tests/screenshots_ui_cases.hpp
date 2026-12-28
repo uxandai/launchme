@@ -132,7 +132,7 @@ int LauncherUiTest::screenshots(HWND window) {
             if (app.theme_.options[static_cast<size_t>(i)].id == id) return i;
         return -1;
     };
-    // The bar's switches have a tab of their own (Pasek dolny, before Kafelki): its style first, Zrzuty ekranu after Sklepy and Pobierania.
+    // The bar's switches have a tab of their own (Panel): its style first, Zrzuty ekranu after Sklepy and Pobierania.
     app.theme_.advanced[static_cast<int>(theme_ui::Tab::bar)] = true;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
     const int bar_opt_idx = findThemeOpt(settings_ui::Id::screenshots_bar);

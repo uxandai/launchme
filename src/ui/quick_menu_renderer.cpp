@@ -260,7 +260,7 @@ void Renderer::drawGlassBar() {
     }
     const float lit = std::clamp(1.0f - std::abs(target_x - cell_x) / gb::step, 0.0f, 1.0f);
     const auto action = act(context_->quick_selected);
-    const std::wstring caption = context_->quick_fps_focus ? std::wstring(tr(L"Widget w grze")) : action == quick_menu::Action::store && !guide
+    const std::wstring caption = context_->quick_fps_focus ? std::wstring(tr(L"Wskaźniki w grze")) : action == quick_menu::Action::store && !guide
         ? context_->plugin_menu[static_cast<size_t>(quick_menu::pluginIndex(context_->quick_selected, guide))] : std::wstring(quick_menu::caption(action));
     textLine(caption, target_x - 90, rect.bottom + 20, 180, toast_font_.Get(), color(0.94f, 0.94f, 0.94f, alpha * smoothFade(lit)), DWRITE_TEXT_ALIGNMENT_CENTER);
 }

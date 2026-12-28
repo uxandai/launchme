@@ -73,9 +73,9 @@ int main() {
             auto r = scaled.categoryRail(i);
             if (scaled.hitRail(r.left + 10, r.top + 10) != i || r.right >= scaled.contentLeft() ||
                 r.top < scaled.backButton().bottom + 12) return 6; // Back sits above the rail.
-            // A description line moves the list down; the first row still hits at the list top.
+            // A category has no heading of its own: its first row, under its section, stands level with the rail's first.
             const auto category = Layout::of(size.first, size.second, i);
-            if (category.listTop() != (described(i) ? Layout::described_top : Layout::plain_top) ||
+            if (category.listTop() + Layout::section_gap != Layout::rail_top ||
                 category.hitRow(category.contentLeft() + 8, category.listTop() + 1, 3, 0) != 0 ||
                 category.hitRow(category.contentLeft() + 8, category.listTop() - 1, 3, 0) != -1) return 6;
         }
@@ -170,7 +170,8 @@ int main() {
         State page; page.category = static_cast<int>(Category::controllers);
         const auto gallery = Layout::of(1600, 900, page, rows);
         if (gallery.layout_index != 0 || gallery.rowHeight(0) != Layout::pads_height ||
-            gallery.rowOffset(1) != Layout::row_step + Layout::pads_height - Layout::row_height) return 32;
+            gallery.row(0, 0).top != Layout::rail_top || // No heading: still level with the rail's first.
+            gallery.rowOffset(1) != Layout::section_gap + Layout::row_step + Layout::pads_height - Layout::row_height) return 32;
         constexpr int count = 12;
         for (int focus = 0; focus < count; ++focus) {
             const auto t = gallery.tile(0, 0, Control::pads, focus, count, focus);

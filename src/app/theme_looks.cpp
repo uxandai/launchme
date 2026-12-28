@@ -6,6 +6,7 @@
 #include "../platform/theme_preset.hpp"
 
 #include <cwctype>
+#include <tuple>
 
 using namespace settings_ui;
 
@@ -60,10 +61,27 @@ void Launcher::themeRefreshActive() {
     theme_.active = themeMatchingLook(theme_.saved);
 }
 
+namespace {
+// What the studio sets besides a look (theme_preset): saved looks leave it alone, "Cofnij zmiany" does not.
+constexpr auto studio_extras = std::make_tuple(
+    &AppSettings::tv_text, &AppSettings::show_battery, &AppSettings::show_wifi, &AppSettings::handheld_panel,
+    &AppSettings::quick_bar_fold, &AppSettings::quick_bar_mask, &AppSettings::screenshots_bar, &AppSettings::music_bar,
+    &AppSettings::friends_bar, &AppSettings::device_menu, &AppSettings::launch_centre, &AppSettings::launch_status,
+    &AppSettings::emulation_launch_intro);
+bool sameExtras(const AppSettings& a, const AppSettings& b) {
+    return a.guide_overlay == b.guide_overlay && std::apply([&](auto... field) { return ((a.*field == b.*field) && ...); }, studio_extras);
+}
+} // namespace
+
 void Launcher::themeRevert() {
     auto& state = theme_;
-    if (theme_preset::sameLook(theme_backup_, settings_)) { state.status = tr(L"Nic do cofnięcia."); navigationBoundary(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    if (theme_preset::sameLook(theme_backup_, settings_) && sameExtras(theme_backup_, settings_)) { state.status = tr(L"Nic do cofnięcia."); navigationBoundary(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    std::apply([&](auto... field) { ((settings_.*field = theme_backup_.*field), ...); }, studio_extras);
+    renderer_.setTextSize(settings_.tv_text);
+    device_status_at_ = 0;
+    if (settings_.guide_overlay != theme_backup_.guide_overlay) settingsToggle(Row{Id::guide_overlay, Control::toggle, {}, {}}); // Its hook with it.
     themeApplyLook(theme_backup_);
+    if (settings_.handheld_panel != theme_backup_.handheld_panel) { settings_.handheld_panel = theme_backup_.handheld_panel; settingsChanged(); }
     themeBuildOptions();
     themeRefreshActive();
     state.status = tr(L"Przywrócono wygląd sprzed otwarcia.");
@@ -158,7 +176,7 @@ void Launcher::themeActivateBar() {
 Row Launcher::readyLookRow() {
     ready_looks_ = themeLookNames(nullptr);
     Row row{Id::ready_look, Control::choice, tr(L"Gotowy wygląd"),
-            tr(L"Gotowy lub zapisany wygląd: układ, akcent, kafelki i czcionka naraz.")};
+            tr(L"Gotowy lub zapisany wygląd: układ, akcent, kafle i czcionka naraz.")};
     row.choices.push_back({tr(L"Własny")});
     for (const auto& name : ready_looks_) row.choices.push_back({name});
     const int match = themeMatchingLook(ready_looks_);

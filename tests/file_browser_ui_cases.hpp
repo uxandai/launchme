@@ -40,18 +40,6 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     const auto selectRow = [&](Category category, Id id) {
         app.settings_state_.selectCategory(static_cast<int>(category));
         app.buildSettingsRows();
-        // Interfejs's options are on the classic list and its pages (no tile since 0.7.6: Dostosuj wygląd has them).
-        if (category == Category::appearance) {
-            const auto here = [&] {
-                return std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& row) { return row.id == id; });
-            };
-            app.openSettingsPage(settings_ui::Page::appearance_all);
-            for (const auto page : {settings_ui::Page::cover_focus, settings_ui::Page::backdrop}) {
-                if (here()) break;
-                app.openSettingsPage(page);
-                if (!here()) app.closeSettingsPage();
-            }
-        }
         return app.revealSetting(id); // On the category's list or one of its pages.
     };
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
@@ -173,19 +161,27 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
         if (chosen != browse / L"picture.png" || app.fileBrowserOpen() || app.renderer_.fileBrowserPreviewForTest()) return 3130;
     }
 
-    // Colours: white is the default; the console presets follow, "Inny…" last.
-    if (!selectRow(Category::appearance, Id::ui_accent)) return 3150;
+    // Colours: the TV's accent in the studio, white by default, the console presets after it.
     {
-        const auto& row = app.settings_rows_[app.settings_state_.row()];
-        if (row.choices.size() != ui_accents.size() + 1 || row.choice != 0 || row.choices[0].color != 0xEEEEEE ||
-            row.choices[2].label != L"Xbox Green" || row.choices[3].label != L"PlayStation Blue" || row.choices[4].label != L"Switch Red" ||
-            !row.choices.back().custom) return 3151;
+        const int accent = studioOption(app, Id::ui_accent);
+        if (accent < 0) return 3150;
+        const auto& option = app.theme_.options[static_cast<size_t>(accent)];
+        if (option.cards.size() != ui_accents.size() || option.current != 0 || option.cards[0].color != 0xEEEEEE ||
+            option.cards[2].label != L"Xbox Green" || option.cards[3].label != L"PlayStation Blue" || option.cards[4].label != L"Switch Red") return 3151;
+        app.themeStudio(false);
     }
-    app.settingsActivate(); // The picker.
-    app.settings_state_.choice = static_cast<int>(ui_accents.size());
-    app.settingsActivate(); // "Inny…".
+    // The desktop window's accent has "Inny…", last: any colour through the editor.
+    app.desktop_mode_ = true;
+    app.settings_.desktop_accent_rgb = 0xEEEEEE; app.applyAccentColors();
+    if (!selectRow(Category::appearance, Id::desktop_accent) || !app.settings_rows_[app.settings_state_.row()].choices.back().custom) return 3150;
+    const auto openEditor = [&] {
+        app.settingsActivate(); // The picker.
+        app.settings_state_.choice = static_cast<int>(app.settings_rows_[app.settings_state_.row()].choices.size()) - 1;
+        app.settingsActivate(); // "Inny…".
+    };
+    openEditor();
     auto& editor = app.color_editor_;
-    if (!editor.open || editor.target != Id::ui_accent || app.settings_state_.editing || editor.rgb() != 0xEEEEEE) return 3152;
+    if (!editor.open || editor.target != Id::desktop_accent || app.settings_state_.editing || editor.rgb() != 0xEEEEEE) return 3152;
     // Saturation up from white, then a hue: the interface shows it live, B restores the saved white.
     app.settingsMove(1);
     if (editor.focus != 1) return 3153;
@@ -196,9 +192,9 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     if (std::abs(editor.hue - 120) > 0.5f || app.renderer_.uiAccentForTest() != editor.rgb()) return 3155;
     if (!capture(L"color-editor.png")) return 3144;
     app.back();
-    if (editor.open || app.settings_.ui_accent_rgb != 0xEEEEEE || app.renderer_.uiAccentForTest() != 0xEEEEEE) return 3156;
+    if (editor.open || app.settings_.desktop_accent_rgb != 0xEEEEEE || app.renderer_.uiAccentForTest() != 0xEEEEEE) return 3156;
     // Again, saved with A: the row lists it as its own colour.
-    app.settingsActivate(); app.settings_state_.choice = static_cast<int>(ui_accents.size()); app.settingsActivate();
+    openEditor();
     for (int i = 0; i < 2; ++i) app.settingsMove(1);
     for (int i = 0; i < 6; ++i) app.settingsAdjust(-1); // Darker.
     app.settingsMove(-1);
@@ -206,58 +202,51 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     const uint32_t picked = editor.rgb();
     app.settingsActivate();
     wchar_t hex[16]{}; swprintf_s(hex, L"#%06X", picked);
-    if (editor.open || app.settings_.ui_accent_rgb != picked || picked == 0xEEEEEE || editor.saturation != 1.0f ||
+    if (editor.open || app.settings_.desktop_accent_rgb != picked || picked == 0xEEEEEE || editor.saturation != 1.0f ||
         app.settings_rows_[app.settings_state_.row()].value.find(hex) == std::wstring::npos) return 3157;
     // Mouse: a drag along the hue track. The saved colour is listed before "Inny…" now.
-    app.settingsActivate(); app.settings_state_.choice = static_cast<int>(app.settings_rows_[app.settings_state_.row()].choices.size()) - 1; app.settingsActivate();
+    openEditor();
     {
         const auto view = app.renderer_.viewport();
         const auto track = Layout{view.width, view.height}.colorTrack(0);
-        app.click((track.left + (track.right - track.left) * 0.5f) * view.scale, (track.top + track.bottom) * 0.5f * view.scale, false);
+        app.colorEditorClick(track.left + (track.right - track.left) * 0.5f, (track.top + track.bottom) * 0.5f);
         if (!editor.dragging || std::abs(editor.hue - 180) > 1) return 3158;
         app.pointerUp();
         const auto cancel = Layout{view.width, view.height}.colorCancel();
-        app.click((cancel.left + cancel.right) * 0.5f * view.scale, (cancel.top + cancel.bottom) * 0.5f * view.scale, false);
-        if (editor.open || app.settings_.ui_accent_rgb != picked) return 3159;
+        app.colorEditorClick((cancel.left + cancel.right) * 0.5f, (cancel.top + cancel.bottom) * 0.5f);
+        if (editor.open || app.settings_.desktop_accent_rgb != picked) return 3159;
     }
 
-    // Glow: a 0-200% slider in steps of 10% and the pulse switch; both reach the renderer.
-    if (!selectRow(Category::appearance, Id::glow_level)) return 3160;
-    if (app.settings_rows_[app.settings_state_.row()].value != L"100%") return 3161;
-    app.settingsActivate();
-    app.settingsAdjust(-1); app.settingsAdjust(-1);
-    if (std::abs(app.settings_.glow_level - 0.8f) > 0.001f || std::abs(app.renderer_.glowLevelForTest() - 0.8f) > 0.001f ||
-        app.settings_rows_[app.settings_state_.row()].value != L"80%") return 3162;
-    app.settingsActivate();
+    app.desktop_mode_ = false; app.applyAccentColors();
+
+    // Glow: a 0-200% slider in steps of 10% and its animation; both reach the renderer.
+    const auto option = [&]() -> const theme_ui::Option& { return app.theme_.options[static_cast<size_t>(app.theme_.row)]; };
+    if (studioOption(app, Id::glow_level) < 0) return 3160;
+    if (option().value != L"100%") return 3161;
+    app.themeStudioKey(VK_LEFT, false); app.themeStudioKey(VK_LEFT, false);
+    if (std::abs(app.settings_.glow_level - 0.8f) > 0.001f || std::abs(app.renderer_.glowLevelForTest() - 0.8f) > 0.001f || option().value != L"80%") return 3162;
     // The glow's animation: still, pulsing or a travelling outline, never two at once.
-    if (!selectRow(Category::appearance, Id::glow_motion)) return 3163;
-    if (app.settings_rows_[app.settings_state_.row()].choices.size() != 3) return 3171;
-    const auto motion = [&](int choice) { app.settingsActivate(); app.settings_state_.choice = choice; app.settingsActivate(); };
-    motion(0);
-    if (app.settings_.glow_pulse || app.settings_.glow_trace || app.renderer_.glowPulseForTest() || app.renderer_.glowTraceForTest() ||
-        app.settings_rows_[app.settings_state_.row()].choice != 0) return 3164;
+    if (studioOption(app, Id::glow_motion) < 0) return 3163;
+    if (option().cards.size() != 3) return 3171;
+    const auto motion = [&](int choice) {
+        app.themeChooseCard(app.theme_.row, choice);
+        return app.settings_.glow_pulse == (choice == 1) && app.settings_.glow_trace == (choice == 2) &&
+            app.renderer_.glowPulseForTest() == (choice == 1) && app.renderer_.glowTraceForTest() == (choice == 2) && option().current == choice;
+    };
+    if (!motion(0)) return 3164;
     if (!capture(L"glow-settings.png")) return 3145;
-    motion(2);
-    if (!app.settings_.glow_trace || !app.renderer_.glowTraceForTest() || app.settings_.glow_pulse ||
-        app.renderer_.glowPulseForTest() || app.settings_rows_[app.settings_state_.row()].choice != 2) return 3172;
-    motion(1);
-    if (!app.settings_.glow_pulse || !app.renderer_.glowPulseForTest() || app.settings_.glow_trace ||
-        app.renderer_.glowTraceForTest() || app.settings_rows_[app.settings_state_.row()].choice != 1) return 3174;
-    motion(0);
-    if (app.settings_.glow_trace || app.settings_.glow_pulse || app.renderer_.glowTraceForTest() || app.renderer_.glowPulseForTest()) return 3176;
+    if (!motion(2)) return 3172;
+    if (!motion(1)) return 3174;
+    if (!motion(0)) return 3176;
     // Background dot grid: a 0-100% slider in steps of 5% that reaches the renderer.
-    if (!selectRow(Category::appearance, Id::background_grid)) return 3165;
-    if (app.settings_rows_[app.settings_state_.row()].value != L"50%") return 3166;
-    app.settingsActivate();
-    app.settingsAdjust(-1); app.settingsAdjust(-1);
-    if (std::abs(app.settings_.background_grid - 0.4f) > 0.001f || std::abs(app.renderer_.backgroundGridForTest() - 0.4f) > 0.001f ||
-        app.settings_rows_[app.settings_state_.row()].value != L"40%") return 3167;
-    app.settingsActivate();
-    // Its pattern: dots, horizontal lines or a mesh, a choice right under the slider.
-    if (!selectRow(Category::appearance, Id::background_grid_style)) return 3168;
-    if (app.settings_rows_[app.settings_state_.row() - 1].id != Id::background_grid ||
-        app.settings_rows_[app.settings_state_.row()].choices.size() != 3) return 3169;
-    app.settingsActivate(); app.settingsMove(1); app.settingsActivate();
+    if (studioOption(app, Id::background_grid) < 0) return 3165;
+    if (option().value != L"50%") return 3166;
+    app.themeStudioKey(VK_LEFT, false); app.themeStudioKey(VK_LEFT, false);
+    if (std::abs(app.settings_.background_grid - 0.4f) > 0.001f || std::abs(app.renderer_.backgroundGridForTest() - 0.4f) > 0.001f || option().value != L"40%") return 3167;
+    // Its pattern right under it: none, dots, horizontal lines or a mesh.
+    if (const int slider = app.theme_.row; studioOption(app, Id::background_grid_style) != slider + 1 || option().cards.size() != 4) return 3169;
+    app.themeChooseCard(app.theme_.row, 2);
     if (app.settings_.background_grid_style != AppSettings::GridStyle::lines) return 3170;
+    app.themeStudio(false);
     return 0;
 }

@@ -69,7 +69,7 @@ void Launcher::buildHudMenu() {
         add(HudAction::close, tr(L"Anuluj"), 0xE72B, true);
         return;
     }
-    add(HudAction::master, tr(L"Widget w grze"), 0xE7B3, false, {}, settings_.hud_enabled);
+    add(HudAction::master, tr(L"Wskaźniki w grze"), 0xE7B3, false, {}, settings_.hud_enabled);
     if (settings_.hud_enabled) {
         for (const auto& pin : pins) {
             if (std::string_view(pin.id) == "fps" && !settings_.game_fps) continue; // Its measuring is off.
@@ -85,7 +85,7 @@ void Launcher::buildHudMenu() {
         }
         add(HudAction::layout, tr(L"Układ"), 0xE8A9, false, {}, -1, settings_.hud_layout == 1 ? tr(L"Pasek") : tr(L"Lista"));
         add(HudAction::colors, tr(L"Kolorowe etykiety"), 0xE790, false, {}, settings_.hud_label_colors);
-        add(HudAction::size, tr(L"Rozmiar widgetu"), 0xE8E9, false, {}, -1, std::to_wstring(std::clamp(settings_.hud_size, 50, 100)) + L"%");
+        add(HudAction::size, tr(L"Rozmiar wskaźników"), 0xE8E9, false, {}, -1, std::to_wstring(std::clamp(settings_.hud_size, 50, 100)) + L"%");
     }
 #ifndef __APPLE__
 #ifdef _WIN32

@@ -33,7 +33,7 @@ int LauncherUiTest::artworkFit(HWND window) {
     std::filesystem::path shot;
     const auto capture = [&](const wchar_t* name) {
         app.snapCardsForTransition(); app.detail_ = 1; app.screen_transition_ = 1; app.arrived_ = 5;
-        app.renderer_.setArtworkFit(app.settings_.artwork_fit, app.settings_.artwork_clarity);
+        app.renderer_.setArtworkFit(app.settings_.artwork_fit, app.settings_.artwork_clarity, app.settings_.backdrop_fade, app.settings_.artwork_zoom);
         app.paint(); app.paint();
         shot = captures / name;
         return app.renderer_.captureForTest(shot, [&] { app.paint(); });
@@ -99,6 +99,14 @@ int LauncherUiTest::artworkFit(HWND window) {
         app.settings_.artwork_fit = AppSettings::ArtworkFit::automatic;
         wide();
         if (!capture(L"artwork-details-automatic.png") || (dark && std::abs(light(low) - whole_low) > 1.5)) return 25024;
+        {
+            // Zoomed, the same picture reaches lower down.
+            app.settings_.artwork_zoom = 150;
+            if (!capture(L"artwork-details-zoom.png")) return 25034;
+            const double zoomed = light(low);
+            app.settings_.artwork_zoom = 100;
+            if (dark && zoomed < whole_low + 1) { std::cerr << "zoom " << zoomed << ' ' << whole_low << '\n'; return 25035; }
+        }
         app.settings_.artwork_fit = AppSettings::ArtworkFit::whole;
         // A poster standing in for a background is cropped as before: whole, it would be a strip.
         place(pngFixture(230, 200, 300));
@@ -139,35 +147,42 @@ int LauncherUiTest::artworkFit(HWND window) {
         }
     }
 
-    // Ustawienia and the studio change them; without any game background there is nothing to set.
+    // The studio changes them, without opening Zaawansowane; without any game background there is nothing to set.
     app.settings_.artwork_fit = AppSettings::ArtworkFit::fill; app.settings_.artwork_clarity = 0.5f;
-    app.openSettings();
-    app.settings_state_.open(settings_ui::Page::backdrop); app.buildSettingsRows();
-    const auto row = [&](Id id) {
-        const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& one) { return one.id == id; });
-        return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());
-    };
-    if (row(Id::artwork_fit) < 0 || row(Id::artwork_clarity) < 0) return 25017;
-    app.settings_state_.choice = static_cast<int>(AppSettings::ArtworkFit::whole);
-    app.settingsChoose(app.settings_rows_[static_cast<size_t>(row(Id::artwork_fit))]);
-    if (app.settings_.artwork_fit != AppSettings::ArtworkFit::whole) return 25018;
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[static_cast<size_t>(app.settings_state_.category)] = row(Id::artwork_clarity); app.settingsSetLevel(0.8f);
-    if (std::abs(app.settings_.artwork_clarity - 0.8f) > 0.001f) return 25019;
-    if (!capture(L"artwork-settings.png")) return 25020;
-    app.settings_.artwork_fit = AppSettings::ArtworkFit::automatic; app.buildSettingsRows();
-    app.settings_state_.selected[static_cast<size_t>(app.settings_state_.category)] = row(Id::artwork_fit); app.ensureSettingVisible();
-    for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
-    if (!capture(L"artwork-settings-fit.png")) return 25025;
-    app.themeStudio(true); app.theme_.advanced[static_cast<int>(theme_ui::Tab::backdrop)] = true;
+    app.settingsChanged();
+    app.openSettings(); app.themeStudio(true);
     app.themeSetTab(static_cast<int>(theme_ui::Tab::backdrop));
-    const auto option = std::find_if(app.theme_.options.begin(), app.theme_.options.end(), [](const auto& one) { return one.id == Id::artwork_fit; });
-    if (option == app.theme_.options.end() || option->cards.size() != 3) return 25026;
-    app.theme_.row = static_cast<int>(option - app.theme_.options.begin());
+    const auto row = [&](Id id) {
+        const auto found = std::find_if(app.theme_.options.begin(), app.theme_.options.end(), [&](const auto& one) { return one.id == id; });
+        return found == app.theme_.options.end() ? -1 : static_cast<int>(found - app.theme_.options.begin());
+    };
+    if (row(Id::artwork_fit) < 0 || row(Id::artwork_clarity) >= 0 || row(Id::artwork_zoom) >= 0) return 25017;
+    if (app.theme_.options[static_cast<size_t>(row(Id::artwork_fit))].cards.size() != 3) return 25026;
+    app.themeChooseCard(row(Id::artwork_fit), static_cast<int>(AppSettings::ArtworkFit::whole));
+    if (app.settings_.artwork_fit != AppSettings::ArtworkFit::whole || row(Id::artwork_zoom) >= 0) return 25018;
+    // Automatically: the zoom, 100-150% in tens, by the arrows as by the pointer.
+    app.themeChooseCard(row(Id::artwork_fit), static_cast<int>(AppSettings::ArtworkFit::automatic));
+    const int zoom = row(Id::artwork_zoom);
+    if (zoom != row(Id::artwork_fit) + 1 || app.theme_.options[static_cast<size_t>(zoom)].value != L"100%") return 25030;
+    app.theme_.bar = false; app.theme_.row = zoom;
+    app.themeStudioKey(VK_RIGHT, false); app.themeStudioKey(VK_RIGHT, false);
+    if (app.settings_.artwork_zoom != 120 || app.theme_.options[static_cast<size_t>(zoom)].value != L"120%") return 25031;
+    app.themeSetLevel(zoom, 1.0f);
+    if (app.settings_.artwork_zoom != 150) return 25032;
+    app.saveSettings();
+    if (loadAppSettings().artwork_zoom != 150) return 25033;
+    for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
+    if (!capture(L"artwork-studio-zoom.png")) return 25020;
+    app.themeSetLevel(zoom, 0.0f);
+    if (app.settings_.artwork_zoom != 100) return 25032;
+    app.theme_.row = row(Id::artwork_fit); app.themeEnsureVisible();
     for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
     if (!capture(L"artwork-studio-fit.png")) return 25027;
+    if (const int clarity = studioOption(app, Id::artwork_clarity); clarity < 0) return 25019;
+    else app.themeSetLevel(clarity, 0.8f);
+    if (std::abs(app.settings_.artwork_clarity - 0.8f) > 0.001f) return 25019;
+    app.settings_.hide_home_game_background = app.settings_.hide_details_game_background = true; app.themeBuildOptions();
+    if (row(Id::artwork_fit) >= 0 || row(Id::artwork_zoom) >= 0 || row(Id::artwork_clarity) >= 0) return 25021;
     app.themeStudio(false);
-    app.settings_.hide_home_game_background = app.settings_.hide_details_game_background = true; app.buildSettingsRows();
-    if (row(Id::artwork_fit) >= 0 || row(Id::artwork_clarity) >= 0) return 25021;
     return 0;
 }

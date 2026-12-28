@@ -411,18 +411,22 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         else buildSettingsRows();
         return true;
     }
-    if (row.id == Id::theme_studio) { // Interfejs → Dostosuj wygląd; in the desktop window: switch straight into Tryb TV with ThemeStudio open.
-        if (desktop_mode_) {
-            setDesktopMode(false);
-            themeStudio(true);
-        } else themeStudio(true);
+    if (row.id == Id::theme_studio) { // From the desktop window: Tryb TV with the studio open, and that window again after it.
+        const int category = settings_state_.category;
+        const bool desktop = desktop_mode_;
+        if (desktop) setDesktopMode(false);
+        themeStudio(true);
+        if (desktop && themeStudioOpen()) { theme_.from_desktop = true; theme_.back_category = category; }
         return true;
     }
     if (row.id == Id::overlay_studio) { // Kontrolery → Wygląd nakładki: the studio on Paski, at the overlay; back here after.
-        if (desktop_mode_) setDesktopMode(false);
+        const int category = settings_state_.category;
+        const bool desktop = desktop_mode_;
+        if (desktop) setDesktopMode(false);
         themeStudio(true);
         if (themeStudioOpen()) {
-            theme_.back_category = settings_state_.category; theme_.back_row = Id::overlay_studio;
+            theme_.from_desktop = desktop;
+            theme_.back_category = category; theme_.back_row = Id::overlay_studio;
             themeSetTab(static_cast<int>(theme_ui::Tab::bar));
             for (size_t i = 0; i < theme_.options.size(); ++i) if (theme_.options[i].id == Id::guide_overlay) theme_.row = static_cast<int>(i);
             themeEnsureVisible();

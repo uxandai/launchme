@@ -45,10 +45,10 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
     if (settings_state_.at(Page::companion_remote)) return companionRemoteRows();
     std::vector<Row> rows;
     const auto section = [&](const wchar_t* title) { rows.back().section = title; }; // On the row just added.
-    rows.push_back({Id::companion, Control::toggle, tr(L"Towarzyszka AI"),
+    rows.push_back({Id::companion, Control::toggle, tr(L"Asystent AI"),
         tr(L"Animowana postać na ekranie głównym i czat z nią. Reaguje na twoje gry."), {},
         settings_.companion});
-    section(tr(L"Towarzyszka AI"));
+    section(tr(L"Asystent AI"));
     // Her files (companion_assets.cpp): the switch stays off until they are here; the row under it fetches them.
     if (!settings_.companion && !companionAssetsReady()) {
         rows.back().locked = true;

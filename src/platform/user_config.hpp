@@ -32,6 +32,7 @@ struct AppSettings {
     // Tryb TV on a handheld's small screen (Steam Deck, ROG Ally, Legion Go): everything a quarter
     // larger (Renderer::setHandheld: a 1280x720 canvas instead of 1600x900).
     bool handheld_mode = false;
+    bool handheld_panel = false; // Tryb handhelda put the widgets and the bar into one panel: turned off, it takes them apart again.
     bool handheld_detected = false; // The first start looked at the hardware once (handheld::detect).
     bool pad_cursor = true; // Tryb TV: L3 + R3 turns the pad into a mouse (left stick moves, R2 clicks, L2 goes back).
     bool desktop_platform_badges = false;     // The desktop window's posters: the store's or console's mark top right.
@@ -104,7 +105,7 @@ struct AppSettings {
     std::filesystem::path gacha_folder, gacha_hoyo, gacha_kuro;
     std::vector<std::filesystem::path> gacha_pins;
     float music_volume = 0.075f;
-    int music_theme = 1; // An index of music_themes.hpp (saved by its id); 1: Launchme - Horizons.
+    int music_theme = 1; // An index of music_themes.hpp (saved by its id); 1: Horizons.
     // Settings → Dźwięk → "Folder dźwięków": its audio files can be picked by name. music_file /
     // boot_file (a file name in that folder) win over music_theme / boot_sound while the folder
     // still holds them; otherwise the built-in choice plays.
@@ -630,6 +631,9 @@ struct AppSettings {
     enum class ArtworkFit { automatic, whole, fill };
     ArtworkFit artwork_fit = ArtworkFit::fill;
     float artwork_clarity = 0.5f;
+    // With `automatic`: how much larger a picture shown whole is drawn, percent (100..150, in tens). A store's wide banner
+    // leaves the lower part of the screen to the page; larger, it covers more of it and loses its sides, from the middle out.
+    int artwork_zoom = 100;
     // Extra dark vignette over the home backdrop / video (Mist, PSFive, XMB, Snitch).
     enum class BackdropFade { bottom, left, diagonal, both };
     BackdropFade backdrop_fade = BackdropFade::both;

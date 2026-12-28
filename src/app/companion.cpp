@@ -213,7 +213,7 @@ void Launcher::companionForget() {
         std::filesystem::remove(profileDirectory() / L"companion_mood.txt", ec);
         std::filesystem::remove(profileDirectory() / L"companion_week.txt", ec);
     }
-    showNotification(NotificationKind::launch, tr(L"Towarzyszka AI"), tr(L"Pamięć wyczyszczona"));
+    showNotification(NotificationKind::launch, tr(L"Asystent AI"), tr(L"Pamięć wyczyszczona"));
 }
 
 void Launcher::companionRemember(const CompanionMessage& message) {

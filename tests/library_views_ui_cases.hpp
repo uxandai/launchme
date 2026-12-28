@@ -534,8 +534,14 @@ int LauncherUiTest::libraryViews(HWND window) {
     }
     app.navigate(1);
     if (app.library_controls_.action != 0) return 1966;
+    app.navigate(1);
+    if (app.library_controls_.action != library_buttons::details) return 1998; // Graj, Szczegóły, then "…".
+    app.launch();
+    if (app.screen_ != ScreenMode::details) return 1998;
+    app.back(); settle();
+    app.library_controls_.action = library_buttons::details;
     app.navigate(1); app.navigate(1);
-    if (app.library_controls_.action != 1) return 1998; // No hidden third action past the ellipsis.
+    if (app.library_controls_.action != library_buttons::menu) return 1998; // Nothing past the ellipsis.
     app.launch();
     if (!app.menu_open_ || app.library_controls_.action >= 0) return 1967;
     if (!app.libraryMenuAnchor()) return 2607;
@@ -545,7 +551,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     if (!capture(L"library-detailed-menu.png")) return 2609;
     app.back();
     const library_presentation::Layout detail_layout{viewport.width, viewport.height};
-    const auto more_button = detail_layout.action(1);
+    const auto more_button = detail_layout.action(library_buttons::menu);
     const auto detailed_game = app.cards_[app.selected_].game.app_id;
     app.mouse_transition_until_ = 0;
     app.click((more_button.left + 20) * scale, (more_button.top + 20) * scale, false);
@@ -652,6 +658,8 @@ int LauncherUiTest::libraryViews(HWND window) {
         const auto shifted = load(L"library-coverflow-foil-light.png");
         if (!print.valid() || !finish.valid() || print.width != finish.width || print.height != finish.height) return 2644;
         if (!shifted.valid() || shifted.width != finish.width || shifted.height != finish.height) return 2647;
+        // By the picture's own size: the decoder may have made it smaller than the screen it was taken of.
+        const float scale = static_cast<float>(print.width) / viewport.width;
         size_t samples = 0, changed = 0, motion = 0, visible_motion = 0; double total = 0; int largest = 0, motion_peak = 0;
         size_t dark = 0, lifted = 0; int sheen_peak = 0;
         // Only the printed area, excluding the pre-existing outer frame and the new inner lip.
@@ -890,7 +898,8 @@ int LauncherUiTest::libraryViews(HWND window) {
         {
             ViewContext hinted;
             app.inputHints(hinted);
-            if (std::none_of(hinted.hints.begin(), hinted.hints.end(), [&](const InputHint& hint) { return hint.button == HintButton::stick_press && hint.label == tr(L"Obróć"); })) return 2903;
+            if (std::none_of(hinted.hints.begin(), hinted.hints.end(), [&](const InputHint& hint) { return hint.button == HintButton::stick_press && hint.label == tr(L"Obróć pudełko"); }) ||
+                std::any_of(hinted.hints.begin(), hinted.hints.end(), [&](const InputHint& hint) { return hint.label == tr(L"Obróć"); })) return 2903;
         }
         const big_box::Layout layout{screen.width, screen.height};
         const auto rest = layout.box(app.bigBoxKind());
@@ -922,7 +931,7 @@ int LauncherUiTest::libraryViews(HWND window) {
         if (app.big_box_.lean_x < 0.5f) return 2913;
         app.mouseMove(100 * scale, my * scale); steps(2);
         if (app.big_box_.lean_x != 0) return 2914;
-        // Its buttons: Right to Graj, then "…"; Enter in the list launches.
+        // Its buttons: Right to Graj, Szczegóły, then "…"; Enter in the list launches.
         const auto play = layout.action(0);
         if (!app.hoverButton((play.left + 6) * scale, (play.top + 6) * scale)) return 2915;
         app.accept();
@@ -1518,27 +1527,23 @@ int LauncherUiTest::categoryRail(HWND window) {
         app.onCover(std::move(cover));
     }
     app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-    const auto rowIndex = [&](settings_ui::Id id) {
-        const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& row) { return row.id == id; });
-        return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());
-    };
-    // The default layout's options page (Interfejs → "Opcje układu") starts with it.
-    if (!revealClassicSetting(app, settings_ui::Id::show_categories) || !app.settings_state_.at(settings_ui::Page::layout_options)) return 1601;
-    const int option = rowIndex(settings_ui::Id::show_categories);
-    if (app.settings_.show_categories || option != 0) return 1601;
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[0] = option; app.settingsActivate(); app.saveSettings();
+    // The default layout's own option, under "Więcej opcji układu" of the studio.
+    if (studioOption(app, settings_ui::Id::show_categories) < 0 || app.settings_.show_categories) return 1601;
+    app.themeToggle(app.theme_.row); app.saveSettings();
     if (!loadAppSettings().show_categories || !capture(L"settings-visible-categories.png")) return 1602;
-    // Conditional row disappears in both other layouts, retaining the preference.
+    app.themeStudio(false);
+    // It goes in both other layouts, retaining the preference.
     for (const int layout : {1, 2}) {
         app.setHomeLayout(layout);
-        if (rowIndex(settings_ui::Id::show_categories) != -1 || !app.settings_.show_categories) return 1603;
+        if (studioOption(app, settings_ui::Id::show_categories) >= 0 || !app.settings_.show_categories) return 1603;
+        app.themeStudio(false);
         app.showCategory(0);
         if (app.categoryRailActive()) return 1604;
         app.openSettings();
     }
     app.setHomeLayout(0);
-    if (!revealClassicSetting(app, settings_ui::Id::show_categories) || rowIndex(settings_ui::Id::show_categories) != option) return 1605;
+    if (studioOption(app, settings_ui::Id::show_categories) < 0) return 1605;
+    app.themeStudio(false);
     app.settings_state_.closeAll(); app.settings_state_.options = false; app.back(); settle();
     const auto view = app.renderer_.viewport();
     const auto rail = [&] { return category_rail::Layout{view.width, view.height, app.categories_.size(), app.category_}; };
@@ -1609,7 +1614,7 @@ int LauncherUiTest::categoryRail(HWND window) {
     if (app.private_shelf_ || app.categories_.back().id == "private" || app.category_ != 0) return 1628;
     // Disabling restores the original left drawer.
     app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-    revealClassicSetting(app, settings_ui::Id::show_categories); app.settingsActivate();
+    app.themeToggle(studioOption(app, settings_ui::Id::show_categories)); app.themeStudio(false);
     app.settings_state_.closeAll(); app.settings_state_.options = false; app.back(); app.focusCard(0); app.navigate(-1);
     if (app.categoryRailActive() || !app.category_menu_open_ || loadAppSettings().show_categories) return 1627;
     return 0;

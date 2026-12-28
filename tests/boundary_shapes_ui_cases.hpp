@@ -46,31 +46,23 @@ int LauncherUiTest::boundaryAndShapes(HWND window) {
     app.controllerNavigate(0); const int before = taps;
     app.controllerNavigate(-2); app.controllerNavigate(-2);
     if (taps != before + 1) return 1410;
-    app.openSettingsPage(settings_ui::Page::appearance_all); // The classic list of every appearance setting.
-    const auto shape_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-        [](const auto& row) { return row.id == settings_ui::Id::tile_shape; });
-    if (shape_row == app.settings_rows_.end() || shape_row->choices.size() != 3) return 1411;
-    const int row_index = static_cast<int>(shape_row - app.settings_rows_.begin());
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[0] = row_index; app.ensureSettingVisible();
+    const int shape_row = studioOption(app, settings_ui::Id::tile_shape);
+    if (shape_row < 0 || app.theme_.options[static_cast<size_t>(shape_row)].cards.size() != 3) return 1411;
     const auto capture = [&](const std::wstring& name) {
         wchar_t folder[4096]{};
         if (!GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096)) return true;
         app.notifications_.clear();
         return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
     };
-    app.settingsActivate();
     if (!capture(L"settings-tile-shapes.png")) return 1412;
-    app.settingsMove(2); app.back();
-    if (app.settings_.tile_shape != AppSettings::TileShape::squircle) return 1413; // Cancel is side-effect free.
+    if (app.settings_.tile_shape != AppSettings::TileShape::squircle) return 1413; // Only looking changes nothing.
     for (int choice = 0; choice < 3; ++choice) {
-        app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-        app.openSettingsPage(settings_ui::Page::appearance_all);
-        app.settings_state_.enter(static_cast<int>(app.settings_rows_.size())); app.settings_state_.selected[0] = row_index;
-        app.settingsActivate(); app.settingsMove(choice); app.settingsActivate();
+        app.themeChooseCard(studioOption(app, settings_ui::Id::tile_shape), choice);
         if (app.settings_.tile_shape != static_cast<AppSettings::TileShape>(choice)) return 1414;
         app.saveSettings();
         if (loadAppSettings().tile_shape != app.settings_.tile_shape) return 1415;
+        app.themeStudio(false);
+        while (app.settingsOpen()) app.back();
         for (const auto layout : {AppSettings::HomeLayout::shelves, AppSettings::HomeLayout::xmb, AppSettings::HomeLayout::flix, AppSettings::HomeLayout::metro}) {
             app.settings_.home_layout = layout; app.buildShelves(); app.showCategory(0); app.focusCard(0);
             // Fixture artwork exercises clipping as well as outlines and shadows.
@@ -82,56 +74,30 @@ int LauncherUiTest::boundaryAndShapes(HWND window) {
             for (int i = 0; i < 35; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
             if (!capture(L"tiles-" + std::to_wstring(choice) + L"-layout-" + std::to_wstring(static_cast<int>(layout)) + L".png")) return 1416;
         }
-        // Next picker opens at the current choice; reset selection via settings, below.
-        app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-        app.openSettingsPage(settings_ui::Page::appearance_all);
-        app.settings_state_.enter(static_cast<int>(app.settings_rows_.size())); app.settings_state_.selected[0] = row_index;
-        app.settingsActivate(); app.settingsMove(-2); app.settingsActivate();
     }
-    // Window borders: the first of "Okna i podpowiedzi", off by default, saved like the others.
-    app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-    app.openSettingsPage(settings_ui::Page::appearance_all);
-    const auto borders_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-        [](const auto& row) { return row.id == settings_ui::Id::panel_borders; });
-    if (borders_row == app.settings_rows_.end() || borders_row->section != tr(L"Okna i podpowiedzi") ||
-        borders_row->control != settings_ui::Control::toggle || borders_row->checked || app.settings_.panel_borders) return 1417;
-    const int borders_index = static_cast<int>(borders_row - app.settings_rows_.begin());
+    app.themeChooseCard(studioOption(app, settings_ui::Id::tile_shape), static_cast<int>(AppSettings::TileShape::squircle));
+    // A switch of the studio: off or on by default as said, saved like the others.
+    const auto flips = [&](settings_ui::Id id, bool AppSettings::*field, bool initially) {
+        const int row = studioOption(app, id);
+        if (row < 0 || app.theme_.options[static_cast<size_t>(row)].kind != theme_ui::Kind::toggle ||
+            app.theme_.options[static_cast<size_t>(row)].on != initially || app.settings_.*field != initially) return false;
+        for (const bool on : {!initially, initially}) {
+            app.themeToggle(studioOption(app, id)); app.saveSettings();
+            if (app.settings_.*field != on || app.theme_.options[static_cast<size_t>(app.theme_.row)].on != on || loadAppSettings().*field != on) return false;
+        }
+        return true;
+    };
+    if (!flips(settings_ui::Id::panel_borders, &AppSettings::panel_borders, false) || app.theme_.current() != theme_ui::Tab::screens) return 1417;
+    if (!flips(settings_ui::Id::console_colors, &AppSettings::console_colors, true) || app.theme_.current() != theme_ui::Tab::tiles) return 1421;
     {
-        // Efekt szkła (Interfejs → "Tło i szkło", first on its page): a 5% step from 70%, saved; 0% keeps solid panels.
-        if (!revealClassicSetting(app, settings_ui::Id::glass) || !app.settings_state_.at(settings_ui::Page::backdrop) ||
-            app.settings_rows_[app.settings_state_.row()].id != settings_ui::Id::glass) return 1426;
-        const int glass_index = app.settings_state_.row(); // After the wallpaper's rows in Tryb TV.
-        app.settingsActivate(); app.settingsAdjust(-1); app.settingsActivate();
-        app.saveSettings();
+        // Efekt szkła: a 5% step from 70%, saved.
+        const int glass = studioOption(app, settings_ui::Id::glass);
+        if (glass < 0 || app.theme_.current() != theme_ui::Tab::backdrop) return 1426;
+        app.themeStudioKey(VK_LEFT, false); app.saveSettings();
         if (std::abs(app.settings_.glass - 0.65f) > 0.001f || std::abs(loadAppSettings().glass - 0.65f) > 0.001f ||
-            app.settings_rows_[glass_index].value != L"65%") return 1425;
+            app.theme_.options[static_cast<size_t>(studioOption(app, settings_ui::Id::glass))].value != L"65%") return 1425;
         app.settings_.glass = AppSettings{}.glass; app.settingsChanged(); app.saveSettings();
-        app.closeSettingsPage();
     }
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size())); app.settings_state_.selected[0] = borders_index;
-    app.settingsActivate();
-    if (!app.settings_.panel_borders || !app.settings_rows_[borders_index].checked) return 1418;
-    app.saveSettings();
-    if (!loadAppSettings().panel_borders) return 1419;
-    app.settingsActivate();
-    if (app.settings_.panel_borders || app.settings_rows_[borders_index].checked) return 1420;
-    app.saveSettings();
-    // Console tiles: in "Kafelki" (opened by the tile shape), on by default; the toggle keeps the
-    // shelves (a visual setting only) and is saved.
-    const auto consoles_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-        [](const auto& row) { return row.id == settings_ui::Id::console_colors; });
-    if (consoles_row == app.settings_rows_.end() ||
-        consoles_row - app.settings_rows_.begin() <= row_index || consoles_row->control != settings_ui::Control::toggle ||
-        !consoles_row->checked || !app.settings_.console_colors) return 1421;
-    const int consoles_index = static_cast<int>(consoles_row - app.settings_rows_.begin());
-    app.settings_state_.selected[0] = consoles_index;
-    app.settingsActivate();
-    app.saveSettings();
-    if (app.settings_.console_colors || app.settings_rows_[consoles_index].checked || loadAppSettings().console_colors) return 1422;
-    app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-    app.openSettingsPage(settings_ui::Page::appearance_all);
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size())); app.settings_state_.selected[0] = consoles_index;
-    app.settingsActivate(); app.saveSettings();
-    if (!app.settings_.console_colors || !loadAppSettings().console_colors) return 1424;
+    app.themeStudio(false);
     return 0;
 }

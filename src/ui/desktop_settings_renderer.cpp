@@ -195,9 +195,9 @@ void Renderer::drawDesktopSettings() {
     static const std::vector<settings_ui::Row> no_rows;
     const auto& rows = context_->settings_rows ? *context_->settings_rows : no_rows;
     const auto& state = context_->settings_state;
-    const auto L = L_t::of(viewport_.width, viewport_.height, state, rows, view.dock);
     const int category = std::clamp(state.category, 0, static_cast<int>(settings_ui::categories.size()) - 1);
     const bool subpage = state.subpage() || view.settings_search_return;
+    const auto L = L_t::of(viewport_.width, viewport_.height, state, rows, view.dock, subpage || !view.settings_search_query.empty());
     const std::wstring page_title = context_->settings_title.empty() ? std::wstring(tr(settings_ui::categories[category].title)) : context_->settings_title;
     drawDesktopSheetFrame(L, view, std::wstring(tr(L"Ustawienia")), subpage);
     const auto p = L.panel();
@@ -293,11 +293,9 @@ void Renderer::drawDesktopSettings() {
         if (view.keyboard && state.pageBackFocused()) desktopFocusRing(b, 15);
         heading_left = b.right + 10;
     }
-    textLine(inline_search ? std::wstring(tr(L"Wyniki wyszukiwania")) : page_title, heading_left, L.headingY(), right - heading_left, desktop_heading_font_.Get(), palette::text());
+    if (L.headed) textLine(inline_search ? std::wstring(tr(L"Wyniki wyszukiwania")) : page_title, heading_left, L.headingY(), right - heading_left, desktop_heading_font_.Get(), palette::text());
     if (inline_search)
         textLine(L"„" + view.settings_search_query + L"”", left, L.headingY() + 26, right - left, desktop_small_font_.Get(), palette::muted());
-    else if (!subpage && *settings_ui::categories[category].description)
-        textLine(tr(settings_ui::categories[category].description), left, L.headingY() + 26, right - left, desktop_small_font_.Get(), palette::muted());
     // Rows: contiguous groupable rows share one rounded section card with thin hairline separators.
     const float s = view.scroll, top = L.listTop(), bottom = L.listBottom();
     // At rest the first section's label sits above the list; scrolled, nothing passes under the heading.

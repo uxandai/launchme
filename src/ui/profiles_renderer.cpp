@@ -71,12 +71,6 @@ void Renderer::drawSignIn() {
             const float name_y = r.bottom + (view->tv ? 34.0f : 24.0f);
             centred(person.name, cx, name_y, layout.pitch() - 8, name_font, gray(std::lerp(0.72f, 0.98f, f), alpha));
             if (!person.note.empty()) centred(person.note, cx, name_y + (view->tv ? 26.0f : 18.0f), layout.pitch() - 8, note_font, gray(0.55f, alpha));
-            if (person.pin) { // A lock on a disc of its own, clear of the ring.
-                const float x = cx + half * 0.74f, y = cy + half * 0.74f, size = view->tv ? 19.0f : 12.0f;
-                brush(gray(0.13f, alpha));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), size, size), solid_.Get());
-                desktopGlyph(L'\uE72E', x, y, size, gray(0.95f, alpha));
-            }
         }
         // Smoothly gliding accent ring around the selected profile circle.
         if (!view->people.empty()) {
@@ -86,6 +80,17 @@ void Renderer::drawSignIn() {
             const float ring_r = layout.disc() * 0.5f * 1.06f + 6.0f;
             brush(uiAccent(alpha));
             target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(rx, ry), ring_r, ring_r), solid_.Get(), 3.0f);
+        }
+        // The locks over the ring, each on a disc of its own.
+        for (int i = 0; i < static_cast<int>(view->people.size()); ++i) {
+            if (!view->people[static_cast<size_t>(i)].pin) continue;
+            const auto r = layout.person(i);
+            const float f = i < static_cast<int>(view->person_focus.size()) ? view->person_focus[static_cast<size_t>(i)] : i == view->selected ? 1.0f : i == view->hover ? 0.55f : 0.0f;
+            const float reach = layout.disc() * 0.5f * std::lerp(0.94f, 1.06f, f) * 0.74f, size = view->tv ? 19.0f : 12.0f;
+            const float x = (r.left + r.right) * 0.5f + reach, y = (r.top + r.bottom) * 0.5f + reach;
+            brush(gray(0.13f, alpha));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), size, size), solid_.Get());
+            desktopGlyph(L'\uE72E', x, y, size, gray(0.95f, alpha));
         }
         if (!view->message.empty())
             centred(view->message, middle, layout.person(static_cast<int>(view->people.size()) - 1).bottom + (view->tv ? 110.0f : 72.0f), width - 80, note_font, gray(0.8f, alpha));

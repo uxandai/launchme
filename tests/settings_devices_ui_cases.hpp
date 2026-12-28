@@ -235,6 +235,26 @@ int LauncherUiTest::settingsDevices(HWND window) {
     select(find(Id::ui_sound)); app.settingsActivate(); app.settings_state_.choice = 1; app.settingsActivate();
     if (app.settings_.ui_sound != 0 || !app.audio_.ui_.on || find(Id::ui_volume) < 0) return 3258;
 
+    // The pad in Settings: Y is a row's own reset or remove button (nothing on a row without one, and no menu), X opens the search of Settings.
+    {
+        const auto foreground = app.overlay_backend_.foreground;
+        app.overlay_backend_.foreground = [window] { return window; }; // The fixture's window is never in front by itself.
+        PadReading pad{true, L"settings-fixture"}; app.controller(pad); // Connection: swallowed.
+        const auto press = [&](WORD button) { pad.buttons = button; app.controller(pad); pad.buttons = 0; app.controller(pad); };
+        select(find(Id::ui_sound_moves));
+        const bool moves = app.settings_.ui_sound_moves;
+        press(XINPUT_GAMEPAD_Y);
+        if (app.settings_.ui_sound_moves != moves || app.menu_open_ || !app.settingsOpen()) return 3266;
+        press(XINPUT_GAMEPAD_X);
+        if (!app.settings_state_.at(Page::settings_search) || app.settings_.ui_sound_moves != moves) return 3267;
+        app.closeKeyboard();
+        for (int i = 0; i < 4 && app.settings_state_.at(Page::settings_search); ++i) app.back();
+        if (!app.settingsOpen() || app.settings_state_.at(Page::settings_search)) return 3268;
+        app.overlay_backend_.foreground = foreground;
+        app.settings_state_.closeAll(); app.settings_state_.selectCategory(static_cast<int>(Category::audio)); app.buildSettingsRows();
+        app.openSettingsPage(Page::sounds);
+    }
+
     // Custom sets (<config>/sounds/<name>, sound_packs.hpp): a folder with focus is listed after the built-in
     // sets; choosing it queues its files for the cues it has. Jak dodać shows the layout, its button opens the folder.
     const auto sounds = sound_packs::root(userConfigDirectory());

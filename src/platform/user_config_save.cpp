@@ -34,6 +34,7 @@ std::string settingsText(const AppSettings& settings) {
            << "launch_tv_mode=" << settings.launch_tv_mode << '\n'
            << "handheld_mode=" << settings.handheld_mode << '\n'
            << "handheld_detected=" << settings.handheld_detected << '\n'
+           << "handheld_panel=" << settings.handheld_panel << '\n'
            << "pad_cursor=" << settings.pad_cursor << '\n'
            << "pc_sources_detected=" << settings.pc_sources_detected << '\n'
            << "autostart=" << settings.autostart << '\n'
@@ -378,6 +379,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "artwork_fit=" << (settings.artwork_fit == AppSettings::ArtworkFit::whole ? "whole" :
                                  settings.artwork_fit == AppSettings::ArtworkFit::fill ? "fill" : "smart") << '\n';
     output << "artwork_clarity=" << std::clamp(settings.artwork_clarity, 0.0f, 1.0f) << '\n';
+    output << "artwork_zoom=" << std::clamp(settings.artwork_zoom, 100, 150) << '\n';
     output << "backdrop_fade=" << (settings.backdrop_fade == AppSettings::BackdropFade::left ? "left" :
                                    settings.backdrop_fade == AppSettings::BackdropFade::diagonal ? "diagonal" :
                                    settings.backdrop_fade == AppSettings::BackdropFade::both ? "both" : "bottom") << '\n';

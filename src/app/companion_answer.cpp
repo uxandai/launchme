@@ -301,7 +301,7 @@ void Launcher::onCompanion(std::unique_ptr<CompanionMessage> message) {
     if (!model.empty()) companion_.model_label = model;
     if (answered) companion_.status.clear();
     else if (!message->connected)
-        companion_.status = std::wstring(tr(L"Offline - brak klucza API: ")) + provider + tr(L" (Ustawienia → System)");
+        companion_.status = std::wstring(tr(L"Offline - brak klucza API: ")) + provider + tr(L" (Ustawienia → Asystent)");
     else if (message->reply.status == 401 || message->reply.status == 403) companion_.status = provider + tr(L": klucz lub token odrzucony - sprawdź go w Ustawieniach");
     else if (message->reply.status == 404) companion_.status = model + tr(L": model niedostępny");
     else if (message->reply.status == 429) companion_.status = provider + tr(L": limit zapytań - spróbuj za chwilę");

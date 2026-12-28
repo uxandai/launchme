@@ -194,7 +194,7 @@ void Launcher::companionAffinityReset() {
     state.relations.erase(key);
     state.cards.erase(key);
     saveCompanionAffinity();
-    showNotification(NotificationKind::launch, tr(L"Towarzyszka AI"), std::wstring(tr(L"Sympatia zresetowana: ")) + companion::name(companionLook()));
+    showNotification(NotificationKind::launch, tr(L"Asystent AI"), std::wstring(tr(L"Sympatia zresetowana: ")) + companion::name(companionLook()));
 }
 
 void Launcher::companionRelationshipShift(const companion::Reply& reply) {

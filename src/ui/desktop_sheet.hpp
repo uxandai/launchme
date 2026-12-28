@@ -197,14 +197,16 @@ struct Layout : Sheet {
     std::vector<std::wstring> labels; // A heading above the row, or empty.
     std::vector<uint8_t> join_prev, join_next; // Adjacent rows sharing one section card.
     float content_height = 0;
+    bool headed = true; // A page or the search's results: a heading over the list. A category's own list has none.
     float head = 0; // Taken by the page's head over the first row (Row::hero).
     bool import_help = false;
     // System's closing logo below its last row (list units, scrolls with the rows), -1 on other pages.
     float footer_top = -1;
     static constexpr float footer_gap = 44, footer_height = 72, footer_logo = 30;
 
-    static Layout of(float width, float height, const settings_ui::State& state, const std::vector<Row>& rows, float dock = 0) {
+    static Layout of(float width, float height, const settings_ui::State& state, const std::vector<Row>& rows, float dock = 0, bool headed = true) {
         Layout layout;
+        layout.headed = headed;
         layout.width = width; layout.height = height; layout.dock = dock;
         layout.import_help = state.row() >= 0 && state.row() < static_cast<int>(rows.size()) && rows[state.row()].id == settings_ui::Id::companion_import_folder;
         const bool compact = state.at(settings_ui::Page::drm_games);
@@ -271,7 +273,7 @@ struct Layout : Sheet {
     float contentRight() const { return std::min(panel().right - pad, contentLeft() + content_max); }
     float headingY() const { return panel().top + sheet_header + 26; }
     Rect pageBack() const { return {contentLeft(), headingY() - 15, contentLeft() + 30, headingY() + 15}; }
-    float listTop() const { return panel().top + sheet_header + 84; }
+    float listTop() const { return panel().top + sheet_header + (headed ? 84.0f : 12.0f); }
     float listBottom() const { return panel().bottom - 12; }
     float viewHeight() const { return listBottom() - listTop(); }
     float maxScroll() const { return std::max(0.0f, content_height - viewHeight()); }

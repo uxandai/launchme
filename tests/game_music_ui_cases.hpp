@@ -14,7 +14,7 @@ int LauncherUiTest::gameMusic(HWND window) {
     app.audio_.suppressMusic(false);
 
     app.openSettings();
-    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::audio));
     app.buildSettingsRows();
 
     using settings_ui::Id;
@@ -32,9 +32,8 @@ int LauncherUiTest::gameMusic(HWND window) {
         return true;
     };
 
-    const int trailers_idx = rowOf(Id::steam_trailers);
-    const int music_idx = rowOf(Id::game_music);
-    if (trailers_idx < 0 || music_idx != trailers_idx + 1) return 9102;
+    const int music_idx = rowOf(Id::game_music); // With the other sounds, no longer under the trailers in Media.
+    if (music_idx < 0 || rowOf(Id::steam_trailers) >= 0) return 9102;
     if (app.settings_rows_[static_cast<size_t>(music_idx)].description.find(L"Launchme") == std::wstring::npos) return 9103;
     if (rowOf(Id::game_music_volume) >= 0) return 9104;
 
@@ -61,6 +60,8 @@ int LauncherUiTest::gameMusic(HWND window) {
 
     if (!activate(Id::game_videos)) return 9114;
     if (app.settings_.game_videos || !app.settings_.game_music || !app.audio_.musicSuppressed()) return 9115;
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::audio));
+    app.buildSettingsRows();
     if (!activate(Id::game_music)) return 9116;
     if (app.settings_.game_music || app.audio_.musicSuppressed()) return 9117;
 

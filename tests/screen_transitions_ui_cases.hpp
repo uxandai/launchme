@@ -63,29 +63,19 @@ int LauncherUiTest::screenTransitions(HWND window) {
             app.renderer_.heroBitmapForTest(app.selected_) != bitmap) return 5207;
     }
 
-    // Toggle through the actual Settings action and restore from disk. Turning it
-    // off also finishes an in-flight animation; turning on takes effect next entry.
+    // Through the studio's own option, restored from disk. Turning it off also finishes an in-flight
+    // animation; turning on takes effect next entry.
     app.openSettings(); app.paint();
-    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance)); app.buildSettingsRows();
-    app.openSettingsPage(settings_ui::Page::appearance_all); // The classic list (no tile since 0.7.6).
-    app.revealSetting(settings_ui::Id::screen_transitions);
-    const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-        [](const auto& r) { return r.id == settings_ui::Id::screen_transitions; });
-    if (row == app.settings_rows_.end() || row->control != settings_ui::Control::toggle || !row->checked) return 5209;
-    const int index = static_cast<int>(row - app.settings_rows_.begin());
-    app.settings_state_.options = true; app.settings_state_.selected[0] = index;
-    app.settingsActivate(); app.saveSettings();
-    if (app.settings_.screen_transitions || app.settings_rows_[index].checked || app.screen_transition_ != 1 ||
-        loadAppSettings().screen_transitions) return 5210;
+    if (studioOption(app, settings_ui::Id::theme_transition_mode) < 0 || app.theme_.options[static_cast<size_t>(app.theme_.row)].current == 0) return 5209;
+    app.themeChooseCard(app.theme_.row, 0); app.themeStudio(false);
+    if (app.settings_.screen_transitions || app.screen_transition_ != 1 || loadAppSettings().screen_transitions) return 5210;
     app.openLibrary(); app.paint();
     app.openDetails(game); app.paint();
     app.back(); app.paint();
     if (app.screen_transition_ != 1) return 5211;
     app.openSettings(); app.paint();
-    app.openSettingsPage(settings_ui::Page::appearance_all); // Settings open on their first page again.
-    if (static_cast<size_t>(index) >= app.settings_rows_.size() || app.settings_rows_[index].id != settings_ui::Id::screen_transitions) return 5212;
-    app.settings_state_.options = true; app.settings_state_.selected[0] = index;
-    app.settingsActivate(); app.saveSettings();
+    if (studioOption(app, settings_ui::Id::theme_transition_mode) < 0) return 5212;
+    app.themeChooseCard(app.theme_.row, 1); app.themeStudio(false);
     if (!app.settings_.screen_transitions || !loadAppSettings().screen_transitions) return 5212;
     app.openLibrary(); app.paint();
     if (app.screen_transition_ >= 1) return 5213;

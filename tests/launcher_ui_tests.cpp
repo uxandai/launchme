@@ -393,31 +393,26 @@ int LauncherUiTest::run(HWND window) {
         app.openSettings();
         if (!capture(L"settings-native-appearance.png")) return 90;
         app.settingsActivate(); // Enter right pane, not change a value.
-        // The classic list has no tile on Interfejs since 0.7.6 (Dostosuj wygląd has these options).
-        app.openSettingsPage(settings_ui::Page::appearance_all);
-        app.revealSetting(settings_ui::Id::font);
-        // Czcionka belongs to the "Wygląd" section of Interfejs, opened by the interface accent.
-        const auto font_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-                                           [](const auto& row) { return row.id == settings_ui::Id::font; });
-        if (font_row == app.settings_rows_.end() || font_row == app.settings_rows_.begin() || app.settings_rows_.front().section.empty()) return 6004;
-        {
-            auto heading = font_row;
-            while (heading != app.settings_rows_.begin() && heading->section.empty()) --heading;
-            if ((heading->id != settings_ui::Id::ui_accent && heading->id != settings_ui::Id::wallpaper_pick) || heading->section != tr(L"Wygląd")) return 6001;
-        }
-        app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(font_row - app.settings_rows_.begin());
+        app.revealSetting(settings_ui::Id::tv_text);
+        // Wielkość tekstu opens the "Dostępność" section of Interfejs.
+        const auto text_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
+                                           [](const auto& row) { return row.id == settings_ui::Id::tv_text; });
+        if (text_row == app.settings_rows_.end() || text_row->section != tr(L"Dostępność") || app.settings_rows_.front().section.empty()) return 6004;
+        app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(text_row - app.settings_rows_.begin());
         app.ensureSettingVisible();
         if (!capture(L"settings-native-sections.png")) return 6002;
-        app.settingsActivate(); // Open font picker.
+        app.settingsActivate(); // Opens the list of sizes.
         if (!capture(L"settings-native-font.png")) return 91;
-        app.settingsMove(3);
-        app.back(); // Cancel must retain SST.
-        if (app.settings_.font_family != L"SST") return 5;
+        app.settingsMove(1);
+        app.back(); // Cancel must keep the size.
+        if (app.settings_.tv_text != 0) return 5;
         app.settingsActivate();
-        app.settingsMove(3);
+        app.settingsMove(1);
         app.settingsActivate();
         app.saveSettings();
-        if (loadAppSettings().font_family != L"Arial") return 6003;
+        if (loadAppSettings().tv_text != 1) return 6003;
+        app.settingsActivate(); app.settingsMove(-1); app.settingsActivate(); app.saveSettings();
+        if (loadAppSettings().tv_text != 0) return 6003;
         // Biblioteka: the platforms, then Porządek and Granie, each a tile of its own page (no loose rows).
         app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::library));
         app.buildSettingsRows();
@@ -1701,55 +1696,42 @@ int LauncherUiTest::xmb(HWND window) {
         const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& row) { return row.id == id; });
         return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());
     };
-    // XMB's own options: the layout's tile on the classic list (no tile on Interfejs since 0.7.6) opens their page.
+    // XMB's own options are in the studio: the size and the two shapes first, the rest under "Więcej opcji układu".
     if (rowIndex(settings_ui::Id::xmb_posters) >= 0) return 219;
-    app.openSettingsPage(settings_ui::Page::appearance_all);
-    {
-        const auto tile = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) {
-            return row.control == settings_ui::Control::page && row.page == settings_ui::Page::layout_options;
-        });
-        if (rowIndex(settings_ui::Id::xmb_posters) >= 0 || tile == app.settings_rows_.end()) return 219;
-        app.settings_state_.options = true;
-        app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(tile - app.settings_rows_.begin());
-        app.settingsActivate();
-        if (!app.settings_state_.at(settings_ui::Page::layout_options)) return 219;
-    }
-    const int posters_row = rowIndex(settings_ui::Id::xmb_posters), size_row = rowIndex(settings_ui::Id::xmb_size);
-    // Pionowe plakaty, Poziome kafle, ikony kategorii, poświata tytułu, Przygaszone ikony, Platforma jako logo,
-    // then the tiles' size.
-    if (posters_row != 0 || rowIndex(settings_ui::Id::xmb_landscape) != posters_row + 1 ||
-        rowIndex(settings_ui::Id::xmb_recent_icon) != posters_row + 2 ||
-        rowIndex(settings_ui::Id::xmb_favorites_icon) != posters_row + 3 ||
-        rowIndex(settings_ui::Id::xmb_title_glow) != posters_row + 4 ||
-        rowIndex(settings_ui::Id::xmb_icons_only) != posters_row + 5 ||
-        rowIndex(settings_ui::Id::xmb_platform_badge) != posters_row + 6 || size_row != posters_row + 7 ||
-        app.settings_.xmb_posters || app.settings_.xmb_landscape || app.settings_.xmb_recent_icon ||
-        app.settings_.xmb_favorites_icon || app.settings_.xmb_title_glow || app.settings_.xmb_icons_only ||
-        app.settings_.xmb_size != AppSettings::XmbSize::normal) return 219;
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[0] = posters_row + 1; app.settingsActivate(); // Poziome kafle on.
-    if (!app.settings_.xmb_landscape || app.settings_.xmb_posters) return 219;
-    app.settings_state_.selected[0] = posters_row; app.settingsActivate(); // Pionowe plakaty clears Poziome kafle.
-    if (!app.settings_.xmb_posters || app.settings_.xmb_landscape) return 219;
-    app.settings_state_.selected[0] = size_row; app.ensureSettingVisible(); app.settingsActivate();
-    app.settingsAdjust(-1);
-    if (app.settings_.xmb_size != 95 || app.settings_rows_[size_row].value != L"95%") return 220;
-    for (int i = 0; i < 9; ++i) app.settingsAdjust(1);
-    if (app.settings_.xmb_size != AppSettings::XmbSize::most || app.settings_rows_[size_row].level != 1) return 221;
-    // Mouse dragging snaps to the same stops as keyboard/pad and +/- buttons.
+    const auto option = [&]() -> const theme_ui::Option& { return app.theme_.options[static_cast<size_t>(app.theme_.row)]; };
     const auto view = app.renderer_.viewport();
-    const auto settings_layout = settings_ui::Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);
-    const auto track = settings_layout.track(size_row, app.settings_state_.offset());
-    for (int size = 0; size < 3; ++size) {
-        app.settingsClick(std::lerp(track.left, track.right, 0.01f + size * 0.49f), (track.top + track.bottom) * 0.5f);
-        app.pointerUp();
-        if (app.settings_.xmb_size != 70 + 30 * size || app.settings_rows_[size_row].level != size / 2.0f) return 222;
+    const theme_ui::Layout studio{view.width, view.height};
+    {
+        const int size_row = studioOption(app, settings_ui::Id::xmb_size);
+        if (size_row < 0 || option().section.empty() || studioOption(app, settings_ui::Id::xmb_posters) != size_row + 1 ||
+            studioOption(app, settings_ui::Id::xmb_landscape) != size_row + 2 || app.settings_.xmb_posters || app.settings_.xmb_landscape ||
+            app.settings_.xmb_size != AppSettings::XmbSize::normal) return 219;
+        for (const auto id : {settings_ui::Id::xmb_recent_icon, settings_ui::Id::xmb_favorites_icon, settings_ui::Id::xmb_title_glow,
+                              settings_ui::Id::xmb_icons_only, settings_ui::Id::xmb_platform_badge})
+            if (studioOption(app, id) < size_row + 3 || (option().on && id != settings_ui::Id::xmb_platform_badge)) return 219;
+        app.themeToggle(studioOption(app, settings_ui::Id::xmb_landscape)); // Poziome kafle on.
+        if (!app.settings_.xmb_landscape || app.settings_.xmb_posters) return 219;
+        app.themeToggle(studioOption(app, settings_ui::Id::xmb_posters)); // Pionowe plakaty clears Poziome kafle.
+        if (!app.settings_.xmb_posters || app.settings_.xmb_landscape) return 219;
+        studioOption(app, settings_ui::Id::xmb_size);
+        app.themeStudioKey(VK_LEFT, false);
+        if (app.settings_.xmb_size != 95 || option().value != L"95%") return 220;
+        for (int i = 0; i < 9; ++i) app.themeStudioKey(VK_RIGHT, false);
+        if (app.settings_.xmb_size != AppSettings::XmbSize::most || option().level != 1) return 221;
+        // Dragging snaps to the same stops as the keys, the pad and the − and + buttons.
+        const auto track = studio.track(studio.option(app.theme_.options, size_row, app.theme_.scroll));
+        for (int size = 0; size < 3; ++size) {
+            app.themeStudioClick(std::lerp(track.left, track.right, 0.01f + size * 0.49f), (track.top + track.bottom) * 0.5f);
+            app.themeStudioRelease();
+            if (app.settings_.xmb_size != 70 + 30 * size || option().level != size / 2.0f) return 222;
+        }
+        if (!capture(L"settings-xmb-posters-size.png")) return 223;
+        app.themeStudio(false);
     }
-    app.settings_.xmb_size = AppSettings::XmbSize::large; app.buildSettingsRows();
+    app.settings_.xmb_size = AppSettings::XmbSize::large;
     app.settings_dirty_ = true; app.saveSettings(); // Its timer may have saved the size before.
     if (!loadAppSettings().xmb_posters) return 2231;
     if (loadAppSettings().xmb_size != AppSettings::XmbSize::large) return 2232;
-    if (!capture(L"settings-xmb-posters-size.png")) return 223;
     app.settings_state_.closeAll(); app.settings_state_.options = app.settings_state_.editing = false; app.back(); app.xmbFocus(0, -1); settle();
     const auto focused_key = gameKey(app.cards_[app.selected_].game);
     if (std::none_of(app.jobs_->secondary.begin(), app.jobs_->secondary.end(), [&](const auto& job) {
@@ -1814,37 +1796,29 @@ int LauncherUiTest::xmb(HWND window) {
         app.rebuildXmb(false); settle();
     }
     app.openSettings(); app.settings_state_.selectCategory(0);
-    app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::appearance_all); // The classic list.
+    app.buildSettingsRows();
     for (const int layout : {0, 2}) {
         app.setHomeLayout(layout);
-        if (rowIndex(settings_ui::Id::xmb_posters) != -1 || rowIndex(settings_ui::Id::xmb_size) != -1 ||
+        if (studioOption(app, settings_ui::Id::xmb_posters) != -1 || studioOption(app, settings_ui::Id::xmb_size) != -1 ||
             !app.settings_.xmb_posters || app.settings_.xmb_size != AppSettings::XmbSize::large) return 232;
-        // Their options (shelves' and Flix's) are behind the tile under the layout.
-        if (rowIndex(settings_ui::Id::flix_size) != -1 || rowIndex(settings_ui::Id::page) != rowIndex(settings_ui::Id::home_layout) + 1) return 234;
+        if ((studioOption(app, settings_ui::Id::flix_size) != -1) != (layout == 2)) return 234;
+        app.themeStudio(false);
     }
     // Flix: its own size row with two stops (default, large), for keys and the mouse alike.
     {
-        const int tile = rowIndex(settings_ui::Id::page); // Opcje układu, under the layout on the classic list.
-        if (tile < 0) return 235;
-        app.settings_state_.options = true;
-        app.settings_state_.selected[app.settings_state_.category] = tile;
-        app.settingsActivate();
-        if (!app.settings_state_.at(settings_ui::Page::layout_options) || !app.revealSetting(settings_ui::Id::flix_size)) return 235;
-        const int flix_row = rowIndex(settings_ui::Id::flix_size);
-        if (flix_row != 0 || app.settings_.flix_size != AppSettings::FlixSize::normal ||
-            app.settings_rows_[flix_row].level != 0.5f) return 235;
-        app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-        app.settings_state_.selected[0] = flix_row; app.settingsActivate();
-        app.settingsAdjust(1);
+        const int flix_row = studioOption(app, settings_ui::Id::flix_size);
+        if (flix_row < 0 || app.settings_.flix_size != AppSettings::FlixSize::normal || option().level != 0.5f) return 235;
+        app.themeStudioKey(VK_RIGHT, false);
         if (app.settings_.flix_size != 105) return 236;
-        for (int i = 0; i < 8; ++i) app.settingsAdjust(1);
-        if (app.settings_.flix_size != AppSettings::FlixSize::most || app.settings_rows_[flix_row].level != 1) return 237;
-        for (int i = 0; i < 6; ++i) app.settingsAdjust(-1);
-        if (app.settings_.flix_size != AppSettings::FlixSize::normal || app.settings_rows_[flix_row].level != 0.5f) return 238;
-        const auto flix_track = settings_layout.track(flix_row, app.settings_state_.offset());
-        app.settingsClick(std::lerp(flix_track.left, flix_track.right, 0.84f), (flix_track.top + flix_track.bottom) * 0.5f);
-        app.pointerUp();
+        for (int i = 0; i < 8; ++i) app.themeStudioKey(VK_RIGHT, false);
+        if (app.settings_.flix_size != AppSettings::FlixSize::most || option().level != 1) return 237;
+        for (int i = 0; i < 6; ++i) app.themeStudioKey(VK_LEFT, false);
+        if (app.settings_.flix_size != AppSettings::FlixSize::normal || option().level != 0.5f) return 238;
+        const auto flix_track = studio.track(studio.option(app.theme_.options, flix_row, app.theme_.scroll));
+        app.themeStudioClick(std::lerp(flix_track.left, flix_track.right, 0.84f), (flix_track.top + flix_track.bottom) * 0.5f);
+        app.themeStudioRelease();
         if (app.settings_.flix_size != AppSettings::FlixSize::large || !capture(L"settings-flix-size.png")) return 239;
+        app.themeStudio(false);
         app.settings_state_.options = app.settings_state_.editing = false;
         app.settings_.flix_size = AppSettings::FlixSize::normal;
     }
@@ -2270,11 +2244,10 @@ int LauncherUiTest::language(HWND window) {
     app.back();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance));
     app.buildSettingsRows();
-    app.openSettingsPage(settings_ui::Page::appearance_all);
-    app.revealSetting(settings_ui::Id::font);
+    app.revealSetting(settings_ui::Id::tv_text);
     {
-        const auto* font_row = english_row(settings_ui::Id::font);
-        if (!font_row || font_row->title != L"Font" || app.settings_rows_[0].section != L"TV mode") return 5043;
+        const auto* text_row = english_row(settings_ui::Id::tv_text);
+        if (!text_row || text_row->title != L"Text size" || app.settings_rows_[0].section != L"TV mode") return 5043;
         if (!capture(L"settings-english-appearance.png")) return 505;
     }
     for (const auto category : {settings_ui::Category::library, settings_ui::Category::media, settings_ui::Category::audio,

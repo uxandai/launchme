@@ -237,13 +237,8 @@ int LauncherUiTest::metro(HWND window) {
     // Default layout, "Pionowe plakaty": game shelves become 2:3 posters side by side (the large
     // focused one too); the store shelf keeps its square logo tiles.
     app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-    revealClassicSetting(app, settings_ui::Id::shelves_posters); // Wszystkie opcje wyglądu → "Opcje układu".
-    const auto posters_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-        [](const auto& row) { return row.id == settings_ui::Id::shelves_posters; });
-    if (posters_row == app.settings_rows_.end() || posters_row->checked) return 2760;
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[0] = static_cast<int>(posters_row - app.settings_rows_.begin());
-    app.settingsActivate(); app.saveSettings();
+    if (studioOption(app, settings_ui::Id::shelves_posters) < 0 || app.theme_.options[static_cast<size_t>(app.theme_.row)].on) return 2760;
+    app.themeToggle(app.theme_.row); app.themeStudio(false);
     if (!app.settings_.shelves_posters || !loadAppSettings().shelves_posters) return 2761;
     app.settings_state_.closeAll(); app.settings_state_.options = false; app.back(); app.showCategory(0); settle();
     if (!app.shelfPosters() || app.cards_.size() < 3) return 2762;
@@ -279,16 +274,11 @@ int LauncherUiTest::metro(HWND window) {
     app.settings_.shelves_steam = false; app.showCategory(0); settle();
     if (app.shelfSteamRow() || app.shelfWideCard(0) || std::abs(app.cards_[0].aspect - 2.0f / 3.0f) > 0.001f) return 8345;
     app.settings_.shelves_posters = false; app.showCategory(0); settle();
-    // "Kafelek „Wszystkie” w rzędach" on the default layout: first on game shelves (not Recent or
+    // "Kafel „Wszystkie” w rzędach" on the default layout: first on game shelves (not Recent or
     // stores), a 2x2 preview of the covers (posters: a game's background); it opens the library.
     app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
-    revealClassicSetting(app, settings_ui::Id::shelves_category_all);
-    const auto all_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-        [](const auto& row) { return row.id == settings_ui::Id::shelves_category_all; });
-    if (all_row == app.settings_rows_.end() || all_row->checked) return 2767;
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[0] = static_cast<int>(all_row - app.settings_rows_.begin());
-    app.settingsActivate(); app.saveSettings();
+    if (studioOption(app, settings_ui::Id::shelves_category_all) < 0 || app.theme_.options[static_cast<size_t>(app.theme_.row)].on) return 2767;
+    app.themeToggle(app.theme_.row); app.themeStudio(false);
     if (!app.settings_.shelves_category_all || !loadAppSettings().shelves_category_all) return 2768;
     app.settings_state_.closeAll(); app.settings_state_.options = false; app.back(); app.showCategory(0);
     if (app.cards_[0].game.kind == GameKind::category) return 2769;

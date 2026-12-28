@@ -150,7 +150,7 @@ void Launcher::toggleSteamPrivate(const Game& original) {
         else showNotification(NotificationKind::launch, tr(L"Usunięto z prywatnych w Steam"), game.name);
     } else {
         showNotification(NotificationKind::launch, tr(L"Zapisano w kolejce dla Steam"),
-                         tr(L"Wymaga aktywnego mostka Steam (Ustawienia → Platformy → Steam)."), 0, {NoticeTarget::Action::history});
+                         tr(L"Wymaga aktywnego mostka Steam (Ustawienia → Biblioteka → Steam)."), 0, {NoticeTarget::Action::history});
     }
     if (screen_ == ScreenMode::details && make_private && !private_shelf_) {
         back();
@@ -225,7 +225,7 @@ void Launcher::excludeGames(const std::vector<Game>& games) {
     audio_.context();
     std::vector<std::string> keys;
     for (const auto& game : games) keys.push_back(gameKey(game));
-    showUndo(games.size() > 1 ? tr(L"Wykluczono gry") : tr(L"Gra wykluczona"), tr(L"Przywrócisz ją w Biblioteka → Co pokazywać → Wykluczone gry."), [this, keys, was_hidden] {
+    showUndo(games.size() > 1 ? tr(L"Wykluczono gry") : tr(L"Gra wykluczona"), tr(L"Przywrócisz ją w Biblioteka → Widoczność gier → Wykluczone gry."), [this, keys, was_hidden] {
         for (const auto& key : keys) library_state_.excluded_games.erase(key);
         library_state_.hidden.insert(was_hidden.begin(), was_hidden.end());
         library_state_dirty_ = true;

@@ -28,7 +28,7 @@ void Renderer::drawCollectionBand() {
     if (band_covers_.size() != tiles.size() * 4) band_covers_.resize(tiles.size() * 4);
 
     // The tiles, clipped to the band's width (the focused one's ring included); one cut at the right edge
-    // shows that more follow. Each is the grid's cell: its art's shape, its corners (Kształt kafelków).
+    // shows that more follow. Each is the grid's cell: its art's shape, its corners (Kształt kafli).
     const float tiles_top = cb::tilesTop(scroll), tile_h = cb::tileHeight(width, options);
     const bool posters = library_view::gridPosters(options);
     D2D1_COLOR_F tint = gray(0.96f);

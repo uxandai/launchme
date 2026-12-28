@@ -678,7 +678,7 @@ std::wstring Launcher::limiterStatus() const {
     case State::no_dxgi: return name + tr(L": gra nie używa DXGI (Vulkan, OpenGL lub Direct3D 9), limit nie działa.");
     case State::unsupported: return name + tr(L": gra 32-bitowa albo brak biblioteki limitera.");
     case State::anticheat: return name + tr(L": gra ma anti-cheat, limiter jej nie rusza.");
-    case State::denied: return name + tr(L": gra działa z wyższymi uprawnieniami niż launchme.");
+    case State::denied: return name + tr(L": gra działa z wyższymi uprawnieniami niż Launchme.");
     case State::failed: return name + tr(L": nie udało się załadować biblioteki.");
     default: return name + L": " + (limit ? tr(L"ładowanie…") : std::wstring(tr(L"bez limitu")));
     }

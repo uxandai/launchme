@@ -73,7 +73,7 @@ int LauncherUiTest::mainTabs(HWND window) {
     app.mainCategoryStep(1); settle();
     if (app.libraryTabIndex(app.libraryTabs()) != before + 1 || !at(Tab::library)) return 27721;
     app.openSettings(); settle(); if (!capture(L"tabs-settings")) return 27722;
-    app.openSettingsPage(settings_ui::Page::layout_options); if (app.mainTabsShown()) return 27723; // A page inside: Back first.
+    app.openSettingsPage(settings_ui::Page::interface_details); if (app.mainTabsShown()) return 27723; // A page inside: Back first.
     app.closeSettingsPage(); app.mainTabGo(Tab::more); settle();
     app.mainMoreMove(1, 0); app.mainMoreMove(0, 1); settle();
     if (app.main_more_ != main_tabs::More::columns + 1 || !capture(L"tabs-more")) return 27724;

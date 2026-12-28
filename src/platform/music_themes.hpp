@@ -9,11 +9,11 @@
 struct MusicTheme { const wchar_t* name; const wchar_t* file; const char* id; };
 inline constexpr std::array<MusicTheme, 4> music_themes{{
     {trKey(L"Brak"), nullptr, "none"},
-    {L"Launchme - Horizons", L"HorizonsTheme.mp3", "horizons"},
-    {L"Launchme - Exploratory Silence", L"ExploratorySilenceTheme.mp3", "exploratory-silence"},
-    {L"Launchme - Quiet Exploration", L"QuietExplorationTheme.mp3", "quiet-exploration"},
+    {L"Horizons", L"HorizonsTheme.mp3", "horizons"},
+    {L"Exploratory Silence", L"ExploratorySilenceTheme.mp3", "exploratory-silence"},
+    {L"Quiet Exploration", L"QuietExplorationTheme.mp3", "quiet-exploration"},
 }};
-inline constexpr int default_music_theme = 1; // Launchme - Horizons.
+inline constexpr int default_music_theme = 1; // Horizons.
 inline int musicThemeIndex(std::string_view id) {
     for (size_t i = 0; i < music_themes.size(); ++i) if (id == music_themes[i].id) return static_cast<int>(i);
     return -1;

@@ -591,6 +591,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/profiles.cpp
     src/platform/settings_owner.cpp
     src/platform/theme_preset.cpp
+    src/app/theme_options.cpp
     src/app/theme_studio.cpp
     src/app/theme_looks.cpp
     src/ui/theme_studio_renderer.cpp

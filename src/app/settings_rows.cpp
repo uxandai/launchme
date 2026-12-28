@@ -86,20 +86,14 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::launching: return tr(L"Uruchamianie i mody");
 #endif
     case Page::outside_shortcuts: return tr(L"Skróty poza Launchme");
-    case Page::layout_options: return tr(L"Opcje układu: ") + std::wstring(tr(home_layouts[std::min(static_cast<size_t>(settings_.home_layout), home_layouts.size() - 1)]));
-    case Page::cover_focus: return tr(L"Zaznaczona okładka");
-    case Page::backdrop: return tr(L"Tło i szkło");
     case Page::settings_search: return tr(L"Szukaj w ustawieniach");
-    case Page::appearance_all: return tr(L"Wszystkie opcje wyglądu");
     case Page::videos: return tr(L"Filmy w tle");
     case Page::screenshots: return tr(L"Zrzuty ekranu");
     case Page::game_music: return tr(L"Muzyka z gier");
     case Page::soundtracks: return tr(L"Odtwarzacz soundtracków");
     case Page::system_updates: return tr(L"Aktualizacje");
     case Page::system_window: return tr(L"Uruchamianie i okno");
-    case Page::system_notifications: return tr(L"Powiadomienia i osiągnięcia");
-    case Page::system_remote: return tr(L"Dostęp zdalny");
-    case Page::system_features: return tr(L"Integracje");
+    case Page::system_notifications: return tr(L"Powiadomienia");
     case Page::system_help: return tr(L"Pomoc i informacje");
     case Page::interface_keys: return tr(L"Nawigacja i skróty");
     case Page::interface_details: return tr(L"Szczegóły gry");
@@ -287,7 +281,7 @@ void Launcher::buildSettingsRows() {
     else if (settings_state_.at(Page::default_grid)) {
         const auto kind = settings_state_.pages.back().key;
         const auto options = gridOptions(kind);
-        Row shape{Id::default_grid_art, Control::choice, tr(L"Kształt kafelków"), {}};
+        Row shape{Id::default_grid_art, Control::choice, tr(L"Kształt kafli"), {}};
         shape.key = kind;
         for (const auto* label : gridShapes) shape.choices.push_back({label});
         shape.choice = library_view::gridArt(options);
@@ -329,7 +323,7 @@ void Launcher::buildSettingsRows() {
         }
         if (settings_state_.at(Page::excluded_games)) {
             // Wykluczone gry: a thin list of titles (with their store), each with Przywróć.
-            add({Id::excluded_restore_all, Control::action, tr(L"Przywróć wszystkie"), tr(L"Wszystkie wykluczone gry wracają do biblioteki."), tr(L"Przywróć")});
+            add({Id::excluded_restore_all, Control::action, tr(L"Przywróć wszystkie gry"), tr(L"Wszystkie wykluczone gry wracają do biblioteki."), tr(L"Przywróć")});
             std::vector<std::pair<std::wstring, std::string>> excluded;
             for (const auto& [key, name] : library_state_.excluded_games) excluded.emplace_back(name.empty() ? text_encoding::wide(key) : name, key);
             std::sort(excluded.begin(), excluded.end(), [](const auto& a, const auto& b) { return foldGameTitle(a.first) < foldGameTitle(b.first); });
@@ -367,7 +361,7 @@ void Launcher::buildSettingsRows() {
             add({Id::show_private, Control::toggle, tr(L"Pokaż ukryte/prywatne gry"),
                 tr(L"Szybciej: Ctrl+H."), {}, settings_.show_private});
             add({Id::merge_versions, Control::toggle, tr(L"Łącz wersje tej samej gry"),
-                tr(L"Wersje gry z różnych sklepów i emulatorów jako jeden kafelek."), {},
+                tr(L"Wersje gry z różnych sklepów i emulatorów jako jeden kafel."), {},
                 settings_.merge_versions});
             add({Id::excluded_games, Control::count, tr(L"Wykluczone gry"),
                  tr(L"Ukryte z menu gry; tu je przywrócisz."),
@@ -470,44 +464,6 @@ void Launcher::buildSettingsRows() {
             if (!settings_.video_folder.empty())
                 add({Id::video_folder_reset, Control::action, tr(L"Domyślny folder filmów"),
                     (userConfigDirectory() / L"media").wstring(), tr(L"Przywróć")});
-            break;
-        }
-        if (settings_state_.at(Page::game_music)) {
-            add({Id::game_music_volume, Control::slider, tr(L"Głośność muzyki z gier"),
-                L"",
-                percent(settings_.game_music_volume), false, settings_.game_music_volume});
-            add({Id::game_music_normalize, Control::toggle, tr(L"Wyrównaj głośność muzyki z gier"),
-                tr(L"Każdy utwór gra podobnie głośno: ciche podgłaśnia, głośne ścisza (do 12 dB)."), {}, settings_.game_music_normalize});
-            {
-                const uint64_t used_bytes = game_music::cacheBytes(game_music::musicFolder(userConfigDirectory()));
-                std::wstring desc = tr(L"Limit cache pobranych utworów. Najdawniej odtwarzane znikają pierwsze.");
-                if (used_bytes > 0) {
-                    const uint64_t used_mb = std::max<uint64_t>(1, (used_bytes + 512 * 1024) / (1024 * 1024));
-                    desc += L" · " + std::wstring(tr(L"Zajęte")) + L": " + std::to_wstring(used_mb) + L" MB";
-                }
-                Row music_space{Id::game_music_space, Control::choice, tr(L"Miejsce na muzykę z gier"), std::move(desc)};
-                for (const int megabytes : game_music_spaces)
-                    music_space.choices.push_back({megabytes >= 1000 ? std::to_wstring(megabytes / 1000) + L" GB" : std::to_wstring(megabytes) + L" MB"});
-                music_space.choice = std::clamp(
-                    static_cast<int>(std::find(game_music_spaces.begin(), game_music_spaces.end(), settings_.game_music_space_mb) - game_music_spaces.begin()),
-                    0, static_cast<int>(game_music_spaces.size()) - 1);
-                music_space.value = music_space.choices[music_space.choice].label;
-                add(std::move(music_space));
-            }
-            const auto ytdlp = gameMusicYtDlpProgram();
-            if (!ytdlp.empty()) checkYtDlpVersion();
-            // Aktualizuj only when GitHub has a newer release (or it could not be told).
-            const bool outdated = game_music::ytDlpOutdated(ytdlp_version_, ytdlp_latest_);
-            std::wstring installed = tr(L"Zainstalowany: ") + ytdlp.wstring();
-            if (!ytdlp_version_.empty()) installed += L" · " + text_encoding::wideLenient(ytdlp_version_);
-            if (ytdlp_check_done_ && outdated && !ytdlp_latest_.empty()) installed += L" · " + std::wstring(tr(L"nowa: ")) + text_encoding::wideLenient(ytdlp_latest_);
-            Row ytdlp_row{Id::game_music_ytdlp, Control::action, L"yt-dlp (YouTube)",
-                ytdlp.empty() ? std::wstring(tr(L"Pełne utwory z YouTube (pobierane z GitHuba). Bez niego działa fallback iTunes (30 s)."))
-                              : std::move(installed),
-                ytdlp_busy_ ? tr(L"Pobieranie…") : ytdlp.empty() ? tr(L"Pobierz") :
-                !ytdlp_check_done_ ? tr(L"Sprawdzanie…") : outdated ? tr(L"Aktualizuj") : tr(L"Aktualny")};
-            ytdlp_row.locked = ytdlp_busy_;
-            add(std::move(ytdlp_row));
             break;
         }
         if (settings_state_.at(Page::screenshots)) {
@@ -632,9 +588,10 @@ void Launcher::buildSettingsRows() {
         {
             const int stored = static_cast<int>(storedUserSecret(L"steam_web_api_key.txt")) + static_cast<int>(storedUserSecret(L"steamgriddb_api_key.txt")) +
                                static_cast<int>(storedUserSecret(L"rawg_api_key.txt")) + static_cast<int>(screenscraper::load().ready()) +
-                               static_cast<int>(storedUserSecret(L"thegamesdb_api_key.txt")) + static_cast<int>(storedUserSecret(L"deepl_api_key.txt"));
-            pageRow(Page::service_keys, tr(L"Klucze usług"), tr(L"Steam Web API, SteamGridDB, RAWG, TheGamesDB, ScreenScraper i DeepL."),
-                    tr(L"Zapisane: ") + std::to_wstring(stored) + L"/6");
+                               static_cast<int>(storedUserSecret(L"thegamesdb_api_key.txt")) + static_cast<int>(storedUserSecret(L"deepl_api_key.txt")) +
+                               static_cast<int>(storedUserSecret(L"igdb_client_id.txt") && storedUserSecret(L"igdb_client_secret.txt"));
+            pageRow(Page::service_keys, tr(L"Klucze usług"), tr(L"Steam Web API, SteamGridDB, RAWG, IGDB, TheGamesDB, ScreenScraper i DeepL."),
+                    tr(L"Zapisane: ") + std::to_wstring(stored) + L"/7");
         }
         section(tr(L"Opisy gier"));
         add({Id::identify_in_background, Control::toggle, tr(L"Uzupełniaj opisy w tle"),
@@ -660,6 +617,8 @@ void Launcher::buildSettingsRows() {
         add({Id::backgrounds_4k, Control::toggle, tr(L"Tła gier w 4K"),
             tr(L"Ze Steama i SteamGridDB."),
             {}, settings_.backgrounds_4k});
+        add({Id::box_scans, Control::toggle, tr(L"Skany pudełek"),
+            tr(L"Prawdziwy przód, tył i grzbiet w widoku Big Box. Pobiera listę (3 MB), a potem skany oglądanych gier."), {}, settings_.box_scans});
         {
             const auto enabled = std::count_if(artwork_sources::all.begin(), artwork_sources::all.end(), [&](ArtworkProvider provider) {
                 return !settings_.artwork_sources_off.contains(artwork_sources::slug(provider));
@@ -673,12 +632,6 @@ void Launcher::buildSettingsRows() {
             tr(L"Film z ES-DE lub ScreenScraper zastępuje tło zaznaczonej gry."), {}, settings_.game_videos});
         add({Id::steam_trailers, Control::toggle, tr(L"Zwiastuny gier Steam i Nintendo"),
             tr(L"Krótkie zwiastuny ze sklepu zamiast statycznego tła, pobierane raz."), {}, settings_.steam_trailers});
-        add({Id::game_music, Control::toggle, tr(L"Muzyka z gier w tle"),
-            tr(L"Muzyka zaznaczonej gry zamiast muzyki Launchme. Pobierana raz; milknie, gdy film ma dźwięk."),
-            {}, settings_.game_music});
-        if (settings_.game_music) {
-            pageRow(Page::game_music, tr(L"Opcje muzyki z gier"), tr(L"Głośność, miejsce na dysku i yt-dlp."), percent(settings_.game_music_volume));
-        }
         pageRow(Page::videos, tr(L"Opcje filmów"),
                 settings_.steam_trailers ? std::wstring(tr(L"Opóźnienie, miejsce na zwiastuny i folder filmów.")) : std::wstring(tr(L"Opóźnienie i folder filmów.")),
                 std::to_wstring(video_delays[delay_index]) + L" s");
@@ -741,6 +694,44 @@ void Launcher::buildSettingsRows() {
             break;
         }
         if (settings_state_.at(Page::sound_themes)) { soundThemeRows(); break; }
+        if (settings_state_.at(Page::game_music)) {
+            add({Id::game_music_volume, Control::slider, tr(L"Głośność muzyki z gier"),
+                L"",
+                percent(settings_.game_music_volume), false, settings_.game_music_volume});
+            add({Id::game_music_normalize, Control::toggle, tr(L"Wyrównaj głośność muzyki z gier"),
+                tr(L"Każdy utwór gra podobnie głośno: ciche podgłaśnia, głośne ścisza (do 12 dB)."), {}, settings_.game_music_normalize});
+            {
+                const uint64_t used_bytes = game_music::cacheBytes(game_music::musicFolder(userConfigDirectory()));
+                std::wstring desc = tr(L"Limit cache pobranych utworów. Najdawniej odtwarzane znikają pierwsze.");
+                if (used_bytes > 0) {
+                    const uint64_t used_mb = std::max<uint64_t>(1, (used_bytes + 512 * 1024) / (1024 * 1024));
+                    desc += L" · " + std::wstring(tr(L"Zajęte")) + L": " + std::to_wstring(used_mb) + L" MB";
+                }
+                Row music_space{Id::game_music_space, Control::choice, tr(L"Miejsce na muzykę z gier"), std::move(desc)};
+                for (const int megabytes : game_music_spaces)
+                    music_space.choices.push_back({megabytes >= 1000 ? std::to_wstring(megabytes / 1000) + L" GB" : std::to_wstring(megabytes) + L" MB"});
+                music_space.choice = std::clamp(
+                    static_cast<int>(std::find(game_music_spaces.begin(), game_music_spaces.end(), settings_.game_music_space_mb) - game_music_spaces.begin()),
+                    0, static_cast<int>(game_music_spaces.size()) - 1);
+                music_space.value = music_space.choices[music_space.choice].label;
+                add(std::move(music_space));
+            }
+            const auto ytdlp = gameMusicYtDlpProgram();
+            if (!ytdlp.empty()) checkYtDlpVersion();
+            // Aktualizuj only when GitHub has a newer release (or it could not be told).
+            const bool outdated = game_music::ytDlpOutdated(ytdlp_version_, ytdlp_latest_);
+            std::wstring installed = tr(L"Zainstalowany: ") + ytdlp.wstring();
+            if (!ytdlp_version_.empty()) installed += L" · " + text_encoding::wideLenient(ytdlp_version_);
+            if (ytdlp_check_done_ && outdated && !ytdlp_latest_.empty()) installed += L" · " + std::wstring(tr(L"nowa: ")) + text_encoding::wideLenient(ytdlp_latest_);
+            Row ytdlp_row{Id::game_music_ytdlp, Control::action, L"yt-dlp (YouTube)",
+                ytdlp.empty() ? std::wstring(tr(L"Pełne utwory z YouTube (pobierane z GitHuba). Bez niego działa fallback iTunes (30 s)."))
+                              : std::move(installed),
+                ytdlp_busy_ ? tr(L"Pobieranie…") : ytdlp.empty() ? tr(L"Pobierz") :
+                !ytdlp_check_done_ ? tr(L"Sprawdzanie…") : outdated ? tr(L"Aktualizuj") : tr(L"Aktualny")};
+            ytdlp_row.locked = ytdlp_busy_;
+            add(std::move(ytdlp_row));
+            break;
+        }
         if (settings_state_.at(Page::sounds)) {
             // One set of interface sounds (or none), its volume with a mute that keeps it, and the moments it
             // plays at; the start sound is a file of its own.
@@ -775,7 +766,7 @@ void Launcher::buildSettingsRows() {
                 add({Id::ui_sound_moves, Control::toggle, tr(L"Przejście między elementami"), tr(L"Ruch po listach, półkach i menu."), {}, settings_.ui_sound_moves});
                 add({Id::ui_sound_menus, Control::toggle, tr(L"Otwieranie menu i powrót"), tr(L"Menu kontekstowe, szybkie menu i Wstecz."), {}, settings_.ui_sound_menus});
                 add({Id::ui_sound_launch, Control::toggle, tr(L"Uruchomienie gry"), L"", {}, settings_.ui_sound_launch});
-                add({Id::ui_sound_jingles, Control::toggle, tr(L"Start i wyłączenie"), tr(L"Krótkie melodie launchme w trybie TV. Własny dźwięk startu ma pierwszeństwo."), {}, settings_.ui_sound_jingles});
+                add({Id::ui_sound_jingles, Control::toggle, tr(L"Start i wyłączenie"), tr(L"Krótkie melodie Launchme w trybie TV. Własny dźwięk startu ma pierwszeństwo."), {}, settings_.ui_sound_jingles});
                 add({Id::ui_sound_keys, Control::toggle, tr(L"Klawiatura ekranowa"), tr(L"Litery, spacja, kasowanie i Gotowe."), {}, settings_.ui_sound_keys});
                 add({Id::toast_sound, Control::toggle, tr(L"Powiadomienia"), L"", {}, settings_.toast_sound != 0});
             }
@@ -826,6 +817,12 @@ void Launcher::buildSettingsRows() {
         theme.choices.push_back({tr(L"Własny plik…")});
         if (!settings_.music_path.empty()) { theme.choice = static_cast<int>(theme.choices.size()) - 1; theme.value = settings_.music_path.filename().wstring(); }
         add(std::move(theme));
+        add({Id::game_music, Control::toggle, tr(L"Muzyka z gier w tle"),
+            tr(L"Muzyka zaznaczonej gry zamiast muzyki Launchme. Pobierana raz; milknie, gdy film ma dźwięk."),
+            {}, settings_.game_music});
+        if (settings_.game_music) {
+            pageRow(Page::game_music, tr(L"Opcje muzyki z gier"), tr(L"Głośność, miejsce na dysku i yt-dlp."), percent(settings_.game_music_volume));
+        }
         // No value: one of its three sounds would read as the state of all of them.
         pageRow(Page::sounds, tr(L"Dźwięki interfejsu"), tr(L"Zestaw, głośność, powiadomienia i dźwięk startu."), L"");
         add({Id::sound_folder, Control::action, tr(L"Folder dźwięków"),
@@ -870,8 +867,8 @@ void Launcher::buildSettingsRows() {
         if (settings_state_.at(Page::fps_limiter)) {
             {
                 static constexpr std::array<const wchar_t*, 3> fps{trKey(L"Wyłączony"), trKey(L"Średnie FPS"), trKey(L"FPS i 1% low")};
-                section(tr(L"Widget FPS"));
-                choiceRow(Id::game_fps, tr(L"Widget FPS gry"),
+                section(tr(L"Licznik FPS"));
+                choiceRow(Id::game_fps, tr(L"Licznik FPS gry"),
 #if defined(_WIN32)
                           tr(L"Pomiar PresentMon / ETW (wymaga uprawnień wydajności)."),
 #elif defined(__APPLE__)
@@ -896,7 +893,7 @@ void Launcher::buildSettingsRows() {
                 default: break;
                 }
                 add({Id::fps_frametime, Control::toggle, tr(L"Czas klatki (ms)"),
-                    tr(L"Średni czas klatki w ms w kaflu i widgecie."),
+                    tr(L"Średni czas klatki w ms w kaflu FPS i na ekranie gry."),
                     {}, settings_.fps_frametime});
                 if (settings_.fps_frametime)
                     add({Id::fps_frametime_spike, Control::toggle, tr(L"Skoki czasu klatki (max ms)"),
@@ -906,8 +903,8 @@ void Launcher::buildSettingsRows() {
                     tr(L"Wykres ostatnich 6 sekund w kaflu FPS i nakładce."), {}, settings_.fps_graph});
             }
             // What the widget over the game shows. Each switch only shows or hides a line: measuring starts when a line needs it.
-            section(tr(L"Widget na ekranie gry"));
-            add({Id::hud_enabled, Control::toggle, tr(L"Widget w grze"),
+            section(tr(L"Wskaźniki na ekranie gry"));
+            add({Id::hud_enabled, Control::toggle, tr(L"Wskaźniki w grze"),
 #ifdef _WIN32
                 tr(L"Wyświetla wybrane parametry na ekranie gry."), {}, settings_.hud_enabled});
 #else
@@ -942,14 +939,14 @@ void Launcher::buildSettingsRows() {
             }
             {
                 static constexpr std::array<const wchar_t*, 2> layouts{trKey(L"Lista (pionowo)"), trKey(L"Pasek (w jednej linii)")};
-                choiceRow(Id::hud_layout, tr(L"Układ widgetu"),
+                choiceRow(Id::hud_layout, tr(L"Układ wskaźników"),
                           tr(L"Pionowa lista w rogu lub kompaktowy pasek w jednej linii."),
                           layouts, settings_.hud_layout);
                 add({Id::hud_label_colors, Control::toggle, tr(L"Kolorowe etykiety"),
                     tr(L"Osobne kolory etykiet FPS, CPU, GPU, RAM i VRAM."), {}, settings_.hud_label_colors});
                 const int percent = std::clamp(settings_.hud_size, 50, 100);
-                add({Id::hud_size, Control::slider, tr(L"Rozmiar widgetu"),
-                    tr(L"Skala okna widgetu na ekranie gry (50–100%)."),
+                add({Id::hud_size, Control::slider, tr(L"Rozmiar wskaźników"),
+                    tr(L"Skala wskaźników na ekranie gry (50–100%)."),
                     std::to_wstring(percent) + L"%", false, (percent - 50) / 50.0f});
 #ifdef _WIN32
                 static constexpr std::array<const wchar_t*, 2> sources{trKey(L"Automatycznie (Afterburner, gdy działa)"), trKey(L"Tylko czujniki Windows")};
@@ -993,7 +990,7 @@ void Launcher::buildSettingsRows() {
 #endif
 #ifdef _WIN32
                 add({Id::fps_badges, Control::toggle, tr(L"Plakietki limitera"),
-                    tr(L"Pokazuje LIMIT i aktywny tryb na widgecie w grze."), {}, settings_.fps_badges});
+                    tr(L"Pokazuje LIMIT i aktywny tryb przy wskaźnikach w grze."), {}, settings_.fps_badges});
                 add({Id::fps_limit_precise, Control::toggle, tr(L"Dokładne wygładzanie"),
                     tr(L"Aktywne czekanie ostatnich milisekund — najrówniejsze klatki kosztem CPU."),
                     {}, settings_.fps_limit_precise});
@@ -1117,10 +1114,17 @@ void Launcher::buildSettingsRows() {
                 choiceRow(Id::two_pads_library, tr(L"Gdzie ją pokazać"), tr(L"Na ekranie głównym albo jako otwarta biblioteka (tryb TV)."),
                           places, settings_.two_pads_library ? 1 : 0);
         }
-        section(tr(L"Sterowanie i nakładka"));
+        section(tr(L"Kontrolery"));
         add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
             tr(L"Lewa gałka: ruch, R2: klik, L2: wstecz."),
             {}, settings_.pad_cursor});
+        add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
+            tr(L"Obsługa HID dla Steam Controllera (2026), gdy Steam nie działa."), {},
+            settings_.steam_controller});
+        pageRow(Page::dualsense, L"DualSense",
+                tr(L"Bluetooth, głośnik, haptyka, mikrofon i mody DSX."),
+                dualSensePageSummary());
+        section(tr(L"W grze"));
 #ifndef _WIN32
         add({Id::guide_overlay, Control::toggle, tr(L"Guide wraca z gry"),
             tr(L"Guide lub PS w trakcie gry pokazuje Launchme."),
@@ -1136,16 +1140,22 @@ void Launcher::buildSettingsRows() {
             choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
                       tr(L"Guide / PS lub kombinacja przycisków otwierająca nakładkę."),
                       overlay_pads, static_cast<int>(settings_.overlay_pad));
-            choiceRow(Id::overlay_style, tr(L"Styl nakładki"),
-                      tr(L"Kółka albo szklany pasek z FPS."),
-                      overlay_styles, static_cast<int>(settings_.overlay_style));
-            choiceRow(Id::device_menu, tr(L"Menu kontrolerów i dźwięku"),
-                      tr(L"Małe nad paskiem albo na pełnym ekranie."),
-                      device_menus, static_cast<int>(settings_.device_menu));
             add({Id::overlay_studio, Control::action, tr(L"Wygląd nakładki"),
-                 tr(L"Styl i skróty nakładki z podglądem, w Dostosuj wygląd."), tr(L"Dostosuj")});
+                 tr(L"Styl paska i panelu z podglądem na żywo."), tr(L"Dostosuj")});
         }
 #endif
+        pageRow(Page::fps_limiter, tr(L"FPS i limiter"),
+                tr(L"Licznik FPS, wykres czasu klatek i limiter klatek."),
+                settings_.fps_limiter && settings_.fps_limit ? std::to_wstring(settings_.fps_limit) + L" FPS" :
+                settings_.game_fps ? std::wstring(tr(L"Licznik włączony")) : std::wstring(tr(L"Wyłączony")));
+        add({Id::quick_resume, Control::toggle, tr(L"Szybkie wznawianie"),
+            tr(L"Wstrzymaj grę w jej menu i wróć później (gry online mogą się rozłączyć)."), {}, settings_.quick_resume});
+#ifdef __APPLE__
+        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Domyślna akcja gry."),
+#else
+        pageRow(Page::launching, tr(L"Uruchamianie i mody"), tr(L"Domyślna akcja gry oraz mody gier."),
+#endif
+                tr(accept_actions[std::clamp(static_cast<size_t>(settings_.accept_action), size_t{0}, accept_actions.size() - 1)]));
         // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).
         add({Id::discord_program, Control::action, tr(L"Discord w Widżetach"),
              settings_.discord_program.empty() ? std::wstring(tr(L"Domyślny Discord lub inny klient (np. Vesktop, Legcord)."))
@@ -1154,32 +1164,21 @@ void Launcher::buildSettingsRows() {
         if (!settings_.discord_program.empty())
             add({Id::discord_program_reset, Control::action, tr(L"Discord w Widżetach: zwykły Discord"),
                  tr(L"Kafel znów otwiera Discorda, PTB lub Canary."), tr(L"Przywróć")});
-        section(tr(L"Granie i wydajność"));
-#ifdef __APPLE__
-        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Domyślna akcja gry."),
-#else
-        pageRow(Page::launching, tr(L"Uruchamianie i mody"), tr(L"Domyślna akcja gry oraz mody gier."),
-#endif
-                tr(accept_actions[std::clamp(static_cast<size_t>(settings_.accept_action), size_t{0}, accept_actions.size() - 1)]));
-        pageRow(Page::fps_limiter, tr(L"FPS i limiter"),
-                tr(L"Widget FPS, wykres czasu klatek i limiter klatek."),
-                settings_.fps_limiter && settings_.fps_limit ? std::to_wstring(settings_.fps_limit) + L" FPS" :
-                settings_.game_fps ? std::wstring(tr(L"Widget włączony")) : std::wstring(tr(L"Wyłączony")));
-        add({Id::quick_resume, Control::toggle, tr(L"Szybkie wznawianie"),
-            tr(L"Wstrzymaj grę w jej menu i wróć później (gry online mogą się rozłączyć)."), {}, settings_.quick_resume});
-        section(tr(L"Zaawansowane"));
-        add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
-            tr(L"Obsługa HID dla Steam Controllera (2026), gdy Steam nie działa."), {},
-            settings_.steam_controller});
-        pageRow(Page::dualsense, L"DualSense",
-                tr(L"Bluetooth, głośnik, haptyka, mikrofon i mody DSX."),
-                dualSensePageSummary());
         break;
     }
     case settings_ui::Category::plugins:
         pluginSettingsRows();
         break;
     case settings_ui::Category::companion:
+        if (settings_state_.at(Page::phone)) { phoneSettingsRows(); break; }
+        if (!settings_state_.subpage()) { // What comes to the player by itself, before her.
+            section(tr(L"Glance i telefon"));
+            add({Id::glance, Control::toggle, L"Glance",
+                settings_.handheld_mode ? tr(L"Nowości i premiery. W trybie handhelda otwierasz przyciskiem R2/RT albo klawiszem G.")
+                                        : tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
+            if (profileAllows(profiles::Action::phone))
+                pageRow(Page::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), settings_.phone ? tr(L"Włączone") : tr(L"Wyłączone"));
+        }
         companionOllamaLook(); // Its models and memory, when that page is open.
         companionAssetsCheck(); // What "Zaktualizuj" can offer: companion-assets.json, once a run.
         for (auto& row : companionSettingsRows()) add(std::move(row)); // Her rows bring their own sections.
@@ -1219,7 +1218,6 @@ void Launcher::buildSettingsRows() {
                 {}, settings_.background_yield});
             break;
         }
-        if (settings_state_.at(Page::phone)) { phoneSettingsRows(); break; }
         if (settings_state_.at(Page::achievements)) { achievementSettingsRows(); break; }
         if (settings_state_.at(Page::sunshine)) {
             add({Id::sunshine_enabled, Control::toggle, tr(L"Integracja Sunshine / Apollo"),
@@ -1282,22 +1280,6 @@ void Launcher::buildSettingsRows() {
             add({Id::notifications_dnd, Control::toggle, tr(L"Nie przeszkadzać podczas gry"),
                 tr(L"W trakcie gry powiadomienia trafiają po cichu do Centrum powiadomień."),
                 {}, settings_.notifications_dnd});
-            pageRow(Page::achievements, tr(L"Osiągnięcia"), tr(L"Karta nad grą, jej miejsce i dźwięk, źródła oraz trwała kopia zdobytych."),
-                    settings_.achievement_cards ? tr(L"Włączone") : tr(L"Wyłączone"));
-            break;
-        }
-        if (settings_state_.at(Page::system_remote)) {
-            if (profileAllows(profiles::Action::phone))
-                pageRow(Page::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), settings_.phone ? tr(L"Włączone") : tr(L"Wyłączone"));
-            pageRow(Page::sunshine, L"Sunshine / Apollo", tr(L"Granie na innym urządzeniu przez Moonlight."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone"));
-            break;
-        }
-        if (settings_state_.at(Page::system_features)) {
-            add({Id::glance, Control::toggle, L"Glance",
-                tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
-            add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
-                tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
-                {}, settings_.store_hub});
             break;
         }
         if (settings_state_.at(Page::system_help)) {
@@ -1329,7 +1311,7 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::system_updates, tr(L"Aktualizacje"), {}, diagnostics::version());
         add(storageSummaryRow());
         {
-            Row limit{Id::download_limit, Control::choice, tr(L"Limit prędkości pobierania"), tr(L"Gry i narzędzia pobierane przez launchme, razem. Steam ma własny limit w swoich ustawieniach.")};
+            Row limit{Id::download_limit, Control::choice, tr(L"Limit prędkości pobierania"), tr(L"Gry i narzędzia pobierane przez Launchme, razem. Steam ma własny limit w swoich ustawieniach.")};
             limit.choice = 0;
             for (size_t i = 0; i < download_limits.size(); ++i) {
                 limit.choices.push_back({download_limits[i] ? std::to_wstring(download_limits[i]) + L" MB/s" : std::wstring(tr(L"Bez limitu"))});
@@ -1339,10 +1321,14 @@ void Launcher::buildSettingsRows() {
             add(std::move(limit));
         }
         pageRow(Page::system_window, tr(L"Uruchamianie i okno"), {}, {});
-        pageRow(Page::system_notifications, tr(L"Powiadomienia i osiągnięcia"), {}, {});
+        pageRow(Page::system_notifications, tr(L"Powiadomienia"), {}, {});
+        pageRow(Page::achievements, tr(L"Osiągnięcia"), tr(L"Karta nad grą, jej miejsce i dźwięk, źródła oraz trwała kopia zdobytych."),
+                settings_.achievement_cards ? tr(L"Włączone") : tr(L"Wyłączone"));
         pageRow(Page::performance, tr(L"Wydajność"), tr(L"Pamięć, efekty i praca w tle."), {});
-        pageRow(Page::system_remote, tr(L"Dostęp zdalny"), tr(L"Telefon"), L"Sunshine / Apollo");
-        pageRow(Page::system_features, tr(L"Integracje"), L"Glance", tr(L"Sklepy"));
+        add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
+            tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
+            {}, settings_.store_hub});
+        pageRow(Page::sunshine, L"Sunshine / Apollo", tr(L"Granie na innym urządzeniu przez Moonlight."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone"));
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
                 tr(L"Ustawienia, biblioteka i grafiki; także import z Playnite."),
                 transfer_.restart_ready ? std::wstring(tr(L"Import gotowy")) : std::wstring{});

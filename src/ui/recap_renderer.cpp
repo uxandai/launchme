@@ -414,7 +414,7 @@ void Renderer::drawRecap() {
     const auto stage = box(layout.stage());
     if (state->scenes.empty()) {
         textLine(tr(L"Jeszcze nie ma czego podsumować"), 40, viewport_.height * 0.5f - 18, viewport_.width - 80, profile_value_font_.Get(), white, DWRITE_TEXT_ALIGNMENT_CENTER);
-        textLine(tr(L"Pograj z launchme choć godzinę, a zrobi się z tego film."), 40, viewport_.height * 0.5f + 26, viewport_.width - 80, profile_body_font_.Get(), gray(0.70f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(tr(L"Pograj z Launchme choć godzinę, a zrobi się z tego film."), 40, viewport_.height * 0.5f + 26, viewport_.width - 80, profile_body_font_.Get(), gray(0.70f), DWRITE_TEXT_ALIGNMENT_CENTER);
     } else {
         ComPtr<ID2D1RoundedRectangleGeometry> frame;
         ComPtr<ID2D1Layer> round;

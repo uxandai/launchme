@@ -76,14 +76,14 @@ std::wstring Launcher::steamSyncStatus() const {
         if (steam_sync_error_ == "account-changed") return tr(L"W Steam zalogowane jest inne konto. Zmiany pozostają w kolejce.");
         if (steam_sync_error_ == "privacy-unavailable") return tr(L"Steam nie wczytał jeszcze prywatności gier. Zmiany pozostają w kolejce.");
         if (steam_sync_error_ == "unsupported" || steam_sync_error_ == "invalid-reply")
-            return tr(L"Ta wersja Steam nie przyjmuje zmian z launchme. Zmiany pozostają w kolejce.");
+            return tr(L"Ta wersja Steam nie przyjmuje zmian z Launchme. Zmiany pozostają w kolejce.");
         return tr(L"Steam nie potwierdził zapisu. Zmiany pozostają w kolejce.");
     }
     if (!steam_sync::pending(library_state_, account_).empty()) return tr(L"Oczekiwanie na zapis w Steam…");
     if (steam_sync_snapshot_ && steam_sync_snapshot_->account == account_) {
         if (steam_sync_cloud_pending_) return tr(L"Zapisano w Steam. Oczekiwanie na chmurę.");
         return steam_sync::unsyncedCount(library_state_, account_)
-            ? tr(L"Połączono ze Steam. Zmiany gier, których Steam nie zna (np. usunięte dema), zostają tylko w launchme.")
+            ? tr(L"Połączono ze Steam. Zmiany gier, których Steam nie zna (np. usunięte dema), zostają tylko w Launchme.")
             : tr(L"Połączono ze Steam");
     }
     return tr(L"Oczekiwanie na Steam…");

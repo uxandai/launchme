@@ -78,7 +78,7 @@ void Launcher::musicTabLoad() {
     if (file.empty()) {
         ui.music_title = tr(L"Brak ścieżki");
         ui.music_origin = settings_.game_music ? tr(L"Wyszukaj poniżej albo wklej link z YouTube.")
-                                               : tr(L"Muzyka z gier w tle jest wyłączona (Ustawienia → Media i dane).");
+                                               : tr(L"Muzyka z gier w tle jest wyłączona (Ustawienia → Dźwięk).");
         return;
     }
     ui.music_has = true;
