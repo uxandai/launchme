@@ -1,4 +1,4 @@
-// Settings → Dźwięk and Kontrolery: the device service (src/platform/device_service.cpp) runs while
+// Settings → Dźwięk and Tryb gry (its pads): the device service (src/platform/device_service.cpp) runs while
 // one of them is shown; its snapshots fill the source tiles, the Bluetooth audio rows and the
 // controller gallery. The devices screen (quick bar) takes the service over while it is open.
 #include "launcher.hpp"
@@ -14,7 +14,7 @@ using namespace settings_ui;
 std::optional<devices::Panel> Launcher::settingsDevicePanel() const {
     if (!settingsOpen() || settings_state_.subpage()) return {};
     if (settings_state_.category == static_cast<int>(settings_ui::Category::audio)) return devices::Panel::sound;
-    if (settings_state_.category == static_cast<int>(settings_ui::Category::controllers)) return devices::Panel::controllers;
+    if (settings_state_.category == static_cast<int>(settings_ui::Category::gaming)) return devices::Panel::controllers;
     return {};
 }
 

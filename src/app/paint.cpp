@@ -66,15 +66,7 @@ void Launcher::paint(bool overlay) {
         context.boot_video_alpha = boot_video_alpha_;
         context.boot_video_fill = settings_.boot_video_fill;
     }
-    context.fps_widget = settings_.game_fps;
-    context.fps_graph = settings_.fps_graph;
-    context.fps_frametime = settings_.fps_frametime;
-    context.fps_frametime_spike = settings_.fps_frametime_spike;
-    context.hud_layout = settings_.hud_layout;
-    context.hud_label_colors = settings_.hud_label_colors;
-    context.hud_scale = settings_.hud_size / 100.0f;
-    context.hud_pins = settings_.hud_pins;
-    context.fps_low = settings_.game_fps_low;
+    hudContext(context);
     context.game_fps = overlay_snapshot_.fps;
     if (profiler_.overlay()) {
         context.performance = profiler_.label(refresh_hz_, target_hz_);
@@ -687,6 +679,11 @@ void Launcher::paint(bool overlay) {
         context.prompt_body = installed
             ? tr(L"Obsługa jest zainstalowana: włącz pełną haptykę, adaptacyjne triggery i głośnik kontrolera bez kabla.")
             : tr(L"Doinstaluj pełną haptykę, adaptacyjne triggery i głośnik kontrolera bez kabla. Wymaga sterowników systemowych.");
+    }
+    if (exit_prompt_ && prompt_kind_ == PromptKind::fullscreen) { // fullscreen.cpp; Esc is "Później".
+        context.prompt_question = std::wstring(tr(L"Nakładka i licznik nie pokażą się w tej grze"));
+        context.prompt_labels = {tr(L"Napraw"), tr(L"Później"), tr(L"Nie pytaj ponownie")};
+        context.prompt_body = libraryGameName(fullscreen_games_.asked) + L" · " + tr(L"Ustaw w niej tryb bez ramek albo włącz tu optymalizacje pełnego ekranu Windows (od następnego startu).");
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::move_videos) {
         const auto megabytes = std::to_wstring((video_move_bytes_ + 512 * 1024) / (1024 * 1024));

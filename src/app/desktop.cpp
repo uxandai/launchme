@@ -140,19 +140,23 @@ void Launcher::buildDesktopSidebar() {
         return entry;
     };
     size_t all = 0, all_installed = 0;
-    struct RecentPick { const Game* game; uint64_t install_rank; };
+    struct RecentPick { const Game* game; uint64_t install_rank; int session; }; // session: 2 in play, 1 suspended, 0 neither.
     std::vector<RecentPick> played;
     for (const auto& game : grouped_library_) {
         if (!shown(game)) continue;
         ++all;
         if (game.installed) ++all_installed;
         const uint64_t rank = completedInstallRank(game);
-        if ((game.last_played != 0 || rank > 0) && !recentHidden(game)) played.push_back({&game, rank});
+        const auto* session = tileSession(game);
+        const int state = !session ? 0 : session->frozen() ? 1 : session->running() ? 2 : 0;
+        if (state || ((game.last_played != 0 || rank > 0) && !recentHidden(game))) played.push_back({&game, rank, state});
     }
-    // Ostatnio grane: the last three played (or freshly installed this session), as shortcuts (and Kontynuuj grę above Wszystkie gry).
+    // Ostatnio grane: the games in play and suspended, then the last played (or freshly installed this session): three
+    // shortcuts (and Kontynuuj grę, or Wróć do gry, above Wszystkie gry).
     const size_t recent_count = std::min<size_t>(3, played.size());
     std::partial_sort(played.begin(), played.begin() + static_cast<std::ptrdiff_t>(recent_count), played.end(),
                       [](const RecentPick& a, const RecentPick& b) {
+                          if (a.session != b.session) return a.session > b.session;
                           if (a.install_rank != b.install_rank) return a.install_rank > b.install_rank;
                           return a.game->last_played > b.game->last_played;
                       });
@@ -1008,6 +1012,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
         const auto where = activePlatformName(game);
         tile.detail = (where.empty() ? std::wstring{} : where + L" · ") + (game.last_played ? playedWhen(game.last_played) : std::wstring(tr(L"Zainstalowana")));
         tile.installed = game.installed || game.kind == GameKind::nonsteam;
+        if (const auto* session = tileSession(game); session && (session->frozen() || session->running())) view.continue_session = true;
         view.continue_tiles.push_back(std::move(tile));
     }
     view.quick = desktop_quick_;

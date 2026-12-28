@@ -2,6 +2,9 @@
 #include "../src/model/frozen_games.hpp"
 #include "../src/platform/game_activity.hpp"
 #include "../src/platform/process_freeze.hpp"
+#include "../src/platform/game_pause.hpp"
+#include "../src/model/suspended_memory.hpp"
+#include "../src/platform/game_memory.hpp"
 #include "../src/platform/atomic_file.hpp"
 #include <Windows.h>
 #ifndef _WIN32
@@ -263,6 +266,39 @@ int realSuspension() {
     // A stale creation time is a different process: never suspended, reported gone.
     auto reused = processes; reused[0].created += 1;
     if (process_freeze::suspend(reused) != process_freeze::Result::gone || process_freeze::alive(reused)) return 29;
+    // Its memory leaves RAM while it is suspended, and it goes on as before.
+    if (process_freeze::suspend(processes) != process_freeze::Result::ok) return 32;
+    const auto in_ram = process_freeze::memory(processes);
+    if (!in_ram || !process_freeze::trim(processes) || process_freeze::memory(processes) * 2 > in_ram) return 33;
+    if (process_freeze::memory(reused) || process_freeze::trim(reused)) return 34;
+    if (process_freeze::resume(processes) != process_freeze::Result::ok) return 35;
+    const auto runs = [&](int within) {
+        const auto before = counted();
+        for (int i = 0; i < within / 10; ++i) { Sleep(10); if (counted() != before) return true; }
+        return false;
+    };
+    if (!runs(1000)) return 36;
+    // Held under the overlay: it stands, runs for a moment now and then unless a button is down, and goes on at the end.
+    const auto journal = std::filesystem::temp_directory_path() / (L"launchme-pause-" + std::to_wstring(GetCurrentProcessId()) + L".txt");
+    {
+        game_pause::Request request{processes[0], nullptr, nullptr, journal, 300};
+        auto pause = game_pause::begin(request);
+        if (!pause) return 37;
+        for (int i = 0; i < 300 && !pause->holding(); ++i) Sleep(10);
+        if (!pause->holding() || !std::filesystem::exists(journal)) return 38;
+        Sleep(50);
+        if (runs(700)) return 39; // The pad is held until said otherwise.
+        pause->padHeld(false);
+        if (!runs(1500)) return 63;
+        pause.reset();
+        if (!runs(1000) || std::filesystem::exists(journal)) return 64;
+    }
+    // One left standing by a launcher that ended goes on at the next start.
+    if (process_freeze::suspend(processes) != process_freeze::Result::ok || !process_freeze::save(journal, {{"overlay", processes}})) return 65;
+    Sleep(50);
+    if (runs(200)) return 66;
+    game_pause::recover(journal);
+    if (!runs(1000) || std::filesystem::exists(journal)) return 67;
     // "Zamknij grę" also ends a suspended process.
     if (process_freeze::suspend(processes) != process_freeze::Result::ok ||
         process_freeze::terminate(processes) != process_freeze::Result::ok ||
@@ -687,6 +723,18 @@ int main(int argc, char** arguments) {
     if (argc == 3 && std::wstring(argv[1]) == L"--child") return child(argv[2]);
     if (argc >= 2 && std::wstring(argv[1]) == L"--idle") return idle();
 #endif
+    {
+        using suspended_memory::toDisk;
+        constexpr uint64_t gb = 1ull << 30;
+        if (!toDisk({}, 0).empty() || toDisk({2 * gb, 3 * gb}, 0) != std::vector<size_t>{0, 1}) return 190;
+        if (!toDisk({2 * gb, 3 * gb}, 8 * gb).empty() || toDisk({2 * gb, 3 * gb}, 4 * gb) != std::vector<size_t>{0}) return 191;
+        if (toDisk({10 << 20, 6 * gb}, 4 * gb) != std::vector<size_t>{1}) return 192;
+        using game_memory::Usage;
+        if (game_memory::counterProcess(L"pid_1234_luid_0x00000000_0x0000D1B2_phys_0") != 1234 || game_memory::counterProcess(L"pid_") || game_memory::counterProcess(L"luid_1_") || game_memory::counterProcess(L"pid_99999999999_x")) return 193;
+        if (game_memory::worthClosing({Usage{0, 2 * gb}, Usage{0, 5 * gb}}, {15 * gb, 16 * gb}) != 1 || game_memory::worthClosing({Usage{0, 5 * gb}}, {8 * gb, 16 * gb}) != -1 ||
+            game_memory::worthClosing({Usage{0, gb / 2}}, {16 * gb, 16 * gb}) != -1 || game_memory::worthClosing({Usage{0, 5 * gb}}, {}) != -1) return 194;
+        if (game_memory::of({{}, {}}).size() != 2) return 195; // One already moved is left alone.
+    }
     GameSession pending(100);
     {
         GameSession clock;

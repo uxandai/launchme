@@ -1,6 +1,7 @@
 // Drawer dashboard: clock header and the Steam friends / Discord / CPU / GPU tiles.
 #include "renderer.hpp"
 #include "friends_layout.hpp"
+#include "hud_internal.hpp"
 #include "power_menu.hpp"
 
 #include <d2d1helper.h>
@@ -14,16 +15,9 @@ namespace dashboard = friends_layout::dashboard;
 
 namespace {
 using palette::gray;
+using namespace hud_detail;
 bool online(const FriendInfo& person) { return person.status > 0 || !person.game.empty(); }
 constexpr float tile_padding = 20.0f;
-constexpr int hot_celsius = 85; // Shown in the soft warning red used for destructive actions.
-std::wstring fpsNumber(double value) { return value > 0 ? std::to_wstring(static_cast<int>(std::lround(value))) : L"-"; }
-std::wstring frametimeNumber(double ms) {
-    if (!(ms > 0)) return L"-";
-    wchar_t buf[32]{};
-    swprintf_s(buf, L"%.1f", std::clamp(ms, 0.0, 999.9));
-    return buf;
-}
 const wchar_t* fpsStatus(game_fps::Status value) {
     switch (value) {
     case game_fps::Status::denied: return tr(L"Brak uprawnień ETW");
@@ -462,167 +456,6 @@ void Renderer::drawMediaTile(const friends_layout::Rect& r, bool wide, bool focu
     text(title, left, foot + 64, inner, 24, friend_status_font_.Get(), gray(0.70f));
     text(value, left, foot + 89, inner, media.artist.empty() ? 56.0f : 32.0f, tile_value_font_.Get(), gray(0.97f));
     if (!media.artist.empty()) text(media.artist, left, foot + 126, inner, 22, toast_sub_font_.Get(), gray(0.58f));
-}
-
-void Renderer::drawFrameGraph(float x, float y, float width, float height, const std::vector<float>& frame_ms) {
-    if (frame_ms.size() < 2) return;
-    // A fixed scale from the typical frame (2.5x its median, in steps of 5 ms): a spike runs to the top and is
-    // clipped there, instead of the whole curve shrinking each time one comes.
-    std::vector<float> sorted;
-    for (const float value : frame_ms) if (value > 0) sorted.push_back(value);
-    if (sorted.empty()) return;
-    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
-    const float median = sorted[sorted.size() / 2];
-    const float top = std::clamp(std::ceil(median * 2.5f / 5.0f) * 5.0f, 20.0f, 100.0f);
-    brush(gray(1, 0.06f));
-    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + width, y + height), 4, 4), solid_.Get());
-    const float step = width / static_cast<float>(frame_ms.size() - 1);
-    const auto point = [&](size_t i) {
-        return D2D1::Point2F(x + step * static_cast<float>(i), y + height - height * std::min(frame_ms[i], top) / top);
-    };
-    for (size_t i = 1; i < frame_ms.size(); ++i) {
-        if (frame_ms[i] <= 0 || frame_ms[i - 1] <= 0) continue;
-        brush(std::max(frame_ms[i], frame_ms[i - 1]) > 33.3f ? palette::danger() : uiAccent(0.95f));
-        target_->DrawLine(point(i - 1), point(i), solid_.Get(), 1.6f);
-    }
-}
-
-bool Renderer::paintHud(const ViewContext& context) {
-    PAINTSTRUCT ps{}; BeginPaint(hwnd_, &ps);
-    bool painted = false;
-    if (createTarget()) {
-        updateViewport();
-        context_ = &context;
-        target_->BeginDraw();
-        const float scale = std::clamp(context.hud_scale, 0.5f, 1.0f); // AppSettings::hud_size; 1 is the largest.
-        target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale * scale, viewport_.scale * scale));
-        target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        target_->Clear(D2D1::ColorF(0, 0, 0, 0));
-        struct Line { std::wstring label, value; bool hot = false; bool graph = false; std::string id;
-                    bool graph_ready = false; std::wstring reserve; }; // graph: the slot is kept; reserve: the widest value, so nothing moves.
-        std::vector<Line> lines;
-        // A fixed order, whatever order they were switched on in.
-        for (const char* id_text : {"fps", "cpu", "gpu", "ram", "vram"}) {
-            const std::string id = id_text;
-            if (std::find(context.hud_pins.begin(), context.hud_pins.end(), id) == context.hud_pins.end()) continue;
-            if (id == "ram") {
-                lines.push_back({L"RAM", sensors::formatMemory(context.dashboard.sensors.ram_used, context.dashboard.sensors.ram_total), false, false, id, false, L"88 / 88 GB"});
-            } else if (id == "vram") {
-                lines.push_back({L"VRAM", sensors::formatMemory(context.dashboard.sensors.vram_used, context.dashboard.sensors.vram_total), false, false, id, false, L"88 / 88 GB"});
-            } else if (id == "fps" && context.fps_widget) {
-                const auto& reading = context.game_fps;
-                const bool ready = reading.status == game_fps::Status::ready;
-                Line line{L"FPS", ready ? fpsNumber(reading.fps) : std::wstring(L"-")};
-                if (ready && context.fps_low && reading.low > 0) line.value += L"   1% " + fpsNumber(reading.low);
-                const bool graph_here = context.fps_graph && !context.fps_frametime;
-                line.graph = graph_here; // The curve appears a few seconds into the game: its place is there from the start.
-                line.graph_ready = graph_here && ready;
-                line.reserve = context.fps_low ? L"888   1% 888" : L"888";
-                line.id = id;
-                lines.push_back(std::move(line));
-                if (context.fps_frametime) {
-                    const double ms = reading.frametime_ms > 0 ? reading.frametime_ms : (reading.fps > 0 ? 1000.0 / reading.fps : 0.0);
-                    std::wstring ft_val = ready && ms > 0 ? frametimeNumber(ms) + L" ms" : std::wstring(L"-");
-                    if (ready && context.fps_frametime_spike && reading.frametime_max_ms > 0)
-                        ft_val += L"   max " + frametimeNumber(reading.frametime_max_ms);
-                    const bool hitch = ready && std::max(ms, context.fps_frametime_spike ? reading.frametime_max_ms : 0.0) > 33.3;
-                    lines.push_back({L"FT", std::move(ft_val), hitch, context.fps_graph, "ft",
-                                     context.fps_graph && ready,
-                                     context.fps_frametime_spike ? L"88.8 ms   max 88.8" : L"88.8 ms"});
-                }
-            } else if (id == "cpu" || id == "gpu") {
-                const auto celsius = id == "cpu" ? context.dashboard.sensors.cpu : context.dashboard.sensors.gpu;
-                lines.push_back({id == "cpu" ? L"CPU" : L"GPU", sensors::format(celsius), celsius && *celsius >= hot_celsius, false, id, false, L"888 °C"});
-            }
-        }
-        if (!lines.empty() || !context.hud_badges.empty()) {
-            const float x = 24 / scale, y = 24 / scale;
-            // Chips like the button prompts: a light pill with the label (LIMIT 60, SMOOTH).
-            const auto chipWidth = [&](const std::wstring& badge) { return textAdvance(badge, friend_section_font_.Get()) + 18; };
-            const auto drawChip = [&](const std::wstring& badge, float left, float center, float width) {
-                drawKeyCap(D2D1::RectF(left, center - 11.5f, left + width, center + 11.5f), 1.0f);
-                textLine(badge, left, center, width, friend_section_font_.Get(), keyCapInk(1.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
-            };
-            const auto labelInk = [&](const Line& line) -> D2D1_COLOR_F {
-                if (!context.hud_label_colors) return gray(0.70f);
-                if (line.id == "fps") return D2D1::ColorF(0.46f, 0.88f, 0.56f);
-                if (line.id == "ft") return D2D1::ColorF(0.38f, 0.86f, 0.88f);
-                if (line.id == "cpu") return D2D1::ColorF(0.46f, 0.71f, 1.0f);
-                if (line.id == "gpu") return D2D1::ColorF(0.74f, 0.58f, 1.0f);
-                if (line.id == "ram") return D2D1::ColorF(1.0f, 0.75f, 0.38f);
-                return D2D1::ColorF(1.0f, 0.56f, 0.76f);
-            };
-            if (context.hud_layout == 1) {
-                // A strip: one line, the items apart by a wide gap, the chips last.
-                constexpr float pad = 14, row = 30, gap = 24, label_gap = 8, graph_width = 120, graph_height = 24, chip_gap = 8;
-                struct Cell { float label, value; };
-                std::vector<Cell> cells;
-                float width = 2 * pad;
-                for (size_t i = 0; i < lines.size(); ++i) {
-                    const auto& line = lines[i];
-                    cells.push_back({textAdvance(line.label, friend_status_font_.Get()) + 6, std::max(textAdvance(line.value, friend_status_font_.Get()), textAdvance(line.reserve, friend_status_font_.Get())) + 6});
-                    width += cells.back().label + label_gap + cells.back().value + (line.graph ? 10 + graph_width : 0) + (i ? gap : 0);
-                }
-                for (size_t i = 0; i < context.hud_badges.size(); ++i)
-                    width += chipWidth(context.hud_badges[i]) + (i || !lines.empty() ? (i ? chip_gap : gap) : 0);
-                brush(D2D1::ColorF(0.04f, 0.045f, 0.05f, 0.62f));
-                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + width, y + row + 14), 12, 12), solid_.Get());
-                const float center = y + (row + 14) * 0.5f;
-                float left = x + pad;
-                for (size_t i = 0; i < lines.size(); ++i) {
-                    const auto& line = lines[i];
-                    if (i) left += gap;
-                    textLine(line.label, left, center, cells[i].label, friend_status_font_.Get(), labelInk(line)); // Cap-centred on the strip's line, like the chips.
-                    left += cells[i].label + label_gap;
-                    textLine(line.value, left, center, cells[i].value, friend_status_font_.Get(), line.hot ? palette::danger() : gray(0.97f));
-                    left += cells[i].value;
-                    if (line.graph) { left += 10; if (line.graph_ready) drawFrameGraph(left, center - graph_height * 0.5f, graph_width, graph_height, context.game_fps.graph); left += graph_width; }
-                }
-                for (size_t i = 0; i < context.hud_badges.size(); ++i) {
-                    if (i || !lines.empty()) left += i ? chip_gap : gap;
-                    const float chip = chipWidth(context.hud_badges[i]);
-                    drawChip(context.hud_badges[i], left, center, chip);
-                    left += chip;
-                }
-            } else {
-                constexpr float row = 34, pad = 12;
-                float width = 250;
-                for (const auto& line : lines) {
-                    const float needed = 2 * pad + 66 + std::max(textAdvance(line.value, friend_status_font_.Get()),
-                                                                 textAdvance(line.reserve, friend_status_font_.Get())) + 8;
-                    width = std::max(width, needed);
-                }
-                constexpr float graph_height = 44, chip_row = 34;
-                float height = static_cast<float>(lines.size()) * row + 2 * pad;
-                for (const auto& line : lines) if (line.graph) height += graph_height + 6;
-                if (!context.hud_badges.empty()) height += chip_row - (lines.empty() ? 0.0f : 4.0f);
-                brush(D2D1::ColorF(0.04f, 0.045f, 0.05f, 0.62f));
-                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + width, y + height), 12, 12), solid_.Get());
-                float top = y + pad;
-                for (const auto& line : lines) {
-                    text(line.label, x + pad + 2, top, 64, row, friend_status_font_.Get(), labelInk(line));
-                    text(line.value, x + pad + 66, top, width - 2 * pad - 66, row, friend_status_font_.Get(),
-                         line.hot ? palette::danger() : gray(0.97f));
-                    top += row;
-                    if (line.graph) { if (line.graph_ready) drawFrameGraph(x + pad, top + 2, width - 2 * pad, graph_height, context.game_fps.graph); top += graph_height + 6; }
-                }
-                float chip_x = x + pad;
-                const float chip_cy = top + (lines.empty() ? 0.0f : -4.0f) + chip_row * 0.5f;
-                for (const auto& badge : context.hud_badges) {
-                    const float chip_width = chipWidth(badge);
-                    if (chip_x + chip_width > x + width - pad) break;
-                    drawChip(badge, chip_x, chip_cy, chip_width);
-                    chip_x += chip_width + 8;
-                }
-            }
-        }
-        const auto result = target_->EndDraw();
-        context_ = nullptr;
-        if (SUCCEEDED(result)) painted = layered_surface_.present(hwnd_);
-        else discardTarget();
-    }
-    EndPaint(hwnd_, &ps);
-    return painted;
 }
 
 // Up to five online friends as overlapping circles, right-aligned; the first sits on top.

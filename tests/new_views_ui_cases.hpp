@@ -421,7 +421,7 @@ int LauncherUiTest::newViews(HWND window) {
     app.mainTabGo(main_tabs::Tab::more); settle(); pictures();
     if (!app.quick_open_ || !capture(L"top-more.png")) return 26052;
     app.closeQuick(); app.openSettings();
-    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers)); app.buildSettingsRows();
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming)); app.buildSettingsRows();
     if (!capture(L"controller-settings.png")) return 26053;
     app.back(); app.settings_.home_top = AppSettings::HomeTop::categories;
     // ---- The other looks over the real pictures: only for screenshots ----

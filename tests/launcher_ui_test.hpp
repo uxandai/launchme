@@ -146,6 +146,8 @@ public:
     }
     static int pluginLibrarySupplements(HWND window);
     static int settingsDesign(HWND window);
+    static int settingsMap(HWND window);
+    static int gamingMode(HWND window);
     static int settingsDevices(HWND window);
     static int pcSettings(HWND window);
     static int pcRefresh(HWND window);
@@ -164,6 +166,7 @@ public:
     static int quickResumeFailures(HWND window);
     static int runningCandidates(HWND window);
     static int gameOverlay(HWND window);
+    static int gameHelp(HWND window);
     static int gameFocus(HWND window);
     static int trayAndBackgroundCrop(HWND window); // tray_ui_cases.hpp
     static int recentSessions(HWND window);
@@ -275,6 +278,7 @@ public:
     static int wallpaperEngine(HWND window); // wallpaper_engine_ui_cases.hpp
     static int tour(HWND window);
     static int systemScreens(HWND window); // system_screens_ui_cases.hpp
+    static int performanceHud(HWND window); // hud_ui_cases.hpp
     static int launchAnimation(HWND window);
     static int artworkFit(HWND window);
     static int storagePages(HWND window);

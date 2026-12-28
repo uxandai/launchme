@@ -258,6 +258,7 @@ bool Launcher::freezeGame(const std::string& key, bool notify) {
         return false;
     };
     if (processes.empty()) return fail(tr(L"Nie można wstrzymać gry"), tr(L"Nie znaleziono procesu gry"));
+    overlay_pause_.reset(); // Held under the overlay: that ends first, one suspension at a time.
     // Write ahead: a storage failure cannot strand a newly suspended process,
     // and a crash between suspension and the final update still leaves its PID.
     FrozenGame pending{key, processes};
@@ -282,6 +283,10 @@ bool Launcher::freezeGame(const std::string& key, bool notify) {
     session->second.freeze(processes);
     trackSession(key, game, std::move(processes));
     persistFrozenGames();
+    std::erase(suspended_order_, key);
+    suspended_order_.push_back(key);
+    moveSuspendedToDisk();
+    warnCardFull();
     if (!anyActiveSession() && !pending_launch_) audio_.resumeMusic();
     if (!categories_.empty()) refreshRecentGames(); // Suspended games follow the running ones in Recent.
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -494,7 +499,8 @@ bool Launcher::requestClose() {
     if (gameOverlayOpen()) overlayDashboard();
     if (exit_prompt_) return true;
     const auto frozen = std::count_if(game_sessions_.begin(), game_sessions_.end(), [](const auto& entry) { return entry.second.frozen(); });
-    if (!frozen) { beginClose(); return true; }
+    if (frozen && settings_.suspended_on_exit == 2) resumeFrozenGames();
+    if (!frozen || settings_.suspended_on_exit) { beginClose(); return true; }
     stopScreensaver(false);
     dismissMenu(); closeQuick(); closeCategoryMenu(); closeFriends(); cancelEnterHold();
     // Closed from the taskbar while minimized (or from the tray while hidden): the question must be visible.
@@ -687,6 +693,11 @@ void Launcher::exitPromptAccept() {
     if (prompt_kind_ == PromptKind::dualsense_bt) {
         prompt_kind_ = PromptKind::exit;
         dualSenseOfferAnswer(static_cast<int>(choice)); // 0 install or switch on, 1 later, 2 never ask again.
+        return;
+    }
+    if (prompt_kind_ == PromptKind::fullscreen) {
+        prompt_kind_ = PromptKind::exit;
+        fullscreenAnswer(static_cast<int>(choice)); // 0 repair, 1 later, 2 never ask again.
         return;
     }
     if (prompt_kind_ == PromptKind::move_videos) {

@@ -1985,27 +1985,28 @@ int LauncherUiTest::quickResume(HWND window) {
     if (::sessionState(next.game_sessions_, "steam:3001") != SessionState::frozen || next.game_sessions_.size() != 1) return 320;
     log.clear();
     next.openSettings();
-    next.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers));
+    next.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming));
     next.buildSettingsRows();
+    next.openSettingsPage(settings_ui::Page::quick_resume);
     {
         const auto resume_row = std::find_if(next.settings_rows_.begin(), next.settings_rows_.end(),
                                              [](const auto& row) { return row.id == settings_ui::Id::quick_resume; });
         if (resume_row == next.settings_rows_.end()) return 321;
-        next.settingsActivate();
-        next.settings_state_.selected[next.settings_state_.category] = static_cast<int>(resume_row - next.settings_rows_.begin());
+        if (!next.revealSetting(settings_ui::Id::quick_resume)) return 321;
         next.settingsActivate();
     }
     if (next.settings_.quick_resume || next.game_sessions_.begin()->second.frozen() ||
         log != std::vector<std::string>{"resume:3001"} || std::filesystem::exists(next.quickResumeFile())) return 321;
     // Steam Controller row (Kontrolery): toggles the setting both ways. The controller input was never
     // initialized with a window here, so no HID reader starts and no hardware is touched.
-    next.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers));
+    next.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming));
     next.buildSettingsRows();
+    next.openSettingsPage(settings_ui::Page::controllers);
     next.settings_state_.options = true;
     const auto steam_row = std::find_if(next.settings_rows_.begin(), next.settings_rows_.end(),
                                         [](const auto& row) { return row.id == settings_ui::Id::steam_controller; });
     if (steam_row == next.settings_rows_.end() || steam_row->checked || steam_row->control != settings_ui::Control::toggle) return 330;
-    next.settings_state_.selected[next.settings_state_.category] = static_cast<int>(steam_row - next.settings_rows_.begin());
+    if (!next.revealSetting(settings_ui::Id::steam_controller)) return 330;
     next.settingsActivate();
     if (!next.settings_.steam_controller || steam_controller::active()) return 331;
     next.settingsActivate();
@@ -2251,7 +2252,7 @@ int LauncherUiTest::language(HWND window) {
         if (!capture(L"settings-english-appearance.png")) return 505;
     }
     for (const auto category : {settings_ui::Category::library, settings_ui::Category::media, settings_ui::Category::audio,
-                                settings_ui::Category::controllers, settings_ui::Category::plugins, settings_ui::Category::companion, settings_ui::Category::system}) {
+                                settings_ui::Category::gaming, settings_ui::Category::plugins, settings_ui::Category::companion, settings_ui::Category::system}) {
         app.settings_state_.selectCategory(static_cast<int>(category));
         app.buildSettingsRows();
         const std::wstring name = L"settings-english-" + std::to_wstring(static_cast<int>(category)) + L".png";
@@ -2346,6 +2347,8 @@ int LauncherUiTest::language(HWND window) {
 #include "local_ui_cases.hpp"
 #endif
 #include "settings_design_ui_cases.hpp"
+#include "settings_map_ui_cases.hpp"
+#include "gaming_mode_ui_cases.hpp"
 #include "settings_devices_ui_cases.hpp"
 #include "platform_settings_ui_cases.hpp"
 #include "pc_refresh_ui_cases.hpp"
@@ -2359,6 +2362,7 @@ int LauncherUiTest::language(HWND window) {
 #include "quick_resume_failure_ui_cases.hpp"
 #include "game_discovery_ui_cases.hpp"
 #include "game_overlay_ui_cases.hpp"
+#include "game_help_ui_cases.hpp"
 #include "game_focus_ui_cases.hpp"
 #include "tray_ui_cases.hpp"
 #include "recent_sessions_ui_cases.hpp"
@@ -2390,6 +2394,7 @@ int LauncherUiTest::language(HWND window) {
 #include "metadata_find_ui_cases.hpp"
 #include "collection_band_ui_cases.hpp"
 #include "system_screens_ui_cases.hpp"
+#include "hud_ui_cases.hpp"
 #include "friends_ui_cases.hpp"
 #ifdef __APPLE__
 #include "switch_ui_cases.hpp"
@@ -2849,6 +2854,15 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "System screens regression: " << code << '\n';
         else std::cout << "System screens: glass sweep, Apple Silicon mark, first steps, AudioLoader themes, reset passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--hud") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::performanceHud(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Performance overlay regression: " << code << '\n';
+        else std::cout << "Performance overlay: levels, looks, settings page and dialog passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--collection-band") {

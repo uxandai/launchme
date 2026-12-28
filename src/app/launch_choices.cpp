@@ -152,7 +152,7 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
         }
     }
     const unsigned bits = launchFlags(game);
-    // Per-game FPS limit right in Launch properties (instead of digging into System → FPS i limiter).
+    // Per-game FPS limit right in Launch properties (instead of digging into Limit klatek).
     {
         Option limit{Kind::fps_limit, tr(L"Limit FPS")};
         if (const auto own = settings_.fps_game_limits.find(key); own != settings_.fps_game_limits.end()) limit.limit = own->second;
@@ -173,6 +173,7 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
     // With DualSense over Bluetooth on: per game, on unless this game turned it off (dualsense_bt.cpp).
     if (dualSenseBridgeOffered())
         ui.options.push_back({Kind::dualsense, tr(L"Pełna obsługa DualSense po BT"), {}, (bits & launch_flag::dualsense_off) == 0});
+    losslessOption(ui);
     launchChoicesGpu(ui);
     launchChoicesShow(ui);
     varsOpen(ui, game);
@@ -617,7 +618,8 @@ unsigned Launcher::customEditorFlagBits() const {
     const unsigned dualsense_off = dualsense_offered ? (ui.switchOn(Kind::dualsense) ? 0u : launch_flag::dualsense_off) :
                                                        launchFlags(launch_choices_.game) & launch_flag::dualsense_off;
     return (ui.switchOn(Kind::log) ? launch_flag::log : 0u) | (ui.switchOn(Kind::hdr) ? launch_flag::hdr : 0u) | aurelia_log | nfc_suspend |
-           dualsense_off;
+           dualsense_off | (std::any_of(ui.options.begin(), ui.options.end(), [](const auto& o) { return o.kind == Kind::lossless; }) ?
+                            (ui.switchOn(Kind::lossless) ? launch_flag::lossless : 0u) : launchFlags(launch_choices_.game) & launch_flag::lossless);
 }
 
 // Zapisz: the switches, the scripts and the choices that changed.

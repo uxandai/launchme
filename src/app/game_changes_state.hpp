@@ -11,7 +11,7 @@
 
 namespace launcher_state {
 enum class GameChange { metadata, display, music, arguments, variables, tool, compat, emulator, account, aurelia, provider,
-                        limit, gpu, hdr, dualsense, dll, before, started, exited, log, aurelia_log };
+                        limit, gpu, hdr, lossless, dualsense, dll, before, started, exited, log, aurelia_log };
 struct GameChanges {
     std::vector<GameChange> rows;               // By row of the page.
     std::map<GameChange, std::wstring> undone;  // Put back since the panel opened: what it was.

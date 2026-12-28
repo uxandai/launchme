@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 // CPU and GPU temperatures for the drawer dashboard, read without admin rights or
 // drivers: ACPI thermal zones through PDH ("\Thermal Zone Information(*)\Temperature",
@@ -23,6 +24,7 @@ struct Reading {
     // Memory in use and installed, MB: the system's RAM and the graphics card's own (Linux: /proc/meminfo,
     // amdgpu's mem_info_vram_* or NVML).
     std::optional<int> ram_used, ram_total, vram_used, vram_total;
+    std::optional<int> cpu_load, gpu_load; // Whole percent; only when asked for (Reader::read), from the second poll on.
     bool operator==(const Reading&) const = default;
 };
 
@@ -35,6 +37,15 @@ inline constexpr int plausible_max = 130;
 std::optional<int> celsiusFromKelvin(double kelvin);
 // Adapter tenths of °C -> rounded °C; 0 means the driver does not report a temperature.
 std::optional<int> celsiusFromDeci(uint64_t tenths);
+// The processor's time since the system started, all cores together, in any unit.
+struct CpuTimes { uint64_t idle = 0, total = 0; };
+// Percent of the time between two readings the processor was busy; empty without any time between them.
+std::optional<int> cpuLoad(CpuTimes before, CpuTimes now);
+// One program's share of one of the graphics card's engines, as the counter "\GPU Engine(*)\Utilization Percentage" gives it:
+// "pid_4242_luid_0x00000000_0x0000C5D2_phys_0_eng_0_engtype_3D".
+struct EngineUse { std::wstring instance; double percent = 0; };
+// As Task Manager: every engine's programs added up, then the busiest engine. Empty without one that can be read.
+std::optional<int> busiestEngine(std::span<const EngineUse> programs);
 // hwmon millidegrees -> rounded °C; empty for zero/negative, below `minimum` or implausible values.
 std::optional<int> celsiusFromMilli(int64_t millidegrees, int minimum = 1);
 // Hottest usable sensor; empty when none is usable.
@@ -49,6 +60,8 @@ bool parseAfterburner(const void* memory, size_t size, Reading& reading);
 bool readAfterburner(Reading& reading);
 // "54 °C", or "-" for no reading.
 std::wstring format(std::optional<int> celsius);
+// "34%", or "-" for no reading.
+std::wstring formatLoad(std::optional<int> percent);
 // "5.1 / 8 GB" (MB in, one decimal below 10 GB, none above), or "-" without both numbers.
 std::wstring formatMemory(std::optional<int> used_mb, std::optional<int> total_mb);
 
@@ -71,7 +84,8 @@ public:
     ~Reader();
     Reader(const Reader&) = delete;
     Reader& operator=(const Reader&) = delete;
-    Reading read();
+    // `loads`: the processor's and the graphics card's load too (Windows; elsewhere they stay empty).
+    Reading read(bool loads = false);
 
 private:
     struct State;

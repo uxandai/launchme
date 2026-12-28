@@ -94,6 +94,31 @@ int main() {
     std::filesystem::create_directories(folder);
     std::ofstream(folder / L"BEService_x64.exe").put('x');
     if (!fl::antiCheatIn(folder)) return fail(4, "BattlEye missed");
+    // An Unreal game: its program is levels below the anti-cheat, which stands at the installation's root.
+    const auto unreal = [&](const std::filesystem::path& installation) {
+        std::filesystem::remove_all(folder);
+        const auto binaries = installation / L"Game" / L"Binaries" / L"Win64";
+        std::filesystem::create_directories(binaries);
+        std::filesystem::create_directories(installation / L"Engine");
+        std::ofstream(binaries / L"Game-Win64-Shipping.exe").put('x');
+        return binaries / L"Game-Win64-Shipping.exe";
+    };
+    auto program = unreal(folder / L"Installed");
+    if (fl::antiCheatNear(program, {}) || fl::antiCheatNear(program, folder / L"Installed")) return fail(5, "plain Unreal game flagged");
+    if (fl::installationOf(program) != folder / L"Installed") return fail(6, "Unreal installation not found");
+    std::filesystem::create_directories(folder / L"Installed" / L"EasyAntiCheat");
+    if (fl::antiCheatIn(program.parent_path())) return fail(7, "the program's own folder is clean here");
+    if (!fl::antiCheatNear(program, {}) || !fl::antiCheatNear(program, folder / L"Installed")) return fail(8, "Easy Anti-Cheat at the root missed");
+    // A Steam game: everything under steamapps/common/<game> is its own; a level lower than the root counts too.
+    program = unreal(folder / L"steamapps" / L"common" / L"Thing");
+    if (fl::installationOf(program) != folder / L"steamapps" / L"common" / L"Thing" || fl::antiCheatNear(program, {})) return fail(9, "Steam installation");
+    std::filesystem::create_directories(folder / L"steamapps" / L"common" / L"Thing" / L"Redist" / L"AntiCheatExpert");
+    if (!fl::antiCheatNear(program, {})) return fail(14, "ACE below the root missed");
+    // Neither path tells: the library's own folder does.
+    program = folder / L"steamapps" / L"other" / L"bin" / L"game.exe";
+    std::filesystem::create_directories(program.parent_path());
+    std::ofstream(folder / L"steamapps" / L"other" / L"start_protected_game.exe").put('x');
+    if (!fl::installationOf(program).empty() || fl::antiCheatNear(program, {}) || !fl::antiCheatNear(program, folder / L"steamapps" / L"other")) return fail(15, "the library's folder");
     std::filesystem::remove_all(folder);
 
     Swap swap;

@@ -370,6 +370,8 @@ void Launcher::panelGames() {
     std::stable_partition(panel_.games.begin(), panel_.games.end(), [&](const Game& game) { return gameKey(game) == key; });
     std::erase_if(panel_.frames, [&](const auto& frame) { return !game_sessions_.contains(frame.first); });
     panel_.recent_at = 0;
+    next_game_memory_ = 0;
+    measureGames(panel_.games);
     for (const auto& game : panel_.games) {
         const auto* art = art_.peek(gameKey(game));
         if (!art || (!art->cover && !art->poster)) requestArt(game, CoverMessage::Kind::cover);
@@ -593,7 +595,13 @@ bool Launcher::panelAdjust(const Row& row, int by) {
         panelLimit(next);
         return true;
     }
+    if (row.id == Id::fps) { panelHudLevel(row.chosen + by); return true; }
     return false;
+}
+void Launcher::panelHudLevel(int level) {
+    if (level < 0 || level >= static_cast<int>(hud_level_names.size())) { navigationBoundary(); return; }
+    setHudLevel(static_cast<AppSettings::HudLevel>(level));
+    audio_.navigate(); drawerPageRepaint();
 }
 std::vector<int> Launcher::panelLimits() const {
     std::vector<int> steps(std::begin(fps_steps), std::end(fps_steps));
@@ -669,20 +677,18 @@ bool Launcher::panelPageAccept(const Row& row) {
         if (overlay_target_) closeOverlayGame();
         else { closeGame(trackedGame(key)); if (panelGameKey().empty() && !panelCombined()) closeDrawerPage(); else if (panelGameKey().empty()) panelShow(Section::widgets); else { panelGames(); drawerPageRepaint(); } }
         return true;
+    case Id::fullscreen_fix: case Id::fullscreen_restore:
+        if (drawer_page_asked_ != row.id) { drawer_page_asked_ = row.id; audio_.context(); drawerPageRepaint(); return true; }
+        drawer_page_asked_ = Id::note;
+        if (row.id == Id::fullscreen_fix) fullscreenRepair(key); else fullscreenRestore(key);
+        drawerPageRepaint();
+        return true;
+    case Id::scaling: losslessScale(); return true;
     case Id::achievements: openDrawerPage(Page::achievements); return true;
     case Id::achievement: navigationBoundary(); return true;
     case Id::manual: panelManual(); return true;
     case Id::fps_limit: panelLimit((row.chosen + 1) % static_cast<int>(row.options.size())); return true;
-    case Id::fps: {
-        auto& pins = settings_.hud_pins;
-        if (row.on) std::erase(pins, "fps");
-        else {
-            settings_.game_fps = settings_.hud_enabled = true;
-            if (std::find(pins.begin(), pins.end(), "fps") == pins.end()) pins.push_back("fps");
-        }
-        settingsChanged(); next_hud_at_ = 0; audio_.context(); drawerPageRepaint();
-        return true;
-    }
+    case Id::fps: panelHudLevel((row.chosen + 1) % static_cast<int>(row.options.size())); return true;
     case Id::capture: // The panel goes first: it would be in the picture.
         overlayShot();
         return true;
@@ -773,6 +779,7 @@ void Launcher::panelContext(ViewContext& context) {
             app.current = overlay_target_ && overlay_target_->key == key;
             app.frozen = session != game_sessions_.end() && session->second.frozen();
             app.status = app.frozen ? tr(L"Wstrzymana") : app.current ? tr(L"Teraz grasz") : tr(L"Działa w tle");
+            app.status += gameMemoryText(key);
             const auto* art = art_.find(key);
             if (const auto frame = panel_.frames.find(key); frame != panel_.frames.end()) app.frame = frame->second;
             else if (art) app.frame = art->hero ? art->hero : art->landscape;

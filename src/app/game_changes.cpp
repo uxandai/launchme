@@ -38,6 +38,7 @@ const Described described[] = { // In the list's order. `copied`: it means the s
     {Change::limit, picture_section, trKey(L"Limit FPS"), 0xEC4A, true},
     {Change::gpu, picture_section, trKey(L"Profil karty graficznej"), 0xE950, true},
     {Change::hdr, picture_section, trKey(L"HDR na czas gry"), 0xE706, true},
+    {Change::lossless, picture_section, L"Lossless Scaling", 0xE740, true},
     {Change::dualsense, picture_section, trKey(L"Pełna obsługa DualSense po BT"), 0xE7FC, true},
     {Change::dll, advanced_section, trKey(L"Własne DLL"), 0xEA86, true},
     {Change::before, advanced_section, trKey(L"Skrypt przed grą"), 0xE823, true},
@@ -52,6 +53,7 @@ const Described& describe(Change change) {
 Option::Kind switchOf(Change change) {
     switch (change) {
     case Change::hdr: return Option::Kind::hdr;
+    case Change::lossless: return Option::Kind::lossless;
     case Change::dualsense: return Option::Kind::dualsense;
     case Change::log: return Option::Kind::log;
     case Change::aurelia: return Option::Kind::aurelia;
@@ -120,7 +122,7 @@ std::wstring Launcher::changeValue(Change change) const {
     case Change::aurelia:
         return choices.aurelia_shown && ui.switchOn(Option::Kind::aurelia) != settings_.aurelia_default ? ui.switchOn(Option::Kind::aurelia) ? L"1" : L"0" : L"";
     case Change::dualsense: { const auto* own = optionOf(ui, Option::Kind::dualsense); return own && !own->on ? L"0" : L""; }
-    case Change::hdr: case Change::log: case Change::aurelia_log: case Change::provider: return ui.switchOn(switchOf(change)) ? L"1" : L"";
+    case Change::hdr: case Change::lossless: case Change::log: case Change::aurelia_log: case Change::provider: return ui.switchOn(switchOf(change)) ? L"1" : L"";
     case Change::arguments: // A DRM-free game's found options are not the player's.
         if (ui.target == custom_game_ui::Target::other) return {};
         if (ui.target == custom_game_ui::Target::drm_free) {
@@ -222,7 +224,7 @@ std::wstring Launcher::changeText(Change change, const std::wstring& value) cons
     }
     case Change::aurelia: return onOff(value.empty() ? settings_.aurelia_default : value == L"1");
     case Change::dualsense: return onOff(value.empty());
-    case Change::hdr: case Change::log: case Change::aurelia_log: case Change::provider: return onOff(!value.empty());
+    case Change::hdr: case Change::lossless: case Change::log: case Change::aurelia_log: case Change::provider: return onOff(!value.empty());
 #ifndef _WIN32
     case Change::dll: { const auto text = value.empty() ? compatEditorDefaults()[0] : value; return text.empty() || text[0] == between ? std::wstring(tr(L"Brak")) : text; }
     case Change::variables: {
@@ -329,7 +331,7 @@ bool Launcher::changeSet(Change change, const std::wstring& value, [[maybe_unuse
         else return false;
         return saveOptions();
     }
-    case Change::aurelia: case Change::hdr: case Change::log: case Change::aurelia_log: case Change::provider: case Change::dualsense: {
+    case Change::aurelia: case Change::hdr: case Change::lossless: case Change::log: case Change::aurelia_log: case Change::provider: case Change::dualsense: {
         auto* option = optionOf(ui, switchOf(change));
         if (!option) return false;
         option->on = change == Change::aurelia ? value.empty() ? settings_.aurelia_default : value == L"1" : change == Change::dualsense ? value.empty() : !value.empty();

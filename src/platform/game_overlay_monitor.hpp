@@ -1,5 +1,6 @@
 #pragma once
 #include "background_work.hpp"
+#include "fullscreen_compat.hpp"
 #include "game_activity.hpp"
 #include "../model/game_fps.hpp"
 
@@ -11,6 +12,9 @@ public:
         std::optional<GameWindow> target;
         game_fps::Reading fps;
         uint64_t revision = 0;
+        // Whether the game holds the display in true exclusive fullscreen, where nothing of ours is seen (Windows).
+        fullscreen_compat::Answer exclusive = fullscreen_compat::Answer::unknown;
+        bool exclusive_traced = true; // false: Windows gave no frames to look at, and its own word also covers fullscreen that works.
     };
     GameOverlayMonitor();
     ~GameOverlayMonitor();

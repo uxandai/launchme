@@ -287,7 +287,8 @@ void Launcher::settingsSetLevel(float level) {
     case Id::shelves_size: settings_.shelves_size = tileSizeAt(level); break;
     case Id::shelves_lift: settings_.shelves_lift = liftAt(level); break;
     case Id::companion_reply_length: settings_.companion_reply_length = static_cast<companion::ReplyLength>(static_cast<int>(std::round(level * 2))); break;
-    case Id::hud_size: settings_.hud_size = 50 + 10 * static_cast<int>(std::round(level * 5)); break; // 50..100 %, in tens.
+    case Id::hud_size: settings_.hud_size = hudSizeAt(level); break;
+    case Id::hud_background: settings_.hud_background = static_cast<int>(std::round(level * 100)); break;
     case Id::glow_level: settings_.glow_level = std::round(level * 20) / 10.0f; settingsChanged(); return; // Visual only.
     case Id::artwork_clarity: settings_.artwork_clarity = std::round(level * 20) / 20.0f; settingsChanged(); return;
     case Id::artwork_zoom: settings_.artwork_zoom = artworkZoomAt(level); settingsChanged(); return;
@@ -415,7 +416,7 @@ void Launcher::settingsAdjust(int amount) {
         const int steps = sizeSteps(row.id);
         const float range = steps ? steps - 1.0f : row.id == Id::music ? 40.0f : row.id == Id::opacity ? 98.0f : row.id == Id::ui_volume ? 20.0f :
                             row.id == Id::system_volume ? 50.0f :
-                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::artwork_clarity || row.id == Id::glass || row.id == Id::glass_colour_level || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume || row.id == Id::music_player_volume ? 20.0f : 69.0f;
+                            row.id == Id::glow_level || row.id == Id::hud_background || row.id == Id::background_grid || row.id == Id::artwork_clarity || row.id == Id::glass || row.id == Id::glass_colour_level || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume || row.id == Id::music_player_volume ? 20.0f : 69.0f;
         settingsSetLevel(row.level + amount / range);
     } else if (amount < 0) settings_state_.options = false;
     else if (!settings_rows_.empty() && (settings_rows_[settings_state_.row()].control == Control::platform ||
@@ -1044,6 +1045,11 @@ void Launcher::settingsPicture(settings_ui::Id id, int option) {
         settings_.panel_combined = option == 1;
         settings_.handheld_panel = false; // The player's own choice: turning the handheld mode off leaves it.
         closeQuick();
+        settingsChanged();
+        buildSettingsRows();
+    }
+    if (id == Id::launch_tv_mode && settings_.launch_tv_mode != (option == 0)) { // Read at the next start; the mode now stays.
+        settings_.launch_tv_mode = option == 0;
         settingsChanged();
         buildSettingsRows();
     }

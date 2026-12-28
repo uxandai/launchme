@@ -167,7 +167,7 @@ int main() {
     {
         std::vector<Row> rows(4, Row{Id::font, Control::toggle});
         rows[0].control = Control::pads;
-        State page; page.category = static_cast<int>(Category::controllers);
+        State page; page.category = static_cast<int>(Category::gaming);
         const auto gallery = Layout::of(1600, 900, page, rows);
         if (gallery.layout_index != 0 || gallery.rowHeight(0) != Layout::pads_height ||
             gallery.row(0, 0).top != Layout::rail_top || // No heading: still level with the rail's first.

@@ -21,10 +21,10 @@ namespace settings_ui {
 // collections page; Emulacja the ROM folders, emulators and systems (Page::emulation opens it);
 // Media i dane the background videos, emulation data and API keys.
 #ifdef _WIN32
-enum class Category { appearance, library, emulation, saves, media, audio, controllers, plugins, companion, profiles, system };
+enum class Category { appearance, library, gaming, emulation, saves, media, audio, plugins, companion, profiles, system };
 #else
 // Linux: Zgodność (compat) after Emulacja: Proton and Wine, their prefixes and Windows games' options.
-enum class Category { appearance, library, emulation, saves, compat, media, audio, controllers, plugins, companion, profiles, system };
+enum class Category { appearance, library, gaming, emulation, saves, compat, media, audio, plugins, companion, profiles, system };
 #endif
 enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour, glass_colour_level, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_free_games, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
@@ -42,8 +42,10 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                   companion_memory, companion_notes, companion_semantic_memory, companion_forget, companion_provider, companion_ollama_model, companion_model_info,
                   companion_ollama, companion_offer, companion_unload, companion_model_in_game, companion_brief, // Her own Ollama server.
                   companion_photos, companion_photo_folder, companion_guests, companion_gamification,
-                  // Interfejs → Tryb TV: start in it instead of the desktop window.
-                  launch_tv_mode, handheld_mode, details_media,
+                  // Tryb gry → Uruchamianie: Tryb TV or the desktop window first, as two pictures; Guide as the way back from other programs.
+                  launch_tv_mode, guide_home, game_bar_guide, overlay_pauses_game,
+                  // Tryb gry → Szybkie wznawianie (src/app/suspended_games.cpp).
+                  suspended_on_exit, suspended_to_disk, suspended_ram_gb, page_file, handheld_mode, details_media,
                   // Biblioteka → Widoczność: copies of one game (stores, emulated) as one tile.
                   merge_versions,
                   // Dostosuj wygląd → Inne: Tryb TV's CRT filter (src/ui/crt_view.hpp).
@@ -187,7 +189,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    tv_scheme, desktop_scheme,
                    tv_corners, desktop_corners, // Rounded or square (AppSettings::tv_square / desktop_square).
                    // Biblioteka → Uruchamianie: FPS widget's one-time ETW permission (src/platform/etw_access.cpp).
-                   fps_access, fps_graph, fps_frametime, fps_frametime_spike, fps_limiter, fps_limit, fps_limit_precise, fps_limit_mode, fps_badges, hud_enabled, hud_layout, hud_label_colors, hud_size, cpu_temp_source, hud_pin, fps_game_limit, fps_limiter_status,
+                   fps_access, fps_graph, fps_frametime, fps_frametime_spike, fps_limiter, fps_limit, fps_limit_precise, fps_limit_mode, fps_badges, hud_enabled, hud_layout, hud_label_colors, hud_size, hud_level, hud_text_color, hud_background, hud_corner, cpu_temp_source, hud_pin, fps_game_limit, fps_limiter_status,
                    // Sterowanie → Przycisk Guide: Guide in a game opens on the widgets.
                    // Search in Settings (src/app/settings_search.cpp): the field, and a found setting (Row::key its place in the index).
                    settings_search, settings_hit,
@@ -266,10 +268,13 @@ enum class Page {
     emulation, emulation_system,
     phone, // Asystent → Telefon: launchme in the phone's browser.
     companion, // Asystent → Asystent AI: the companion's switch, look, chat, services and memory.
-    achievements, // System → Osiągnięcia: the card over a game, by where they are earned, and the lasting copy.
+    achievements, // Tryb gry → Osiągnięcia: the card over a game, by where they are earned, and the lasting copy.
     romm, // Emulacja → Serwer RomM: the player's own ROM server.
-    fps_limiter, // Funkcje -> FPS i limiter: the widget, its graph, the frame limiter and the limits of single games.
-    dualsense, // Granie i kontrolery -> DualSense: Bluetooth BT+ bridge, speaker/haptics/mic, drivers and DSX UDP 6969.
+    hud,         // Tryb gry → Licznik wydajności: what stands over a game (settings_rows_hud.cpp).
+    fps_limiter, // Tryb gry → Limit klatek: the frame limiter and the limits of single games.
+    // Tryb gry: the pads' own settings, the overlay's shortcuts, suspended games, and what the launcher does while a game runs.
+    controllers, overlay, quick_resume, while_playing,
+    dualsense, // Tryb gry → Ustawienia kontrolerów → DualSense: Bluetooth BT+ bridge, speaker/haptics/mic, drivers and DSX UDP 6969.
     hidden_studios, // Biblioteka → Ukryci wydawcy i developerzy: each one with a switch to show it again.
     excluded_games, // Biblioteka → Co pokazywać → Wykluczone gry: each title with Przywróć.
     // Biblioteka → Ekran główny i kolekcje: every home row (key: its id on Page::home_row) with where it shows.
@@ -278,7 +283,7 @@ enum class Page {
     library_visibility, library_views, default_grid, launching, outside_shortcuts,
     drm_roots, // DRM-free → Katalogi: adding a folder and every folder with its removal.
     settings_search, // Search in every category's settings: the field and the settings found (src/app/settings_search.cpp).
-    system_window, system_help, system_notifications, system_updates, interface_keys, interface_details,
+    system_help, system_updates, interface_keys, interface_details,
     // System → Kopia i przenoszenie: export and its parts; a picked backup's import; Playnite's library read.
     transfer, transfer_import, playnite,
     // System → Pamięć masowa: overview and drill-down library sorted by size or last played.
@@ -331,8 +336,11 @@ inline int liftAt(float level) { return 2 * static_cast<int>(std::round(std::cla
 // Powiększenie tła (100..150 %): six stops.
 inline float artworkZoomLevel(int percent) { return std::clamp((percent - 100) / 50.0f, 0.0f, 1.0f); }
 inline int artworkZoomAt(float level) { return 100 + 10 * static_cast<int>(std::round(std::clamp(level, 0.0f, 1.0f) * 5)); }
+// Rozmiar wskaźników (50..150 %): eleven stops.
+inline float hudSizeLevel(int percent) { return std::clamp((percent - 50) / 100.0f, 0.0f, 1.0f); }
+inline int hudSizeAt(float level) { return 50 + 10 * static_cast<int>(std::round(std::clamp(level, 0.0f, 1.0f) * 10)); }
 // Stepped sliders: the number of positions (0 = a continuous slider).
-inline int sizeSteps(Id id) { return tileSize(id) || id == Id::shelves_lift ? 13 : id == Id::companion_reply_length ? 3 : id == Id::hud_size || id == Id::artwork_zoom ? 6 : 0; }
+inline int sizeSteps(Id id) { return tileSize(id) || id == Id::shelves_lift ? 13 : id == Id::companion_reply_length ? 3 : id == Id::hud_size ? 11 : id == Id::artwork_zoom ? 6 : 0; }
 // Indexed like AppSettings::AcceptAction.
 inline constexpr std::array<const wchar_t*, 2> accept_actions{trKey(L"Uruchom / instaluj"), trKey(L"Szczegóły")};
 inline constexpr std::array<int, 4> video_delays{1, 3, 5, 10};
@@ -340,6 +348,7 @@ inline constexpr std::array<int, 6> dualsense_haptics_gains{50, 75, 100, 150, 20
 inline constexpr std::array<int, 4> trailer_spaces{100, 250, 500, 1000}; // MB
 inline constexpr std::array<int, 5> game_music_spaces{100, 250, 500, 1000, 2000}; // MB
 inline constexpr std::array<int, 8> download_limits{0, 1, 2, 5, 10, 25, 50, 100}; // MB/s (System); 0 none.
+inline constexpr std::array<int, 5> suspended_ram_sizes{0, 4, 8, 16, 32}; // GB of suspended games left in RAM; 0 none.
 inline constexpr std::array<int, 4> studio_min_counts{1, 2, 3, 5};      // Najmniej gier of a studio.
 inline constexpr std::array<const wchar_t*, 4> video_volumes{trKey(L"Wyciszony"), trKey(L"Cicho"), trKey(L"Normalnie"), trKey(L"Głośno")};
 inline constexpr std::array<double, 4> video_volume_levels{0.0, 0.2, 0.45, 0.8};
@@ -351,7 +360,8 @@ struct CategoryInfo { const wchar_t* title; const wchar_t* description; };
 // Indexed like Category.
 inline constexpr auto categories = std::to_array<CategoryInfo>({
     {trKey(L"Interfejs"), trKey(L"Układ ekranu, wygląd, kolory i wygaszacz.")},
-    {trKey(L"Biblioteka"), trKey(L"Platformy, kolekcje, zapisy gier i skróty.")},
+    {trKey(L"Biblioteka"), trKey(L"Platformy, kolekcje i skróty.")},
+    {trKey(L"Tryb gry"), trKey(L"Start, pady, przycisk Xbox, nakładka, wstrzymywanie gier i FPS.")},
     {trKey(L"Emulacja"), trKey(L"Folder ROM-ów, emulatory i systemy.")},
     {trKey(L"Zapisy"), trKey(L"Kopie zapisów gier i emulatorów, Ludusavi i chmura.")},
 #ifndef _WIN32
@@ -359,11 +369,10 @@ inline constexpr auto categories = std::to_array<CategoryInfo>({
 #endif
     {trKey(L"Media i dane"), trKey(L"Okładki, filmy w tle i klucze usług.")},
     {trKey(L"Dźwięk"), trKey(L"Urządzenia audio, głośność, muzyka i dźwięki.")},
-    {trKey(L"Granie i kontrolery"), trKey(L"Pady, nakładka w grze, uruchamianie i FPS.")},
     {trKey(L"Pluginy"), trKey(L"Rozszerzenia launchera i ich ustawienia.")},
     {trKey(L"Asystent"), trKey(L"Postać, model AI, głos, zdjęcia i Launchfeed.")},
     {trKey(L"Profile"), trKey(L"Kto korzysta z Launchme, logowanie i zasady dziecka.")},
-    {trKey(L"System i pamięć"), trKey(L"Dyski, aktualizacje, okno, język, kopia i wydajność.")}
+    {trKey(L"System i pamięć"), trKey(L"Dyski, aktualizacje, język, kopia i wydajność.")}
 });
 // Indexed like AppSettings::HintGlyphs.
 inline constexpr std::array<const wchar_t*, 4> hint_glyph_styles{trKey(L"Automatycznie"), L"Xbox", L"PlayStation", L"Nintendo"};
@@ -401,6 +410,12 @@ inline constexpr std::array<uint32_t, 9> exit_colors{0x57D1F0, 0, 0xF5F5F5, 0x00
 inline constexpr std::array<const wchar_t*, 9> exit_color_names{
     trKey(L"Cyjan (domyślny)"), trKey(L"Jak akcent interfejsu"), trKey(L"Biały"), L"PlayStation Blue", L"Xbox Green", L"Switch Red",
     trKey(L"Fioletowy"), trKey(L"Pomarańczowy"), trKey(L"Złoty")};
+// Indexed like AppSettings::HudLevel and HudCorner; the counter's words: AppSettings::hud_white first, 0 the interface accent.
+inline constexpr std::array<const wchar_t*, 6> hud_levels{trKey(L"Wyłączony"), trKey(L"Tylko FPS"), trKey(L"Kompaktowy"), trKey(L"Wykres"), trKey(L"Pełny"), trKey(L"Własny")};
+inline constexpr std::array<const wchar_t*, 4> hud_corners{trKey(L"Lewy górny róg"), trKey(L"Prawy górny róg"), trKey(L"Lewy dolny róg"), trKey(L"Prawy dolny róg")};
+inline constexpr std::array<uint32_t, 7> hud_text_colors{0xF7F7F7, 0, 0x7CF29A, 0x57D1F0, 0xF5C542, 0xFF8A2A, 0xFF7AB0};
+inline constexpr std::array<const wchar_t*, 7> hud_text_color_names{
+    trKey(L"Biały (domyślny)"), trKey(L"Jak akcent interfejsu"), trKey(L"Zielony"), trKey(L"Cyjan"), trKey(L"Złoty"), trKey(L"Pomarańczowy"), trKey(L"Różowy")};
 inline constexpr std::array<const wchar_t*, 2> boot_video_fits{trKey(L"Dopasuj"), trKey(L"Wypełnij ekran")};
 // Indexed like AppSettings::ButtonIdle.
 // Desktop window surface style tiles (AppSettings::desktop_glass): Szkło (the default) first.

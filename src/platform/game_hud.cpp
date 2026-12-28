@@ -46,9 +46,10 @@ Variables metal(const Look& look) {
     if (pinned(look, "ram") || pinned(look, "vram")) add(L"memory");
     if (!look.shown || elements.empty()) { result.emplace_back(L"MTL_HUD_OPACITY", L"0"); return result; }
     result.emplace_back(L"MTL_HUD_ELEMENTS", elements);
-    result.emplace_back(L"MTL_HUD_ALIGNMENT", L"topleft");
+    static constexpr const wchar_t* corners[]{L"topleft", L"topright", L"bottomleft", L"bottomright"}; // AppSettings::HudCorner.
+    result.emplace_back(L"MTL_HUD_ALIGNMENT", corners[static_cast<size_t>(look.corner)]);
     wchar_t scale[16]{};
-    swprintf(scale, 16, L"0.%02d", std::clamp(look.size, 50, 100) / 5); // Of the picture's width.
+    swprintf(scale, 16, L"0.%02d", std::clamp(look.size, 50, 150) / 5); // Of the picture's width.
     result.emplace_back(L"MTL_HUD_SCALE", scale);
     return result;
 }
@@ -79,8 +80,15 @@ Variables mango(const Look& look, const std::filesystem::path& folder) {
     if (pinned(look, "ram")) add(L"ram");
     if (pinned(look, "vram")) add(L"vram");
     if (look.strip) add(L"horizontal");
-    add(L"position=top-left"); add(L"round_corners=8"); add(L"background_alpha=0.45");
-    add(L"font_size=" + std::to_wstring(24 * std::clamp(look.size, 50, 100) / 100));
+    static constexpr const wchar_t* corners[]{L"top-left", L"top-right", L"bottom-left", L"bottom-right"}; // AppSettings::HudCorner.
+    add(L"position=" + std::wstring(corners[static_cast<size_t>(look.corner)])); add(L"round_corners=8");
+    // The default 62 % is MangoHud's 0.45, as it always was here; up to 1 above it, down to 0 below.
+    const int ground = std::clamp(look.background, 0, 100), alpha = ground <= 62 ? ground * 45 / 62 : 45 + (ground - 62) * 55 / 38;
+    wchar_t number[16]{};
+    swprintf(number, 16, L"%d.%02d", alpha / 100, alpha % 100);
+    add(L"background_alpha=" + std::wstring(number));
+    add(L"font_size=" + std::to_wstring(24 * std::clamp(look.size, 50, 150) / 100));
+    if (look.text_rgb) { swprintf(number, 16, L"%06X", look.text_rgb & 0xFFFFFFu); add(L"text_color=" + std::wstring(number)); }
     if (!look.colours) for (const auto* name : {L"gpu_color", L"cpu_color", L"ram_color", L"vram_color", L"engine_color", L"frametime_color"}) add(std::wstring(name) + L"=B8BEC6");
     frames();
     result.emplace_back(L"MANGOHUD", L"1");

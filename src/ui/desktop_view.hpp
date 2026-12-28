@@ -526,6 +526,7 @@ struct View {
     float sidebar_narrow = 0;      // 0 wide … 1 narrow (icons only): the toggle's animation (Layout::narrow).
     int cell_view = 0;             // AppSettings::desktop_view (3: the list).
     std::vector<ContinueTile> continue_tiles; // Kontynuuj grę (Wszystkie gry, nothing searched).
+    bool continue_session = false; // One of them is in play or suspended: the heading says Wróć do gry.
     const std::vector<std::wstring>* list_played = nullptr;   // The list: each card's "Ostatnio grane" (as cards_).
     const std::vector<std::wstring>* list_playtime = nullptr; // The list: each card's play time.
     float pane_width = 0;          // The pane's width the user dragged it to; 0 automatic (Layout::pane_width).

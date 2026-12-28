@@ -377,6 +377,8 @@ constexpr FlagSetting flag_settings[] = {
     {"psfive_clock", &AppSettings::psfive_clock},
     {"flix_category_all", &AppSettings::flix_category_all},
     {"quick_resume", &AppSettings::quick_resume},
+    {"suspended_to_disk", &AppSettings::suspended_to_disk}, {"guide_home", &AppSettings::guide_home},
+    {"overlay_pauses_game", &AppSettings::overlay_pauses_game},
     {"phone_remote", &AppSettings::phone_remote},
     {"phone_keyboard", &AppSettings::phone_keyboard},
     {"phone_games", &AppSettings::phone_games},
@@ -780,6 +782,7 @@ AppSettings parseAppSettings(std::string_view text) {
     if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
     AppSettings settings;
     const bool logo_offered = text.find("boot_logo_offered=1") != text.npos;
+    bool hud_level_known = false;
     settings.drawer = parseDrawerStyle(text);
     bool music_track = false;
     // A companion's key: her folder under res/companion/ (lowercase letters, digits, _ or -).
@@ -852,7 +855,31 @@ AppSettings parseAppSettings(std::string_view text) {
         if (key == "hud_size") {
             if (!value.empty() && value.size() <= 3 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
                 const int percent = std::stoi(std::string(value));
-                if (percent >= 50 && percent <= 100) settings.hud_size = percent;
+                if (percent >= 50 && percent <= 150) settings.hud_size = percent;
+            }
+            continue;
+        }
+        if (key == "hud_level") {
+            for (size_t i = 0; i < hud_level_names.size(); ++i)
+                if (value == hud_level_names[i]) { settings.hud_level = static_cast<AppSettings::HudLevel>(i); hud_level_known = true; }
+            continue;
+        }
+        if (key == "hud_corner") {
+            for (size_t i = 0; i < hud_corner_names.size(); ++i) if (value == hud_corner_names[i]) settings.hud_corner = static_cast<AppSettings::HudCorner>(i);
+            continue;
+        }
+        if (key == "hud_background") {
+            int percent = -1;
+            const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), percent);
+            if (error == std::errc{} && end == value.data() + value.size() && percent >= 0 && percent <= 100) settings.hud_background = percent;
+            continue;
+        }
+        if (key == "hud_text_color") { // As button_color: "accent" or #RRGGBB, black kept as #010101.
+            uint32_t rgb = 0;
+            if (value == "accent") settings.hud_text_rgb = 0;
+            else if (value.size() == 7 && value.front() == '#') {
+                const auto [end, error] = std::from_chars(value.data() + 1, value.data() + 7, rgb, 16);
+                if (error == std::errc{} && end == value.data() + 7) settings.hud_text_rgb = rgb ? rgb : 0x010101;
             }
             continue;
         }
@@ -868,6 +895,14 @@ AppSettings parseAppSettings(std::string_view text) {
                 else if (colon != std::string_view::npos && colon + 1 < value.size() && settings.fps_game_limits.size() < 1000)
                     settings.fps_game_limits[std::string(value.substr(colon + 1))] = limit;
             }
+            continue;
+        }
+        if (key == "fullscreen_told") { if (!value.empty() && settings.fullscreen_told.size() < 1000) settings.fullscreen_told.insert(std::string(value)); continue; }
+        if (key == "fullscreen_layer") { // "<program>|<the value before>"; no path has a "|".
+            const auto bar = value.find('|');
+            if (bar == std::string_view::npos || settings.fullscreen_layers.size() >= 1000) continue;
+            auto program = text_encoding::wide(value.substr(0, bar)), before = text_encoding::wide(value.substr(bar + 1));
+            if (!program.empty() && !before.empty()) settings.fullscreen_layers[std::move(program)] = std::move(before);
             continue;
         }
         // Before 0.4.6 (opt-in under the low memory mode): on stays on; off takes the new default.
@@ -908,6 +943,14 @@ AppSettings parseAppSettings(std::string_view text) {
         }
         if (key == "download_limit") {
             for (const int mb : {0, 1, 2, 5, 10, 25, 50, 100}) if (value == std::to_string(mb)) settings.download_limit = mb;
+            continue;
+        }
+        if (key == "suspended_on_exit") {
+            if (value == "0" || value == "1" || value == "2") settings.suspended_on_exit = value[0] - '0';
+            continue;
+        }
+        if (key == "suspended_ram_gb") {
+            for (const int gb : {0, 4, 8, 16, 32}) if (value == std::to_string(gb)) settings.suspended_ram_gb = gb;
             continue;
         }
         if (key == "aurelia_auto_cloud") continue; // 0.4.1 and earlier: an opt-in; syncing is on by default now.
@@ -1394,6 +1437,9 @@ AppSettings parseAppSettings(std::string_view text) {
     if (settings.glow_trace) settings.glow_pulse = false;
     if (settings.xmb_landscape) settings.xmb_posters = false;
     if (!settings.companion_import_folder.empty()) settings.setCompanionImportFolder(settings.companion_import_folder);
+    // A file from before the levels: whoever had it, or the limiter's chips, on the screen keeps that picture.
+    if (!hud_level_known && (settings.game_fps || (settings.hud_enabled && (!settings.hud_pins.empty() || (settings.fps_limiter && settings.fps_badges)))))
+        settings.hud_level = AppSettings::HudLevel::custom;
     // The logo at the start was off until 1.3.6 and nobody was told of it: on once, unless a video or less motion was chosen.
     if (!logo_offered) settings.boot_logo = settings.boot_video_file.empty() && !settings.boot_video_random && !settings.less_motion;
     return settings;

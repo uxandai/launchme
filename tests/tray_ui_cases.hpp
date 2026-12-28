@@ -101,8 +101,8 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
         if (!app.inTray()) return 1959;
         app.settings_.hide_while_playing = false; app.pollTray();
         if (app.inTray() || !IsWindowVisible(window)) return 1960;
-        // The rows (System → Okno i język) and their toggles.
-        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::system_window);
+        // The rows (Tryb gry → Zachowanie podczas gry, System) and their toggles.
+        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::while_playing);
         const auto find = [&](settings_ui::Id id) {
             return std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& r) { return r.id == id; });
         };
@@ -110,6 +110,7 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
         if (row == app.settings_rows_.end() || row->control != settings_ui::Control::toggle || row->checked) return 1961;
         app.settingsToggle(*row);
         if (!app.settings_.hide_while_playing) return 1962;
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
         const auto close_row = find(settings_ui::Id::close_to_tray);
         if (close_row == app.settings_rows_.end() || close_row->control != settings_ui::Control::toggle || close_row->checked) return 28400;
         app.settingsToggle(*close_row);
@@ -333,8 +334,8 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
     };
     const auto settle = [&] { for (int i = 0; i < 40; ++i) { app.tick(); app.paint(); Sleep(5); } };
     {
-        // System → Okno i język: the two tray rows under Uruchamiaj z systemem Windows.
-        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::system_window);
+        // System: the close button's row.
+        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::close_to_tray; });
         if (row == app.settings_rows_.end()) return 28421;
         app.settings_state_.options = true;
@@ -344,8 +345,8 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
         app.back();
     }
     {
-        // Granie i kontrolery → Sterowanie i nakładka: the client the Widżety's Discord tile opens.
-        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers)); app.buildSettingsRows();
+        // Tryb gry → Opcje nakładki: the client the Widżety's Discord tile opens.
+        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::overlay);
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::discord_program; });
         if (row == app.settings_rows_.end() || std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::discord_program_reset; })) return 28423;
         app.settings_state_.options = true;
@@ -355,7 +356,7 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
         app.back();
         // Chosen: its path, and the way back to Discord's own client.
         app.settings_.discord_program = std::filesystem::temp_directory_path() / L"Vesktop" / L"Vesktop.exe";
-        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers)); app.buildSettingsRows();
+        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::overlay);
         const auto reset = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::discord_program_reset; });
         if (reset == app.settings_rows_.end()) return 28425;
         app.settings_state_.options = true;

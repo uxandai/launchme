@@ -372,6 +372,32 @@ void Renderer::drawPanelScene(int option, D2D1_RECT_F picture, float time, float
     });
 }
 
+// Launchme otwiera się jako: a TV on its stand with the shelves on it (0), or a window on a monitor (1).
+void Renderer::drawFaceScene(int option, D2D1_RECT_F picture, float emphasis) {
+    sceneIn(picture, 14, emphasis, [&] {
+        sceneGround(true);
+        const float l = option ? 112.0f : 76.0f, t = option ? 34.0f : 40.0f, w = 480 - 2 * l, h = option ? 158.0f : 172.0f;
+        const float foot = t + h;
+        if (option) { // A monitor: one leg on a plate.
+            sceneBox(228, foot, 24, 26, 0, sceneInk(0.34f));
+            sceneBox(188, foot + 24, 104, 9, 4.5f, sceneInk(0.5f));
+        } else for (const float x : {140.0f, 322.0f}) sceneBox(x, foot + 2, 18, 20, 3, sceneInk(0.42f)); // A TV: two feet.
+        sceneBox(l - 6, t - 6, w + 12, h + 12, 12, sceneInk(0.62f));
+        sceneBox(l, t, w, h, 7, sceneTone(0, 0.92f));
+        if (!option) {
+            sceneBar(l + 20, t + 18, 92, 0.94f, 13);
+            for (int k = 0; k < 4; ++k) sceneSlab(l + 20 + static_cast<float>(k) * 78, t + 50, 68, 90, 7, k == 0 ? 1.0f : 0.0f);
+            for (int k = 0; k < 3; ++k) sceneDot(l + w * 0.5f - 18 + static_cast<float>(k) * 18, t + 157, 4, 0, k == 0 ? 0.9f : 0.35f);
+            return;
+        }
+        sceneBox(l + 18, t + 16, w - 36, h - 32, 6, sceneInk(0.16f));
+        sceneBox(l + 18, t + 16, 54, h - 32, 6, sceneInk(0.12f));
+        for (int k = 0; k < 4; ++k) sceneBar(l + 27, t + 34 + static_cast<float>(k) * 18, k == 0 ? 36.0f : 28.0f, k == 0 ? 0.9f : 0.4f, 6);
+        for (int k = 0; k < 3; ++k) sceneDot(l + w - 28 - static_cast<float>(k) * 11, t + 24, 2.6f, 0, 0.6f);
+        for (int k = 0; k < 8; ++k) sceneSlab(l + 82 + static_cast<float>(k % 4) * 38, t + 36 + static_cast<float>(k / 4) * 50, 32, 44, 4, k == 0 ? 1.0f : 0.0f);
+    });
+}
+
 // Szczegóły gry: the whole page (0), or a card over the home (1).
 void Renderer::drawDetailsScene(int option, D2D1_RECT_F picture, float emphasis) {
     sceneIn(picture, 14, emphasis, [&] {

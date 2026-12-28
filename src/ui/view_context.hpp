@@ -293,6 +293,10 @@ struct ViewContext {
     int hud_layout = 0;               // 0: a list, 1: a strip.
     bool hud_label_colors = false;
     float hud_scale = 1.0f;           // AppSettings::hud_size / 100.
+    bool hud_shown = false, hud_loads = false, hud_gaps = true; // hud::Look.
+    AppSettings::HudCorner hud_corner = AppSettings::HudCorner::top_left;
+    uint32_t hud_text_rgb = AppSettings::hud_white; // 0: the interface accent.
+    float hud_background = 0.62f;
     std::vector<std::wstring> hud_badges; // "LIMIT 60", "SMOOTH": chips on the widget over the game.
     std::vector<std::string> hud_pins; // Dashboard tiles kept on the game's screen ("fps", "cpu", "gpu").
     game_fps::Reading game_fps;

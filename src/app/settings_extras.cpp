@@ -14,6 +14,7 @@ using namespace settings_ui;
 
 // A switch of these settings; false: not one of them.
 bool Launcher::settingsExtraToggle(const Row& row) {
+    if (gamingSettingActivate(row)) return true; // Tryb gry (suspended_games.cpp).
     if (gameModsSettingsToggle(row)) return true; // Uruchamianie → Mody gier (game_mods.cpp).
     if (studioSettingsToggle(row)) return true; // Wydawcy, Developerzy, the Steam rows, the tab icons (studio_libraries.cpp).
     if (row.id == Id::settings_icons_top) {
@@ -278,6 +279,7 @@ bool Launcher::settingsExtraToggle(const Row& row) {
 
 // A choice picked from these rows' lists; false: not one of them.
 bool Launcher::settingsExtraChoose(const Row& row) {
+    if (gamingSettingActivate(row)) return true;
     if (emulationSettingsChoose(row)) return true; // Gry emulowane (emulation_library.cpp).
     if (gameModsSettingsChoose(row)) return true;  // Uruchamianie → Mody gier (game_mods.cpp).
     if (readyLookChoose(row)) return true;         // Interfejs → Gotowy wygląd (theme_looks.cpp).
@@ -329,6 +331,16 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         settings_.studio_min_games = studio_min_counts[static_cast<size_t>(std::clamp(settings_state_.choice, 0, static_cast<int>(studio_min_counts.size()) - 1))];
         settings_state_.editing = false;
         settingsChanged(true); // The shelves again: their studios with it.
+        return true;
+    }
+    if (row.id == Id::hud_level || row.id == Id::hud_corner || row.id == Id::hud_text_color) { // Licznik wydajności (settings_rows_hud.cpp).
+        const int choice = settings_state_.choice;
+        settings_state_.editing = false;
+        next_hud_at_ = 0;
+        if (row.id == Id::hud_level) { setHudLevel(static_cast<AppSettings::HudLevel>(std::clamp(choice, 0, static_cast<int>(hud_levels.size()) - 1))); return true; }
+        if (row.id == Id::hud_corner) settings_.hud_corner = static_cast<AppSettings::HudCorner>(std::clamp(choice, 0, static_cast<int>(hud_corners.size()) - 1));
+        else settings_.hud_text_rgb = row.choices[static_cast<size_t>(std::clamp(choice, 0, static_cast<int>(row.choices.size()) - 1))].color;
+        settingsChanged();
         return true;
     }
     if (row.id == Id::hud_layout || row.id == Id::cpu_temp_source) {
@@ -408,6 +420,7 @@ bool Launcher::settingsExtraChoose(const Row& row) {
 
 // The action rows: the wallpaper picker and "Bez tapety"; false: not one of them.
 bool Launcher::settingsExtraActivate(const Row& row) {
+    if ((row.id == Id::page_file || row.id == Id::game_bar_guide) && gamingSettingActivate(row)) return true;
     if (row.id == Id::showcase_pack) { consolePackDownload(); return true; }
     if (phoneSettingsActivate(row)) return true;     // System → Telefon (phone.cpp).
     if (emulationSettingsActivate(row)) return true; // Folder ROM-ów (emulation_library.cpp).

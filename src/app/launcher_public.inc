@@ -1034,7 +1034,7 @@
                prompt_kind_ == PromptKind::remove || prompt_kind_ == PromptKind::forget_search ||
                prompt_kind_ == PromptKind::exclude || prompt_kind_ == PromptKind::delete_collection ||
                prompt_kind_ == PromptKind::blocking_games || prompt_kind_ == PromptKind::dualsense_bt || prompt_kind_ == PromptKind::steam_controller ||
-               prompt_kind_ == PromptKind::cloud_saves
+               prompt_kind_ == PromptKind::cloud_saves || prompt_kind_ == PromptKind::fullscreen
 #ifndef _WIN32
                || prompt_kind_ == PromptKind::steam_game_save
 #endif

@@ -902,7 +902,7 @@ void Renderer::drawDesktopCustomEditor() {
                 const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
                 const std::wstring suspend_hint = ui.nfc_quick_resume
                     ? tr(L"Zdejmij kartę NFC z czytnika, a gra stanie. Przyłóż, a ruszy dalej.")
-                    : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i kontrolery)");
+                    : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Tryb gry)");
                 textLine(tr(L"Zabranie karty wstrzymuje grę"), r_suspend.left + 12, r_suspend.top + 18, suspend_w, desktop_strong_font_.Get(), palette::text());
                 textLine(suspend_hint, r_suspend.left + 12, r_suspend.top + 37, suspend_w, desktop_small_font_.Get(), palette::muted());
                 if (ui.focus == Item::nfc_suspend) desktopFocusRing(r_suspend, 8);

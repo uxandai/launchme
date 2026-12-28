@@ -47,6 +47,8 @@ void Launcher::openGameSwitcher() {
         const auto* art = art_.peek(gameKey(game));
         if (!art || (!art->cover && !art->poster && !art->landscape)) requestArt(game, CoverMessage::Kind::cover);
     }
+    next_game_memory_ = 0;
+    measureGames(switcher_games_);
     audio_.context();
     invalidateGameOverlay();
 }
@@ -92,6 +94,7 @@ void Launcher::gameSwitcherContext(ViewContext& context) {
         ViewContext::SwitcherRow row{game.name, {}, {}, overlay_target_ && key == overlay_target_->key};
         row.frozen = !row.current && session != game_sessions_.end() && session->second.frozen();
         row.status = row.current ? tr(L"Teraz grasz") : row.frozen ? tr(L"Wstrzymana") : tr(L"Działa w tle");
+        row.status += gameMemoryText(key);
         if (const auto* art = art_.find(key)) row.cover = art->cover ? art->cover : art->poster ? art->poster : art->landscape;
         context.game_switcher.push_back(std::move(row));
     }

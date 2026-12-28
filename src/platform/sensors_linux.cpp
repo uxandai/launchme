@@ -201,7 +201,7 @@ struct Reader::State {
 Reader::Reader() : state_(std::make_unique<State>()) {}
 Reader::~Reader() = default;
 
-Reading Reader::read() {
+Reading Reader::read(bool) { // The loads stay empty: MangoHud reads its own for a game.
     Reading reading;
     reading.sampled = true;
     reading.cpu = hwmonCpu("/sys/class/hwmon");

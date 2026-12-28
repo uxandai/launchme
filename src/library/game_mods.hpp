@@ -115,6 +115,9 @@ struct State {
     const Installed& operator[](Mod mod) const { return mods[static_cast<size_t>(mod)]; }
     Installed& operator[](Mod mod) { return mods[static_cast<size_t>(mod)]; }
 };
+// Anti-cheat beside the program or in the installation's first levels, added to `found` by name. The frame limiter
+// (platform/frame_limiter.cpp), which loads a DLL too, asks the same.
+void findAnticheat(const std::filesystem::path& folder, std::vector<std::wstring>& found);
 // Reads the folder (and the root for DLSS, at most a few levels deep): the worker's thread.
 State scan(const Target& target, const Record* record);
 // The badges a game shows ("ReShade", "OptiScaler · dxgi.dll", "DLSS 310.9.16"…), in the catalogue's order.

@@ -26,8 +26,9 @@ struct Hero {
     std::shared_ptr<const std::vector<uint8_t>> qr;
     int qr_size = 0;
     std::vector<std::wstring> steps;
+    bool hud = false; // Licznik wydajności: the counter as it will stand over a game (ViewContext::hud_*), nothing else.
 
-    float height(bool tv) const { return qr ? (tv ? 352.0f : 262.0f) : phones ? (tv ? 264.0f : 196.0f) : tv ? 216.0f : 158.0f; }
+    float height(bool tv) const { return hud ? (tv ? 300.0f : 210.0f) : qr ? (tv ? 352.0f : 262.0f) : phones ? (tv ? 264.0f : 196.0f) : tv ? 216.0f : 158.0f; }
     static constexpr float gap = 18;
 };
 }

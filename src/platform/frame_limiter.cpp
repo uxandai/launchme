@@ -1,5 +1,6 @@
 #include "frame_limiter.hpp"
 #include "frame_limiter_shared.hpp"
+#include "../library/game_mods.hpp"
 
 #include <Windows.h>
 #include <Psapi.h>
@@ -10,6 +11,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace frame_limiter {
 namespace {
@@ -40,7 +42,7 @@ bool hasLibrary(HANDLE process) {
 
 // Loads the library with LoadLibraryW on a thread of the game's. kernel32 sits at the same address in
 // every 64-bit process of a session.
-State inject(DWORD pid, const std::filesystem::path& library) {
+State inject(DWORD pid, const std::filesystem::path& library, const std::filesystem::path& root) {
     if (!std::filesystem::exists(library)) return State::unsupported;
     const HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_OPERATION |
         PROCESS_VM_WRITE | PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE, pid);
@@ -49,7 +51,9 @@ State inject(DWORD pid, const std::filesystem::path& library) {
     USHORT machine = 0, native = 0;
     if (!IsWow64Process2(process, &machine, &native)) return State::failed;
     if (machine != IMAGE_FILE_MACHINE_UNKNOWN) return State::unsupported; // Running under WOW64: 32-bit.
-    if (antiCheatIn(processImage(process).parent_path())) return State::anticheat;
+    const auto image = processImage(process);
+    if (image.empty()) return State::failed; // Nothing to look beside: not known to be safe.
+    if (antiCheatNear(image, root)) return State::anticheat;
     if (hasLibrary(process)) return State::starting;
     const auto path = library.wstring();
     const SIZE_T bytes = (path.size() + 1) * sizeof(wchar_t);
@@ -79,6 +83,33 @@ bool antiCheatIn(const std::filesystem::path& folder) {
             // "vgc" is Vanguard: only as a file name's start, not inside "overgcc".
             if (std::wstring_view(needle) == L"vgc" ? name.rfind(needle, 0) == 0 : name.find(needle) != std::wstring::npos) return true;
         }
+    }
+    std::vector<std::wstring> found; // The first levels below it, as before a graphics mod goes in.
+    game_mods::findAnticheat(folder, found);
+    return !found.empty();
+}
+
+std::filesystem::path installationOf(const std::filesystem::path& program) {
+    const auto named = [](const std::filesystem::path& folder, const wchar_t* name) { return lower(folder.filename().wstring()) == name; };
+    for (auto folder = program.parent_path(); folder.has_relative_path(); folder = folder.parent_path()) {
+        const auto above = folder.parent_path();
+        if (named(above, L"common") && named(above.parent_path(), L"steamapps")) return folder;
+    }
+    for (auto folder = program.parent_path(); folder.has_relative_path(); folder = folder.parent_path()) {
+        const auto above = folder.parent_path();
+        std::error_code error;
+        if (named(folder, L"binaries") && above.has_relative_path()) // Unreal: <installation>\<game>\Binaries\Win64, the engine beside the game.
+            return std::filesystem::is_directory(above.parent_path() / L"Engine", error) ? above.parent_path() : above;
+    }
+    return {};
+}
+
+bool antiCheatNear(const std::filesystem::path& program, const std::filesystem::path& root) {
+    std::vector<std::filesystem::path> looked;
+    for (const auto& folder : {program.parent_path(), root, installationOf(program)}) {
+        if (folder.empty() || !folder.has_relative_path() || std::find(looked.begin(), looked.end(), folder) != looked.end()) continue; // Never a whole drive.
+        if (antiCheatIn(folder)) return true;
+        looked.push_back(folder);
     }
     return false;
 }
@@ -117,7 +148,7 @@ void Controller::library(std::filesystem::path path) {
     impl_->folder = std::move(path);
 }
 
-void Controller::apply(uint32_t pid, double fps, bool precise, uint32_t mode) {
+void Controller::apply(uint32_t pid, double fps, bool precise, uint32_t mode, const std::filesystem::path& root) {
     if (!pid) return;
     std::shared_ptr<Impl> impl = impl_;
     std::lock_guard lock(impl->mutex);
@@ -141,8 +172,8 @@ void Controller::apply(uint32_t pid, double fps, bool precise, uint32_t mode) {
     entry.injecting = true; entry.state = State::starting; entry.started = GetTickCount64();
     const auto library = impl->folder / library_name;
     try {
-        std::thread([impl, pid, library] {
-            const State result = inject(pid, library);
+        std::thread([impl, pid, library, root] {
+            const State result = inject(pid, library, root);
             std::lock_guard lock(impl->mutex);
             if (const auto game = impl->games.find(pid); game != impl->games.end()) {
                 game->second.injecting = false;

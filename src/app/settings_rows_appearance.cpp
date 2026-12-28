@@ -150,9 +150,6 @@ void Launcher::settingsAppearanceRows() {
         studio.featured = Featured::studio;
         add(std::move(studio));
     }
-    add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
-        L"",
-        {}, settings_.launch_tv_mode});
     add({Id::windowed, Control::toggle, tr(L"Tryb TV w oknie"), tr(L"Okno zamiast pełnego ekranu (także F11)."), {}, settings_.windowed});
     add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
         tr(L"Wszystko większe o 25%, pasek i widżety w jednym panelu, Glance tylko pod przyciskiem."),

@@ -1,4 +1,4 @@
-// launchme_limiter.dll: loaded into a game on the player's request (Ustawienia -> FPS i limiter).
+// launchme_limiter.dll: loaded into a game on the player's request (Ustawienia -> Limit klatek).
 // It wraps IDXGISwapChain::Present and Present1, which every Direct3D 10/11/12 game goes through,
 // and holds each frame back until its slot in the limit has come. Nothing else of the game is touched.
 // x64 only; Vulkan, OpenGL and Direct3D 9 games do not pass through DXGI and are left alone.

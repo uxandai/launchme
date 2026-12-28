@@ -159,6 +159,8 @@
 #include "phone_state.hpp"
 #include "romm_state.hpp"
 #include "emulator_setup_state.hpp"
+#include "fullscreen_state.hpp"
+#include "lossless_state.hpp"
 #include "tray_menu.hpp"
 
 #include <Windows.h>

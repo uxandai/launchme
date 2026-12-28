@@ -151,7 +151,7 @@ inline int guideHit(float width, float height, float x, float y, float progress,
 }
 // Przełącz grę: its list rises from the button, the game in front at the bottom (row 0), the others above it.
 namespace switcher {
-inline constexpr float width = 460, row_height = 96, gap = 8, padding = 12, max_rows = 6;
+inline constexpr float width = 520, row_height = 96, gap = 8, padding = 12, max_rows = 6;
 inline int shown(int rows) { return std::min(rows, static_cast<int>(max_rows)); }
 inline float left(float screen_width, float button_x) { return std::clamp(button_x - 60, 24.0f, screen_width - width - 24); }
 inline float bottom(float height, float progress, bool glass_bar = false) {

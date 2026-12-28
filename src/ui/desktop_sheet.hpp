@@ -141,9 +141,9 @@ inline constexpr float dropdown_row = 32, dropdown_width = 280;
 inline constexpr int dropdown_visible = 10;
 inline constexpr float pad_tile = 196, tile_gap = 12;
 
-// Visual grouping in the left category sidebar: (Appearance..Media) | (Audio..Controllers) | (Plugins..System).
+// Visual grouping in the left category sidebar: (Appearance..Gaming) | (Emulation..Audio) | (Plugins..System).
 inline bool navGroupStart(int category) {
-    return category == static_cast<int>(settings_ui::Category::audio) ||
+    return category == static_cast<int>(settings_ui::Category::emulation) ||
            category == static_cast<int>(settings_ui::Category::plugins);
 }
 // The line between groups is drawn above this category: the first open one of its group, with something above it.
@@ -169,7 +169,7 @@ inline wchar_t categoryGlyph(int category) {
 #endif
     case Category::media: return 0xE8B9;
     case Category::audio: return 0xE767;
-    case Category::controllers: return 0xE7FC;
+    case Category::gaming: return 0xE7FC;
     case Category::plugins: return 0xEA86;
     case Category::companion: return 0xE8F2;
     case Category::profiles: return 0xE716; // People.

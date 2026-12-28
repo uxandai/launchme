@@ -67,6 +67,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/crt.cpp
     src/app/keyboard.cpp
     src/app/game_overlay.cpp
+    src/app/fullscreen.cpp
+    src/app/lossless.cpp
     src/app/hud_menu.cpp
     src/app/focus_motion.cpp
     src/app/settings.cpp
@@ -74,6 +76,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/settings_rows.cpp
     src/app/settings_hero.cpp
     src/app/settings_rows_appearance.cpp
+    src/app/settings_rows_hud.cpp
     src/app/settings_devices.cpp
     src/app/settings_text.cpp
     src/app/settings_search.cpp
@@ -364,6 +367,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/game_sessions.cpp
     src/app/tray.cpp
     src/app/quick_resume.cpp
+    src/app/suspended_games.cpp
     src/app/recent_searches.cpp
     src/app/smart_search.cpp
     src/store/game_details.cpp
@@ -388,6 +392,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/card_renderer.cpp
     src/ui/menus_renderer.cpp
     src/ui/home_chrome_renderer.cpp
+    src/ui/hud_renderer.cpp
     src/ui/friends_renderer.cpp
     src/ui/quick_menu_renderer.cpp
     src/ui/grid_renderer.cpp
@@ -630,8 +635,13 @@ set(LAUNCHME_APP_SOURCES
     src/platform/etw_access.cpp
     src/platform/steam_launch_window.cpp
     src/platform/frame_limiter.cpp
+    src/platform/fullscreen_compat.cpp
+    src/platform/lossless_scaling.cpp
     src/platform/layered_surface.cpp
     src/platform/process_freeze.cpp
+    src/platform/game_pause.cpp
+    src/platform/page_file.cpp
+    src/platform/game_memory.cpp
     src/platform/steam_downloads.cpp
     src/platform/steam_library_sync.cpp
     src/platform/power.cpp

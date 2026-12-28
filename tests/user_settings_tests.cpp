@@ -1,4 +1,5 @@
 #include "../src/platform/user_config.hpp"
+#include "../src/platform/hud_look.hpp"
 
 #include <cmath>
 #include <fstream>
@@ -695,7 +696,7 @@ int main() {
         if (!odd.emulator_overrides.empty() || !odd.system_emulator.empty() || !odd.system_roms.empty() || !saveAppSettings(config, file)) return 59;
     }
     {
-        // FPS i limiter: the switches, the global limit and the limits of single games survive a save; nonsense does not load.
+        // Limit klatek and the counter: the switches, the global limit and the limits of single games survive a save; nonsense does not load.
         AppSettings limiter;
         limiter.fps_graph = true; limiter.fps_limiter = true; limiter.fps_limit = 90; limiter.fps_limit_precise = false;
         limiter.fps_game_limits = {{"steam:42", 30}, {"epic:a:b", 0}};
@@ -709,10 +710,56 @@ int main() {
             restored.fps_game_limits != limiter.fps_game_limits || !restored.show_companies ||
             restored.fps_limit_mode != 1 || restored.fps_badges || restored.hud_pins != limiter.hud_pins) return 60;
         if (restored.steam_hide_launch_window || !AppSettings{}.steam_hide_launch_window || restored.hud_enabled || restored.hud_layout != 1 || !restored.hud_label_colors || restored.hud_size != 70 || restored.cpu_temp_source != 1) return 63;
+        // Exclusive fullscreen: the games it was said of, and the Windows values as they were before the repair.
+        limiter.fullscreen_told = {"steam:42", "epic:a:b"};
+        limiter.fullscreen_layers = {{L"C:\\Gry\\Żółw\\gra.exe", L"~ RUNASADMIN DISABLEDXMAXIMIZEDWINDOWEDMODE"}};
+        if (!saveAppSettings(limiter, other)) return 165;
+        const auto again = loadAppSettings(other);
+        if (again.fullscreen_told != limiter.fullscreen_told || again.fullscreen_layers != limiter.fullscreen_layers) return 166;
+        if (!parseAppSettings("fullscreen_layer=C:\\a.exe\nfullscreen_layer=|x\nfullscreen_layer=C:\\a.exe|\n").fullscreen_layers.empty()) return 167;
         const auto strange = parseAppSettings("hud_size=20\nhud_layout=7\ncpu_temp_source=x\n");
         if (!strange.hud_enabled || strange.hud_size != 100 || strange.hud_layout != 0 || strange.cpu_temp_source != 0) return 64;
         const auto odd = parseAppSettings("fps_limit=5\nfps_game_limit=7:x\nfps_game_limit=60\nfps_game_limit=abc:y\nfps_limit=99999\nfps_limiter=2\n");
         if (odd.fps_limit != 0 || !odd.fps_game_limits.empty() || odd.fps_limiter) return 61;
+    }
+    {
+        // The counter's level and its look: saved and read back; a file from before the levels keeps the picture it had.
+        using Level = AppSettings::HudLevel;
+        AppSettings counter;
+        if (counter.hud_level != Level::off || counter.hud_text_rgb != 0xF7F7F7 || counter.hud_background != 62 || counter.hud_corner != AppSettings::HudCorner::top_left) return 200;
+        const auto other = file.parent_path() / L"counter_settings.ini";
+        for (size_t i = 0; i < hud_level_names.size(); ++i) {
+            counter.hud_level = static_cast<Level>(i); counter.hud_corner = static_cast<AppSettings::HudCorner>(i % hud_corner_names.size());
+            counter.hud_text_rgb = i % 2 ? 0 : 0x57D1F0; counter.hud_background = static_cast<int>(i) * 20; counter.hud_size = 150;
+            counter.game_fps = true; // Stays saved at any level, and does not raise it.
+            if (!saveAppSettings(counter, other)) return 201;
+            const auto restored = loadAppSettings(other);
+            if (restored.hud_level != counter.hud_level || restored.hud_corner != counter.hud_corner || restored.hud_text_rgb != counter.hud_text_rgb ||
+                restored.hud_background != counter.hud_background || restored.hud_size != 150 || !restored.game_fps) return 202;
+        }
+        const auto level = [](const char* text) { return parseAppSettings(text).hud_level; };
+        if (level("") != Level::off || level("hud_pins=ram\nhud_enabled=0\n") != Level::off || level("hud_enabled=1\n") != Level::off) return 203;
+        if (level("game_fps=1\n") != Level::custom || level("hud_pins=ram\n") != Level::custom || level("game_fps=1\nhud_enabled=0\n") != Level::custom) return 204;
+        if (level("game_fps=1\nhud_level=off\n") != Level::off || level("hud_level=full\n") != Level::full || level("game_fps=1\nhud_level=giant\n") != Level::custom) return 205;
+        const auto strange = parseAppSettings("hud_text_color=blue\nhud_background=140\nhud_corner=middle\nhud_size=160\n");
+        if (strange.hud_text_rgb != AppSettings::hud_white || strange.hud_background != 62 || strange.hud_corner != AppSettings::HudCorner::top_left || strange.hud_size != 100) return 206;
+
+        // What each level asks for. The detailed settings count at the custom one alone.
+        AppSettings set; set.game_fps = true; set.hud_pins = {"ram"}; set.fps_graph = true; set.hud_layout = 1;
+        set.hud_level = Level::off;
+        if (hud::look(set).measure || hud::look(set).shown || !hud::look(set).pins.empty()) return 207;
+        set.hud_level = Level::fps;
+        if (!hud::look(set).measure || hud::look(set).pins != std::vector<std::string>{"fps"} || hud::look(set).graph || hud::sensors(hud::look(set))) return 208;
+        set.hud_level = Level::compact;
+        if (hud::look(set).pins != std::vector<std::string>{"fps", "cpu", "gpu"} || !hud::look(set).low || !hud::look(set).strip || hud::look(set).loads || !hud::sensors(hud::look(set))) return 209;
+        set.hud_level = Level::graph;
+        if (!hud::look(set).graph || !hud::look(set).frametime || !hud::look(set).spike || hud::sensors(hud::look(set))) return 210;
+        set.hud_level = Level::full;
+        if (hud::look(set).pins.size() != 5 || !hud::look(set).loads || hud::look(set).strip) return 211;
+        set.hud_level = Level::custom;
+        if (hud::look(set).pins != set.hud_pins || !hud::look(set).strip || !hud::look(set).graph || hud::look(set).frametime || !hud::look(set).measure) return 212;
+        set.game_fps = false;
+        if (hud::look(set).measure || !hud::look(set).shown) return 213;
     }
     // Every on/off setting the file stores reads back flipped (the parser's flag table, user_config.cpp).
     {
@@ -736,7 +783,7 @@ int main() {
                 key == "desktop_sort" || key == "desktop_theme" || key == "video_volume" || key == "crt_mask" || key == "music_theme" ||
                 key == "studio_min_games" || key == "video_delay" || key == "start_done" || key == "desktop_pane" ||
                 key == "screensaver_minutes" || key == "ui_sound" || key == "toast_sound" || key == "boot_sound" || key == "fps_limit" || key == "ui_volume" ||
-                key == "stage_dim" || key == "phone_live_port" || key == "boot_logo_offered") continue; // Numbers and a mark, not switches.
+                key == "stage_dim" || key == "suspended_ram_gb" || key == "phone_live_port" || key == "boot_logo_offered") continue; // Numbers and a mark, not switches.
             const std::string flipped = key + '=' + (line.back() == '1' ? '0' : '1');
             const auto again = text(parseAppSettings(saved + flipped + '\n'));
             if (again.find('\n' + flipped + '\n') == std::string::npos && !again.starts_with(flipped + '\n')) {

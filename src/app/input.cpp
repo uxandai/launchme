@@ -275,6 +275,7 @@ void Launcher::powerMenuAccept() {
     const auto item = power_items_[*power_menu_];
     if (power_menu::systemAction(item) && power_confirm_ != item) {
         power_confirm_ = item;
+        warnSuspendedLost(item);
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
@@ -472,6 +473,7 @@ void Launcher::controllerInput(const PadReading& state) {
         const auto foreground = overlay_backend_.foreground();
         if (!foreground) { swallow(); return; } // Transient focus handoff / secure desktop.
         if (!overlayForeground(foreground)) { closeGameOverlay(false); swallow(); return; }
+        if (overlay_pause_) overlay_pause_->padHeld(buttons != 0);
         const auto pressed = [&](WORD button) { return (buttons & button) && !(controller_buttons_ & button); };
         // The configured pair (View + Menu, L3 + R3) closes the overlay it opened.
         const WORD pair = overlayPadPair();
@@ -518,7 +520,7 @@ void Launcher::controllerInput(const PadReading& state) {
             // No game in play: Guide is the way home from wherever a pad user ended up (a store's
             // sign-in page in the browser, a client window, Explorer from "Otwórz folder").
             // While a game runs it stays the game's (or Steam's) without the experimental overlay.
-            if (settings_.guide_menu && !anyActiveSession() && !pending_launch_) {
+            if (settings_.guide_menu && settings_.guide_home && !anyActiveSession() && !pending_launch_) {
                 const auto guide = pad_guide_.update(buttons & pad_guide, now);
                 pad_start_.swallow(buttons & XINPUT_GAMEPAD_START);
                 controllerNavigate(0); controller_input_.stopRumble();

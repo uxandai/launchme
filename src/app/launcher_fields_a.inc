@@ -290,12 +290,17 @@
     std::map<std::string, GameSession> game_sessions_;
     Awake awake_ = Awake::none; // What keepAwake (power.hpp) was last told.
     QuickResumeBackend quick_resume_;
+    // RAM and VRAM of the games in both lists of Przełącz grę, by game key, read again every few seconds while one is shown.
+    std::map<std::string, game_memory::Usage> game_memory_;
+    bool game_memory_busy_ = false;
+    uint64_t next_game_memory_ = 0;
+    std::vector<std::string> suspended_order_; // The game suspended last at the end.
     bool frozen_state_readable_ = true; // Never overwrite a journal that failed recovery.
     std::optional<int> exit_prompt_; // Selected exit_prompt::Choice while asking.
     // The same three-button prompt also asks whether downloaded videos follow a new video folder.
     // remove: "Usuń z biblioteki" of a user-added game (remove_game_); its file stays on disk.
     // delete_collection: an own collection's trash (Ustawienia → Biblioteka → Kolekcje); its key.
-    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, cloud_saves, delete_collection, exclude, forget_search, blocking_games, dualsense_bt, steam_controller };
+    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, cloud_saves, delete_collection, exclude, forget_search, blocking_games, dualsense_bt, steam_controller, fullscreen };
     BlockedAction blocked_action_ = BlockedAction::update;
     Game blocked_switch_game_;
     std::vector<BlockingGame> blocking_games_;

@@ -644,7 +644,7 @@ private:
     LRESULT overlayMessage(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
     // Widgets kept on the game's screen (AppSettings::hud_pins): a click-through window over the game's monitor.
     void updateHud();
-    // Ustawienia -> FPS i limiter: the limit for the game in front, and what the limiter says about it.
+    // Ustawienia -> Limit klatek: the limit for the game in front, and what the limiter says about it.
     void updateLimiter();
     int gameFpsLimit(const std::string& game_key) const;
     void limiterForOneGame();
@@ -653,8 +653,11 @@ private:
 #endif
     std::vector<std::wstring> hudBadges() const;
     std::wstring limiterStatus() const;
+    Game libraryGame(const std::string& game_key) const;
     std::wstring libraryGameName(const std::string& game_key) const;
     void toggleHudPin(const std::string& id);
+    void hudContext(ViewContext& context) const;
+    void setHudLevel(AppSettings::HudLevel level);
     LRESULT hudMessage(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
     std::unique_ptr<OverlayWindow> hud_window_;
     bool hud_visible_ = false, hud_polling_ = false;
@@ -670,6 +673,7 @@ private:
     GameOverlayMonitor overlay_monitor_;
     GameOverlayMonitor::Snapshot overlay_snapshot_;
     std::optional<GameWindow> overlay_target_;
+    std::unique_ptr<game_pause::Pause> overlay_pause_;
     int overlay_selected_ = 0;
     // Kontrolery and Dźwięk as the compact menu over the bar (src/app/device_popup.cpp, src/ui/device_popup.hpp).
     std::optional<device_popup::State> device_popup_;
@@ -711,6 +715,23 @@ private:
     void gameSwitcherAccept();
     void gameSwitcherContext(ViewContext& context); // The art cache marks what it hands out as used.
     bool overlay_opening_ = false;
+    uint64_t overlay_opened_at_ = 0;
+    void overlayRefit(); // Its own opening changed the display's mode.
+    // Games in true exclusive fullscreen (src/app/fullscreen.cpp), over which Guide and the counter cannot be seen.
+    launcher_state::FullscreenGames fullscreen_games_;
+    void fullscreenLook();
+    const launcher_state::FullscreenGames::Seen* fullscreenSeen(const std::string& key) const;
+    void showFullscreenNotice();
+    void fullscreenAnswer(int index); // PromptKind::fullscreen.
+    void fullscreenRepair(const std::string& key);
+    void fullscreenRestore(const std::string& key, bool notice = true);
+    void fullscreenRows(std::vector<drawer_page::Row>& rows, const std::string& key) const;
+    // Lossless Scaling (src/app/lossless.cpp).
+    launcher_state::Lossless lossless_;
+    void losslessFind();
+    void losslessOption(custom_game_ui::State& ui);
+    void losslessBefore(const Game& game);
+    void losslessScale();
     bool overlay_closing_ = false;
     GuideMotion overlay_motion_;
     uint64_t overlay_tick_at_ = 0;
@@ -979,7 +1000,7 @@ private:
     void powerMenuAccept();
     void powerMenuClick(float x, float y);
     // The widget on the game's screen: its options in the power menu's layer (src/app/hud_menu.cpp).
-    enum class HudAction { master, pin, fps_low, frametime, frametime_spike, graph, layout, colors, size, limiter, limit, mode, close, suspend_game, close_game };
+    enum class HudAction { level, master, pin, fps_low, frametime, frametime_spike, graph, layout, colors, size, limiter, limit, mode, close, suspend_game, close_game };
     enum class MenuKind { hud, game_close }; // What the layer shows: the widget options, or the close menu of the game behind Guide.
     struct HudMenuRow { HudAction action; std::wstring label; wchar_t icon; bool gap; std::string key; int toggle = -1; std::wstring value; bool danger = false; }; // toggle: -1 none, 0 off, 1 on; value: shown with arrows.
     static constexpr int hud_menu_window = 8; // Rows shown at once; more scroll.

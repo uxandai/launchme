@@ -72,6 +72,7 @@ private:
     void panelShots();
     void panelRows(std::vector<drawer_page::Row>& rows);
     bool panelAdjust(const drawer_page::Row& row, int by);
+    void panelHudLevel(int level); // The counter's, from the game's page.
     std::vector<int> panelLimits() const; // The steps, with the game's own value among them.
     void panelLimit(int step);
     bool panelPageAccept(const drawer_page::Row& row);
@@ -927,6 +928,16 @@ private:
     uint32_t wallpaper_preview_active_id_ = 0;
     // 0.4.9's settings rows (src/app/settings_extras.cpp); false: not theirs.
     bool settingsExtraToggle(const settings_ui::Row& row);
+    // Tryb gry (suspended_games.cpp): suspended games' memory, the game under the overlay, Guide outside games.
+    std::vector<settings_ui::Row> quickResumeRows() const;
+    bool gamingSettingActivate(const settings_ui::Row& row);
+    std::vector<std::vector<GameProcess>> suspendedGames() const;
+    void moveSuspendedToDisk();
+    void warnCardFull();
+    void measureGames(const std::vector<Game>& games);
+    std::wstring gameMemoryText(const std::string& key) const;
+    bool warnSuspendedLost(power_menu::Item item);
+    void pauseUnderOverlay(const GameWindow& target);
     bool settingsExtraChoose(const settings_ui::Row& row);
     bool settingsExtraActivate(const settings_ui::Row& row);
     // Wszystkie gry, and with Kafle Wszystkie, Glance… Glance, Towarzyszka (and Dodaj grę) for the first row.
@@ -1064,6 +1075,7 @@ private:
     void buildShelves();
     void buildSettingsRows();
     void settingsAppearanceRows();
+    void hudSettingsRows(); // settings_rows_hud.cpp
     // Notification Center & Do Not Disturb (src/app/notifications.cpp).
     void recordNotification(NotificationKind kind, const std::wstring& title, const std::wstring& subtitle, bool muted_by_dnd = false, NoticeTarget target = {});
     void notificationsActivateRow();

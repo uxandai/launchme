@@ -32,7 +32,7 @@ flavour of the launcher (`src/linux`, [linux-port.md](linux-port.md)) and replac
 | Mods | An emulator's own ones. PC mods are not offered, see [recommended-mods.md](recommended-mods.md#systems) |
 
 Suspending a game (Quick Resume) stops all its processes, and going back brings its window forward
-(`src/mac/window_focus_mac.mm`). Guide on a pad can bring Launchme back from a game (Settings, Gaming and controllers).
+(`src/mac/window_focus_mac.mm`). Guide on a pad can bring Launchme back from a game (Settings, Gaming mode).
 
 Not on macOS: the overlay over other programs and its pop-ups (they stay in the Notification Center), GOG Galaxy's own
 overlay, the DualSense Bluetooth bridge, a frame rate limit for anything but Windows games on DXMT, which [has its own](https://github.com/3Shain/dxmt/blob/main/dxmt.conf).

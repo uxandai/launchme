@@ -255,7 +255,7 @@ void Renderer::drawDesktopContinueText(const View& view, size_t index, Rect card
 void Renderer::drawDesktopContinue(const Layout& layout, const View& view) {
     const float label_y = layout.continueLabelY(view.scroll);
     if (label_y > layout.gridTop() - 20)
-        textLine(tr(L"Kontynuuj grę"), layout.gridLeft() + 2, label_y, 400, desktop_label_font_.Get(), gray(0.6f));
+        textLine(view.continue_session ? tr(L"Wróć do gry") : tr(L"Kontynuuj grę"), layout.gridLeft() + 2, label_y, 400, desktop_label_font_.Get(), gray(0.6f));
 }
 
 // ---- The list ----------------------------------------------------------------------------------

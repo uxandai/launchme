@@ -1,12 +1,14 @@
 // The options of the FPS overlay (the widget on the game's screen), as a dialog like Zasilanie: the FPS, CPU
-// and GPU tiles of the drawer all open this one dialog. The first row is the master switch: off, it hides the
-// rows of the widget below it and the widget is gone from the game altogether. Then a switch for each line
-// (FPS, CPU, GPU, RAM, VRAM), the frame graph and the look (layout, coloured labels, size), and the limiter:
+// and GPU tiles of the drawer all open this one dialog. The first row is the counter's level; the custom one brings
+// the detailed rows: the master switch (off, it hides the rows below it and the widget is gone from the game
+// altogether), a switch for each line (FPS, CPU, GPU, RAM, VRAM), the frame graph, the layout and the coloured
+// labels. Then the size at any level, and the limiter:
 // its switch, the limit (Left/Right through 30, 60, 72, 144...) and its mode.
 // Each row is a switch on the right (Left = off, Right = on) or a value with arrows (Left/Right change it).
 // It reuses the power menu's layer (power_menu_ + the rows below instead of power_items_); more rows than
 // hud_menu_window scroll.
 #include "launcher.hpp"
+#include "../platform/hud_look.hpp"
 
 namespace {
 struct Pin { const char* id; const wchar_t* name; wchar_t icon; };
@@ -69,8 +71,10 @@ void Launcher::buildHudMenu() {
         add(HudAction::close, tr(L"Anuluj"), 0xE72B, true);
         return;
     }
-    add(HudAction::master, tr(L"Wskaźniki w grze"), 0xE7B3, false, {}, settings_.hud_enabled);
-    if (settings_.hud_enabled) {
+    const bool custom = settings_.hud_level == AppSettings::HudLevel::custom;
+    add(HudAction::level, tr(L"Licznik wydajności"), 0xE9D9, false, {}, -1, tr(settings_ui::hud_levels[static_cast<size_t>(settings_.hud_level)]));
+    if (custom) add(HudAction::master, tr(L"Wskaźniki w grze"), 0xE7B3, false, {}, settings_.hud_enabled);
+    if (custom && settings_.hud_enabled) {
         for (const auto& pin : pins) {
             if (std::string_view(pin.id) == "fps" && !settings_.game_fps) continue; // Its measuring is off.
             const bool shown = std::find(settings_.hud_pins.begin(), settings_.hud_pins.end(), pin.id) != settings_.hud_pins.end();
@@ -85,8 +89,9 @@ void Launcher::buildHudMenu() {
         }
         add(HudAction::layout, tr(L"Układ"), 0xE8A9, false, {}, -1, settings_.hud_layout == 1 ? tr(L"Pasek") : tr(L"Lista"));
         add(HudAction::colors, tr(L"Kolorowe etykiety"), 0xE790, false, {}, settings_.hud_label_colors);
-        add(HudAction::size, tr(L"Rozmiar wskaźników"), 0xE8E9, false, {}, -1, std::to_wstring(std::clamp(settings_.hud_size, 50, 100)) + L"%");
     }
+    if (hud::look(settings_).shown)
+        add(HudAction::size, tr(L"Rozmiar wskaźników"), 0xE8E9, false, {}, -1, std::to_wstring(std::clamp(settings_.hud_size, 50, 150)) + L"%");
 #ifndef __APPLE__
 #ifdef _WIN32
     const auto* limiter = tr(L"Limiter klatek (biblioteka ładowana do gry)");
@@ -151,6 +156,13 @@ void Launcher::hudMenuApply(int direction) {
     const auto flip = [&](bool& flag) { const bool next = direction == 0 ? !flag : direction > 0; if (next == flag) return false; flag = next; return true; };
     bool changed = true;
     switch (item.action) {
+    case HudAction::level: {
+        const int count = static_cast<int>(settings_ui::hud_levels.size()), current = static_cast<int>(settings_.hud_level);
+        const int next = direction == 0 ? (current + 1) % count : std::clamp(current + direction, 0, count - 1);
+        changed = next != current;
+        if (changed) setHudLevel(static_cast<AppSettings::HudLevel>(next));
+        break;
+    }
     case HudAction::master: changed = flip(settings_.hud_enabled); break;
     case HudAction::pin: {
         const auto& list = settings_.hud_pins;
@@ -174,8 +186,8 @@ void Launcher::hudMenuApply(int direction) {
         changed = next != settings_.fps_limit_mode; settings_.fps_limit_mode = next; break;
     }
     case HudAction::size: {
-        const int current = std::clamp(settings_.hud_size, 50, 100);
-        const int next = direction == 0 ? (current <= 50 ? 100 : current - 10) : std::clamp(current + 10 * direction, 50, 100);
+        const int current = std::clamp(settings_.hud_size, 50, 150);
+        const int next = direction == 0 ? (current <= 50 ? 150 : current - 10) : std::clamp(current + 10 * direction, 50, 150);
         changed = next != current; settings_.hud_size = next; break;
     }
     case HudAction::limit: {

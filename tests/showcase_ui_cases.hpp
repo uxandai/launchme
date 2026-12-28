@@ -144,11 +144,11 @@ int LauncherUiTest::showcaseOptions(HWND window) {
         std::error_code ec;
         if (!real || !std::filesystem::copy_file(std::filesystem::path(from) / file.filename(), file, std::filesystem::copy_options::overwrite_existing, ec)) std::ofstream(file, std::ios::binary) << (photo ? dot : cube);
     }
-    std::ofstream(root / L"consoles" / L"version.txt") << "2\n";
+    std::ofstream(root / L"consoles" / L"version.txt") << "3\n";
     std::ofstream(root / L"installed.txt") << "consoles=" << std::string(64, 'a') << "\n";
     app.console_pack_.present = -1;
     if (app.consolePackPresent()) return 34046; // An older pack: downloaded again.
-    std::ofstream(root / L"consoles" / L"version.txt") << "3\n";
+    std::ofstream(root / L"consoles" / L"version.txt") << "3.1\n";
     app.console_pack_.present = -1;
     settle();
     if (!app.consolePackPresent() || app.showcaseConsole().empty() || !app.bigBoxReachable()) return 34016;

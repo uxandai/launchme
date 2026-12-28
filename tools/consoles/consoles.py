@@ -28,7 +28,7 @@ APART = ('Controller', 'Accessories', 'Cradle', 'Dock', 'Grip', 'Strap', 'Memory
 # right one; 'pad': the Wii U's controller alone.
 MODELS = {
     '3ds': 'up', 'atari2600': 'flat', 'famicom': 'flat', 'gameboy': 'up', 'gba': 'up', 'megadrive': 'flat', 'n64': 'flat', 'nds': 'up',
-    'ps1': 'flat', 'ps2': 'flat', 'ps4': 'flat', 'ps5': 'side', 'psp': 'up', 'psv': 'up', 'saturn': 'flat', 'seriesx': 'flat', 'sfc': 'flat',
+    'ps1': 'flat', 'ps2': 'flat', 'ps4': 'flat', 'psp': 'up', 'psv': 'up', 'saturn': 'flat', 'seriesx': 'flat', 'sfc': 'flat',
     'steamdeck': 'up', 'switch': 'up', 'switch2': 'up', 'wii': 'right', 'wiiu': 'pad', 'xbox': 'flat', 'xbox360': 'right', 'xboxone': 'flat',
 }
 # How each material shines: roughness and how much of a metal it is, by its name in the drawings (they give nearly all of
@@ -36,7 +36,7 @@ MODELS = {
 FINISH = {
     'metal': (0.30, 1), 'chrome': (0.10, 1), 'steel': (0.30, 1), 'gold': (0.25, 1), 'copper': (0.30, 1), 'rubber': (0.80, 0), 'black': (0.50, 0),
     'screen': (0.03, 0), 'bezel': (0.06, 0), 'gloss': (0.05, 0), 'white': (0.40, 0), 'jewel': (0.08, 0), 'led': (0.20, 0), 'wood': (0.35, 0),
-    'ps4gloss': (0.04, 0), 'ps4matte': (0.48, 0), 'ps5gloss': (0.04, 0), 'ps5white': (0.42, 0),
+    'ps4gloss': (0.04, 0), 'ps4matte': (0.48, 0),
     'psp/accent': (0.05, 0), 'psv/accent': (0.06, 0), 'ps2black': (0.46, 0), 'psgrey': (0.50, 0), 'darkpanel': (0.10, 0),
     'wiiwhite': (0.16, 0), 'wiiuwhite': (0.08, 0), 'indigo': (0.26, 0), 'agblcd': (0.08, 0), 'dmglcd': (0.14, 0), 'dmgbezel': (0.24, 0), 'dmgcase': (0.50, 0),
     '3ds/accent': (0.16, 0.45), 'nds/accent': (0.34, 0.35), 'n64grey': (0.36, 0), 'saturngrey': (0.42, 0), 'mdblack': (0.44, 0),
@@ -60,6 +60,7 @@ OTHERS = {
     'dreamcast': dict(id='f82d99e4739e42f4abfc37cb97918cfc', title='Sega Dreamcast', author='zerescas', turn=(0, 0, 0), drop=('Disc', 'Laser', 'Cylinder'), solid=('Case',),
                       bright={'Case': (1, 1, 1)}, pose=('Door Axis', 0)),
     'ps3': dict(id='e6d74e84e4b34f3986052d48cb9e53c2', title='PS3 FAT', author='Pewter03', turn=(0, 0, 0)),
+    'ps5': dict(id='8e602d71ddc94bf09731db9151fc7cd3', title='PlayStation 5 Set', author='Taohid Animation', turn=(0, 0, 0), drop=('Sketchfab Model_3',), tint={'Plastic_-_Textured_-_Regular': (0.80, 0.80, 0.81)}, finish={'Plastic_-_Textured_-_Regular': (0.45, 0)}), # That is the box they stand on.
     'dos': dict(id='556af16d476d4144bab11ed744a849e6', title='IBM PC XT 5150', author='denisstephane', turn=(0, 0, 0),
                 tint={'Mat.4_0': (0.723, 0.665, 0.539), 'Mat.4_1': (0.723, 0.665, 0.539), 'Mat.25': (0.723, 0.665, 0.539), 'Mat.4': (0.584, 0.533, 0.418), 'marron': (0.397, 0.371, 0.314), 'marron2': (0.397, 0.371, 0.314)}),
 }
@@ -330,7 +331,7 @@ def main():
             pack.write(work / f'{name}.webp', f'{name}.webp', zipfile.ZIP_STORED)
         pack.write(work / 'LICENSE.txt', 'LICENSE.txt')
         pack.writestr('CREDITS.txt', credits.strip() + '\n')
-        pack.writestr('version.txt', '3\n') # pack_version in src/app/console_pack.cpp.
+        pack.writestr('version.txt', '3.1\n') # pack_version in src/app/console_pack.cpp.
     print(len(done), 'models,', len(photos), 'photographs,', (work / 'consoles.zip').stat().st_size // 1024, 'KB')
 
 

@@ -2,6 +2,7 @@
 #include "../ui/quick_menu.hpp"
 #include "../ui/friends_layout.hpp"
 #include "../platform/process_freeze.hpp"
+#include "../platform/hud_look.hpp"
 #include "../ui/ui_motion.hpp"
 #include <windowsx.h>
 #include <algorithm>
@@ -45,20 +46,32 @@ GameOverlayBackend::GameOverlayBackend() {
         if (IsIconic(window) || !IsWindowVisible(window)) ShowWindow(window, SW_RESTORE);
         process_freeze::bringForward(window);
     };
+#ifdef _WIN32
+    program = [](const GameWindow& target) {
+        std::wstring path(32768, L'\0');
+        DWORD size = static_cast<DWORD>(path.size());
+        const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, target.process.pid);
+        if (!process || !QueryFullProcessImageNameW(process, 0, path.data(), &size)) size = 0;
+        if (process) CloseHandle(process);
+        path.resize(size);
+        return path;
+    };
+#endif
 }
 
-int Launcher::dashboardTileCount() const { return friends_layout::dashboard::tile_count + static_cast<int>(plugin_widgets_.size()) + settings_.game_fps; }
+int Launcher::dashboardTileCount() const { return friends_layout::dashboard::tile_count + static_cast<int>(plugin_widgets_.size()) + hud::measured(settings_); }
 
 void Launcher::configureGameOverlay() {
-    const bool guide = settings_.guide_overlay && settings_.guide_menu;
+    const bool guide = settings_.guide_overlay && settings_.guide_menu, frames = hud::measured(settings_);
     if (!guide && gameOverlayOpen()) closeGameOverlay(true);
     if (runtime_started_) {
         if (guide && !guide_timer_active_) guide_timer_active_ = SetTimer(hwnd_, guide_timer, guide_period_, nullptr) != 0;
         else if (!guide && guide_timer_active_) { KillTimer(hwnd_, guide_timer); guide_timer_active_ = false; }
-        if (guide || settings_.game_fps || settings_.fps_limiter) overlay_monitor_.start(work_);
+        if (guide || frames || settings_.fps_limiter) overlay_monitor_.start(work_);
     }
-    overlay_monitor_.configure(guide || settings_.game_fps || settings_.fps_limiter, settings_.game_fps || overlay_target_, overlay_target_ ? overlay_target_->window : nullptr);
+    overlay_monitor_.configure(guide || frames || settings_.fps_limiter, frames || overlay_target_, overlay_target_ ? overlay_target_->window : nullptr);
     if (game_overlay_) game_overlay_->appearance(settings_);
+    if (hud_window_) hud_window_->appearance(settings_); // Its words may have the interface's accent.
     dashboard_tile_ = std::min(dashboard_tile_, dashboardTileCount() - 1);
     next_overlay_poll_ = 0;
     // A changed shortcut registers again from scratch.
@@ -151,26 +164,48 @@ void Launcher::toggleHudPin(const std::string& id) {
 LRESULT Launcher::hudMessage(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     if (message == WM_PAINT && hud_window_) {
         ViewContext context;
-        context.fps_widget = settings_.game_fps; context.fps_low = settings_.game_fps_low; context.fps_graph = settings_.fps_graph;
-        context.fps_frametime = settings_.fps_frametime; context.fps_frametime_spike = settings_.fps_frametime_spike;
+        hudContext(context);
         context.game_fps = overlay_snapshot_.fps;
         context.dashboard.sensors = sensors_;
-        context.hud_pins = settings_.hud_pins;
         context.hud_badges = hudBadges();
-        context.hud_layout = settings_.hud_layout;
-        context.hud_label_colors = settings_.hud_label_colors;
-        context.hud_scale = settings_.hud_size / 100.0f;
         hud_window_->renderer().paintHud(context);
         return 0;
     }
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
+// What the counter shows and how it looks: over the game, in the drawer's FPS tile, in Settings' preview.
+void Launcher::hudContext(ViewContext& context) const {
+    auto look = hud::look(settings_);
+    context.fps_widget = look.measure; context.fps_low = look.low; context.fps_graph = look.graph;
+    context.fps_frametime = look.frametime; context.fps_frametime_spike = look.spike;
+    context.hud_shown = look.shown; context.hud_loads = look.loads; context.hud_gaps = look.gaps;
+    context.hud_pins = std::move(look.pins);
+    context.hud_layout = look.strip;
+    context.hud_label_colors = look.colours;
+    context.hud_scale = settings_.hud_size / 100.0f;
+    context.hud_corner = settings_.hud_corner;
+    context.hud_text_rgb = settings_.hud_text_rgb;
+    context.hud_background = settings_.hud_background / 100.0f;
+}
+
+// The level chosen in Settings, in the game's page or in the counter's dialog. The custom one shows what the detailed
+// settings say; while they say nothing, it starts from the FPS.
+void Launcher::setHudLevel(AppSettings::HudLevel level) {
+    settings_.hud_level = level;
+    if (level == AppSettings::HudLevel::custom) {
+        settings_.hud_enabled = true;
+        if (settings_.hud_pins.empty()) { settings_.game_fps = true; settings_.hud_pins.push_back("fps"); }
+    }
+    next_hud_at_ = 0;
+    settingsChanged();
+}
+
 // "LIMIT 60" and the mode, while the limiter really works in the game in front.
 std::vector<std::wstring> Launcher::hudBadges() const {
     std::vector<std::wstring> badges;
     const auto& target = overlay_snapshot_.target;
-    if (!settings_.fps_badges || !target) return badges;
+    if (!settings_.fps_badges || !target || !hud::look(settings_).badges) return badges;
     const int limit = gameFpsLimit(target->key);
     if (!limit || limiter_.state(target->process.pid) != frame_limiter::State::active) return badges;
     badges.push_back(L"LIMIT " + std::to_wstring(limit));
@@ -181,7 +216,8 @@ std::vector<std::wstring> Launcher::hudBadges() const {
 void Launcher::updateHud() {
     // Over the game in front (Guide closed): the pinned widgets in a corner. Never interactive.
     const auto target = overlay_snapshot_.target;
-    const bool want = runtime_started_ && guideOverlayOn() && settings_.hud_enabled && (!settings_.hud_pins.empty() || !hudBadges().empty()) && !gameOverlayOpen() && target &&
+    const auto look = hud::look(settings_);
+    const bool want = runtime_started_ && guideOverlayOn() && look.shown && (!look.pins.empty() || !hudBadges().empty()) && !gameOverlayOpen() && target &&
         overlay_backend_.foreground() == target->window;
     if (!want) {
         if (hud_window_ && hud_visible_) hud_window_->hide();
@@ -198,8 +234,9 @@ void Launcher::updateHud() {
         hud_window_ = std::move(window);
         hud_window_->appearance(settings_);
     }
-    const auto& pins = settings_.hud_pins;
-    const bool sensors = std::any_of(pins.begin(), pins.end(), [](const std::string& pin) { return pin == "cpu" || pin == "gpu" || pin == "ram" || pin == "vram"; });
+    const auto& pins = look.pins;
+    const bool sensors = hud::sensors(look);
+    dashboard_jobs_->loads = look.loads;
     if (sensors && !hud_polling_) { hud_polling_ = true; startDashboardPoll(); }
     else if (!sensors && hud_polling_) { hud_polling_ = false; if (!friends_open_) stopDashboardPoll(); }
     std::wstring signature;
@@ -210,11 +247,13 @@ void Launcher::updateHud() {
         std::to_wstring(static_cast<int>(overlay_snapshot_.fps.frametime_max_ms * 10 + 0.5)) + L',' +
         std::to_wstring(sensors_.cpu.value_or(-1)) + L',' + std::to_wstring(sensors_.gpu.value_or(-1)) + L',' +
         std::to_wstring(sensors_.ram_used.value_or(-1) / 64) + L',' + std::to_wstring(sensors_.vram_used.value_or(-1) / 64);
+    if (look.loads) signature += L',' + std::to_wstring(sensors_.cpu_load.value_or(-1)) + L',' + std::to_wstring(sensors_.gpu_load.value_or(-1));
     for (const auto& badge : hudBadges()) signature += L',' + badge;
-    signature += L';' + std::to_wstring(settings_.hud_layout) + std::to_wstring(settings_.hud_label_colors) +
-        std::to_wstring(settings_.fps_frametime) + std::to_wstring(settings_.fps_frametime_spike) +
-        std::to_wstring(settings_.game_fps_low) + L',' + std::to_wstring(settings_.hud_size);
-    if (settings_.fps_graph) { // A new curve every half second.
+    signature += L';' + std::to_wstring(static_cast<int>(settings_.hud_level)) + std::to_wstring(look.strip) + std::to_wstring(look.colours) +
+        std::to_wstring(look.frametime) + std::to_wstring(look.spike) + std::to_wstring(look.low) + L',' + std::to_wstring(settings_.hud_size) + L',' +
+        std::to_wstring(static_cast<int>(settings_.hud_corner)) + L',' + std::to_wstring(settings_.hud_background) + L',' +
+        std::to_wstring(settings_.hud_text_rgb ? settings_.hud_text_rgb : settings_.ui_accent_rgb);
+    if (look.graph) { // A new curve every half second.
         uint32_t hash = 17;
         for (const float value : overlay_snapshot_.fps.graph) hash = hash * 31 + static_cast<uint32_t>(value * 4);
         signature += L',' + std::to_wstring(hash);
@@ -232,6 +271,8 @@ void Launcher::tickGameOverlay(uint64_t now) {
     if (!gameOverlayOpen() || now <= overlay_tick_at_) return;
     const float seconds = static_cast<float>(now - overlay_tick_at_) / 1000;
     overlay_tick_at_ = now;
+    if (game_switcher_) measureGames(switcher_games_);
+    else if (friends_open_ && !panel_.games.empty()) measureGames(panel_.games);
     ui_motion::reduced = settings_.less_motion != 0;
     const float width = drawerViewport().width;
     const float x = overlay_fps_focus_ && overlayFpsCard() ? quick_menu::glass::fpsCenter(width) : quick_menu::guideCenter(width, overlay_selected_, overlayGlass());
@@ -279,7 +320,7 @@ void Launcher::toggleGameOverlay([[maybe_unused]] bool widgets_first) {
     // No game in front and none running (it was killed, or another program took the focus while the launcher
     // stayed on screen): Guide is the way home, as without the overlay. Before this the pad was swallowed
     // with nothing to open, and Tryb TV looked frozen until a mouse click or Alt+Tab.
-    else if (!anyActiveSession() && !pending_launch_) bringToFront();
+    else if (settings_.guide_home && !anyActiveSession() && !pending_launch_) bringToFront();
 #endif
 }
 
@@ -307,7 +348,8 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
     closeFriends(); friends_progress_ = 0;
     overlay_selected_ = 0; overlay_fps_focus_ = false; overlay_target_ = target;
     overlay_closing_ = false;
-    overlay_tick_at_ = GetTickCount64();
+    overlay_tick_at_ = overlay_opened_at_ = GetTickCount64();
+    losslessFind();
     pollBackgroundMode(false); // The overlay is drawn by this process: its normal priority back at once.
     frame_limit_ = 240;
     // Size the hidden window before the first frame, so the spring starts at
@@ -326,6 +368,7 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
         shown = overlay_backend_.show(*game_overlay_, rect);
     }
     if (!shown) { closeGameOverlay(false); return false; }
+    pauseUnderOverlay(target);
     // A window may be recognized before the periodic running-game scan. Adopt it
     // through the existing session path so Home immediately offers "Wróć".
     if (!game_sessions_.contains(target.key)) {
@@ -364,10 +407,17 @@ void Launcher::closeGameOverlay(bool return_to_game) {
     closePowerMenu();
     // Transfer while our overlay still owns foreground permission. Hiding it
     // first can give foreground to another process and make this request fail.
+    // The game goes on first: what waited for it is read while it still knows it is behind, so a press made in the
+    // overlay is not taken for one of its own.
+    if (std::exchange(overlay_pause_, nullptr) && return_to_game && overlay_backend_.valid(target)) {
+#ifdef _WIN32
+        SendMessageTimeoutW(target.window, WM_NULL, 0, 0, SMTO_NORMAL, 250, nullptr);
+#endif
+    }
     if (return_to_game && overlay_backend_.valid(target)) overlay_backend_.focus(target.window);
     if (game_overlay_) game_overlay_->hide();
     pad_start_.swallow(false); controller_direction_ = 0;
-    overlay_monitor_.configure((settings_.guide_overlay && settings_.guide_menu) || settings_.game_fps || settings_.fps_limiter, settings_.game_fps);
+    overlay_monitor_.configure((settings_.guide_overlay && settings_.guide_menu) || hud::measured(settings_) || settings_.fps_limiter, hud::measured(settings_));
     next_overlay_poll_ = 0;
     updateGuideHotkey();
     if (guide_timer_active_) paceGuideTimer(); // Its motion runs on that timer.
@@ -600,7 +650,11 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
         if (friends_open_) { scrollFriends(GET_WHEEL_DELTA_WPARAM(wparam) < 0 ? 1 : -1); invalidateGameOverlay(); }
         return 0;
     case WM_DISPLAYCHANGE:
-        closeGameOverlay(true); return 0;
+        // The mode an exclusive game leaves as Guide takes the display from it: not a reason to go.
+        if (gameOverlayOpen() && (overlay_opening_ || fullscreen_compat::ownDisplayChange(overlay_opened_at_, GetTickCount64(),
+                                                                                          overlay_snapshot_.exclusive == fullscreen_compat::Answer::yes))) overlayRefit();
+        else closeGameOverlay(true);
+        return 0;
     case WM_DPICHANGED:
         if (gameOverlayOpen() && game_overlay_) game_overlay_->show(monitorRect(overlay_target_->window), false);
         return 0;
@@ -625,13 +679,15 @@ int Launcher::gameFpsLimit(const std::string& game_key) const {
 // The widget and the reading as the settings have them, for one game about to start (game_hud.hpp).
 game_hud::Look Launcher::gameHudLook(const Game& game, const CompatLaunch* compat) const {
     game_hud::Look look;
-    look.measure = settings_.game_fps;
-    look.shown = settings_.hud_enabled && !settings_.hud_pins.empty();
-    look.pins = settings_.hud_pins;
-    if (!settings_.game_fps) std::erase(look.pins, "fps");
-    look.shown = look.shown && !look.pins.empty();
-    look.frametime = settings_.fps_frametime; look.graph = settings_.fps_graph;
-    look.strip = settings_.hud_layout == 1; look.colours = settings_.hud_label_colors; look.size = settings_.hud_size;
+    const auto own = hud::look(settings_);
+    look.measure = own.measure;
+    look.pins = own.pins;
+    if (!own.measure) std::erase(look.pins, "fps");
+    look.shown = own.shown && !look.pins.empty();
+    look.frametime = own.frametime; look.graph = own.graph;
+    look.strip = own.strip; look.colours = own.colours; look.size = settings_.hud_size;
+    look.corner = settings_.hud_corner; look.background = settings_.hud_background;
+    if (settings_.hud_text_rgb != AppSettings::hud_white) look.text_rgb = settings_.hud_text_rgb ? settings_.hud_text_rgb : settings_.ui_accent_rgb;
 #ifndef __APPLE__
     look.limit = gameFpsLimit(gameKey(game));
 #endif
@@ -646,6 +702,16 @@ game_hud::Look Launcher::gameHudLook(const Game& game, const CompatLaunch* compa
 }
 #endif
 
+// The game by its key: as it was started, else as the library has it.
+Game Launcher::libraryGame(const std::string& game_key) const {
+    if (auto game = trackedGame(game_key); gameKey(game) == game_key) return game;
+    for (const auto* games : {&public_library_, &private_category_.games}) {
+        const auto found = std::find_if(games->begin(), games->end(), [&](const Game& value) { return gameKey(value) == game_key; });
+        if (found != games->end()) return *found;
+    }
+    return {};
+}
+
 std::wstring Launcher::libraryGameName(const std::string& game_key) const {
     for (const auto* games : {&public_library_, &private_category_.games}) {
         const auto found = std::find_if(games->begin(), games->end(), [&](const Game& value) { return gameKey(value) == game_key; });
@@ -657,7 +723,12 @@ std::wstring Launcher::libraryGameName(const std::string& game_key) const {
 void Launcher::updateLimiter() {
     const auto& target = overlay_snapshot_.target;
 #ifndef LAUNCHME_UI_TEST // The tests' windows have invented process IDs: nothing may be loaded into a real process.
-    if (target) limiter_.apply(target->process.pid, gameFpsLimit(target->key), settings_.fps_limit_precise, static_cast<uint32_t>(settings_.fps_limit_mode));
+    if (target) {
+        const int limit = gameFpsLimit(target->key);
+        // Where its anti-cheat may be, for the time the library goes in.
+        const auto root = limit && limiter_.state(target->process.pid) == frame_limiter::State::off ? gameFolder(libraryGame(target->key)) : std::filesystem::path{};
+        limiter_.apply(target->process.pid, limit, settings_.fps_limit_precise, static_cast<uint32_t>(settings_.fps_limit_mode), root);
+    }
 #endif
     limiter_.heartbeat();
     // The page reports the state of the game in front: rebuilt when it moves on (loading -> active).
@@ -695,6 +766,7 @@ void Launcher::pollGameOverlay() {
     if (snapshot.revision != overlay_snapshot_.revision) {
         overlay_snapshot_ = std::move(snapshot);
         if (friends_open_) { InvalidateRect(hwnd_, nullptr, FALSE); invalidateGameOverlay(); }
+        fullscreenLook();
     }
     if (gameOverlayOpen()) {
         const auto foreground = overlay_backend_.foreground();

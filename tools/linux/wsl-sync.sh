@@ -4,6 +4,6 @@
 set -e
 ROOT="${LM_ROOT:-$HOME/lm}"
 mkdir -p "$ROOT"
-rsync -a --delete --exclude '/build/' --exclude '/.git/' --exclude '/_llm_docs/' --exclude '/.opencode/' \
+rsync -a --delete --exclude '/build/' --exclude '/.git/' --exclude '/.claude/' --exclude '/_llm_docs/' --exclude '/.opencode/' \
   --exclude '/local/' --exclude '*.flac' /mnt/c/Users/pogor/Desktop/Work/launchme/ "$ROOT/src/"
 echo synced

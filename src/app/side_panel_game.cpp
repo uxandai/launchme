@@ -4,6 +4,7 @@
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
 #include "../library/earned_achievements.hpp"
+#include "../platform/hud_look.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -83,12 +84,13 @@ void Launcher::panelGameRows(std::vector<Row>& rows) {
         if (overlay_display_.vrr == display_mode::Vrr::on) line += L" · VRR";
         game.options = {std::move(line)};
     }
+    fullscreenRows(rows, key);
     const bool can_suspend = settings_.quick_resume && !frozen && session != game_sessions_.end();
     if (here) {
         Row numbers; numbers.id = Id::readouts; numbers.kind = Kind::readouts;
         const auto& fps = overlay_snapshot_.fps;
         const bool rate = fps.status == game_fps::Status::ready && fps.fps > 0;
-        if (rate || settings_.game_fps) numbers.options.push_back((rate ? std::to_wstring(static_cast<int>(fps.fps + 0.5)) : std::wstring(L"—")) + L"|FPS");
+        if (rate || hud::measured(settings_)) numbers.options.push_back((rate ? std::to_wstring(static_cast<int>(fps.fps + 0.5)) : std::wstring(L"—")) + L"|FPS");
         if (rate && fps.low > 0) numbers.options.push_back(std::to_wstring(static_cast<int>(fps.low + 0.5)) + L"|1% low");
         if (sensors_.gpu) numbers.options.push_back(std::to_wstring(static_cast<int>(*sensors_.gpu)) + L"°|GPU");
         if (sensors_.cpu) numbers.options.push_back(std::to_wstring(static_cast<int>(*sensors_.cpu)) + L"°|CPU");
@@ -117,6 +119,8 @@ void Launcher::panelGameRows(std::vector<Row>& rows) {
         row.value = static_cast<int>(earned_list.unlocked); row.maximum = static_cast<int>(earned_list.total);
     }
     if (panel_.manual) add(rows, Id::manual, Kind::action, tr(L"Instrukcja")).icon = 0xE82D;
+    if (here && !lossless_.program.empty())
+        add(rows, Id::scaling, Kind::action, tr(L"Skalowanie"), tr(L"Włącza lub wyłącza Lossless Scaling.")).icon = 0xE740;
 #ifndef __APPLE__
     if (here && profileAllows(profiles::Action::settings)) {
         auto& limit = add(rows, Id::fps_limit, Kind::choice, tr(L"Limit klatek"));
@@ -125,8 +129,9 @@ void Launcher::panelGameRows(std::vector<Row>& rows) {
             limit.options.push_back(step ? std::to_wstring(step) : std::wstring(tr(L"Brak")));
             if (step == now_limit) limit.chosen = static_cast<int>(limit.options.size()) - 1;
         }
-        auto& counter = add(rows, Id::fps, Kind::toggle, tr(L"Licznik klatek"));
-        counter.on = settings_.game_fps && settings_.hud_enabled && std::find(settings_.hud_pins.begin(), settings_.hud_pins.end(), "fps") != settings_.hud_pins.end();
+        auto& counter = add(rows, Id::fps, Kind::choice, tr(L"Licznik wydajności")); // Indexed like AppSettings::HudLevel.
+        for (const auto* level : {tr(L"Brak"), L"FPS", tr(L"Pasek"), tr(L"Wykres"), tr(L"Pełny"), tr(L"Własne")}) counter.options.emplace_back(level);
+        counter.chosen = static_cast<int>(settings_.hud_level);
     }
 #endif
     auto& close = add(rows, Id::close, Kind::action, drawer_page_asked_ == Id::close ? tr(L"Na pewno? Naciśnij jeszcze raz") : tr(L"Zamknij grę"));

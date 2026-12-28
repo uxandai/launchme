@@ -4,6 +4,7 @@
 
 #ifdef _WIN32
 #include <Windows.h>
+#include <psapi.h>
 #else
 #include "proc_fs.hpp"
 #include <cerrno>
@@ -147,6 +148,25 @@ bool alive(const std::vector<GameProcess>& processes) {
     });
 }
 
+uint64_t memory(const std::vector<GameProcess>& processes) {
+    uint64_t bytes = 0;
+    for (const auto& process : processes) {
+        Handle handle;
+        PROCESS_MEMORY_COUNTERS counters{sizeof(counters)};
+        if (open(process, 0, handle) == Open::ok && GetProcessMemoryInfo(handle.value, &counters, sizeof(counters))) bytes += counters.WorkingSetSize;
+    }
+    return bytes;
+}
+
+bool trim(const std::vector<GameProcess>& processes) {
+    bool moved = false;
+    for (const auto& process : processes) {
+        Handle handle;
+        if (open(process, PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, handle) == Open::ok && EmptyWorkingSet(handle.value)) moved = true;
+    }
+    return moved;
+}
+
 // Windows refuses the foreground to a process that is not in front (only the taskbar button flashes), and a
 // pad's buttons (XInput) do not count as the input that would allow it. Joining the input of the window in
 // front covers that; when its input lock still holds, an empty mouse event (no move, no button) makes this
@@ -236,6 +256,9 @@ Result terminate(const std::vector<GameProcess>& processes) { return signalAll(p
 bool alive(const std::vector<GameProcess>& processes) {
     return std::any_of(processes.begin(), processes.end(), [](const GameProcess& process) { return open(process) != Open::gone; });
 }
+
+uint64_t memory(const std::vector<GameProcess>&) { return 0; }
+bool trim(const std::vector<GameProcess>&) { return false; }
 
 // focus() is in window_focus_linux.cpp and src/mac/window_focus_mac.mm.
 bool bringForward(void*) { return false; }

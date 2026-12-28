@@ -224,7 +224,7 @@ bool Launcher::initialize(HWND hwnd) {
     }
     initializeAurelia();
     companionApplyHomes(); // Where they live, before anything reads their clocks.
-    // The desktop window unless Interfejs → "Uruchamiaj w trybie TV" asks for Tryb TV.
+    // The desktop window unless Tryb gry → "Launchme otwiera się jako" asks for Tryb TV.
     desktop_mode_ = !settings_.launch_tv_mode;
     audio_.setFocusWeight([this] { return focusWeight(); });
     audio_.setDesktop(desktop_mode_);
@@ -374,6 +374,7 @@ bool Launcher::initialize(HWND hwnd) {
     companionRemoteSync(); // Phone access, when switched on.
     phoneSync();
     restoreFrozenGames();
+    game_pause::recover(userConfigDirectory() / L"overlay-pause.txt");
     announceImport();    // What a staged import brought in (applied by main before this).
     initializeUpdates(); // The previous update's old files away, its changes shown once; then a look for a newer one.
 #ifndef _WIN32
@@ -622,6 +623,7 @@ void Launcher::tick() {
     pollPluginGameViews();
     focusCouchCategory();
     showDualSenseOffer();
+    showFullscreenNotice();
     pollJumpList();
     rememberPlace();
     if (library_state_dirty_ && !restore_pending_ && GetTickCount64() >= next_library_save_) {

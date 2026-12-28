@@ -31,6 +31,9 @@ bool steamTool(const Game& game);
 std::filesystem::path findSteamRoot();
 // The Steam folder and every library folder from libraryfolders.vdf, each once.
 std::vector<std::filesystem::path> steamLibraryFolders(const std::filesystem::path& steam_root);
+// Where one app is installed, by its appmanifest_<id>.acf: for the programs steamTool() keeps off the lists too. Empty:
+// not installed (or its folder is gone).
+std::filesystem::path steamAppFolder(const std::filesystem::path& steam_root, uint32_t app_id);
 SteamLibrary scanSteamLibrary(const std::filesystem::path& steam_root);
 // Installed/downloading Steam manifests across libraryfolders.vdf without requiring a signed-in
 // Steam client (used by Aurelia's library worker, which already enforces its own account & hidden list).

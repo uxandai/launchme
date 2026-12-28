@@ -48,26 +48,8 @@ bool containsIgnoreCase(std::wstring_view text, std::wstring_view part) {
     return unicode_text::lower(text).find(unicode_text::lower(part)) != std::wstring::npos;
 }
 
-void addAnticheat(State& state, std::wstring_view name) {
-    if (std::find(state.anticheat.begin(), state.anticheat.end(), name) == state.anticheat.end()) state.anticheat.emplace_back(name);
-}
-
-// Anti-cheat beside the program or in the installation's first levels.
-void findAnticheat(const fs::path& folder, State& state) {
-    std::error_code ec;
-    if (folder.empty() || !fs::is_directory(folder, ec)) return;
-    fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec), end;
-    int seen = 0;
-    for (; !ec && it != end && seen < 4000; it.increment(ec), ++seen) {
-        if (it.depth() > 2) { it.disable_recursion_pending(); continue; }
-        const auto name = lowerName(it->path());
-        if (name == L"easyanticheat" || name.starts_with(L"easyanticheat_") || name == L"start_protected_game.exe") addAnticheat(state, L"Easy Anti-Cheat");
-        else if (name == L"battleye" || name.starts_with(L"beservice")) addAnticheat(state, L"BattlEye");
-        else if (name == L"anticheatexpert") addAnticheat(state, L"ACE (Anti-Cheat Expert)");
-        else if (name == L"gameguard") addAnticheat(state, L"nProtect GameGuard");
-        else if (name.starts_with(L"eaanticheat")) addAnticheat(state, L"EA Javelin");
-        else if (name == L"xigncode" || name == L"xigncode3") addAnticheat(state, L"XIGNCODE3");
-    }
+void addAnticheat(std::vector<std::wstring>& found, std::wstring_view name) {
+    if (std::find(found.begin(), found.end(), name) == found.end()) found.emplace_back(name);
 }
 
 // Every nvngx_dlss*.dll of the installation, at most six levels down, OptiScaler's and ANR's own aside.
@@ -88,6 +70,23 @@ void findDlss(const fs::path& root, State& state) {
     std::sort(state.dlss_files.begin(), state.dlss_files.end());
 }
 } // namespace
+
+void findAnticheat(const fs::path& folder, std::vector<std::wstring>& found) {
+    std::error_code ec;
+    if (folder.empty() || !fs::is_directory(folder, ec)) return;
+    fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec), end;
+    int seen = 0;
+    for (; !ec && it != end && seen < 4000; it.increment(ec), ++seen) {
+        if (it.depth() > 2) { it.disable_recursion_pending(); continue; }
+        const auto name = lowerName(it->path());
+        if (name == L"easyanticheat" || name.starts_with(L"easyanticheat_") || name == L"start_protected_game.exe") addAnticheat(found, L"Easy Anti-Cheat");
+        else if (name == L"battleye" || name.starts_with(L"beservice")) addAnticheat(found, L"BattlEye");
+        else if (name == L"anticheatexpert") addAnticheat(found, L"ACE (Anti-Cheat Expert)");
+        else if (name == L"gameguard") addAnticheat(found, L"nProtect GameGuard");
+        else if (name.starts_with(L"eaanticheat")) addAnticheat(found, L"EA Javelin");
+        else if (name == L"xigncode" || name == L"xigncode3") addAnticheat(found, L"XIGNCODE3");
+    }
+}
 
 const char* slug(Mod mod) {
     switch (mod) {
@@ -557,8 +556,8 @@ State scan(const Target& target, const Record* record) {
             found.present = true;
         }
     if (state[Mod::dlss].ours && !state.has_dlss) state[Mod::dlss] = {};
-    findAnticheat(target.root.empty() ? folder : target.root, state);
-    if (!target.root.empty() && target.root != folder) findAnticheat(folder, state);
+    findAnticheat(target.root.empty() ? folder : target.root, state.anticheat);
+    if (!target.root.empty() && target.root != folder) findAnticheat(folder, state.anticheat);
     return state;
 }
 

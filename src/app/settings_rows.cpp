@@ -2,7 +2,6 @@
 // Settings 2.0: every category is split into titled sections (Row::section on a section's first row).
 #include "../model/counts.hpp"
 #include "launcher.hpp"
-#include "../platform/etw_access.hpp"
 #include "../platform/flac.hpp"
 #include "../platform/music_themes.hpp"
 #include "../platform/sound_cues.hpp"
@@ -92,8 +91,6 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::game_music: return tr(L"Muzyka z gier");
     case Page::soundtracks: return tr(L"Odtwarzacz soundtracków");
     case Page::system_updates: return tr(L"Aktualizacje");
-    case Page::system_window: return tr(L"Uruchamianie i okno");
-    case Page::system_notifications: return tr(L"Powiadomienia");
     case Page::system_help: return tr(L"Pomoc i informacje");
     case Page::interface_keys: return tr(L"Nawigacja i skróty");
     case Page::interface_details: return tr(L"Szczegóły gry");
@@ -107,7 +104,12 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::sounds: return tr(L"Dźwięki interfejsu");
     case Page::sound_themes: return tr(L"Motywy AudioLoadera");
     case Page::screensaver: return tr(L"Wygaszacz ekranu");
-    case Page::fps_limiter: return tr(L"FPS i limiter");
+    case Page::controllers: return tr(L"Ustawienia kontrolerów");
+    case Page::overlay: return tr(L"Opcje nakładki");
+    case Page::quick_resume: return tr(L"Szybkie wznawianie");
+    case Page::while_playing: return tr(L"Zachowanie podczas gry");
+    case Page::hud: return tr(L"Licznik wydajności");
+    case Page::fps_limiter: return tr(L"Limit klatek");
     case Page::dualsense: return L"DualSense";
     case Page::transfer: return tr(L"Kopia i przenoszenie");
     case Page::transfer_import: return tr(L"Wczytaj kopię");
@@ -854,7 +856,7 @@ void Launcher::buildSettingsRows() {
         add({Id::windows_sound, Control::action, tr(L"Dźwięk w Windows"), tr(L"Ustawienia urządzeń, formaty i dźwięk przestrzenny."), tr(L"Otwórz")});
         break;
     }
-    case settings_ui::Category::controllers: {
+    case settings_ui::Category::gaming: {
         if (settings_state_.at(Page::launching)) {
             choiceRow(Id::accept_action, tr(L"Domyślna akcja gry"),
                       tr(L"Co robi wybranie gry. Menu i strona gry zawsze uruchamiają."),
@@ -865,99 +867,9 @@ void Launcher::buildSettingsRows() {
             for (auto& row : mods) add(std::move(row));
             break;
         }
+        if (settings_state_.at(Page::hud)) { hudSettingsRows(); break; }
         if (settings_state_.at(Page::fps_limiter)) {
-            {
-                static constexpr std::array<const wchar_t*, 3> fps{trKey(L"Wyłączony"), trKey(L"Średnie FPS"), trKey(L"FPS i 1% low")};
-                section(tr(L"Licznik FPS"));
-                choiceRow(Id::game_fps, tr(L"Licznik FPS gry"),
-#if defined(_WIN32)
-                          tr(L"Pomiar PresentMon / ETW (wymaga uprawnień wydajności)."),
-#elif defined(__APPLE__)
-                          tr(L"Od następnego uruchomienia gry z Launchme."),
-#else
-                          tr(L"Mierzy MangoHud, od następnego uruchomienia gry z Launchme. Gier włączanych przez klienta sklepu nie widzi."),
-#endif
-                          fps, !settings_.game_fps ? 0 : settings_.game_fps_low ? 2 : 1);
-            }
-            if (settings_.game_fps) {
-                // The trace needs the user in "Performance Log Users" once; the launcher itself stays unelevated.
-                switch (etw_access::state()) {
-                case etw_access::State::missing:
-                    add({Id::fps_access, Control::action, tr(L"Uprawnienia pomiaru FPS"),
-                        tr(L"Dodaje konto do grupy dzienników wydajności (jednorazowo, UAC)."),
-                        tr(L"Nadaj")});
-                    break;
-                case etw_access::State::pending_sign_in:
-                    add({Id::fps_access, Control::action, tr(L"Uprawnienia pomiaru FPS"),
-                        tr(L"Nadane. Wyloguj się z Windows i zaloguj ponownie, aby pomiar zadziałał."), L""});
-                    break;
-                default: break;
-                }
-                add({Id::fps_frametime, Control::toggle, tr(L"Czas klatki (ms)"),
-                    tr(L"Średni czas klatki w ms w kaflu FPS i na ekranie gry."),
-                    {}, settings_.fps_frametime});
-                if (settings_.fps_frametime)
-                    add({Id::fps_frametime_spike, Control::toggle, tr(L"Skoki czasu klatki (max ms)"),
-                        tr(L"Najwolniejsza klatka z ostatniej sekundy (wykrywa mikroprzycięcia)."),
-                        {}, settings_.fps_frametime_spike});
-                add({Id::fps_graph, Control::toggle, tr(L"Wykres czasu klatek"),
-                    tr(L"Wykres ostatnich 6 sekund w kaflu FPS i nakładce."), {}, settings_.fps_graph});
-            }
-            // What the widget over the game shows. Each switch only shows or hides a line: measuring starts when a line needs it.
-            section(tr(L"Wskaźniki na ekranie gry"));
-            add({Id::hud_enabled, Control::toggle, tr(L"Wskaźniki w grze"),
-#ifdef _WIN32
-                tr(L"Wyświetla wybrane parametry na ekranie gry."), {}, settings_.hud_enabled});
-#else
-                tr(L"Wyświetla wybrane parametry na ekranie gry, od jej następnego uruchomienia."), {}, settings_.hud_enabled});
-#endif
-            {
-#if defined(_WIN32)
-                constexpr auto cpu_title = trKey(L"Temperatura CPU"), cpu_text = trKey(L"Z czujników Windows lub MSI Afterburner.");
-                constexpr auto gpu_title = trKey(L"Temperatura GPU"), gpu_text = trKey(L"Odczyt ze sterownika karty graficznej (WDDM).");
-#elif defined(__APPLE__) // Metal's HUD has no thermometer.
-                constexpr auto cpu_title = trKey(L"Obciążenie cieplne"), cpu_text = trKey(L"Czy Mac zwalnia z powodu temperatury.");
-                constexpr auto gpu_title = trKey(L"Czas GPU"), gpu_text = trKey(L"Ile karta graficzna liczy jedną klatkę.");
-#else
-                constexpr auto cpu_title = trKey(L"Temperatura CPU"), cpu_text = trKey(L"Temperatura i obciążenie procesora.");
-                constexpr auto gpu_title = trKey(L"Temperatura GPU"), gpu_text = trKey(L"Temperatura i obciążenie karty graficznej.");
-#endif
-                struct Pin { const char* id; const wchar_t* title; const wchar_t* description; };
-                const Pin pins[] = {
-                    {"fps", trKey(L"FPS"), trKey(L"Klatki na sekundę (wymaga włączonego pomiaru powyżej).")},
-                    {"cpu", cpu_title, cpu_text},
-                    {"gpu", gpu_title, gpu_text},
-                    {"ram", trKey(L"Pamięć RAM"), trKey(L"Zajęta i całkowita pamięć RAM.")},
-                    {"vram", trKey(L"Pamięć karty (VRAM)"), trKey(L"Zajęta i całkowita pamięć karty graficznej.")},
-                };
-                for (const auto& pin : pins) {
-                    if (std::string_view(pin.id) == "fps" && !settings_.game_fps) continue;
-                    Row row{Id::hud_pin, Control::toggle, tr(pin.title), tr(pin.description)};
-                    row.key = pin.id;
-                    row.checked = std::find(settings_.hud_pins.begin(), settings_.hud_pins.end(), pin.id) != settings_.hud_pins.end();
-                    add(std::move(row));
-                }
-            }
-            {
-                static constexpr std::array<const wchar_t*, 2> layouts{trKey(L"Lista (pionowo)"), trKey(L"Pasek (w jednej linii)")};
-                choiceRow(Id::hud_layout, tr(L"Układ wskaźników"),
-                          tr(L"Pionowa lista w rogu lub kompaktowy pasek w jednej linii."),
-                          layouts, settings_.hud_layout);
-                add({Id::hud_label_colors, Control::toggle, tr(L"Kolorowe etykiety"),
-                    tr(L"Osobne kolory etykiet FPS, CPU, GPU, RAM i VRAM."), {}, settings_.hud_label_colors});
-                const int percent = std::clamp(settings_.hud_size, 50, 100);
-                add({Id::hud_size, Control::slider, tr(L"Rozmiar wskaźników"),
-                    tr(L"Skala wskaźników na ekranie gry (50–100%)."),
-                    std::to_wstring(percent) + L"%", false, (percent - 50) / 50.0f});
-#ifdef _WIN32
-                static constexpr std::array<const wchar_t*, 2> sources{trKey(L"Automatycznie (Afterburner, gdy działa)"), trKey(L"Tylko czujniki Windows")};
-                choiceRow(Id::cpu_temp_source, tr(L"Źródło temperatury CPU"),
-                          tr(L"Czujniki Windows lub odczyt z MSI Afterburner (bez wstrzykiwania)."),
-                          sources, settings_.cpu_temp_source);
-#endif
-            }
             // Outside Windows from the game's start: MangoHud's on Linux, DXMT's on macOS.
-            section(tr(L"Limiter klatek"));
             Row limiter{Id::fps_limiter, Control::toggle, tr(L"Limiter klatek"),
 #ifdef _WIN32
                 tr(L"Równo rozkłada klatki w grach DX10–12 (pomija gry z anti-cheat).")};
@@ -1062,8 +974,93 @@ void Launcher::buildSettingsRows() {
                  dualSenseDsxDescription(), {}, settings_.dualsense_dsx_udp});
             break;
         }
+        if (settings_state_.at(Page::controllers)) {
+            add({Id::pad_monitor, Control::action, tr(L"Tester kontrolera"),
+                 tr(L"Sprawdź przyciski, drążki i spusty aktywnego pada."), tr(L"Testuj")});
+            add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
+                tr(L"Lewa gałka: ruch, R2: klik, L2: wstecz."),
+                {}, settings_.pad_cursor});
+            add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
+                tr(L"Obsługa HID dla Steam Controllera (2026), gdy Steam nie działa."), {},
+                settings_.steam_controller});
+            pageRow(Page::dualsense, L"DualSense",
+                    tr(L"Bluetooth, głośnik, haptyka, mikrofon i mody DSX."),
+                    dualSensePageSummary());
+            section(tr(L"Wspólne granie"));
+            {
+                Row two{Id::two_pads_category, Control::choice, tr(L"Gdy połączysz dwa pady"),
+                        tr(L"Launchme sam pokazuje tę kolekcję: przy starcie i po podłączeniu drugiego pada.")};
+                const auto choices = twoPadsChoices();
+                for (size_t i = 0; i < choices.size(); ++i) {
+                    if (choices[i].first == settings_.two_pads_category) two.choice = static_cast<int>(i);
+                    two.choices.push_back({choices[i].second});
+                }
+                two.value = two.choices[static_cast<size_t>(two.choice)].label;
+                add(std::move(two));
+                static constexpr std::array<const wchar_t*, 2> places{trKey(L"Ekran główny"), trKey(L"Biblioteka")};
+                if (settings_.two_pads_category != "off")
+                    choiceRow(Id::two_pads_library, tr(L"Gdzie ją pokazać"), tr(L"Na ekranie głównym albo jako otwarta biblioteka (tryb TV)."),
+                              places, settings_.two_pads_library ? 1 : 0);
+            }
+            break;
+        }
+        if (settings_state_.at(Page::overlay)) {
+#ifdef _WIN32
+            if (settings_.guide_overlay) {
+                choiceRow(Id::overlay_key, tr(L"Skrót klawiaturowy nakładki"),
+                          tr(L"Otwiera nakładkę z klawiatury, gdy gra jest aktywna."),
+                          overlay_keys, static_cast<int>(settings_.overlay_key));
+                choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
+                          tr(L"Guide / PS lub kombinacja przycisków otwierająca nakładkę."),
+                          overlay_pads, static_cast<int>(settings_.overlay_pad));
+                add({Id::overlay_pauses_game, Control::toggle, tr(L"Zatrzymuj grę pod nakładką"),
+                     tr(L"Także grę bez własnej pauzy. Pomija gry z anti-cheatem, a sieciowe mogą się rozłączyć."), {}, settings_.overlay_pauses_game});
+                add({Id::overlay_studio, Control::action, tr(L"Wygląd nakładki"),
+                     tr(L"Styl paska i panelu z podglądem na żywo."), tr(L"Dostosuj")});
+            }
+#endif
+            // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).
+            add({Id::discord_program, Control::action, tr(L"Discord w Widżetach"),
+                 settings_.discord_program.empty() ? std::wstring(tr(L"Domyślny Discord lub inny klient (np. Vesktop, Legcord)."))
+                                                   : tr(L"Kafel otwiera: ") + settings_.discord_program.wstring(),
+                 settings_.discord_program.empty() ? tr(L"Wybierz program") : tr(L"Zmień")});
+            if (!settings_.discord_program.empty())
+                add({Id::discord_program_reset, Control::action, tr(L"Discord w Widżetach: zwykły Discord"),
+                     tr(L"Kafel znów otwiera Discorda, PTB lub Canary."), tr(L"Przywróć")});
+            break;
+        }
+        if (settings_state_.at(Page::quick_resume)) {
+            for (auto& row : quickResumeRows()) add(std::move(row));
+            break;
+        }
+        if (settings_state_.at(Page::while_playing)) {
+            add({Id::hide_while_playing, Control::toggle, tr(L"Chowaj do zasobnika podczas gry"),
+                tr(L"Ukrywa launcher z paska zadań i Alt+Tab, gdy działa gra."),
+                {}, settings_.hide_while_playing});
+            add({Id::notifications_dnd, Control::toggle, tr(L"Nie przeszkadzać podczas gry"),
+                tr(L"W trakcie gry powiadomienia trafiają po cichu do Centrum powiadomień."),
+                {}, settings_.notifications_dnd});
+            add({Id::background_yield, Control::toggle, tr(L"Oszczędzaj zasoby za grą"),
+                tr(L"Przy grze na pełnym ekranie launcher zwalnia i pauzuje wideo."),
+                {}, settings_.background_yield});
+            break;
+        }
+        if (settings_state_.at(Page::achievements)) { achievementSettingsRows(); break; }
+        section(tr(L"Uruchamianie Launchme"));
+        {
+            Row face{Id::launch_tv_mode, Control::pictures, tr(L"Launchme otwiera się jako"), tr(L"Od następnego uruchomienia.")};
+            face.choices = {{tr(L"Tryb TV"), 0, false, {}, tr(L"Pełny ekran, sterowanie padem")},
+                            {tr(L"Okno desktopowe"), 0, false, {}, tr(L"Okno, mysz i klawiatura")}};
+            face.choice = settings_.launch_tv_mode ? 0 : 1;
+            face.value = face.choices[static_cast<size_t>(face.choice)].label;
+            add(std::move(face));
+        }
+        add({Id::autostart, Control::toggle, tr(L"Uruchamiaj z systemem Windows"),
+            settings_.close_to_tray ? tr(L"Po zalogowaniu (okno desktopowe czeka w zasobniku).")
+                                    : tr(L"Po zalogowaniu (okno desktopowe startuje zminimalizowane)."),
+            {}, settings_.autostart});
         // Gallery: every pad with its picture (downloaded or drawn), battery and Bluetooth action.
-        section(tr(L"Połączone"));
+        section(tr(L"Kontrolery"));
         Row pads{Id::controller_pads, Control::pads, tr(L"Kontrolery")};
         const auto& list = settings_devices_ready_ && settings_device_panel_ == devices::Panel::controllers ? settings_devices_.controllers : connected_pads_;
         for (const auto& pad : list) {
@@ -1097,35 +1094,20 @@ void Launcher::buildSettingsRows() {
         pair.action = tr(L"Sparuj");
         pads.tiles.push_back(std::move(pair));
         add(std::move(pads));
-        add({Id::pad_monitor, Control::action, tr(L"Tester kontrolera"),
-             tr(L"Sprawdź przyciski, drążki i spusty aktywnego pada."), tr(L"Testuj")});
-        section(tr(L"Wspólne granie"));
-        {
-            Row two{Id::two_pads_category, Control::choice, tr(L"Gdy połączysz dwa pady"),
-                    tr(L"Launchme sam pokazuje tę kolekcję: przy starcie i po podłączeniu drugiego pada.")};
-            const auto choices = twoPadsChoices();
-            for (size_t i = 0; i < choices.size(); ++i) {
-                if (choices[i].first == settings_.two_pads_category) two.choice = static_cast<int>(i);
-                two.choices.push_back({choices[i].second});
-            }
-            two.value = two.choices[static_cast<size_t>(two.choice)].label;
-            add(std::move(two));
-            static constexpr std::array<const wchar_t*, 2> places{trKey(L"Ekran główny"), trKey(L"Biblioteka")};
-            if (settings_.two_pads_category != "off")
-                choiceRow(Id::two_pads_library, tr(L"Gdzie ją pokazać"), tr(L"Na ekranie głównym albo jako otwarta biblioteka (tryb TV)."),
-                          places, settings_.two_pads_library ? 1 : 0);
-        }
-        section(tr(L"Kontrolery"));
-        add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
-            tr(L"Lewa gałka: ruch, R2: klik, L2: wstecz."),
-            {}, settings_.pad_cursor});
-        add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
-            tr(L"Obsługa HID dla Steam Controllera (2026), gdy Steam nie działa."), {},
-            settings_.steam_controller});
-        pageRow(Page::dualsense, L"DualSense",
-                tr(L"Bluetooth, głośnik, haptyka, mikrofon i mody DSX."),
-                dualSensePageSummary());
-        section(tr(L"W grze"));
+        pageRow(Page::controllers, tr(L"Ustawienia kontrolerów"),
+                tr(L"Tester, kursor na padzie, DualSense, Steam Controller i granie we dwoje."), {});
+#ifdef _WIN32
+        section(tr(L"Przycisk Xbox i nakładka"));
+#else
+        section(tr(L"Przycisk Guide"));
+#endif
+        add({Id::guide_home, Control::toggle, tr(L"Przycisk Xbox / PS wraca do Launchme"),
+            tr(L"Z innego programu, np. przeglądarki lub sklepu, gdy żadna gra nie działa."), {}, settings_.guide_home});
+#ifdef _WIN32
+        if (gameBarUsesGuideButton())
+            add({Id::game_bar_guide, Control::action, tr(L"Game Bar też otwiera się tym przyciskiem"),
+                 tr(L"Wyłącz to w Windows, aby przycisk Xbox otwierał tylko Launchme."), tr(L"Otwórz")});
+#endif
 #ifndef _WIN32
         add({Id::guide_overlay, Control::toggle, tr(L"Guide wraca z gry"),
             tr(L"Guide lub PS w trakcie gry pokazuje Launchme."),
@@ -1134,37 +1116,31 @@ void Launcher::buildSettingsRows() {
         add({Id::guide_overlay, Control::toggle, tr(L"Nakładka w grze"),
             tr(L"Widżety, menu i ustawienia nad grą w oknie lub bez ramek."),
             {}, settings_.guide_overlay});
-        if (settings_.guide_overlay) {
-            choiceRow(Id::overlay_key, tr(L"Skrót klawiaturowy nakładki"),
-                      tr(L"Otwiera nakładkę z klawiatury, gdy gra jest aktywna."),
-                      overlay_keys, static_cast<int>(settings_.overlay_key));
-            choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
-                      tr(L"Guide / PS lub kombinacja przycisków otwierająca nakładkę."),
-                      overlay_pads, static_cast<int>(settings_.overlay_pad));
-            add({Id::overlay_studio, Control::action, tr(L"Wygląd nakładki"),
-                 tr(L"Styl paska i panelu z podglądem na żywo."), tr(L"Dostosuj")});
-        }
 #endif
-        pageRow(Page::fps_limiter, tr(L"FPS i limiter"),
-                tr(L"Licznik FPS, wykres czasu klatek i limiter klatek."),
-                settings_.fps_limiter && settings_.fps_limit ? std::to_wstring(settings_.fps_limit) + L" FPS" :
-                settings_.game_fps ? std::wstring(tr(L"Licznik włączony")) : std::wstring(tr(L"Wyłączony")));
-        add({Id::quick_resume, Control::toggle, tr(L"Szybkie wznawianie"),
-            tr(L"Wstrzymaj grę w jej menu i wróć później (gry online mogą się rozłączyć)."), {}, settings_.quick_resume});
+        pageRow(Page::overlay, tr(L"Opcje nakładki"),
+#ifdef _WIN32
+                tr(L"Skróty, wygląd i kafel Discorda."),
+                settings_.guide_overlay ? std::wstring(tr(overlay_pads[std::clamp(static_cast<size_t>(settings_.overlay_pad), size_t{0}, overlay_pads.size() - 1)])) : std::wstring{});
+#else
+                tr(L"Kafel Discorda."), {});
+#endif
+        section(tr(L"Podczas gry"));
+        pageRow(Page::quick_resume, tr(L"Szybkie wznawianie"), tr(L"Wstrzymaj grę i wróć do niej później."),
+                settings_.quick_resume ? tr(L"Włączone") : tr(L"Wyłączone"));
+        pageRow(Page::hud, tr(L"Licznik wydajności"), tr(L"FPS, temperatury i obciążenie na ekranie gry."),
+                tr(hud_levels[static_cast<size_t>(settings_.hud_level)]));
+        pageRow(Page::fps_limiter, tr(L"Limit klatek"), tr(L"Jeden dla wszystkich gier albo własny dla wybranych."),
+                !settings_.fps_limiter ? std::wstring(tr(L"Wyłączony")) :
+                settings_.fps_limit ? std::to_wstring(settings_.fps_limit) + L" FPS" : std::wstring(tr(L"Włączony")));
+        pageRow(Page::achievements, tr(L"Osiągnięcia"), tr(L"Karta nad grą, jej miejsce i dźwięk, źródła oraz trwała kopia zdobytych."),
+                settings_.achievement_cards ? tr(L"Włączone") : tr(L"Wyłączone"));
+        pageRow(Page::while_playing, tr(L"Zachowanie podczas gry"), tr(L"Zasobnik, powiadomienia i zasoby, gdy działa gra."), {});
 #ifdef __APPLE__
         pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Domyślna akcja gry."),
 #else
         pageRow(Page::launching, tr(L"Uruchamianie i mody"), tr(L"Domyślna akcja gry oraz mody gier."),
 #endif
                 tr(accept_actions[std::clamp(static_cast<size_t>(settings_.accept_action), size_t{0}, accept_actions.size() - 1)]));
-        // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).
-        add({Id::discord_program, Control::action, tr(L"Discord w Widżetach"),
-             settings_.discord_program.empty() ? std::wstring(tr(L"Domyślny Discord lub inny klient (np. Vesktop, Legcord)."))
-                                               : tr(L"Kafel otwiera: ") + settings_.discord_program.wstring(),
-             settings_.discord_program.empty() ? tr(L"Wybierz program") : tr(L"Zmień")});
-        if (!settings_.discord_program.empty())
-            add({Id::discord_program_reset, Control::action, tr(L"Discord w Widżetach: zwykły Discord"),
-                 tr(L"Kafel znów otwiera Discorda, PTB lub Canary."), tr(L"Przywróć")});
         break;
     }
     case settings_ui::Category::plugins:
@@ -1215,12 +1191,8 @@ void Launcher::buildSettingsRows() {
                 tr(L"Miękkie cienie i mocniej rozmyte szkło. Bardziej obciąża GPU."),
                 {}, settings_.hq_effects});
 #endif
-            add({Id::background_yield, Control::toggle, tr(L"Oszczędzaj zasoby za grą"),
-                tr(L"Przy grze na pełnym ekranie launcher zwalnia i pauzuje wideo."),
-                {}, settings_.background_yield});
             break;
         }
-        if (settings_state_.at(Page::achievements)) { achievementSettingsRows(); break; }
         if (settings_state_.at(Page::sunshine)) {
             add({Id::sunshine_enabled, Control::toggle, tr(L"Integracja Sunshine / Apollo"),
                 sunshine_syncing_ ? std::wstring(tr(L"Synchronizacja z hostem…"))
@@ -1253,35 +1225,6 @@ void Launcher::buildSettingsRows() {
                 channel.value = channel.choices[static_cast<size_t>(channel.choice)].label;
                 add(std::move(channel));
             }
-            break;
-        }
-        if (settings_state_.at(Page::system_window)) {
-            add({Id::autostart, Control::toggle, tr(L"Uruchamiaj z systemem Windows"),
-                settings_.close_to_tray ? tr(L"Po zalogowaniu (okno desktopowe czeka w zasobniku).")
-                                        : tr(L"Po zalogowaniu (okno desktopowe startuje zminimalizowane)."),
-                {}, settings_.autostart});
-            // The notification area (src/app/tray.cpp).
-            add({Id::close_to_tray, Control::toggle, tr(L"Zamknięcie okna chowa do zasobnika"),
-                L"",
-                {}, settings_.close_to_tray});
-            add({Id::hide_while_playing, Control::toggle, tr(L"Chowaj do zasobnika podczas gry"),
-                tr(L"Ukrywa launcher z paska zadań i Alt+Tab, gdy działa gra."),
-                {}, settings_.hide_while_playing});
-            break;
-        }
-        if (settings_state_.at(Page::system_notifications)) {
-            {
-                const size_t unread = notification_center_.unreadCount();
-                const size_t total = notification_center_.items.size();
-                const std::wstring value = unread > 0 ? counts::fresh(unread)
-                                         : total > 0 ? std::to_wstring(total)
-                                                     : std::wstring(tr(L"Otwórz"));
-                add({Id::notifications_open, Control::action, tr(L"Centrum powiadomień"),
-                     tr(L"Powiadomienia z tej sesji."), value});
-            }
-            add({Id::notifications_dnd, Control::toggle, tr(L"Nie przeszkadzać podczas gry"),
-                tr(L"W trakcie gry powiadomienia trafiają po cichu do Centrum powiadomień."),
-                {}, settings_.notifications_dnd});
             break;
         }
         if (settings_state_.at(Page::system_help)) {
@@ -1322,11 +1265,20 @@ void Launcher::buildSettingsRows() {
             limit.value = limit.choices[static_cast<size_t>(limit.choice)].label;
             add(std::move(limit));
         }
-        pageRow(Page::system_window, tr(L"Uruchamianie i okno"), {}, {});
-        pageRow(Page::system_notifications, tr(L"Powiadomienia"), {}, {});
-        pageRow(Page::achievements, tr(L"Osiągnięcia"), tr(L"Karta nad grą, jej miejsce i dźwięk, źródła oraz trwała kopia zdobytych."),
-                settings_.achievement_cards ? tr(L"Włączone") : tr(L"Wyłączone"));
-        pageRow(Page::performance, tr(L"Wydajność"), tr(L"Pamięć, efekty i praca w tle."), {});
+        // The notification area (src/app/tray.cpp).
+        add({Id::close_to_tray, Control::toggle, tr(L"Zamknięcie okna chowa do zasobnika"),
+            L"",
+            {}, settings_.close_to_tray});
+        {
+            const size_t unread = notification_center_.unreadCount();
+            const size_t total = notification_center_.items.size();
+            const std::wstring value = unread > 0 ? counts::fresh(unread)
+                                     : total > 0 ? std::to_wstring(total)
+                                                 : std::wstring(tr(L"Otwórz"));
+            add({Id::notifications_open, Control::action, tr(L"Centrum powiadomień"),
+                 tr(L"Powiadomienia z tej sesji."), value});
+        }
+        pageRow(Page::performance, tr(L"Wydajność"), tr(L"Pamięć i efekty."), {});
         add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
             tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
             {}, settings_.store_hub});

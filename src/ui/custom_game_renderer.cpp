@@ -752,7 +752,7 @@ void Renderer::drawCustomGameEditor() {
                 toggle(suspend_right, middle(suspend), ui.nfc_suspend, false);
                 const std::wstring suspend_hint = ui.nfc_quick_resume
                     ? tr(L"Zdejmij kartę NFC z czytnika, a gra stanie. Przyłóż, a ruszy dalej.")
-                    : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i kontrolery)");
+                    : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Tryb gry)");
                 textGroup(tr(L"Zabranie karty wstrzymuje grę"), suspend_hint, suspend.left + 24, middle(suspend),
                           suspend_right - 66 - 12 - suspend.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
             }

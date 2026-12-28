@@ -326,12 +326,23 @@ int LauncherUiTest::desktop(HWND window) {
         for (int i = 0; i < static_cast<int>(app.settings_rows_.size()); ++i) if (app.settings_rows_[static_cast<size_t>(i)].id == id) return i;
         return -1;
     };
-    const int tv_row = row(settings_ui::Id::launch_tv_mode);
-    if (tv_row < 0 || app.settings_.launch_tv_mode) return 7618;
+    const int tv_row = row(settings_ui::Id::windowed);
+    if (tv_row < 0 || app.settings_.windowed) return 7618;
     app.desktopSettingsActivate({SheetHit::Kind::row, tv_row});
-    if (!app.settings_.launch_tv_mode) return 7619;
+    if (!app.settings_.windowed) return 7619;
     app.desktopSettingsActivate({SheetHit::Kind::toggle, tv_row});
-    if (app.settings_.launch_tv_mode) return 7620;
+    if (app.settings_.windowed) return 7620;
+    // Tryb gry: the two faces to start in, side by side.
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming)); app.buildSettingsRows();
+    const int face = row(settings_ui::Id::launch_tv_mode);
+    if (face < 0 || app.settings_.launch_tv_mode || app.settings_rows_[static_cast<size_t>(face)].choice != 1) return 76294;
+    settle();
+    if (!capture(L"desktop-gaming.png")) return 76295;
+    app.settingsPicture(settings_ui::Id::launch_tv_mode, 0);
+    if (!app.settings_.launch_tv_mode || app.settings_rows_[static_cast<size_t>(face)].choice != 0) return 76296;
+    app.settingsPicture(settings_ui::Id::launch_tv_mode, 1);
+    if (app.settings_.launch_tv_mode) return 76297;
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance)); app.buildSettingsRows();
     // A choice opens its list under the field; a pick applies it.
     app.revealSetting(settings_ui::Id::desktop_scheme);
     const int scheme_row = row(settings_ui::Id::desktop_scheme);

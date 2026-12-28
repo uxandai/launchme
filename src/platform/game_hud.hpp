@@ -6,6 +6,7 @@
 // Vulkan layer, which writes a line for every frame to a file of ours. Either way hidden when only the reading is wanted.
 // Not for a game a store's client starts (Steam): it does not get Launchme's variables.
 #include "../model/game_fps.hpp"
+#include "user_config.hpp"
 
 #include <filesystem>
 #include <optional>
@@ -21,7 +22,10 @@ struct Look {
     bool shown = false;       // Widget w grze.
     std::vector<std::string> pins; // fps, cpu, gpu, ram, vram.
     bool frametime = false, graph = false, strip = false, colours = false;
-    int size = 100;           // Percent, 50..100.
+    int size = 100;           // Percent, 50..150.
+    AppSettings::HudCorner corner = AppSettings::HudCorner::top_left;
+    int background = 62;      // Percent (AppSettings::hud_background).
+    uint32_t text_rgb = 0;    // 0: the widget's own colours.
     int limit = 0;            // Frames a second at most (MangoHud), 0: none.
     bool smooth = true;       // The limit waits before the frame (even pace), else after it (low delay).
     bool own = false;         // The game's options already show the system's widget, with the user's own settings: it stays as it is.

@@ -3,10 +3,13 @@
 #include "../src/platform/sensors.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <iostream>
 #include <limits>
 #include <string>
+#include <thread>
+#include <vector>
 
 int main() {
     using sensors::celsiusFromDeci;
@@ -38,6 +41,18 @@ int main() {
     b.gpu = 60;
     if (a == b) return 7;
 
+    // The processor's load between two readings; nothing without time between them, or with a clock that went back.
+    if (sensors::cpuLoad({100, 200}, {150, 300}) != 50 || sensors::cpuLoad({100, 200}, {100, 300}) != 100 || sensors::cpuLoad({100, 200}, {200, 300}) != 0 ||
+        sensors::cpuLoad({100, 200}, {100, 200}) || sensors::cpuLoad({100, 300}, {100, 200})) return 20;
+    // The graphics card: each engine's programs together, then the busiest engine, never above 100.
+    {
+        const std::vector<sensors::EngineUse> programs{
+            {L"pid_10_luid_0x0_0xC5D2_phys_0_eng_0_engtype_3D", 40.2}, {L"pid_22_luid_0x0_0xC5D2_phys_0_eng_0_engtype_3D", 21.0},
+            {L"pid_10_luid_0x0_0xC5D2_phys_0_eng_5_engtype_VideoDecode", 55.0}, {L"pid_10_luid_0x0_0xAAAA_phys_0_eng_0_engtype_3D", 30.0}};
+        if (sensors::busiestEngine(programs) != 61 || sensors::busiestEngine({})) return 21;
+        const std::vector<sensors::EngineUse> over{{L"pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 80}, {L"pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 60}};
+        if (sensors::busiestEngine(over) != 100) return 22;
+    }
     // MSI Afterburner's shared memory: a header and entries; only the CPU temperature is taken from it.
     {
         constexpr size_t entry = 5 * 260 + 4 * 4, header = 20, count = 3;
@@ -63,9 +78,11 @@ int main() {
 
     // The real reader must never throw or report implausible values; missing sensors are fine.
     sensors::Reader reader;
-    for (int poll = 0; poll < 2; ++poll) {
-        const auto reading = reader.read();
+    for (int poll = 0; poll < 4; ++poll) {
+        const auto reading = reader.read(poll > 0);
         if (!reading.sampled) return 8;
+        for (const auto& load : {reading.cpu_load, reading.gpu_load}) // Only when asked for; the first such reading has none yet.
+            if (load && (poll < 2 || *load < 0 || *load > 100)) return 23;
         for (const auto& value : {reading.cpu, reading.gpu})
             if (value && (*value < 0 || *value > sensors::plausible_max)) return 9;
         // Memory in use: gigabytes with a decimal below ten, whole above; a dash without both numbers.
@@ -74,7 +91,9 @@ int main() {
         if (reading.ram_total && (!reading.ram_used || *reading.ram_used > *reading.ram_total)) return 11;
         if (reading.vram_total && (!reading.vram_used || *reading.vram_used > *reading.vram_total)) return 12;
         std::cout << "CPU " << (reading.cpu ? std::to_string(*reading.cpu) + " C" : "no sensor")
-                  << ", GPU " << (reading.gpu ? std::to_string(*reading.gpu) + " C" : "no sensor") << '\n';
+                  << ", GPU " << (reading.gpu ? std::to_string(*reading.gpu) + " C" : "no sensor")
+                  << ", load " << (reading.cpu_load ? std::to_string(*reading.cpu_load) : "-") << " / " << (reading.gpu_load ? std::to_string(*reading.gpu_load) : "-") << '\n';
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
     return 0;
 }

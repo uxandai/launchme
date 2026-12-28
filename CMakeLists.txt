@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.4.7 LANGUAGES C CXX)
+project(launchme VERSION 1.4.8 LANGUAGES C CXX)
 # Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
 set(LAUNCHME_PRERELEASE "")
 set(LAUNCHME_VERSION "${PROJECT_VERSION}")
@@ -466,8 +466,8 @@ if(BUILD_TESTING)
         SOURCES tests/image_validation_tests.cpp
         LIBS windowscodecs ole32)
     launchme_executable(game_session_tests TEST game_session_music_lifecycle
-        SOURCES tests/game_session_tests.cpp src/platform/game_activity.cpp src/platform/process_freeze.cpp
-        LIBS advapi32)
+        SOURCES tests/game_session_tests.cpp src/platform/game_activity.cpp src/platform/process_freeze.cpp src/platform/game_pause.cpp src/platform/game_memory.cpp src/platform/frame_limiter.cpp
+        LIBS advapi32 ole32 shell32 pdh dxgi)
     launchme_executable(failure_cache_tests TEST persistent_artwork_failure_cache
         SOURCES tests/failure_cache_tests.cpp src/artwork/failure_cache.cpp)
     launchme_executable(ludusavi_tests TEST ludusavi_save_backups
@@ -490,6 +490,8 @@ if(BUILD_TESTING)
     launchme_executable(launch_scripts_tests TEST launch_scripts_before_after_game
         SOURCES tests/launch_scripts_tests.cpp src/platform/launch_scripts.cpp)
     launchme_executable(gpu_profiles_tests TEST graphics_card_profiles SOURCES tests/gpu_profiles_tests.cpp)
+    launchme_executable(fullscreen_compat_tests TEST exclusive_fullscreen_and_its_repair SOURCES tests/fullscreen_compat_tests.cpp)
+    launchme_executable(lossless_scaling_tests TEST lossless_scaling_shortcut_and_steps SOURCES tests/lossless_scaling_tests.cpp)
     launchme_executable(game_mods_tests TEST game_mods_install_and_detection SOURCES tests/game_mods_tests.cpp)
     launchme_executable(nfc_tests TEST nfc_uid_parsing_and_state
         SOURCES tests/nfc_tests.cpp src/platform/library_state.cpp src/library/view_options.cpp)
@@ -554,6 +556,8 @@ if(BUILD_TESTING)
     add_test(NAME launcher_exit_animation COMMAND launcher_ui_tests --exit-animation)
     set_tests_properties(launcher_exit_animation PROPERTIES TIMEOUT 60)
     add_test(NAME drives_and_game_sizes COMMAND launcher_ui_tests --storage)
+    add_test(NAME settings_every_row_once_and_reachable COMMAND launcher_ui_tests --settings-map)
+    add_test(NAME gaming_mode_and_suspended_games COMMAND launcher_ui_tests --gaming-mode)
     add_test(NAME showcase_options_and_consoles COMMAND launcher_ui_tests --showcase)
     add_test(NAME game_background_fit_and_zoom COMMAND launcher_ui_tests --artwork-fit)
     add_test(NAME tile_boundaries_and_shapes COMMAND launcher_ui_tests --boundary-shapes)
@@ -573,6 +577,7 @@ add_test(NAME metadata_find_in_edit_metadata COMMAND launcher_ui_tests --metadat
 add_test(NAME library_collection_tiles COMMAND launcher_ui_tests --collection-band)
 add_test(NAME desktop_076 COMMAND launcher_ui_tests --ux-076)
 add_test(NAME system_screens_sounds_sweep_and_reset COMMAND launcher_ui_tests --system)
+add_test(NAME performance_overlay_levels_and_settings COMMAND launcher_ui_tests --hud)
 add_test(NAME friends_of_every_network COMMAND launcher_ui_tests --friends)
 add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     add_test(NAME hltb_details_and_active_game_widget COMMAND launcher_ui_tests --hltb-details)
@@ -596,6 +601,7 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     add_test(NAME launchme_updates_and_whats_new COMMAND launcher_ui_tests --updates)
     add_test(NAME profiles_sign_in_and_child COMMAND launcher_ui_tests --profiles)
     add_test(NAME tray_while_playing_and_background_crop COMMAND launcher_ui_tests --tray)
+    add_test(NAME exclusive_fullscreen_notice_and_lossless_scaling COMMAND launcher_ui_tests --game-help)
     add_test(NAME drm_free_artwork_crop_controls COMMAND launcher_ui_tests --drm-free)
     add_test(NAME animated_artwork_gallery_and_focus COMMAND launcher_ui_tests --animated-art)
     add_test(NAME wallpaper_engine_video_source COMMAND launcher_ui_tests --wallpaper-engine)

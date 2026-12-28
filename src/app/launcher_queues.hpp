@@ -209,6 +209,7 @@ struct DashboardQueue {
     std::condition_variable wake;
     std::atomic_uint32_t generation{0};
     std::atomic_bool drawer{false}; // Open: the power and the radios are read too, not for a game's HUD alone.
+    std::atomic_bool loads{false};  // The counter shows the processor's and the graphics card's load.
 };
 // Screensaver worker: scans the disk cache once per run, then reads requested images.
 struct ScreensaverRequest {

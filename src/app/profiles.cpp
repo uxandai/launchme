@@ -203,6 +203,10 @@ void Launcher::profileFilterSettings(std::vector<Row>& rows) const {
             volume(Id::music_player_volume, trKey(L"Głośność odtwarzacza soundtracków"), settings_.music_player_volume);
         }
     }
+    if (category == settings_ui::Category::gaming) // The computer's own, closed with System before they moved here.
+        std::erase_if(rows, [](const Row& row) {
+            return row.id == Id::autostart || row.id == Id::hide_while_playing || row.id == Id::background_yield || row.id == Id::page_file;
+        });
     if (category != settings_ui::Category::profiles || !settings_state_.pages.empty()) return;
     Row row{Id::profile_unlock, Control::action, tr(L"Pozostałe ustawienia"), tr(L"Otworzy je PIN administratora."), tr(L"Odblokuj")};
     rows.push_back(std::move(row));

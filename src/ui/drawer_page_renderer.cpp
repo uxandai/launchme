@@ -344,7 +344,8 @@ void Renderer::drawDrawerPage(float x) {
             if (row.icon) { // An icon before the words: what acts at once.
                 const auto ink = row.danger ? palette::danger() : gray(focused ? 0.98f : 0.88f);
                 desktopGlyph(row.icon, left + 11, mid, 21, ink);
-                textLine(row.title, left + 38, mid, right - left - 40, menu_font_.Get(), ink);
+                if (row.text.empty()) textLine(row.title, left + 38, mid, right - left - 40, menu_font_.Get(), ink);
+                else textGroup(row.title, row.text, left + 38, mid, right - left - 40, menu_font_.Get(), ink, toast_sub_font_.Get(), gray(0.62f), 1);
                 break;
             }
             textLine(row.title, left, mid, right - left - 24, friend_status_font_.Get(), gray(focused ? 0.97f : 0.86f));

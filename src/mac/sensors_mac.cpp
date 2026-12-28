@@ -10,7 +10,7 @@ struct Reader::State {};
 Reader::Reader() : state_(std::make_unique<State>()) {}
 Reader::~Reader() = default;
 
-Reading Reader::read() {
+Reading Reader::read(bool) {
     Reading result;
     result.sampled = true;
     uint64_t installed = 0;

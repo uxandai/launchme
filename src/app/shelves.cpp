@@ -364,7 +364,9 @@ void Launcher::buildShelves() {
     // last (homeSpecialTiles); Dodaj grę's "+" with them when it is on.
     if (!glassy && settings_.home_layout != AppSettings::HomeLayout::blades) { // Blades has them as its places' tiles.
         auto specials = homeSpecialTiles();
-        if (settings_.home_tiles == AppSettings::HomeTiles::first) recent.games.insert(recent.games.begin(), specials.begin(), specials.end());
+        // Games in play and suspended stay the very first tiles, before the special ones.
+        const auto sessions = std::find_if(recent.games.begin(), recent.games.end(), [&](const Game& game) { return !tileSession(game); });
+        if (settings_.home_tiles == AppSettings::HomeTiles::first) recent.games.insert(sessions, specials.begin(), specials.end());
         else recent.games.insert(recent.games.end(), specials.begin(), specials.end());
     }
     categories_.push_back(std::move(recent));

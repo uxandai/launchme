@@ -139,7 +139,7 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::overlay_style: return trKey(L"Kółka albo szklany pasek z FPS. Tak samo wygląda nakładka w grze.");
     case Id::quick_bar_fold: return trKey(L"Powyżej sześciu ikon pozostałe są pod „Więcej”.");
 #ifdef _WIN32
-    case Id::guide_overlay: return trKey(L"Widżety, menu i ustawienia nad grą. Skróty wybierzesz w Granie i kontrolery.");
+    case Id::guide_overlay: return trKey(L"Widżety, menu i ustawienia nad grą. Skróty wybierzesz w Ustawieniach → Tryb gry.");
 #else
     case Id::guide_overlay: return trKey(L"Guide lub PS w trakcie gry pokazuje Launchme.");
 #endif

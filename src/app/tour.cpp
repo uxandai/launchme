@@ -341,7 +341,7 @@ void Launcher::tourView(TourView& view) const {
     case Step::suspend:
         view.title = tr(L"Wstrzymywanie gier");
         view.tag = tr(L"Eksperymentalne");
-        how = tr(L"Zamroź grę z jej menu i wróć do niej później. Włączysz to w Ustawieniach → Granie i kontrolery. Gry online mogą się rozłączyć.");
+        how = tr(L"Zamroź grę z jej menu i wróć do niej później. Włączysz to w Ustawieniach → Tryb gry. Gry online mogą się rozłączyć.");
         break;
     case Step::layout:
         view.title = tr(L"Układ ekranu głównego");

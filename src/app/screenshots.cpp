@@ -6,6 +6,7 @@
 #include "../library/screenshots.hpp"
 #include "../library/steam.hpp"
 #include "../platform/file_io.hpp"
+#include "../platform/hud_look.hpp"
 #include "../platform/screen_capture.hpp"
 #include "../platform/unix_time.hpp"
 
@@ -197,7 +198,7 @@ void Launcher::configureScreenshotHotkey() {
     if (runtime_started_ && any_shortcut) {
         if (!guide_timer_active_) guide_timer_active_ = SetTimer(hwnd_, guide_timer, guide_period_, nullptr) != 0;
         overlay_monitor_.start(work_);
-        overlay_monitor_.configure(true, settings_.game_fps, overlay_target_ ? overlay_target_->window : nullptr);
+        overlay_monitor_.configure(true, hud::measured(settings_), overlay_target_ ? overlay_target_->window : nullptr);
     }
 }
 

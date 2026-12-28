@@ -276,6 +276,25 @@ std::vector<std::filesystem::path> steamLibraryFolders(const std::filesystem::pa
     return seen;
 }
 
+std::filesystem::path steamAppFolder(const std::filesystem::path& steam_root, uint32_t app_id) {
+    if (steam_root.empty() || !app_id) return {};
+    for (const auto& library : steamLibraryFolders(steam_root)) {
+        const auto steamapps = library / "steamapps";
+        std::ifstream input(steamapps / ("appmanifest_" + std::to_string(app_id) + ".acf"), std::ios::binary);
+        std::string line;
+        for (int lines = 0; lines < 4096 && std::getline(input, line); ++lines) {
+            const auto field = pairOnLine(line);
+            if (!field || field->first != "installdir") continue;
+            const auto directory = pathFromUtf8(field->second);
+            std::error_code ec;
+            if (!directory.empty() && !directory.has_root_path() && std::none_of(directory.begin(), directory.end(), [](const auto& part) { return part == L".."; }) &&
+                std::filesystem::is_directory(steamapps / "common" / directory, ec)) return steamapps / "common" / directory;
+            break;
+        }
+    }
+    return {};
+}
+
 std::vector<Game> scanSteamManifests(const std::filesystem::path& steam_root) {
     if (steam_root.empty()) return {};
     std::map<uint32_t, Game> unique;

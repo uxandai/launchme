@@ -140,7 +140,7 @@ int LauncherUiTest::achievementCards(HWND window) {
 #endif
 
     // The page: only sources this computer has.
-    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.openSettingsPage(settings_ui::Page::achievements);
+    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming)); app.openSettingsPage(settings_ui::Page::achievements);
     const auto row = [&](Id id) {
         const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& one) { return one.id == id; });
         return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());

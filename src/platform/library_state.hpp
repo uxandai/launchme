@@ -27,8 +27,9 @@ struct LibraryBookmark {
 // when its bound NFC card is removed (requires Quick Resume).
 // dualsense_off: "Pełna obsługa DualSense po BT" switched off for this game (on by default while the bridge is
 // on): the bridge stops for the game's run, e.g. for anti-cheat that refuses virtual pads.
-namespace launch_flag { inline constexpr unsigned log = 1, hdr = 2, aurelia_log = 4, nfc_suspend = 8, dualsense_off = 16,
-                        all = log | hdr | aurelia_log | nfc_suspend | dualsense_off; }
+// lossless: Lossless Scaling started before it (Windows).
+namespace launch_flag { inline constexpr unsigned log = 1, hdr = 2, aurelia_log = 4, nfc_suspend = 8, dualsense_off = 16, lossless = 32,
+                        all = log | hdr | aurelia_log | nfc_suspend | dualsense_off | lossless; }
 struct LibraryState {
     std::optional<LibraryBookmark> bookmark;
     std::map<std::string, library_view::Options> options;

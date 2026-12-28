@@ -5,6 +5,7 @@
 #include "../artwork/cover_cache.hpp"
 #include "../friends/friend_networks.hpp"
 #include "../library/visibility.hpp"
+#include "../platform/hud_look.hpp"
 #include "../ui/friends_layout.hpp"
 
 #include "../net/http.hpp"
@@ -200,6 +201,7 @@ void Launcher::startDashboardPoll() {
     const auto hwnd = hwnd_;
     afterburner_cpu_->store(settings_.cpu_temp_source == 0);
     queue->drawer = friends_open_;
+    queue->loads = overlay_snapshot_.target && hud::look(settings_).loads;
     work_.start([queue, generation, alive, hwnd, power = power_read_, radio = radio_read_, epoch = energy_epoch_, read = read_sensors_, running = discord_.running, program = settings_.discord_program, afterburner = afterburner_cpu_] {
         const auto current = [&] { return alive->load() && queue->generation.load() == generation; };
         std::unique_ptr<sensors::Reader> reader;
@@ -213,7 +215,7 @@ void Launcher::startDashboardPoll() {
             if (read) message->sensors = read();
             else {
                 if (!reader) reader = std::make_unique<sensors::Reader>();
-                message->sensors = reader->read();
+                message->sensors = reader->read(queue->loads);
                 // Windows has no CPU temperature without a driver; MSI Afterburner, when it runs, has one.
                 if (afterburner->load()) {
                     sensors::Reading other;
@@ -227,7 +229,8 @@ void Launcher::startDashboardPoll() {
             if (!current()) return;
             if (PostMessageW(hwnd, dashboard_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
             std::unique_lock lock(queue->mutex);
-            queue->wake.wait_for(lock, std::chrono::seconds(2), [&] { return !current(); });
+            // A load is measured between two looks: the second one comes soon.
+            queue->wake.wait_for(lock, std::chrono::milliseconds(!turn && queue->loads ? 700 : 2000), [&] { return !current(); });
         }
     });
 }
@@ -466,7 +469,7 @@ void Launcher::dashboardActivate(int tile) {
         dashboardEnsureVisible(); drawer_glide_.valid = false;
         audio_.navigate(); invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
-    if (settings_.game_fps && tile == dashboardTileCount() - 1) { openHudMenu(); return; } // The widget's options: the master switch, each line, the look.
+    if (hud::measured(settings_) && tile == dashboardTileCount() - 1) { openHudMenu(); return; } // The widget's options: the master switch, each line, the look.
     if (tile >= dashboard::tile_count) { const auto action = plugin_widgets_[tile - dashboard::tile_count]; pluginAction(action); return; }
     switch (static_cast<dashboard::Tile>(tile)) {
     case dashboard::Tile::steam:

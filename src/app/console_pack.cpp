@@ -12,7 +12,7 @@
 namespace {
 constexpr size_t most_kept = 4; // Models in memory, some 5 MB each, with textures up to 50.
 constexpr size_t largest_file = 8 * 1024 * 1024;
-constexpr std::string_view pack_version = "3"; // version.txt in it (tools/consoles/consoles.py); another one is downloaded again.
+constexpr std::string_view pack_version = "3.1"; // version.txt in it (tools/consoles/consoles.py); another one is downloaded again. 1.4.7 takes any that begins with 3.
 std::filesystem::path carriedPack() { return system_info::executablePath().parent_path() / L"assets" / L"consoles.zip"; }
 }
 
@@ -108,6 +108,11 @@ bool Launcher::showcaseConsoleTurns() const {
 // The focused tile's model, read by a worker; one at a time, so running down the list reads only what it stops at.
 void Launcher::requestConsoleModel() {
     auto& state = console_pack_;
+    // A pack from before this version, chosen once already: the new one comes by itself.
+    if (runtime_started_ && !state.renewed && showcaseActive() && settings_.showcase_consoles) {
+        state.renewed = true;
+        if (const auto root = companionAssetsRoot(); !consolePackPresent() && companion_assets::has(root, companion_assets::installed(root), companion_assets::Pack::consoles)) consolePackDownload();
+    }
     const std::string name(showcaseConsole());
     if (name.empty() || !state.reading.empty() || state.models.contains(name)) return;
     state.reading = name;

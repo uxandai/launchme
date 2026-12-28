@@ -46,6 +46,7 @@ void Renderer::drawPhonePicture(float x, float y, float width, float tilt) {
 }
 
 void Renderer::drawSettingsHero(const settings_ui::Hero& hero, D2D1_RECT_F r, bool tv) {
+    if (hero.hud) { drawHudPreview(r, tv); return; }
     namespace glyph = desktop_ui::glyph;
     const float k = tv ? 1.0f : 0.72f, pad = 30 * k, left = r.left + pad, right = r.right - pad;
     auto* const words = settings_heading_font_.Get();

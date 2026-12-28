@@ -224,10 +224,6 @@ void Launcher::emulationSettingsRows() {
         if (chosen) setup.badge = emulation_setup_->paths.origin == L"manual" ? std::wstring(L"Launchme") : emulation_setup_->paths.origin;
         add(std::move(setup));
     }
-    if (settings_.emulation_launch_intro)
-        add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
-                tr(L"Własne pliki .mp4 nazwane jak konsola, np. switch.mp4 lub ps2.mp4."),
-                tr(L"Otwórz folder")});
     section(tr(L"Ekran główny"));
     add({Id::emulation, Control::toggle, tr(L"Rząd konsol na ekranie głównym"),
         tr(L"Zamiast kolekcji Steam ROM Manager."), {}, settings_.show_emulation});

@@ -112,7 +112,7 @@ const wchar_t* fieldLabel(Field field) {
     case Field::studio: return tr(L"Twórca lub wydawca");
     case Field::label: return tr(L"Gatunek lub tag");
     case Field::store: return tr(L"Sklep");
-    case Field::mode: return tr(L"Tryb gry");
+    case Field::mode: return tr(L"Tryb rozgrywki");
     case Field::status: return tr(L"Stan");
     case Field::rating: return tr(L"Ocena");
     case Field::length: return tr(L"Długość");

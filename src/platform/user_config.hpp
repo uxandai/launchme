@@ -22,6 +22,8 @@ DrawerStyle parseDrawerStyle(std::string_view text);
 inline constexpr std::array<std::string_view, 4> exit_style_names{"trail", "smear", "tv", "tiles"}; // AppSettings::ExitStyle.
 inline constexpr std::array<std::string_view, 6> launch_centre_names{"logo", "poster", "square", "medium", "name", "none"}; // AppSettings::LaunchCentre.
 inline constexpr std::array<std::string_view, 4> achievement_sounds{"set", "bells", "classic", "none"}; // AppSettings::AchievementSound.
+inline constexpr std::array<std::string_view, 6> hud_level_names{"off", "fps", "compact", "graph", "full", "custom"}; // AppSettings::HudLevel.
+inline constexpr std::array<std::string_view, 4> hud_corner_names{"top_left", "top_right", "bottom_left", "bottom_right"}; // AppSettings::HudCorner.
 inline constexpr std::array<std::string_view, 6> achievement_places{"bottom_right", "bottom", "bottom_left", "top_right", "top", "top_left"}; // AppSettings::AchievementPlace.
 
 struct AppSettings {
@@ -490,10 +492,16 @@ struct AppSettings {
     // Flix → Pasek boczny: the icons at the left edge (src/ui/flix_rail.hpp).
     bool flix_rail = false;
     bool quick_resume = false; // Experimental: suspend/resume running games from the game menu.
+    // Suspended games' memory in Windows' page file, but for the newest ones within this many GB (0: none of them).
+    bool suspended_to_disk = false;
+    int suspended_on_exit = 0; // Closing Launchme: 0 asks, 1 leaves them suspended for its next start, 2 resumes them.
+    int suspended_ram_gb = 0;
     // Guide/PS opens the launcher menu (hold: power). Off when Game Bar or Steam
     // already own that button on this PC.
     bool guide_menu = true;
+    bool guide_home = true; // Guide brings Launchme back from another program while no game runs.
     bool guide_overlay = false; // Experimental: Guide over a foreground game.
+    bool overlay_pauses_game = false; // The game stands still while the overlay is over it (src/platform/game_pause.hpp).
     bool guide_open_widgets = true; // The overlay's shortcut over a game (Guide, the pad pair or the keyboard chord) opens on the widgets.
     // The in-game overlay's shortcuts (Windows): the keyboard chord and the pad button or pair.
     enum class OverlayKey { shift_tab, ctrl_tab, shift_f1, ctrl_shift_o, none };
@@ -508,9 +516,17 @@ struct AppSettings {
     // staying on screen, or the full-screen panels.
     enum class DeviceMenu { compact, full };
     DeviceMenu device_menu = DeviceMenu::compact;
+    // The counter over a game (hud_look.hpp): how much of it, or `custom`, what the detailed settings below say.
+    enum class HudLevel { off, fps, compact, graph, full, custom };
+    enum class HudCorner { top_left, top_right, bottom_left, bottom_right };
+    static constexpr uint32_t hud_white = 0xF7F7F7;
+    HudLevel hud_level = HudLevel::off;
+    HudCorner hud_corner = HudCorner::top_left;
+    uint32_t hud_text_rgb = hud_white; // 0: the interface accent.
+    int hud_background = 62;           // Percent: how solid the panel under the words is.
     bool game_fps = false, game_fps_low = false; // Read-only widget in the right drawer.
     std::vector<std::string> hud_pins;
-    // Ustawienia -> FPS i limiter. The limiter loads a library into the game, so it is opt-in.
+    // Ustawienia -> Licznik wydajności and Limit klatek. The limiter loads a library into the game, so it is opt-in.
     bool fps_graph = false;           // Frame-time graph in the FPS widget and on the game's screen.
     bool fps_frametime = false;       // Mean frame time in ms (FT) in the FPS widget and on the game's screen.
     bool fps_frametime_spike = false; // Also show the slowest frame (max ms) from the last second.
@@ -522,9 +538,13 @@ struct AppSettings {
     bool hud_enabled = true;          // Master switch of the widget on the game's screen: off, nothing is shown there.
     int hud_layout = 0;               // The widget on the game's screen: 0 a list, 1 a strip (one line).
     bool hud_label_colors = false;    // Coloured FPS / CPU / GPU / RAM / VRAM labels instead of grey.
-    int hud_size = 100;               // Percent of the largest size: 50..100.
+    int hud_size = 100;               // Percent: 50..150.
     int cpu_temp_source = 0;          // 0: MSI Afterburner when it runs, else Windows; 1: Windows only.
     std::map<std::string, int> fps_game_limits; // gameKey -> limit; 0: no limit for that game. Absent: the global one. // Widgets kept on the game's screen: "fps", "cpu", "gpu" (Guide over games).
+    // Exclusive fullscreen (src/app/fullscreen.cpp): the games it was said of, and the Windows compatibility values
+    // Launchme changed for the player, by the program's path, as they were before.
+    std::set<std::string> fullscreen_told;
+    std::map<std::wstring, std::wstring> fullscreen_layers;
     std::vector<widgets::Preference> widget_layout; // Stable IDs, including temporarily disabled plugins.
     // Experimental: read the 2026 Steam Controller over HID while Steam is not running.
     bool steam_controller = false;

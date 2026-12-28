@@ -634,7 +634,7 @@ void Renderer::drawSettings() {
         } else if (colour_list) {
             // "Z okładki" has no fixed colour: show the neutral fallback used before a cover is analysed.
             // Buttons "as the interface accent": that accent.
-            auto ink = choices[i].color ? rgb(choices[i].color) : item.id == Id::button_color ? uiAccent() : D2D1::ColorF(0.94f, 0.96f, 0.97f); ink.a = ease;
+            auto ink = choices[i].color ? rgb(choices[i].color) : item.id == Id::button_color || item.id == Id::hud_text_color ? uiAccent() : D2D1::ColorF(0.94f, 0.96f, 0.97f); ink.a = ease;
             brush(ink);
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(label_left + 10, y), 9, 9), solid_.Get());
             label_left += 34;

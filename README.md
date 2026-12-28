@@ -59,7 +59,8 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 - **Dark or light, rounded or square**, a CRT filter and 17 colour themes for the desktop window.
 - **Over the game**: one page for the game (screenshot, clip, pause, volume, achievements left, frame limit), widgets or a side panel, temperatures, music, friends, power and Wi-Fi.
 - **DualSense over Bluetooth as if on a cable**: triggers, haptics, speaker and microphone ([bridge](docs/dualsense.md)).
-- **Even frames**: a frame limiter, for all games or one, with a frame-time graph.
+- **Even frames**: a frame limiter, for all games or one, and a performance overlay from a plain FPS number to temperatures, load and a frame-time graph. Lossless Scaling starts with the games you choose.
+- **Quick resume**: suspend a game, play another and come back, also after closing the launcher. Suspended games can be moved out of RAM.
 - **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)), and as a game's second screen when a mod
   draws one ([Balatro first](docs/SECOND_SCREEN.md)).
 
@@ -172,7 +173,7 @@ Copyright © 2026 uxandai. [GNU GPL v3 or later](LICENSE) (releases up to 0.3.2:
 [Monochrome Gaming Logos](https://github.com/HVR88/Monochrome-Gaming-Logos), case fronts from Twicethedad's
 [Game Cases](https://github.com/Twicethedad/Game-Cases) (MIT), 3D consoles from Open Console CAD (MIT) by way of
 [Pixel Museum](https://github.com/LoZazaMastro/Pixel-Museum) and, CC BY 4.0, from SiulLunar (GameCube), wikiti (Game Boy Color), Pewter03
-(PlayStation 3), zerescas (Dreamcast), dark_igorek (Amiga 500, Master System) and denisstephane (IBM PC) on Sketchfab, listed with their changes in the pack's `CREDITS.txt`. The recomp catalogue is
+(PlayStation 3), zerescas (Dreamcast), Taohid Animation (PlayStation 5), dark_igorek (Amiga 500, Master System) and denisstephane (IBM PC) on Sketchfab, listed with their changes in the pack's `CREDITS.txt`. The recomp catalogue is
 [RecompLauncher](https://recomplauncher.com)'s, by Ripalda ([elripalda](https://github.com/elripalda/RecompLauncher), GPL-3.0), with more ports from [recompiled-games-list](https://github.com/wangxiaoxiang5599/recompiled-games-list) by
 wangxiaoxiang5599 (CC BY 4.0). Switch games are built with
 [nxnative](https://github.com/seedds/nxnative) (MIT), listed by [nx-game-list](https://github.com/heyflorin/nx-game-list), with

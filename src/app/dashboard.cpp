@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "../platform/hud_look.hpp"
 #include <cmath>
 
 namespace board = friends_layout::dashboard;
@@ -17,7 +18,7 @@ board::Layout Launcher::dashboardLayout() const {
                                  overlay_target_ && profileAllows(profiles::Action::screenshots) ? "capture" : "",
                                  overlay_target_ && clipReady() ? "clip" : ""};
     for (const auto& w : plugin_widgets_) ids.push_back(w.plugin + "/" + w.item.id);
-    if (settings_.game_fps) ids.push_back("");
+    if (hud::measured(settings_)) ids.push_back("");
     auto saved = settings_.widget_layout;
     const auto placedAlready = [&](std::string_view id) { return std::any_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == id; }); };
     // Zasilanie stands beside Wydajność, where a tile's room is free, until the widgets are arranged by hand.

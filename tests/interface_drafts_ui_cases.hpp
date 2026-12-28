@@ -150,7 +150,7 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
     { auto& r = row(PageId::resume, Kind::action, tr(L"Wróć do gry")); r.icon = glyph::play; }
     { auto& r = row(PageId::close, Kind::action, tr(L"Zamknij grę")); r.icon = glyph::close; r.danger = true; }
     { auto& r = row(PageId::fps_limit, Kind::choice, tr(L"Limit klatek")); r.options = {tr(L"Brak"), L"30", L"60", L"120"}; r.chosen = 2; }
-    row(PageId::fps, Kind::toggle, tr(L"Licznik klatek")).on = true;
+    { auto& r = row(PageId::fps, Kind::choice, tr(L"Licznik wydajności")); r.options = {tr(L"Brak"), L"FPS", tr(L"Pasek"), tr(L"Wykres"), tr(L"Pełny"), tr(L"Własne")}; r.chosen = 2; }
     page.focus = 2;
     int action = -1; float chosen = 0;
     app.context_for_test_ = [&](ViewContext& context) {

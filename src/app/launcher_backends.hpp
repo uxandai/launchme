@@ -7,6 +7,8 @@
 #include "../platform/game_activity.hpp"
 #include "../platform/game_overlay_monitor.hpp"
 #include "../platform/hdr_display.hpp"
+#include "../platform/game_memory.hpp"
+#include "../platform/game_pause.hpp"
 #include "../platform/process_freeze.hpp"
 #include "../ui/overlay_window.hpp"
 
@@ -25,6 +27,10 @@ struct QuickResumeBackend {
     std::function<bool(const std::vector<GameProcess>&)> focus = process_freeze::focus;
     std::function<bool(const std::filesystem::path&, const std::vector<FrozenGame>&)> save = process_freeze::save;
     std::function<bool(const Game&)> protected_alive = hasProtectedGameProcess;
+    std::function<uint64_t(const std::vector<GameProcess>&)> memory = process_freeze::memory;
+    std::function<bool(const std::vector<GameProcess>&)> trim = process_freeze::trim;
+    std::function<std::vector<game_memory::Usage>(const std::vector<std::vector<GameProcess>>&)> usage = game_memory::of;
+    std::function<game_memory::Card()> card = game_memory::card;
 };
 
 // Windows HDR for the games that switch it on (Opcje uruchamiania). UI tests replace it: they never
@@ -57,4 +63,10 @@ struct GameOverlayBackend {
     std::function<bool(OverlayWindow&, const RECT&)> show;
     std::function<void(HWND)> focus;
     std::function<GameOverlayMonitor::Snapshot()> read;
+#ifdef LAUNCHME_UI_TEST // The tests' windows have invented process IDs: nothing real may be held.
+    std::function<std::unique_ptr<game_pause::Pause>(game_pause::Request)> pause;
+#else
+    std::function<std::unique_ptr<game_pause::Pause>(game_pause::Request)> pause = game_pause::begin;
+#endif
+    std::function<std::wstring(const GameWindow&)> program; // The full path of the game's program.
 };

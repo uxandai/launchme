@@ -17,7 +17,7 @@ int LauncherUiTest::settingsDesign(HWND window) {
     if (last.bottom > layout.listBottom() + 0.1f || last.top < layout.listTop() ||
         layout.hitRow(last.left + 10, last.top + 10, static_cast<int>(app.settings_rows_.size()), app.settings_state_.offset()) != app.settings_state_.row()) return 1812;
     for (auto category : {settings_ui::Category::library, settings_ui::Category::media, settings_ui::Category::audio,
-                          settings_ui::Category::controllers, settings_ui::Category::companion, settings_ui::Category::system}) {
+                          settings_ui::Category::gaming, settings_ui::Category::companion, settings_ui::Category::system}) {
         app.settings_state_.selectCategory(static_cast<int>(category)); app.buildSettingsRows(); app.settingsPreviewFocus();
         app.settings_motion_.valid = false; // Capture the settled category, not an in-flight rail transition.
         if (app.settings_preview_.option != -1) return 1813;
@@ -30,11 +30,11 @@ int LauncherUiTest::settingsDesign(HWND window) {
         } else if (category == settings_ui::Category::companion) {
             if (first.featured != settings_ui::Featured::companion) return 31821;
         } else if (first.section.empty()) return 31820 + static_cast<int>(category);
-        // Dźwięk and Kontrolery open with their tiles: the two sources, the pads and "Sparuj kontroler".
+        // Dźwięk opens with its two sources, Tryb gry with the face to start in, then the pads and "Sparuj kontroler".
         if (category == settings_ui::Category::audio && (app.settings_rows_[0].control != settings_ui::Control::sources ||
             app.settings_rows_[0].tiles.size() != 2)) return 1817;
-        if (category == settings_ui::Category::controllers && (app.settings_rows_[0].control != settings_ui::Control::pads ||
-            app.settings_rows_[0].tiles.empty() || !app.settings_rows_[0].tiles.back().pair)) return 1818;
+        if (category == settings_ui::Category::gaming && (app.settings_rows_[0].control != settings_ui::Control::pictures ||
+            app.settings_rows_[2].control != settings_ui::Control::pads || app.settings_rows_[2].tiles.empty() || !app.settings_rows_[2].tiles.back().pair)) return 1818;
         const auto plain = settings_ui::Layout::of(view.width, view.height, static_cast<int>(category));
         if (plain.row(1, 0).bottom - plain.row(1, 0).top != settings_ui::Layout::row_height) return 1814;
         if (!capture((L"settings-unified-" + std::to_wstring(static_cast<int>(category)) + L".png").c_str())) return 1815;

@@ -181,6 +181,8 @@ set(LAUNCHME_CORE_SOURCES
     src/platform/library_state.cpp
     src/platform/launch_scripts.cpp
     src/platform/gpu_profiles.cpp
+    src/platform/fullscreen_compat.cpp
+    src/platform/lossless_scaling.cpp
     src/platform/game_hud.cpp
     src/platform/protected_file.cpp
     src/platform/zip_archive.cpp
@@ -248,6 +250,9 @@ set(LAUNCHME_LINUX_PROCESS_SOURCES
     src/library/launch_diagnosis.cpp
     src/platform/proc_fs.cpp
     src/platform/process_freeze.cpp
+    src/platform/game_pause.cpp
+    src/platform/page_file.cpp
+    src/platform/game_memory.cpp
     src/platform/process_spawn.cpp
 )
 
@@ -469,6 +474,8 @@ if(BUILD_TESTING)
         DEFINES LAUNCHME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     launchme_executable(failure_cache_tests TEST persistent_artwork_failure_cache SOURCES tests/failure_cache_tests.cpp)
     launchme_executable(gpu_profiles_tests TEST graphics_card_profiles SOURCES tests/gpu_profiles_tests.cpp)
+    launchme_executable(fullscreen_compat_tests TEST exclusive_fullscreen_and_its_repair SOURCES tests/fullscreen_compat_tests.cpp)
+    launchme_executable(lossless_scaling_tests TEST lossless_scaling_shortcut_and_steps SOURCES tests/lossless_scaling_tests.cpp)
     launchme_executable(launch_scripts_tests TEST launch_scripts_before_after_game SOURCES tests/launch_scripts_tests.cpp)
     launchme_executable(game_mods_tests TEST game_mods_install_and_detection SOURCES tests/game_mods_tests.cpp)
     launchme_executable(nfc_tests TEST nfc_uid_parsing_and_state SOURCES tests/nfc_tests.cpp)
@@ -521,7 +528,7 @@ if(BUILD_TESTING)
     # Tests per area, as their sources are ported (same areas as above).
     # Processes:
     launchme_executable(game_session_tests TEST game_session_music_lifecycle
-        SOURCES tests/game_session_tests.cpp src/platform/game_activity.cpp src/platform/process_freeze.cpp)
+        SOURCES tests/game_session_tests.cpp src/platform/game_activity.cpp src/platform/process_freeze.cpp src/platform/game_pause.cpp src/platform/game_memory.cpp)
     launchme_executable(process_linux_tests TEST linux_launch_job_and_steam_registry SOURCES tests/process_linux_tests.cpp)
     launchme_executable(steam_game_config_tests TEST steam_game_proton_settings SOURCES tests/steam_game_config_tests.cpp)
 

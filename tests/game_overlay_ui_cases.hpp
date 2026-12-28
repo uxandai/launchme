@@ -188,6 +188,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
         app.overlay_selected_ = 0;
         for (int frame = 0; frame < 120; ++frame) app.tickGameOverlay(app.overlay_tick_at_ + 16);
     }
+    app.settings_.hud_level = AppSettings::HudLevel::custom; // The detailed settings below; the levels: hud_ui_cases.hpp.
     app.settings_.game_fps = true; app.settings_.game_fps_low = true;
     pad.id = L"overlay-steam-virtual"; // Options must not act on a physical -> virtual identity handoff.
     pad.buttons = XINPUT_GAMEPAD_START; app.controller(pad);
@@ -264,19 +265,19 @@ int LauncherUiTest::gameOverlay(HWND window) {
         app.power_menu_ = row; app.overlayKey(VK_RETURN);
         return true;
     };
-    if (app.hud_menu_rows_.size() != 14 || hudRow(HudAction::master) != 0 || hudRow(HudAction::pin, "fps") != 1 ||
+    if (app.hud_menu_rows_.size() != 15 || hudRow(HudAction::level) != 0 || hudRow(HudAction::master) != 1 || hudRow(HudAction::pin, "fps") != 2 ||
         app.hud_menu_rows_.back().action != HudAction::close || !app.hud_menu_rows_.back().gap) return 9860;
     if (!capture(L"game-guide-hud-options.png")) return 1811;
     if (!hudPick(HudAction::pin, "fps") || !hudPick(HudAction::pin, "cpu")) return 9861; // The dialog stays open.
     if (!app.powerMenuOpen() || !app.settings_dirty_ || app.settings_.hud_pins != std::vector<std::string>{"fps", "cpu"} ||
-        app.hud_menu_rows_[1].toggle != 1 || app.hud_menu_rows_[2].toggle != 1 || app.hud_menu_rows_[3].toggle != 0) return 9875;
+        app.hud_menu_rows_[2].toggle != 1 || app.hud_menu_rows_[3].toggle != 1 || app.hud_menu_rows_[4].toggle != 0) return 9875;
     if (!hudPick(HudAction::layout) || app.settings_.hud_layout != 1) return 9862; // A strip.
     if (!hudPick(HudAction::colors) || !app.settings_.hud_label_colors) return 9863;
     if (!hudPick(HudAction::size) || app.settings_.hud_size != 90) return 9864; // 100 -> 90.
     for (int i = 0; i < 4; ++i) hudPick(HudAction::size); // 80, 70, 60, 50.
     if (app.settings_.hud_size != 50) return 9865;
     hudPick(HudAction::size); // ... and round to the largest again.
-    if (app.settings_.hud_size != 100) return 9866;
+    if (app.settings_.hud_size != 150) return 9866;
     if (!hudPick(HudAction::graph) || !app.settings_.fps_graph) return 9867;
     // Left / Right: a switch off and on, a value one step; the dialog scrolls past its eight rows.
     app.power_menu_ = hudRow(HudAction::colors); app.overlayKey(VK_LEFT);
@@ -284,9 +285,9 @@ int LauncherUiTest::gameOverlay(HWND window) {
     app.overlayKey(VK_RIGHT);
     if (!app.settings_.hud_label_colors) return 9881;
     app.power_menu_ = hudRow(HudAction::size); app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT);
-    if (app.settings_.hud_size != 80) return 9882;
+    if (app.settings_.hud_size != 130) return 9882;
     app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT);
-    if (app.settings_.hud_size != 100) return 9883; // Not past the largest.
+    if (app.settings_.hud_size != 150) return 9883; // Not past the largest.
     app.settings_.fps_limiter = false;
     app.power_menu_ = hudRow(HudAction::limiter); app.overlayKey(VK_RIGHT);
     if (!app.settings_.fps_limiter || hudRow(HudAction::limit) < 0 || hudRow(HudAction::mode) < 0) return 9884; // Its limit and mode appear.
@@ -305,10 +306,10 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (app.hud_menu_first_ == 0 || !capture(L"game-guide-hud-options-scrolled.png")) return 9890; // The window followed the row.
     app.settings_.fps_limiter = false; app.settings_.fps_game_limits.clear(); app.settings_.fps_limit = 0; app.buildHudMenu();
     // The master switch hides every row below it and the widget altogether; the lines are remembered.
-    if (!hudPick(HudAction::master) || app.settings_.hud_enabled || app.hud_menu_rows_.size() != 3 ||
-        app.settings_.hud_pins != std::vector<std::string>{"fps", "cpu"} || *app.power_menu_ != 0) return 9876;
+    if (!hudPick(HudAction::master) || app.settings_.hud_enabled || app.hud_menu_rows_.size() != 4 ||
+        app.settings_.hud_pins != std::vector<std::string>{"fps", "cpu"} || *app.power_menu_ != 1) return 9876;
     if (!capture(L"game-guide-hud-options-off.png")) return 9877;
-    if (!hudPick(HudAction::master) || !app.settings_.hud_enabled || app.hud_menu_rows_.size() != 14) return 9878;
+    if (!hudPick(HudAction::master) || !app.settings_.hud_enabled || app.hud_menu_rows_.size() != 15) return 9878;
     app.settings_.hud_pins.clear(); app.settings_.hud_layout = 0; app.settings_.hud_label_colors = false; app.settings_.fps_graph = false;
     if (!hudPick(HudAction::close)) return 9879;
     if (!app.gameOverlayOpen() || app.powerMenuOpen() || app.hud_menu_) return 9868;
@@ -401,7 +402,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (!app.hud_menu_ || !app.powerMenuOpen() || !app.friends_open_) return 1817; // The mouse opens the options too...
     {
         const auto options = app.powerMenuGeometryFor(1600, 900);
-        const auto row = options.row(1);
+        const auto row = options.row(2);
         app.overlayClick((row.left + row.right) * 0.5f, (row.top + row.bottom) * 0.5f); // ...and a click on the FPS row pins it.
     }
     if (app.settings_.hud_pins != std::vector<std::string>{"fps"} || !app.powerMenuOpen()) return 9873;
@@ -574,22 +575,25 @@ int LauncherUiTest::gameOverlay(HWND window) {
     app.settings_.guide_open_widgets = false;
     if (app.gameOverlayOpen()) return 1992;
 
-    // Ustawienia → System → FPS i limiter: the widget, its graph, the limiter and the limits of single games.
+    // Ustawienia → Tryb gry → Limit klatek (the limiter and the limits of single games) and Licznik wydajności
+    // (the counter; at the custom level its detailed rows too).
     {
         using settings_ui::Id;
         app.settings_.game_fps = true; app.settings_.fps_limiter = true; app.settings_.fps_limit = 60; app.settings_.fps_graph = true;
         app.overlay_snapshot_ = snapshot;
         app.screen_ = ScreenMode::settings;
-        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers));
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming));
         app.buildSettingsRows();
         if (!app.revealSetting(Id::fps_limiter) || !app.settings_state_.at(settings_ui::Page::fps_limiter)) return 1994;
         const auto find = [&](Id id) { return std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& row) { return row.id == id; }); };
-        for (const auto id : {Id::game_fps, Id::fps_graph, Id::fps_limiter, Id::fps_limit, Id::fps_limit_precise, Id::fps_limiter_status, Id::fps_game_limit})
+        for (const auto id : {Id::fps_limiter, Id::fps_limit, Id::fps_limit_mode, Id::fps_badges, Id::fps_limit_precise, Id::fps_limiter_status, Id::fps_game_limit})
             if (find(id) == app.settings_rows_.end()) return 1995;
-        // What the widget over the game shows: a switch for each line, and the limiter's mode and badges.
-        if (find(Id::fps_limit_mode) == app.settings_rows_.end() || find(Id::fps_badges) == app.settings_rows_.end() ||
-            std::count_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == Id::hud_pin; }) != 5) return 2004;
-        for (const auto id : {Id::hud_enabled, Id::hud_layout, Id::hud_label_colors, Id::hud_size, Id::cpu_temp_source})
+        if (find(Id::game_fps) != app.settings_rows_.end() || find(Id::hud_size) != app.settings_rows_.end()) return 2008; // The counter has its own page.
+        // What the widget over the game shows: a switch for each line.
+        app.closeSettingsPage();
+        if (!app.revealSetting(Id::hud_level) || !app.settings_state_.at(settings_ui::Page::hud)) return 2009;
+        if (std::count_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == Id::hud_pin; }) != 5) return 2004;
+        for (const auto id : {Id::game_fps, Id::fps_graph, Id::hud_enabled, Id::hud_layout, Id::hud_label_colors, Id::hud_size, Id::cpu_temp_source})
             if (find(id) == app.settings_rows_.end()) return 9870;
         app.settings_state_.choice = 1; app.settingsChoose(*find(Id::hud_layout));
         app.settingsToggle(*find(Id::hud_label_colors));
@@ -603,6 +607,8 @@ int LauncherUiTest::gameOverlay(HWND window) {
         if (app.settings_.hud_pins != std::vector<std::string>{"ram"}) return 2005;
         app.settingsToggle(*std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == Id::hud_pin && row.key == "ram"; }));
         if (!app.settings_.hud_pins.empty()) return 2006;
+        app.closeSettingsPage();
+        if (!app.revealSetting(Id::fps_limiter)) return 2010;
         app.settings_state_.choice = 1; app.settingsChoose(*find(Id::fps_limit_mode));
         if (app.settings_.fps_limit_mode != 1) return 2007;
         app.settings_.fps_limit_mode = 0;
@@ -673,6 +679,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
             const auto row = std::find_if(context.game_switcher.begin(), context.game_switcher.end(), [](const auto& r) { return r.name == L"Paused fixture"; });
             if (row == context.game_switcher.end() || !row->frozen || row->current || !context.game_switcher.front().current || context.game_switcher.front().frozen) return 61134;
         }
+        app.game_memory_[target.key] = {5476083302ull, 3650722202ull}; app.game_memory_[gameKey(paused)] = {2147483648ull, 1610612736ull};
         animate(); // The focus circle glides onto Przełącz grę.
         if (!capture(L"game-guide-switcher.png")) return 61123;
         app.overlayKey(VK_DOWN);
@@ -780,6 +787,27 @@ int LauncherUiTest::gameOverlay(HWND window) {
         if (!capture(L"game-guide-panel-achievements.png")) return 28131;
         app.overlayKey(VK_ESCAPE);
         if (app.drawer_page_.page != drawer_page::Page::game || !app.drawer_page_.focused() || app.drawer_page_.focused()->id != Id::achievements) return 28132;
+        {   // The counter's level: Left and Right through it with a stop at the ends, A to the next one and round.
+            using Level = AppSettings::HudLevel;
+            const auto saved = app.settings_;
+            app.settings_.hud_level = Level::off; app.drawerPageRepaint();
+            app.drawer_page_.focus = rowOf(Id::fps);
+            if (!app.drawer_page_.focused() || app.drawer_page_.focused()->options.size() != 6 || app.drawer_page_.focused()->chosen != 0) return 28136;
+            app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT);
+            if (app.settings_.hud_level != Level::compact || app.drawer_page_.focused()->id != Id::fps || app.drawer_page_.focused()->chosen != 2) return 28137;
+            app.overlayKey(VK_LEFT);
+            if (app.settings_.hud_level != Level::fps) return 28138;
+            for (int i = 0; i < 3; ++i) app.overlayKey(VK_RETURN);
+            if (app.settings_.hud_level != Level::full) return 28139;
+            for (const auto& [language, name] : {std::pair{i18n::Language::pl, L"pl"}, {i18n::Language::de, L"de"}, {i18n::Language::es, L"es"}, {i18n::Language::fr, L"fr"}, {i18n::Language::pt_br, L"pt"}}) {
+                i18n::setLanguage(language); app.drawerPageRepaint(); app.drawer_page_.focus = rowOf(Id::fps); animate();
+                if (!capture((std::wstring(L"game-guide-panel-counter-") + name + L".png").c_str())) return 28140;
+            }
+            i18n::setLanguage(i18n::Language::pl);
+            for (int i = 0; i < 2; ++i) app.overlayKey(VK_RETURN);
+            if (app.settings_.hud_level != Level::off) return 28141;
+            app.settings_ = saved; app.drawerPageRepaint(); app.drawer_page_.focus = rowOf(Id::achievements); animate();
+        }
         app.overlayKey(VK_RETURN, true);
         // The widgets that lead to a page open it over the game.
         app.panelShow(side_panel::Section::widgets);

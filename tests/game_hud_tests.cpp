@@ -27,6 +27,17 @@ int main() {
         value(metal(look), L"MTL_HUD_OPACITY") != L"(none)") return 4;
     if (const auto config = value(mango(look, {}), L"MANGOHUD_CONFIG"); config.find(L"no_display=0") == std::wstring::npos || config.find(L"fps_limit=60") == std::wstring::npos ||
         config.find(L"font_size=12") == std::wstring::npos || config.find(L"output_folder") != std::wstring::npos || config.find(L"gpu_stats=0") == std::wstring::npos) return 5;
+    // The corner, the background and the text's colour; the default background is MangoHud's 0.45.
+    if (value(metal(look), L"MTL_HUD_ALIGNMENT") != L"topleft" || value(mango(look, {}), L"MANGOHUD_CONFIG").find(L"position=top-left,") == std::wstring::npos ||
+        value(mango(look, {}), L"MANGOHUD_CONFIG").find(L"background_alpha=0.45,") == std::wstring::npos || value(mango(look, {}), L"MANGOHUD_CONFIG").find(L"text_color") != std::wstring::npos) return 15;
+    {
+        auto other = look; other.corner = AppSettings::HudCorner::bottom_right; other.background = 100; other.text_rgb = 0x0AF5C5; other.size = 150;
+        const auto config = value(mango(other, {}), L"MANGOHUD_CONFIG");
+        if (value(metal(other), L"MTL_HUD_ALIGNMENT") != L"bottomright" || value(metal(other), L"MTL_HUD_SCALE") != L"0.30" || config.find(L"position=bottom-right,") == std::wstring::npos ||
+            config.find(L"background_alpha=1.00,") == std::wstring::npos || config.find(L"text_color=0AF5C5") == std::wstring::npos || config.find(L"font_size=36") == std::wstring::npos) return 16;
+        other.background = 0;
+        if (value(mango(other, {}), L"MANGOHUD_CONFIG").find(L"background_alpha=0.00,") == std::wstring::npos) return 17;
+    }
     // The user's own widget keeps its look; only the reading and the limit are added.
     look.own = true;
     if (value(metal(look), L"MTL_HUD_ELEMENTS") != L"(none)" || value(metal(look), L"MTL_HUD_LOG_ENABLED") != L"1") return 6;

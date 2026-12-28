@@ -77,9 +77,10 @@ int LauncherUiTest::dualSenseBluetooth(HWND window) {
     app.readDualSenseStatus();
     if (!wait([&] { return app.dualsense_.status.has_value(); })) return 31101;
     app.screen_ = ScreenMode::settings;
-    app.settings_state_.selectCategory(static_cast<int>(Category::controllers));
-    app.settings_state_.options = true;
+    app.settings_state_.selectCategory(static_cast<int>(Category::gaming));
     app.buildSettingsRows();
+    app.openSettingsPage(Page::controllers);
+    app.settings_state_.options = true;
     const auto rowIndex = [&](Id id) {
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const Row& r) { return r.id == id; });
         return row == app.settings_rows_.end() ? -1 : static_cast<int>(row - app.settings_rows_.begin());
@@ -89,7 +90,7 @@ int LauncherUiTest::dualSenseBluetooth(HWND window) {
         app.settings_rows_[steam + 1].control != Control::page ||
         app.settings_rows_[steam + 1].page != Page::dualsense ||
         rowIndex(Id::dualsense_bt) >= 0 || rowIndex(Id::dualsense_dsx_udp) >= 0) return 31102;
-    app.settings_state_.selected[app.settings_state_.category] = steam + 1;
+    app.revealSetting(Id::steam_controller); app.settingsMove(1);
     app.ensureSettingVisible();
     if (!capture(L"dualsense-controllers-page.png")) return 31103;
     // Open the DualSense subpage.
@@ -461,14 +462,17 @@ int LauncherUiTest::dualSenseBluetooth(HWND window) {
 
         // Show both pads in Settings → Kontrolery (TV + Desktop captures).
         app.screen_ = ScreenMode::settings;
-        app.settings_state_.selectCategory(static_cast<int>(Category::controllers));
-        app.settings_state_.options = true;
-        app.settings_state_.selected[app.settings_state_.category] = 0;
-        app.settings_state_.tile = 1; // Focus the USB+ DualSense Edge tile.
+        app.settings_state_.selectCategory(static_cast<int>(Category::gaming));
         app.buildSettingsRows();
+        app.openSettingsPage(Page::controllers);
         const auto ds_page = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
                                           [](const Row& r) { return r.control == Control::page && r.page == Page::dualsense; });
         if (ds_page == app.settings_rows_.end() || ds_page->value != L"BT+ · DSX") return 31191;
+        app.closeSettingsPage();
+        app.settings_state_.options = true;
+        app.settings_state_.selected[app.settings_state_.category] = rowIndex(Id::controller_pads);
+        app.settings_state_.tile = 1; // Focus the USB+ DualSense Edge tile.
+        app.ensureSettingVisible();
         const auto& pad_row = app.settings_rows_[rowIndex(Id::controller_pads)];
         if (pad_row.tiles.size() < 2 || pad_row.tiles[0].caption != L"BT+" || pad_row.tiles[0].action != tr(L"Opcje BT+") ||
             pad_row.tiles[1].caption != L"USB+" || pad_row.tiles[1].action != tr(L"Opcje USB+")) return 31192;

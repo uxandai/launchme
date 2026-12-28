@@ -26,7 +26,8 @@ void Launcher::controllerTipAction(bool dismiss) {
     if (!dismiss) {
         openSettings();
         SettingsHit hit;
-        hit.category = static_cast<int>(settings_ui::Category::controllers);
+        hit.category = static_cast<int>(settings_ui::Category::gaming);
+        hit.path.push_back(settings_ui::Page::controllers);
         if (!steam) hit.path.push_back(settings_ui::Page::dualsense);
         hit.id = steam ? settings_ui::Id::steam_controller : settings_ui::Id::dualsense_bt;
         settingsJumpTo(std::move(hit));

@@ -24,13 +24,14 @@ void Launcher::attachSettingsHero() {
     if (settings_state_.at(Page::phone)) phoneHero(hero);
     else if (category == settings_ui::Category::audio && top) soundHero(hero);
     else if (settings_state_.at(Page::dualsense)) padHero(hero);
+    else if (settings_state_.at(Page::hud)) hero.hud = true;
     else if (category == settings_ui::Category::saves && (top || settings_state_.at(Page::save_game))) savesHero(hero);
     else if (category == settings_ui::Category::emulation && (top || settings_state_.at(Page::emulation_system))) emulationHero(hero);
     else if (settings_state_.at(Page::screenshots) && settings_.clips && clips_.support == clip_recorder::Support::ready) {
         hero.icon = glyph::record; hero.caption = tr(L"Nagrywanie"); hero.big = L"30"; hero.unit = L"s";
         hero.line = tr(L"Tyle ostatnich sekund gry czeka na zapisanie jednym przyciskiem.");
     }
-    if (!hero.big.empty()) settings_rows_.front().hero = std::make_shared<const Hero>(std::move(hero));
+    if (!hero.big.empty() || hero.hud) settings_rows_.front().hero = std::make_shared<const Hero>(std::move(hero));
 }
 
 void Launcher::soundHero(Hero& hero) const {

@@ -21,6 +21,10 @@ Result resume(const std::vector<GameProcess>& processes);
 // Ends the exact processes, suspended or not (like quitting on a console).
 // `denied` if any of them refused; `gone` if all had already exited.
 Result terminate(const std::vector<GameProcess>& processes);
+// What the processes hold in RAM now, and asking Windows to move it to the page file (Windows; 0 and false elsewhere).
+// For suspended ones: a running game would only read it all back.
+uint64_t memory(const std::vector<GameProcess>& processes);
+bool trim(const std::vector<GameProcess>& processes);
 // Conservative: a process that cannot be inspected counts as alive.
 bool alive(const std::vector<GameProcess>& processes);
 // Restores and activates the largest visible top-level window of the processes. Linux: X11 and XWayland windows only.

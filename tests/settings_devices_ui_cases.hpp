@@ -122,17 +122,17 @@ int LauncherUiTest::settingsDevices(HWND window) {
     if (dispatched != std::vector<std::wstring>{L"ms-settings:bluetooth"}) return 3215;
 
     // Kontrolery: the gallery of pads (Bluetooth ones with their action) and "Sparuj kontroler".
-    app.settings_state_.selectCategory(static_cast<int>(Category::controllers)); app.buildSettingsRows();
+    app.settings_state_.selectCategory(static_cast<int>(Category::gaming)); app.buildSettingsRows();
     app.syncSettingsDevices(); refresh();
     if (app.settings_device_panel_ != devices::Panel::controllers) return 3216;
     {
-        const auto& pads = app.settings_rows_[0];
+        const auto& pads = app.settings_rows_[static_cast<size_t>(find(Id::controller_pads))];
         if (pads.control != Control::pads || pads.tiles.size() != 4 || pads.tiles[0].title != L"DualSense" ||
             pads.tiles[0].caption != L"USB+" || pads.tiles[0].action != tr(L"Opcje USB+") ||
             pads.tiles[1].action != L"Rozłącz" || pads.tiles[2].action != L"Połącz" || pads.tiles[2].connected ||
             !pads.tiles[3].pair || pads.tiles[0].picture != devices::Picture::dualsense) return 3217;
     }
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size())); select(0);
+    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size())); select(find(Id::controller_pads));
     app.settingsAdjust(1);
     if (!capture(L"settings-devices-controllers.png")) return 3218;
     app.settingsActivate();
@@ -145,7 +145,7 @@ int LauncherUiTest::settingsDevices(HWND window) {
     app.syncSettingsDevices();
     if (app.settings_device_panel_) return 3222;
     app.back();
-    if (!app.settingsOpen() || app.settings_state_.category != static_cast<int>(Category::controllers)) return 3223;
+    if (!app.settingsOpen() || app.settings_state_.category != static_cast<int>(Category::gaming)) return 3223;
     app.syncSettingsDevices();
     if (app.settings_device_panel_ != devices::Panel::controllers) return 3224;
     // Windows' Bluetooth off: a paired pad stays, greyed, and its action opens Windows' Bluetooth page.
@@ -153,10 +153,10 @@ int LauncherUiTest::settingsDevices(HWND window) {
         devices::Controller off{L"bluetooth:4cb99b80d184", L"DualSense Wireless Controller", L"Bluetooth", devices::Picture::dualsense};
         off.connected = false; off.radio_off = true;
         backend->data.controllers.push_back(off); refresh();
-        const auto& pads = app.settings_rows_[0];
+        const auto& pads = app.settings_rows_[static_cast<size_t>(find(Id::controller_pads))];
         if (pads.tiles.size() != 5 || pads.tiles[3].value != L"wyłączony" || pads.tiles[3].connected ||
             pads.tiles[3].action != L"Ustawienia" || !pads.tiles[3].key.empty() || !pads.tiles[4].pair) return 3246;
-        select(0); app.settings_state_.tile = 3; dispatched.clear();
+        select(find(Id::controller_pads)); app.settings_state_.tile = 3; dispatched.clear();
         if (!capture(L"settings-devices-controllers-radio-off.png")) return 3247;
         app.settingsActivate();
         if (dispatched != std::vector<std::wstring>{L"ms-settings:bluetooth"} || app.devicesOpen()) return 3248;

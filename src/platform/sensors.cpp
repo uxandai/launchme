@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,26 @@ std::optional<int> hottest(std::span<const std::optional<int>> values) {
     for (const auto& value : values)
         if (value && (!result || *value > *result)) result = value;
     return result;
+}
+
+std::optional<int> cpuLoad(CpuTimes before, CpuTimes now) {
+    if (now.total <= before.total || now.idle < before.idle) return std::nullopt;
+    const double total = static_cast<double>(now.total - before.total), idle = std::min(total, static_cast<double>(now.idle - before.idle));
+    return static_cast<int>(std::lround((total - idle) * 100 / total));
+}
+
+std::optional<int> busiestEngine(std::span<const EngineUse> programs) {
+    std::map<std::wstring_view, double> engines; // By everything after the program's own "pid_<number>_".
+    for (const auto& one : programs) {
+        std::wstring_view name = one.instance;
+        const auto card = name.find(L"luid_");
+        if (card == name.npos || !std::isfinite(one.percent) || one.percent < 0) continue;
+        engines[name.substr(card)] += one.percent;
+    }
+    if (engines.empty()) return std::nullopt;
+    double busiest = 0;
+    for (const auto& [name, percent] : engines) busiest = std::max(busiest, percent);
+    return static_cast<int>(std::lround(std::min(busiest, 100.0)));
 }
 
 namespace {
@@ -92,6 +113,10 @@ std::wstring format(std::optional<int> celsius) {
     return celsius ? std::to_wstring(*celsius) + L" \u00B0C" : std::wstring(L"-");
 }
 
+std::wstring formatLoad(std::optional<int> percent) {
+    return percent ? std::to_wstring(*percent) + L"%" : std::wstring(L"-");
+}
+
 std::optional<int> celsiusFromMilli(int64_t millidegrees, int minimum) {
     if (millidegrees <= 0 || millidegrees > static_cast<int64_t>(plausible_max) * 1000 + 499) return std::nullopt;
     const int celsius = static_cast<int>((millidegrees + 500) / 1000);
@@ -132,6 +157,10 @@ struct Reader::State {
     PDH_HQUERY vram_query = nullptr;
     PDH_HCOUNTER vram_counter = nullptr;
     bool vram_tried = false;
+    PDH_HQUERY engine_query = nullptr;
+    PDH_HCOUNTER engine_counter = nullptr;
+    bool engine_tried = false;
+    std::optional<CpuTimes> cpu_times; // The last poll's.
     int vram_total_mb = 0; // The largest dedicated memory of a hardware adapter: the card the games run on.
     HMODULE gdi = nullptr;
     EnumAdapters2 enumerate = nullptr;
@@ -141,6 +170,7 @@ struct Reader::State {
     ~State() {
         if (query) PdhCloseQuery(query);
         if (vram_query) PdhCloseQuery(vram_query);
+        if (engine_query) PdhCloseQuery(engine_query);
         if (gdi) FreeLibrary(gdi);
     }
 
@@ -218,6 +248,41 @@ struct Reader::State {
         reading.vram_total = vram_total_mb;
     }
 
+    // How busy the processor was since the last poll.
+    std::optional<int> cpuBusy() {
+        FILETIME idle{}, kernel{}, user{};
+        if (!GetSystemTimes(&idle, &kernel, &user)) return std::nullopt;
+        const auto ticks = [](const FILETIME& time) { return uint64_t{time.dwHighDateTime} << 32 | time.dwLowDateTime; };
+        const CpuTimes now{ticks(idle), ticks(kernel) + ticks(user)}; // The kernel's time counts the idle one in.
+        const auto before = std::exchange(cpu_times, now);
+        return before ? cpuLoad(*before, now) : std::nullopt;
+    }
+
+    // How busy the graphics card was since the last poll. The counter needs two readings: the first gives nothing.
+    std::optional<int> gpuBusy() {
+        if (!engine_tried) {
+            engine_tried = true;
+            if (PdhOpenQueryW(nullptr, 0, &engine_query) != ERROR_SUCCESS) engine_query = nullptr;
+            else if (PdhAddEnglishCounterW(engine_query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &engine_counter) != ERROR_SUCCESS) {
+                PdhCloseQuery(engine_query);
+                engine_query = nullptr;
+            }
+        }
+        if (!engine_query || PdhCollectQueryData(engine_query) != ERROR_SUCCESS) return std::nullopt;
+        constexpr DWORD format = PDH_FMT_DOUBLE | PDH_FMT_NOCAP100;
+        DWORD bytes = 0, count = 0;
+        if (PdhGetFormattedCounterArrayW(engine_counter, format, &bytes, &count, nullptr) != static_cast<PDH_STATUS>(PDH_MORE_DATA) || !bytes) return std::nullopt;
+        std::vector<PDH_FMT_COUNTERVALUE_ITEM_W> items(bytes / sizeof(PDH_FMT_COUNTERVALUE_ITEM_W) + 1);
+        if (PdhGetFormattedCounterArrayW(engine_counter, format, &bytes, &count, items.data()) != ERROR_SUCCESS) return std::nullopt;
+        std::vector<EngineUse> programs;
+        for (DWORD i = 0; i < count && i < items.size(); ++i) {
+            const auto& value = items[i].FmtValue;
+            if (items[i].szName && (value.CStatus == PDH_CSTATUS_VALID_DATA || value.CStatus == PDH_CSTATUS_NEW_DATA))
+                programs.push_back({items[i].szName, value.doubleValue});
+        }
+        return busiestEngine(programs);
+    }
+
     // Hottest hardware adapter, as reported by the WDDM 2.4+ driver (what Task Manager shows).
     std::optional<int> gpu() {
         if (!gdi) {
@@ -272,13 +337,15 @@ bool readAfterburner(Reading& reading) {
     return found;
 }
 
-Reading Reader::read() {
+Reading Reader::read(bool loads) {
     Reading reading;
     reading.sampled = true;
     reading.cpu = state_->cpu();
     reading.gpu = state_->gpu();
     state_->ram(reading);
     state_->vram(reading);
+    if (loads) { reading.cpu_load = state_->cpuBusy(); reading.gpu_load = state_->gpuBusy(); }
+    else state_->cpu_times.reset(); // Asked for again, it starts from then.
     return reading;
 }
 #else

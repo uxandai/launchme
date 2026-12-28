@@ -85,6 +85,11 @@ std::string settingsText(const AppSettings& settings) {
            << "show_private=" << settings.show_private << '\n'
            << "show_store=" << settings.show_store << '\n'
            << "quick_resume=" << settings.quick_resume << '\n'
+           << "suspended_to_disk=" << settings.suspended_to_disk << '\n'
+           << "suspended_on_exit=" << settings.suspended_on_exit << '\n'
+           << "suspended_ram_gb=" << settings.suspended_ram_gb << '\n'
+           << "guide_home=" << settings.guide_home << '\n'
+           << "overlay_pauses_game=" << settings.overlay_pauses_game << '\n'
            << "guide_overlay=" << settings.guide_overlay << '\n'
            << "overlay_key=" << (settings.overlay_key == AppSettings::OverlayKey::ctrl_tab ? "ctrl_tab" :
                                  settings.overlay_key == AppSettings::OverlayKey::shift_f1 ? "shift_f1" :
@@ -624,11 +629,19 @@ std::string settingsText(const AppSettings& settings) {
            << "hud_layout=" << settings.hud_layout << '\n'
            << "hud_label_colors=" << settings.hud_label_colors << '\n'
            << "hud_size=" << settings.hud_size << '\n'
-           << "cpu_temp_source=" << settings.cpu_temp_source << '\n';
+           << "hud_level=" << hud_level_names[static_cast<size_t>(settings.hud_level)] << '\n'
+           << "hud_corner=" << hud_corner_names[static_cast<size_t>(settings.hud_corner)] << '\n'
+           << "hud_background=" << settings.hud_background << '\n'
+           << "cpu_temp_source=" << settings.cpu_temp_source << '\n'
+           << "hud_text_color=";
+    if (settings.hud_text_rgb) hex_color(settings.hud_text_rgb); else output << "accent\n";
     for (const auto& [pad, color] : settings.dualsense_colors)
         if (!pad.empty() && color != dualsense_effects::color_auto)
             output << "dualsense_color_" << pad << '=' << dualsense_effects::formatColorSetting(color) << '\n';
     for (const auto& [game, limit] : settings.fps_game_limits) output << "fps_game_limit=" << limit << ':' << game << '\n';
+    for (const auto& game : settings.fullscreen_told) output << "fullscreen_told=" << game << '\n';
+    for (const auto& [program, before] : settings.fullscreen_layers)
+        if (before.find_first_of(L"\r\n") == std::wstring::npos) output << "fullscreen_layer=" << text_encoding::utf8(program) << '|' << text_encoding::utf8(before) << '\n';
     output << "widget_layout=";
     for (size_t i = 0; i < settings.widget_layout.size(); ++i) {
         if (i) output << ',';

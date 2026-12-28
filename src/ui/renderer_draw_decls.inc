@@ -323,6 +323,8 @@ private:
     void drawMediaWave(float x, float center_y, float height, bool playing, float alpha);
     void drawTileAvatars(float right, float center_y);
     // Frame times (ms, oldest first) as a line in a box; the scale steps 16.7 / 33.3 / 66.7 / 100 ms, spikes past 33 ms in red.
+    D2D1_SIZE_F hudPanel(const ViewContext& context, std::optional<D2D1_POINT_2F> at);
+    void drawHudPreview(D2D1_RECT_F r, bool tv);
     void drawFrameGraph(float x, float y, float width, float height, const std::vector<float>& frame_ms);
     void drawCategoryMenu();
     void drawCategoryRail();
@@ -515,6 +517,7 @@ private:
     void drawDetailsScene(int option, D2D1_RECT_F picture, float emphasis);
     void drawMenuScene(int option, D2D1_RECT_F picture, float time, float emphasis);
     void drawPanelScene(int option, D2D1_RECT_F picture, float time, float emphasis);
+    void drawFaceScene(int option, D2D1_RECT_F picture, float emphasis);
     void drawSettingsLayouts(const settings_ui::Layout& layout, int row, float scroll, bool focused);
     // Settings 2.0 (src/ui/settings_tiles_renderer.cpp): the sound source tiles and the controller
     // gallery of a tiled row, and the category icons of the rail.

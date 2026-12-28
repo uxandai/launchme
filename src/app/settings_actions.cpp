@@ -407,10 +407,6 @@ void Launcher::settingsToggle(const Row& row) {
         settings_.pad_cursor = !settings_.pad_cursor;
         if (!settings_.pad_cursor) padCursorOff();
     }
-    else if (row.id == Id::launch_tv_mode) {
-        settings_.launch_tv_mode = !settings_.launch_tv_mode;
-        settingsChanged(); audio_.context(); return; // Read at the next start; the mode now stays.
-    }
     else if (row.id == Id::details_media) {
         settings_.details_media = !settings_.details_media;
         settingsChanged(); audio_.context(); return;

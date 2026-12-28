@@ -27,7 +27,7 @@ void Launcher::setLaunchFlags(const std::string& key, unsigned flags) {
     if (key.empty()) return;
     flags &= launch_flag::all;
 #ifndef _WIN32
-    flags &= ~launch_flag::hdr; // Windows only.
+    flags &= ~(launch_flag::hdr | launch_flag::lossless); // Windows only.
 #endif
     const auto found = library_state_.launch_flags.find(key);
     if ((found == library_state_.launch_flags.end() ? 0u : found->second) == flags) return;
@@ -84,6 +84,7 @@ void Launcher::launchFlagsBegin(const Game& game, const GameAction* action) {
         }
     }
 #endif
+    if (flags & launch_flag::lossless) losslessBefore(game);
     // "Pełna obsługa DualSense po BT" off for this game: the bridge stops for its run (the pads come back as
     // Bluetooth pads) and starts again once no such game runs.
     if (flags & launch_flag::dualsense_off) {
