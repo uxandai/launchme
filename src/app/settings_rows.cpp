@@ -99,6 +99,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::interface_details: return tr(L"Szczegóły gry");
     case Page::performance: return tr(L"Wydajność");
     case Page::phone: return tr(L"Telefon");
+    case Page::companion: return tr(L"Asystent AI");
     case Page::achievements: return tr(L"Osiągnięcia");
     case Page::sunshine: return L"Sunshine / Apollo";
     case Page::romm: return tr(L"Serwer RomM");
@@ -618,7 +619,7 @@ void Launcher::buildSettingsRows() {
             tr(L"Ze Steama i SteamGridDB."),
             {}, settings_.backgrounds_4k});
         add({Id::box_scans, Control::toggle, tr(L"Skany pudełek"),
-            tr(L"Prawdziwy przód, tył i grzbiet w widoku Big Box. Pobiera listę (3 MB), a potem skany oglądanych gier."), {}, settings_.box_scans});
+            tr(L"Prawdziwy przód, tył i grzbiet gier w Gablocie i w widokach z pudełkiem 3D. Pobiera listę (3 MB), a potem skany oglądanych gier."), {}, settings_.box_scans});
         {
             const auto enabled = std::count_if(artwork_sources::all.begin(), artwork_sources::all.end(), [&](ArtworkProvider provider) {
                 return !settings_.artwork_sources_off.contains(artwork_sources::slug(provider));
@@ -1171,13 +1172,14 @@ void Launcher::buildSettingsRows() {
         break;
     case settings_ui::Category::companion:
         if (settings_state_.at(Page::phone)) { phoneSettingsRows(); break; }
-        if (!settings_state_.subpage()) { // What comes to the player by itself, before her.
-            section(tr(L"Glance i telefon"));
+        if (!settings_state_.subpage()) { // Two big tiles with pages of their own, then what comes to the player by itself.
+            companionAssetsCheck();
+            add(companionTile());
+            if (profileAllows(profiles::Action::phone)) add(phoneTile());
             add({Id::glance, Control::toggle, L"Glance",
                 settings_.handheld_mode ? tr(L"Nowości i premiery. W trybie handhelda otwierasz przyciskiem R2/RT albo klawiszem G.")
                                         : tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
-            if (profileAllows(profiles::Action::phone))
-                pageRow(Page::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), settings_.phone ? tr(L"Włączone") : tr(L"Wyłączone"));
+            break;
         }
         companionOllamaLook(); // Its models and memory, when that page is open.
         companionAssetsCheck(); // What "Zaktualizuj" can offer: companion-assets.json, once a run.
@@ -1358,6 +1360,7 @@ void Launcher::buildSettingsRows() {
         const auto& tiles = settings_rows_[std::clamp(settings_state_.row(), 0, static_cast<int>(settings_rows_.size()) - 1)].tiles;
         settings_state_.tile = std::clamp(settings_state_.tile, 0, std::max(0, static_cast<int>(tiles.size()) - 1));
     }
+    for (auto& row : settings_rows_) row.removes = settingsRemoves(row);
     if (settings_confirm_id_) {
         for (auto& row : settings_rows_)
             if (row.id == *settings_confirm_id_ && row.key == settings_confirm_key_) row.value = tr(L"Potwierdź");

@@ -820,7 +820,7 @@ bool Launcher::tickScreenshots(float dt) {
     };
     const auto stepLinear = [&](float& value, float target, float duration) {
         if (value == target) return;
-        const float step = dt / std::max(0.01f, duration);
+        const float step = ui_motion::part(dt, std::max(0.01f, duration));
         if (value < target) value = std::min(target, value + step);
         else value = std::max(target, value - step);
         moving = true;
@@ -828,7 +828,7 @@ bool Launcher::tickScreenshots(float dt) {
 
     const float diff = ui.scroll_target - ui.scroll;
     if (std::abs(diff) >= 0.5f) {
-        ui.scroll += diff * std::min(1.0f, dt * 14.0f);
+        ui.scroll += diff * std::min(1.0f, ui_motion::part(dt, 1.0f / 14));
         moving = true;
     } else if (ui.scroll != ui.scroll_target) {
         ui.scroll = ui.scroll_target;
@@ -837,7 +837,7 @@ bool Launcher::tickScreenshots(float dt) {
 
     const float ddiff = ui.dropdown_scroll_target - ui.dropdown_scroll;
     if (std::abs(ddiff) >= 0.5f) {
-        ui.dropdown_scroll += ddiff * std::min(1.0f, dt * 16.0f);
+        ui.dropdown_scroll += ddiff * std::min(1.0f, ui_motion::part(dt, 1.0f / 16));
         moving = true;
     } else if (ui.dropdown_scroll != ui.dropdown_scroll_target) {
         ui.dropdown_scroll = ui.dropdown_scroll_target;

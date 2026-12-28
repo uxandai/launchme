@@ -542,7 +542,14 @@ void Launcher::settingsActivate() {
         audio_.context(); return;
     }
     // Its settings on a page of their own; a row of one kind (Emulacja's systems) passes which one.
-    if (row.control == Control::page) { openSettingsPage(row.page, row.id == Id::page ? std::string{} : row.key); return; }
+    if (row.control == Control::page) {
+        openSettingsPage(row.page, row.id == Id::page ? std::string{} : row.key);
+        if (row.featured == Featured::companion && !row.checked && !companion_assets_.busy) { // "Pobierz": on her page, with its progress.
+            companionAssetsDownload();
+            buildSettingsRows();
+        }
+        return;
+    }
     if (row.id == Id::bulk_covers) { openBulkCovers(); return; }
     if (row.id == Id::pad_monitor) { openPadMonitor(); return; }
     if (row.id == Id::dualsense_bt_setup) {
@@ -576,7 +583,13 @@ void Launcher::settingsActivate() {
             }
         }
 #endif
-        requestSteamSync(true); audio_.context(); return;
+        if (aurelia_active_ && aurelia_library_source_) { // Its library is read again in the background, with no answer to wait for.
+            requestSteamSync(true); audio_.context();
+            showNotification(NotificationKind::download, L"Steam", tr(L"Odświeżanie…"), 0, {NoticeTarget::Action::temporary});
+            return;
+        }
+        refreshAsked(row.id, GameSource::steam, [this] { requestSteamSync(true); });
+        return;
     }
     if (row.id == Id::steam_cef_bridge) {
         if (row.locked) { navigationBoundary(); return; }
@@ -865,6 +878,11 @@ bool Launcher::settingsNeedsConfirm(const settings_ui::Row& row) const {
     if (row.locked) return false;
     switch (row.id) {
     case Id::companion_forget:
+    case Id::screenshots_extra:
+    case Id::emulation_folder_extra:
+    case Id::save_folder_remove:
+    case Id::app_added:
+    case Id::phone_paired:
     case Id::plugin_remove:
     case Id::gog_logout:
     case Id::epic_logout:
@@ -884,7 +902,24 @@ bool Launcher::settingsNeedsConfirm(const settings_ui::Row& row) const {
     }
 }
 
-// "Potwierdź?" on a red button is taken back; true when one was asked.
+// Rows whose button removes something: a red bin, then a red "Potwierdź" in its place (Renderer::drawDangerButton).
+bool Launcher::settingsRemoves(const settings_ui::Row& row) const {
+    if (row.control != Control::action) return false;
+    switch (row.id) {
+    case Id::drm_root: case Id::screenshots_extra: case Id::emulation_folder_extra: case Id::save_folder_remove: case Id::app_added:
+    case Id::phone_paired: case Id::profile_delete: case Id::ea_remove: case Id::plugin_remove: case Id::home_row_delete:
+#ifndef _WIN32
+    case Id::prefix_delete:
+#endif
+        return true;
+    case Id::battlenet_remove: return row.value == tr(L"Usuń"); // With OpenBNet it signs out.
+    case Id::amazon_helper: return amazon_state_.helper && !amazon_state_.downloading;
+    case Id::xbox_helper: return xbox_state_.helper && !xbox_state_.downloading;
+    default: return false;
+    }
+}
+
+// "Potwierdź" on a red button is taken back; true when one was asked.
 bool Launcher::clearRemovals() {
     const bool asked = !storage_.confirm_delete_key.empty() || !plugin_catalogue_.confirm_remove.empty();
     storage_.confirm_delete_key.clear(); plugin_catalogue_.confirm_remove.clear();

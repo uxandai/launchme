@@ -231,16 +231,22 @@ std::string settingsText(const AppSettings& settings) {
     output << "blades_gallery=" << settings.blades_gallery << '\n';
     output << "blades_phone=" << settings.blades_phone << '\n';
     output << "panel_combined=" << settings.panel_combined << '\n';
-    output << "panel_icons_left=" << settings.panel_icons_left << '\n';
     output << "settings_icons_top=" << settings.settings_icons_top << '\n';
     output << "box_scans=" << settings.box_scans << '\n';
     output << "hint_colors=" << settings.hint_colors << '\n';
     output << "hints_clean=" << settings.hints_clean << '\n';
     output << "strips_slanted=" << settings.strips_slanted << '\n';
     {
-        static constexpr const char* grounds[]{"night", "colour", "paper", "wallpaper", "game"};
-        output << "showcase_ground=" << grounds[std::clamp(static_cast<int>(settings.showcase_ground), 0, 4)] << '\n';
+        static constexpr const char* grounds[]{"night", "colour", "paper", "wallpaper", "game", "solid"};
+        static constexpr const char* colours[]{"box", "museum", "sand", "navy", "graphite", "accent"};
+        static constexpr const char* orders[]{"usual", "oldest", "newest"};
+        output << "showcase_ground=" << grounds[std::clamp(static_cast<int>(settings.showcase_ground), 0, 5)] << '\n';
         output << "showcase_letters=" << (settings.showcase_letters == AppSettings::ShowcaseLetters::bold ? "bold" : "thin") << '\n';
+        output << "showcase_colour=" << colours[std::clamp(static_cast<int>(settings.showcase_colour), 0, 5)] << '\n';
+        output << "showcase_order=" << orders[std::clamp(static_cast<int>(settings.showcase_order), 0, 2)] << '\n';
+        output << "showcase_across=" << settings.showcase_across << '\n';
+        output << "showcase_timeline=" << settings.showcase_timeline << '\n';
+        output << "showcase_consoles=" << settings.showcase_consoles << '\n';
     }
     output << "album_slanted=" << settings.album_slanted << '\n';
     output << "psfive_text=" << settings.psfive_text << '\n';
@@ -535,7 +541,9 @@ std::string settingsText(const AppSettings& settings) {
     output << "flix_rail=" << settings.flix_rail << '\n';
     const auto scheme = [](AppSettings::Scheme value) { return value == AppSettings::Scheme::system ? "system" : value == AppSettings::Scheme::light ? "light" : "dark"; };
     output << "tv_scheme=" << scheme(settings.tv_scheme) << '\n' << "desktop_scheme=" << scheme(settings.desktop_scheme) << '\n';
-    output << "hint_style=" << (settings.hint_style == AppSettings::HintStyle::white ? "white" : "glass") << '\n';
+    static constexpr const char* hint_styles[] = {"glass", "white", "solid", "outline", "museum"};
+    output << "hint_style=" << hint_styles[std::clamp(static_cast<int>(settings.hint_style), 0, 4)] << '\n';
+    output << "hint_size=" << std::clamp(settings.hint_size, 0, 2) << '\n';
     output << "game_action=" << (settings.accept_action == AppSettings::AcceptAction::details ? "details" : "launch") << '\n';
     output << "hidden_collections=";
     bool first = true;

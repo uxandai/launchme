@@ -199,7 +199,10 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.theme_.row = find(Id::guide_overlay);
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.theme_.overlay_shown < 0.99f) return 15613;
+        app.place_shot_ = shareImage(pngFixture(120, 320, 180)); // Over a game's picture.
+        app.paint(); Sleep(300); app.paint(); Sleep(300);
         if (!capture(L"theme-studio-overlay.png")) return 15614;
+        app.place_shot_.reset();
         app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.theme_.overlay_shown > 0.01f) return 15615;
@@ -383,7 +386,7 @@ int LauncherUiTest::themeStudio(HWND window) {
         const auto reset = [&](theme_ui::Tab tab) { app.themeSetTab(static_cast<int>(tab)); app.themeAction(find(Id::layout_reset)); };
         app.settings_.tile_shape = AppSettings::TileShape::square; app.settings_.glow_level = 1.8f; app.settings_.focus_spring = !defaults.focus_spring;
         app.settings_.tv_square = true; app.settings_.search_art = AppSettings::SearchArt::landscape;
-        app.settings_.artwork_zoom = 130; app.settings_.panel_icons_left = !defaults.panel_icons_left; app.settings_.friends_bar = !defaults.friends_bar;
+        app.settings_.artwork_zoom = 130; app.settings_.friends_bar = !defaults.friends_bar;
         app.settings_.launch_status = !defaults.launch_status; app.settings_.ui_volume = 40;
         app.settingsChanged();
         reset(theme_ui::Tab::tiles);
@@ -394,11 +397,12 @@ int LauncherUiTest::themeStudio(HWND window) {
         reset(theme_ui::Tab::backdrop);
         if (app.settings_.artwork_zoom != 100 || app.settings_.friends_bar == defaults.friends_bar) return 27022;
         reset(theme_ui::Tab::bar);
-        if (app.settings_.panel_icons_left != defaults.panel_icons_left || app.settings_.friends_bar != defaults.friends_bar || app.settings_.launch_status == defaults.launch_status) return 27023;
+        if (app.settings_.friends_bar != defaults.friends_bar || app.settings_.launch_status == defaults.launch_status) return 27023;
         reset(theme_ui::Tab::startup);
         if (app.settings_.launch_status != defaults.launch_status || app.settings_.ui_volume != 40) return 27024;
+        app.settings_.music_theme = 3;
         reset(theme_ui::Tab::audio);
-        if (app.settings_.ui_volume != defaults.ui_volume) return 27025;
+        if (app.settings_.music_theme != defaults.music_theme || app.settings_.ui_volume != 40) return 27025;
         // "Cofnij zmiany" after the resets: also what no look holds.
         app.theme_backup_ = kept;
         app.theme_backup_.friends_bar = !defaults.friends_bar; app.theme_backup_.launch_status = !defaults.launch_status;
@@ -413,15 +417,11 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.themeApplyLook(kept); app.settings_ = kept; app.settingsChanged();
         app.renderer_.setTextSize(kept.tv_text);
     }
-    // Settings that had no switch: the side of the panel's icons, the battery and Wi-Fi, opening tiles on the home screen.
+    // Settings that had no switch: the battery and Wi-Fi, opening tiles on the home screen.
     {
         const auto kept = app.settings_;
         app.settings_.panel_combined = true; app.themeBuildOptions();
-        const int side = studioOption(app, Id::panel_side);
-        if (side < 0 || find(Id::overlay_style) >= 0 || find(Id::quick_bar_fold) >= 0) return 27030;
-        const bool left = app.settings_.panel_icons_left;
-        app.themeChooseCard(side, left ? 0 : 1);
-        if (app.settings_.panel_icons_left == left || !capture(L"theme-studio-panel-side.png")) return 27031;
+        if (find(Id::overlay_style) >= 0 || find(Id::quick_bar_fold) >= 0) return 27030;
         app.settings_.home_layout = AppSettings::HomeLayout::shelves; app.themeBuildOptions();
         if (studioOption(app, Id::home_inside) < 0) return 27032;
         app.themeToggle(app.theme_.row);

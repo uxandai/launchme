@@ -63,16 +63,16 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     const auto metrics = typeMetrics(desktop_font_.Get());
     const float text_top = cy - metrics.line * 0.5f;
     if (view.query.empty()) {
-        textLine(tr(L"Szukaj w bibliotece"), text_left, cy, text_right - text_left, desktop_font_.Get(), palette::muted(0.85f * ink_alpha));
+        textLine(view.search_settings ? tr(L"Szukaj ustawień…") : tr(L"Szukaj w bibliotece"), text_left, cy, text_right - text_left, desktop_font_.Get(), palette::muted(0.85f * ink_alpha));
         if (view.search_focus && view.caret_on) text(L"│", text_left - 1, text_top, 8, metrics.line, desktop_font_.Get(), palette::text());
         else if (!view.search_focus && hint) {
             const Rect key{search.right - 96, cy - 10, search.right - 10, cy + 10};
             desktopStroke(key, 5, gray(1, 0.12f));
             // Ctrl+F filters the library; Ctrl+K opens global command/quick search.
 #ifdef __APPLE__
-            constexpr auto keys = L"⌘F / K";
+            const auto keys = view.search_settings ? L"⌘F" : L"⌘F / K";
 #else
-            constexpr auto keys = L"Ctrl+F / K";
+            const auto keys = view.search_settings ? L"Ctrl+F" : L"Ctrl+F / K";
 #endif
             textLine(keys, key.left, cy, key.right - key.left, desktop_small_font_.Get(), palette::muted(ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         }

@@ -694,7 +694,7 @@ void Renderer::drawDesktopScreenshots() {
     };
 
     // Header actions: Refresh and Open folder (no Take screenshot button inside gallery).
-    float action_right = p.right - 56;
+    float action_right = sheet.actionsRight();
     {
         const Rect r{action_right - 36, p.top + 10, action_right, p.top + 46};
         const SheetHit hit{Kind::action, -3};

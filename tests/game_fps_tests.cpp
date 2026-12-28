@@ -46,8 +46,8 @@ int main() {
     // Ustawienia and Zasilanie: no search, library, store or downloads. The launcher's own bar keeps its order.
     for (int plugins = 0; plugins < 5; ++plugins) {
         using A = quick_menu::Action;
-        const A expected[] = {A::dashboard, A::switch_game, A::close_game, A::controllers, A::audio, A::widgets, A::settings, A::power};
-        if (quick_menu::count(plugins, true) != 8) return 10;
+        const A expected[] = {A::game, A::switch_game, A::close_game, A::dashboard, A::controllers, A::audio, A::widgets, A::settings, A::power};
+        if (quick_menu::count(plugins, true) != quick_menu::guide_count) return 10;
         {   // Więcej: six items at most beside it, and every item in one of the two halves exactly once.
             using namespace quick_menu;
             const uint32_t fold = bar_item::all | bar_item::fold, rest = fold | bar_item::rest;
@@ -62,7 +62,7 @@ int main() {
             }
             if (items(1, true, bar_item::fold | bar_item::store | bar_item::downloads).count != 6) return 29; // Six fit: nothing folds.
         }
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < quick_menu::guide_count; ++i)
             if (quick_menu::action(i, plugins, true) != expected[i]) return 11;
         const auto home = quick_menu::center(1600, 0, plugins, true), close = quick_menu::center(1600, 2, plugins, true), next = quick_menu::center(1600, 3, plugins, true);
         if (!near(close - home, 232) || !near(next - close, 148) ||

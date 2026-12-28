@@ -350,7 +350,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         glassy_scroll_target_ = std::clamp(glassy_scroll_target_, 0.0f, max_s);
         const float diff = glassy_scroll_target_ - glassy_scroll_;
         if (std::abs(diff) > 0.25f) {
-            glassy_scroll_ += diff * (1.0f - std::exp(-dt * 18.0f));
+            glassy_scroll_ += diff * ui_motion::share(dt, 18.0f);
             needs_paint = true;
         } else glassy_scroll_ = glassy_scroll_target_;
         glideIndex(glassy_row_glide_, !cards_.empty() && !glassyTopFocused() && !glassyActionsFocused(), static_cast<float>(selected_));
@@ -363,11 +363,11 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
             glassy_tip_item_ = tip_active;
             const auto r = glassy_layout::topItem(tip_active, view.width, view.height);
             glideIndex(glassy_tip_y_, true, (r.top + r.bottom) * 0.5f);
-            glassy_tip_alpha_ += (1.0f - glassy_tip_alpha_) * (1.0f - std::exp(-dt * 16.0f));
+            glassy_tip_alpha_ += (1.0f - glassy_tip_alpha_) * ui_motion::share(dt, 16.0f);
             if (glassy_tip_alpha_ > 0.996f) glassy_tip_alpha_ = 1.0f;
             else needs_paint = true;
         } else {
-            glassy_tip_alpha_ += (0.0f - glassy_tip_alpha_) * (1.0f - std::exp(-dt * 14.0f));
+            glassy_tip_alpha_ += (0.0f - glassy_tip_alpha_) * ui_motion::share(dt, 14.0f);
             if (glassy_tip_alpha_ < 0.005f) {
                 glassy_tip_alpha_ = 0.0f;
                 glassy_tip_item_ = -1;

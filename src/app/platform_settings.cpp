@@ -155,7 +155,7 @@ void Launcher::pcSettingsRows() {
         // The Steam client's library and launch options, then Aurelia: optional, and only for the
         // games it is chosen for (or every game, with its default), the client keeps the rest.
         // Silent Steam launch and hiding Steam's transient "Launching…" window stay always on.
-        add({Id::steam_sync, Control::action, tr(L"Biblioteka"), steamSyncStatus(), tr(L"Odśwież")});
+        add({Id::steam_sync, Control::action, tr(L"Biblioteka"), steamSyncStatus(), refreshLabel(Id::steam_sync, source)});
         {
             std::error_code ec;
             const auto root = findSteamRoot();
@@ -217,8 +217,8 @@ void Launcher::pcSettingsRows() {
             is_gog ? tr(L"Wklej tutaj cały adres z przeglądarki po logowaniu.") : tr(L"Wklej authorizationCode lub całą odpowiedź JSON po logowaniu."),
             is_gog ? tr(L"Wklej adres") : tr(L"Wklej kod")});
         const auto sync = syncedAt(is_gog ? gog_state_.synced_at : epic_state_.synced_at);
-        add({connected ? (is_gog ? Id::gog_refresh : Id::epic_refresh) : Id::pc_refresh, Control::action, tr(L"Biblioteka"),
-            library(source) + (sync.empty() ? L"" : L" · " + sync), tr(L"Odśwież")});
+        const auto refresh = connected ? (is_gog ? Id::gog_refresh : Id::epic_refresh) : Id::pc_refresh;
+        add({refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), refreshLabel(refresh, source)});
         const auto prefix = std::string(sourceSlug(source)) + ':';
         const auto excluded = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
             [&](const auto& entry) { return entry.first.starts_with(prefix); });
@@ -270,7 +270,8 @@ void Launcher::pcSettingsRows() {
         if (state.state == amazon::State::signing_in) add({Id::amazon_callback, Control::secret, tr(L"Adres po logowaniu"),
             tr(L"Zaloguj się na stronie Amazon, potem wklej tutaj cały adres z paska przeglądarki."), tr(L"Wklej adres")});
         const auto sync = syncedAt(state.synced_at);
-        add({connected ? Id::amazon_refresh : Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), tr(L"Odśwież")});
+        const auto refresh = connected ? Id::amazon_refresh : Id::pc_refresh;
+        add({refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), refreshLabel(refresh, source)});
         const auto prefix = std::string(sourceSlug(source)) + ':';
         const auto excluded = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
             [&](const auto& entry) { return entry.first.starts_with(prefix); });
@@ -281,7 +282,7 @@ void Launcher::pcSettingsRows() {
         return;
     }
     if (source == GameSource::gacha) {
-        add({Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source), tr(L"Odśwież")});
+        add({Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source), refreshLabel(Id::pc_refresh, source)});
         const auto location = [&](Id id, const wchar_t* name, const std::filesystem::path& path) {
             add({id, Control::action, name, path.empty() ? std::wstring(tr(L"Wykrywanie automatyczne")) : path.wstring(),
                  path.empty() ? tr(L"Wskaż…") : tr(L"Wyczyść")});
@@ -320,7 +321,7 @@ void Launcher::pcSettingsRows() {
             itch_syncing_ ? std::wstring(tr(L"Synchronizacja z itch.io…"))
                           : (!itch_status_.empty() ? itch_status_
                                                    : (tr(L"Gry konta: ") + std::to_wstring(itch_library_.size()))),
-            tr(L"Odśwież")});
+            refreshLabel(Id::itch_refresh, source)});
         const auto prefix = std::string(sourceSlug(source)) + ':';
         const auto excluded = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
             [&](const auto& entry) { return entry.first.starts_with(prefix); });
@@ -344,7 +345,8 @@ void Launcher::pcSettingsRows() {
         helper.locked = state.downloading || (state.helper && xbox_service_ && xbox_service_->busy()); add(std::move(helper));
         add({Id::pc_connect, Control::action, tr(L"Konto"), xbox_account::statusText(state), busy ? tr(L"Anuluj") : connected ? tr(L"Zmień konto") : tr(L"Połącz")});
         const auto sync = syncedAt(state.synced_at);
-        add({connected ? Id::xbox_refresh : Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), tr(L"Odśwież")});
+        const auto refresh = connected ? Id::xbox_refresh : Id::pc_refresh;
+        add({refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), refreshLabel(refresh, source)});
 #ifdef _WIN32 // Elsewhere there is no Xbox app: the helper is the only way (xboxOwnInstall).
         Row own{Id::xbox_own_install, Control::toggle, tr(L"Instalacja przez Launchme (eksperymentalne)"),
             tr(L"Gry pobiera Xodus, bez aplikacji Xbox. Niektóre mogą wymagać Gaming Services."),
@@ -382,7 +384,7 @@ void Launcher::pcSettingsRows() {
         if (ea_import_.awaiting) add({Id::ea_callback, Control::secret, tr(L"Dane logowania"),
             tr(L"Zaloguj się na ea.com, odśwież kartę z access_token, skopiuj całą stronę i wklej tutaj."), tr(L"Wklej odpowiedź")});
         add({ea_import_.snapshot ? Id::ea_refresh : Id::pc_refresh, Control::action, tr(L"Biblioteka"),
-            ea_import_.snapshot ? syncedAt(ea_import_.snapshot->synced_at) : library(source), tr(L"Odśwież")});
+            ea_import_.snapshot ? syncedAt(ea_import_.snapshot->synced_at) : library(source), ea_import_.snapshot ? std::wstring(tr(L"Odśwież")) : refreshLabel(Id::pc_refresh, source)});
         if (ea_import_.snapshot) add({Id::ea_remove, Control::action, tr(L"Zapisana biblioteka"), tr(L"Usuń zapisaną bibliotekę konta."), tr(L"Usuń")});
     } else if (source == GameSource::battlenet) {
         const bool enabled = settings_.openbnet_enabled;
@@ -454,7 +456,7 @@ void Launcher::pcSettingsRows() {
             add(std::move(folder));
         }
 #endif
-        add({Id::pc_refresh, Control::action, tr(L"Zainstalowane gry"), library(source), tr(L"Odśwież")});
+        add({Id::pc_refresh, Control::action, tr(L"Zainstalowane gry"), library(source), refreshLabel(Id::pc_refresh, source)});
         const bool client = std::any_of(pc_clients_.begin(), pc_clients_.end(), [&](const auto& entry) { return entry.source == source && !entry.executable.empty(); });
         add({Id::pc_client, Control::action, tr(L"Oficjalny klient Battle.net"), tr(L"Instalacja i aktualizacja gier."),
             client ? tr(L"Otwórz") : tr(L"Pobierz")});
@@ -469,7 +471,7 @@ void Launcher::pcSettingsRows() {
         return;
     } else if (source == GameSource::multimc) {
         // Every instance is a game; MultiMC itself is portable, so it can be pointed at by hand.
-        add({Id::pc_refresh, Control::action, tr(L"Instancje"), library(source), tr(L"Odśwież")});
+        add({Id::pc_refresh, Control::action, tr(L"Instancje"), library(source), refreshLabel(Id::pc_refresh, source)});
         std::wstring found;
         for (const auto& client : pc_clients_) if (client.source == source && !client.executable.empty()) found = client.executable.wstring();
         auto description = settings_.multimc_path.empty() ? (found.empty() ? std::wstring(tr(L"Nie znaleziono Prism Launcher ani MultiMC")) :
@@ -477,7 +479,7 @@ void Launcher::pcSettingsRows() {
         add({Id::multimc_path, Control::action, tr(L"Launcher"), std::move(description),
              settings_.multimc_path.empty() ? tr(L"Wskaż…") : tr(L"Wyczyść")});
     } else {
-        add({Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source), tr(L"Odśwież")});
+        add({Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source), refreshLabel(Id::pc_refresh, source)});
     }
 #ifndef _WIN32
     if (source == GameSource::xbox) return; // The Xbox app is Windows' own.
@@ -663,7 +665,10 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         });
     }
 #endif
-    else if (row.id == Id::pc_refresh) refreshPcLibraries();
+    else if (row.id == Id::pc_refresh) {
+        if (row.locked) { navigationBoundary(); return true; } // Gacha's found games: only listed.
+        refreshAsked(row.id, row.source, [this] { refreshPcLibraries(); });
+    }
     else if (row.id == Id::gacha_folder || row.id == Id::gacha_hoyo || row.id == Id::gacha_kuro ||
              row.id == Id::gacha_pin || row.id == Id::gacha_unpin) {
         const auto id = row.id;
@@ -714,7 +719,7 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         else if (!action.target.starts_with(L"https://")) { settings_.enabled_pc_sources.insert(sourceSlug(row.source)); settingsChanged(true); }
     }
     // Store accounts: sync and sign-out, the website imports.
-    else if (row.id == Id::gog_refresh) gogCommand(gog::Command::sync);
+    else if (row.id == Id::gog_refresh) refreshAsked(row.id, row.source, [this] { gogCommand(gog::Command::sync); });
     else if (row.id == Id::gog_logout) gogCommand(gog::Command::logout);
     else if (row.id == Id::gog_galaxy_service) {
         if (row.locked) { navigationBoundary(); return true; }
@@ -724,7 +729,7 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         if (row.locked) { navigationBoundary(); return true; }
         gogOverlayActivate();
     }
-    else if (row.id == Id::epic_refresh) epicCommand(epic::Command::sync);
+    else if (row.id == Id::epic_refresh) refreshAsked(row.id, row.source, [this] { epicCommand(epic::Command::sync); });
     else if (row.id == Id::epic_logout) epicCommand(epic::Command::logout, row.key);
     else if (row.id == Id::amazon_helper) {
         // Nile on request only: "Pobierz" fetches it, "Usuń" removes the file again (the account stays signed in).
@@ -736,7 +741,7 @@ bool Launcher::pcSettingsActivate(const Row& row) {
             buildSettingsRows(); audio_.context();
         }
     }
-    else if (row.id == Id::amazon_refresh) amazonCommand(amazon::Command::sync);
+    else if (row.id == Id::amazon_refresh) refreshAsked(row.id, row.source, [this] { amazonCommand(amazon::Command::sync); });
     else if (row.id == Id::xbox_helper) {
         // The helper on request only: "Pobierz" fetches it, "Usuń" removes the file (the account stays signed in).
         if (xbox_state_.downloading) return true;
@@ -747,7 +752,7 @@ bool Launcher::pcSettingsActivate(const Row& row) {
             buildSettingsRows(); audio_.context();
         }
     }
-    else if (row.id == Id::xbox_refresh) xboxCommand(xbox_account::Command::sync);
+    else if (row.id == Id::xbox_refresh) refreshAsked(row.id, row.source, [this] { xboxCommand(xbox_account::Command::sync); });
     else if (row.id == Id::xbox_logout) xboxCommand(xbox_account::Command::logout);
     else if (row.id == Id::xbox_offline) {
         if (row.locked) { navigationBoundary(); return true; }

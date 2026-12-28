@@ -35,6 +35,16 @@ static std::wstring shoulderCaption(HintDevice device) {
     return device == HintDevice::playstation ? L"L1   R1" : device == HintDevice::nintendo ? L"L   R" : L"LB   RB";
 }
 
+using Style = AppSettings::HintStyle;
+// The buttons' own colours, by family (Xbox, PlayStation, Nintendo) and place: bottom, right, top, left.
+constexpr uint32_t strong_colours[][4] = {
+    {0x2FA84F, 0xD9382F, 0xF0B400, 0x1F7BDC},
+    {0x4B7BEC, 0xE6374C, 0x12A98B, 0xDB4F9E},
+    {0xF0B400, 0xD9382F, 0x1F7BDC, 0x2FA84F}
+};
+// Pixel Museum's shoulder buttons: one cap each, with a lip along the top.
+constexpr float museum_shoulder = 31, museum_between = 5;
+
 // The device's state among the hints: the arcs of the Wi-Fi, a battery filled as far as it is charged.
 constexpr float wifi_width = 22, battery_width = 28;
 static bool deviceState(const InputHint& hint) { return hint.button == HintButton::wifi || hint.button == HintButton::battery; }
@@ -90,8 +100,23 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
         const auto caption = hint.key.empty() ? keyCaption(hint.button, context_->qe_categories) : hint.key;
         return pill(std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18), caption);
     }
+    const auto style = hintStyle();
     if (hint.button == HintButton::shoulders) {
         const auto caption = shoulderCaption(device);
+        if (style == Style::museum) {
+            const size_t space = caption.find(L' ');
+            const std::wstring sides[] = {caption.substr(0, space), caption.substr(caption.find_last_of(L' ') + 1)};
+            for (int i = 0; i < 2; ++i) {
+                const float left = x + static_cast<float>(i) * (museum_shoulder + museum_between);
+                drawKeyCap(D2D1::RectF(left, cy - 9, left + museum_shoulder, cy + 9), alpha);
+                line(left + 7, cy - 6.4f, left + museum_shoulder - 7, cy - 6.4f, gray(0.94f, 0.5f * alpha), 1.5f);
+                D2D1_MATRIX_3X2_F at{}; target_->GetTransform(&at);
+                target_->SetTransform(D2D1::Matrix3x2F::Scale(0.70f, 0.70f, {left + museum_shoulder * 0.5f, cy + 2}) * at);
+                textLine(sides[i], left - 8, cy + 2, museum_shoulder + 16, friend_section_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+                target_->SetTransform(at);
+            }
+            return 2 * museum_shoulder + museum_between;
+        }
         return pill(textAdvance(caption, friend_section_font_.Get()) + 18, caption);
     }
     if (hint.button == HintButton::stick_press || hint.button == HintButton::stick_left) {
@@ -108,8 +133,13 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
         else for (int bar = -1; bar <= 1; ++bar) line(mx - 6, cy + bar * 4.0f, mx + 6, cy + bar * 4.0f, ink, 1.5f);
         return width;
     }
-    drawKeyCap(D2D1::RectF(cx - r, cy - r, cx + r, cy + r), alpha);
+    const auto round = [&] {
+        if (style != Style::museum) { drawKeyCap(D2D1::RectF(cx - r, cy - r, cx + r, cy + r), alpha); return; }
+        brush(gray(0, 0.22f * alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), solid_.Get());
+        brush(gray(0.94f, 0.75f * alpha)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r - 0.7f, r - 0.7f), solid_.Get(), 1.3f);
+    };
     if (hint.button == HintButton::home) {
+        round();
         // Guide / PS / Home: a small house.
         line(cx - 6, cy, cx, cy - 6, ink, 1.6f); line(cx, cy - 6, cx + 6, cy, ink, 1.6f);
         line(cx - 4, cy - 1, cx - 4, cy + 6, ink, 1.6f); line(cx + 4, cy - 1, cx + 4, cy + 6, ink, 1.6f);
@@ -119,7 +149,24 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
     // Face buttons by position: bottom accept, right back, top menu, left search.
     const int position = hint.button == HintButton::accept ? 0 : hint.button == HintButton::back ? 1 :
                          hint.button == HintButton::menu ? 2 : 3;
-    if (context_->hint_colors) {
+    const int family = device == HintDevice::playstation ? 1 : device == HintDevice::nintendo ? 2 : 0;
+    // The strong styles keep the buttons' real colours in the light interface too.
+    std::optional<OwnColours> own;
+    const bool pale = flipped(); // On a light page.
+    if (style == Style::solid || style == Style::outline) {
+        own.emplace(*this);
+        const auto colour = D2D1::ColorF(strong_colours[family][position], alpha);
+        if (style == Style::solid) {
+            brush(colour); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), solid_.Get());
+            ink = strong_colours[family][position] == 0xF0B400 ? D2D1::ColorF(0x1A1408, alpha) : D2D1::ColorF(0xFFFFFF, alpha);
+        } else {
+            brush(pale ? D2D1::ColorF(0xFFFFFF, 0.55f * alpha) : D2D1::ColorF(0x000000, 0.30f * alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), solid_.Get());
+            const auto light = [pale](float c) { return pale ? c * 0.86f : c + (1 - c) * 0.18f; };
+            ink = D2D1::ColorF(light(colour.r), light(colour.g), light(colour.b), alpha);
+            brush(ink); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r - 1.1f, r - 1.1f), solid_.Get(), 2.2f);
+        }
+    } else round();
+    if (!own && context_->hint_colors) {
         // Bottom, right, top, left. Use deeper shades on white key caps.
         static constexpr uint32_t bright[][4] = {
             {0x79EA86, 0xFF8280, 0xFFE064, 0x79BFFF},
@@ -131,11 +178,20 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
             {0x1854AC, 0xB72428, 0x006854, 0x9E246B},
             {0x815600, 0xB72428, 0x1854AC, 0x147334}
         };
-        const int family = device == HintDevice::playstation ? 1 : device == HintDevice::nintendo ? 2 : 0;
-        ink = D2D1::ColorF((context_->hint_white ? dark : bright)[family][position], alpha);
+        if (style == Style::white && pale) own.emplace(*this); // The cap is dark there: the bright ones as they are.
+        ink = D2D1::ColorF((style == Style::white && !pale ? dark : bright)[family][position], alpha);
     }
     if (device == HintDevice::playstation) {
         brush(ink);
+        if (style != Style::glass && style != Style::white) { // Heavier symbols.
+            const float w = 2.6f;
+            if (position == 0) { line(cx - 4.4f, cy - 4.4f, cx + 4.4f, cy + 4.4f, ink, w); line(cx + 4.4f, cy - 4.4f, cx - 4.4f, cy + 4.4f, ink, w); }
+            else if (position == 1) target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 4.9f, 4.9f), solid_.Get(), w);
+            else if (position == 2) {
+                line(cx, cy - 5.6f, cx + 5.4f, cy + 3.8f, ink, w); line(cx + 5.4f, cy + 3.8f, cx - 5.4f, cy + 3.8f, ink, w); line(cx - 5.4f, cy + 3.8f, cx, cy - 5.6f, ink, w);
+            } else target_->DrawRectangle(D2D1::RectF(cx - 4.4f, cy - 4.4f, cx + 4.4f, cy + 4.4f), solid_.Get(), w);
+            return glyph_size;
+        }
         if (position == 0) { line(cx - 5, cy - 5, cx + 5, cy + 5, ink, 1.7f); line(cx + 5, cy - 5, cx - 5, cy + 5, ink, 1.7f); }
         else if (position == 1) target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 5.5f, 5.5f), solid_.Get(), 1.7f);
         else if (position == 2) {
@@ -157,6 +213,7 @@ float Renderer::hintGlyphWidth(const InputHint& hint) {
         const auto caption = hint.key.empty() ? keyCaption(hint.button, context_->qe_categories) : hint.key;
         return std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18);
     }
+    if (hint.button == HintButton::shoulders && hintStyle() == Style::museum) return 2 * museum_shoulder + museum_between;
     if (hint.button == HintButton::shoulders) return textAdvance(shoulderCaption(context_->hint_device), friend_section_font_.Get()) + 18;
     if (hint.button == HintButton::stick_press || hint.button == HintButton::stick_left)
         return std::max(glyph_size + 6, textAdvance(hint.button == HintButton::stick_left ? L"L3" : L"R3", friend_section_font_.Get()) + 18);
@@ -201,7 +258,7 @@ float Renderer::hintsCenterY() const { return viewport_.height - center_from_bot
 // The pill's left edge (the screen's right edge without hints): text on its line stops before it.
 float Renderer::hintsLeft() {
     if (context_->hints.empty() || context_->launch_animation_seconds >= 0) return viewport_.width;
-    return viewport_.width - margin - hintsWidth(nullptr, nullptr) - 14;
+    return viewport_.width - margin - (hintsWidth(nullptr, nullptr) + 14) * context_->hint_scale;
 }
 
 void Renderer::drawHints() {
@@ -213,12 +270,14 @@ void Renderer::drawHints() {
     std::vector<float> glyphs, labels;
     const float total = hintsWidth(&glyphs, &labels);
     const float drawn_width = smoothHintsWidth(total);
-    const float cy = viewport_.height - center_from_bottom;
+    const float cy = viewport_.height - center_from_bottom, scale = context_->hint_scale;
     const float right = viewport_.width - margin - context_->hints_inset, pill_left = right - drawn_width;
-    const auto pill_rect = D2D1::RectF(pill_left - 14, cy - pill_height * 0.5f, right + 14, cy + pill_height * 0.5f);
-    const auto shape = corners::rect(pill_rect, pill_height * 0.5f, pill_height * 0.5f);
+    const auto pill_rect = D2D1::RectF(right - (drawn_width + 14) * scale, cy - pill_height * 0.5f * scale, right + 14 * scale, cy + pill_height * 0.5f * scale);
+    const auto shape = corners::rect(pill_rect, pill_height * 0.5f * scale, pill_height * 0.5f * scale);
     const bool clean = context_->hints_clean; // A shadow under the labels in place of the pill, as in drawHintRow().
     if (!clean) glassFill(glassPanel(shape, 14), D2D1::ColorF(0.04f, 0.045f, 0.055f, flipped() ? 0.86f : 0.62f), alpha);
+    D2D1_MATRIX_3X2_F at{}; target_->GetTransform(&at);
+    if (scale != 1) target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, {right, cy}) * at); // Larger towards the middle of the screen.
     target_->PushAxisAlignedClip(D2D1::RectF(pill_left - 6, cy - pill_height * 0.5f, right + 6, cy + pill_height * 0.5f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     float x = right - total;
     for (size_t i = 0; i < context_->hints.size(); ++i) {
@@ -230,4 +289,5 @@ void Renderer::drawHints() {
         x += labels[i] + spacing;
     }
     target_->PopAxisAlignedClip();
+    target_->SetTransform(at);
 }

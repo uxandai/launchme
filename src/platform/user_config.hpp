@@ -325,11 +325,13 @@ struct AppSettings {
     // Their symbols: from the active pad's family, or always one console's.
     enum class HintGlyphs { automatic, xbox, playstation, nintendo };
     HintGlyphs hint_glyphs = HintGlyphs::automatic;
-    // Their key caps (and the small ones beside the category strips): light glass, or white with dark ink.
-    enum class HintStyle { glass, white };
+    // Their key caps (and the small ones beside the category strips): light glass, white with dark ink, filled with the
+    // buttons' own strong colours, only their coloured outline, or thin shaped outlines as in Pixel Museum.
+    enum class HintStyle { glass, white, solid, outline, museum };
     HintStyle hint_style = HintStyle::glass;
     bool box_scans = false; // Big Box: a game's real front, back and spine, downloaded (box_scans.hpp).
     bool hint_colors = false; // Colour the four controller face symbols.
+    int hint_size = 0; // The bottom-right hints: 0 normal, 1 larger, 2 the largest.
     bool hints_clean = true; // The bottom-right hints without the glass pill behind them.
     // The starting game's background and picture for a few seconds (src/ui/launch_animation.hpp). Always
     // on and no longer saved or shown in Ustawienia; tests switch it off to launch without it.
@@ -697,8 +699,8 @@ struct AppSettings {
     // Snitch: the dock's News/eShop/Album/Controllers discs in colour, as on the real Switch.
     bool snitch_colour_icons = true;
     // The side panel (src/app/side_panel.cpp): everything of the bottom bar in the drawer, with its sections as icons at
-    // its edge; the icons on the inner side instead of the screen's edge.
-    bool panel_combined = true, panel_icons_left = true;
+    // its edge.
+    bool panel_combined = true;
     // Szczegóły gry in the TV mode: a card over the blurred home instead of a whole page.
     bool details_window = false;
     bool settings_icons_top = false; // Ustawienia of Tryb TV: the categories as a row of tiles over the list.
@@ -714,11 +716,19 @@ struct AppSettings {
     bool blades_achievements = true, blades_longest = true, blades_gallery = true, blades_phone = true;
     bool strips_slanted = true; // Strips: slanted edges, or straight ones.
     // Gablota: what is behind the box (dark, the box's colour, paper, the player's wallpaper, the game's picture or video)
-    // and its letters (thin and small ones, or heavy).
-    enum class ShowcaseGround { night, colour, paper, wallpaper, game };
+    // or one plain colour) and its letters (thin and small ones, or heavy).
+    enum class ShowcaseGround { night, colour, paper, wallpaper, game, solid };
+    enum class ShowcaseColour { box, museum, sand, navy, graphite, accent }; // The plain one.
     enum class ShowcaseLetters { thin, bold };
     ShowcaseGround showcase_ground = ShowcaseGround::colour;
     ShowcaseLetters showcase_letters = ShowcaseLetters::thin;
+    ShowcaseColour showcase_colour = ShowcaseColour::museum;
+    // The names one under another, or along a line at the foot; in the rows' own order, or by the release date of the games
+    // and consoles; the consoles in 3D in place of their logos, once downloaded (src/app/console_pack.cpp).
+    enum class ShowcaseOrder { usual, oldest, newest };
+    ShowcaseOrder showcase_order = ShowcaseOrder::usual;
+    bool showcase_across = false, showcase_consoles = true;
+    bool showcase_timeline = false; // A thin line of years beside the names, from the console's own.
     bool album_slanted = true;  // The library's Album: a slanted edge and a leaning poster, or both straight.
     // Glassy: three smoked frosted-glass columns with subtle customisation.
     enum class GlassyTint { dark, neutral, cover };

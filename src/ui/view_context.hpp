@@ -51,6 +51,7 @@
 #include "music_player_view.hpp"
 #include "glance_view.hpp"
 #include "big_box_view.hpp"
+#include "console_model.hpp"
 #include "game_manual_view.hpp"
 #include "profile_view.hpp"
 #include "recap_view.hpp"
@@ -286,6 +287,7 @@ struct ViewContext {
     bool quick_fps_focus = false; // The glass bar's FPS card has the focus (its options open on A).
     display_mode::Info overlay_display;
     float theme_overlay = 0;
+    ImageBytes theme_overlay_picture; // The game behind it.
     bool fps_widget = false, fps_low = false, fps_graph = false;
     bool fps_frametime = false, fps_frametime_spike = false;
     int hud_layout = 0;               // 0: a list, 1: a strip.
@@ -426,7 +428,8 @@ struct ViewContext {
     bool home_tabs_focus = false;
     bool strip_hints = false; // The small LB/RB (PgUp/PgDn) caps beside a category strip (Podpowiedzi przycisków on).
     bool hint_colors = false;
-    bool hint_white = false;  // Interfejs → Wygląd podpowiedzi: white key caps with dark ink instead of glass.
+    AppSettings::HintStyle hint_style = AppSettings::HintStyle::glass; // Interfejs → Wygląd podpowiedzi.
+    float hint_scale = 1;     // Interfejs → Rozmiar podpowiedzi: the bottom-right hints only.
     bool hints_clean = true;  // Interfejs → Podpowiedzi bez tła: the bottom-right hints without their glass pill.
     bool qe_categories = false; // Interfejs → Tryb TV: Q / E in place of PgUp / PgDn.
     bool grid_back = false; // Library, Search, Store: Back (top left) has the keyboard/pad focus.
@@ -717,6 +720,14 @@ struct ViewContext {
     // focused button, its words and the facts under the name.
     bool showcase = false, showcase_thin = true;
     AppSettings::ShowcaseGround showcase_ground = AppSettings::ShowcaseGround::colour;
+    AppSettings::ShowcaseColour showcase_colour = AppSettings::ShowcaseColour::museum;
+    bool showcase_across = false;                                  // The names along a line at the foot,
+    std::vector<std::pair<size_t, std::wstring>> showcase_dates;   // the dates under those near the focus.
+    bool showcase_timeline = false;                                // or on a thin line of years beside them;
+    std::wstring showcase_origin, showcase_origin_date;            // that line begins with the row's console,
+    bool showcase_origin_last = false;                             // or ends with it (the newest first).
+    console_model::Exhibit showcase_console;                       // The tile's console in 3D in place of its logo,
+    bool showcase_console_due = false;                             // or on its way: neither is drawn.
     float showcase_glide = 0;
     int showcase_focus = 0;
     std::wstring showcase_action, showcase_facts;

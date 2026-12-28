@@ -57,7 +57,7 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 - **Interface** saves the layout, colours, wallpaper, controller prompts, interface sounds and local music together in personal styles. In Sound, press A or Enter on a sound set to preview it. Browse AudioLoader sets from DeckThemes.
 - **Video wallpapers** include installed Wallpaper Engine projects. With Aurelia enabled and signed in, choose Steam Workshop in the video wallpaper gallery to search for videos tagged Everyone. Confirm a subscription to install and apply a video.
 - **Dark or light, rounded or square**, a CRT filter and 17 colour themes for the desktop window.
-- **Over the game**: widgets or one side panel, frame rate and temperatures, music, friends, power and Wi-Fi.
+- **Over the game**: one page for the game (screenshot, clip, pause, volume, achievements left, frame limit), widgets or a side panel, temperatures, music, friends, power and Wi-Fi.
 - **DualSense over Bluetooth as if on a cable**: triggers, haptics, speaker and microphone ([bridge](docs/dualsense.md)).
 - **Even frames**: a frame limiter, for all games or one, with a frame-time graph.
 - **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)), and as a game's second screen when a mod
@@ -170,7 +170,9 @@ cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build b
 Copyright © 2026 uxandai. [GNU GPL v3 or later](LICENSE) (releases up to 0.3.2: MIT). Third-party notices ship in
 `plugin-packages/licenses/` and `assets/companion-embeddings/`; studio logos from HVR88's
 [Monochrome Gaming Logos](https://github.com/HVR88/Monochrome-Gaming-Logos), case fronts from Twicethedad's
-[Game Cases](https://github.com/Twicethedad/Game-Cases) (MIT). The recomp catalogue is
+[Game Cases](https://github.com/Twicethedad/Game-Cases) (MIT), 3D consoles from Open Console CAD (MIT) by way of
+[Pixel Museum](https://github.com/LoZazaMastro/Pixel-Museum) and, CC BY 4.0, from SiulLunar (GameCube), wikiti (Game Boy Color), Pewter03
+(PlayStation 3), zerescas (Dreamcast), dark_igorek (Amiga 500, Master System) and denisstephane (IBM PC) on Sketchfab, listed with their changes in the pack's `CREDITS.txt`. The recomp catalogue is
 [RecompLauncher](https://recomplauncher.com)'s, by Ripalda ([elripalda](https://github.com/elripalda/RecompLauncher), GPL-3.0), with more ports from [recompiled-games-list](https://github.com/wangxiaoxiang5599/recompiled-games-list) by
 wangxiaoxiang5599 (CC BY 4.0). Switch games are built with
 [nxnative](https://github.com/seedds/nxnative) (MIT), listed by [nx-game-list](https://github.com/heyflorin/nx-game-list), with

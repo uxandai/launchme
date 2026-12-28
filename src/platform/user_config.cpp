@@ -200,12 +200,14 @@ constexpr FlagSetting flag_settings[] = {
     {"blades_gallery", &AppSettings::blades_gallery},
     {"blades_phone", &AppSettings::blades_phone},
     {"panel_combined", &AppSettings::panel_combined},
-    {"panel_icons_left", &AppSettings::panel_icons_left},
     {"settings_icons_top", &AppSettings::settings_icons_top},
     {"hint_colors", &AppSettings::hint_colors},
     {"hints_clean", &AppSettings::hints_clean},
     {"box_scans", &AppSettings::box_scans},
     {"strips_slanted", &AppSettings::strips_slanted},
+    {"showcase_across", &AppSettings::showcase_across},
+    {"showcase_timeline", &AppSettings::showcase_timeline},
+    {"showcase_consoles", &AppSettings::showcase_consoles},
     {"album_slanted", &AppSettings::album_slanted},
     {"psfive_text", &AppSettings::psfive_text},
     {"psfive_lower", &AppSettings::psfive_lower},
@@ -571,7 +573,17 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
     }
     if (key == "showcase_ground") {
         using Ground = AppSettings::ShowcaseGround;
-        settings.showcase_ground = value == "night" ? Ground::night : value == "paper" ? Ground::paper : value == "wallpaper" ? Ground::wallpaper : value == "game" ? Ground::game : Ground::colour;
+        settings.showcase_ground = value == "night" ? Ground::night : value == "paper" ? Ground::paper : value == "wallpaper" ? Ground::wallpaper : value == "game" ? Ground::game : value == "solid" ? Ground::solid : Ground::colour;
+        return true;
+    }
+    if (key == "showcase_colour") {
+        using Colour = AppSettings::ShowcaseColour;
+        settings.showcase_colour = value == "box" ? Colour::box : value == "sand" ? Colour::sand : value == "navy" ? Colour::navy : value == "graphite" ? Colour::graphite : value == "accent" ? Colour::accent : Colour::museum;
+        return true;
+    }
+    if (key == "showcase_order") {
+        using Order = AppSettings::ShowcaseOrder;
+        settings.showcase_order = value == "oldest" ? Order::oldest : value == "newest" ? Order::newest : Order::usual;
         return true;
     }
     if (key == "showcase_letters") {
@@ -699,6 +711,13 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
     if (key == "hint_style") {
         if (value == "glass") settings.hint_style = AppSettings::HintStyle::glass;
         else if (value == "white") settings.hint_style = AppSettings::HintStyle::white;
+        else if (value == "solid") settings.hint_style = AppSettings::HintStyle::solid;
+        else if (value == "outline") settings.hint_style = AppSettings::HintStyle::outline;
+        else if (value == "museum") settings.hint_style = AppSettings::HintStyle::museum;
+        return true;
+    }
+    if (key == "hint_size") {
+        if (value.size() == 1 && value[0] >= '0' && value[0] <= '2') settings.hint_size = value[0] - '0';
         return true;
     }
     if (key == "emulation_source") { settings.emulation_source = value == "steam" ? AppSettings::EmulationSource::steam : AppSettings::EmulationSource::roms; return true; }

@@ -118,7 +118,7 @@ void Launcher::glassyHorizontal(int amount) {
     dismissMenu();
     // Left rail -> Right returns focus to the game list.
     if (glassyTopFocused()) {
-        if (amount > 0 && !cards_.empty()) {
+        if (amount > 0 && (!cards_.empty() || emptyHomeActive())) {
             glassyFocusTop(-1);
             audio_.navigate();
         } else navigationBoundary();
@@ -231,8 +231,8 @@ void Launcher::glassyHover(float x, float y) {
     const int action = cards_.empty() ? -1 : glassy_layout::hitAction(x, y, view.width, view.height, real_game);
     const int row = glassy_layout::hitRow(x, y, cards_.size(), glassy_scroll_, view.width, view.height, large);
     int chip = -1;
-    const bool glance_chip = !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
-    const bool comp_chip = settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
+    const bool glance_chip = !cards_.empty() && !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
+    const bool comp_chip = !cards_.empty() && settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
     if (glassy_layout::widgetChip(glassy_layout::chip_glance, view.width, view.height, glance_chip, comp_chip).contains(x, y))
         chip = glassy_layout::chip_glance;
     else if (glassy_layout::widgetChip(glassy_layout::chip_companion, view.width, view.height, glance_chip, comp_chip).contains(x, y))
@@ -274,8 +274,8 @@ bool Launcher::glassyClick(float x, float y, bool double_click) {
     }
 
     // Right-top Glance / Companion chips.
-    const bool glance_chip = !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
-    const bool comp_chip = settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
+    const bool glance_chip = !cards_.empty() && !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
+    const bool comp_chip = !cards_.empty() && settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
     if (glassy_layout::widgetChip(glassy_layout::chip_glance, view.width, view.height, glance_chip, comp_chip).contains(x, y)) {
         if (!double_click) openGlance();
         return true;

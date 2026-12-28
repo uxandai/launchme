@@ -496,7 +496,7 @@ void Launcher::pluginListRows() {
             const auto info = pluginInfo(p.manifest.id);
             Row row{Id::plugin_enabled, Control::platform, p.manifest.name.localized(), p.error.empty() ? (info ? info->about : p.manifest.description.localized()) : text_encoding::wideLenient(p.error), {}, p.enabled};
             row.key = p.manifest.id;
-            row.badge = catalogue.confirm_remove == p.manifest.id ? std::wstring(tr(L"Potwierdź?")) : std::wstring(L"\uE74D");
+            row.badge = catalogue.confirm_remove == p.manifest.id ? std::wstring(tr(L"Potwierdź")) : std::wstring(L"\uE74D");
             row.badge_danger = true; row.reset = "plugin-remove:" + p.manifest.id;
             settings_rows_.push_back(std::move(row));
         }

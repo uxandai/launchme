@@ -57,6 +57,15 @@ private:
     bool panelClick(float x, float y);
     bool panelHover(float x, float y) const;
     void panelGames();
+    // The page of the game in play (side_panel_game.cpp).
+    void panelGameRows(std::vector<drawer_page::Row>& rows);
+    void openGamePage(bool from_bar = false); // from_bar: Back shows the Guide bar again, not the widgets.
+    void panelAchievements();
+    void panelAchievementsBack();
+    void panelManual();
+    void overlayDevicesPage(devices::Panel panel);
+    void overlayHints(ViewContext& context) const;
+    bool drawerHints(ViewContext& context) const; // The open drawer's own; false: it has none of its own.
     void panelFrame(const GameWindow& target);
     void panelRecentRun(int index, int action);
     void panelDevices(side_panel::Section section);
@@ -92,6 +101,11 @@ private:
     void energyTile(DrawerDashboard& board) const;
     void energyRead(std::optional<power_plan::Status> power, std::optional<radios::Status> radio, uint32_t epoch);
     void tickEnergy();
+    bool refreshRunning(settings_ui::Id id, GameSource source) const; // refresh_feedback.cpp
+    std::wstring refreshLabel(settings_ui::Id id, GameSource source) const;
+    size_t refreshCount(settings_ui::Id id, GameSource source) const;
+    void refreshAsked(settings_ui::Id id, GameSource source, const std::function<void()>& start);
+    void tickRefreshAsked();
     template <class Change> void energyChange(Change change, const wchar_t* failed);
     void powerMode(power_plan::Mode mode);
     void powerLimit(std::optional<int> watts);
@@ -108,6 +122,7 @@ private:
     void gamePowerEnded(const std::string& key);
     uint32_t themeBarItem() const;
     bool themeOverlayFocused() const;
+    ImageBytes themeOverlayPicture();
     bool themePanelFocused() const;
     void dashboardStick(int16_t ry, uint64_t now);
     void mediaCommand(media_session::Command command);
@@ -1154,6 +1169,7 @@ private:
     std::string settings_flash_page_;
     std::chrono::steady_clock::time_point settings_flash_until_{};
     float settingsFlashLevel(std::chrono::steady_clock::time_point now) const;
+    bool desktopSearchesSettings() const;
     bool desktopSettingsSearchActive() const;
     bool desktopSettingsSearchFocused() const;
     void desktopSettingsSearchFocus(bool on);
@@ -1319,9 +1335,21 @@ private:
     int showcaseAction() const; // The focused button: 0 Graj, 1 "…".
     void showcaseVertical(int amount);
     void showcaseHorizontal(int amount);
+    void showcaseButtons(int amount);
     bool showcaseAccept();
     bool showcaseClick(float x, float y, bool double_click);
     void showcaseContext(ViewContext& context) const;
+    int showcaseDate(const Game& game) const;            // yyyymmdd; 0: not known.
+    void showcaseSort(std::vector<Game>& games) const;   // By it; the home's own tiles stay in their places.
+    void showcaseOrderRows();                            // Every row but Ostatnio grane, once the rows are built.
+    // Its consoles in 3D: src/app/console_pack.cpp.
+    bool consolePackPresent() const;
+    void consolePackDownload();
+    std::wstring consolePackCaption() const;             // The button's: its size, the progress or what went wrong.
+    std::string_view showcaseConsole() const;            // The focused tile's model; empty: its logo is drawn.
+    bool showcaseConsoleTurns() const;
+    void requestConsoleModel();
+    std::pair<std::wstring, int> showcaseOrigin() const; // The row's console and its date, when all its games are of one.
     bool bladesActive() const; // The Blades home (src/app/hub.cpp).
     struct Blade { std::string key; std::wstring title; size_t category = 0; bool parent = false; places::Page page = places::Page::home; }; // parent: the tiles a console's blade was opened from.
     std::vector<Blade> blades() const;
@@ -1344,7 +1372,7 @@ private:
     bool tickBlades(float dt);
     void hubContext(ViewContext& context);
     bool refreshPlaces(bool now = false); // The first blade's tiles (src/app/places.cpp).
-    void requestPlaceShot();
+    void requestPlaceShot(bool scan = false); // scan: look the folders through also when no screen shows the shot.
     void placeRun(const places::Tile& tile);
     void placeRun(places::Id id) { places::Tile tile; tile.id = id; placeRun(tile); }
     bool placeAccept();

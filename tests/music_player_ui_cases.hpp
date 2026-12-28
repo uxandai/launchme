@@ -203,8 +203,17 @@ int LauncherUiTest::musicPlayer(HWND window) {
         app.desktopDock().bottom > app.musicDesktopBarLayout().bounds.top) return 8917;
     if (!capturePng(L"music-desktop-library-bar.png")) return 8918;
 
+    // The bar's cover, over the sidebar's bottom rows, opens the player and must not leak to the sidebar.
+    {
+        const float scale = app.renderer_.desktopViewport().scale;
+        const auto cov = app.musicDesktopBarLayout().coverArea();
+        app.click((cov.left + cov.right) * 0.5f * scale, (cov.top + cov.bottom) * 0.5f * scale, false);
+        if (!app.musicPlayerOpen() || !app.desktopSheet()) return 8930;
+        app.back();
+    }
     app.desktopPickEntry(app.desktop_entries_[static_cast<size_t>(music_idx)], false);
     if (!app.musicPlayerOpen() || !app.desktopSheet()) return 8919;
+    if (app.musicDesktopBarShown() || app.desktopDock().bottom < app.renderer_.desktopViewport().height - 1) return 8930; // One player here: the page's own.
     app.paint();
     if (!capturePng(L"music-desktop-player.png")) return 8920;
     app.music_.in_album = false;
@@ -212,16 +221,8 @@ int LauncherUiTest::musicPlayer(HWND window) {
     app.paint();
     if (!capturePng(L"music-desktop-catalog.png")) return 8929;
 
-    // Clicking the cover on the Desktop bottom Now Playing bar (over the sidebar's bottom rows!) must NOT leak to the sidebar.
     {
         const auto bar_view = app.renderer_.desktopViewport();
-        const auto bar = app.musicDesktopBarLayout();
-        const auto cov = bar.coverArea();
-        const float cx = (cov.left + cov.right) * 0.5f * bar_view.scale;
-        const float cy = (cov.top + cov.bottom) * 0.5f * bar_view.scale;
-        app.click(cx, cy, false);
-        if (!app.musicPlayerOpen() || !app.desktopSheet()) return 8930;
-
         // Ambient game hero backdrop is wired into View::backdrop_slot for linked games.
         music_ui::View bv;
         app.musicFillView(bv, true);
@@ -231,7 +232,7 @@ int LauncherUiTest::musicPlayer(HWND window) {
         const auto sheet = desktop_ui::artworkSheet(bar_view.width, bar_view.height, dock.left);
         const auto sp = sheet.panel();
         const auto sh = sheet.header();
-        const float bot = std::min(sp.bottom, bar_view.height - 68.0f);
+        const float bot = sp.bottom;
         const music_ui::ScreenLayout ml{{sp.left, sh.bottom, sp.right, bot}, true};
 
         // Clicking Now Playing cover while browsing the catalog jumps straight into the playing album's tracklist!
@@ -374,15 +375,17 @@ int LauncherUiTest::musicPlayer(HWND window) {
     music_ui::DesktopBarView bar;
     music_ui::PopupView popup;
     app.music_.popup_open = true;
+    const auto page = std::exchange(app.screen_, ScreenMode::shelves); // The bar stands under every page but the player's own.
     app.musicFillDesktopBar(bar);
+    app.screen_ = page;
     app.musicFillPopup(popup);
     app.music_.popup_open = false;
     if (!bar.shown || !popup.open || bar.now.title.empty() || bar.now.title != popup.now.title ||
         app.music_.image_clock != clock_before) return 8950;
 
-    // 9. Pause keeps active session (holds audio floor & keeps bar); Stop clears active playback and hides bar.
+    // 9. Pause keeps active session (holds audio floor & keeps the bar undismissed); Stop clears active playback and hides bar.
     app.musicTogglePlayPause();
-    if (!app.music_.active || !app.audio_.soundtrackUserPaused() || !app.musicDesktopBarShown()) return 8923;
+    if (!app.music_.active || !app.audio_.soundtrackUserPaused() || app.music_.bar_dismissed) return 8923;
     app.musicTogglePlayPause();
     if (!app.music_.active || app.audio_.soundtrackUserPaused()) return 8924;
     app.musicStop();

@@ -252,6 +252,12 @@ bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_clic
         if (hit.target != Target::tool && hit.target != Target::search && hit.target != Target::search_clear && hit.target != Target::search_scope && hit.target != Target::sidebar_toggle) return false;
     } else if (x >= L.sidebarRight()) return false;
     if (hit.target == Target::none) return true; // The sidebar's empty space.
+    if (desktopSearchesSettings() && hit.target == Target::search) { // The one field: here it looks through the settings.
+        desktopSettingsSearchFocus(true);
+        if (desktopSettingsSearchFocused()) desktopTextPress(L.searchTextLeft(0), x, scale, double_click, false);
+        return true;
+    }
+    if (desktopSearchesSettings() && hit.target == Target::search_clear) { desktopSettingsSearchClear(false); return true; }
     const auto rows = desktopRows();
     const bool row = hit.target == Target::sidebar_row && hit.index >= 0 && hit.index < static_cast<int>(rows.size());
     if ((row && rows[static_cast<size_t>(hit.index)].heading) || hit.target == Target::sidebar_toggle || hit.target == Target::sidebar_settings) {

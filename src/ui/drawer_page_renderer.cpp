@@ -54,6 +54,18 @@ void Renderer::drawSignalGlyph(float cx, float base, float size, int percent, D2
     if (off) line(cx - size * 0.42f, base + size * 0.02f, cx + size * 0.42f, base - size * 0.84f, ink, stroke);
 }
 
+static const wchar_t* drawerPageTitle(drawer_page::Page page) {
+    using drawer_page::Page;
+    switch (page) {
+    case Page::power: return tr(L"Zasilanie");
+    case Page::game: return tr(L"Gra");
+    case Page::achievements: return tr(L"Osiągnięcia");
+    case Page::audio: return tr(L"Dźwięk");
+    case Page::controllers: return tr(L"Kontrolery");
+    default: return tr(L"Sieć");
+    }
+}
+
 void Renderer::drawDrawerPage(float x) {
     using namespace drawer_page;
     const auto& state = *context_->drawer_page;
@@ -62,10 +74,10 @@ void Renderer::drawDrawerPage(float x) {
     const auto back_r = D2D1::RectF(back.left, back.top, back.right, back.bottom);
     if (context_->side_panel) { // A section of the side panel: its rail leaves it, there is no Back.
         const auto& panel = *context_->side_panel;
-        textLine(panel.items[static_cast<size_t>(panel.current)].title, x + margin, (back.top + back.bottom) * 0.5f, friends_layout::drawer_width - 2 * margin, sidebar_font_.Get(), gray(0.96f));
+        textLine(state.page == Page::achievements ? std::wstring(drawerPageTitle(state.page)) : panel.items[static_cast<size_t>(panel.current)].title, x + margin, (back.top + back.bottom) * 0.5f, friends_layout::drawer_width - 2 * margin, sidebar_font_.Get(), gray(0.96f));
     } else {
     drawBackArrow(back_r, drawButton(back_r, state.focus < 0 ? 1.0f : 0.0f, 1, false), 6.0f);
-    textLine(state.page == Page::power ? tr(L"Zasilanie") : state.page == Page::game ? tr(L"Gra") : tr(L"Sieć"), back.right + 14, (back.top + back.bottom) * 0.5f,
+    textLine(drawerPageTitle(state.page), back.right + 14, (back.top + back.bottom) * 0.5f,
              friends_layout::drawer_width - (back.right - x) - 40, category_font_.Get(), gray(0.93f));
     }
     target_->PushAxisAlignedClip(D2D1::RectF(x + 12, top - 8, x + friends_layout::drawer_width - 10, viewport_.height - 12), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
@@ -77,7 +89,7 @@ void Renderer::drawDrawerPage(float x) {
         toast_sub_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     };
     const auto& glide = context_->drawer_glide;
-    if (glide && state.focus >= 0) {
+    if (glide && state.focus >= 0 && !(state.focused() && state.focused()->kind == Kind::tools)) { // Its buttons show the focus themselves.
         brush(gray(1, 0.1f));
         target_->FillRoundedRectangle(shape({x + glide->left, glide->top, x + glide->right, glide->bottom}), solid_.Get());
     }
@@ -103,6 +115,20 @@ void Renderer::drawDrawerPage(float x) {
                 brush(gray(1, 0.06f)); target_->FillRoundedRectangle(corners::rect(place, 12, 12), solid_.Get());
                 if (auto* image = placeImage(160 + static_cast<size_t>(i) * 2 + at, row.images[at])) fillImage(*image, place, corners::square ? 0.0f : 12.0f, reveal(*image));
                 if (focused && row.chosen == static_cast<int>(at)) { brush(uiAccent()); target_->DrawRoundedRectangle(corners::rect(place, 12, 12), solid_.Get(), 3); }
+            }
+            continue;
+        }
+        if (row.kind == Kind::tools) { // Buttons side by side, an icon over its word.
+            const int count = static_cast<int>(row.options.size());
+            for (int at = 0; at < count; ++at) {
+                const auto b = Layout::tool(r, at, count);
+                const auto place = corners::rect(D2D1::RectF(b.left, b.top, b.right, b.bottom), 16, 16);
+                const bool chosen = focused && at == row.chosen;
+                brush(chosen ? uiAccent() : flipped() ? cardFill() : gray(1, 0.065f)); target_->FillRoundedRectangle(place, solid_.Get());
+                brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(place, solid_.Get(), 1);
+                const auto ink = chosen ? inkOn(uiAccent()) : gray(0.92f);
+                desktopGlyph(row.icons[static_cast<size_t>(at)], (b.left + b.right) * 0.5f, b.top + 32, 27, ink);
+                labelLine(row.options[static_cast<size_t>(at)], b.left + 6, b.bottom - 22, b.right - b.left - 12, menu_font_.Get(), chosen ? ink : gray(0.78f), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             continue;
         }
@@ -282,7 +308,29 @@ void Renderer::drawDrawerPage(float x) {
             const auto art = D2D1::RectF(r.left + 12, r.top + 12, r.left + 12 + side, r.bottom - 12);
             brush(gray(1, 0.07f)); target_->FillRoundedRectangle(corners::rect(art, 11, 11), solid_.Get());
             if (!row.images.empty()) if (auto* image = placeImage(150, row.images.front())) fillImage(*image, art, corners::square ? 0.0f : 11.0f, reveal(*image));
-            textGroup(row.title, row.text, art.right + 16, mid, right - art.right - 16, friend_name_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.66f), 1);
+            const bool third = !row.options.empty();
+            textGroup(row.title, row.text, art.right + 16, third ? mid - 12 : mid, right - art.right - 16, friend_name_font_.Get(), gray(0.97f), friend_status_font_.Get(), gray(0.66f), 1);
+            if (third) textLine(row.options.front(), art.right + 16, mid + 28, right - art.right - 16, toast_sub_font_.Get(), gray(0.55f));
+            break;
+        }
+        case Kind::progress: { // The cup, the count and its bar, under it what comes next.
+            drawTrophy(left + 11, r.top + 27, 0.95f);
+            const auto count = std::to_wstring(row.value) + L" / " + std::to_wstring(row.maximum);
+            textLine(row.title, left + 38, r.top + 27, right - left - 130, menu_font_.Get(), gray(focused ? 0.98f : 0.92f));
+            textLine(count, right - 90, r.top + 27, 90, friend_status_font_.Get(), gray(0.8f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            const float bar = r.top + 48;
+            brush(gray(1, 0.14f)); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, bar, right, bar + 5), 2.5f, 2.5f), solid_.Get());
+            if (const float share = static_cast<float>(row.value) / static_cast<float>(std::max(1, row.maximum)); share > 0) {
+                brush(uiAccent()); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, bar, left + std::max(5.0f, (right - left) * std::min(1.0f, share)), bar + 5), 2.5f, 2.5f), solid_.Get());
+            }
+            textLine(row.text, left, r.bottom - 21, right - left, toast_sub_font_.Get(), gray(0.62f));
+            break;
+        }
+        case Kind::achievement: { // Its name with how many have it, under them what it takes.
+            const float name = row.text.empty() ? mid : r.top + 24;
+            textLine(row.title, left, name, right - left - 52, menu_font_.Get(), gray(0.96f));
+            textLine(row.unit, right - 48, name, 48, toast_sub_font_.Get(), gray(0.6f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            if (!row.text.empty()) sentence(row.text, left, r.top + 39, right - left, 42, gray(0.66f));
             break;
         }
         case Kind::pick: {
@@ -304,7 +352,7 @@ void Renderer::drawDrawerPage(float x) {
             line(right - 1, mid, right - 7, mid + 6, gray(0.8f), 2);
             break;
         }
-        case Kind::note: case Kind::readouts: case Kind::pictures: break;
+        case Kind::note: case Kind::readouts: case Kind::pictures: case Kind::tools: break;
         }
     }
     target_->PopAxisAlignedClip();

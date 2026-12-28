@@ -5,6 +5,7 @@
 #include "category_menu.hpp"
 #include "category_rail.hpp"
 #include "desktop_view.hpp"
+#include "glassy_layout.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -50,7 +51,8 @@ void Renderer::drawEmptyState() {
 void Renderer::drawEmptyLibrary() {
     using namespace empty_library;
     const Layout layout{viewport_.width, viewport_.height,
-                        context_->category_rail ? category_rail::Layout{viewport_.width, viewport_.height}.right() : 0.0f};
+                        context_->glassy ? glassy_layout::leftPanel(viewport_.width, viewport_.height).right
+                        : context_->category_rail ? category_rail::Layout{viewport_.width, viewport_.height}.right() : 0.0f};
     const auto p = layout.panel();
     const auto panel = corners::rect(D2D1::RectF(p.left, p.top, p.right, p.bottom), 28, 28);
     const auto glass = glassPanel(panel, 18);

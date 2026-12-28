@@ -152,6 +152,10 @@
         uint64_t shots_from = 0;                    // The gallery's revision they were picked from, plus one.
         std::string shots_game;
         std::optional<device_popup::State> devices;
+        int tool = 0;                               // The game's page: which of its buttons has the focus.
+        bool manual = false, from_bar = false;      // The game has a manual; the page was opened from the Guide bar.
+        SteamAchievements achievements;             // Of the game below, what is left first.
+        std::string achievements_key;
     } panel_;
     // Szukaj (src/app/finder.cpp): a row is a card of the screen or an item of its own.
     struct Finder {
@@ -835,6 +839,9 @@
     game_music::RunProcess music_player_run_;
     // Her downloaded files (companion_assets.cpp): she cannot be switched on before they are here.
     launcher_state::CompanionAssetsState companion_assets_;
+    // Gablota's consoles in 3D (console_pack.cpp): the pack, the models read from it, the release dates its order follows.
+    launcher_state::ConsolePackState console_pack_;
+    std::unordered_map<std::string, int> showcase_dates_; // yyyymmdd by gameKey.
     std::filesystem::path companionAssetsRoot() const;
     std::filesystem::path companionMemoryFolder() const;
     bool companionAssetPresent(companion_assets::Pack pack) const;
@@ -844,6 +851,8 @@
     void companionAssetsCheck(bool force = false);
     void companionAssetsDownload();
     settings_ui::Row companionAssetsRow() const;
+    settings_ui::Row companionTile() const; // Asystent's big tiles.
+    settings_ui::Row phoneTile() const;
     // Her own Ollama server (companion_ollama.cpp): its models, their memory, and room for a game.
     launcher_state::CompanionOllamaState companion_ollama_;
     bool companionOllamaHere() const;

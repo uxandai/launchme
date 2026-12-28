@@ -181,7 +181,7 @@ void Launcher::musicSyncBackdrop() {
 }
 
 bool Launcher::musicDesktopBarShown() const {
-    return desktop_mode_ && music_.active && !music_.bar_dismissed;
+    return desktop_mode_ && music_.active && !music_.bar_dismissed && !musicPlayerOpen(); // Soundtracki has the player's own controls.
 }
 
 music_ui::DesktopBarLayout Launcher::musicDesktopBarLayout() const {

@@ -35,8 +35,21 @@ std::wstring utcLabel(int minutes) {
 }
 }
 
+// Asystent's big tile: her portrait and name; without her files, their download.
+settings_ui::Row Launcher::companionTile() const {
+    const bool ready = companionAssetsReady();
+    Row row{Id::page, Control::page, tr(L"Asystent AI"), tr(L"Animowana postać na ekranie głównym i czat z nią. Reaguje na twoje gry."),
+            companion_assets_.busy ? companionAssetsRow().value : std::wstring(ready ? tr(L"Otwórz") : tr(L"Pobierz"))};
+    row.page = Page::companion;
+    row.key = std::to_string(static_cast<int>(Page::companion));
+    row.featured = Featured::companion;
+    row.choice = static_cast<int>(companionLook());
+    row.checked = ready; // Her pictures are here.
+    if (ready) row.badge = companion::name(companionLook()) + (settings_.companion ? std::wstring{} : L"  ·  " + std::wstring(tr(L"Wyłączony")));
+    return row;
+}
 
-// Asystent: the switch and her look, who she talks with and how she chats; her model, voice and
+// Asystent → Asystent AI: the switch and her look, who she talks with and how she chats; her model, voice and
 // phone access behind their tiles (each on its own page); her memory, copy and photos.
 std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
     using namespace settings_ui;
@@ -47,8 +60,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
     const auto section = [&](const wchar_t* title) { rows.back().section = title; }; // On the row just added.
     rows.push_back({Id::companion, Control::toggle, tr(L"Asystent AI"),
         tr(L"Animowana postać na ekranie głównym i czat z nią. Reaguje na twoje gry."), {},
-        settings_.companion});
-    section(tr(L"Asystent AI"));
+        settings_.companion}); // The page's title names her: no section over it.
     // Her files (companion_assets.cpp): the switch stays off until they are here; the row under it fetches them.
     if (!settings_.companion && !companionAssetsReady()) {
         rows.back().locked = true;

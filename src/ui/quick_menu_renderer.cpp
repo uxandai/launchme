@@ -265,7 +265,7 @@ void Renderer::drawGlassBar() {
     textLine(caption, target_x - 90, rect.bottom + 20, 180, toast_font_.Get(), color(0.94f, 0.94f, 0.94f, alpha * smoothFade(lit)), DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
-// Dostosuj wygląd → Nakładka: the overlay in its chosen look over the preview's home, as over a game: the faint
+// Dostosuj wygląd → Nakładka: the overlay in its chosen look over a game's picture (dark without one): the faint
 // scrim, the bar on Start. FPS stands at the display's refresh rate here (no game is measured).
 void Renderer::drawThemeOverlayPreview() {
     const float shown = context_->theme_overlay;
@@ -275,8 +275,12 @@ void Renderer::drawThemeOverlayPreview() {
     preview.quick_progress = shown; preview.quick_selected = 0; preview.quick_circle_x.reset();
     preview.game_switcher.clear();
     if (preview.overlay_display.hz > 0) { preview.game_fps.status = game_fps::Status::ready; preview.game_fps.fps = preview.overlay_display.hz; }
+    const auto screen = D2D1::RectF(0, 0, viewport_.width, viewport_.height);
+    brush(color(0.03f, 0.032f, 0.038f, smoothFade(shown)));
+    target_->FillRectangle(screen, solid_.Get());
+    if (auto* game = dialogImage(overlay_picture_, context_->theme_overlay_picture)) fillImage(*game, screen, 0, reveal(*game) * smoothFade(shown), false);
     brush(color(0, 0, 0, 0.30f * smoothFade(shown)));
-    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    target_->FillRectangle(screen, solid_.Get());
     const auto* home = context_;
     context_ = &preview;
     drawQuickPanel();
@@ -368,6 +372,7 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         using A = quick_menu::Action;
         switch (action) {
         case A::dashboard: return 0xE80F;    // house
+        case A::game: return 0xE768;         // play: the game in front, as in the side panel
         case A::close_game: return 0xE711;   // x
         case A::switch_game: return 0xE7C4;  // cards: another game behind this one
         case A::search: return 0xE721;

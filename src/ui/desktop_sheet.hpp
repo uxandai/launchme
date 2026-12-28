@@ -29,7 +29,12 @@ struct Sheet {
         return {left, top, left + w, top + h};
     }
     Rect header() const { const auto p = panel(); return {p.left, p.top, p.right, p.top + sheet_header}; }
-    Rect close() const { const auto p = panel(); return {p.right - 48, p.top + 10, p.right - 12, p.top + 46}; }
+    // ✕ on a sheet over the window. Docked, the sidebar beside it leads away: nothing to press (an empty rect).
+    Rect close() const {
+        const auto p = panel();
+        return {dock > 0 ? p.right - 12 : p.right - 48, p.top + 10, p.right - 12, p.top + 46};
+    }
+    float actionsRight() const { return close().left - 8.0f; } // Where the header's own buttons end.
     Rect back() const { const auto p = panel(); return {p.left + 12, p.top + 10, p.left + 48, p.top + 46}; }
     // A small dialog inside the sheet (a key, a colour), centred.
     Rect dialog(float w, float h) const {
@@ -174,7 +179,7 @@ inline wchar_t categoryGlyph(int category) {
 
 // focused: a dense row (Row::dense) shows its description only then.
 inline float rowHeight(const Row& row, bool compact, bool focused = true) {
-    if (row.id == settings_ui::Id::theme_studio) return 148;
+    if (row.featured != settings_ui::Featured::none) return 148;
     switch (row.control) {
     case Control::layout: return 200;
     case Control::avatar: return 292;
@@ -190,7 +195,7 @@ inline float rowHeight(const Row& row, bool compact, bool focused = true) {
 }
 inline bool tall(Control control) { return control == Control::layout || control == Control::avatar || control == Control::pictures || settings_ui::tiled(control); }
 // Rows that sit together inside one shared section card with hairline separators between them.
-inline bool groupable(const Row& row) { return !tall(row.control) && row.control != Control::fold && row.id != settings_ui::Id::theme_studio && row.indent == 0 && !row.lifted; }
+inline bool groupable(const Row& row) { return !tall(row.control) && row.control != Control::fold && row.featured == settings_ui::Featured::none && row.indent == 0 && !row.lifted; }
 
 struct Layout : Sheet {
     std::vector<float> tops, heights;
@@ -312,6 +317,7 @@ struct Layout : Sheet {
             const float r = b.left - 8.0f;
             return {r - 136.0f, b.top, r, b.bottom};
         }
+        if (item.removes) { auto r = action(i, s); r.left = r.right - (settings_ui::Layout::removeAsked(item) ? 112.0f : 34.0f); return r; }
         return action(i, s);
     }
     Rect toggle(int i, float s, float right_edge) const { const float y = controlY(i, s); return {right_edge - 40, y - 11, right_edge, y + 11}; }
@@ -446,8 +452,10 @@ struct Layout : Sheet {
     }
     Rect colorSave() const { const auto d = colorDialog(); return {d.right - 24 - 120, d.bottom - 24 - 36, d.right - 24, d.bottom - 24}; }
     Rect colorCancel() const { const auto s = colorSave(); return {s.left - 10 - 110, s.top, s.left - 10, s.bottom}; }
-    Rect saveStatus() const { const auto h = header(); return {h.right - 60 - 300, h.top + 12, h.right - 60, h.bottom - 12}; }
+    Rect saveStatus() const { const auto h = header(); const float right = actionsRight() - 4; return {right - 300, h.top + 12, right, h.bottom - 12}; }
+    // Docked, the field is the one in the top bar (Launcher::desktopSearchesSettings).
     Rect searchButton() const {
+        if (dock > 0) return {};
         const auto h = header();
         const float width = std::clamp(h.right - h.left - 340.0f, 240.0f, 360.0f);
         return {h.right - 60 - width, h.top + 10, h.right - 60, h.bottom - 10};

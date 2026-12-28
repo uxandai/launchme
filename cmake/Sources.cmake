@@ -138,6 +138,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/game_manual.cpp
     src/app/profile.cpp
     src/app/recap.cpp
+    src/app/refresh_feedback.cpp
     src/app/studio_libraries.cpp
     src/app/companion.cpp
     src/app/companion_request.cpp
@@ -349,10 +350,12 @@ set(LAUNCHME_APP_SOURCES
     src/app/snitch.cpp
     src/app/strips.cpp
     src/app/showcase.cpp
+    src/app/console_pack.cpp
     src/app/hub.cpp
     src/app/blade_pages.cpp
     src/app/clips.cpp
     src/app/side_panel.cpp
+    src/app/side_panel_game.cpp
     src/app/finder.cpp
     src/app/places.cpp
     src/app/glassy.cpp
@@ -399,6 +402,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/image_decoder.cpp
     src/ui/settings_renderer.cpp
     src/ui/picture_scenes_renderer.cpp
+    src/ui/settings_featured_renderer.cpp
     src/ui/settings_layout_renderer.cpp
     src/ui/settings_tiles_renderer.cpp
     src/ui/hints_renderer.cpp
@@ -426,6 +430,8 @@ set(LAUNCHME_APP_SOURCES
     src/ui/wall_renderer.cpp
     src/ui/strips_renderer.cpp
     src/ui/showcase_renderer.cpp
+    src/ui/console3d_windows.cpp
+    src/ui/console_model.cpp
     src/ui/hub_renderer.cpp
     src/ui/side_panel_renderer.cpp
     src/ui/finder_renderer.cpp

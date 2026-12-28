@@ -374,6 +374,7 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
     pc_scanning_ = false;
     if (message->failed) {
         pc_initial_ready_ = true; next_pc_poll_ = GetTickCount64() + 30000; // One retry; changes also trigger one.
+        if (refresh_asked_ && refresh_asked_->id == settings_ui::Id::pc_refresh) { refresh_asked_.reset(); if (settingsOpen()) buildSettingsRows(); }
         showNotification(NotificationKind::error, tr(L"Nie można odczytać biblioteki PC"), L"");
         return; // A failed scan never replaces the last complete library.
     }

@@ -382,6 +382,7 @@ int LauncherUiTest::companionReplyLength(HWND window) {
     app.screen_ = ScreenMode::settings;
     app.settings_state_.category = static_cast<int>(settings_ui::Category::companion); app.settings_state_.options = true;
     app.buildSettingsRows();
+    app.openSettingsPage(settings_ui::Page::companion);
     const auto slider = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == settings_ui::Id::companion_reply_length; });
     if (slider == app.settings_rows_.end() || slider->control != settings_ui::Control::slider || slider->level != 1 || slider->value != L"100%" || settings_ui::sizeSteps(slider->id) != 3) return 8101;
     app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(slider - app.settings_rows_.begin());
@@ -530,12 +531,12 @@ int LauncherUiTest::companionAppearance(HWND window) {
             app.settings_state_.category != static_cast<int>(settings_ui::Category::companion) || !app.settings_state_.options) return 7947;
         const int row = app.settings_state_.row();
         if (row < 0 || row >= static_cast<int>(app.settings_rows_.size()) || app.settings_rows_[static_cast<size_t>(row)].id != settings_ui::Id::companion ||
-            app.settings_rows_[static_cast<size_t>(row)].section != L"Asystent AI") return 7948;
+            !app.settings_state_.at(settings_ui::Page::companion)) return 7948;
         for (int i = 0; i < 5; ++i) app.tickDesktopSheet(0.05f);
         const auto L = app.desktopSettingsLayout();
         const float top = L.row(row, app.desktop_sheet_scroll_).top;
-        const bool at_top = std::abs(top - (L.listTop() + desktop_ui::settings_sheet::section_gap - 12)) < 0.5f;
-        if (app.desktop_sheet_scroll_ != app.desktop_sheet_scroll_target_ || // Under Glance and the phone.
+        const bool at_top = row == 0 && std::abs(top - L.listTop()) < 0.5f; // The first row of her own page, under no heading.
+        if (app.desktop_sheet_scroll_ != app.desktop_sheet_scroll_target_ ||
             (!at_top && app.desktop_sheet_scroll_ < L.maxScroll()) || top < L.listTop() || top > L.listBottom()) return 7949;
         if (!capture(L"desktop-companion-settings.png")) return 7950;
         app.desktopSettingsActivate({desktop_ui::SheetHit::Kind::close});
@@ -1701,14 +1702,23 @@ int LauncherUiTest::companionChat(HWND window) {
         const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& r) { return r.id == id; });
         return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());
     };
-    // Nothing of hers in System; Asystent opens with Glance and the phone, then her own rows.
+    // Nothing of hers in System; Asystent opens with her tile, the phone's and Glance; her rows are on her page.
     if (row(settings_ui::Id::glance) >= 0 ||
         row(settings_ui::Id::companion) >= 0 || row(settings_ui::Id::companion_look) >= 0) return 7039;
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion));
     app.buildSettingsRows();
-    const int companion_row = row(settings_ui::Id::companion);
-    if (row(settings_ui::Id::glance) != 0 || app.settings_rows_[0].section != L"Glance i telefon" || app.settings_rows_[1].page != settings_ui::Page::phone ||
-        companion_row != 2 || app.settings_rows_[2].section != L"Asystent AI" || row(settings_ui::Id::windowed) >= 0) return 7039;
+    if (row(settings_ui::Id::glance) != 2 || app.settings_rows_[0].page != settings_ui::Page::companion || app.settings_rows_[0].featured != settings_ui::Featured::companion ||
+        app.settings_rows_[1].page != settings_ui::Page::phone || app.settings_rows_[1].featured != settings_ui::Featured::phone ||
+        row(settings_ui::Id::companion) >= 0 || row(settings_ui::Id::windowed) >= 0) return 7039;
+    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
+    app.settings_state_.selected[app.settings_state_.category] = 0;
+    if (!capture(L"companion-settings-tiles.png")) return 7039;
+    app.desktop_mode_ = true; app.buildSettingsRows();
+    const bool window_drawn = capture(L"companion-settings-tiles-desktop.png");
+    app.desktop_mode_ = false; app.buildSettingsRows();
+    if (!window_drawn) return 7039;
+    app.settingsActivate();
+    if (!app.settings_state_.at(settings_ui::Page::companion) || row(settings_ui::Id::companion) != 0) return 7039;
     // Her model, voice and phone access are tiles; their rows are on their pages.
     const auto tile = [&](settings_ui::Page page) {
         const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& r) { return r.control == settings_ui::Control::page && r.page == page; });
@@ -1726,7 +1736,7 @@ int LauncherUiTest::companionChat(HWND window) {
     if (app.settings_rows_[row(settings_ui::Id::companion_token)].value != L"Wpisz klucz" ||
         app.settings_rows_[row(settings_ui::Id::companion_model)].choices.size() != companion::models.size()) return 7041; // Offline probe: nothing found.
     app.back(); // Back on the tile it was opened from.
-    if (app.settings_state_.subpage() || app.settings_state_.row() != tile(settings_ui::Page::companion_model)) return 7040;
+    if (!app.settings_state_.at(settings_ui::Page::companion) || app.settings_state_.row() != tile(settings_ui::Page::companion_model)) return 7040;
     // Her voice rows: only the switch while it is off; on, the key, the model and her voice.
     if (!app.revealSetting(settings_ui::Id::companion_voice) || !app.settings_state_.at(settings_ui::Page::companion_voice) ||
         row(settings_ui::Id::companion_voice_style) >= 0 || row(settings_ui::Id::companion_voice_key) >= 0) return 7108;

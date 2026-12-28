@@ -255,6 +255,7 @@ void Launcher::closeFriends() {
     closeFriendChat();
     closeDrawerPage();
     panelDevices(side_panel::Section::widgets); // Their list is not read any more.
+    panel_.from_bar = false;
     panel_.rail = panel_.recent = panel_.shortcut = -1;
     dashboardEdit(false);
     dropPluginCommand();
@@ -271,6 +272,7 @@ void Launcher::closeFriends() {
 }
 
 void Launcher::friendsBack() {
+    if (friends_open_ && drawer_page_.page == drawer_page::Page::achievements && panel_.rail < 0 && panel_.recent < 0) { panelAchievementsBack(); return; }
     if (!friends_open_ || panelBack()) return;
     if (dashboardEditing()) {
         if (dashboard_press_source_) dashboardCancelPress();
@@ -282,6 +284,7 @@ void Launcher::friendsBack() {
         plugin_drawer_active_ = false; renderer_.resetPluginThumbnails(0);
         drawer_glide_.valid = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
+    if (drawer_page_ && panel_.from_bar) { closeFriends(); audio_.navigate(); return; } // The Guide bar it was opened from.
     if (drawer_page_) { closeDrawerPage(); audio_.navigate(); return; } // The widgets again.
     if (!friends_list_) { closeFriends(); return; }
     if (friend_chat_.open) { closeFriendChat(); audio_.navigate(); return; } // The conversation: the list again.
@@ -483,14 +486,20 @@ void Launcher::dashboardActivate(int tile) {
         else if (!gameOverlayOpen()) { closeFriends(); openMusicPlayer(); }
         else navigationBoundary();
         break;
-    case dashboard::Tile::downloads: if (!gameOverlayOpen()) { closeFriends(); openDownloads(); } break;
-    case dashboard::Tile::controllers: if (!gameOverlayOpen()) { closeFriends(); openDevices(devices::Panel::controllers); } break;
-    case dashboard::Tile::audio: if (!gameOverlayOpen()) { closeFriends(); openDevices(devices::Panel::audio); } break;
+    case dashboard::Tile::downloads: {
+        const auto target = overlay_target_; // Over a game: the launcher's page, and the game again after it.
+        if (gameOverlayOpen()) overlayDashboard(); else closeFriends();
+        openDownloads();
+        if (target) overlay_return_ = target;
+        break;
+    }
+    case dashboard::Tile::controllers: if (gameOverlayOpen()) overlayDevicesPage(devices::Panel::controllers); else { closeFriends(); openDevices(devices::Panel::controllers); } break;
+    case dashboard::Tile::audio: if (gameOverlayOpen()) overlayDevicesPage(devices::Panel::audio); else { closeFriends(); openDevices(devices::Panel::audio); } break;
     case dashboard::Tile::battery: openDrawerPage(drawer_page::Page::power); break; // Over a game too: that is where it matters.
     case dashboard::Tile::network: openDrawerPage(drawer_page::Page::network); break;
     case dashboard::Tile::capture: if (overlay_target_) overlayShot(); break;
     case dashboard::Tile::clip: saveClip(); break;
-    case dashboard::Tile::game: panelGames(); openDrawerPage(drawer_page::Page::game); break;
+    case dashboard::Tile::game: openGamePage(); audio_.context(); break;
     case dashboard::Tile::profile:
         if (gameOverlayOpen()) break; // Over a game the page would open behind it.
         openProfile(); // Closes the drawer and opens over the screen beneath it.

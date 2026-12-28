@@ -387,7 +387,7 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
     if (L.close().contains(x, y)) return {K::close};
     if ((settings_state_.subpage() || settings_search_return_) && (L.back().contains(x, y) || (settings_search_query_.empty() && L.pageBack().contains(x, y)))) return {K::back};
     if (settings_save_failed_ && L.saveStatus().contains(x, y)) return {K::save_status};
-    if (!settings_save_failed_ && !settings_state_.at(settings_ui::Page::settings_search) && L.searchButton().contains(x, y)) {
+    if (!settings_save_failed_ && L.dock <= 0 && !settings_state_.at(settings_ui::Page::settings_search) && L.searchButton().contains(x, y)) {
         if (!settings_search_query_.empty() && L.searchClear().contains(x, y)) return {K::search_clear};
         return {K::search};
     }
@@ -739,12 +739,13 @@ LPCWSTR Launcher::desktopSheetCursor(float mouse_x, float mouse_y) const {
 
 std::string Launcher::desktopSettingsPage() const { return settingsPage(); }
 
-// Ustawienia → Asystent: the page opens at its heading with her switch focused.
+// Ustawienia → Asystent → Asystent AI: her page opens with her switch focused.
 void Launcher::openCompanionSettings() {
     openSettings();
     if (!settingsOpen()) return;
     settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion));
     buildSettingsRows();
+    openSettingsPage(settings_ui::Page::companion);
     const auto found = std::find_if(settings_rows_.begin(), settings_rows_.end(), [](const settings_ui::Row& row) { return row.id == Id::companion; });
     if (found != settings_rows_.end()) {
         const int row = static_cast<int>(found - settings_rows_.begin());

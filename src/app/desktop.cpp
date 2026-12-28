@@ -903,6 +903,13 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
     view.search_scope = desktopSearchScope();
     view.caret = std::min(desktop_caret_, desktop_query_.size());
     view.search_focus = desktop_search_focus_;
+    if (desktopSearchesSettings()) {
+        view.search_settings = true;
+        view.query = settings_search_query_;
+        view.search_scope.clear();
+        view.caret = std::min(desktop_settings_search_caret_, settings_search_query_.size());
+        view.search_focus = desktop_settings_search_focus_;
+    }
     view.caret_on = (GetTickCount64() / 530) % 2 == 0;
     view.poster = static_cast<float>(settings_.desktop_poster);
     view.hover = desktop_hover_;

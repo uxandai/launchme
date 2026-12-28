@@ -4,6 +4,7 @@
 // console's, a store's or a collection's tile opens a further blade with its games (home_inside.cpp), and Back closes it.
 #include "launcher.hpp"
 #include "../ui/drawer_clock.hpp"
+#include "../ui/ui_motion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -286,7 +287,7 @@ bool Launcher::tickBlades(float dt) {
         motion.tabs = std::move(tabs); motion.open = open; motion.progress = 0;
     } else for (size_t i = 0; i < tabs.size(); ++i) { motion.tabs[i].title = tabs[i].title; motion.tabs[i].category = tabs[i].category; }
     if (motion.progress >= 1) return false;
-    motion.progress = std::min(1.0f, motion.progress + dt / 0.34f);
+    motion.progress = std::min(1.0f, motion.progress + ui_motion::part(dt, 0.34f));
     if (motion.progress >= 1) motion.leaving.reset();
     return true;
 }

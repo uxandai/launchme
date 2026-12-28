@@ -167,7 +167,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         textLine(L"Aa", left, art_cy + 1, right - left, sample_font, gray(1, chosen ? 1.0f : 0.75f), DWRITE_TEXT_ALIGNMENT_CENTER);
         break;
     }
-    case Look::hint: { // Either 3-card hints preset (Wyłączone / Minimalne / Z tłem) or 2-card key style (Szklane / Białe).
+    case Look::hint: { // Either 3-card hints preset (Wyłączone / Minimalne / Z tłem) or the key styles, each drawn as itself.
         if (option.id == Id::input_hints) {
             const auto family = index == 0 ? (context_->hint_device == HintDevice::keyboard ? HintDevice::xbox : context_->hint_device)
                               : index == 1 ? HintDevice::xbox : index == 2 ? HintDevice::playstation : HintDevice::nintendo;
@@ -194,9 +194,11 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
             }
             break;
         }
-        const auto cap = corners::rect(D2D1::RectF(cx - 22, art_cy - 13, cx + 22, art_cy + 13), 8, 8);
-        brush(index == 0 ? gray(1, 0.22f) : gray(0.96f, 1)); target_->FillRoundedRectangle(cap, solid_.Get());
-        textLine(L"A", cx - 22, art_cy, 44, friend_section_font_.Get(), index == 0 ? gray(1, 0.95f) : gray(0.1f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        const auto family = context_->hint_device == HintDevice::keyboard ? HintDevice::xbox : context_->hint_device;
+        hint_style_shown_ = static_cast<AppSettings::HintStyle>(std::clamp(index, 0, 4));
+        drawHintGlyph({HintButton::accept, {}, {}}, cx - 27, art_cy, 1, family);
+        drawHintGlyph({HintButton::back, {}, {}}, cx + 3, art_cy, 1, family);
+        hint_style_shown_.reset();
         break;
     }
     case Look::art: { // The shape of the search result's picture.
@@ -510,6 +512,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         }
         break;
     }
+    case Look::showcase: drawShowcaseOption(option.id, index, D2D1::RectF(art_l, art_t, art_r, art_b), ink, soft); break;
     case Look::text: break;
     }
     if (!swatch) {
@@ -662,7 +665,9 @@ void Renderer::drawThemeStudio() {
         if (state.hover.kind == theme_ui::Hit::close) fill(back, gray(1, 0.14f), 18);
         drawBackArrow(render_detail::box(back), gray(0.96f, 0.92f));
         const auto title = layout.title();
-        labelLine(tr(L"Interfejs"), title.left, 106, title.right - title.left, settings_heading_font_.Get(), gray(0.96f));
+        const float room = title.right - title.left;
+        const wchar_t* name = tr(L"Wygląd trybu TV");
+        labelLine(name, title.left, 106, room, textAdvance(name, settings_heading_font_.Get()) > room ? menu_font_.Get() : settings_heading_font_.Get(), gray(0.96f)); // Smaller beside many tabs.
     }
     {
         const float tab_w = layout.tabWidth(), x = layout.tabsLeft() + state.tab_pos * tab_w;

@@ -211,7 +211,7 @@ json::Value Launcher::phoneNow(const std::string& ticket) const {
     for (const auto& game : playNextGames())
         if (shown(game) && (game.installed || game.installation.playable)) { out.properties["tonight"] = phoneTile(game); break; }
     std::vector<const Game*> played;
-    for (const auto& game : public_library_) if (game.last_played && shown(game) && !locallyHidden(game)) played.push_back(&game);
+    for (const auto& game : public_library_) if (game.last_played && !appEntry(game) && shown(game) && !locallyHidden(game)) played.push_back(&game);
     const auto most = std::min(recent_most, played.size());
     std::partial_sort(played.begin(), played.begin() + static_cast<std::ptrdiff_t>(most), played.end(), [](const Game* a, const Game* b) { return a->last_played > b->last_played; });
     auto recent = json::array();
@@ -447,6 +447,22 @@ void Launcher::phoneHero(settings_ui::Hero& hero) const {
     for (const auto& one : phones) if (one.id != last->id && hero.dim.size() < 2) hero.dim.push_back(one.name);
 }
 
+// Asystent's big tile: the phone last seen here, or how to connect one.
+settings_ui::Row Launcher::phoneTile() const {
+    Row row{Id::page, Control::page, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), tr(L"Połącz telefon")};
+    row.page = Page::phone;
+    row.key = std::to_string(static_cast<int>(Page::phone));
+    row.featured = Featured::phone;
+    std::lock_guard lock(phone_.gate->mutex);
+    const auto& phones = phone_.gate->access.phones();
+    if (const auto last = std::max_element(phones.begin(), phones.end(), [](const auto& a, const auto& b) { return a.seen < b.seen; }); last != phones.end()) {
+        row.badge = last->name;
+        row.description = settings_.phone ? lastSeen(last->seen) : std::wstring(tr(L"Wyłączone"));
+        row.value = tr(L"Otwórz");
+    }
+    return row;
+}
+
 void Launcher::phoneSettingsRows() {
     auto& phone = phone_;
     settings_rows_.push_back({Id::phone, Control::toggle, tr(L"Launchme na telefonie"),
@@ -476,7 +492,6 @@ void Launcher::phoneSettingsRows() {
     for (const auto& one : phone.gate->access.phones()) {
         Row row{Id::phone_paired, Control::action, one.name, lastSeen(one.seen), tr(L"Usuń")};
         row.key = one.id;
-        row.badge_danger = true;
         if (first) row.section = tr(L"Połączone telefony");
         first = false;
         settings_rows_.push_back(std::move(row));

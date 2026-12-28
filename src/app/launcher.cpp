@@ -642,6 +642,7 @@ void Launcher::tick() {
     pollPhone();
     tickDeviceStatus();
     tickEnergy();
+    tickRefreshAsked();
     pollGlancePrefetch();
     pollPluginDownloads();
     pollPluginLibraries();
@@ -650,11 +651,12 @@ void Launcher::tick() {
     pollCompanionLife(); // Her life goes on in the background (her web reading), a look every ten minutes.
     const float dt = std::clamp(std::chrono::duration<float>(now - last_frame_).count(), 0.001f, 0.05f);
     last_frame_ = now;
+    ui_motion::reduced = settings_.less_motion != 0;
     syncScreenTransition();
     const bool screen_transitioning = screen_transition_ < 1.0f;
     if (screen_transitioning) screen_transition_ = std::min(1.0f, screen_transition_ + dt / screen_transition_duration);
     const bool row_sliding = slide_age_ < 1;
-    slide_age_ = std::min(1.0f, slide_age_ + dt / 0.24f);
+    slide_age_ = std::min(1.0f, slide_age_ + ui_motion::part(dt, 0.24f));
     // The picture keeps its crop across navigation. Details gently approaches 101%
     // over several seconds; leaving eases back from the current scale, never snaps.
     const bool details_wallpaper = screen_ == ScreenMode::details && settings_.screen_transitions;
@@ -663,7 +665,7 @@ void Launcher::tick() {
     wallpaper_zoom_ += (wallpaper_target - wallpaper_zoom_) * ease(dt, details_wallpaper ? 0.45f : 2.4f);
     if (std::abs(wallpaper_zoom_ - wallpaper_target) < 0.0002f) wallpaper_zoom_ = wallpaper_target;
     arrived_ += dt;
-    detail_ = std::min(1.0f, detail_ + dt * 1.7f);
+    detail_ = std::min(1.0f, detail_ + ui_motion::part(dt, 1.0f / 1.7f));
     const bool startup_hold = startupHold(); // The libraries still re-sort the first row: the entrance waits.
     if (startup_hold) { arrived_ = 0; detail_ = 0; }
     library_focus_age_ += dt;
@@ -828,7 +830,7 @@ void Launcher::tick() {
     if (!gameOverlayOpen()) needs_paint |= tickPanel(dt);
     needs_paint |= tickFinder(dt);
     if (const float wanted = detailsWindow() ? 1.0f : 0.0f; details_window_progress_ != wanted) {
-        details_window_progress_ = !wanted || !settings_.screen_transitions ? wanted : std::min(1.0f, details_window_progress_ + dt / 0.22f);
+        details_window_progress_ = !wanted || !settings_.screen_transitions ? wanted : std::min(1.0f, details_window_progress_ + ui_motion::part(dt, 0.22f));
         needs_paint = true;
     }
     needs_paint |= refreshPlaces();

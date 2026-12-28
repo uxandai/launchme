@@ -6,6 +6,7 @@
 #include "palette.hpp"
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "ui_motion.hpp"
 #include <d2d1helper.h>
 #include <cmath>
 
@@ -137,7 +138,7 @@ void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float ra
 #ifdef LAUNCHME_UI_TEST
         value = target; (void)speed; // Pictures show where it settles.
 #else
-        value += (target - value) * (1 - std::exp(-dt * speed));
+        value += (target - value) * ui_motion::share(dt, speed);
         if (std::abs(target - value) < 0.002f) value = target; else ui_animating_ = true;
 #endif
     };

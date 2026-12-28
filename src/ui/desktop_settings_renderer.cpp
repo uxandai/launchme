@@ -83,6 +83,7 @@ void Renderer::drawDesktopWindowBar(const SheetView& view, bool background) {
 }
 
 void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, const std::wstring& title, bool back, bool show_close) {
+    show_close = show_close && sheet.dock <= 0; // Sheet::close.
     if (sheet.dock > 0 && context_->desktop_chrome) {
         // Docked (Ustawienia): the library's sidebar and top bar stay, live; the page takes the rest.
         const auto& chrome = *context_->desktop_chrome;
@@ -206,7 +207,7 @@ void Renderer::drawDesktopSettings() {
         const bool hover = view.hover.kind == Kind::save_status;
         textLine(tr(L"Nie zapisano zmian · kliknij, aby ponowić"), r.left, middle(r), r.right - r.left, desktop_small_font_.Get(),
                  hover ? palette::dangerStrong() : palette::danger(), DWRITE_TEXT_ALIGNMENT_TRAILING);
-    } else if (!state.at(settings_ui::Page::settings_search)) {
+    } else if (L.dock <= 0 && !state.at(settings_ui::Page::settings_search)) {
         const auto sbtn = L.searchButton();
         const bool focused = view.settings_search_focus;
         const bool has_query = !view.settings_search_query.empty();
@@ -362,7 +363,7 @@ void Renderer::drawDesktopSettings() {
                 desktopFill(r, 12, uiAccent(0.18f * flash));
                 desktopStroke(r, 12, uiAccent(0.92f * flash), 1.8f);
             }
-            if (selected && view.keyboard && !picking && !badge_focused && item.control != Control::avatar) desktopFocusRing(r, 12);
+            if (selected && view.keyboard && !picking && !badge_focused && item.control != Control::avatar && item.featured == settings_ui::Featured::none) desktopFocusRing(r, 12);
             if (selected && state.editing && item.control == Control::slider) desktopStroke(r, 12, uiAccent(0.8f), 1.5f);
             if (item.lifted) { // Being moved: a soft glow, then the accent frame.
                 for (int ring = 3; ring >= 1; --ring) {
@@ -373,49 +374,9 @@ void Renderer::drawDesktopSettings() {
             } else if (selected && context_->settings_hold > 0) // Enter held: the frame charges up to the lift.
                 desktopStroke(r, 12, uiAccent(context_->settings_hold), 1.0f + 1.5f * context_->settings_hold);
         }
-        if (item.id == settings_ui::Id::theme_studio) {
-            // Prominent featured card for Dostosuj wygląd with a live miniature of the active TV dashboard.
-            const D2D1_GRADIENT_STOP stops[] = {
-                {0.0f, uiAccent(hover_row || selected ? 0.20f : 0.13f)},
-                {0.6f, uiAccent(hover_row || selected ? 0.09f : 0.045f)},
-                {1.0f, gray(1, 0.01f)}
-            };
-            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> grad_stops;
-            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
-            if (SUCCEEDED(createStops(stops, 3, grad_stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(r.right, r.bottom)),
-                                                             grad_stops.Get(), grad.GetAddressOf()))) {
-                target_->FillRoundedRectangle(corners::rect(box(r), 12.0f, 12.0f), grad.Get());
-            }
-            desktopStroke(r, 12, uiAccent(selected || hover_row ? 0.80f : 0.38f), selected ? 1.8f : 1.25f);
-
-            const float pad = 14.0f;
-            const float ph = (r.bottom - r.top) - 2.0f * pad;
-            const float pw = std::min((r.right - r.left) * 0.34f, ph * 16.0f / 9.0f);
-            const D2D1_RECT_F preview = D2D1::RectF(r.left + pad, r.top + pad, r.left + pad + pw, r.bottom - pad);
-            drawLayoutScene(item.choice, preview, hover_row ? elapsed_ : 0.0f, hover_row || selected ? 1.0f : 0.78f);
-            desktopStroke({preview.left, preview.top, preview.right, preview.bottom}, 8, uiAccent(hover_row || selected ? 0.65f : 0.28f), 1.2f);
-
-            const auto cta_label = item.value.empty() ? std::wstring(tr(L"Otwórz")) : item.value;
-            const float cta_w = std::clamp(textAdvance(cta_label, desktop_button_font_.Get()) + 38.0f, 124.0f, 210.0f);
-            const float cta_h = 36.0f;
-            const float mid_y = (r.top + r.bottom) * 0.5f;
-            const Rect cta{r.right - pad - 4.0f - cta_w, mid_y - cta_h * 0.5f, r.right - pad - 4.0f, mid_y + cta_h * 0.5f};
-            const float act_hover = std::max(hovered(Kind::action), hover_row ? 0.5f : 0.0f);
-            desktopButton(cta, 2, act_hover, view.pressed == SheetHit{Kind::action, i} || (view.pressed.kind == Kind::row && view.pressed.index == i), true, 0, cta_label);
-            desktopHot({Kind::action, i}, cta);
-
-            const float info_l = preview.right + 18.0f;
-            const float info_w = std::max(80.0f, cta.left - 18.0f - info_l);
-            float title_y = r.top + 48.0f;
-            if (!item.badge.empty()) {
-                draw(ui::Chip{.text = item.badge, .left = info_l, .y = r.top + 30.0f, .tone = ui::Tone::accent});
-                title_y = r.top + 60.0f;
-            }
-            textLine(item.title, info_l, title_y, info_w, desktop_title_font_.Get(), palette::text());
-            if (!item.description.empty()) {
-                paragraph(item.description, info_l, title_y + 16.0f, info_w, desktop_font_.Get(), palette::muted(), 2);
-            }
+        if (item.featured != settings_ui::Featured::none) {
+            const auto cta = drawFeaturedTile(item, box(r), selected && view.keyboard, hover_row || (selected && view.keyboard), hover_row ? std::max(row_hv, hovered(Kind::action)) : row_hv, false);
+            desktopHot({Kind::action, i}, {cta.left, cta.top, cta.right, cta.bottom});
             continue;
         }
         if (item.id == settings_ui::Id::settings_search) {
@@ -484,21 +445,7 @@ void Renderer::drawDesktopSettings() {
             const bool resettable = !item.reset.empty();
             const float h = resettable ? hovered(Kind::badge) : 0.0f;
             if (item.badge_danger) {
-                const bool icon_only = settings_ui::Layout::isIconBadge(item);
-                const bool active = h > 0.01f || badge_focused;
-                if (icon_only) {
-                    desktopFill(b, 8, palette::dangerFill(badge_focused ? 0.28f : (0.10f + 0.16f * h)));
-                    desktopStroke(b, 8, palette::dangerStrong(active ? 0.88f : 0.26f), active ? 1.4f : 1.0f);
-                    desktopGlyph(glyph::remove, (b.left + b.right) * 0.5f, cy, 14,
-                                 palette::danger(active ? 1.0f : 0.86f));
-                } else {
-                    const OwnColours own(*this);
-                    desktopFill(b, 8, palette::dangerFill(active ? 1.0f : 0.9f));
-                    desktopGlyph(glyph::remove, b.left + 16, cy, 12, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f));
-                    textLine(item.badge, b.left + 28, cy, b.right - 8 - (b.left + 28), desktop_small_font_.Get(),
-                             D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f), DWRITE_TEXT_ALIGNMENT_LEADING);
-                }
-                if (badge_focused) desktopFocusRing(b, 8);
+                drawDangerButton(box(b), settings_ui::Layout::isIconBadge(item) ? std::wstring{} : item.badge, badge_focused, h, true, false);
             } else {
                 desktopFill(b, 12, uiAccent(0.14f + 0.14f * h));
                 if (h > 0) desktopStroke(b, 12, uiAccent(0.7f));
@@ -600,6 +547,7 @@ void Renderer::drawDesktopSettings() {
                 textLine(item.value, a.left - 40, cy, a.right - (a.left - 40) - 4, desktop_strong_font_.Get(), gray(0.84f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                 break;
             }
+            if (item.removes) { drawDangerButton(box(a), settings_ui::Layout::removeAsked(item) ? item.value : std::wstring{}, false, item.locked ? 0.0f : hovered(Kind::action), !item.locked, false); break; }
             desktopButton(a, 1, act_hover, view.pressed == SheetHit{Kind::action, i} || (view.pressed.kind == Kind::row && view.pressed.index == i),
                           !item.locked, 0, item.value.empty() ? std::wstring(tr(L"Otwórz")) : item.value);
             break;

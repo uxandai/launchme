@@ -5,6 +5,7 @@
 // grid_renderer.cpp and the per-screen *_renderer.cpp files (declared in renderer.hpp).
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "ui_motion.hpp"
 #include <dwmapi.h>
 #include "carousel.hpp"
 #include "category_rail.hpp"
@@ -344,6 +345,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 // Dostosuj wygląd: the bar and side panel belong to the home in the preview, not over the studio;
                 // on the Nakładka options the Guide overlay stands there instead.
                 if (context.theme_overlay > 0.003f) drawThemeOverlayPreview();
+                else if (overlay_picture_.loaded()) overlay_picture_ = {};
                 else {
                     if (!context.snitch) drawQuickPanel();
                     if (context.friends_progress > 0.003f) drawFriends();
@@ -588,6 +590,7 @@ float Renderer::modalEntrance(uint32_t id, float duration) {
     (void)id; (void)duration;
     return 1.0f;
 #else
+    if (ui_motion::reduced) return 1.0f; // Mniej ruchu.
     const auto now = std::chrono::steady_clock::now();
     auto& entry = modal_anims_[id];
     if (entry.last_frame == 0 || entry.last_frame + 1 < frame_seq_) entry.started = now;
@@ -618,7 +621,7 @@ float Renderer::smoothHover(uint64_t key, bool hovered) {
     entry.stamp = now;
     entry.last_frame = frame_seq_;
     if (std::abs(entry.value - target) > 0.003f) {
-        entry.value += (target - entry.value) * (1.0f - std::exp(-dt * 18.0f));
+        entry.value += (target - entry.value) * ui_motion::share(dt, 18.0f);
         if (std::abs(entry.value - target) <= 0.003f) entry.value = target;
         else ui_animating_ = true;
     } else entry.value = target;
@@ -631,6 +634,7 @@ float Renderer::ringReveal(uint32_t id, float share) {
     (void)id;
     return share;
 #else
+    if (ui_motion::reduced) return share;
     const auto now = std::chrono::steady_clock::now();
     auto& entry = ring_anims_[id];
     if (entry.last_frame == 0 || entry.last_frame + 2 < frame_seq_ || std::abs(entry.share - share) > 0.005f) {
@@ -658,7 +662,7 @@ float Renderer::smoothFlow(int page, float target) {
     flow_page_ = page;
     flow_stamp_ = now;
     flow_last_frame_ = frame_seq_;
-    flow_at_ += (target - flow_at_) * (1.0f - std::exp(-dt * 18.0f));
+    flow_at_ += (target - flow_at_) * ui_motion::share(dt, 18.0f);
     flow_moving_ = std::abs(flow_at_ - target) > 0.4f;
     if (!flow_moving_) flow_at_ = target;
     else ui_animating_ = true;
@@ -681,7 +685,7 @@ float Renderer::smoothHintsWidth(float target) {
     hints_stamp_ = now;
     hints_last_frame_ = frame_seq_;
     if (std::abs(hints_width_ - target) > 0.4f) {
-        hints_width_ += (target - hints_width_) * (1.0f - std::exp(-dt * 16.0f));
+        hints_width_ += (target - hints_width_) * ui_motion::share(dt, 16.0f);
         if (std::abs(hints_width_ - target) <= 0.4f) hints_width_ = target;
         else ui_animating_ = true;
     } else hints_width_ = target;

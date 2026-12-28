@@ -713,17 +713,17 @@ int LauncherUiTest::desktop(HWND window) {
     if (!app.desktopActive() || app.cards_.size() != 18) return 7631;
     if (app.desktop_collapsed_[platforms]) return 7716;
 
-    // Desktop Settings inline header search: wider bar, typing directly in header (no separate search screen).
+    // One search field: over Ustawienia the top bar's own looks through the settings (no second one in the page's header).
     {
         app.openSettings();
         app.paint();
-        const auto L = app.desktopSettingsLayout();
-        const auto bar = L.searchButton();
-        if (bar.right - bar.left < 280.0f) return 7820;
+        const auto own = app.desktopSettingsLayout().searchButton();
+        const auto bar = app.desktopLayout().search();
+        if (!app.desktopSearchesSettings() || own.right > own.left) return 7820;
         if (!capture(L"desktop-settings-search-idle.png")) return 7821;
-        // Clicking the header search bar focuses it inline without pushing Page::settings_search.
+        // Clicking it focuses it where it is: Ustawienia stays, without pushing Page::settings_search.
         const float scale = app.desktopScale();
-        app.desktopSettingsClick((bar.left + 80.0f) * scale, ((bar.top + bar.bottom) * 0.5f) * scale, false);
+        app.click((bar.left + 80.0f) * scale, ((bar.top + bar.bottom) * 0.5f) * scale, false);
         app.desktopTextRelease();
         if (!app.desktopSettingsSearchFocused() || app.settings_state_.at(settings_ui::Page::settings_search)) return 7822;
         for (const wchar_t ch : std::wstring_view(L"intro")) app.onCharacter(ch);

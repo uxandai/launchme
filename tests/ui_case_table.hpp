@@ -126,6 +126,8 @@ const Case cases[] = {
     {"details-window", LauncherUiTest::detailsWindowFrames},
     {"launch-animation", LauncherUiTest::launchAnimation},
     {"artwork-fit", LauncherUiTest::artworkFit},
+    {"storage", LauncherUiTest::storagePages},
+    {"showcase", LauncherUiTest::showcaseOptions},
     {"focus-motion", LauncherUiTest::focusMotion},
     {"boundary-shapes", LauncherUiTest::boundaryAndShapes},
     {"ui-refresh", LauncherUiTest::uiRefresh},

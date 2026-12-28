@@ -23,7 +23,7 @@ inline constexpr const wchar_t* tab_names[] = {trKey(L"Style"), trKey(L"Układ")
 // cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button; fold: expandable section.
 enum class Kind { cards, toggle, slider, action, fold };
 // How a card is drawn.
-enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, text_size, hint, art, place, idle, overlay, scheme, corners, top, backdrop, fade, menu, panel, details, finder, backdrop_style, glass_preset, focus_preset, transition_mode, waveform };
+enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, text_size, hint, art, place, idle, overlay, scheme, corners, top, backdrop, fade, menu, panel, details, finder, backdrop_style, glass_preset, focus_preset, transition_mode, waveform, showcase };
 
 struct Card { std::wstring label; uint32_t color = 0; };
 struct Option {
@@ -109,7 +109,7 @@ struct Layout {
     Rect close() const { return {50, 80, 98, 128}; }
     Rect title() const { return {108, 84, std::min(438.0f, capLeft().left - 12), 128}; }
     // The tabs sit at the right (the title has the left), with the RB cap at the right margin.
-    float tabWidth() const { return std::clamp((width - 470) / tab_count, 80.0f, 144.0f); }
+    float tabWidth() const { return std::clamp((width - 560) / tab_count, 80.0f, 144.0f); }
     float tabsLeft() const { return width - side - 52 - tabWidth() * tab_count; }
     Rect tab(int index) const { const float x = tabsLeft() + index * tabWidth(); return {x, 84, x + tabWidth(), 124}; }
     Rect capLeft() const { const auto t = tab(0); return {t.left - 52, t.top + 5, t.left - 10, t.bottom - 5}; }

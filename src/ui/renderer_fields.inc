@@ -43,7 +43,7 @@
     void drawCornerLogo(std::optional<D2D1_RECT_F> box);
     std::optional<D2D1_RECT_F> xmbLogoRect() const;
     void drawXmbLogo() { drawCornerLogo(xmbLogoRect()); }
-    void drawXmbTileIcon(const GameCard& card, size_t index, float x, float y, float size, float transparency);
+    void drawXmbTileIcon(const GameCard& card, size_t index, float x, float y, float size, float transparency, D2D1_COLOR_F tone = D2D1::ColorF(0.94f, 0.94f, 0.94f));
     float xmbTransparency(size_t index, bool selected) const;
     float focusY() const;
     int distance(size_t index) const;
@@ -63,6 +63,7 @@
 #ifdef _WIN32
     SwapChainTarget swap_;    // The window's target (createTarget); empty: the HWND target below or none.
     Box3D box3d_;             // Big Box's box in 3D (box3d.hpp), on swap_'s device.
+    Console3D console3d_;     // Gablota's console (console3d.hpp).
     Box3D medium3d_;          // What the game came on, beside it.
     Microsoft::WRL::ComPtr<ID3D11Device> capture_device_; // captureForTest's GPU target (tests).
     bool capture_gpu_ = false;
@@ -246,6 +247,7 @@
     Cover meta_poster_;   // Edytuj metadane: the game's poster beside the fields (ViewContext::meta_poster).
     std::vector<Cover> find_thumbs_ = std::vector<Cover>(meta_find::visible); // Identyfikuj grę: each row's picture.
     std::vector<Cover> band_covers_; // Siatka's collection tiles: three covers each (ViewContext::band_tiles).
+    Cover overlay_picture_; // Dostosuj wygląd → Nakładka: the game behind the preview (ViewContext::theme_overlay_picture).
     std::vector<Cover> place_images_; // The places' tiles, the side panel's rows and the running games' cards (placeImage).
     std::vector<Cover> switcher_covers_; // Guide's Przełącz grę: each running game's cover (ViewContext::game_switcher).
     Cover companion_photo_; // The picture she sent in the chat.
@@ -410,6 +412,13 @@
     float showcase_at_ = -1;
     std::vector<std::pair<size_t, D2D1_RECT_F>> showcase_rows_;
     std::array<D2D1_RECT_F, 2> showcase_actions_{};
+    // Its console: how it stood last, and its picture where it is not drawn in 3D.
+    struct ConsolePicture {
+        console_model::Exhibit of;
+        console_model::View view;
+        console_model::Outline outline;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
+    } console_;
     bool metro_light_ = false; // Metro's own light page; the light interface turns every page light by itself (metroLight()).
     bool metroLight() const { return metro_light_ && !light_; }
     bool drawWallpaperBackdrop(float opacity);
@@ -622,6 +631,7 @@
     bool flow_moving_ = false;
     std::chrono::steady_clock::time_point flow_stamp_{};
     uint64_t flow_last_frame_ = 0;
+    std::optional<AppSettings::HintStyle> hint_style_shown_; // While the studio draws a style's card.
     float hints_width_ = 0;
     std::chrono::steady_clock::time_point hints_stamp_{};
     uint64_t hints_last_frame_ = 0;

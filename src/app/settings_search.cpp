@@ -153,6 +153,9 @@ void Launcher::buildSettingsSearchIndex() {
     buildSettingsRows(); // The list the search was opened from, for the page's opener.
 }
 
+// Docked Ustawienia has no field of its own: the top bar's one searches the settings.
+bool Launcher::desktopSearchesSettings() const { return screen_ == ScreenMode::settings && desktopPageDocked(); }
+
 bool Launcher::desktopSettingsSearchActive() const {
     return desktop_mode_ && screen_ == ScreenMode::settings && !settings_search_query_.empty();
 }

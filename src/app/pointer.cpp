@@ -583,8 +583,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (showcaseActive() && !menu_open_ && renderer_.showcaseActionAt(x, y) >= 0) return true;
     if (glassyActive() && !menu_open_) {
         const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game);
-        const bool glance_chip = !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
-        const bool comp_chip = settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
+        const bool glance_chip = !cards_.empty() && !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
+        const bool comp_chip = !cards_.empty() && settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
         const bool has_clock_pill = settings_.glassy_clock || settings_.glassy_visualizer;
         if (glassy_layout::hitTop(x, y, view.width, view.height, has_clock_pill) >= 0 ||
             glassy_layout::hitRow(x, y, cards_.size(), glassy_scroll_, view.width, view.height, settings_.glassy_large_tiles) >= 0 ||

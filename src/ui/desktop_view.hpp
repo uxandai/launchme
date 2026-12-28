@@ -466,6 +466,7 @@ struct View {
     std::wstring query, search_scope;
     size_t caret = 0;
     bool search_focus = false, caret_on = false;
+    bool search_settings = false; // Ustawienia is open: the field looks through the settings.
     std::wstring sort_label;
     bool installed_only = false;
     int filter_count = 0; // Filtry in force (Zainstalowane included): its button's number.

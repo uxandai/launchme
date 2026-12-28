@@ -80,6 +80,7 @@ int LauncherUiTest::companionSemanticMemory(HWND window) {
     app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion));
     app.buildSettingsRows();
+    app.openSettingsPage(settings_ui::Page::companion);
     const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::companion_semantic_memory; });
     if (row == app.settings_rows_.end()) return 8407;
     app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));

@@ -495,6 +495,7 @@ Renderer::TextureStats Renderer::textureStats() const {
         for (const auto& cover : *list) count(cover);
     count(wallpaper_);
     count(meta_poster_);
+    count(overlay_picture_);
     count(psfive_shot_full_);
     count(screenshot_full_);
     count(case_front_);

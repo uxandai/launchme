@@ -224,7 +224,8 @@ void Launcher::paint(bool overlay) {
         context.preview_waiting = steamArtwork(game) && game.app_id && !preview_.find(game);
     }
     context.hint_colors = settings_.hint_colors;
-    context.hint_white = settings_.hint_style == AppSettings::HintStyle::white;
+    context.hint_style = settings_.hint_style;
+    context.hint_scale = settings_.hint_size == 2 ? 1.5f : settings_.hint_size == 1 ? 1.25f : 1.0f;
     context.hints_clean = settings_.hints_clean;
     context.qe_categories = settings_.qe_categories;
     context.album_slanted = settings_.album_slanted;
@@ -728,7 +729,7 @@ void Launcher::paint(bool overlay) {
     if (screen_ == ScreenMode::shelves && cards_.empty()) {
         context.empty_reason = emptyLibraryReason();
         context.empty_actions = emptyHomeActive();
-        context.empty_focus = empty_focus_;
+        context.empty_focus = glassyTopFocused() ? -1 : empty_focus_;
         context.empty_hover = context.empty_actions ? empty_hover_ : -1;
     }
     if (screen_ == ScreenMode::shelves && settings_.home_layout == AppSettings::HomeLayout::shelves && !desktop_mode_ && !mistTop() && !cards_.empty()) {
@@ -1193,6 +1194,7 @@ void Launcher::paint(bool overlay) {
     if (theme_.open && !desktop_mode_ && theme_.bar_shown > 0.003f && !context.snitch) context.quick_circle_x.reset(); // On the item at once.
     if (theme_.open && !desktop_mode_ && theme_.overlay_shown > 0.003f) { // Dostosuj wygląd → Nakładka: the overlay over the preview.
         context.theme_overlay = theme_.overlay_shown;
+        context.theme_overlay_picture = themeOverlayPicture();
         context.overlay_glass = overlayGlass();
         context.overlay_display = overlay_display_;
     }
@@ -1291,6 +1293,7 @@ void Launcher::paint(bool overlay) {
             if (device_popup_glide_.valid) context.device_popup_glide = device_popup_glide_.value.value;
         }
         gameSwitcherContext(context); // Przełącz grę's list, when open.
+        overlayHints(context);
         game_overlay_->renderer().paintOverlay(context);
         return;
     }

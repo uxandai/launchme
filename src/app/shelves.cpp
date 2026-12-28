@@ -571,6 +571,7 @@ void Launcher::buildShelves() {
         }
         if (!expanded.empty()) categories_ = std::move(expanded);
     }
+    showcaseOrderRows();
     if (homeInsideOpen() && !homeInsideApply()) home_inside_ = {}; // The rows were made afresh: the open one again.
     if (pc_source_) pc_library_ = pcSourceGames(*pc_source_);
     else pc_library_.clear();

@@ -89,9 +89,9 @@ bool Launcher::setPlaces(std::vector<places::Tile> tiles) {
 
 // The newest screenshot, read once for each one that becomes the newest; the folders are looked through once a run
 // here, and afresh whenever the gallery opens.
-void Launcher::requestPlaceShot() {
+void Launcher::requestPlaceShot(bool scan) {
     if (!screenshots_.scanned_once) {
-        if (!screenshots_.scan_busy && !public_library_.empty() && place_scan_) refreshScreenshots();
+        if (!screenshots_.scan_busy && !public_library_.empty() && (scan || place_scan_)) refreshScreenshots();
         return;
     }
     const auto& all = screenshots_.ui.all;

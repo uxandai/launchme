@@ -1057,7 +1057,7 @@ void Renderer::drawDesktopCustomEditor() {
         const auto label = custom_game_ui::tabLabel(ui, ui.tab);
         button(Item::page_back, {content_left, by, content_left + textAdvance(label, desktop_button_font_.Get()) + 56, by + 36}, 1, glyph::back, label);
     } else if (ui.editing()) { // Only the entry goes; the game's file stays.
-        const auto label = ui.confirm_remove ? std::wstring(tr(L"Potwierdź usunięcie")) : std::wstring(tr(L"Usuń z biblioteki"));
+        const auto label = ui.confirm_remove ? std::wstring(tr(L"Potwierdź")) : std::wstring(tr(L"Usuń z biblioteki"));
         const Rect r{content_left, by, content_left + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36};
         button(Item::remove, r, ui.confirm_remove ? 5 : 4, glyph::remove, label);
     }

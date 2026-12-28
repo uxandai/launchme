@@ -237,17 +237,16 @@ int LauncherUiTest::interfacePack(HWND window) {
                               item.section == Section::friends ? L"panel-friends.png" : item.section == Section::power ? L"panel-power.png" : item.section == Section::network ? L"panel-network.png" : nullptr;
         if (name && !capture(name)) return 29045;
     }
-    // Right from the contents: the rail; Up and Down there change the section; Left goes back in.
-    app.panelShow(Section::widgets); app.panel_.shortcut = static_cast<int>(app.panelShortcuts().size()) - 1;
-    app.navigate(1, true);
+    // Left from the contents: the rail; Up and Down there change the section; Right goes back in.
+    app.panelShow(Section::widgets); app.panel_.shortcut = 0;
+    app.navigate(-1, true);
     if (app.panel_.rail < 0) return 29046;
     app.friendsMove(1);
     if (app.panelSection() == Section::widgets || !capture(L"panel-rail.png")) return 29047;
-    app.navigate(-1, true);
+    app.navigate(1, true);
     if (app.panel_.rail >= 0) return 29048;
-    app.settings_.panel_icons_left = true; app.panelShow(Section::widgets); settle();
+    app.panelShow(Section::widgets); settle();
     if (!capture(L"panel-icons-left.png")) return 29049;
-    app.settings_.panel_icons_left = false;
     app.back(); settle();
     if (app.friends_open_) return 29050;
     // Two games run: their cards stand beside the game's section.
@@ -258,9 +257,9 @@ int LauncherUiTest::interfacePack(HWND window) {
     app.toggleFriendsDrawer(); app.panelShow(Section::game); settle();
     if (app.panelSection() != Section::game || app.panel_.games.size() != 2) return 29051;
     if (!capture(L"panel-game.png")) return 29052;
-    app.navigate(-1, true);
+    app.navigate(-1, true); app.navigate(-1, true); // The rail, then the cards beyond it.
     if (app.panel_.recent < 0) return 29053;
-    app.navigate(-1, true); settle();
+    app.navigate(1, true); settle();
     if (!capture(L"panel-game-cards.png")) return 29054;
     {   // Its Zamknij grę asks first, and anything else done takes the question back.
         const auto running = app.game_sessions_.size();

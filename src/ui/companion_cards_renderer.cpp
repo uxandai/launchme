@@ -2,6 +2,7 @@
 // and level, and the look previews in Settings -> Asystent.
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "ui_motion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -223,7 +224,7 @@ void Renderer::drawCompanionPreviews(const settings_ui::Layout& layout, const se
     {
         const float dt = elapsed_ - companion_strip_time_;
         if (companion_strip_time_ < 0 || dt < 0 || dt > 0.2f || screen_changed_) companion_strip_first_ = static_cast<float>(first);
-        else companion_strip_first_ += (first - companion_strip_first_) * (1 - std::exp(-std::min(dt, 0.05f) * 13.0f));
+        else companion_strip_first_ += (first - companion_strip_first_) * ui_motion::share(std::min(dt, 0.05f), 13.0f);
         if (std::abs(companion_strip_first_ - first) < 0.002f) companion_strip_first_ = static_cast<float>(first);
         companion_strip_time_ = elapsed_;
     }

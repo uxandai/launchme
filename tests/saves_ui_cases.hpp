@@ -107,7 +107,7 @@ esac
         Launcher next; next.loadLudusaviTitles();
         if (!next.saveFolders(key) || next.saveFolders(key)->front() != own || next.ludusavi_titles_[key] != L"Stardew Valley") return 32015;
     }
-    accept(Id::save_folder_remove);
+    accept(Id::save_folder_remove); accept(Id::save_folder_remove); // Asked, then confirmed.
     if (!waitUntil([&] { return ludusavi::customTitles(file_io::readText(tool / "config.yaml", 1 << 20)).empty(); }) || app.saveFolders(key)) return 32016;
     // A game it does not know: said so, with the folder as the way out.
     app.gameSaves(other, false, false);

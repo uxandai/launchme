@@ -42,7 +42,7 @@ std::unordered_set<std::string> Launcher::smartMatches(const smart_filter::Rules
     std::unordered_set<std::string> keys;
     const auto check = [&](const game_index::Index* index) {
         for (const auto& game : games) {
-            if (!isGame(game) || game.kind == GameKind::catalog) continue;
+            if (!isGame(game) || appEntry(game) || game.kind == GameKind::catalog) continue;
             auto key = gameKey(game);
             if (smart_filter::matches(rules, smartFacts(game, index ? index->get(key) : nullptr))) keys.insert(std::move(key));
         }

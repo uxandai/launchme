@@ -12,19 +12,22 @@
 
 namespace drawer_page {
 using friends_layout::Rect;
-enum class Page { none, power, network, game, screenshots, audio, controllers, music };
+enum class Page { none, power, network, game, screenshots, audio, controllers, music, achievements };
 // battery: the charge, large; choice: several beside each other, one chosen; slider: a number; toggle; action: opens
 // something; note: a sentence under the rows.
 // game: a game's cover, name and how long it has been played; readouts: numbers side by side; pictures: two
-// screenshots; pick: one of several things below each other, a check at the chosen one.
-enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick, player };
-enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip, player, music_volume, soundtrack, track };
+// screenshots; pick: one of several things below each other, a check at the chosen one; tools: buttons side by side,
+// each acting at once; progress: value of maximum as a bar; achievement: its name, what it takes and how many have it.
+enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick, player, tools, progress, achievement };
+enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip, player, music_volume, soundtrack, track, tools, achievements, achievement, manual };
 struct Row {
     Id id = Id::note;
     Kind kind = Kind::note;
     std::wstring title, text;          // text: under the title, smaller.
     std::wstring key;                  // Which of several rows of one id this is: an output, a pad.
-    std::vector<std::wstring> options; // choice.
+    std::vector<std::wstring> options; // choice; tools: their words; game: one more line.
+    std::vector<wchar_t> icons;        // tools.
+    std::vector<Id> actions;           // tools: what each does.
     int chosen = -1;
     int value = 0, minimum = 0, maximum = 0; // slider; battery: percent in value.
     bool on = false, enabled = true;
@@ -48,6 +51,9 @@ inline float height(const Row& row) {
     case Kind::action: return 60;
     case Kind::game: return 104;
     case Kind::readouts: return 76;
+    case Kind::tools: return 88;
+    case Kind::progress: return 92;
+    case Kind::achievement: return row.text.empty() ? 58.0f : 88.0f;
     case Kind::pictures: return 118;
     case Kind::pick: return row.text.empty() ? 58.0f : 70.0f;
     default: return 66;
@@ -122,6 +128,11 @@ struct Layout {
         const auto count = static_cast<float>(std::max<size_t>(1, state.rows[static_cast<size_t>(index)].options.size()));
         const float inner = r.right - r.left - 2 * padding + 8, width = inner / count, x = r.left + padding - 4 + width * static_cast<float>(at);
         return {x, r.bottom - 54, x + width, r.bottom - 14};
+    }
+    static Rect tool(Rect row, int at, int count) { // tools: one of its buttons.
+        constexpr float between = 10;
+        const float w = (row.right - row.left - between * static_cast<float>(count - 1)) / static_cast<float>(std::max(1, count)), x = row.left + static_cast<float>(at) * (w + between);
+        return {x, row.top, x + w, row.bottom};
     }
     Rect track(int index) const {
         const auto r = row(index);

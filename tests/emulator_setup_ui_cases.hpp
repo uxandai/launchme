@@ -78,6 +78,24 @@ int LauncherUiTest::emulatorSetup(HWND window) {
     if (!pumpFor([&] { return !w.looking; }) || !w.found || !w.found->paths.roms.empty()) return 27003;
     if (w.ui.rail.size() != 5 || w.ui.focus != focus_rows || !capture(L"emulator-setup-start")) return 27004;
 
+    // The first step by the pad: down to the second row, up to the first, A takes it, B comes back.
+    {
+        const auto foreground = app.overlay_backend_.foreground;
+        app.overlay_backend_.foreground = [window] { return window; };
+        PadReading pad{true, L"emulator-setup-fixture"}; app.controller(pad);
+        const auto tap = [&](WORD buttons) { pad.buttons = buttons; app.controller(pad); pad.buttons = 0; app.controller(pad); };
+        tap(XINPUT_GAMEPAD_DPAD_DOWN);
+        if (w.ui.focus != focus_rows + 1) return 27041;
+        tap(XINPUT_GAMEPAD_DPAD_UP);
+        if (w.ui.focus != focus_rows) return 27042;
+        tap(XINPUT_GAMEPAD_A);
+        if (w.step != Step::systems) return 27043;
+        tap(XINPUT_GAMEPAD_B);
+        if (w.step != Step::start || !app.emuSetupOpen()) return 27044;
+        w.ui.focus = focus_rows;
+        app.overlay_backend_.foreground = foreground;
+    }
+
     // Launchme sets everything up: the consoles, one switched off and on again, another folder.
     app.emuSetupKey(VK_RETURN, false);
     if (w.step != Step::systems || w.base != root / "home" / "Emulation" || w.chosen.empty() || w.chosen.contains(L"shadps4")) return 27005;

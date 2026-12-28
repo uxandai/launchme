@@ -339,7 +339,7 @@ std::vector<Row> Launcher::saveCenterRows() {
             {
                 Row row{Id::save_emulator_folder, Control::action, found->chosen ? tr(L"Wybrany folder") : tr(L"Wykryty folder"),
                         found->data.empty() ? std::wstring(tr(L"Nie znaleziono: wskaż folder emulatora (np. fork pod inną nazwą).")) : found->data.wstring(),
-                        tr(L"Zmień…")};
+                        s.loading ? tr(L"Odświeżanie…") : tr(L"Zmień…")};
                 row.key = frame->key;
                 row.locked = busy;
                 add(std::move(row));
@@ -487,6 +487,6 @@ std::vector<Row> Launcher::saveCenterRows() {
         add(std::move(folder));
     }
     add({Id::save_refresh, Control::action, tr(L"Odśwież listy kopii"), L"",
-         s.loading ? tr(L"Wczytywanie…") : tr(L"Odśwież")});
+         refreshLabel(Id::save_refresh, GameSource::steam)});
     return rows;
 }

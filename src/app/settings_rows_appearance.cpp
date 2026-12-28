@@ -147,6 +147,7 @@ void Launcher::settingsAppearanceRows() {
                    desktop_mode_ ? tr(L"Otwórz w trybie TV") : tr(L"Otwórz")};
         studio.choice = cur_layout;
         studio.badge = cur_name;
+        studio.featured = Featured::studio;
         add(std::move(studio));
     }
     add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),

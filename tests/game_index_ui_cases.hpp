@@ -176,6 +176,7 @@ int LauncherUiTest::gameKnowledge(HWND window) {
         app.openSettings();
         app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion));
         app.buildSettingsRows();
+        app.openSettingsPage(settings_ui::Page::companion);
         const auto row = [&](settings_ui::Id id) {
             const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& r) { return r.id == id; });
             return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());

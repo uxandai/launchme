@@ -931,6 +931,8 @@
     std::optional<PhoneGlance> phoneGlance(int section) const;
     std::optional<screenshots::ScanOptions> phoneShotOptions() const;
     std::vector<std::string> phoneSeen(const std::vector<std::string>& keys) const; // Those of games the phone may see.
+    static SteamAchievements achievementsOnDisk(uint64_t account, uint32_t app_id); // side_panel_game.cpp; a worker.
+    static void likeliestFirst(SteamAchievements& list); // Left to do first, the likeliest first.
     SteamAchievements phoneKnownAchievements(const Game& game, uint32_t& app_id, uint64_t& account) const;
     std::optional<json::Value> phoneFriends();
     std::optional<FriendInfo> phoneFriend(uint64_t id) const;

@@ -28,6 +28,16 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         if (settings_.box_scans) fetchBoxList();
         return true;
     }
+    if (row.id == Id::showcase_timeline) {
+        settings_.showcase_timeline = !settings_.showcase_timeline;
+        settingsChanged(false);
+        return true;
+    }
+    if (row.id == Id::showcase_consoles) {
+        settings_.showcase_consoles = !settings_.showcase_consoles;
+        settingsChanged(false); audio_.context();
+        return true;
+    }
     if (row.id == Id::hints_clean) {
         settings_.hints_clean = !settings_.hints_clean;
         settingsChanged(false); buildSettingsRows(); audio_.context();
@@ -278,8 +288,11 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         settingsChanged(row.id == Id::blades_art);
         return true;
     }
-    if (row.id == Id::showcase_ground || row.id == Id::showcase_letters) {
-        if (row.id == Id::showcase_ground) settings_.showcase_ground = static_cast<AppSettings::ShowcaseGround>(std::clamp(settings_state_.choice, 0, 4));
+    if (row.id == Id::showcase_ground || row.id == Id::showcase_letters || row.id == Id::showcase_colour || row.id == Id::showcase_order || row.id == Id::showcase_across) {
+        if (row.id == Id::showcase_ground) settings_.showcase_ground = static_cast<AppSettings::ShowcaseGround>(std::clamp(settings_state_.choice, 0, 5));
+        else if (row.id == Id::showcase_colour) settings_.showcase_colour = static_cast<AppSettings::ShowcaseColour>(std::clamp(settings_state_.choice, 0, 5));
+        else if (row.id == Id::showcase_order) settings_.showcase_order = static_cast<AppSettings::ShowcaseOrder>(std::clamp(settings_state_.choice, 0, 2));
+        else if (row.id == Id::showcase_across) settings_.showcase_across = settings_state_.choice == 1;
         else settings_.showcase_letters = static_cast<AppSettings::ShowcaseLetters>(std::clamp(settings_state_.choice, 0, 1));
         settings_state_.editing = false;
         settingsChanged();
@@ -395,6 +408,7 @@ bool Launcher::settingsExtraChoose(const Row& row) {
 
 // The action rows: the wallpaper picker and "Bez tapety"; false: not one of them.
 bool Launcher::settingsExtraActivate(const Row& row) {
+    if (row.id == Id::showcase_pack) { consolePackDownload(); return true; }
     if (phoneSettingsActivate(row)) return true;     // System → Telefon (phone.cpp).
     if (emulationSettingsActivate(row)) return true; // Folder ROM-ów (emulation_library.cpp).
     if (gameModsSettingsActivate(row)) return true;  // Uruchamianie → Mody gier: Pobrane mody (game_mods.cpp).

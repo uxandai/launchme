@@ -278,57 +278,7 @@ void Renderer::drawSettings() {
         }
         const int size_steps = sizeSteps(item.id);
         const bool stepped_size = size_steps > 1;
-        if (item.id == Id::theme_studio) {
-            // Prominent featured banner for Dostosuj wygląd with a live preview of the current TV dashboard.
-            const float rad = 18.0f;
-            const auto card = corners::rect(box(r), rad, rad);
-            const D2D1_GRADIENT_STOP stops[] = {
-                {0.0f, uiAccent(selected ? 0.24f : hovered ? 0.17f : 0.12f)},
-                {0.55f, uiAccent(selected ? 0.12f : 0.06f)},
-                {1.0f, gray(1, selected ? 0.07f : 0.03f)}
-            };
-            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> grad_stops;
-            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
-            if (SUCCEEDED(createStops(stops, 3, grad_stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(r.right, r.bottom)),
-                                                             grad_stops.Get(), grad.GetAddressOf()))) {
-                target_->FillRoundedRectangle(card, grad.Get());
-            } else {
-                fill(r, uiAccent(selected ? 0.18f : 0.10f), rad);
-            }
-            outline(r, uiAccent(selected ? 0.90f : hovered ? 0.56f : 0.34f), selected ? 2.2f : 1.25f, rad);
-
-            // Live miniature preview of the currently active TV dashboard on the left.
-            const float pad = 16.0f;
-            const float ph = (r.bottom - r.top) - 2.0f * pad;
-            const float pw = std::min((r.right - r.left) * 0.34f, ph * 16.0f / 9.0f);
-            const D2D1_RECT_F preview = D2D1::RectF(r.left + pad, r.top + pad, r.left + pad + pw, r.bottom - pad);
-            drawLayoutScene(item.choice, preview, (selected || hovered) ? elapsed_ : 0.0f, (selected || hovered) ? 1.0f : 0.78f);
-            brush(uiAccent(selected ? 0.65f : 0.28f));
-            target_->DrawRoundedRectangle(corners::rect(preview, 12.0f, 12.0f), solid_.Get(), 1.3f);
-
-            // Prominent primary CTA button on the right.
-            const auto cta_label = item.value.empty() ? std::wstring(tr(L"Otwórz")) : item.value;
-            const float cta_w = std::clamp(textAdvance(cta_label, action_font_.Get()) + 64.0f, 156.0f, 250.0f);
-            const float cta_h = 48.0f;
-            const D2D1_RECT_F cta = D2D1::RectF(r.right - pad - 8.0f - cta_w, y - cta_h * 0.5f, r.right - pad - 8.0f, y + cta_h * 0.5f);
-            const auto cta_ink = drawPrimary(cta, selected ? 1.0f : 0.0f, 1.0f, hovered);
-            textLine(cta_label, cta.left + 14.0f, y, cta_w - 28.0f, action_font_.Get(), cta_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
-
-            // Active dashboard pill, bold heading, and description in the middle.
-            const float info_l = preview.right + 26.0f;
-            const float info_w = std::max(80.0f, cta.left - 24.0f - info_l);
-            float title_y = r.top + 66.0f;
-            if (!item.badge.empty()) {
-                draw(ui::Chip{.text = item.badge, .left = info_l, .y = r.top + 38.0f, .tone = ui::Tone::accent});
-                title_y = r.top + 78.0f;
-            }
-            textLine(item.title, info_l, title_y, info_w, settings_heading_font_.Get(), gray(0.98f));
-            if (!item.description.empty()) {
-                paragraph(item.description, info_l, title_y + 24.0f, info_w, body, gray(selected ? 0.78f : 0.64f), 2);
-            }
-            continue;
-        }
+        if (item.featured != Featured::none) { drawFeaturedTile(item, box(r), selected, selected || hovered, hovered ? 1.0f : 0.0f, true); continue; }
         if (item.control == Control::avatar) {
             drawCompanionPreviews(layout, item, i, scroll, selected);
             continue;
@@ -349,7 +299,7 @@ void Renderer::drawSettings() {
             continue;
         }
         const float controls_left = hasOptionsButton(item.id) ? r.right - Layout::options_controls - Layout::dangerRoom(item) :
-                                    (item.control == Control::action && Layout::hasDangerBadge(item)) ? layout.actionButton(i, scroll, item).left :
+                                    (item.control == Control::action && (item.removes || Layout::hasDangerBadge(item))) ? layout.actionButton(i, scroll, item).left :
                                     layout.controlsLeft(item.control);
         // What the row has room for: thin rows (DRM-free games) one line of description; a row with
         // tags (plugins) the lines fitSettingsDescriptions made room for, the tags under them; a dense
@@ -367,23 +317,7 @@ void Renderer::drawSettings() {
             const bool resettable = !item.reset.empty();
             const bool badge_hover = resettable && context_->settings_hover_badge == i;
             if (item.badge_danger) {
-                const bool icon_only = Layout::isIconBadge(item);
-                const bool active = badge_hover || badge_focused;
-                if (icon_only) {
-                    fill(b, palette::dangerFill(badge_focused ? 0.30f : badge_hover ? 0.24f : 0.11f), 11.0f);
-                    outline(b, palette::dangerStrong(badge_focused ? 0.98f : badge_hover ? 0.80f : 0.28f),
-                            badge_focused ? 2.2f : 1.1f, 11.0f);
-                    desktopGlyph(desktop_ui::glyph::remove, (b.left + b.right) * 0.5f, y, 18.0f,
-                                 palette::danger(active ? 1.0f : 0.88f));
-                } else {
-                    if (badge_focused) outline(b, gray(1), 2.2f, 11.0f);
-                    const OwnColours own(*this);
-                    fill(b, palette::dangerFill(active ? 1.0f : 0.9f), 11.0f);
-                    // The bin and the word, in the middle.
-                    const float word = std::min(textAdvance(item.badge, toast_sub_font_.Get()) + 2, b.right - b.left - 40), start = (b.left + b.right - word - 24) * 0.5f;
-                    desktopGlyph(desktop_ui::glyph::remove, start + 8.0f, y, 16.0f, gray(1));
-                    labelLine(item.badge, start + 24.0f, y, word, toast_sub_font_.Get(), gray(1), DWRITE_TEXT_ALIGNMENT_LEADING);
-                }
+                drawDangerButton(box(b), Layout::isIconBadge(item) ? std::wstring{} : item.badge, badge_focused, badge_hover ? 1.0f : 0.0f, true, true);
             } else {
                 fill(b, uiAccent(badge_hover ? 0.32f : 0.16f), (b.bottom - b.top) * 0.5f);
                 if (badge_hover) outline(b, uiAccent(0.8f), 1.2f, (b.bottom - b.top) * 0.5f);
@@ -422,6 +356,7 @@ void Renderer::drawSettings() {
                     textLine(item.value, action.left - 32, y, action.right - (action.left - 32) - 8, category_font_.Get(), gray(0.86f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                     continue;
                 }
+                if (item.removes) { drawDangerButton(box(action), Layout::removeAsked(item) ? item.value : std::wstring{}, selected && !item.locked, hovered && !item.locked ? 1.0f : 0.0f, !item.locked, true); continue; }
                 const auto ink = button(action, control_focus, hovered && !badge_focused, !item.locked);
                 centered(item.value.empty() ? tr(L"Otwórz") : item.value, {action.left + 16, action.top, action.right - 16, action.bottom}, ink, selected || hovered);
                 continue;

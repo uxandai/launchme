@@ -19,7 +19,7 @@ bool Launcher::boxShown() const { return showcaseActive() || (screen_ == ScreenM
 
 settings_ui::Rect Launcher::boxPlace() const {
     const auto view = renderer_.viewport();
-    if (showcaseActive()) return showcase_layout::Layout{view.width, view.height}.box(bigBoxKind());
+    if (showcaseActive()) return showcase_layout::Layout{view.width, view.height, settings_.showcase_across}.focused(bigBoxKind(), !showcaseConsole().empty());
     return big_box::place(libraryPresentation(), view.width, view.height, settings_.album_slanted, bigBoxKind());
 }
 
@@ -30,7 +30,7 @@ bool Launcher::discArt() const {
 
 // The box is on screen with nothing over it.
 bool Launcher::bigBoxReachable() const {
-    return boxShown() && selected_ < cards_.size() && isGame(cards_[selected_].game) &&
+    return boxShown() && selected_ < cards_.size() && (isGame(cards_[selected_].game) || showcaseConsoleTurns()) &&
            topModal() == Modal::none && !library_controls_.open() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_ && !pending_launch_;
 }
 
@@ -51,6 +51,7 @@ bool Launcher::tickBigBox(float dt) {
         if (settings_.screen_transitions) box.yaw = big_box::rest_yaw - 0.75f; // It comes round to its place.
     }
     box.shown += dt;
+    requestConsoleModel();
     if (!box.asked && box.shown > 0.075f && isGame(game)) { box.asked = true; requestCaseExtras(game); }
     const bool reachable = bigBoxReachable();
     if (!reachable) { box.stick_x = box.stick_y = 0; if (box.dragging) bigBoxRelease(); }

@@ -150,7 +150,6 @@ void Launcher::settingsChoose(const Row& row) {
             static_cast<AppSettings::Scheme>(std::clamp(settings_state_.choice, 0, static_cast<int>(schemes.size()) - 1));
     else if (row.id == Id::tv_corners) settings_.tv_square = settings_state_.choice == 1;
     else if (row.id == Id::menu_dialog) setMenuLook(settings_state_.choice);
-    else if (row.id == Id::panel_side) settings_.panel_icons_left = settings_state_.choice == 1;
     else if (row.id == Id::glass_colour) settings_.glass_rgb = choice.color;
     else if (row.id == Id::desktop_corners) settings_.desktop_square = settings_state_.choice == 1;
     else if (row.id == Id::exit_animation) {
@@ -166,6 +165,8 @@ void Launcher::settingsChoose(const Row& row) {
         settings_.launch_centre = static_cast<AppSettings::LaunchCentre>(std::clamp(settings_state_.choice, 0, static_cast<int>(launch_centres.size()) - 1));
     else if (row.id == Id::hint_style)
         settings_.hint_style = static_cast<AppSettings::HintStyle>(std::clamp(settings_state_.choice, 0, static_cast<int>(hint_styles.size()) - 1));
+    else if (row.id == Id::hint_size)
+        settings_.hint_size = std::clamp(settings_state_.choice, 0, static_cast<int>(hint_sizes.size()) - 1);
     else if (row.id == Id::tile_entrance)
         settings_.tile_entrance = static_cast<AppSettings::TileEntrance>(std::clamp(settings_state_.choice, 0, static_cast<int>(tile_entrances.size()) - 1));
     else if (row.id == Id::focus_gap)

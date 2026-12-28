@@ -402,6 +402,7 @@ bool Renderer::createTargetResources() {
     createBitmap(custom_poster_);
     for (auto& slot : props_art_) createBitmap(slot);
     createBitmap(meta_poster_);
+    createBitmap(overlay_picture_);
     for (auto& image : find_thumbs_) createBitmap(image);
     for (auto& image : band_covers_) createBitmap(image);
     for (auto& image : switcher_covers_) createBitmap(image);
@@ -452,10 +453,12 @@ void Renderer::discardTarget() {
     medium_faces_ = {};
     showcase_names_.clear();
     showcase_grain_.Reset();
+    console_ = {};
     medium_picture_.Reset();
 #ifdef _WIN32
     box3d_.reset();
     medium3d_.reset();
+    console3d_.reset();
 #endif
     crtRelease();
     upscaleRelease();
@@ -465,6 +468,7 @@ void Renderer::discardTarget() {
     custom_poster_.bitmap.Reset(); custom_poster_.brush.Reset();
     for (auto& slot : props_art_) { slot.bitmap.Reset(); slot.brush.Reset(); }
     meta_poster_.bitmap.Reset(); meta_poster_.brush.Reset();
+    overlay_picture_.bitmap.Reset(); overlay_picture_.brush.Reset();
     for (auto& image : find_thumbs_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : band_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : switcher_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
@@ -697,6 +701,7 @@ void Renderer::uploadDecoded() {
     collect(custom_poster_);
     for (auto& slot : props_art_) collect(slot);
     collect(meta_poster_);
+    collect(overlay_picture_);
     for (auto& image : find_thumbs_) collect(image);
     for (auto& image : band_covers_) collect(image);
     for (auto& image : switcher_covers_) collect(image);

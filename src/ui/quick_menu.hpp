@@ -7,10 +7,10 @@
 
 namespace quick_menu {
 // Order: Szukaj, Wszystkie gry, the plugins' pages (Sklep), Pobierania, [Zrzuty ekranu], Kontrolery, Dźwięk,
-// Muzyka, Znajomi, Widgety, Ustawienia, Zasilanie. The Guide overlay (over a game) has its own, shorter bar: Start, "Przełącz grę",
-// "Zamknij grę", Kontrolery, Dźwięk, Widgety, Ustawienia, Zasilanie (no search, library, store or downloads in
+// Muzyka, Znajomi, Widgety, Ustawienia, Zasilanie. The Guide overlay (over a game) has its own, shorter bar: Gra, "Przełącz grę",
+// "Zamknij grę", Start, Kontrolery, Dźwięk, Widgety, Ustawienia, Zasilanie (no search, library, store or downloads in
 // front of a game).
-enum class Action { search, library, store, controllers, audio, settings, power, dashboard, close_game, downloads, widgets, switch_game, screenshots, music, friends, more, less };
+enum class Action { search, library, store, controllers, audio, settings, power, dashboard, close_game, downloads, widgets, switch_game, screenshots, music, friends, more, less, game };
 namespace bar_item {
 inline constexpr uint32_t store       = 1u << 0;
 inline constexpr uint32_t downloads   = 1u << 1;
@@ -28,7 +28,7 @@ inline constexpr uint32_t all         = store | downloads | screenshots | contro
 // All store plugins (the "menu" contributions) share ONE entry, always shown when store is enabled.
 inline constexpr int store_slots = 1;
 inline int prefix(bool guide) { return guide ? 3 : 0; }
-inline constexpr int guide_count = 8;
+inline constexpr int guide_count = 9;
 inline uint32_t effectiveMask(bool screenshots, uint32_t mask) {
     return screenshots ? mask : (mask & ~bar_item::screenshots);
 }
@@ -75,18 +75,18 @@ inline int count(int plugins, bool guide = false, bool screenshots = true, uint3
 inline int pluginIndex(int index, bool guide = false) { return guide ? -1 : index - 2; }
 inline Action action(int index, int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all) {
     if (guide) {
-        if (index == 0) return Action::dashboard;
+        if (index == 0) return Action::game;
         if (index == 1) return Action::switch_game;
         if (index == 2) return Action::close_game;
-        constexpr std::array rest{Action::controllers, Action::audio, Action::widgets, Action::settings, Action::power};
-        return rest[static_cast<size_t>(std::clamp(index - prefix(guide), 0, 4))];
+        constexpr std::array rest{Action::dashboard, Action::controllers, Action::audio, Action::widgets, Action::settings, Action::power};
+        return rest[static_cast<size_t>(std::clamp(index - prefix(guide), 0, 5))];
     }
     const auto shown = items(plugins, screenshots, mask);
     return shown.list[static_cast<size_t>(std::clamp(index, 0, shown.count - 1))];
 }
 // The bar as a gaming TV's game bar (AppSettings::OverlayStyle::glass), the launcher's own and the Guide overlay's:
 // one frosted panel low on the screen, the readouts (FPS, the display's mode) as small widget cards at its left, then
-// the icons, each in a squircle cell (over a game Start, Przełącz grę and Zamknij grę a little apart). A narrow
+// the icons, each in a squircle cell (over a game Gra, Przełącz grę and Zamknij grę a little apart). A narrow
 // screen drops the readouts first. `pad` is the panel's inset around the cards and cells on every side.
 namespace glass {
 inline constexpr float step = 84, box = 70, readouts = 450, divider = 20, group_gap = 14, bar_h = 96, margin = 40, pad = 13;
@@ -179,6 +179,7 @@ inline const wchar_t* caption(Action action) {
     case Action::settings: return tr(L"Ustawienia");
     case Action::controllers: return tr(L"Kontrolery");
     case Action::dashboard: return tr(L"Start");
+    case Action::game: return tr(L"Gra");
     case Action::close_game: return tr(L"Zamknij grę");
     case Action::switch_game: return tr(L"Przełącz grę");
     case Action::audio: return tr(L"Dźwięk");

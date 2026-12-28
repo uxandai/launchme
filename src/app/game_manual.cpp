@@ -10,6 +10,7 @@
 #include "../platform/file_io.hpp"
 #include "../platform/pdf_pages.hpp"
 #include "../platform/user_config.hpp"
+#include "../ui/ui_motion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -273,7 +274,7 @@ void Launcher::manualClick(float x, float) {
 bool Launcher::tickGameManual(float dt) {
     auto& state = manual_;
     const float alpha = state.alpha, pan_x = state.pan_x, pan_y = state.pan_y;
-    state.alpha = state.open ? std::min(1.0f, state.alpha + dt * 6) : std::max(0.0f, state.alpha - dt * 6);
+    state.alpha = state.open ? std::min(1.0f, state.alpha + ui_motion::part(dt, 1.0f / 6)) : std::max(0.0f, state.alpha - ui_motion::part(dt, 1.0f / 6));
     if (state.open && state.zoomed && (state.stick_x != 0 || state.stick_y != 0)) {
         state.pan_x = std::clamp(state.pan_x + state.stick_x * dt * 1.4f, -1.0f, 1.0f);
         state.pan_y = std::clamp(state.pan_y - state.stick_y * dt * 1.4f, -1.0f, 1.0f);

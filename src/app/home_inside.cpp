@@ -28,6 +28,7 @@ std::vector<Game> Launcher::homeInsideGames(const Game& tile) const {
     });
     const size_t most = settings_.home_layout == AppSettings::HomeLayout::blades ? most_on_blade : most_games;
     if (games.size() > most) games.resize(most);
+    showcaseSort(games);
     return games;
 }
 

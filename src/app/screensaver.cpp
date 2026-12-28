@@ -44,7 +44,7 @@ void Launcher::startScreensaver(std::optional<AppSettings::ScreensaverStyle> for
     saver_.music_generation->fetch_add(1);
     saver_.active = true;
     saver_.style = forced_style.value_or(settings_.screensaver_style);
-    if (priority_game && isGame(*priority_game) && !gameKey(*priority_game).empty())
+    if (priority_game && isGame(*priority_game) && !appEntry(*priority_game) && !gameKey(*priority_game).empty())
         saver_.priority_key = gameKey(*priority_game);
     if (saver_.style == screensaver::Style::visualizer && !saver_.priority_key.empty() &&
         game_music_key_ == saver_.priority_key && audio_.gameMusicActive()) {
@@ -61,11 +61,11 @@ void Launcher::startScreensaver(std::optional<AppSettings::ScreensaverStyle> for
     // A snapshot of the public library (never private or hidden games); the worker checks the disk.
     std::vector<Game> games;
     std::unordered_set<std::string> seen;
-    if (priority_game && isGame(*priority_game) && !gameKey(*priority_game).empty() && !priority_game->name.empty() &&
+    if (priority_game && isGame(*priority_game) && !appEntry(*priority_game) && !gameKey(*priority_game).empty() && !priority_game->name.empty() &&
         seen.insert(gameKey(*priority_game)).second)
         games.push_back(*priority_game);
     for (const auto& game : public_library_)
-        if (isGame(game) && game.visibility == GameVisibility::public_game && !gameKey(game).empty() && !game.name.empty() && !placeholderGameName(game.name) &&
+        if (isGame(game) && !appEntry(game) && game.visibility == GameVisibility::public_game && !gameKey(game).empty() && !game.name.empty() && !placeholderGameName(game.name) &&
             seen.insert(gameKey(game)).second) games.push_back(game);
     // Nothing downloads while it runs (music visualizer reads cached tracks on disk only).
     {

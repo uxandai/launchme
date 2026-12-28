@@ -190,7 +190,7 @@ bool Launcher::tickCatalog(float dt) {
     if (!catalog_.wheeled && shown >= 0) catalog_.scroll_target = list.reveal(shown, catalog_.scroll_target);
     catalog_.scroll_target = std::clamp(catalog_.scroll_target, 0.0f, list.maxScroll());
     if (!catalog_.settled) { catalog_.scroll = catalog_.scroll_target; catalog_.settled = true; }
-    catalog_.scroll += (catalog_.scroll_target - catalog_.scroll) * std::min(1.0f, dt * 14.0f);
+    catalog_.scroll += (catalog_.scroll_target - catalog_.scroll) * std::min(1.0f, ui_motion::part(dt, 1.0f / 14));
     if (std::abs(catalog_.scroll - catalog_.scroll_target) < 0.5f) catalog_.scroll = catalog_.scroll_target;
     return catalog_.scroll != catalog_.scroll_target || catalog_.open_at;
 }

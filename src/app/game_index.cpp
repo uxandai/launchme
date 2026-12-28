@@ -194,6 +194,11 @@ void Launcher::onGameIndex(std::unique_ptr<GameIndexMessage> message) {
         InvalidateRect(hwnd_, nullptr, FALSE);
     // Wydawcy and Developerzy follow what it learns of each game's studios; a game it now knows
     // complete takes its gold border.
+    if (settings_.home_layout == AppSettings::HomeLayout::showcase && game_index_ && !scanning_ &&
+        game_index_->read([](const game_index::Index& index) { return index.releases(); }) != showcase_dates_) { // Gablota's order and dates.
+        refreshStudios(); refreshRecentGames();
+        return;
+    }
     const auto studios_before = studio_groups_;
     if (!refreshStudios()) return;
     if (studio_groups_ != studios_before && !scanning_) refreshRecentGames();

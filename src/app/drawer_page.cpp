@@ -268,6 +268,7 @@ void Launcher::openDrawerPage(Page page, bool silent) {
 
 void Launcher::closeDrawerPage() {
     if (!drawer_page_) return;
+    panelDevices(side_panel::Section::widgets); // Its list is not read any more.
     drawer_page_ = {};
     drawer_page_drag_ = false;
     drawer_glide_.valid = false;
@@ -471,6 +472,12 @@ void Launcher::drawerPageClick(float x, float y) {
         for (int i = 0; i < count; ++i)
             if (drawer_page::Layout::playerButton(card, i, count).contains(x, y)) control = i;
         drawerPageAccept();
+        return;
+    }
+    if (row.kind == Kind::tools) {
+        const int count = static_cast<int>(row.actions.size());
+        for (int i = 0; i < count; ++i)
+            if (drawer_page::Layout::tool(layout.row(hit), i, count).contains(x, y)) { panel_.tool = i; drawerPageBuild(); drawerPageAccept(); return; }
         return;
     }
     if (row.kind == Kind::choice) {

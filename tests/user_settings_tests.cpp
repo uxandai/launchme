@@ -395,15 +395,15 @@ int main() {
     {
         const AppSettings plain;
         if (!plain.hints_clean || parseAppSettings("hints_clean=0\n").hints_clean) return 269;
-        if (!plain.panel_combined || !plain.panel_icons_left || plain.details_window || plain.settings_icons_top || plain.glass_rgb || plain.blades_categories) return 260;
+        if (!plain.panel_combined || plain.details_window || plain.settings_icons_top || plain.glass_rgb || plain.blades_categories) return 260;
         auto pack = config;
         pack.home_layout = AppSettings::HomeLayout::blades;
-        pack.panel_combined = pack.panel_icons_left = pack.details_window = pack.settings_icons_top = pack.blades_categories = true;
+        pack.panel_combined = pack.details_window = pack.settings_icons_top = pack.blades_categories = true;
         pack.glass_rgb = 0x2A6FB0; pack.glass_rgb_level = 0.6f;
         pack.hints_clean = false;
         if (!saveAppSettings(pack, file)) return 261;
         const auto read = loadAppSettings(file);
-        if (read.home_layout != AppSettings::HomeLayout::blades || !read.panel_combined || !read.panel_icons_left || !read.details_window || !read.settings_icons_top ||
+        if (read.home_layout != AppSettings::HomeLayout::blades || !read.panel_combined || !read.details_window || !read.settings_icons_top ||
             !read.blades_categories || read.hints_clean || read.glass_rgb != 0x2A6FB0 || std::abs(read.glass_rgb_level - 0.6f) > 0.001f) return 262;
         const auto junk = parseAppSettings("glass_color=blue\nglass_color_level=nan\npanel_combined=yes\n");
         if (junk.glass_rgb || junk.glass_rgb_level != plain.glass_rgb_level || !junk.panel_combined || parseAppSettings("glass_color_level=7\n").glass_rgb_level != 1.0f ||

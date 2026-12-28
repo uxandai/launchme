@@ -549,14 +549,30 @@ D2D1_COLOR_F Renderer::drawPrimary(D2D1_RECT_F r, float focus, float alpha, bool
 
 void Renderer::drawKeyCap(D2D1_RECT_F r, float alpha, bool enabled) {
     if (alpha <= 0.004f) return;
-    // Interfejs → Wygląd podpowiedzi: light glass, or white with dark ink.
-    if (context_ && context_->hint_white) brush(gray(0.96f, (enabled ? 0.95f : 0.4f) * alpha));
+    // Interfejs → Wygląd podpowiedzi: light glass, white with dark ink, or an outline.
+    const auto style = hintStyle();
+    using Style = AppSettings::HintStyle;
+    if (style == Style::outline || style == Style::museum) {
+        const float edge = style == Style::outline ? 1.8f : 1.3f, in = edge * 0.5f;
+        const auto shape = style == Style::outline ? pill(r) : corners::rect(r, 6, 6);
+        brush(gray(0, 0.22f * alpha)); // Its symbol reads over any picture.
+        target_->FillRoundedRectangle(shape, solid_.Get());
+        brush(gray(0.94f, (enabled ? style == Style::outline ? 0.95f : 0.75f : 0.35f) * alpha));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + in, r.top + in, r.right - in, r.bottom - in), shape.radiusX - in, shape.radiusY - in), solid_.Get(), edge);
+        return;
+    }
+    if (style == Style::white || style == Style::solid) brush(gray(0.96f, (enabled ? 0.95f : 0.4f) * alpha));
     else brush(gray(1, (enabled ? 0.2f : 0.07f) * alpha));
     target_->FillRoundedRectangle(pill(r), solid_.Get());
 }
 
+AppSettings::HintStyle Renderer::hintStyle() const {
+    return hint_style_shown_ ? *hint_style_shown_ : context_ ? context_->hint_style : AppSettings::HintStyle::glass;
+}
+
 D2D1_COLOR_F Renderer::keyCapInk(float alpha) const {
-    return context_ && context_->hint_white ? gray(0.07f, alpha) : gray(0.94f, alpha);
+    const auto style = hintStyle();
+    return style == AppSettings::HintStyle::white || style == AppSettings::HintStyle::solid ? gray(0.07f, alpha) : gray(0.94f, alpha);
 }
 
 bool Renderer::darkInkOnColor(D2D1_COLOR_F c) const { return scheme::darkInkOn(shown(c)) != flipped(); }

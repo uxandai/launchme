@@ -115,6 +115,11 @@ inline void reset(AppSettings& s) {
     case Home::showcase:
         s.showcase_ground = defaults.showcase_ground;
         s.showcase_letters = defaults.showcase_letters;
+        s.showcase_colour = defaults.showcase_colour;
+        s.showcase_order = defaults.showcase_order;
+        s.showcase_across = defaults.showcase_across;
+        s.showcase_timeline = defaults.showcase_timeline;
+        s.showcase_consoles = defaults.showcase_consoles;
         break;
     case Home::snitch:
         s.snitch_colour_icons = defaults.snitch_colour_icons;

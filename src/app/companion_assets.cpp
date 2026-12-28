@@ -89,17 +89,7 @@ void Launcher::companionAssetsCheck(bool force) {
     if (!work_.start([=] {
         std::optional<companion_assets::Manifest> manifest;
         try {
-            auto url = companion_assets::assetUrl(companion_assets::manifest_file);
-            for (int hop = 0; hop < 4 && alive->load(); ++hop) {
-                const auto reply = get(url, L"Accept: application/json, application/octet-stream\r\n", 256 * 1024);
-                if ((reply.status == 301 || reply.status == 302 || reply.status == 303 || reply.status == 307 || reply.status == 308) && !reply.location.empty()) {
-                    if (!companion_assets::allowedUrl(reply.location)) break;
-                    url = reply.location;
-                    continue;
-                }
-                if (reply.status == 200 && !reply.truncated) manifest = companion_assets::parseManifest({reinterpret_cast<const char*>(reply.body.data()), reply.body.size()});
-                break;
-            }
+            manifest = companion_assets::fetchManifest(get, [alive] { return !alive->load(); });
         } catch (...) {}
         if (!alive->load()) return;
         auto message = std::make_unique<RemoteMessage>();
@@ -141,17 +131,7 @@ void Launcher::companionAssetsDownload() {
         std::optional<companion_assets::Manifest> manifest;
         std::vector<companion_assets::Pack> done;
         try {
-            auto url = companion_assets::assetUrl(companion_assets::manifest_file);
-            for (int hop = 0; hop < 4 && alive->load(); ++hop) {
-                const auto reply = get(url, L"Accept: application/json, application/octet-stream\r\n", 256 * 1024);
-                if ((reply.status == 301 || reply.status == 302 || reply.status == 303 || reply.status == 307 || reply.status == 308) && !reply.location.empty()) {
-                    if (!companion_assets::allowedUrl(reply.location)) break;
-                    url = reply.location;
-                    continue;
-                }
-                if (reply.status == 200 && !reply.truncated) manifest = companion_assets::parseManifest({reinterpret_cast<const char*>(reply.body.data()), reply.body.size()});
-                break;
-            }
+            manifest = companion_assets::fetchManifest(get, [alive] { return !alive->load(); });
             if (!manifest) result = companion_assets::Result::network;
             // Packs this run asked for (missing ones first), and any the manifest has a newer build of.
             auto packs = wanted;

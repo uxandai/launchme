@@ -190,9 +190,9 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
     app.settingsAdjust(1);
     if (!settings_ui::dangerFocused(app.settings_state_, app.settings_rows_[static_cast<size_t>(own)])) return 23040;
     app.settingsActivate();
-    if (!app.plugin_jobs_->jobs.empty() || app.settings_rows_[static_cast<size_t>(own)].badge != tr(L"Potwierdź?") || !capture(L"plugin-settings-remove.png")) return 23041;
+    if (!app.plugin_jobs_->jobs.empty() || app.settings_rows_[static_cast<size_t>(own)].badge != tr(L"Potwierdź") || !capture(L"plugin-settings-remove.png")) return 23041;
     app.settingsAdjust(-1);
-    if (app.settings_rows_[static_cast<size_t>(own)].badge == tr(L"Potwierdź?")) return 23042;
+    if (app.settings_rows_[static_cast<size_t>(own)].badge == tr(L"Potwierdź")) return 23042;
     app.settingsAdjust(1); app.settingsActivate(); app.settingsActivate();
     if (app.plugin_jobs_->jobs.size() != 1 || app.plugin_jobs_->jobs[0].kind != plugins::Job::Kind::remove) return 23043;
     app.plugin_jobs_->jobs.clear();

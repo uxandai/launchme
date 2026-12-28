@@ -71,6 +71,7 @@ void Launcher::pollDevicePopup() {
     launcher_state::handheldPad(snapshot.controllers, settings_.handheld_mode);
     devices::mergeBridgedControllers(snapshot.controllers, dualsense_.attached);
     devices::assignDualSenseVisuals(snapshot.controllers, settings_.dualsense_colors);
+    const bool first = !state.data.revision; // The page was opened before anything was known.
     auto& incoming = snapshot.audio[0];
     const auto& previous = state.data.audio[0];
     if (incoming.endpoint != previous.endpoint) volume_monitor_.refresh();
@@ -89,7 +90,9 @@ void Launcher::pollDevicePopup() {
     if (state.overlay && game_overlay_)
         for (const auto& row : state.rows)
             if (row.kind == device_popup::Kind::pad) game_overlay_->renderer().shareBadge(renderer_, L"controller:" + std::to_wstring(static_cast<int>(row.picture)));
-    if (popup) devicePopupRepaint(); else drawerPageRepaint();
+    if (popup) { devicePopupRepaint(); return; }
+    drawerPageRepaint();
+    if (first && drawer_page_.page != drawer_page::Page::game && panel_.rail < 0) drawer_page_.reset(); // Its first row, the volume.
 }
 
 void Launcher::devicePopupVolume(float value) { if (device_popup_) deviceVolume(*device_popup_, value); }

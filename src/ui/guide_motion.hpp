@@ -12,7 +12,8 @@ struct GuideMotion {
         bool changed = false;
         const auto move = [&](float& value, float target, float duration) {
             const float previous = value;
-            value = value < target ? std::min(target, value + dt / duration) : std::max(target, value - dt / duration);
+            const float step = ui_motion::part(dt, duration);
+            value = value < target ? std::min(target, value + step) : std::max(target, value - step);
             changed |= value != previous;
         };
         move(opacity, closing ? 0.0f : 1.0f, closing ? 0.09f : 0.11f);

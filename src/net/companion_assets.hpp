@@ -6,6 +6,7 @@
 // update. Packs are unpacked under <config>/companion-assets/<pack>/ and recorded in installed.txt.
 // Development builds and the Linux AppImage still carry both (the model next to the program, the pictures
 // inside it): they need no download (src/app/companion_assets.cpp).
+#include "../net/http.hpp"
 #include "../net/http_download.hpp"
 
 #include <cstdint>
@@ -18,11 +19,11 @@
 #include <vector>
 
 namespace companion_assets {
-enum class Pack { memory, characters };
-inline constexpr Pack all_packs[]{Pack::memory, Pack::characters};
-// Its id in the manifest and installed.txt: "memory-win-x64" (Linux: "memory-linux-x64"), "characters".
+enum class Pack { memory, characters, consoles };
+inline constexpr Pack all_packs[]{Pack::memory, Pack::characters}; // Hers; consoles: Gablota's models (src/app/console_pack.cpp).
+// Its id in the manifest and installed.txt: "memory-win-x64" (Linux: "memory-linux-x64"), "characters", "consoles".
 std::string_view packId(Pack pack);
-std::wstring_view folderName(Pack pack); // "memory", "characters".
+std::wstring_view folderName(Pack pack); // "memory", "characters", "consoles".
 
 struct Entry {
     std::string id;
@@ -35,6 +36,8 @@ inline constexpr std::wstring_view manifest_file = L"companion-assets.json";
 // {"packs":[{"id":..,"file":..,"size":..,"sha256":..},...]}: entries with a safe file name, a size and a digest.
 std::optional<Manifest> parseManifest(std::string_view text);
 const Entry* find(const Manifest& manifest, Pack pack);
+using Get = std::function<HttpResponse(const std::wstring& url, const std::wstring& headers, size_t max_bytes)>;
+std::optional<Manifest> fetchManifest(const Get& get, const std::function<bool()>& cancel); // The release's; its redirects only within allowedUrl.
 std::wstring assetUrl(std::wstring_view file); // https://github.com/uxandai/launchme/releases/download/companion-assets/<file>
 bool allowedUrl(std::wstring_view url);        // That release and GitHub's asset hosts (its redirects).
 

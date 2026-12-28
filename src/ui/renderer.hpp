@@ -9,6 +9,8 @@
 #include "swap_chain.hpp"
 #include "box3d.hpp"
 #include "showcase_layout.hpp"
+#include "console3d.hpp"
+#include <future>
 #include "crt_view.hpp"
 #include "crt_filter.hpp"
 #include "upscale_filter.hpp"

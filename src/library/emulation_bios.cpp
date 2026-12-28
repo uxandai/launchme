@@ -7,6 +7,7 @@
 #include "../platform/zip_archive.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -192,7 +193,7 @@ Search search(const std::vector<std::filesystem::path>& roots, const std::functi
     Search result;
     std::set<std::string_view> have;
     std::set<std::string> visited;
-    size_t seen = 0;
+    auto& seen = result.seen;
     const auto stop = [&] { return (cancelled && cancelled()) || seen > most; };
     const auto take = [&](const Known* what, const std::filesystem::path& file, std::string entry) {
         if (what && have.insert(what->md5).second) result.files.push_back({what, file, std::move(entry)});
@@ -200,29 +201,41 @@ Search search(const std::vector<std::filesystem::path>& roots, const std::functi
     for (const auto& root : roots) {
         std::error_code ec;
         if (root.empty() || !std::filesystem::is_directory(root, ec)) continue;
-        for (std::filesystem::recursive_directory_iterator it(root, std::filesystem::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
-            if (stop()) { result.stopped = true; return result; }
-            if (++seen % 500 == 0 && progress) progress(seen);
-            std::error_code kind;
-            if (it->is_symlink(kind)) { if (it->is_directory(kind)) it.disable_recursion_pending(); continue; }
-            const auto name = ascii_text::lower(text_encoding::utf8Lenient(it->path().filename().wstring()));
-            if (it->is_directory(kind)) {
-                if (it.depth() >= depth || name.starts_with(".") || name.ends_with(".app") || name == "node_modules" || !visited.insert(pathKey(it->path())).second) it.disable_recursion_pending();
-                continue;
-            }
-            if (!it->is_regular_file(kind)) continue;
-            const auto size = it->file_size(kind);
-            if (kind) continue;
-            if (name.ends_with(".pup")) { if (!firmwareSystem(it->path()).empty()) result.firmware.push_back(it->path()); continue; }
-            if (sizes.contains(size)) take(identify(hashing::fileHex(hashing::Algorithm::md5, it->path(), cancelled)), it->path(), {});
-            else if (name.ends_with(".zip") && size < 1024ull * 1024 * 1024) { // A pack of them.
-                zip_archive::Reader zip;
-                if (!zip.open(it->path())) continue;
-                const auto& entries = zip.entries();
-                for (size_t i = 0; i < entries.size() && i < 20000 && !stop(); ++i) {
-                    if (entries[i].folder || !sizes.contains(entries[i].size)) continue;
-                    if (const auto bytes = zip.read(entries[i].name, 16u << 20))
-                        take(identify(hashing::bytesHex(hashing::Algorithm::md5, {reinterpret_cast<const uint8_t*>(bytes->data()), bytes->size()})), it->path(), entries[i].name);
+        // Folder by folder, the nearest first: one that cannot be read is left out and the search goes on beside it
+        // (a recursive iterator ends at its first error).
+        std::deque<std::pair<std::filesystem::path, int>> folders{{root, 0}};
+        while (!folders.empty()) {
+            const auto [folder, level] = std::move(folders.front());
+            folders.pop_front();
+            std::error_code unread;
+            for (std::filesystem::directory_iterator it(folder, std::filesystem::directory_options::skip_permission_denied, unread), end; !unread && it != end; it.increment(unread)) {
+                if (stop()) { result.stopped = true; return result; }
+                if (++seen % 500 == 0 && progress) progress(seen);
+                std::error_code kind;
+                if (it->is_symlink(kind)) continue;
+#ifdef _MSC_VER
+                if (it->symlink_status(kind).type() == std::filesystem::file_type::junction) continue;
+#endif
+                const auto name = ascii_text::lower(text_encoding::utf8Lenient(it->path().filename().wstring()));
+                if (it->is_directory(kind)) {
+                    if (level < depth && !name.starts_with(".") && !name.ends_with(".app") && name != "node_modules" && visited.insert(pathKey(it->path())).second)
+                        folders.emplace_back(it->path(), level + 1);
+                    continue;
+                }
+                if (!it->is_regular_file(kind)) continue;
+                const auto size = it->file_size(kind);
+                if (kind) continue;
+                if (name.ends_with(".pup")) { if (!firmwareSystem(it->path()).empty()) result.firmware.push_back(it->path()); continue; }
+                if (sizes.contains(size)) take(identify(hashing::fileHex(hashing::Algorithm::md5, it->path(), cancelled)), it->path(), {});
+                else if (name.ends_with(".zip") && size < 1024ull * 1024 * 1024) { // A pack of them.
+                    zip_archive::Reader zip;
+                    if (!zip.open(it->path())) continue;
+                    const auto& entries = zip.entries();
+                    for (size_t i = 0; i < entries.size() && i < 20000 && !stop(); ++i) {
+                        if (entries[i].folder || !sizes.contains(entries[i].size)) continue;
+                        if (const auto bytes = zip.read(entries[i].name, 16u << 20))
+                            take(identify(hashing::bytesHex(hashing::Algorithm::md5, {reinterpret_cast<const uint8_t*>(bytes->data()), bytes->size()})), it->path(), entries[i].name);
+                    }
                 }
             }
         }

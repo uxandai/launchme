@@ -2,6 +2,7 @@
 #include "renderer_internal.hpp"
 #include "desktop_view.hpp"
 #include "friends_layout.hpp"
+#include "ui_motion.hpp"
 #include <optional>
 #include <d2d1helper.h>
 #include <algorithm>
@@ -313,7 +314,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
             const float step_dt = std::clamp(elapsed_ - store_search_at_, 0.001f, 0.05f);
             store_search_at_ = elapsed_;
             const float target = want_search ? 1.0f : 0.0f;
-            store_search_progress_ += (target - store_search_progress_) * (1.0f - std::exp(-step_dt * 14.0f));
+            store_search_progress_ += (target - store_search_progress_) * ui_motion::share(step_dt, 14.0f);
             if (std::abs(target - store_search_progress_) < 0.004f) store_search_progress_ = target;
             else ui_animating_ = true;
         }
@@ -339,7 +340,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
         } else {
             const float step_dt = std::clamp(elapsed_ - plugin_scroll_at_, 0.001f, 0.05f);
             plugin_scroll_at_ = elapsed_;
-            plugin_scroll_smooth_ += (page.scroll - plugin_scroll_smooth_) * (1.0f - std::exp(-step_dt * 15.0f));
+            plugin_scroll_smooth_ += (page.scroll - plugin_scroll_smooth_) * ui_motion::share(step_dt, 15.0f);
             if (std::abs(page.scroll - plugin_scroll_smooth_) < 0.35f) plugin_scroll_smooth_ = page.scroll;
             else ui_animating_ = true;
         }

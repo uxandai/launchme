@@ -26,7 +26,7 @@ enum class Category { appearance, library, emulation, saves, media, audio, contr
 // Linux: Zgodność (compat) after Emulacja: Proton and Wine, their prefixes and Windows games' options.
 enum class Category { appearance, library, emulation, saves, compat, media, audio, controllers, plugins, companion, profiles, system };
 #endif
-enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, glass_colour, glass_colour_level, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
+enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour, glass_colour_level, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_free_games, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
                 ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, dualsense_game_light, focus_spring, flix_size,
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, plugin_shop, plugin_notices, plugin_offer_install, plugin_open_page, pc_connect, pc_client, pc_refresh, pc_excluded, store_install_folder, store_install_reset, steam_sync, steam_cef_bridge,
@@ -80,7 +80,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // Opcje układu: the default home's facts under the logo.
                    shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, mist_summary, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, blades_shape, blades_art,
                    blades_library, blades_stores, blades_downloads, blades_shots, blades_glance, blades_assistant, blades_music, blades_achievements, blades_longest, blades_gallery, blades_phone,
-                   strips_slanted, showcase_ground, showcase_letters, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
+                   strips_slanted, showcase_ground, showcase_letters, showcase_colour, showcase_order, showcase_across, showcase_timeline, showcase_consoles, showcase_pack, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // System → Funkcje: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
                    store_hub,
                    // Towarzyszka → Gdzie mieszkają: one city for all of them, and the chosen one's own.
@@ -182,7 +182,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // XMB → Platforma jako logo i opcje w stylu PS3; Metro → Tytuł w rogu.
                    xmb_platform_badge, xmb_landscape, xmb_recent_icon, xmb_favorites_icon, xmb_title_glow, xmb_icons_only, metro_title_corner,
                    // Okna i podpowiedzi → Wygląd podpowiedzi (AppSettings::hint_style).
-                   hint_style, hint_colors, hints_clean, box_scans,
+                   hint_style, hint_size, hint_colors, hints_clean, box_scans,
                    // Interfejs → Kolory: Tryb TV's and the window's (AppSettings::tv_scheme / desktop_scheme).
                    tv_scheme, desktop_scheme,
                    tv_corners, desktop_corners, // Rounded or square (AppSettings::tv_square / desktop_square).
@@ -265,6 +265,7 @@ enum class Page {
     // Biblioteka → Emulacja: the ROM folder, the emulators and the console row; one system (key: its folder).
     emulation, emulation_system,
     phone, // Asystent → Telefon: launchme in the phone's browser.
+    companion, // Asystent → Asystent AI: the companion's switch, look, chat, services and memory.
     achievements, // System → Osiągnięcia: the card over a game, by where they are earned, and the lasting copy.
     romm, // Emulacja → Serwer RomM: the player's own ROM server.
     fps_limiter, // Funkcje -> FPS i limiter: the widget, its graph, the frame limiter and the limits of single games.
@@ -303,7 +304,12 @@ inline std::wstring companionImportHelp() {
 // Polish keys: draw them through tr(). Indexed like AppSettings::HomeLayout.
 inline constexpr std::array<const wchar_t*, 10> home_layouts{L"Mist", L"XMB", L"Flix", L"Metro", L"PSFive", L"Snitch", L"Blades", L"Glassy", L"Strips", trKey(L"Gablota")};
 // Gablota's ground and letters, indexed like AppSettings::ShowcaseGround and ShowcaseLetters.
-inline constexpr std::array<const wchar_t*, 5> showcase_grounds{trKey(L"Noc"), trKey(L"Kolor pudełka"), trKey(L"Papier"), trKey(L"Tapeta"), trKey(L"Tło gry")};
+inline constexpr std::array<const wchar_t*, 6> showcase_grounds{trKey(L"Noc"), trKey(L"Kolor pudełka"), trKey(L"Papier"), trKey(L"Tapeta"), trKey(L"Tło gry"), trKey(L"Jednolite")};
+// AppSettings::ShowcaseColour; the first and the last are not of one colour: 0 here.
+inline constexpr std::array<const wchar_t*, 6> showcase_colours{trKey(L"Z pudełka"), trKey(L"Muzeum"), trKey(L"Piasek"), trKey(L"Granat"), trKey(L"Grafit"), trKey(L"Akcent")};
+inline constexpr std::array<uint32_t, 6> showcase_colour_values{0, 0xDDE4DC, 0xEFE6D3, 0x16243B, 0x18191C, 0};
+inline constexpr std::array<const wchar_t*, 3> showcase_orders{trKey(L"Zwykła"), trKey(L"Od najstarszych"), trKey(L"Od najnowszych")};
+inline constexpr std::array<const wchar_t*, 2> showcase_ways{trKey(L"Pionowo"), trKey(L"Poziomo")};
 inline constexpr std::array<const wchar_t*, 2> showcase_letters{trKey(L"Cienkie"), trKey(L"Grube")};
 inline constexpr std::array<const wchar_t*, 3> blade_shapes{trKey(L"Klasyczny"), trKey(L"Łuk gładki"), trKey(L"Prosty")};
 inline constexpr std::array<const wchar_t*, 3> blade_arts{trKey(L"Plakaty"), trKey(L"Kwadraty"), trKey(L"Poziome")};
@@ -386,7 +392,6 @@ inline constexpr std::array<uint32_t, 9> glass_colours{0, 0x3B82F6, 0x22C3D6, 0x
 inline constexpr std::array<const wchar_t*, 9> glass_colour_names{
     trKey(L"Bez odcienia"), trKey(L"Niebieski"), trKey(L"Turkusowy"), trKey(L"Miętowy"), trKey(L"Fioletowy"), trKey(L"Różowy"), trKey(L"Czerwony"),
     trKey(L"Pomarańczowy"), trKey(L"Złoty")};
-inline constexpr std::array<const wchar_t*, 2> panel_sides{trKey(L"Przy krawędzi"), trKey(L"Od środka")}; // AppSettings::panel_icons_left.
 inline constexpr std::array<uint32_t, 8> button_colors{0xF5F5F5, 0, 0x0070D1, 0x52B043, 0xE60012, 0x34BEED, 0x8E6CFF, 0xFF8A2A};
 inline constexpr std::array<const wchar_t*, 8> button_color_names{
     trKey(L"Biały (domyślny)"), trKey(L"Jak akcent interfejsu"), L"PlayStation Blue", L"Xbox Green", L"Switch Red", L"Wii Blue",
@@ -429,7 +434,8 @@ inline constexpr std::array<const wchar_t*, 5> exit_styles{trKey(L"Brak"), trKey
 inline constexpr std::array<const wchar_t*, 3> tv_text_sizes{trKey(L"Zwykły"), trKey(L"Duży"), trKey(L"Bardzo duży")}; // AppSettings::tv_text.
 inline constexpr std::array<const wchar_t*, 6> launch_centres{trKey(L"Logo"), trKey(L"Plakat"), trKey(L"Kwadratowa okładka"),
     trKey(L"Płyta lub kartridż"), trKey(L"Nazwa"), trKey(L"Samo tło")}; // AppSettings::LaunchCentre.
-inline constexpr std::array<const wchar_t*, 2> hint_styles{trKey(L"Szklane"), trKey(L"Białe")}; // AppSettings::HintStyle.
+inline constexpr std::array<const wchar_t*, 5> hint_styles{trKey(L"Szklane"), trKey(L"Białe"), trKey(L"Mocne kolory"), trKey(L"Kolorowy obrys"), trKey(L"Muzealne")}; // AppSettings::HintStyle.
+inline constexpr std::array<const wchar_t*, 3> hint_sizes{trKey(L"Zwykłe"), trKey(L"Większe"), trKey(L"Największe")}; // AppSettings::hint_size.
 inline constexpr std::array<const wchar_t*, 3> tile_entrances{trKey(L"Powiększanie po kolei"), trKey(L"Wysuwanie z dołu"), trKey(L"Bez animacji")};
 // Indexed like AppSettings::FocusGap.
 inline constexpr std::array<const wchar_t*, 3> focus_gaps{trKey(L"Brak"), trKey(L"Obrys odsunięty na zewnątrz"), trKey(L"Grafika odsunięta do środka")};
@@ -526,6 +532,8 @@ struct Tile {
     int choice = 0;
     devices::ReportTiming timing;
 };
+// A big tile with a picture at its left, what is chosen in a pill and one button (Renderer::drawFeaturedTile).
+enum class Featured { none, studio, companion, phone };
 struct Row {
     Id id;
     Control control;
@@ -559,6 +567,11 @@ struct Row {
     std::wstring badge;
     std::string reset;
     bool badge_danger = false; // Destructive pill button (red tint + trash glyph: Odinstaluj / Usuń pliki).
+    bool to_trash = false;     // badge_danger: the files go to the Recycle Bin, nothing is uninstalled.
+    // Control::action whose button removes something: the same red bin, and a red "Potwierdź" in its place once
+    // pressed (Launcher::settingsRemoves).
+    bool removes = false;
+    Featured featured = Featured::none;
     std::wstring logo; // Emulacja's systems: their logo's file in assets/systems (src/library/system_logos.hpp).
     std::string app;    // Aplikacje: the app whose mark stands before its name (src/library/app_marks.hpp; its id or its name).
     std::string avatar; // Profile: the person's picture (res/avatars, without ".png").
@@ -791,9 +804,10 @@ struct Layout {
     static bool tall(Control control) { return control == Control::layout || control == Control::avatar || control == Control::pictures || tiled(control); }
     // One more line of a description (Row::lines) beyond the two every row has room for.
     static constexpr float description_line = 22;
+    static constexpr float featured_height = 184;
     // focused: a dense row (Row::dense) shows its description only then.
     static float rowHeightOf(const Row& row, bool focused = true) {
-        if (row.id == Id::theme_studio) return 184.0f;
+        if (row.featured != Featured::none) return featured_height;
         if (tall(row.control)) return tallHeight(row.control);
         if (row.dense && !focused) return compact_height;
         return row.lines > 2 ? row_height + (row.lines - 2) * description_line : row_height;
@@ -801,6 +815,8 @@ struct Layout {
     // A row's badge (Row::badge), before its controls; a button when the row has Row::reset.
     static bool isIconBadge(const Row& item) { return item.badge_danger && item.badge == L"\uE74D"; }
     static bool hasDangerBadge(const Row& item) { return item.badge_danger && !item.reset.empty() && !item.badge.empty(); }
+    static bool removeAsked(const Row& item) { return item.removes && item.value == tr(L"Potwierdź"); }
+    static constexpr float bin_width = 48, confirm_width = 156; // A bin, and "Potwierdź" in its place.
     Rect badge(int index, float scroll, Control control) const {
         const auto r = row(index, scroll);
         const float y = middle(r), right = controlsLeft(control) - (control == Control::toggle ? 12.0f : 16.0f);
@@ -810,7 +826,7 @@ struct Layout {
         if (item.badge_danger) {
             const auto r = row(index, scroll);
             const float y = middle(r), right = r.right - 24.0f;
-            const float w = isIconBadge(item) ? 48.0f : 156.0f;
+            const float w = isIconBadge(item) ? bin_width : confirm_width;
             return {right - w, y - 22.0f, right, y + 22.0f};
         }
         return badge(index, scroll, item.control);
@@ -945,11 +961,12 @@ struct Layout {
             return {right - 156.0f, b.top, right, b.bottom};
         }
         auto r = actionButton(index, scroll);
+        if (item.removes) { r.left = r.right - (removeAsked(item) ? confirm_width : bin_width); return r; }
         r.left = r.right - actionWidth(item); // A longer value gets a wider button, as far as a choice's field.
         return r;
     }
     // "Odinstaluj" at the end of a plugin's row moves the rest of its controls to the left.
-    static float dangerRoom(const Row& item) { return hasDangerBadge(item) ? (isIconBadge(item) ? 48.0f : 156.0f) + 12.0f : 0.0f; }
+    static float dangerRoom(const Row& item) { return hasDangerBadge(item) ? (isIconBadge(item) ? bin_width : confirm_width) + 12.0f : 0.0f; }
     static constexpr float options_controls = 324; // A switch with its word and the options' button, from the row's right edge.
     Rect pluginCog(int index, float scroll, const Row& item) const {
         const auto r = row(index, scroll);

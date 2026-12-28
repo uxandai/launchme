@@ -5,6 +5,7 @@
 #include "launcher.hpp"
 #include "../artwork/platform_logo.hpp"
 #include "../platform/ascii_text.hpp"
+#include "../ui/ui_motion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,8 +15,8 @@
 #include <vector>
 
 // The share of the remaining way an animation covers in seconds at speed (per second):
-// exponential easing that never overshoots, frame-rate independent.
-inline float ease(float seconds, float speed) { return 1.0f - std::exp(-seconds * speed); }
+// exponential easing that never overshoots, frame-rate independent; all of it with Mniej ruchu.
+inline float ease(float seconds, float speed) { return ui_motion::share(seconds, speed); }
 
 // The identity of a settings row's switch for its animation (Launcher::settings_toggles_): the row,
 // its game or folder, its plugin setting, its store and its choice. Hashed, not a string built for

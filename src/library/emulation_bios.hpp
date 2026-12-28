@@ -54,7 +54,7 @@ struct Owned {
     std::filesystem::path file; // The file itself, or the .zip it is in.
     std::string entry;          // Its name in the .zip; empty: the file.
 };
-struct Search { std::vector<Owned> files; std::vector<std::filesystem::path> firmware; bool stopped = false; }; // firmware: PS3 and Vita .PUP files.
+struct Search { std::vector<Owned> files; std::vector<std::filesystem::path> firmware; bool stopped = false; size_t seen = 0; }; // firmware: PS3 and Vita .PUP files.
 Search search(const std::vector<std::filesystem::path>& roots, const std::function<bool()>& cancelled, const std::function<void(size_t seen)>& progress = {});
 // "ps3" or "psvita" for one of Sony's update files (its first bytes and size); empty: something else.
 std::string firmwareSystem(const std::filesystem::path& file);

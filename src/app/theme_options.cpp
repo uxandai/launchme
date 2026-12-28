@@ -67,6 +67,13 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::blades_shape: return trKey(L"Klasyczne z łukiem w środku, gładki łuk albo proste.");
     case Id::blades_art: return trKey(L"Plakaty, kwadraty albo poziome kafle na stronach gier.");
     case Id::showcase_ground: return trKey(L"Za pudełkiem i tytułem. Tło gry pokazuje też jej wideo.");
+    case Id::box_scans: return trKey(L"Prawdziwy przód, tył i grzbiet gier w Gablocie i w widokach z pudełkiem 3D. Pobiera listę (3 MB), a potem skany oglądanych gier.");
+    case Id::showcase_colour: return trKey(L"Jeden kolor bez cieni i ziarna. „Z pudełka” zmienia się z każdą grą.");
+    case Id::showcase_order: return trKey(L"Po dacie premiery gier i konsol. „Ostatnio grane” zostaje w kolejności grania.");
+    case Id::showcase_across: return trKey(L"Poziomo: gry i daty na osi u dołu, zmieniasz je w lewo i w prawo.");
+    case Id::showcase_timeline: return trKey(L"Cienka linia przy nazwach z rokiem każdej premiery. Gry jednej konsoli zaczynają się od jej własnej.");
+    case Id::showcase_consoles: return trKey(L"Zamiast logo tam, gdzie jest model. Obracasz je prawą gałką albo myszą. Autorzy modeli: README.");
+    case Id::showcase_pack: return trKey(L"Zamiast logo na kaflach konsol. Pobierane z GitHuba. Autorzy modeli: CREDITS.txt w paczce.");
     case Id::showcase_letters: return trKey(L"Cienkie są małe, jak w menu rajdówek sprzed lat.");
     case Id::glassy_dim: case Id::psfive_dim: return trKey(L"Ciemniejszy obraz tła zaznaczonej gry. 0%: tak jak dotąd.");
     case Id::glassy_tint: return trKey(L"Ciemne, neutralne albo w odcieniu okładki.");
@@ -123,12 +130,12 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::details_mode: return trKey(L"Strona gry na całym ekranie albo w oknie nad ekranem głównym.");
     case Id::menu_dialog: return trKey(L"Gdzie pojawiają się opcje gry w trybie TV.");
     case Id::theme_hints_preset: return trKey(L"Przyciski w prawym dolnym rogu. Automatycznie: symbole aktywnego pada.");
-    case Id::hint_style: return trKey(L"Wygląd klawiszy i przycisków pada: szklane albo białe.");
+    case Id::hint_style: return trKey(L"Wygląd klawiszy i przycisków pada. Muzealne są cienkie, w kształcie prawdziwych przycisków.");
+    case Id::hint_size: return trKey(L"Podpowiedzi w prawym dolnym rogu ekranu.");
     case Id::show_battery: case Id::show_wifi: return trKey(L"W pasku podpowiedzi na ekranie głównym.");
     case Id::search_look: return trKey(L"Lista z podglądem albo duże okładki na całej szerokości.");
     case Id::panel_borders: return trKey(L"Wokół okien, menu i przewodnika.");
     case Id::panel_mode: return trKey(L"Dolny pasek i widżety osobno albo wszystko w jednym panelu z boku.");
-    case Id::panel_side: return trKey(L"Rząd ikon panelu: przy krawędzi ekranu albo od środka.");
     case Id::overlay_style: return trKey(L"Kółka albo szklany pasek z FPS. Tak samo wygląda nakładka w grze.");
     case Id::quick_bar_fold: return trKey(L"Powyżej sześciu ikon pozostałe są pod „Więcej”.");
 #ifdef _WIN32
@@ -255,8 +262,20 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
             cards(Id::blades_shape, Look::place, L"Kształt zakładek", static_cast<int>(s.blade_shape), names(blade_shapes, blade_shapes.size()));
             cards(Id::blades_art, Look::place, L"Kształt grafik", static_cast<int>(s.blades_art), names(blade_arts, blade_arts.size()));
         } else if (s.home_layout == HomeLayout::showcase) {
-            cards(Id::showcase_ground, Look::place, L"Tło", static_cast<int>(s.showcase_ground), names(showcase_grounds, showcase_grounds.size()));
-            cards(Id::showcase_letters, Look::place, L"Litery", static_cast<int>(s.showcase_letters), names(showcase_letters, showcase_letters.size()));
+            cards(Id::showcase_across, Look::showcase, L"Kierunek", s.showcase_across ? 1 : 0, names(showcase_ways, showcase_ways.size()));
+            cards(Id::showcase_order, Look::showcase, L"Kolejność", static_cast<int>(s.showcase_order), names(showcase_orders, showcase_orders.size()));
+            if (!s.showcase_across) toggle(Id::showcase_timeline, L"Oś czasu", s.showcase_timeline);
+            if (consolePackPresent()) toggle(Id::showcase_consoles, L"Konsole 3D", s.showcase_consoles);
+            else action(Id::showcase_pack, L"Konsole 3D", consolePackCaption());
+            toggle(Id::box_scans, L"Skany pudełek", s.box_scans);
+            cards(Id::showcase_ground, Look::showcase, L"Tło", static_cast<int>(s.showcase_ground), names(showcase_grounds, showcase_grounds.size()));
+            if (s.showcase_ground == AppSettings::ShowcaseGround::solid) {
+                std::vector<theme_ui::Card> list;
+                for (size_t i = 0; i < showcase_colours.size(); ++i)
+                    list.push_back({tr(showcase_colours[i]), i == 0 ? 0x8A4B3Cu : i + 1 == showcase_colours.size() ? s.ui_accent_rgb : showcase_colour_values[i]});
+                cards(Id::showcase_colour, Look::swatch, L"Kolor tła", static_cast<int>(s.showcase_colour), std::move(list));
+            }
+            cards(Id::showcase_letters, Look::showcase, L"Litery", static_cast<int>(s.showcase_letters), names(showcase_letters, showcase_letters.size()));
         } else if (s.home_layout == HomeLayout::glassy) {
             cards(Id::glassy_tint, Look::place, L"Odcień paneli", static_cast<int>(s.glassy_tint), names(glassy_tints, glassy_tints.size()));
             toggle(Id::glassy_large_tiles, L"Duże kafle", s.glassy_large_tiles);
@@ -443,8 +462,10 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
             options.back().section = tr(L"Podpowiedzi");
             if (s.input_hints) {
                 cards(Id::input_hints, Look::hint, L"Symbole pada", static_cast<int>(s.hint_glyphs), names(hint_glyph_styles, hint_glyph_styles.size()));
-                toggle(Id::hint_colors, L"Kolorowe przyciski pada", s.hint_colors);
                 cards(Id::hint_style, Look::hint, L"Wygląd podpowiedzi", static_cast<int>(s.hint_style), names(hint_styles, hint_styles.size()));
+                if (s.hint_style != AppSettings::HintStyle::solid && s.hint_style != AppSettings::HintStyle::outline) // Those are always in colour.
+                    toggle(Id::hint_colors, L"Kolorowe przyciski pada", s.hint_colors);
+                cards(Id::hint_size, Look::text_size, L"Rozmiar podpowiedzi", s.hint_size, names(hint_sizes, hint_sizes.size()));
             }
             if (device_battery_) {
                 toggle(Id::show_battery, L"Stan baterii", s.show_battery);
@@ -476,9 +497,7 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
     }
     case theme_ui::Tab::bar: // Panel: mode picker + Guide overlay on top; individual bottom-bar toggles tucked under fold.
         cards(Id::panel_mode, Look::panel, L"Pasek i widżety", s.panel_combined ? 1 : 0, {{tr(L"Osobno")}, {tr(L"Razem w panelu")}});
-        if (s.panel_combined)
-            cards(Id::panel_side, Look::place, L"Ikony panelu", s.panel_icons_left ? 1 : 0, names(panel_sides, panel_sides.size()));
-        else {
+        if (!s.panel_combined) {
             cards(Id::overlay_style, Look::overlay, L"Styl paska", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
             toggle(Id::quick_bar_fold, L"Zwijaj dolny pasek", s.quick_bar_fold);
         }
@@ -506,7 +525,7 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
         }
         resetRow(L"Przywróć ustawienia panelu");
         break;
-    case theme_ui::Tab::audio: {
+    case theme_ui::Tab::audio: { // How it sounds; the volumes and moments are in Ustawienia → Dźwięk.
         if (!categoryOpen(static_cast<int>(settings_ui::Category::audio))) break;
         std::vector<theme_ui::Card> sounds;
         for (const auto id : ui_sound_choices) sounds.push_back({tr(ui_sounds[id].name)});
@@ -517,12 +536,6 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
         }
         cards(Id::ui_sound, Look::waveform, L"Zestaw dźwięków", current, std::move(sounds));
         options.back().section = tr(L"Dźwięki interfejsu");
-        action(Id::sound_themes, L"Motywy AudioLoadera", L"DeckThemes");
-        options.back().note = tr(L"Zestawy graczy z deckthemes.com.");
-        if (s.ui_sound != ui_sound_none) {
-            slider(Id::ui_volume, L"Głośność interfejsu", s.ui_volume / 100.f, percent(s.ui_volume / 100.f));
-            toggle(Id::ui_muted, L"Wycisz", s.ui_muted);
-        }
         std::vector<theme_ui::Card> tracks;
         for (const auto& track : music_themes) tracks.push_back({tr(track.name)});
         int selected = s.music_theme;
@@ -538,16 +551,6 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
         cards(Id::music_theme, Look::waveform, L"Motyw muzyczny", selected, std::move(tracks));
         options.back().section = tr(L"Muzyka w tle");
         action(Id::theme_music_file, L"Wybierz plik muzyki", tr(L"Własny plik…"));
-        slider(Id::music, L"Muzyka w tle", s.music_volume / .4f, percent(s.music_volume));
-        if (s.ui_sound != ui_sound_none) fold(L"Zaawansowane", L"Kiedy słychać dźwięki interfejsu", adv);
-        if (s.ui_sound != ui_sound_none && adv) {
-            toggle(Id::ui_sound_moves, L"Przejście między elementami", s.ui_sound_moves);
-            toggle(Id::ui_sound_menus, L"Otwieranie menu i powrót", s.ui_sound_menus);
-            toggle(Id::ui_sound_launch, L"Uruchomienie gry", s.ui_sound_launch);
-            toggle(Id::ui_sound_keys, L"Klawiatura ekranowa", s.ui_sound_keys);
-            toggle(Id::ui_sound_jingles, L"Start i wyłączenie", s.ui_sound_jingles);
-            toggle(Id::toast_sound, L"Powiadomienia", s.toast_sound != 0);
-        }
         resetRow(L"Przywróć ustawienia dźwięku");
         break;
     }
@@ -651,6 +654,7 @@ void Launcher::themeResetTab() {
         s.hint_glyphs = defaults.hint_glyphs;
         s.hint_colors = defaults.hint_colors;
         s.hint_style = defaults.hint_style;
+        s.hint_size = defaults.hint_size;
         s.show_battery = defaults.show_battery;
         s.show_wifi = defaults.show_wifi;
         device_status_at_ = 0;
@@ -667,7 +671,6 @@ void Launcher::themeResetTab() {
         s.crt_phosphor = defaults.crt_phosphor;
     } else if (tab == theme_ui::Tab::bar) {
         s.panel_combined = defaults.panel_combined;
-        s.panel_icons_left = defaults.panel_icons_left;
         s.handheld_panel = false;
         s.overlay_style = defaults.overlay_style;
         s.quick_bar_fold = defaults.quick_bar_fold;
@@ -693,22 +696,12 @@ void Launcher::themeResetTab() {
     } else if (tab == theme_ui::Tab::audio) {
         s.ui_sound = defaults.ui_sound;
         s.ui_sound_pack.clear();
-        s.ui_volume = defaults.ui_volume;
-        s.ui_muted = defaults.ui_muted;
-        s.ui_sound_moves = defaults.ui_sound_moves;
-        s.ui_sound_menus = defaults.ui_sound_menus;
-        s.ui_sound_launch = defaults.ui_sound_launch;
-        s.ui_sound_keys = defaults.ui_sound_keys;
-        s.ui_sound_jingles = defaults.ui_sound_jingles;
-        s.toast_sound = defaults.toast_sound;
-        s.music_volume = defaults.music_volume;
         s.music_theme = defaults.music_theme;
         s.music_file.clear();
         s.music_path.clear();
         applyUiSounds();
         requestMusic();
         requestSound(SoundCue::navigation, s.ui_sound, true);
-        requestSound(SoundCue::toast, s.toast_sound, false);
     } else layout_options::reset(s);
     if (reduced) setLessMotion(true);
 }

@@ -9,6 +9,7 @@
 #include "launcher.hpp"
 #include "../ui/details_modal.hpp"
 #include "../ui/game_details_layout.hpp"
+#include "../ui/ui_motion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -192,7 +193,7 @@ void Launcher::tickDetailsMedia(float dt, bool& needs_paint) {
     if (detailsMediaFocused() && !focused_item) { detail_action_ = 0; focused_item = layout.find(all, 0); }
     const auto ease = [&](float& value, float wanted, float rate) {
         const float before = value;
-        if (std::abs(wanted - value) > 0.3f) { value += (wanted - value) * (1.0f - std::exp(-dt * rate)); needs_paint = true; }
+        if (std::abs(wanted - value) > 0.3f) { value += (wanted - value) * ui_motion::share(dt, rate); needs_paint = true; }
         else value = wanted;
         return value - before;
     };

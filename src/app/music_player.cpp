@@ -1942,7 +1942,7 @@ void Launcher::tickMusicPlayer(float dt, bool& needs_paint, bool& decorative) {
     if (window_visible && musicPlayerOpen()) {
         auto easeScroll = [&](float& val, float target) {
             const float d = target - val;
-            if (std::abs(d) > 0.4f) { val += d * (1.0f - std::exp(-dt * 18.0f)); needs_paint = true; }
+            if (std::abs(d) > 0.4f) { val += d * ui_motion::share(dt, 18.0f); needs_paint = true; }
             else val = target;
         };
         easeScroll(music_.catalog_scroll, music_.catalog_scroll_target);
@@ -1962,11 +1962,11 @@ void Launcher::tickMusicPlayer(float dt, bool& needs_paint, bool& decorative) {
             needs_paint = true;
         }
         if (music_.view_fade < 1.0f) {
-            music_.view_fade = std::min(1.0f, music_.view_fade + dt / 0.16f);
+            music_.view_fade = std::min(1.0f, music_.view_fade + ui_motion::part(dt, 0.16f));
             needs_paint = true;
         }
         if (music_.backdrop_fade < 1.0f) {
-            music_.backdrop_fade = std::min(1.0f, music_.backdrop_fade + dt / 0.26f);
+            music_.backdrop_fade = std::min(1.0f, music_.backdrop_fade + ui_motion::part(dt, 0.26f));
             if (music_.backdrop_fade >= 1.0f) music_.prev_backdrop_slot = -1;
             needs_paint = true;
         }

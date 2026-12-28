@@ -26,13 +26,13 @@ void copyAudio(const AppSettings& from, AppSettings& to) {
     X(home_layout) X(font_family) X(cover_accent_rgb) X(ui_accent_rgb) X(button_rgb) X(button_idle) \
     X(glow_level) X(glow_pulse) X(glow_trace) X(cover_art_glow) X(glass_sweep) X(focus_spring) X(focus_gap) X(background_grid) \
     X(background_grid_style) X(tile_shape) X(tile_entrance) X(console_colors) X(panel_borders) \
-    X(screen_transitions) X(screen_bend) X(glass) X(glass_rgb) X(glass_rgb_level) X(panel_combined) X(details_window) X(panel_icons_left) X(settings_icons_top) X(hint_style) X(hint_colors) X(hint_glyphs) X(input_hints) X(hints_clean) X(tv_scheme) X(tv_square) X(menu_dialog) X(menu_side) X(search_art) X(search_look) X(home_tiles) X(home_top) X(home_inside) X(add_game_tile) \
+    X(screen_transitions) X(screen_bend) X(glass) X(glass_rgb) X(glass_rgb_level) X(panel_combined) X(details_window) X(settings_icons_top) X(hint_style) X(hint_size) X(hint_colors) X(hint_glyphs) X(input_hints) X(hints_clean) X(tv_scheme) X(tv_square) X(menu_dialog) X(menu_side) X(search_art) X(search_look) X(home_tiles) X(home_top) X(home_inside) X(add_game_tile) \
     X(show_categories) X(shelves_posters) X(shelves_steam) X(shelves_category_all) X(shelves_hero_facts) X(shelves_size) X(shelves_lift) X(shelves_logo_center) \
     X(mist_top) X(mist_expand) X(mist_text) X(mist_compact) X(mist_summary) X(xmb_text) X(xmb_lower) X(xmb_compact) X(xmb_hide_meta) X(psfive_text) X(psfive_lower) X(psfive_compact) X(psfive_hide_meta) X(blade_shape) X(blades_art) X(blades_categories) X(blades_library) X(blades_stores) X(blades_downloads) X(blades_shots) X(blades_glance) X(blades_assistant) X(blades_music) X(blades_achievements) X(blades_longest) X(blades_gallery) X(blades_phone) X(strips_slanted) X(album_slanted) X(psfive_summary) \
     X(xmb_posters) X(xmb_landscape) X(xmb_recent_icon) X(xmb_favorites_icon) X(xmb_title_glow) X(xmb_icons_only) X(xmb_size) \
     X(flix_size) X(flix_category_all) X(flix_category_tabs) X(flix_rail) \
     X(metro_category_tabs) X(xmb_platform_badge) X(metro_title_corner) X(metro_3d) X(metro_light) X(snitch_colour_icons) \
-    X(showcase_ground) X(showcase_letters) X(glassy_dim) X(glassy_tint) X(glassy_large_tiles) X(glassy_title) X(glassy_list_meta) X(glassy_visualizer) X(glassy_video) X(glassy_clock) X(psfive_size) X(psfive_clock) X(psfive_dim) X(psfive_details) \
+    X(showcase_ground) X(showcase_letters) X(showcase_colour) X(showcase_order) X(showcase_across) X(showcase_timeline) X(glassy_dim) X(glassy_tint) X(glassy_large_tiles) X(glassy_title) X(glassy_list_meta) X(glassy_visualizer) X(glassy_video) X(glassy_clock) X(psfive_size) X(psfive_clock) X(psfive_dim) X(psfive_details) \
     X(psfive_category_tabs) X(home_tab_icons) X(wallpaper) X(wallpaper_file) X(wallpaper_id) X(wallpaper_snitch) \
     X(wallpaper_menus) X(wallpaper_artwork) X(wallpaper_tiles) X(wallpaper_upscale) \
     X(hide_home_game_background) X(hide_details_game_background) X(artwork_fit) X(artwork_zoom) X(artwork_clarity) X(backdrop_fade) \

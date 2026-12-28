@@ -65,7 +65,6 @@ std::shared_ptr<const std::vector<uint8_t>> steamIcon(const std::wstring& icon, 
 // it is copied (GDI), shrunk by `shrink` and box-blurred three times (close to a Gaussian); drawn
 // stretched back, the shrink adds its own softness. Small: a few hundred thousand pixels at most.
 constexpr int shrink = 4, blur_radius = 3;
-constexpr uint64_t capture_ms = 50; // At most this often while the card is shown.
 
 struct Frost {
     std::vector<uint8_t> pixels; // BGRA, opaque.
@@ -151,7 +150,6 @@ Frost frostScreen(const RECT& area) {
 #ifdef _WIN32
 void Launcher::captureToastBackdrop() {
     auto frost = frostScreen(toast_backdrop_rect_);
-    toast_captured_at_ = GetTickCount64();
     if (frost.pixels.empty()) { toast_backdrop_.reset(); return; }
     toast_backdrop_width_ = static_cast<uint32_t>(frost.width);
     toast_backdrop_height_ = static_cast<uint32_t>(frost.height);
@@ -334,8 +332,7 @@ void Launcher::showNextAchievementToast() {
         }
         toast_window_ = std::move(window);
         toast_window_->appearance(settings_);
-        // Kept out of screen copies (Windows 10 2004+): the glass may copy what is under it while shown.
-        toast_live_backdrop_ = SetWindowDisplayAffinity(toast_window_->handle(), 0x11 /* WDA_EXCLUDEFROMCAPTURE */) != FALSE;
+        // Never kept out of screen copies (WDA_EXCLUDEFROMCAPTURE): Moonlight, recordings and screenshots show the card too.
     }
     toast_current_ = std::move(achievement_toasts_.front());
     achievement_toasts_.pop_front();
@@ -401,11 +398,8 @@ LRESULT Launcher::toastMessage(HWND window, UINT message, WPARAM wparam, LPARAM 
             toast_visible_ = false;
             showNextAchievementToast();
         } else {
-            // The game moves under the glass: copied again now and then (only when the card's own
-            // window stays out of the copy).
-            const bool fresh = toast_live_backdrop_ && GetTickCount64() - toast_captured_at_ >= capture_ms;
-            if (fresh) captureToastBackdrop();
-            if (fresh || moving(elapsed, toast_current_.rare(), settings_.less_motion != 0)) toast_window_->invalidate();
+            // The glass keeps the picture from before the card came: a copy made now would hold the card itself.
+            if (moving(elapsed, toast_current_.rare(), settings_.less_motion != 0)) toast_window_->invalidate();
         }
         return 0;
     }

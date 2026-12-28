@@ -110,6 +110,8 @@ int LauncherUiTest::emulationSettings(HWND window) {
         app.buildSettingsRows();
         const auto key = text_encoding::utf8Lenient(second.wstring());
         if (!select(Id::emulation_folder_extra, key) || rowOf(Id::emulation_folder_extra, key)->value != tr(L"Usuń")) return 9996;
+        app.settingsActivate(); // Asks first.
+        if (rowOf(Id::emulation_folder_extra, key)->value != tr(L"Potwierdź") || !capture(L"emulation-folder-confirm.png")) return 9997;
         app.settingsActivate();
         if (app.settings_.emulation_roms_extra != std::vector<std::filesystem::path>{roms}) return 9997;
         if (!scanned() || app.rom_library_.size() != 3) return 9998;
@@ -117,7 +119,9 @@ int LauncherUiTest::emulationSettings(HWND window) {
         if (rowOf(Id::emulation_folder_extra)) return 9999;
     }
     settle();
-    if (!capture(L"emulation-page.png")) return 9957;
+    if (!capture(L"emulation-page.png") || !select(Id::emulation_setup)) return 9957;
+    settle();
+    if (!capture(L"emulation-page-top.png")) return 9957;
     if (!select(Id::emulation_system, "snes")) return 9957; // Down to the systems.
     settle();
     if (!capture(L"emulation-page-systems.png")) return 9957;

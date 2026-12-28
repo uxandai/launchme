@@ -216,8 +216,14 @@ void Launcher::emulationSettingsRows() {
         return;
     }
     // The page: the wizard, the console row, where emulated games come from, then the systems.
-    add({Id::emulation_setup, Control::action, tr(L"Konfiguracja emulacji"), tr(L"Emulatory, foldery i BIOS-y krok po kroku, także w układzie, który już masz."),
-        emu_setup_.plan ? tr(L"Pokaż postęp") : tr(L"Rozpocznij")});
+    {
+        const bool chosen = emulation_setup_ && !emulation_setup_->paths.roms.empty(); // A layout found or picked: it is changed, not begun.
+        Row setup{Id::emulation_setup, Control::action, tr(L"Konfiguracja emulacji"), tr(L"Emulatory, foldery i BIOS-y krok po kroku, także w układzie, który już masz."),
+                  emu_setup_.plan ? tr(L"Pokaż postęp") : chosen ? tr(L"Konfiguruj") : tr(L"Rozpocznij")};
+        // Whose layout it runs in; a folder picked or made here is Launchme's own.
+        if (chosen) setup.badge = emulation_setup_->paths.origin == L"manual" ? std::wstring(L"Launchme") : emulation_setup_->paths.origin;
+        add(std::move(setup));
+    }
     if (settings_.emulation_launch_intro)
         add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
                 tr(L"Własne pliki .mp4 nazwane jak konsola, np. switch.mp4 lub ps2.mp4."),

@@ -196,7 +196,7 @@ void Launcher::compatSettingsRows() {
             row.choice = -1;
             row.choices.push_back({tr(L"Ustaw jako domyślną"), 0, false, L"default"});
             if (!tool.path.empty()) row.choices.push_back({tr(L"Otwórz folder"), 0, false, L"folder"});
-            if (tool.removable) row.choices.push_back({compat_.confirm == "tool:" + tool.id ? tr(L"Potwierdź usunięcie") : tr(L"Usuń"), 0, false, L"remove"});
+            if (tool.removable) row.choices.push_back({compat_.confirm == "tool:" + tool.id ? tr(L"Potwierdź") : tr(L"Usuń"), 0, false, L"remove"});
             add(std::move(row));
         }
         bool components = false;
@@ -207,7 +207,7 @@ void Launcher::compatSettingsRows() {
             row.key = tool.id;
             row.choice = -1;
             if (!tool.path.empty()) row.choices.push_back({tr(L"Otwórz folder"), 0, false, L"folder"});
-            if (tool.removable) row.choices.push_back({compat_.confirm == "tool:" + tool.id ? tr(L"Potwierdź usunięcie") : tr(L"Usuń"), 0, false, L"remove"});
+            if (tool.removable) row.choices.push_back({compat_.confirm == "tool:" + tool.id ? tr(L"Potwierdź") : tr(L"Usuń"), 0, false, L"remove"});
             if (!row.choices.empty()) add(std::move(row));
         }
 #ifndef __APPLE__ // None of them are built for macOS: its Wine comes with Soju (Stores, Launchers).

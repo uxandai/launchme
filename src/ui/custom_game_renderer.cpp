@@ -797,7 +797,7 @@ void Renderer::drawCustomGameEditor() {
         desktopGlyph(0xE72B, x + 7, middle(r), 15, ink);
         fadingLine(name, x + 24, middle(r), width + 2, control_font, ink, ui.focus == Item::page_back);
     } else if (ui.editing()) // Only the entry goes; the game's file stays (red: it cannot be undone).
-        button(layout.button(Item::remove), ui.confirm_remove ? tr(L"Potwierdź usunięcie") : tr(L"Usuń z biblioteki"), true, true);
+        button(layout.button(Item::remove), ui.confirm_remove ? tr(L"Potwierdź") : tr(L"Usuń z biblioteki"), true, true);
     if (!ui.instantTab()) button(layout.button(Item::cancel), ui.flags ? tr(L"Cofnij zmiany") : tr(L"Anuluj"));
     button(layout.button(Item::save), ui.saved ? tr(L"Zapisane") : ui.flags ? tr(L"Gotowe") : tr(L"Zapisz"));
 

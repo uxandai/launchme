@@ -2,6 +2,7 @@
 #include "../ui/quick_menu.hpp"
 #include "../ui/friends_layout.hpp"
 #include "../platform/process_freeze.hpp"
+#include "../ui/ui_motion.hpp"
 #include <windowsx.h>
 #include <algorithm>
 #include <cmath>
@@ -56,7 +57,7 @@ void Launcher::configureGameOverlay() {
         else if (!guide && guide_timer_active_) { KillTimer(hwnd_, guide_timer); guide_timer_active_ = false; }
         if (guide || settings_.game_fps || settings_.fps_limiter) overlay_monitor_.start(work_);
     }
-    overlay_monitor_.configure(guide || settings_.game_fps || settings_.fps_limiter, settings_.game_fps, overlay_target_ ? overlay_target_->window : nullptr);
+    overlay_monitor_.configure(guide || settings_.game_fps || settings_.fps_limiter, settings_.game_fps || overlay_target_, overlay_target_ ? overlay_target_->window : nullptr);
     if (game_overlay_) game_overlay_->appearance(settings_);
     dashboard_tile_ = std::min(dashboard_tile_, dashboardTileCount() - 1);
     next_overlay_poll_ = 0;
@@ -231,6 +232,7 @@ void Launcher::tickGameOverlay(uint64_t now) {
     if (!gameOverlayOpen() || now <= overlay_tick_at_) return;
     const float seconds = static_cast<float>(now - overlay_tick_at_) / 1000;
     overlay_tick_at_ = now;
+    ui_motion::reduced = settings_.less_motion != 0;
     const float width = drawerViewport().width;
     const float x = overlay_fps_focus_ && overlayFpsCard() ? quick_menu::glass::fpsCenter(width) : quick_menu::guideCenter(width, overlay_selected_, overlayGlass());
     bool moved = overlay_motion_.step(seconds, overlay_closing_, friends_open_, x, !panelCombined());
@@ -315,9 +317,9 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
         SWP_NOZORDER | SWP_NOACTIVATE);
     overlay_motion_.open(quick_menu::guideCenter(drawerViewport().width, 0, overlayGlass()));
     updateGuideHotkey();
-    // The glass bar shows the game's FPS and its display's mode: measured while it is open, as the FPS widget does.
-    overlay_monitor_.configure(true, settings_.game_fps || overlayGlass(), target.window);
-    if (overlayGlass()) overlay_display_ = display_mode::query(target.window).value_or(display_mode::Info{});
+    // The glass bar and the game's page show its FPS and its display's mode: measured while they are open.
+    overlay_monitor_.configure(true, true, target.window);
+    overlay_display_ = display_mode::query(target.window).value_or(display_mode::Info{});
     bool shown = false;
     {
         struct Opening { bool& flag; Opening(bool& value) : flag(value) { flag = true; } ~Opening() { flag = false; } } opening{overlay_opening_};
@@ -394,6 +396,7 @@ void Launcher::overlayAccept() {
     if (overlay_fps_focus_ && overlayFpsCard()) { openHudMenu(); return; } // The FPS card: the in-game widget's options, as its widget's.
     const auto action = quick_menu::action(overlay_selected_, 0, true);
     if (action == quick_menu::Action::widgets) { openOverlayDrawer(); invalidateGameOverlay(); return; }
+    if (action == quick_menu::Action::game) { openOverlayDrawer(); openGamePage(true); invalidateGameOverlay(); return; }
     if (action == quick_menu::Action::close_game) { openGameCloseMenu(); return; }
     if (action == quick_menu::Action::switch_game) { openGameSwitcher(); return; }
     if (action == quick_menu::Action::power) { openPowerMenu(); invalidateGameOverlay(); return; }
@@ -418,7 +421,7 @@ void Launcher::pollOverlayReturn() {
     const auto target = *overlay_return_;
     // Guide opened again, the game is gone or another one starts: nothing to return to.
     if (gameOverlayOpen() || pending_launch_ || !game_sessions_.contains(target.key) || !overlay_backend_.valid(target)) { overlay_return_.reset(); return; }
-    if (screen_ != ScreenMode::shelves || settingsOpen() || devicesOpen()) return; // Still in it (or in a page it opened).
+    if (screen_ != ScreenMode::shelves || settingsOpen() || devicesOpen() || manual_.open) return; // Still in it (or in a page it opened).
     overlay_return_.reset();
     overlay_backend_.focus(target.window);
 }

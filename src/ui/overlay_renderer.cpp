@@ -18,6 +18,7 @@ bool Renderer::paintOverlay(const ViewContext& context) {
         drawGameSwitcher();
         drawDevicePopup();
         drawFriends();
+        drawHints();
         drawExitPrompt();
         drawNotification();
         const auto result = target_->EndDraw();

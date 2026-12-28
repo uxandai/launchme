@@ -350,7 +350,7 @@ void Launcher::rebuildCollectionDialog() {
         add(tr(L"Pokaż na ekranie głównym"), "@visible", {}, true, !settings_.hidden_collections.contains(collectionKey(account_, c)));
         add(tr(L"Przenieś wyżej"), "@up");
         add(tr(L"Przenieś niżej"), "@down");
-        if (localCollection(c)) add(ui.confirm ? tr(L"Potwierdź usunięcie") : tr(L"Usuń kolekcję"), "@delete");
+        if (localCollection(c)) add(ui.confirm ? tr(L"Potwierdź") : tr(L"Usuń kolekcję"), "@delete");
         else if (!pluginCollection(c)) add(ui.confirm ? tr(L"Potwierdź") : tr(L"Przywróć przypisania Steam"), "@reset");
     } else if (ui.page == Page::games) {
         ui.title = found->name;

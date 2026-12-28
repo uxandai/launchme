@@ -378,6 +378,7 @@ bool Launcher::saveCenterActivate(const Row& row) {
         showNotification(NotificationKind::download, tr(L"Zapisy"), tr(L"Folder danych emulatora: wykrywany automatycznie."), 0, {NoticeTarget::Action::temporary});
         saves_.located_key.clear();
         saveCenterLoad(true);
+        buildSettingsRows();
         audio_.context();
         return true;
     case Id::save_store_cloud:
@@ -396,9 +397,7 @@ bool Launcher::saveCenterActivate(const Row& row) {
         else openAurelia();
         return true;
     case Id::save_refresh:
-        saves_.located_key.clear();
-        saveCenterLoad(true);
-        audio_.context();
+        refreshAsked(row.id, row.source, [this] { saves_.located_key.clear(); saveCenterLoad(true); });
         return true;
     case Id::save_confirm:
         if (const auto* game = saveGame(row.key); game && saves_.check.key == row.key && !saves_.check.title.empty()) {
@@ -502,5 +501,6 @@ void Launcher::saveChooseEmulatorFolder(const std::string& key) {
         showNotification(NotificationKind::download, tr(L"Zapisy"), tr(L"Folder danych emulatora: ") + folder.wstring(), 0, {NoticeTarget::Action::temporary});
         saves_.located_key.clear();
         saveCenterLoad(true);
+        if (settingsOpen()) buildSettingsRows();
     });
 }

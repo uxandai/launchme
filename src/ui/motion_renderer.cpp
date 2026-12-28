@@ -1,6 +1,7 @@
 // Small motion every screen shares: the last frame fading out over the new one, buttons that light up and give way
 // under a press, switches whose knob slides, counts that roll. All of it by the clock; none of it holds input back.
 #include "renderer.hpp"
+#include "ui_motion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -96,7 +97,7 @@ float Renderer::smoothNumber(uint64_t key, float value) {
     if (!entry.last_frame || entry.last_frame + 2 < frame_seq_) entry.value = value;
     else if (std::abs(value - entry.value) <= std::abs(value) * 0.002f) entry.value = value;
     else {
-        entry.value += (value - entry.value) * (1 - std::exp(-std::clamp(std::chrono::duration<float>(now - entry.stamp).count(), 0.0f, 0.05f) * 14.0f));
+        entry.value += (value - entry.value) * ui_motion::share(std::clamp(std::chrono::duration<float>(now - entry.stamp).count(), 0.0f, 0.05f), 14.0f);
         ui_animating_ = true;
     }
     entry.stamp = now;

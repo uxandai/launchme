@@ -165,10 +165,10 @@ bool Launcher::musicCharacter(wchar_t ch) {
 
 bool Launcher::musicPad(int dx, int dy, bool accept, bool back, bool x, bool y, bool lb, bool rb) {
     if (!musicPlayerOpen()) return false;
-    if (x) { musicTogglePlayPause(); return true; }
+    if (y) { musicTogglePlayPause(); return true; }
     if (lb) { musicPrevious(); return true; }
     if (rb) { musicNext(false); return true; }
-    if (y) {
+    if (x) { // Search, as on every other screen.
         music_.focus = FocusZone::search;
         music_.search_focused = true;
         if (!desktop_mode_) openKeyboard();

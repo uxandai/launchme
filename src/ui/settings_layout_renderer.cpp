@@ -2,6 +2,7 @@
 #include "desktop_theme.hpp"
 #include "renderer_internal.hpp"
 #include "tour_view.hpp"
+#include "ui_motion.hpp"
 
 #include <algorithm>
 #include <array>
@@ -51,7 +52,7 @@ void Renderer::drawLayoutTile(int option, D2D1_RECT_F box, bool active, bool foc
 float Renderer::glideLayoutStrip(float first) {
     const float dt = elapsed_ - layout_strip_time_;
     if (layout_strip_time_ < 0 || dt < 0 || dt > 0.2f || screen_changed_) layout_strip_first_ = first;
-    else layout_strip_first_ += (first - layout_strip_first_) * (1 - std::exp(-std::min(dt, 0.05f) * 13.0f));
+    else layout_strip_first_ += (first - layout_strip_first_) * ui_motion::share(std::min(dt, 0.05f), 13.0f);
     if (std::abs(layout_strip_first_ - first) < 0.002f) layout_strip_first_ = first;
     layout_strip_time_ = elapsed_;
     return layout_strip_first_;

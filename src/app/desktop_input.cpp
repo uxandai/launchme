@@ -54,9 +54,10 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
             if (L.windowButton(i).contains(x, y)) return {i == 0 ? Target::minimize : i == 1 ? Target::maximize : Target::close, i};
         for (int i = 0; i < static_cast<int>(tools.size()); ++i) if (L.tool(i).contains(x, y)) return {Target::tool, i};
         if (L.sidebarToggle().contains(x, y)) return {Target::sidebar_toggle, 0};
-        if (!desktop_query_.empty() && L.searchClear().contains(x, y)) return {Target::search_clear, 0};
+        const bool settings = desktopSearchesSettings();
+        if (!(settings ? settings_search_query_ : desktop_query_).empty() && L.searchClear().contains(x, y)) return {Target::search_clear, 0};
         if (L.search().contains(x, y)) {
-            const auto scope = desktopSearchScope();
+            const auto scope = settings ? std::wstring{} : desktopSearchScope();
             if (!scope.empty() && L.searchScope(scope.size()).contains(x, y)) return {Target::search_scope, 0};
             return {Target::search, 0};
         }

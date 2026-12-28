@@ -50,8 +50,12 @@ constexpr float depth_scale = 0.8f;         // "Efekt 3D": the pages beside the 
 // A tile showing landscape art: the recent games, and the installation tile where it is a wide cell
 // (Tryb handhelda's start page, three columns wide).
 inline bool wideTile(Role role, const Rect& rect) { return landscape(role) || (role == Role::install && rect.width() > rect.height() * 1.3f); }
-// Grid top: centred a little lower on screens taller than 16:9.
-inline float top(float height) { return grid_top + std::max(0.0f, (height - 900.0f) * 0.5f); }
+// Grid top: centred a little lower on screens taller than 16:9, higher on a handheld's short canvas,
+// where the bottom row would otherwise lie under the bar of hints.
+constexpr float hints_space = 66;
+inline float top(float height) {
+    return std::min(grid_top + std::max(0.0f, (height - 900.0f) * 0.5f), std::max(tabs_center + 40.0f, height - hints_space - grid_height));
+}
 // A start page cell spanning `columns` x `rows`.
 inline Rect cell(float origin, int column, int row, int columns = 1, int rows = 1) {
     const float x = origin + column * (cell_w + gap), y = row * (cell_h + gap);

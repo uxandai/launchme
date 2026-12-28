@@ -45,6 +45,7 @@ void writeInstalled(const std::filesystem::path& root, const Installed& done) {
 
 std::string_view packId(Pack pack) {
     if (pack == Pack::characters) return "characters";
+    if (pack == Pack::consoles) return "consoles";
 #ifdef _WIN32
     return "memory-win-x64";
 #else
@@ -52,7 +53,7 @@ std::string_view packId(Pack pack) {
 #endif
 }
 
-std::wstring_view folderName(Pack pack) { return pack == Pack::characters ? L"characters" : L"memory"; }
+std::wstring_view folderName(Pack pack) { return pack == Pack::characters ? L"characters" : pack == Pack::consoles ? L"consoles" : L"memory"; }
 
 std::optional<Manifest> parseManifest(std::string_view text) {
     const auto data = json::parse(text);
@@ -78,6 +79,21 @@ const Entry* find(const Manifest& manifest, Pack pack) {
     const auto id = packId(pack);
     const auto found = std::find_if(manifest.begin(), manifest.end(), [&](const Entry& e) { return e.id == id; });
     return found == manifest.end() ? nullptr : &*found;
+}
+
+std::optional<Manifest> fetchManifest(const Get& get, const std::function<bool()>& cancel) {
+    auto url = assetUrl(manifest_file);
+    for (int hop = 0; hop < 4 && !(cancel && cancel()); ++hop) {
+        const auto reply = get(url, L"Accept: application/json, application/octet-stream\r\n", 256 * 1024);
+        if ((reply.status == 301 || reply.status == 302 || reply.status == 303 || reply.status == 307 || reply.status == 308) && !reply.location.empty()) {
+            if (!allowedUrl(reply.location)) return std::nullopt;
+            url = reply.location;
+            continue;
+        }
+        if (reply.status == 200 && !reply.truncated) return parseManifest({reinterpret_cast<const char*>(reply.body.data()), reply.body.size()});
+        break;
+    }
+    return std::nullopt;
 }
 
 std::wstring assetUrl(std::wstring_view file) { return L"https://github.com" + std::wstring(release_path) + std::wstring(file); }

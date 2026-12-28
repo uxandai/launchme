@@ -7,6 +7,7 @@
 #include "carousel.hpp"
 #include "category_rail.hpp"
 #include "../platform/user_config.hpp"
+#include "ui_motion.hpp"
 
 #include <d2d1effects.h>
 
@@ -262,7 +263,7 @@ void Renderer::drawBackground() {
         if (!home_wallpaper) home_wallpaper_mix_ = home_wallpaper_target_ = 1; // Back home, it stands as it was left.
         else {
             home_wallpaper_target_ = context_->home_background_pending ? 0.0f : 1.0f;
-            home_wallpaper_mix_ += (home_wallpaper_target_ - home_wallpaper_mix_) * (1.0f - std::exp(-dt * 9.0f));
+            home_wallpaper_mix_ += (home_wallpaper_target_ - home_wallpaper_mix_) * ui_motion::share(dt, 9.0f);
         }
         if (std::abs(home_wallpaper_mix_ - home_wallpaper_target_) <= 0.002f) home_wallpaper_mix_ = home_wallpaper_target_;
     }

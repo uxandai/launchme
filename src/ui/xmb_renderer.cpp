@@ -78,12 +78,13 @@ float Renderer::xmbTransparency(size_t index, bool selected) const {
     return 1.0f;
 }
 
-void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, float y, float size, float transparency) {
+void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, float y, float size, float transparency, D2D1_COLOR_F tone) {
     const auto base = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
+    const auto toned = [&](float alpha) -> D2D1_COLOR_F { return D2D1::ColorF(tone.r, tone.g, tone.b, alpha * transparency); };
     if (card.game.kind == GameKind::back) { // A row opened in place (home_inside.cpp): the way out of it.
         target_->SetTransform(base);
         const float cx = x + size * 0.5f, cy = y + size * 0.5f, reach = size * 0.15f, stroke = std::max(2.0f, size * 0.03f);
-        const auto ink = gray(0.96f, 0.88f * transparency);
+        const auto ink = toned(0.88f);
         line(cx - reach, cy, cx + reach, cy, ink, stroke);
         line(cx - reach, cy, cx - reach * 0.2f, cy - reach * 0.8f, ink, stroke);
         line(cx - reach, cy, cx - reach * 0.2f, cy + reach * 0.8f, ink, stroke);
@@ -99,7 +100,7 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
             target_->SetTransform(base);
             const float cx = x + size * 0.5f, cy = y + size * 0.5f;
             const float stroke = std::max(1.6f, size * 0.018f);
-            const auto ink = gray(0.94f, 0.9f * transparency);
+            const auto ink = toned(0.9f);
             if (!controller_art_stroke_)
                 factory_->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
                                                                         D2D1_LINE_JOIN_ROUND), nullptr, 0, controller_art_stroke_.GetAddressOf());
@@ -120,7 +121,7 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
                 }
                 sink->EndFigure(D2D1_FIGURE_END_CLOSED);
                 if (SUCCEEDED(sink->Close())) {
-                    brush(gray(0.94f, 0.12f * transparency));
+                    brush(toned(0.12f));
                     target_->FillGeometry(star.Get(), solid_.Get());
                     brush(ink);
                     target_->DrawGeometry(star.Get(), solid_.Get(), stroke * 1.05f, controller_art_stroke_.Get());
@@ -162,7 +163,7 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
     target_->SetTransform(base);
     const float cx = x + size * 0.5f, cy = y + size * 0.5f;
     const float stroke = std::max(1.6f, size * 0.018f);
-    const auto ink = gray(0.94f, 0.9f * transparency);
+    const auto ink = toned(0.9f);
     if (card.game.kind == GameKind::companion) {
         // Towarzyszka: her close-up in the tile, over a dark graphite (opaque on bright backgrounds too).
         if (!context_->companion) return;

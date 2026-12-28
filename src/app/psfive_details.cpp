@@ -16,6 +16,7 @@
 #include "../store/steam_screenshots.hpp"
 #include "../ui/psfive_details_layout.hpp"
 #include "../ui/psfive_layout.hpp"
+#include "../ui/ui_motion.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -409,7 +410,7 @@ void Launcher::tickPsfiveDetails(float dt, bool& needs_paint) {
     if (psfive_similar_up_ != up) {
         if (psfive_details_progress_ < 0.01f) psfive_similar_up_ = up; // Unseen: no glide.
         else {
-            psfive_similar_up_ += (up - psfive_similar_up_) * (1.0f - std::exp(-dt * 12.0f));
+            psfive_similar_up_ += (up - psfive_similar_up_) * ui_motion::share(dt, 12.0f);
             if (std::abs(psfive_similar_up_ - up) < 0.002f) psfive_similar_up_ = up;
         }
         needs_paint = true;
@@ -459,7 +460,7 @@ void Launcher::tickPsfiveDetails(float dt, bool& needs_paint) {
     const float similar_step = psfive_details::similar_size + psfive_details::similar_gap;
     const auto slide = [&](float& scroll, float wanted) {
         const float before = scroll;
-        if (std::abs(wanted - scroll) > 0.3f) { scroll += (wanted - scroll) * (1.0f - std::exp(-dt * 14.0f)); needs_paint = true; }
+        if (std::abs(wanted - scroll) > 0.3f) { scroll += (wanted - scroll) * ui_motion::share(dt, 14.0f); needs_paint = true; }
         else scroll = wanted;
         return scroll - before;
     };

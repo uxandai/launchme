@@ -7,7 +7,8 @@ void Launcher::openBulkCovers(std::vector<Game> games, bool start) {
     bulk_ui_ = {}; bulk_ui_.open = true;
     bulk_control_ = std::make_shared<bulk_covers::Control>();
     if (start) { bulk_ui_.started = true; bulk_control_->start = true; }
-    bulk_games_ = games.empty() ? public_library_ : std::move(games);
+    if (games.empty()) std::copy_if(public_library_.begin(), public_library_.end(), std::back_inserter(games), [](const Game& game) { return !appEntry(game); });
+    bulk_games_ = std::move(games);
     const auto generation = ++bulk_generation_;
     const auto control = bulk_control_; const auto alive = alive_; const auto hwnd = hwnd_; const auto jobs = jobs_;
     { std::lock_guard lock(jobs->mutex); jobs->bulk = true; }

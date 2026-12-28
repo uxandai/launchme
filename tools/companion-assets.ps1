@@ -1,7 +1,8 @@
 # Publishes the assistant's downloads on the `companion-assets` release of uxandai/launchme
 # (src/net/companion_assets.hpp): the memory pack (ONNX Runtime, the model, its tokenizer) and the
-# characters pack (res/companion/*/*/*.webp), both built by the `companion_packs` CMake target, and
-# companion-assets.json listing them. A pack whose contents (names and bytes) did not change keeps its
+# characters pack (res/companion/*/*/*.webp), both built by the `companion_packs` CMake target,
+# Gablota's consoles (build\consoles\consoles.zip, made by tools/consoles/consoles.py; without it the
+# published ones stay), and companion-assets.json listing them. A pack whose contents (names and bytes) did not change keeps its
 # published file; a changed one is uploaded under a new name (its digest in the name) and every launcher
 # offers it as an update ("Zaktualizuj pliki asystentki"). Run after changing res/companion or the model.
 #
@@ -51,10 +52,15 @@ $ErrorActionPreference = 'Stop'
 
 $packs = @(
     @{ id = 'memory-win-x64'; zip = "$Build\companion-packs\companion-memory-win-x64.zip" },
-    @{ id = 'characters';     zip = "$Build\companion-packs\companion-characters.zip" }
+    @{ id = 'characters';     zip = "$Build\companion-packs\companion-characters.zip" },
+    @{ id = 'consoles';       zip = 'build\consoles\consoles.zip' }
 )
 $entries = @(); $uploads = @()
 foreach ($pack in $packs) {
+    if ($pack.id -eq 'consoles' -and -not (Test-Path $pack.zip)) { # Not made on this PC: as published.
+        $entries += @($old | Where-Object { $_.id -eq 'consoles' })
+        continue
+    }
     $content = Get-Content-Digest $pack.zip
     $previous = $old | Where-Object { $_.id -eq $pack.id } | Select-Object -First 1
     if ($previous -and $previous.content -eq $content) {

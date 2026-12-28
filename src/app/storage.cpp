@@ -152,6 +152,10 @@ void removeKeyFromStorageState(launcher_state::StorageState& s, const std::strin
     recomputeStorageTotals(s);
 }
 
+// What takes space as a game. A program of Aplikacje and the Stores' own tile are none: a store's client stands in one
+// folder with every game of that store, which are all counted by themselves.
+bool sizedGame(const Game& game) { return isGame(game) && game.installed && !appEntry(game) && !launcherTile(game); }
+
 std::filesystem::path userHome() {
 #ifdef _WIN32
     return system_info::environment(L"USERPROFILE").value_or(L"");
@@ -176,7 +180,7 @@ void Launcher::storageEnsureCacheLoaded() {
 }
 
 uint64_t Launcher::gameSizeBytes(const Game& game) const {
-    if (!game.installed) return 0;
+    if (!sizedGame(game)) return 0;
     if (game.size_bytes > 0) return game.size_bytes;
     if (!storage_.cache.loaded) {
         auto& self = const_cast<Launcher&>(*this);
@@ -260,7 +264,7 @@ void Launcher::storageSyncLibrary() {
     std::unordered_set<std::string> installed_keys;
     const auto scan = [&](const std::vector<Game>& list) {
         for (const auto& g : list) {
-            if (!isGame(g) || !g.installed) continue;
+            if (!sizedGame(g)) continue;
             const auto key = gameKey(g);
             if (key.empty() || !installed_keys.insert(key).second) continue;
             sig_parts.push_back(key + "|" + std::to_string(g.size_bytes));
@@ -309,7 +313,7 @@ void Launcher::storageMeasure(bool force) {
     std::unordered_set<std::string> seen;
     const auto collect = [&](const std::vector<Game>& list) {
         for (const auto& game : list) {
-            if (!isGame(game) || !game.installed) continue;
+            if (!sizedGame(game)) continue;
             const auto key = gameKey(game);
             if (key.empty() || !seen.insert(key).second) continue;
             sig_parts.push_back(key + "|" + std::to_string(game.size_bytes));
@@ -494,9 +498,9 @@ std::vector<Row> Launcher::storageSettingsRows() const {
             if (canUninstall(*game) || (direct_files && !storage::trashTarget(*game, userHome(), {}).empty())) {
                 const bool confirming = s.confirm_delete_key == g.key;
                 if (confirming && direct_files) row.description = tr(L"Do Kosza trafi: ") + storageTrashTarget(*game).wstring();
-                row.badge = confirming ? tr(L"Potwierdź?") : L"\uE74D";
+                row.badge = confirming ? std::wstring(tr(L"Potwierdź")) : L"\uE74D";
                 row.reset = "storage-delete:" + g.key;
-                row.badge_danger = true;
+                row.badge_danger = true; row.to_trash = direct_files;
             }
         }
         return row;
@@ -643,7 +647,9 @@ std::vector<Row> Launcher::storageSettingsRows() const {
                     bucket.bytes > 0 ? size_text::of(bucket.bytes) + L" · " + std::wstring(tr(L"Wyczyść")) : std::wstring(tr(L"Pusty"))};
             row.key = cacheSlug(bucket.kind);
             row.icon = 0xE8B7; // Cache cleanup icon badge.
-            row.locked = s.scanning || bucket.bytes == 0;
+            const bool clearing = s.clearing.contains(row.key);
+            if (clearing) row.value = tr(L"Czyszczenie…");
+            row.locked = clearing || s.scanning || bucket.bytes == 0;
             add(std::move(row));
         }
     }
@@ -778,16 +784,27 @@ bool Launcher::storageSettingsActivate(const settings_ui::Row& row) {
         const auto hwnd = hwnd_;
         const auto alive = alive_;
         const auto title = std::wstring(tr(cacheTitle(*kind)));
-        work_.start([hwnd, alive, kind = *kind, config_dir, video_dir, title] {
+        if (!storage_.clearing.insert(row.key).second) return true; // Being cleared already.
+        // Only the caches and the free space are measured again: the games on the disks are the same.
+        work_.start([hwnd, alive, kind = *kind, slug = row.key, config_dir, video_dir, title, entries = storage_.games] {
             storage::clearCache(kind, config_dir, video_dir);
-            UiPost{hwnd, alive}([title](Launcher& app) {
+            const std::atomic_bool cancel{false};
+            auto caches = storage::measureCaches(config_dir, video_dir, cancel);
+            auto drives = storage::buildDrives(entries, config_dir);
+            UiPost{hwnd, alive}([title, slug, caches = std::move(caches), drives = std::move(drives)](Launcher& app) mutable {
+                app.storage_.clearing.erase(slug);
+                app.storage_.caches = std::move(caches);
+                app.storage_.total_cache_bytes = 0;
+                for (const auto& bucket : app.storage_.caches) app.storage_.total_cache_bytes += bucket.bytes;
+                app.storage_.drives = std::move(drives);
+                recomputeStorageTotals(app.storage_); // A game may have gone meanwhile.
                 app.showNotification(NotificationKind::launch, title, tr(L"Cache wyczyszczony."));
-                app.storage_.measured = false;
-                app.storageMeasure(false);
                 if (app.settingsOpen()) { app.buildSettingsRows(); InvalidateRect(app.hwnd_, nullptr, FALSE); }
             });
         });
         audio_.context();
+        buildSettingsRows();
+        InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }
     if (row.id == Id::storage_game) {

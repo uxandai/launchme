@@ -80,7 +80,7 @@ void Launcher::openEmulatorSetup() {
         w.found = nullptr; w.result.reset(); w.finished.clear();
         w.chosen.clear(); w.cores = false;
         w.step = WizardStep::start;
-        w.looking = true;
+        w.looking = true; w.wanted = -1;
         runOnWorker([environment = emulation_environment_, own = emulator_setup::installed(setupConfig())] {
             auto computer = environment ? environment() : emulation_scan::systemEnvironment();
             computer.own = own;
@@ -89,7 +89,11 @@ void Launcher::openEmulatorSetup() {
             auto& w = app.emu_setup_;
             w.looking = false;
             if (setup) w.found = std::move(*setup);
-            if (w.ui.open && w.step == WizardStep::start) { w.ui.focus = -2; app.composeEmulatorSetup(); }
+            const int wanted = std::exchange(w.wanted, -1);
+            if (!w.ui.open || w.step != WizardStep::start) return;
+            if (wanted < 0) w.ui.focus = -2;
+            app.composeEmulatorSetup();
+            if (wanted >= 0 && w.found) app.emuSetupAct(Act::option, wanted);
         });
     }
     audio_.context();
@@ -160,6 +164,8 @@ void Launcher::composeEmulatorSetup() {
             if (deck) row.chips.push_back(tr(L"Znaleziono"));
             ui.rows.push_back(std::move(row));
         }
+        if (w.looking && w.wanted >= 0)
+            for (auto& row : ui.rows) if (row.index == w.wanted) row.chips = {tr(L"Sprawdzam…")};
         if (w.looking) { ui.status = tr(L"Sprawdzam, co już masz na komputerze…"); ui.progress = -2; }
         first = focus_rows + (have ? 1 : deck ? 2 : 0);
         break;
@@ -220,10 +226,17 @@ void Launcher::composeEmulatorSetup() {
             ready += have ? 1 : 0;
             ui.rows.push_back(std::move(row));
         }
-        if (w.searching) { ui.status = tr(L"Szukam w Pobranych, Dokumentach, na pulpicie i w folderze emulacji…"); ui.progress = -2; }
-        else if (w.searched && w.bios.empty() && w.firmware.empty()) ui.status = tr(L"Nie znaleziono znanych plików. Wskaż folder, w którym je trzymasz, albo zrób to później.");
+        const auto seen = tr(L"Sprawdzone pliki: ") + std::to_wstring(w.search_seen);
+        if (w.searching) {
+            ui.status = (w.searched_in.empty() ? std::wstring(tr(L"Szukam w Pobranych, Dokumentach, na pulpicie i w folderze emulacji…")) : tr(L"Szukam w: ") + shownPath(w.searched_in, w)) +
+                        (w.search_seen ? L"  ·  " + seen : std::wstring{});
+            ui.progress = -2;
+        }
+        else if (w.searched && w.bios.empty() && w.firmware.empty())
+            ui.status = w.searched_in.empty() ? tr(L"Nie znaleziono znanych plików. Wskaż folder, w którym je trzymasz, albo zrób to później.")
+                                              : tr(L"Brak znanych plików w: ") + shownPath(w.searched_in, w) + L"  ·  " + seen + L". " + tr(L"Szukam też w podfolderach i plikach ZIP, bez 7z i RAR.");
         else if (w.searched) ui.status = tr(L"Rozpoznane pliki: ") + std::to_wstring(w.bios.size() + w.firmware.size()) + L". " + tr(L"Trafią do właściwych folderów, oryginały zostaną u Ciebie.");
-        else ui.status = tr(L"Launchme nie pobiera BIOS-ów. Rozpozna Twoje pliki po sumie kontrolnej, także pod inną nazwą i w archiwach ZIP.");
+        else ui.status = tr(L"Launchme nie pobiera BIOS-ów. Rozpozna Twoje pliki po sumie kontrolnej, także pod inną nazwą, w podfolderach i w archiwach ZIP (7z i RAR rozpakuj).");
         const bool all = ready == ui.rows.size();
         ui.buttons.push_back({Act::input, tr(L"Znajdź moje pliki"), !all && !w.searched, false, !w.searching});
         ui.buttons.push_back({Act::folder, tr(L"Wskaż folder"), false, false, !w.searching});
@@ -294,16 +307,28 @@ void Launcher::emuSetupSearch(std::filesystem::path folder) {
     auto& w = emu_setup_;
     if (w.searching) return;
     std::vector<std::filesystem::path> roots;
+    w.searched_in = folder; w.search_seen = 0;
     if (!folder.empty()) roots.push_back(std::move(folder));
     else if (emulation_environment_) roots = {w.base}; // Tests: never this computer's own folders.
     else roots = {w.base / L"bios", w.roms / L"bios", file_listing::knownFolder(file_listing::Known::downloads), file_listing::knownFolder(file_listing::Known::documents), file_listing::knownFolder(file_listing::Known::desktop)};
     w.searching = true;
     w.search_cancel = std::make_shared<std::atomic_bool>(false);
-    if (!runOnWorker([roots = std::move(roots), cancel = w.search_cancel, alive = alive_] { return emulation_bios::search(roots, [&] { return cancel->load() || !alive->load(); }); },
+    if (!runOnWorker([roots = std::move(roots), cancel = w.search_cancel, alive = alive_, post = uiPost()] {
+                         return emulation_bios::search(roots, [&] { return cancel->load() || !alive->load(); }, [&, told = uint64_t{0}](size_t seen) mutable {
+                             if (const auto now = GetTickCount64(); now - told >= 200) told = now; else return;
+                             post([seen, cancel](Launcher& app) {
+                                 auto& w = app.emu_setup_;
+                                 if (!w.searching || w.search_cancel != cancel) return;
+                                 w.search_seen = seen;
+                                 if (w.ui.open && w.step == WizardStep::bios) app.composeEmulatorSetup();
+                             });
+                         });
+                     },
                      [](Launcher& app, std::optional<emulation_bios::Search> found) {
             auto& w = app.emu_setup_;
             w.searching = false; w.searched = true;
             if (found) {
+                w.search_seen = found->seen;
                 for (auto& file : found->files) if (std::none_of(w.bios.begin(), w.bios.end(), [&](const auto& one) { return one.known == file.known; })) w.bios.push_back(std::move(file));
                 for (auto& file : found->firmware) if (std::find(w.firmware.begin(), w.firmware.end(), file) == w.firmware.end()) w.firmware.push_back(std::move(file));
             }
@@ -426,7 +451,12 @@ void Launcher::emuSetupAct(Act act, int index) {
     switch (act) {
     case Act::option:
         if (w.step == WizardStep::start) {
-            if (!w.found) { navigationBoundary(); return; } // Still looking.
+            if (!w.found) { // Still looking: the choice waits for it.
+                if (!w.looking) { navigationBoundary(); return; }
+                w.wanted = index;
+                composeEmulatorSetup();
+                return;
+            }
             if (index == 0) { emuSetupChoose(Origin::launchme, {}); return; }
             w.origin = index == 2 ? Origin::retrodeck : Origin::existing;
             const auto& paths = w.found->paths;

@@ -6,6 +6,7 @@
 #include "../platform/text_encoding.hpp"
 #include "../ui/category_rail.hpp"
 #include "../ui/empty_library.hpp"
+#include "../ui/glassy_layout.hpp"
 
 #include <algorithm>
 
@@ -72,6 +73,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
         if (amount > 0) focusCategoryRail(false); else navigationBoundary();
         return;
     }
+    if (emptyHomeActive() && glassyActive() && edge_menu && (glassyTopFocused() || (amount < 0 && empty_focus_ == 0))) { glassyHorizontal(amount); return; } // Its icons at the left.
     // No games: Left/Right walk the empty home's buttons (Left past the first one reaches the rail).
     if (emptyHomeActive() && edge_menu && std::abs(amount) == 1 && !(categoryRailActive() && amount < 0 && empty_focus_ == 0)) {
         emptyHomeMove(amount); return;
@@ -714,6 +716,7 @@ bool Launcher::emptyHomeActive() const {
 
 empty_library::Layout Launcher::emptyHomeLayout() const {
     const auto view = renderer_.viewport();
+    if (glassyActive()) return {view.width, view.height, glassy_layout::leftPanel(view.width, view.height).right}; // Beside its list.
     return {view.width, view.height, categoryRailActive() ? category_rail::Layout{view.width, view.height}.right() : 0.0f};
 }
 

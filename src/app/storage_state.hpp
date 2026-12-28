@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -25,6 +26,7 @@ struct StorageState {
     std::vector<storage::GameSizeEntry> games;
     std::vector<StorageDuplicate> duplicates;
     std::vector<storage::CacheBucket> caches;
+    std::set<std::string> clearing; // Caches being emptied now (a cache's slug).
     std::unordered_map<std::string, int> cover_slots; // gameKey -> Renderer::storage_covers_ slot.
     uint64_t total_games_bytes = 0;
     uint64_t total_cache_bytes = 0;

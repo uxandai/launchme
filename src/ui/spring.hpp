@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui_motion.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -10,6 +12,7 @@ struct Spring {
     float value = 0, velocity = 0;
     void snap(float target) { value = target; velocity = 0; }
     void step(float target, float dt, float omega, float zeta) {
+        if (ui_motion::reduced) { snap(target); return; } // Mniej ruchu.
         const int steps = std::clamp(static_cast<int>(std::ceil(dt / 0.004f)), 1, 64);
         const float h = dt / static_cast<float>(steps);
         for (int i = 0; i < steps; ++i) {

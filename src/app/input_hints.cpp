@@ -32,6 +32,70 @@ void Launcher::inputHints(ViewContext& context) const {
     deviceStatusHints(context.hints); // Also without the hints.
 }
 
+// The open drawer: a friend's conversation, the side panel, a page, the widgets.
+bool Launcher::drawerHints(ViewContext& context) const {
+    const bool pad = pad_input_ && pad_connected_;
+    auto& hints = context.hints;
+    const auto add = [&](HintButton button, std::wstring label) { hints.push_back({button, std::move(label)}); };
+    if (friendChatOpen()) { // A friend's conversation: Enter sends, Back returns to the list.
+        const auto& chat = friend_chat_;
+        if (chat.back_focus) add(HintButton::accept, tr(L"Wstecz"));
+        else if (!chat.input.empty()) add(HintButton::accept, tr(L"Wyślij"));
+        else if (pad) add(HintButton::accept, tr(L"Pisz"));
+        if (pad) add(HintButton::shoulders, tr(L"Przewiń"));
+        add(HintButton::back, tr(L"Wstecz"));
+        return true;
+    }
+    if (friends_open_ && panelCombined() && !dashboardEditing() && !plugin_drawer_active_) { // The side panel: its sections from anywhere in it.
+        const auto items = panelItems();
+        const auto* row = drawerPageOpen() ? drawer_page_.focused() : nullptr;
+        if (panel_.recent >= 0) add(HintButton::accept, panel_.recent_action == 1 ? tr(L"Zamknij grę") : tr(L"Przejdź do gry"));
+        else if (panel_.rail >= 0) add(HintButton::accept, side_panel::atFoot(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
+        else if (row && row->kind == drawer_page::Kind::toggle) add(HintButton::accept, tr(L"Przełącz"));
+        else if (!row || (row->kind != drawer_page::Kind::slider && row->kind != drawer_page::Kind::achievement)) add(HintButton::accept, tr(L"Wybierz"));
+        if (pad_input_) hints.push_back({HintButton::shoulders, tr(L"Sekcje"), {}});
+        add(HintButton::back, panel_.recent >= 0 || drawer_page_.page == drawer_page::Page::achievements ? tr(L"Wstecz") : gameOverlayOpen() ? tr(L"Wróć do gry") : tr(L"Zamknij"));
+        return true;
+    }
+    if (drawerPageOpen()) {
+        const auto* row = drawer_page_.focused();
+        if (row && row->kind != drawer_page::Kind::slider && row->kind != drawer_page::Kind::achievement)
+            add(HintButton::accept, row->kind == drawer_page::Kind::toggle ? tr(L"Przełącz") : row->kind == drawer_page::Kind::choice ? tr(L"Zmień") : row->kind == drawer_page::Kind::tools ? tr(L"Wybierz") : tr(L"Otwórz"));
+        add(HintButton::back, tr(L"Wstecz"));
+        return true;
+    }
+    if (dashboardShown()) {
+        namespace board = friends_layout::dashboard;
+        if (dashboardEditing()) { // Organizing: A resizes (held: moves), X / Delete hides or brings back.
+            const auto layout = dashboardLayout();
+            const auto* item = layout.find(dashboard_tile_);
+            if (item) {
+                add(HintButton::accept, item->hidden ? tr(L"Przywróć") : tr(L"Rozmiar"));
+                hints.push_back({HintButton::search, item->hidden ? tr(L"Przywróć") : tr(L"Ukryj"), L"Del"});
+            } else add(HintButton::accept, tr(L"Gotowe"));
+            add(HintButton::back, tr(L"Gotowe"));
+            return true;
+        }
+        add(HintButton::accept, tr(L"Wybierz"));
+        if (dashboard_tile_ == static_cast<int>(board::Tile::media) && media_.active && media_.can_next)
+            hints.push_back({HintButton::search, tr(L"Następny"), L"Del"});
+        add(HintButton::back, tr(L"Zamknij"));
+        return true;
+    }
+    return false;
+}
+
+// Over a game: the drawer's, in the corner the launcher has them in. The Guide bar's icons carry their own names.
+void Launcher::overlayHints(ViewContext& context) const {
+    context.hints.clear();
+    if (!settings_.input_hints || overlay_closing_ || !friends_open_ || power_menu_ || game_switcher_ || device_popup_) return;
+    context.hint_device = hintDevice();
+    if (!drawerHints(context)) context.hints = {{HintButton::accept, tr(L"Wybierz")}, {HintButton::back, tr(L"Wstecz")}};
+    if (!panelCombined()) return;
+    context.hints_inset = side_panel::width(true) - 26; // Beside the panel, not over its foot.
+    context.hints_clean = false; // On the game's own picture: always on their pill.
+}
+
 void Launcher::buttonHints(ViewContext& context) const {
     context.hints.clear();
     if (!settings_.input_hints || closing_ || tour_.open || screensaverActive() || launchAnimationActive() || pending_launch_) return;
@@ -120,51 +184,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         return;
     }
     if (modal != Modal::none || cropOpen() || artworkOpen() || achievementsOpen()) return;
-    if (friendChatOpen()) { // A friend's conversation: Enter sends, Back returns to the list.
-        const auto& chat = friend_chat_;
-        if (chat.back_focus) add(HintButton::accept, tr(L"Wstecz"));
-        else if (!chat.input.empty()) add(HintButton::accept, tr(L"Wyślij"));
-        else if (pad) add(HintButton::accept, tr(L"Pisz"));
-        if (pad) add(HintButton::shoulders, tr(L"Przewiń"));
-        add(HintButton::back, tr(L"Wstecz"));
-        return;
-    }
-    if (friends_open_ && panelCombined() && !dashboardEditing() && !plugin_drawer_active_) { // The side panel: its sections from anywhere in it.
-        const auto items = panelItems();
-        const auto* row = drawerPageOpen() ? drawer_page_.focused() : nullptr;
-        if (panel_.recent >= 0) add(HintButton::accept, panel_.recent_action == 1 ? tr(L"Zamknij grę") : tr(L"Przejdź do gry"));
-        else if (panel_.rail >= 0) add(HintButton::accept, side_panel::atFoot(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
-        else if (row && row->kind == drawer_page::Kind::toggle) add(HintButton::accept, tr(L"Przełącz"));
-        else if (!row || row->kind != drawer_page::Kind::slider) add(HintButton::accept, tr(L"Wybierz"));
-        if (pad_input_) hints.push_back({HintButton::shoulders, tr(L"Sekcje"), {}});
-        add(HintButton::back, tr(L"Zamknij"));
-        return;
-    }
-    if (drawerPageOpen()) {
-        const auto* row = drawer_page_.focused();
-        if (row && row->kind != drawer_page::Kind::slider)
-            add(HintButton::accept, row->kind == drawer_page::Kind::toggle ? tr(L"Przełącz") : row->kind == drawer_page::Kind::choice ? tr(L"Zmień") : tr(L"Otwórz"));
-        add(HintButton::back, tr(L"Wstecz"));
-        return;
-    }
-    if (dashboardShown()) {
-        namespace board = friends_layout::dashboard;
-        if (dashboardEditing()) { // Organizing: A resizes (held: moves), X / Delete hides or brings back.
-            const auto layout = dashboardLayout();
-            const auto* item = layout.find(dashboard_tile_);
-            if (item) {
-                add(HintButton::accept, item->hidden ? tr(L"Przywróć") : tr(L"Rozmiar"));
-                hints.push_back({HintButton::search, item->hidden ? tr(L"Przywróć") : tr(L"Ukryj"), L"Del"});
-            } else add(HintButton::accept, tr(L"Gotowe"));
-            add(HintButton::back, tr(L"Gotowe"));
-            return;
-        }
-        add(HintButton::accept, tr(L"Wybierz"));
-        if (dashboard_tile_ == static_cast<int>(board::Tile::media) && media_.active && media_.can_next)
-            hints.push_back({HintButton::search, tr(L"Następny"), L"Del"});
-        add(HintButton::back, tr(L"Zamknij"));
-        return;
-    }
+    if (drawerHints(context)) return;
     if (friendToJoin()) { // A friend whose game can be joined, in the list or in the bar's small panel.
         add(HintButton::accept, tr(L"Wybierz"));
         hints.push_back({HintButton::search, tr(L"Dołącz"), L"J"});
@@ -224,8 +244,8 @@ void Launcher::buttonHints(ViewContext& context) const {
         return;
     case ScreenMode::music:
         add(HintButton::accept, tr(L"Wybierz"));
-        hints.push_back({HintButton::search, tr(L"Graj / Pauza"), L"Space"});
-        if (pad) add(HintButton::menu, tr(L"Szukaj"));
+        hints.push_back({HintButton::menu, tr(L"Graj / Pauza"), L"Space"});
+        if (pad) add(HintButton::search, tr(L"Szukaj"));
         add(HintButton::shoulders, tr(L"Utwór"));
         add(HintButton::back, tr(L"Wstecz"));
         return;
@@ -316,10 +336,11 @@ void Launcher::buttonHints(ViewContext& context) const {
         else if (row->control == settings_ui::Control::slider) add(HintButton::accept, settings_state_.editing ? tr(L"Gotowe") : tr(L"Zmień"));
         else if (row->control == settings_ui::Control::page || row->control == settings_ui::Control::count) add(HintButton::accept, tr(L"Otwórz"));
         else if (row->control == settings_ui::Control::fold) add(HintButton::accept, row->checked ? tr(L"Zwiń") : tr(L"Rozwiń"));
+        else if (row->removes) add(HintButton::accept, settings_ui::Layout::removeAsked(*row) ? tr(L"Potwierdź") : tr(L"Usuń"));
         else add(HintButton::accept, tr(L"Wybierz"));
         if (settings_state_.at(settings_ui::Page::home_rows) && row && row->id == settings_ui::Id::home_row && homeRowMovable(row->key))
             add(HintButton::accept, tr(L"Przytrzymaj: przesuń")); // A or Enter held lifts the row (home_rows.cpp).
-        if (row && !row->reset.empty()) hints.push_back({HintButton::menu, row->badge_danger ? tr(L"Odinstaluj") : tr(L"Przywróć domyślne"), L"Del"}); // A game's own value; a plugin's bin.
+        if (row && !row->reset.empty()) hints.push_back({HintButton::menu, row->badge_danger ? row->to_trash ? tr(L"Usuń") : tr(L"Odinstaluj") : tr(L"Przywróć domyślne"), L"Del"}); // A game's own value; a plugin's bin.
         if (row && row->control == settings_ui::Control::sources && !row->tiles.empty() &&
             row->tiles[std::clamp(settings_state_.tile, 0, static_cast<int>(row->tiles.size()) - 1)].level >= 0)
             add(HintButton::shoulders, tr(L"Głośność")); // The focused source's volume, LB/RB or PgUp/PgDn.
@@ -394,9 +415,9 @@ void Launcher::buttonHints(ViewContext& context) const {
             else if (glassy_action_ == 1) add(HintButton::accept, tr(L"Szczegóły"));
             else add(HintButton::accept, tr(L"Menu gry"));
         } else if (showcaseActive() && bigBoxReachable()) { // Gablota: R3 turns the box, as in the library.
-            add(HintButton::accept, showcaseAction() == 1 ? tr(L"Menu gry") : actionLabel(cards_[selected_].game));
-            if (pad && showcaseAction() != 1) add(HintButton::menu, tr(L"Menu gry"));
-            hints.push_back({HintButton::stick_press, tr(L"Obróć pudełko"), L"F2"});
+            add(HintButton::accept, showcaseAction() == 1 ? tr(L"Menu gry") : isGame(cards_[selected_].game) ? actionLabel(cards_[selected_].game) : tr(L"Otwórz"));
+            if (pad && showcaseAction() != 1 && isGame(cards_[selected_].game)) add(HintButton::menu, tr(L"Menu gry"));
+            hints.push_back({HintButton::stick_press, showcaseConsoleTurns() ? tr(L"Obróć konsolę") : tr(L"Obróć pudełko"), L"F2"});
         } else play();
         add(HintButton::search, tr(L"Szukaj"));
         if (!cards_.empty() && !placesFocused()) addTrailerHint();

@@ -42,11 +42,11 @@ void Renderer::drawDesktopDownloadsPage() {
         if (!state->rows[i].moving) clearable = true;
     }
     // Wyczyść listę, beside ✕: puts away what is not moving. The drive's line at its left.
-    float header_right = p.right - 60;
+    float header_right = sheet.actionsRight() - 4;
     if (clearable) {
         const auto label = std::wstring(tr(L"Wyczyść listę"));
         const float w = textAdvance(label, desktop_button_font_.Get()) + 30;
-        const Rect r{p.right - 56 - w, p.top + 12, p.right - 56, p.top + 44};
+        const Rect r{sheet.actionsRight() - w, p.top + 12, sheet.actionsRight(), p.top + 44};
         desktopButton(r, 1, smoothHover(0xD500, view.hover == SheetHit{Kind::action, 1}), view.pressed == SheetHit{Kind::action, 1}, true, 0, label);
         desktopHot({Kind::action, 1}, r);
         header_right = r.left - 22;
@@ -160,7 +160,7 @@ void Renderer::drawDesktopGlance() {
     };
     // Refresh, beside ✕.
     {
-        const Rect r{p.right - 92, p.top + 10, p.right - 56, p.top + 46};
+        const Rect r{sheet.actionsRight() - 36, p.top + 10, sheet.actionsRight(), p.top + 46};
         const SheetHit hit{Kind::action, -3};
         const float hv = hover(hit);
         if (state->loading) desktopArc((r.left + r.right) * 0.5f, middle(r), 7, elapsed_ * 5.0f, 4.2f, gray(0.8f), 1.6f);

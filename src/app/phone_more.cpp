@@ -179,18 +179,11 @@ std::optional<remote::Response> phone::more(const Context& context, const remote
             });
             if (!ask || !*ask) return refuse(404);
             auto list = (*ask)->known;
-            if (list.items.empty() && (*ask)->app_id) {
-                const auto steam = findSteamRoot();
-                list = readLocalAchievements(steam, (*ask)->account, (*ask)->app_id, utf8Lenient(i18n::steamLanguage()));
-                if (list.items.empty()) list = readCachedAchievements(steam, (*ask)->account, (*ask)->app_id);
-                earned::book().apply(earned::steamGame((*ask)->app_id), std::to_string((*ask)->account), list);
-            }
+            if (list.items.empty() && (*ask)->app_id) list = Launcher::achievementsOnDisk((*ask)->account, (*ask)->app_id);
             auto out = json::object();
             auto items = json::array();
             // What is left to do first, the likeliest first; hidden ones keep their secret.
-            std::stable_sort(list.items.begin(), list.items.end(), [](const SteamAchievement& a, const SteamAchievement& b) {
-                return a.achieved != b.achieved ? !a.achieved : a.achieved ? a.unlocked_at > b.unlocked_at : a.global_percent > b.global_percent;
-            });
+            Launcher::likeliestFirst(list);
             for (const auto& item : list.items) {
                 auto one = json::object();
                 const bool secret = item.hidden && !item.achieved;

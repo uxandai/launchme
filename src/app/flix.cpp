@@ -5,6 +5,7 @@
 // bookmarks, the category menu and returning from a platform behave as on the shelves.
 #include "launcher.hpp"
 #include "../ui/flix_layout.hpp"
+#include "../ui/ui_motion.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -246,7 +247,7 @@ bool Launcher::tickFlixUnfold(std::chrono::steady_clock::time_point now, float d
         return false;
     }
     const float speed = target > flix_unfold_ ? 4.5f : 14.0f; // Opens slowly, folds back at once.
-    flix_unfold_ += (target - flix_unfold_) * (1.0f - std::exp(-dt * speed));
+    flix_unfold_ += (target - flix_unfold_) * ui_motion::share(dt, speed);
     if (std::abs(target - flix_unfold_) < 0.002f) flix_unfold_ = target;
     return true;
 }

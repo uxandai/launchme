@@ -379,8 +379,15 @@ int LauncherUiTest::gameOverlay(HWND window) {
     const int windows_before = overlay_windows();
     app.next_overlay_poll_ = 0; app.pollGameOverlay();
     if (overlay_windows() != windows_before || IsWindowVisible(app.game_overlay_->handle())) return 1835;
-    // Reopen, select Home. The only action is to activate the dashboard: no new game.
+    // The bar starts on the game's page: it opens over the game, and Back shows the bar again.
     if (!app.openGameOverlay(target)) return 1814;
+    app.overlayKey(VK_RETURN); animate();
+    if (!app.gameOverlayOpen() || !app.friends_open_ || app.drawer_page_.page != drawer_page::Page::game || focused != target.window) return 28110;
+    if (!capture(L"game-guide-page-from-bar.png")) return 28111;
+    app.overlayKey(VK_ESCAPE); animate();
+    if (app.friends_open_ || !app.gameOverlayOpen() || app.overlay_selected_ != 0) return 28112;
+    // Select Home. The only action is to activate the dashboard: no new game.
+    while (quick_menu::action(app.overlay_selected_, plugins, true) != quick_menu::Action::dashboard) app.overlayKey(VK_RIGHT);
     app.overlayKey(VK_RETURN);
     if (app.gameOverlayOpen() || focused != window || app.screen_ != ScreenMode::shelves ||
         app.actionLabel(game) != L"Wróć" || suspends || game_switches != 1) return 1815;
@@ -483,7 +490,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
     // Controllers, Sound and Settings from Guide: leaving them returns to the game (Menu kontrolerów i dźwięku:
     // Pełnoekranowe; the compact menu is checked with the glass bar above).
     app.settings_.device_menu = AppSettings::DeviceMenu::full;
-    for (const int index : {6, 4, 3}) { // Settings, Sound, Controllers (after Start, Przełącz grę and Zamknij grę).
+    for (const int index : {7, 5, 4}) { // Settings, Sound, Controllers (after Gra, Przełącz grę, Zamknij grę and Start).
         app.game_sessions_.try_emplace(gameKey(game), 0).first->second.observe(GameActivity::running, 1);
         app.trackSession(gameKey(game), game, {target.process});
         app.overlayKey(VK_HOME); // Whatever was open before.
@@ -714,6 +721,88 @@ int LauncherUiTest::gameOverlay(HWND window) {
         if (app.game_switcher_ || app.gameOverlayOpen() || game_switches != before_pad + 1) return 61133;
         app.notifications_.clear();
         app.game_sessions_.erase(gameKey(other)); app.game_sessions_.erase(gameKey(paused));
+    }
+
+    {   // Razem over a game: its page at once, with what is done there; nothing covers the game beside it.
+        app.game_sessions_.clear(); app.notifications_.clear(); app.panel_ = {};
+        app.game_sessions_.try_emplace(gameKey(game), 0).first->second.observe(GameActivity::running, 1);
+        app.trackSession(gameKey(game), game, {target.process});
+        const auto kept = app.settings_;
+        app.settings_.panel_combined = true; app.settings_.quick_resume = true; app.settings_.game_fps = true; app.settings_.input_hints = true;
+        auto fake = std::make_unique<FakeDevices>();
+        auto* devices = fake.get();
+        devices->data.revision = 1;
+        devices->data.audio[0].available = true; devices->data.audio[0].volume = 0.5f; devices->data.audio[0].endpoint = L"out1";
+        devices->data.endpoints = {{L"out1", L"Głośniki", false, true}, {L"out2", L"Słuchawki", false, false}};
+        devices->data.controllers = {{L"pad0", L"Xbox Wireless Controller", L"Bluetooth", devices::Picture::xbox}};
+        auto saved_service = std::move(app.device_service_);
+        app.device_service_ = std::move(fake);
+        struct Recording final : clip_recorder::Recorder {
+            clip_recorder::State state() const override { return clip_recorder::State::recording; }
+            std::optional<std::filesystem::path> save(const std::filesystem::path&) override { return std::nullopt; }
+        };
+        app.clips_.recorder = std::make_shared<Recording>();
+        foreground = target.window;
+        if (!app.openGameOverlay(target)) return 28120;
+        app.overlay_snapshot_ = snapshot;
+        app.overlay_display_ = {3840, 2160, 120, true, display_mode::Vrr::on, {48, 120}};
+        app.panel_.achievements_key = target.key;
+        app.panel_.achievements.total = 42; app.panel_.achievements.unlocked = 39;
+        app.panel_.achievements.items = {{"a", L"Pierwszy krok", L"Ukończ prolog bez utraty życia i znajdź wszystkie ukryte przejścia w pierwszej lokacji."}, {"b", L"Tajne", L"Nie zdradzaj"}, {"c", L"Kolekcjoner", L"Zbierz sto monet."}};
+        app.panel_.achievements.items[0].global_percent = 62; app.panel_.achievements.items[1].hidden = true; app.panel_.achievements.items[1].global_percent = 14; app.panel_.achievements.items[2].global_percent = 3;
+        app.next_popup_poll_ = 0; app.pollDevicePopup();
+        app.drawerPageRepaint(); animate();
+        const auto rowOf = [&](drawer_page::Id id) {
+            for (size_t i = 0; i < app.drawer_page_.rows.size(); ++i) if (app.drawer_page_.rows[i].id == id) return static_cast<int>(i);
+            return -1;
+        };
+        using drawer_page::Id;
+        if (app.panelSection() != side_panel::Section::game || !app.panel_.games.empty()) return 28121; // One game: no card of it.
+        const auto* first = app.drawer_page_.focused();
+        if (!first || first->id != Id::tools || first->actions != std::vector<Id>{Id::capture, Id::clip, Id::suspend} || first->chosen != 0) return 28122;
+        if (rowOf(Id::resume) >= 0 || app.drawer_page_.rows.back().id != Id::close || rowOf(Id::volume) < 0 || rowOf(Id::achievements) < 0) return 28123;
+        if (!capture(L"game-guide-panel.png")) return 28124;
+        {
+            ViewContext hints; app.overlayHints(hints);
+            if (hints.hints.empty() || hints.hints.back().button != HintButton::back || hints.hints.back().label != L"Wróć do gry") return 28125;
+        }
+        app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT); // The last button stays; the way out is on the left.
+        if (app.panel_.rail >= 0 || app.drawer_page_.focused()->chosen != 2) return 28126;
+        app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT);
+        if (app.panel_.rail < 0) return 28127;
+        app.overlayKey(VK_RIGHT); app.overlayKey(VK_DOWN);
+        if (!app.drawer_page_.focused() || app.drawer_page_.focused()->id != Id::volume) return 28128;
+        app.overlayKey(VK_RIGHT);
+        if (devices->actions.empty() || devices->actions.back().action != devices::Action::volume) return 28129;
+        app.overlayKey(VK_DOWN); app.overlayKey(VK_RETURN); // What is left to earn; Back: the page, on the same row.
+        if (app.drawer_page_.page != drawer_page::Page::achievements || app.drawer_page_.rows.size() != 3 || app.drawer_page_.rows[1].title != L"Ukryte osiągnięcie" || !app.drawer_page_.rows[1].text.empty()) return 28130;
+        animate();
+        if (!capture(L"game-guide-panel-achievements.png")) return 28131;
+        app.overlayKey(VK_ESCAPE);
+        if (app.drawer_page_.page != drawer_page::Page::game || !app.drawer_page_.focused() || app.drawer_page_.focused()->id != Id::achievements) return 28132;
+        app.overlayKey(VK_RETURN, true);
+        // The widgets that lead to a page open it over the game.
+        app.panelShow(side_panel::Section::widgets);
+        app.dashboardActivate(static_cast<int>(friends_layout::dashboard::Tile::audio)); app.next_popup_poll_ = 0; app.pollDevicePopup(); animate();
+        if (!app.gameOverlayOpen() || app.panelSection() != side_panel::Section::audio || rowOf(Id::output) < 0) return 28133;
+        app.overlayKey(VK_ESCAPE); animate();
+        if (app.gameOverlayOpen()) return 28134;
+        app.settings_.panel_combined = false; foreground = target.window;
+        if (!app.openGameOverlay(target)) return 28135;
+        selectWidgets(); app.overlayKey(VK_RETURN);
+        for (const auto [tile, page] : {std::pair{friends_layout::dashboard::Tile::controllers, drawer_page::Page::controllers}, std::pair{friends_layout::dashboard::Tile::audio, drawer_page::Page::audio}}) {
+            app.dashboardActivate(static_cast<int>(tile)); app.next_popup_poll_ = 0; app.pollDevicePopup(); animate();
+            if (!app.gameOverlayOpen() || app.drawer_page_.page != page || app.drawer_page_.rows.empty()) return 28136;
+            if (!capture(page == drawer_page::Page::audio ? L"game-guide-widgets-audio.png" : L"game-guide-widgets-pads.png")) return 28137;
+            app.overlayKey(VK_ESCAPE);
+            if (app.drawer_page_ || !app.friends_open_ || app.panel_.devices) return 28138;
+        }
+        app.dashboardActivate(static_cast<int>(friends_layout::dashboard::Tile::downloads)); // The launcher's page, the game again after it.
+        if (app.gameOverlayOpen() || !app.overlay_return_ || app.screen_ == ScreenMode::shelves) return 28139;
+        app.back(); app.tick();
+        if (app.overlay_return_ || focused != target.window) return 28140;
+        app.clips_.recorder.reset(); app.device_service_ = std::move(saved_service);
+        app.settings_ = kept; app.game_sessions_.clear();
     }
 
     // Options remains a local shortcut in Launchme's main window, short and held.

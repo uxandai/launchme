@@ -468,7 +468,7 @@ int LauncherUiTest::screenshots(HWND window) {
         app.openSettings();
         app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
         app.openSettingsPage(settings_ui::Page::screenshots);
-        if (!press(Id::screenshots_extra) || app.settings_.screenshots_extra != std::vector<std::filesystem::path>{videos} || !std::filesystem::exists(minecraft / L"2026-12-23_12.30.11.png") ||
+        if (!press(Id::screenshots_extra) || !press(Id::screenshots_extra) || app.settings_.screenshots_extra != std::vector<std::filesystem::path>{videos} || !std::filesystem::exists(minecraft / L"2026-12-23_12.30.11.png") ||
             findRow(Id::screenshots_extra_minecraft) < 0) return 8878; // Out of the gallery, still on the disk, offered again.
         while (app.settingsOpen()) app.back();
     }

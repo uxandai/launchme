@@ -424,13 +424,10 @@ private:
     std::function<bool(const achievement_card::Card&)> achievement_card_ = achievement_card::show;
 #endif
 #endif
-    // The screen under the card, blurred (frosted glass); taken again while shown when the card's
-    // window is kept out of screen captures, else once before it comes.
+    // The screen under the card, blurred (frosted glass); taken once, before it comes.
     std::shared_ptr<const std::vector<uint8_t>> toast_backdrop_;
     uint32_t toast_backdrop_width_ = 0, toast_backdrop_height_ = 0;
     RECT toast_rect_{}, toast_backdrop_rect_{};
-    uint64_t toast_captured_at_ = 0;
-    bool toast_live_backdrop_ = false;
     void captureToastBackdrop();
     void watchLocalAchievements();
     void queueAchievementToast(AchievementToast toast);

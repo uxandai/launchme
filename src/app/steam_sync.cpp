@@ -90,6 +90,7 @@ std::wstring Launcher::steamSyncStatus() const {
 }
 void Launcher::onSteamSync(std::unique_ptr<SteamSyncMessage> message) {
     auto& result = message->result;
+    ++steam_sync_answers_;
     if (result.account != account_) return;
     const bool status_changed = steam_sync_error_ != result.error || steam_sync_cloud_pending_ != result.cloud_pending;
     steam_sync_error_ = result.error; steam_sync_cloud_pending_ = result.cloud_pending;

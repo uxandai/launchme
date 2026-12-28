@@ -228,7 +228,7 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
     app.quick_open_ = false;
     app.openSettings(); app.settings_state_.category = static_cast<int>(settings_ui::Category::companion); app.buildSettingsRows();
     const auto row = std::find_if(app.settings_rows_.begin(),app.settings_rows_.end(),[](const auto& r) { return r.id==settings_ui::Id::glance; });
-    if (row != app.settings_rows_.begin()) return 6022; // Asystent opens with it.
+    if (row == app.settings_rows_.end()) return 6022; // Asystent: under the two big tiles.
     app.settings_state_.options = true; app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(row-app.settings_rows_.begin());
     app.settingsActivate(); app.saveSettings();
     if (app.settings_.glance || loadAppSettings().glance) return 6023;

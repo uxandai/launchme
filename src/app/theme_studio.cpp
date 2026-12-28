@@ -10,6 +10,7 @@
 #include "../platform/sound_packs.hpp"
 #include "../platform/music_themes.hpp"
 #include "../ui/quick_menu.hpp"
+#include "../ui/ui_motion.hpp"
 
 using namespace settings_ui;
 
@@ -671,7 +672,7 @@ bool Launcher::themeAnimate(float dt) {
         return false;
     }
     if (!state.open) return false;
-    const float k = 1.0f - std::exp(-dt * 14.0f);
+    const float k = ui_motion::share(dt, 14.0f);
     bool moving = false;
     const auto glide = [&](float& shown, float target, float rate) {
         if (std::abs(target - shown) < 0.002f) { shown = target; return; }
@@ -679,16 +680,16 @@ bool Launcher::themeAnimate(float dt) {
     };
     const auto rise = [&](float& value, float seconds) {
         if (value >= 1.0f) return;
-        value = std::min(1.0f, value + dt / seconds); moving = true;
+        value = std::min(1.0f, value + ui_motion::part(dt, seconds)); moving = true;
     };
     rise(state.appear, 0.34f);
     rise(state.tab_fade, 0.24f);
     rise(state.scene_in, 0.5f);
     const bool overlay = themeOverlayFocused();
     const bool panel = themePanelFocused();
-    glide(state.bar_shown, overlay || settings_.panel_combined ? 0.0f : themeBarItem() || (state.current() == theme_ui::Tab::bar && !desktop_mode_) ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
-    glide(state.overlay_shown, overlay ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
-    glide(state.panel_shown, panel ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
+    glide(state.bar_shown, overlay || settings_.panel_combined ? 0.0f : themeBarItem() || (state.current() == theme_ui::Tab::bar && !desktop_mode_) ? 1.0f : 0.0f, ui_motion::reduced ? 1.0f : k * 0.8f);
+    glide(state.overlay_shown, overlay ? 1.0f : 0.0f, ui_motion::reduced ? 1.0f : k * 0.8f);
+    glide(state.panel_shown, panel ? 1.0f : 0.0f, ui_motion::reduced ? 1.0f : k * 0.8f);
     glide(state.tab_pos, static_cast<float>(state.tab), k);
     glide(state.shown_scroll, state.scroll, k);
     const auto view = renderer_.viewport();
@@ -758,7 +759,21 @@ bool Launcher::themeOverlayFocused() const {
     const auto& state = theme_;
     if (!state.open || desktop_mode_ || state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return false;
     const auto id = state.options[static_cast<size_t>(state.row)].id;
-    return id == Id::guide_overlay || id == Id::overlay_key || id == Id::overlay_pad;
+    // Styl paska is the bar's look too: the overlay when the studio was opened for it (Kontrolery → Wygląd nakładki).
+    return id == Id::guide_overlay || id == Id::overlay_key || id == Id::overlay_pad || (id == Id::overlay_style && state.back_row == Id::overlay_studio);
+}
+
+// What stands behind the overlay's preview, as a game would: the newest screenshot, else the large art of the game
+// played last; none yet = the dark screen.
+ImageBytes Launcher::themeOverlayPicture() {
+    if (profileAllows(profiles::Action::screenshots)) requestPlaceShot(true);
+    if (place_shot_) return place_shot_;
+    const Game* last = nullptr;
+    for (const auto& game : public_library_) if (isGame(game) && game.last_played && (!last || game.last_played > last->last_played)) last = &game;
+    if (!last) return {};
+    if (const auto* art = art_.find(gameKey(*last)); art && art->hero) return art->hero;
+    requestArt(*last, CoverMessage::Kind::hero, true);
+    return {};
 }
 
 // Side panel / drawer / glass / opacity options: show the real side panel in the live preview.
@@ -766,7 +781,7 @@ bool Launcher::themePanelFocused() const {
     const auto& state = theme_;
     if (!state.open || desktop_mode_ || state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return false;
     const auto id = state.options[static_cast<size_t>(state.row)].id;
-    return id == Id::panel_mode || id == Id::panel_side || id == Id::theme_glass_preset || id == Id::opacity || id == Id::fade || id == Id::glass ||
+    return id == Id::panel_mode || id == Id::theme_glass_preset || id == Id::opacity || id == Id::fade || id == Id::glass ||
            id == Id::glass_colour || id == Id::glass_colour_level;
 }
 

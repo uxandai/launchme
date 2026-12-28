@@ -500,6 +500,10 @@ private:
     float sceneTextWidth(const std::wstring& words, float size, IDWriteTextFormat* format); // settings_hero_renderer.cpp
     void drawPhonePicture(float x, float y, float width, float tilt);
     void drawSettingsHero(const settings_ui::Hero& hero, D2D1_RECT_F r, bool tv);
+    // Settings' big tiles and their one look of a button that removes something (settings_featured_renderer.cpp).
+    void drawFeaturedPicture(const settings_ui::Row& item, D2D1_RECT_F r, bool lively);
+    D2D1_RECT_F drawFeaturedTile(const settings_ui::Row& item, D2D1_RECT_F r, bool selected, bool lively, float hover, bool tv);
+    void drawDangerButton(D2D1_RECT_F b, const std::wstring& words, bool focused, float hover, bool enabled, bool tv);
     void sceneBox(float x, float y, float w, float h, float radius, D2D1_COLOR_F ink);
     void sceneBar(float x, float y, float w, float alpha, float h = 5);
     void sceneGlass(float x, float y, float w, float h, float radius, float alpha);
@@ -723,6 +727,12 @@ private:
     struct BoxShape { game_case::Kind kind; float aspect, depth, rest = 0; }; // depth: of its height; rest: its height at rest.
     // Gablota (showcase_renderer.cpp).
     void drawShowcase();
+    void drawShowcaseLine(const showcase_layout::Layout& layout, D2D1_COLOR_F ink, float glide);
+    struct ShowcaseStop { float y = 0, alpha = 0, focus = 0; bool origin = false; std::wstring date; };
+    void drawShowcaseTimeline(const showcase_layout::Layout& layout, D2D1_COLOR_F ink, const std::vector<ShowcaseStop>& stops);
+    void drawConsole(const console_model::Exhibit& console, D2D1_RECT_F r, const big_box::State& state, float alpha);
+    void drawShowcaseOption(settings_ui::Id id, int index, D2D1_RECT_F r, D2D1_COLOR_F ink, D2D1_COLOR_F soft); // Its options' pictures in the studio.
+    D2D1_COLOR_F showcasePlain() const; // The plain ground's colour.
     void drawShowcaseGround(D2D1_COLOR_F colour, D2D1_COLOR_F deep);
     bool showcaseDarkInk() const;
     IDWriteTextFormat* showcaseFont(bool thin);
@@ -925,7 +935,8 @@ private:
     float focusInset(float width) const { return focus_gap_ == AppSettings::FocusGap::inside ? width * 1.5f : 0.0f; }
     // Small glyph caps (button hints, LB/RB, key captions): a light translucent pill, no outline.
     void drawKeyCap(D2D1_RECT_F r, float alpha = 1, bool enabled = true);
-    // The caption's colour on a key cap: light on the glass ones, dark on the white ones (ViewContext::hint_white).
+    // The caption's colour on a key cap: light on the glass ones, dark on the white ones (ViewContext::hint_style).
+    AppSettings::HintStyle hintStyle() const; // The style shown: its card's own in the studio.
     D2D1_COLOR_F keyCapInk(float alpha) const;
     // Black on white: the platform's logo (its alpha as the ink) or its name; returns the width.
     float drawPsfiveBadge(const std::wstring& platform, float x, float center_y, float alpha, bool draw = true); // draw = false: its width only.

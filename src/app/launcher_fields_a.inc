@@ -622,6 +622,10 @@
     std::wstring category_library_title_;
     bool pc_scanning_ = false;
     bool pc_refresh_pending_ = false;
+    // "Odśwież" pressed in Settings and what its library held then (refresh_feedback.cpp).
+    struct RefreshAsk { settings_ui::Id id{}; GameSource source = GameSource::steam; size_t count = 0; uint64_t at = 0; uint32_t answers = 0; };
+    std::optional<RefreshAsk> refresh_asked_;
+    uint32_t steam_sync_answers_ = 0;
     bool pc_sources_detected_ = false; // First start: stores with installed games were switched on once.
     std::string crashed_plugin_; // The plugin whose code crashed the previous run: switched off at start.
     bool session_saved_ = false;  // saveSessionState() ran (Windows is ending the session).
@@ -752,7 +756,7 @@
         std::string page;        // The plugin whose own page was opened from the shop: Back returns there.
         bool from_settings = false;   // Ustawienia → Pluginy opened the shop: Back returns there.
         bool settings_return = false; // The shop opened a plugin's settings: Back returns to the shop.
-        std::string confirm_remove;   // "Potwierdź?" on this plugin's row.
+        std::string confirm_remove;   // "Potwierdź" on this plugin's row.
     } plugin_catalogue_;
     struct PluginInfo { // One plugin, from the catalogue, the installed ones and those that came with Launchme.
         std::string id, version, license, homepage, image;
@@ -963,6 +967,7 @@
     TourState tour_;
     std::chrono::steady_clock::time_point settings_edited_{};
     bool settingsNeedsConfirm(const settings_ui::Row& row) const;
+    bool settingsRemoves(const settings_ui::Row& row) const; // Row::removes.
     std::optional<settings_ui::Id> settings_confirm_id_;
     std::string settings_confirm_key_;
     std::wstring settings_secret_input_;
