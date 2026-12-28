@@ -170,8 +170,14 @@
     // The back of a box, its spine and the game's manual (src/app/game_manual.cpp, src/artwork/case_extras.hpp), and
     // Instrukcja: the manual read like its booklet (Modal::game_manual, src/ui/game_manual_view.hpp).
     void requestCaseExtras(const Game& game);
+    bool boxScansWanted(const Game& game) const;
     void fetchGameBoxScan(const Game& game, bool report_note = false);
-    void caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual, std::optional<media_relief::Tint> shell);
+    void caseExtrasArrived(uint32_t generation, const std::string& key, const std::string& id, const CaseArt& art);
+    Game caseGame(const Game& source) const;
+    std::string caseArtId(const Game& game) const;
+    bool caseArtReady(const Game& source) const;
+    void prefetchCases();
+    void forgetCaseArt();
     void fetchBoxList();
     std::filesystem::path gameManualFile(const Game& game) const;
     bool gameManualAvailable(const Game& game) const;
@@ -712,6 +718,8 @@
     bool sampleDownloadTelemetry(uint64_t now_ms, bool force = false);
     void refreshDownloadStorage(uint64_t now_ms, bool force = false);
     void requestDownloadArt(const Game& game);
+    void requestInstallArt();
+    uint64_t install_art_at_ = 0;
     void pollDownloadArt();
     void onDownloadArt(std::unique_ptr<DownloadArtMessage> message);
     download_art::Target downloadArtTarget(const Game& game) const;

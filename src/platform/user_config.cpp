@@ -862,6 +862,7 @@ AppSettings parseAppSettings(std::string_view text) {
         if (key == "hud_level") {
             for (size_t i = 0; i < hud_level_names.size(); ++i)
                 if (value == hud_level_names[i]) { settings.hud_level = static_cast<AppSettings::HudLevel>(i); hud_level_known = true; }
+            if (value == "graph") { settings.hud_level = AppSettings::HudLevel::full; hud_level_known = true; } // Until 1.4.8: the full one has the graph too.
             continue;
         }
         if (key == "hud_corner") {
@@ -897,6 +898,7 @@ AppSettings parseAppSettings(std::string_view text) {
             }
             continue;
         }
+        if (key == "overlay_keeps_focus") { if (!value.empty() && settings.overlay_keeps_focus.size() < 1000) settings.overlay_keeps_focus.insert(std::string(value)); continue; }
         if (key == "fullscreen_told") { if (!value.empty() && settings.fullscreen_told.size() < 1000) settings.fullscreen_told.insert(std::string(value)); continue; }
         if (key == "fullscreen_layer") { // "<program>|<the value before>"; no path has a "|".
             const auto bar = value.find('|');

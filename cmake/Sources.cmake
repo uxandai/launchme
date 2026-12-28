@@ -67,6 +67,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/crt.cpp
     src/app/keyboard.cpp
     src/app/game_overlay.cpp
+    src/app/overlay_focus.cpp
     src/app/fullscreen.cpp
     src/app/lossless.cpp
     src/app/hud_menu.cpp
@@ -637,6 +638,10 @@ set(LAUNCHME_APP_SOURCES
     src/platform/frame_limiter.cpp
     src/platform/fullscreen_compat.cpp
     src/platform/lossless_scaling.cpp
+    src/platform/lossless_profiles.cpp
+    src/platform/lossless_engine.cpp
+    src/platform/lossless_host.cpp
+    src/platform/overlay_keys.cpp
     src/platform/layered_surface.cpp
     src/platform/process_freeze.cpp
     src/platform/game_pause.cpp

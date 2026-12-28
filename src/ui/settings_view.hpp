@@ -411,7 +411,7 @@ inline constexpr std::array<const wchar_t*, 9> exit_color_names{
     trKey(L"Cyjan (domyślny)"), trKey(L"Jak akcent interfejsu"), trKey(L"Biały"), L"PlayStation Blue", L"Xbox Green", L"Switch Red",
     trKey(L"Fioletowy"), trKey(L"Pomarańczowy"), trKey(L"Złoty")};
 // Indexed like AppSettings::HudLevel and HudCorner; the counter's words: AppSettings::hud_white first, 0 the interface accent.
-inline constexpr std::array<const wchar_t*, 6> hud_levels{trKey(L"Wyłączony"), trKey(L"Tylko FPS"), trKey(L"Kompaktowy"), trKey(L"Wykres"), trKey(L"Pełny"), trKey(L"Własny")};
+inline constexpr std::array<const wchar_t*, 5> hud_levels{trKey(L"Wyłączony"), trKey(L"Tylko FPS"), trKey(L"Kompaktowy"), trKey(L"Pełny"), trKey(L"Własny")};
 inline constexpr std::array<const wchar_t*, 4> hud_corners{trKey(L"Lewy górny róg"), trKey(L"Prawy górny róg"), trKey(L"Lewy dolny róg"), trKey(L"Prawy dolny róg")};
 inline constexpr std::array<uint32_t, 7> hud_text_colors{0xF7F7F7, 0, 0x7CF29A, 0x57D1F0, 0xF5C542, 0xFF8A2A, 0xFF7AB0};
 inline constexpr std::array<const wchar_t*, 7> hud_text_color_names{
@@ -464,7 +464,7 @@ inline constexpr std::array<const wchar_t*, 3> artwork_fits{trKey(L"Automatyczni
 // Indexed like AppSettings::BackdropFade.
 inline constexpr std::array<const wchar_t*, 4> backdrop_fades{trKey(L"Z dołu"), trKey(L"Z lewej"), trKey(L"Po skosie"), trKey(L"Z dołu i z lewej")};
 inline constexpr std::array<const wchar_t*, 2> search_looks{trKey(L"Lista z podglądem"), trKey(L"Duże okładki")}; // AppSettings::SearchLook.
-inline constexpr std::array<const wchar_t*, 3> search_arts{trKey(L"Kwadratowe okładki"), trKey(L"Pionowe plakaty"), trKey(L"Poziome kafle")};
+inline constexpr std::array<const wchar_t*, 3> search_arts{trKey(L"Pionowe plakaty"), trKey(L"Kwadratowe okładki"), trKey(L"Poziome kafle")};
 // Indexed like AppSettings::OverlayKey and AppSettings::OverlayPad.
 inline constexpr std::array<const wchar_t*, 5> overlay_keys{L"Shift+Tab", L"Ctrl+Tab", L"Shift+F1", L"Ctrl+Shift+O", trKey(L"Wyłączony")};
 inline constexpr std::array<const wchar_t*, 3> overlay_pads{L"Guide / PS", L"View + Menu", L"L3 + R3"};

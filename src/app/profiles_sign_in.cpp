@@ -3,6 +3,7 @@
 // one has loaded cannot leak to them.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
+#include "../artwork/background_focus.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
@@ -11,10 +12,12 @@
 #include "../ui/profiles_view.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <sstream>
 
 namespace {
 constexpr const char* first_avatar = "robot";
-constexpr const wchar_t* sign_in_art_file = L"sign-in-art.txt"; // The picture's path, in the person's folder.
+constexpr const wchar_t* sign_in_art_file = L"sign-in-art.txt"; // The picture's path, in the person's folder; under it the part they chose of it.
 constexpr size_t longest_path = 32768;
 }
 
@@ -49,8 +52,13 @@ void Launcher::rememberSignInArt() {
     std::partial_sort(played.begin(), end, played.end(), [](const Game* a, const Game* b) { return a->last_played > b->last_played; });
     const auto root = userConfigDirectory();
     std::string line;
-    for (auto game = played.begin(); game != end && line.empty(); ++game)
-        line = text_encoding::utf8Lenient(cachedArtworkFile(**game, ArtworkKind::hero, coverCacheDirectory()).wstring());
+    for (auto game = played.begin(); game != end && line.empty(); ++game) {
+        const auto picture = cachedArtworkFile(**game, ArtworkKind::hero, coverCacheDirectory());
+        line = text_encoding::utf8Lenient(picture.wstring());
+        if (line.empty()) continue;
+        if (const auto focus = backgroundFocus(**game, picture, coverCacheDirectory())) // In thousandths.
+            line += "\n" + std::to_string(std::lround(focus->x * 1000)) + " " + std::to_string(std::lround(focus->y * 1000));
+    }
     const auto file = profiles::folder(root, profiles_.current) / sign_in_art_file;
     if (file_io::readText(file, longest_path) != line) atomic_file::write(file, line);
 }
@@ -70,9 +78,18 @@ void Launcher::showSignIn(bool start) {
         const auto theirs = here ? settings_ : owner ? loadAppSettings(root / L"settings.ini")
                                              : loadPersonSettings(root / L"settings.ini", profiles::folder(root, person.id) / L"settings.ini");
         const bool has = theirs.wallpaper != AppSettings::WallpaperKind::none && file_io::isFile(theirs.wallpaper_file);
-        auto picture = has ? theirs.wallpaper_file : std::filesystem::path(text_encoding::wideLenient(file_io::readText(profiles::folder(root, person.id) / sign_in_art_file, longest_path)));
+        std::filesystem::path picture = theirs.wallpaper_file;
+        CropFocus focus;
+        if (!has) {
+            const auto kept = file_io::readText(profiles::folder(root, person.id) / sign_in_art_file, longest_path);
+            const auto line_end = kept.find('\n');
+            picture = text_encoding::wideLenient(kept.substr(0, line_end));
+            int x = 0, y = 0;
+            if (line_end != std::string::npos && std::istringstream(kept.substr(line_end + 1)) >> x >> y)
+                focus = {std::clamp(static_cast<float>(x) / 1000, 0.0f, 1.0f), std::clamp(static_cast<float>(y) / 1000, 0.0f, 1.0f)};
+        }
         if (!has && !file_io::isFile(picture)) picture.clear();
-        s.backdrops.push_back({has && theirs.wallpaper == AppSettings::WallpaperKind::video, std::move(picture), theirs.ui_accent_rgb});
+        s.backdrops.push_back({has && theirs.wallpaper == AppSettings::WallpaperKind::video, std::move(picture), theirs.ui_accent_rgb, focus.x, focus.y});
     }
     for (size_t i = 0; i < people.size(); ++i) if (people[i].id == profiles_.current) s.selected = static_cast<int>(i);
     // One person, or one who comes in by themselves: only their PIN is left to ask for.
@@ -376,6 +393,7 @@ sign_in::View Launcher::signInView() const {
         view.backdrop = s.backdrop_mix;
         view.video = s.backdrops[static_cast<size_t>(s.backdrop)].video;
         view.accent = s.backdrops[static_cast<size_t>(s.backdrop)].accent;
+        view.focus_x = s.backdrops[static_cast<size_t>(s.backdrop)].focus_x; view.focus_y = s.backdrops[static_cast<size_t>(s.backdrop)].focus_y;
     }
     return view;
 }

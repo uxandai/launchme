@@ -1016,7 +1016,8 @@ void Renderer::drawDesktopCustomEditor() {
                     desktopModalHot(more_hit, more);
                     right = more.left - 12;
                 }
-                desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, option.on ? 1.0f : 0.0f, false, hv, rowKey(L"option", static_cast<uint64_t>(option.kind) + 1));
+                if (option.kind == custom_game_ui::Option::Kind::lossless_get) desktopGlyph(0xE8A7, right - 20, middle(r), 16, palette::muted()); // Opens its page.
+                else desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, option.on ? 1.0f : 0.0f, false, hv, rowKey(L"option", static_cast<uint64_t>(option.kind) + 1));
                 right -= 52;
             }
             const auto dot = option.label.find(L" · "); // Whose it is, under it.

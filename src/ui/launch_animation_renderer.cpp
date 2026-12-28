@@ -10,8 +10,8 @@
 using Microsoft::WRL::ComPtr;
 
 namespace {
-// Lift saturation and brightness of a game's dominant colour so the volumetric glow and orbital
-// loader look luminous even on dark or muted artwork.
+// Lift saturation and brightness of a game's dominant colour so the
+// loader looks luminous even on dark or muted artwork.
 D2D1_COLOR_F luminousAccent(D2D1_COLOR_F c) {
     const float max_c = std::max({c.r, c.g, c.b});
     const float min_c = std::min({c.r, c.g, c.b});
@@ -24,15 +24,6 @@ D2D1_COLOR_F luminousAccent(D2D1_COLOR_F c) {
     g = std::clamp(avg + (g - avg) * 1.28f, 0.0f, 1.0f);
     b = std::clamp(avg + (b - avg) * 1.28f, 0.0f, 1.0f);
     return D2D1::ColorF(r, g, b, 1.0f);
-}
-
-// Secondary harmonic hue shifted gently for layered aurora depth.
-D2D1_COLOR_F harmonicAccent(D2D1_COLOR_F c) {
-    return D2D1::ColorF(
-        std::clamp(c.r * 0.65f + c.b * 0.45f, 0.15f, 1.0f),
-        std::clamp(c.g * 0.75f + c.r * 0.30f, 0.15f, 1.0f),
-        std::clamp(c.b * 0.70f + c.g * 0.40f, 0.20f, 1.0f),
-        1.0f);
 }
 
 } // namespace
@@ -73,8 +64,8 @@ float Renderer::drawLaunchPicture(float cx, float cy, float age, float scale, fl
     return r.bottom;
 }
 
-// Cinematic game launch screen: Ken Burns backdrop, radial vignette, subtle volumetric aurora
-// glow in the game's colour, the backlit logo (or what the user chose), a ring and what is being waited for.
+// Cinematic game launch screen: Ken Burns backdrop, radial vignette, the logo (or what the user
+// chose), a ring, what is being waited for and the ways out of it.
 void Renderer::drawLaunchAnimation() {
     const OwnColours own(*this);
     const float age = context_->launch_animation_seconds;
@@ -93,7 +84,6 @@ void Renderer::drawLaunchAnimation() {
     Cover* art = slot(posters_) ? slot(posters_) : slot(covers_);
     const D2D1_COLOR_F raw_accent = hero ? hero->accent : art ? art->accent : uiAccent();
     const D2D1_COLOR_F accent = luminousAccent(raw_accent);
-    const D2D1_COLOR_F accent2 = harmonicAccent(accent);
 
     // 1. Solid black base so nothing bleeds through while fading.
     brush(D2D1::ColorF(0.01f, 0.012f, 0.018f, alpha));
@@ -133,40 +123,10 @@ void Renderer::drawLaunchAnimation() {
             target_->FillRectangle(D2D1::RectF(0, 0, width, height), vignette.Get());
     }
 
-    // 4. Living volumetric aurora orbs in the game's accent colour.
-    const auto drawGlowOrb = [&](float ox, float oy, float rx, float ry, D2D1_COLOR_F color, float strength) {
-        if (strength <= 0.002f) return;
-        ComPtr<ID2D1GradientStopCollection> stops;
-        ComPtr<ID2D1RadialGradientBrush> orb;
-        const D2D1_GRADIENT_STOP gstops[] = {
-            {0.0f, D2D1::ColorF(color.r, color.g, color.b, strength)},
-            {0.45f, D2D1::ColorF(color.r, color.g, color.b, strength * 0.36f)},
-            {1.0f, D2D1::ColorF(color.r, color.g, color.b, 0.0f)},
-        };
-        if (SUCCEEDED(createStops(gstops, 3, stops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateRadialGradientBrush(
-                D2D1::RadialGradientBrushProperties(D2D1::Point2F(ox, oy), D2D1::Point2F(0, 0), rx, ry),
-                stops.Get(), orb.GetAddressOf())))
-            target_->FillRectangle(D2D1::RectF(0, 0, width, height), orb.Get());
-    };
-    {
-        const float pulse = 0.88f + 0.12f * std::sin(age * 0.9f);
-        const float ox1 = cx + std::sin(age * 0.35f) * width * 0.06f;
-        const float oy1 = cy + std::cos(age * 0.28f) * height * 0.04f;
-        drawGlowOrb(ox1, oy1, width * 0.38f, height * 0.34f, accent, 0.18f * pulse * alpha);
-
-        const float ox2 = cx - std::sin(age * 0.30f + 1.2f) * width * 0.08f;
-        const float oy2 = cy + height * 0.08f + std::cos(age * 0.24f) * height * 0.05f;
-        drawGlowOrb(ox2, oy2, width * 0.32f, height * 0.28f, accent2, 0.11f * alpha);
-    }
-
-    // 5. Logo / title with soft backlight and cinematic entrance.
+    // 4. Logo / title with its entrance.
     const float shown = alpha * launch_animation::logo(age);
     const float scale = launch_animation::logoScale(age, ending);
     const float logo_cy = cy + launch_animation::logoOffsetY(age, ending);
-
-    // Soft elliptical backlight directly behind the logo for instant legibility.
-    drawGlowOrb(cx, logo_cy, std::min(width * 0.30f, 440.0f), std::min(height * 0.16f, 180.0f), accent, 0.20f * shown);
 
     using Centre = AppSettings::LaunchCentre;
     const auto centre = context_->launch_centre;
@@ -202,7 +162,7 @@ void Renderer::drawLaunchAnimation() {
         loader_top = logo_cy + typeMetrics(hero_font_.Get()).line * 0.5f + 38.0f;
     }
 
-    // 6. Travelling-light ring loader, matching the PS5-style focus ring and download bar sheen.
+    // 5. Travelling-light ring loader, matching the PS5-style focus ring and download bar sheen.
     const float radius = std::clamp(height * 0.025f, 20.0f, 30.0f);
     const float ring_y = std::min(height - 96.0f, loader_top + radius);
     const float pi = std::numbers::pi_v<float>;
@@ -233,7 +193,7 @@ void Renderer::drawLaunchAnimation() {
             target_->DrawEllipse(ellipse, solid_.Get(), 2.4f);
         }
 
-        // 7. What is being waited for, in the pill every screen uses.
+        // 6. What is being waited for, in the pill every screen uses.
         auto label = tr(L"Uruchamianie");
         if (age >= 3.0f && context_->sessions && cards_ && index < cards_->size()) {
             const auto session = context_->sessions->find(gameKey((*cards_)[index].game));
@@ -243,5 +203,10 @@ void Renderer::drawLaunchAnimation() {
         ui::Chip status{.text = label, .y = ring_y + radius + 34.0f, .tone = ui::Tone::plate, .alpha = loader_alpha, .height = 32, .font = settings_body_font_.Get()};
         status.left = cx - chipWidth(status) * 0.5f;
         if (status.y + 16.0f < height - 16.0f) draw(status);
+        // The ways out, small, under it.
+        if (const auto& hints = context_->launch_hints; !hints.empty()) {
+            const float row = hintRowWidth(hints);
+            drawHintRow(hints, cx + row * 0.5f, std::min(status.y + 46.0f, height - 24.0f), 0.85f * loader_alpha);
+        }
     }
 }

@@ -216,7 +216,9 @@ void Launcher::initializeArtworkBrowser() {
                 result->bytes = cachedImage(std::filesystem::path(job.asset.thumbnail));
             } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::apply) {
                 const auto root = userConfigDirectory();
-                auto box = box_scans::lookup(job.game, root);
+                auto wanted = job.game; // Another title typed (an older edition's box): its scans, for this game.
+                if (!job.query.empty()) wanted.name = job.query;
+                auto box = box_scans::lookup(wanted, root);
                 if (!box.any()) box = box_scans::cached(job.game, root);
                 if (!box.any()) result->error = tr(L"Nie można pobrać wybranej grafiki.");
                 else if (!box_scans::saveCustom(job.game, box, root)) result->error = tr(L"Nie można zapisać grafiki w cache.");
@@ -1251,6 +1253,7 @@ void Launcher::artworkAccept() {
         job.provider = state.provider;
         job.wallpaper = state.wallpaper;
         job.boot_video = state.boot_video;
+        if (state.kind() == ArtworkKind::scan && !state.picker()) job.query = state.query; // As loadArtworkPage looked it up.
         artwork_jobs_->jobs.push_front(std::move(job));
     }
     artwork_jobs_->wake.notify_one();

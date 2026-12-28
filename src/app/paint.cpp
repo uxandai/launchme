@@ -67,7 +67,7 @@ void Launcher::paint(bool overlay) {
         context.boot_video_fill = settings_.boot_video_fill;
     }
     hudContext(context);
-    context.game_fps = overlay_snapshot_.fps;
+    context.game_fps = overlayFps();
     if (profiler_.overlay()) {
         context.performance = profiler_.label(refresh_hz_, target_hz_);
         std::lock_guard lock(jobs_->mutex);
@@ -98,8 +98,16 @@ void Launcher::paint(bool overlay) {
     const bool theme_panel_preview = theme_.open && !desktop_mode_ && theme_.panel_shown > 0.003f;
     if (friends_open_ || friends_progress_ > 0.003f || theme_panel_preview) {
         musicFillNow(context.panel_music);
-        if (!music_.active && !music_.session.current_album.tracks.empty())
-            context.panel_music_resume = music_.session.current_album.title;
+        const auto& last = music_.session.current_album;
+        if (!music_.active && !media_.active && !last.tracks.empty()) {
+            context.panel_music_resume = last.title;
+            if (drawer_page_.page == drawer_page::Page::music) musicCoverSlotFor(last.id, last.cover_file, last.game_key);
+        }
+        if (!music_.active && media_.active) context.panel_cover = media_.cover;
+        else if (music_.active || !last.tracks.empty()) {
+            auto [cover, focus] = renderer_.musicCover(musicAlbumSlot(music_.active ? music_.playing_album : last));
+            context.panel_cover = std::move(cover); context.panel_cover_focus = focus;
+        }
     }
     context.music_playing = music_.active && soundtrack_playing_();
     if (music_.active) {
@@ -254,7 +262,9 @@ void Launcher::paint(bool overlay) {
         context.home_tabs_focus = metroTabsFocused() || (psfiveTopFocused() && psfive_top_ < psfiveTabCount());
         // Out of the way of the quick bar, the drawers and the menus, as Flix's top icons.
         const float away = std::max({quick_progress_, friends_progress_, category_menu_progress_, menu_progress_});
-        context.home_tabs_alpha = homeOverlayAvailable(true) ? std::clamp(1.0f - away, 0.0f, 1.0f) : 0.0f;
+        // Dostosuj wygląd shows them in its preview, there out of the way of the bar and the panel it demonstrates.
+        const float preview_away = std::max(theme_.bar_shown, theme_.panel_shown);
+        context.home_tabs_alpha = theme_.open ? std::clamp(1.0f - preview_away, 0.0f, 1.0f) : homeOverlayAvailable(true) ? std::clamp(1.0f - away, 0.0f, 1.0f) : 0.0f;
         if (psfiveActive()) {
             // PSfive's top bar: the strip in place of its tabs, dimmed with the bar and faded in after the start-up row.
             context.home_tabs_alpha = std::clamp(psfive_top_opacity_.value, 0.66f, 1.0f) * (psfiveIntro() ? psfive_layout::intro::chrome(arrived_) : 1.0f);
@@ -1139,6 +1149,11 @@ void Launcher::paint(bool overlay) {
         board.controllers = connected_pads_;
         energyTile(board);
         gameTile(board.game);
+        for (const auto tool : dashboardGameTools())
+            board.game_tools.emplace_back(tool == drawer_page::Id::capture ? wchar_t{0xE722} : tool == drawer_page::Id::clip ? wchar_t{0xE7C8} : tool == drawer_page::Id::close ? wchar_t{0xE711} : wchar_t{0xE769},
+                                          tool == drawer_page::Id::capture ? tr(L"Zrzut ekranu") : tool == drawer_page::Id::suspend ? tr(L"Wstrzymaj") : tool == drawer_page::Id::close ? tr(L"Zamknij grę") : clips_.saving ? tr(L"Zapisywanie…") : tr(L"Klip"));
+        board.game_tool = dashboard_tile_ == static_cast<int>(friends_layout::dashboard::Tile::game) ? std::min(dashboard_tool_, static_cast<int>(board.game_tools.size()) - 1) : -1;
+        board.game_tool_asked = drawer_page_asked_ == drawer_page::Id::close;
         board.clip_saving = clips_.saving;
         if (dashboard_tile_ >= 0 && friends_open_ && !friends_list_ && !drawer_page_ && !board.layout.items.empty() && !board.layout.find(dashboard_tile_))
             dashboard_tile_ = board.focus = board.layout.items.front().source; // Its widget is gone, as the game's once it is closed.
@@ -1220,6 +1235,11 @@ void Launcher::paint(bool overlay) {
         context.launch_platform = launch_platform_;
         context.launch_centre = settings_.launch_centre; context.launch_status = settings_.launch_status;
         context.sessions = &game_sessions_;
+        if (settings_.input_hints && !launch_animation_ending_) {
+            context.hint_device = hintDevice();
+            if (launchCancellable()) context.launch_hints.push_back({HintButton::back, tr(L"Anuluj")});
+            context.launch_hints.push_back({HintButton::search, tr(L"Wróć do launchera"), L"Backspace"});
+        }
         // The focused card first: its background and logo are the ones bound in the renderer.
         if (selected_ < cards_.size() && gameKey(cards_[selected_].game) == launch_artwork_key_) context.launch_artwork_index = selected_;
         else for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == launch_artwork_key_) { context.launch_artwork_index = i; break; }
@@ -1232,7 +1252,8 @@ void Launcher::paint(bool overlay) {
         context.gog_install = &gog_install_ui_;
         const auto* art = art_.find(downloadArtTarget(gog_install_ui_.game).key());
         if (!art || !art->cover) art = art_.find(gameKey(gog_install_ui_.game));
-        renderer_.setInstallArt(art ? art->cover : nullptr);
+        const auto* own = art_.find(gameKey(gog_install_ui_.game));
+        renderer_.setInstallArt(gameKey(gog_install_ui_.game), !art ? nullptr : art->cover ? art->cover : art->poster, own ? own->disc : nullptr);
     }
     if (boxShown()) context.big_box = &big_box_;
     if (manual_.open || manual_.alpha > 0.003f) { context.manual = &manual_; context.hint_device = hintDevice(); }

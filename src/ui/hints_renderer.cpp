@@ -221,13 +221,17 @@ float Renderer::hintGlyphWidth(const InputHint& hint) {
     return glyph_size;
 }
 
+float Renderer::hintRowWidth(const std::vector<InputHint>& hints) {
+    float total = hints.empty() ? 0 : -spacing;
+    for (const auto& hint : hints) total += hintGlyphWidth(hint) + gap + std::ceil(textAdvance(hint.label, settings_body_font_.Get())) + spacing;
+    return total;
+}
+
 // A bare row of hints (no pill) ending at `right`, e.g. over the screensaver.
 void Renderer::drawHintRow(const std::vector<InputHint>& hints, float right, float cy, float alpha) {
     if (hints.empty() || alpha < 0.01f) return;
     const auto label_font = settings_body_font_.Get();
-    float total = 0;
-    for (const auto& hint : hints) total += hintGlyphWidth(hint) + gap + std::ceil(textAdvance(hint.label, label_font)) + spacing;
-    float x = right - (total - spacing);
+    float x = right - hintRowWidth(hints);
     for (const auto& hint : hints) {
         x += drawHintGlyph(hint, x, cy, alpha) + gap;
         const float label = std::ceil(textAdvance(hint.label, label_font));

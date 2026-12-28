@@ -998,6 +998,17 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.library_controls_.options.box = library_view::Box::automatic; app.applyLibraryOptions();
         app.renderer_.gpuCaptureForTest(false);
         // The list of scans: titles as it writes them, a row found, nothing but its own names let through.
+        {   // A box has the proportions of its scans: tall, thin, square, wide; a disc's plastic case is known by its own.
+            using namespace game_case;
+            const Kind pc{Package::big_box, Media::disc, false, Style::big_box}, floppy = kindOf(L"DOS");
+            const auto square = scanned(pc, 0.17f, 1.0f, 1.0f, 0.2f, true), thin = scanned(pc, 0.17f, 0.8f, 0.8f, 0.07f, true), bare = scanned(pc, 0.17f, 0, 0, 0, true);
+            if (square.kind.style != Style::big_box || square.aspect != 1 || square.depth != 0.2f || thin.aspect != 0.8f || thin.depth != 0.07f || bare.aspect != aspect(pc) || bare.depth != 0.17f) return 2948;
+            if (scanned(pc, 0.17f, 0, 0, 0, true, 0.667f).aspect != 0.667f || scanned(pc, 0.17f, 0, 0, 0, true, 1.0f).aspect != aspect(pc) || scanned(pc, 0.17f, 1.0f, 0, 0, true, 0.667f).aspect != 1) return 2948;
+            if (scanned(pc, 0.17f, 0, 0, 0.08f, true).kind.style != Style::plain || scanned(pc, 0.17f, 0, 0, 0.2f, true).kind.style != Style::big_box) return 2948;
+            if (scanned(pc, 0.17f, 0.71f, 0, 0, true).kind.style != Style::plain || scanned(pc, 0.17f, 0.71f, 0, 0, false).kind.style != Style::big_box) return 2948;
+            if (scanned(pc, 0.17f, 1.0f, 1.17f, 0, true).kind.style != Style::cd || scanned(pc, 0.17f, 1.0f, 0, 0, true).kind.style != Style::big_box ||
+                scanned(floppy, 0.17f, 1.0f, 1.17f, 0.08f, true).kind.style != Style::big_box || scanned(floppy, 0.17f, 1.4f, 0, 12.0f, true).depth != 1 / 12.0f) return 2948;
+        }
         if (box_scans::key(L"The Secret of Monkey Island (EGA)") != "secretofmonkeyisland") return 2936;
         if (box_scans::key(L"Pokémon: Let’s Go & Win [v2]") != "pokemonletsgoandwin") return 2937;
         {
@@ -1011,6 +1022,33 @@ int LauncherUiTest::libraryViews(HWND window) {
             if (!names || !names->front.empty() || names->back != good || !names->spine.empty()) return 2939;
             wanted.name = L"Nobody Scanned This";
             if (box_scans::find(wanted, root)) return 2940;
+            wanted.name = L"Celeste™ Definitive Edition"; // The mark and the edition: the same box.
+            if (!box_scans::find(wanted, root)) return 2944;
+            {   // Another edition, a remaster, a game known by its first part.
+                const auto titles = userConfigDirectory() / L"box-scans-titles";
+                std::filesystem::create_directories(box_scans::listFile(titles).parent_path());
+                zip_archive::Writer rows;
+                const auto named = [](char c) { return std::string(8, c) + "-0000-1111-2222-333344445555.jpg"; };
+                if (!rows.open(box_scans::listFile(titles)) || !rows.add("PC.tsv", "diabloii\t" + named('a') + "\t\t\t\ndungeonkeepergoldedition\t" + named('b') + "\t\t\t\ndungeonkeeper\t" + named('c') +
+                    "\t\t\t\nstarcraftiiwingsofliberty\t" + named('d') + "\t\t\t\n") || !rows.finish()) return 2949;
+                for (const auto& [title, letter] : {std::pair{L"Diablo® II: Resurrected™", 'a'}, {L"Dungeon Keeper Gold", 'b'}, {L"Dungeon Keeper", 'c'}, {L"StarCraft II", 'd'}}) {
+                    wanted.name = title;
+                    const auto found = box_scans::find(wanted, titles);
+                    if (!found || found->front != named(letter)) return 2950;
+                }
+                wanted.name = L"Celeste";
+            }
+            // Downloaded once and kept; an old one is replaced.
+            const auto fresh = userConfigDirectory() / L"box-scans-fresh";
+            const auto bytes = file_io::readBytes(box_scans::listFile(root), 1 << 20);
+            int asked = 0;
+            const auto get = [&](const std::wstring&, const std::wstring&, size_t) { ++asked; HttpResponse response; response.status = 200; response.body = bytes; return response; };
+            if (!box_scans::prepare(fresh, get) || asked != 1 || !box_scans::find(wanted, fresh)) return 2945;
+            auto staged = box_scans::listFile(fresh); staged += L".new";
+            if (std::filesystem::exists(staged)) return 2946;
+            std::error_code touched;
+            std::filesystem::last_write_time(box_scans::listFile(fresh), std::chrono::file_clock::now() - std::chrono::hours(24 * 40), touched);
+            if (touched || !box_scans::prepare(fresh, get) || asked != 2 || std::filesystem::exists(staged)) return 2947;
         }
         // An older machine's game is known by its file or its folder; a cartridge's scan gives its sticker and its shell's colour.
         if (game_case::retroKind(L"roms/any/Pitfall.a26").shape != media_relief::Shape::atari || game_case::retroKind(L"roms/ZX Spectrum/x/Jetpac.zip").shape != media_relief::Shape::cassette ||

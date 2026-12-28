@@ -18,7 +18,8 @@ using drawer_page::Row;
 using side_panel::Section;
 
 namespace {
-constexpr int fps_steps[] = {0, 30, 60, 120};
+constexpr uint64_t panel_hold_ms = 600; // A running game's card held this long asks whether to close it.
+constexpr int fps_steps[] = {0, 30, 60};
 constexpr size_t panel_shots = 6;
 
 Page pageOf(Section section) {
@@ -55,12 +56,12 @@ std::vector<side_panel::Item> Launcher::panelItems() const {
     std::vector<side_panel::Item> items;
     if (!panelGameKey().empty()) items.push_back({Section::game, tr(L"Gra"), 0xE768});
     items.push_back({Section::widgets, tr(L"Widżety"), 0xE7B3, static_cast<int>(notification_center_.unreadCount())});
+    items.push_back({Section::controllers, tr(L"Kontrolery"), 0xE7FC});
     items.push_back({Section::music, tr(L"Muzyka"), 0xE8D6});
     if (powerWidgetOffered()) items.push_back({Section::power, tr(L"Bateria i moc"), 0xE945});
     if (profileAllows(profiles::Action::screenshots)) items.push_back({Section::screenshots, tr(L"Zrzuty ekranu"), 0xE91B});
     items.push_back({Section::audio, tr(L"Dźwięk"), 0xE767});
     if (networkWidgetOffered()) items.push_back({Section::network, tr(L"Sieć"), 0xE701});
-    items.push_back({Section::controllers, tr(L"Kontrolery"), 0xE7FC});
     if (profileAllows(profiles::Action::friends)) items.push_back({Section::friends, tr(L"Znajomi"), 0xE716});
     if (profileAllows(profiles::Action::settings)) items.push_back({Section::settings, tr(L"Ustawienia"), 0xE713});
     items.push_back({Section::leave, tr(L"Zasilanie"), 0xE7E8});
@@ -198,20 +199,20 @@ bool Launcher::panelMove(int horizontal, int vertical) {
     if (panel_.recent >= 0) {
         const int count = static_cast<int>(panel_.games.size());
         if (vertical) {
-            const int next = std::clamp(panel_.recent_action + (vertical > 0 ? 1 : -1), 0, 1);
-            if (next == panel_.recent_action) { navigationBoundary(); return true; }
-            panel_.recent_action = next; panel_.asked.clear();
-        } else if (const int next = panel_.recent + horizontal; next >= count) { // Past the last card: the panel again.
-            panel_.recent = -1; panel_.asked.clear();
+            const int next = std::clamp(panel_.recent + (vertical > 0 ? 1 : -1), 0, count - 1);
+            if (next == panel_.recent) { navigationBoundary(); return true; }
+            panel_.recent = next;
+        } else if (horizontal > 0) { // The panel again.
+            panel_.recent = -1;
             panel_.rail = panelIndex(items);
-        } else if (next < 0) { navigationBoundary(); return true; }
-        else { panel_.recent = next; panel_.recent_action = 0; panel_.asked.clear(); }
+        } else { navigationBoundary(); return true; }
+        panel_.asked.clear(); panel_.press = -std::abs(panel_.press);
         audio_.navigate(); panelRepaint();
         return true;
     }
     const auto cards = [&] {
         if (panelSection() != Section::game || panel_.games.empty()) return false;
-        panel_.rail = -1; panel_.recent = std::clamp(static_cast<int>(std::lround(panel_.recent_at)), 0, static_cast<int>(panel_.games.size()) - 1); panel_.recent_action = 0;
+        panel_.rail = -1; panel_.recent = std::clamp(static_cast<int>(std::lround(panel_.recent_at)), 0, static_cast<int>(panel_.games.size()) - 1); panel_.asked.clear();
         audio_.navigate(); panelRepaint();
         return true;
     };
@@ -272,8 +273,10 @@ bool Launcher::panelMove(int horizontal, int vertical) {
     } else if (section == Section::friends) {
         if (friendTabs() && friendTab() + horizontal >= 0 && friendTab() + horizontal <= static_cast<int>(friend_networks_.size())) return false;
     } else if (const auto* row = drawer_page_.focused()) {
-        if (row->kind == Kind::player && (music_.active || media_.active) && row->chosen + horizontal >= 0 && row->chosen + horizontal <= 2) return false;
+        if (row->kind == Kind::player && row->chosen + horizontal >= 0 && row->chosen + horizontal < row->maximum) return false;
+        if (row->kind == Kind::pad && row->chosen + horizontal >= 0 && row->chosen + horizontal < static_cast<int>(row->actions.size())) return false;
         if (row->kind == Kind::choice && ((horizontal > 0) || row->chosen > 0)) return false;
+        if ((row->id == Id::lossless_frames || row->id == Id::lossless_type || row->id == Id::lossless_sync) && (horizontal > 0 || row->chosen > 0)) return false;
         if (row->kind == Kind::slider) return false;
         if (row->kind == Kind::tools && row->chosen + horizontal >= 0 && row->chosen + horizontal < static_cast<int>(row->actions.size())) return false;
         if (row->kind == Kind::pictures && row->chosen + horizontal >= 0 && row->chosen + horizontal < static_cast<int>(row->images.size())) return false;
@@ -285,7 +288,7 @@ bool Launcher::panelMove(int horizontal, int vertical) {
 
 bool Launcher::panelAccept() {
     if (!panelCombined() || !friends_open_ || friendChatOpen()) return false;
-    if (panel_.recent >= 0) { panelRecentRun(panel_.recent, panel_.recent_action); return true; }
+    if (panel_.recent >= 0) { panelRecentRun(panel_.recent, !panel_.asked.empty()); return true; }
     if (panel_.rail >= 0) { panelRail(panel_.rail, true); return true; }
     if (panelSection() == Section::widgets && !plugin_drawer_active_ && panel_.shortcut >= 0) {
         const auto shortcuts = panelShortcuts();
@@ -301,7 +304,7 @@ bool Launcher::panelAccept() {
 // Back: from the cards to the panel, from a plugin's page to the widgets and out of a conversation (friendsBack), else out.
 bool Launcher::panelBack() {
     if (!panelCombined() || !friends_open_ || dashboardEditing() || plugin_drawer_active_ || friend_chat_.open) return false;
-    if (panel_.recent >= 0) { panel_.recent = -1; panel_.asked.clear(); audio_.navigate(); panelRepaint(); return true; }
+    if (panel_.recent >= 0) { if (!panel_.asked.empty()) panel_.asked.clear(); else panel_.recent = -1; panel_.press = -std::abs(panel_.press); audio_.navigate(); panelRepaint(); return true; }
     if (gameOverlayOpen()) { dismissGameOverlay(); return true; }
     closeFriends();
     return true;
@@ -315,12 +318,10 @@ bool Launcher::panelClick(float x, float y) {
     if (x < left) {
         if (panelSection() == Section::game && !panel_.games.empty()) {
             const side_panel::Recent layout{left, view.height, static_cast<int>(panel_.games.size())};
-            const int front = std::clamp(static_cast<int>(std::lround(panel_.recent_at)), 0, static_cast<int>(panel_.games.size()) - 1);
-            for (int which = 0; which < 2; ++which) if (layout.button(which).contains(x, y)) { panelRecentRun(front, which); return true; }
             for (int i = 0; i < static_cast<int>(panel_.games.size()); ++i)
                 if (layout.card(i, panel_.recent_at).contains(x, y)) {
-                    if (i == front) panelRecentRun(i, 0);
-                    else { panel_.rail = -1; panel_.recent = i; panel_.recent_action = 0; panel_.asked.clear(); audio_.navigate(); panelRepaint(); }
+                    if (gameOverlayOpen()) panelRecentRun(i, panel_.recent == i && !panel_.asked.empty()); // Its clicks come as the button goes up (panelCardDown took a held one).
+                    else panelCardDown(x, y);
                     return true;
                 }
         }
@@ -349,7 +350,6 @@ bool Launcher::panelHover(float x, float y) const { // Something to click under 
     if (x >= rail && x < rail + side_panel::rail_width) return side_panel::Rail{panelItems(), rail, view.height}.hit(x, y) >= 0;
     if (x < left && panelSection() == Section::game && !panel_.games.empty()) {
         const side_panel::Recent layout{left, view.height, static_cast<int>(panel_.games.size())};
-        for (int i = 0; i < 2; ++i) if (layout.button(i).contains(x, y)) return true;
         for (int i = 0; i < static_cast<int>(panel_.games.size()); ++i) if (layout.card(i, panel_.recent_at).contains(x, y)) return true;
     }
     const auto shortcuts = panelSection() == Section::widgets ? panelShortcuts() : std::vector<places::Tile>{};
@@ -406,13 +406,61 @@ void Launcher::panelFrame(const GameWindow& target) {
 #endif
 }
 
-void Launcher::panelRecentRun(int index, int action) {
+bool Launcher::panelPress(int source, bool down, uint64_t now) {
+    auto& p = panel_;
+    if (!down) {
+        if (std::abs(p.press) != source) return false;
+        panelPollHold(now);
+        const bool tap = p.press > 0;
+        p.press = 0;
+        if (source == 3 && GetCapture() == frameWindow()) ReleaseCapture();
+        if (tap && p.recent >= 0) panelRecentRun(p.recent, false);
+        return true;
+    }
+    if (!panelCombined() || !friends_open_ || dashboardEditing() || friendChatOpen() || p.recent < 0 || p.recent >= static_cast<int>(p.games.size())) return false;
+    if (std::abs(p.press) == source) return true; // A key's repeats.
+    if (!p.asked.empty()) { p.press = -source; panelRecentRun(p.recent, true); return true; }
+    p.press = source; p.press_at = now;
+    panelRepaint();
+    return true;
+}
+
+void Launcher::panelPollHold(uint64_t now) {
+    auto& p = panel_;
+    if (p.press <= 0 || p.recent < 0 || p.recent >= static_cast<int>(p.games.size()) || now - p.press_at < panel_hold_ms) return;
+    p.press = -p.press;
+    p.asked = gameKey(p.games[static_cast<size_t>(p.recent)]);
+    audio_.context(); panelRepaint();
+}
+
+void Launcher::panelCancelPress(int source) {
+    if (std::abs(panel_.press) != source) return;
+    panel_.press = 0;
+    panelRepaint();
+}
+
+bool Launcher::panelCardDown(float x, float y) {
+    if (!panelCombined() || !friends_open_ || panelSection() != Section::game || panel_.games.empty()) return false;
+    const auto view = drawerViewport();
+    const float left = side_panel::left(view.width, true);
+    if (x >= left) return false;
+    const side_panel::Recent layout{left, view.height, static_cast<int>(panel_.games.size())};
+    for (int i = 0; i < static_cast<int>(panel_.games.size()); ++i) {
+        if (!layout.card(i, panel_.recent_at).contains(x, y)) continue;
+        if (panel_.recent != i) panel_.asked.clear();
+        panel_.rail = panel_.shortcut = -1; panel_.recent = i; panel_.press = 0;
+        SetCapture(frameWindow());
+        panelPress(3, true, GetTickCount64());
+        return true;
+    }
+    return false;
+}
+
+void Launcher::panelRecentRun(int index, bool close) {
     if (index < 0 || index >= static_cast<int>(panel_.games.size())) return;
     const auto game = panel_.games[static_cast<size_t>(index)];
     const auto key = gameKey(game);
-    if (action == 1) {
-        // What was not saved in it is lost: asked first, as the row in the panel does.
-        if (panel_.asked != key) { panel_.asked = key; audio_.context(); panelRepaint(); return; }
+    if (close) { // Asked before.
         panel_.asked.clear();
         closeGame(game);
         if (overlay_target_ && key == overlay_target_->key && !game_sessions_.contains(key)) { overlayDashboard(); return; }
@@ -486,6 +534,14 @@ void Launcher::overlayShot() {
     panel_shot_at_ = GetTickCount64() + 450;
 }
 
+// The pad a card of Kontrolery stands for (device_popup::State::rebuild names them so).
+const devices::Controller* Launcher::panelPad(const std::wstring& id) const {
+    if (!panel_.devices) return nullptr;
+    const auto& known = panel_.devices->data.controllers.empty() ? connected_pads_ : panel_.devices->data.controllers;
+    const auto found = std::find_if(known.begin(), known.end(), [&](const auto& pad) { return id == (pad.bluetooth_id.empty() ? pad.id : L"controller:" + pad.bluetooth_id); });
+    return found == known.end() ? nullptr : &*found;
+}
+
 // The rows of the pages the panel adds to the drawer's (drawerPageBuild).
 void Launcher::panelRows(std::vector<Row>& rows) {
     const auto add = [&](Id id, Kind kind, std::wstring title, std::wstring line = {}) -> Row& {
@@ -496,38 +552,17 @@ void Launcher::panelRows(std::vector<Row>& rows) {
     switch (drawer_page_.page) {
     case Page::music: {
         const auto* old = drawer_page_.focused();
-        const int max_btn = (!music_.active && media_.active) ? 2 : 3;
-        add(Id::player, Kind::player, {}).chosen = old && old->id == Id::player ? std::clamp(old->chosen, 0, max_btn) : 1;
-        {
-            auto& vol = add(Id::music_volume, Kind::slider, tr(L"Głośność muzyki"));
-            vol.minimum = 0; vol.maximum = 100; vol.unit = L"%";
-            vol.value = static_cast<int>(std::lround(settings_.music_player_volume * 100.0f));
+        auto& player = add(Id::player, Kind::player, {});
+        player.maximum = music_.active ? 4 : media_.active ? 3 : 1; // Its buttons.
+        player.compact = !music_.active && !media_.active && music_.session.current_album.tracks.empty();
+        const bool empty = player.compact;
+        player.chosen = old && old->id == Id::player && old->maximum == player.maximum ? std::clamp(old->chosen, 0, player.maximum - 1) : drawer_page::Layout::playerPlay(player.maximum);
+        if (!empty && (music_.active || !media_.active)) { // Another player has its own.
+            auto& volume = add(Id::music_volume, Kind::slider, tr(L"Głośność muzyki"));
+            volume.maximum = 100; volume.unit = L"%";
+            volume.value = static_cast<int>(std::lround(settings_.music_player_volume * 100.0f));
         }
         if (!gameOverlayOpen()) add(Id::soundtrack, Kind::action, tr(L"Odtwarzacz soundtracków")).icon = 0xE8D6;
-        const auto& album = music_.active ? music_.playing_album : music_.session.current_album;
-        const bool ordered = music_.active && music_.play_order.size() == album.tracks.size();
-        const size_t total = album.tracks.size();
-        constexpr size_t max_queue = 10;
-        size_t cur_pos = 0;
-        if (ordered) {
-            for (size_t i = 0; i < total; ++i)
-                if (music_.play_order[i] == music_.playing_index) { cur_pos = i; break; }
-        } else if (music_.active && music_.playing_index >= 0 && static_cast<size_t>(music_.playing_index) < total) {
-            cur_pos = static_cast<size_t>(music_.playing_index);
-        } else if (music_.session.track_index >= 0 && static_cast<size_t>(music_.session.track_index) < total) {
-            cur_pos = static_cast<size_t>(music_.session.track_index);
-        }
-        const size_t start = total <= max_queue ? 0 : std::min(cur_pos, total - max_queue);
-        const size_t end = std::min(total, start + max_queue);
-        for (size_t i = start; i < end; ++i) {
-            const int index = ordered ? music_.play_order[i] : static_cast<int>(i);
-            if (index < 0 || index >= static_cast<int>(total)) continue;
-            const auto& track = album.tracks[static_cast<size_t>(index)];
-            auto& item = add(Id::track, Kind::pick, std::to_wstring(i + 1) + L". " + track.title);
-            item.key = std::to_wstring(index);
-            item.value = index;
-            item.on = music_.active && index == music_.playing_index;
-        }
         break;
     }
     case Page::game: case Page::achievements: panelGameRows(rows); return;
@@ -544,21 +579,55 @@ void Launcher::panelRows(std::vector<Row>& rows) {
         add(Id::more, Kind::action, tr(L"Wszystkie zrzuty")).icon = 0xE8B9;
         return;
     }
-    case Page::audio: case Page::controllers: {
+    case Page::audio: {
         if (!panel_.devices) return;
-        for (const auto& row : panel_.devices->rows) {
-            using Popup = device_popup::Kind;
-            if (row.kind == Popup::volume) {
-                const auto& output = panel_.devices->data.audio[0];
+        const auto& data = panel_.devices->data;
+        if (data.revision && !data.audio[0].available) add(Id::note, Kind::note, {}, tr(L"Brak urządzenia wyjściowego"));
+        else for (const auto& row : panel_.devices->rows) {
+            if (row.kind == device_popup::Kind::volume) {
                 auto& slider = add(Id::volume, Kind::slider, row.title);
-                slider.value = static_cast<int>(std::lround(output.volume * 100)); slider.maximum = 100; slider.unit = L"%"; slider.enabled = output.available;
-            } else if (row.kind == Popup::mute) add(Id::mute, Kind::toggle, row.title).on = row.checked;
-            else if (row.kind == Popup::output) { auto& pick = add(Id::output, Kind::pick, row.title); pick.key = row.id; pick.on = row.checked; pick.icon = 0xE767; }
-            else if (row.kind == Popup::pad) {
-                auto& pad = add(Id::controller, Kind::pick, row.title, row.subtitle);
-                pad.key = row.id; pad.on = row.connected; pad.icon = 0xE7FC;
-            } else add(row.kind == Popup::pair ? Id::pair : Id::more, Kind::action, row.title);
+                slider.value = static_cast<int>(std::lround(data.audio[0].volume * 100)); slider.maximum = 100; slider.unit = L"%"; slider.enabled = data.audio[0].available;
+            } else if (row.kind == device_popup::Kind::mute) add(Id::mute, Kind::toggle, row.title).on = row.checked;
         }
+        for (const bool input : {false, true}) { // Where it plays, then what hears the player; the one in use first.
+            const int most = input ? 3 : device_popup::max_outputs;
+            int shown = 0;
+            for (const bool active : {true, false})
+                for (const auto& endpoint : data.endpoints) {
+                    if (endpoint.input != input || endpoint.active != active || shown >= most) continue;
+                    if (!shown++) add(Id::note, Kind::note, {}, input ? tr(L"Mikrofon") : tr(L"Wyjścia")).compact = true;
+                    auto& pick = add(Id::output, Kind::pick, endpoint.name);
+                    pick.key = endpoint.id; pick.on = endpoint.active; pick.icon = input ? wchar_t{0xE720} : wchar_t{0xE767};
+                }
+        }
+        add(Id::more, Kind::action, tr(L"Więcej ustawień dźwięku"));
+        return;
+    }
+    case Page::controllers: {
+        if (!panel_.devices) return;
+        const auto& list = panel_.devices->rows;
+        const auto count = std::count_if(list.begin(), list.end(), [](const auto& row) { return row.kind == device_popup::Kind::pad; });
+        for (const auto& row : list) {
+            if (row.kind != device_popup::Kind::pad) continue;
+            auto& card = add(Id::controller, Kind::pad, row.title, row.subtitle);
+            card.key = row.id; card.on = row.connected; card.compact = count > 2;
+            card.picture = row.picture == devices::Picture::none ? devices::Picture::generic : row.picture;
+            card.value = -1;
+            if (const auto* pad = panelPad(row.id)) {
+                card.player = pad->connected ? pad->player_index : 0; card.light = pad->led_color;
+                if (pad->connected && pad->battery) { card.value = *pad->battery; card.level = pad->charging; }
+                if (pad->connected && devices::dualSenseFamily(pad->picture)) { card.actions.push_back(Id::pad_options); card.options.emplace_back(tr(L"Opcje")); }
+            }
+            if (!row.target.empty()) {
+                card.danger = drawer_page_asked_ == Id::pad_link && panel_.asked_pad == row.id;
+                card.actions.push_back(Id::pad_link);
+                card.options.emplace_back(card.danger ? tr(L"Na pewno?") : row.connected ? tr(L"Rozłącz") : tr(L"Połącz"));
+            }
+            card.chosen = card.actions.empty() ? -1 : std::clamp(panel_.pad_action, 0, static_cast<int>(card.actions.size()) - 1);
+        }
+        if (!count) add(Id::controller, Kind::pad, tr(L"Brak kontrolerów"), tr(L"Podłącz pada kablem albo sparuj go przez Bluetooth.")).enabled = false;
+        add(Id::pair, Kind::action, tr(L"Sparuj kontroler")).icon = 0xE710;
+        add(Id::more, Kind::action, tr(L"Więcej ustawień"));
         return;
     }
     default: return;
@@ -568,8 +637,9 @@ void Launcher::panelRows(std::vector<Row>& rows) {
 // Left and Right on a row of these pages.
 bool Launcher::panelAdjust(const Row& row, int by) {
     if (row.id == Id::player) {
-        const int max_btn = (!music_.active && media_.active) ? 2 : 3;
-        drawer_page_.rows[static_cast<size_t>(drawer_page_.focus)].chosen = std::clamp(row.chosen + by, 0, max_btn);
+        const int next = std::clamp(row.chosen + by, 0, std::max(0, row.maximum - 1));
+        if (next == row.chosen) { navigationBoundary(); return true; }
+        drawer_page_.rows[static_cast<size_t>(drawer_page_.focus)].chosen = next;
         audio_.navigate(); panelRepaint();
         return true;
     }
@@ -579,10 +649,16 @@ bool Launcher::panelAdjust(const Row& row, int by) {
         return true;
     }
     if (row.id == Id::volume && panel_.devices) { deviceVolume(*panel_.devices, static_cast<float>(row.value + by * 2) / 100); drawerPageRepaint(); return true; }
+    if (row.kind == Kind::pad) {
+        const int next = std::clamp(row.chosen + by, 0, std::max(0, static_cast<int>(row.actions.size()) - 1));
+        if (next == row.chosen) { navigationBoundary(); return true; }
+        panel_.pad_action = next; drawer_page_asked_ = Id::note; audio_.navigate(); drawerPageRepaint();
+        return true;
+    }
     if (row.id == Id::tools) {
         const int next = std::clamp(panel_.tool + by, 0, std::max(0, static_cast<int>(row.actions.size()) - 1));
         if (next == panel_.tool) { navigationBoundary(); return true; }
-        panel_.tool = next; audio_.navigate(); drawerPageRepaint();
+        panel_.tool = next; drawer_page_asked_ = Id::note; audio_.navigate(); drawerPageRepaint();
         return true;
     }
     if (row.id == Id::shots) {
@@ -591,32 +667,40 @@ bool Launcher::panelAdjust(const Row& row, int by) {
         return true;
     }
     if (row.id == Id::fps_limit) {
-        const int next = row.chosen < 0 ? (by > 0 ? 0 : static_cast<int>(row.options.size()) - 1) : row.chosen + by;
-        panelLimit(next);
+        panelLimit(row.chosen + by);
+        return true;
+    }
+    if (row.id == Id::fps_own) {
+        const int next = std::clamp(row.value + by, row.minimum, row.maximum);
+        if (next == row.value) navigationBoundary(); else panelLimitSet(next);
         return true;
     }
     if (row.id == Id::fps) { panelHudLevel(row.chosen + by); return true; }
-    return false;
+    return losslessPanelStep(row, by);
 }
 void Launcher::panelHudLevel(int level) {
     if (level < 0 || level >= static_cast<int>(hud_level_names.size())) { navigationBoundary(); return; }
     setHudLevel(static_cast<AppSettings::HudLevel>(level));
     audio_.navigate(); drawerPageRepaint();
 }
-std::vector<int> Launcher::panelLimits() const {
-    std::vector<int> steps(std::begin(fps_steps), std::end(fps_steps));
-    const int own = overlay_target_ ? gameFpsLimit(overlay_target_->key) : 0;
-    if (const auto at = std::lower_bound(steps.begin(), steps.end(), own); at == steps.end() || *at != own) steps.insert(at, own);
-    return steps;
-}
 void Launcher::panelLimit(int step) {
-    const auto steps = panelLimits();
-    if (!overlay_target_ || step < 0 || step >= static_cast<int>(steps.size())) { navigationBoundary(); return; }
-    const int limit = steps[static_cast<size_t>(step)];
-    if (limit) limiterForOneGame();
-    settings_.fps_game_limits[overlay_target_->key] = limit;
-    settingsChanged(); updateLimiter();
-    audio_.navigate(); drawerPageRepaint();
+    constexpr int own = static_cast<int>(std::size(fps_steps));
+    if (!overlay_target_ || step < 0 || step > own) { navigationBoundary(); return; }
+    const auto& key = overlay_target_->key;
+    const int now = gameFpsLimit(key);
+    if (step == own) panel_.own_limit = key; // Starts from the limit there is; without one just under the display's rate.
+    else panel_.own_limit.clear();
+    panelLimitSet(step < own ? fps_steps[step] : now > 0 ? now : overlay_display_.hz > 30 ? overlay_display_.hz - 1 : 60);
+}
+void Launcher::panelLimitSet(int fps) {
+    if (!overlay_target_) return;
+    if (gameFpsLimit(overlay_target_->key) != fps || !settings_.fps_game_limits.contains(overlay_target_->key)) {
+        if (fps) limiterForOneGame();
+        settings_.fps_game_limits[overlay_target_->key] = fps;
+        settingsChanged(); updateLimiter();
+        audio_.navigate();
+    }
+    drawerPageRepaint();
 }
 
 bool Launcher::panelPageAccept(const Row& row) {
@@ -629,7 +713,7 @@ bool Launcher::panelPageAccept(const Row& row) {
     switch (row.id) {
     case Id::player:
         if (!music_.active && !media_.active) {
-            if (row.chosen == 1 && !music_.session.current_album.tracks.empty()) {
+            if (!music_.session.current_album.tracks.empty()) {
                 musicTogglePlayPause();
                 drawerPageRepaint();
                 return true;
@@ -654,12 +738,6 @@ bool Launcher::panelPageAccept(const Row& row) {
     case Id::soundtrack:
         closeFriends(); openMusicPlayer();
         return true;
-    case Id::track:
-        if (!music_.active) musicPlayAlbum(music_.session.current_album, row.value, music_.session.shuffle);
-        else if (row.value == music_.playing_index) mediaCommand(media_session::Command::play_pause);
-        else musicPlayTrackIndex(row.value);
-        drawerPageRepaint();
-        return true;
     case Id::resume: {
         if (overlay_target_) { dismissGameOverlay(); return true; }
         const auto game = trackedGame(key);
@@ -683,7 +761,10 @@ bool Launcher::panelPageAccept(const Row& row) {
         if (row.id == Id::fullscreen_fix) fullscreenRepair(key); else fullscreenRestore(key);
         drawerPageRepaint();
         return true;
-    case Id::scaling: losslessScale(); return true;
+    case Id::scaling: if (losslessEngine()) losslessToggle(); else losslessScale(); return true;
+    case Id::lossless_frames: case Id::lossless_type: case Id::lossless_more: case Id::lossless_mode: case Id::lossless_amount: case Id::lossless_flow:
+    case Id::lossless_light: case Id::lossless_sync: case Id::lossless_latency: return losslessPanelStep(row, 0);
+    case Id::counter: openHudMenu(); return true;
     case Id::achievements: openDrawerPage(Page::achievements); return true;
     case Id::achievement: navigationBoundary(); return true;
     case Id::manual: panelManual(); return true;
@@ -708,11 +789,40 @@ bool Launcher::panelPageAccept(const Row& row) {
         }
         drawerPageDevices(drawer_page_.page == Page::audio ? devices::Panel::audio : devices::Panel::controllers);
         return true;
-    case Id::mute: case Id::output: case Id::controller: {
+    case Id::controller: {
+        if (!panel_.devices || row.chosen < 0 || row.chosen >= static_cast<int>(row.actions.size())) { navigationBoundary(); return true; }
+        if (row.actions[static_cast<size_t>(row.chosen)] == Id::pad_options) {
+            const auto* found = panelPad(row.key);
+            if (!found) return true;
+            const auto pad = *found;
+            const auto target = overlay_target_; // Over a game: in the launcher, and the game again after it.
+            if (gameOverlayOpen()) overlayDashboard(); else closeFriends();
+            openDualSenseOptions(pad);
+            if (target) overlay_return_ = target;
+            return true;
+        }
+        if (row.on && !(drawer_page_asked_ == Id::pad_link && panel_.asked_pad == row.key)) { // It may be the one in the hands: asked first.
+            drawer_page_asked_ = Id::pad_link; panel_.asked_pad = row.key;
+            audio_.context(); drawerPageRepaint();
+            return true;
+        }
+        drawer_page_asked_ = Id::note;
+        const auto& pads = panel_.devices->rows;
+        if (const auto found = std::find_if(pads.begin(), pads.end(), [&](const auto& one) { return one.kind == device_popup::Kind::pad && one.id == row.key; }); found != pads.end())
+            deviceAct(*panel_.devices, device_popup::Row(*found));
+        drawerPageRepaint();
+        return true;
+    }
+    case Id::mute: case Id::output: {
         if (!panel_.devices) return true;
+        if (row.id == Id::output) { // A microphone too: the compact menu has none.
+            if (row.on) navigationBoundary();
+            else deviceAct(*panel_.devices, {device_popup::Kind::output, row.key, row.title});
+            drawerPageRepaint();
+            return true;
+        }
         const auto& list = panel_.devices->rows;
-        const auto wanted = row.id == Id::mute ? device_popup::Kind::mute : row.id == Id::output ? device_popup::Kind::output : device_popup::Kind::pad;
-        const auto found = std::find_if(list.begin(), list.end(), [&](const auto& one) { return one.kind == wanted && (row.id == Id::mute || one.id == row.key); });
+        const auto found = std::find_if(list.begin(), list.end(), [](const auto& one) { return one.kind == device_popup::Kind::mute; });
         if (found != list.end()) deviceAct(*panel_.devices, device_popup::Row(*found));
         drawerPageRepaint();
         return true;
@@ -740,6 +850,7 @@ bool Launcher::tickPanel(float dt) {
         }
         moved = true;
     }
+    if (panel_.press > 0) moved = true; // The held row fills up.
     if (panel_.section_fade < 1.0f) {
         panel_.section_fade = animate ? std::min(1.0f, panel_.section_fade + dt / 0.16f) : 1.0f;
         moved = true;
@@ -788,7 +899,8 @@ void Launcher::panelContext(ViewContext& context) {
         }
         context.recent_app = panel_.recent_at;
         context.recent_fade = panel_.recent_fade;
-        context.recent_app_action = active_game && panel_.recent >= 0 ? panel_.recent_action : -1;
+        context.recent_app_focus = active_game && panel_.recent >= 0;
+        if (panel_.press > 0) context.recent_app_hold = static_cast<float>(GetTickCount64() - panel_.press_at) / static_cast<float>(panel_hold_ms);
         const auto front = static_cast<size_t>(std::lround(std::max(0.0f, panel_.recent_at)));
         context.recent_app_asked = active_game && !panel_.asked.empty() && front < panel_.games.size() && gameKey(panel_.games[front]) == panel_.asked;
     }

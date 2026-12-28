@@ -4,6 +4,7 @@
 #include "media_relief.hpp"
 #include "../library/view_options.hpp"
 #include "../model/game.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -109,6 +110,11 @@ inline float height(const Kind& kind) {
     default: return 1.0f;
     }
 }
+// The radius of the disc that lay in it, of the box's height: 12 cm, GameCube's 8; a PC's cardboard box is some 24 cm tall.
+inline float discRadius(const Kind& kind) {
+    if (kind.style == Style::gamecube) return 40.0f / 190.0f;
+    return kind.package == Package::big_box ? 60.0f / 240.0f : 60.0f / (190.0f * height(kind));
+}
 // Thickness, of the front's width: 14 mm DVD, 12 mm Blu-ray, 10 mm jewel case, 11 mm Switch case, 5 cm big box.
 // The plastic cases are drawn slimmer than life: in the shelf's perspective their true thickness reads heavy.
 inline float depth(const Kind& kind) {
@@ -122,5 +128,22 @@ inline float depth(const Kind& kind) {
     case Style::plain: return 0.09f * slim;
     default: return 0.104f * slim;
     }
+}
+// A cardboard box as its scans show it (each width : height, the spine's too; 0: none): tall, square or wide, thick or
+// thin. PC games also came in plastic, which such lists do not say: a disc's scans with those proportions are that case.
+struct Scanned { Kind kind; float aspect, depth; }; // depth: of its height.
+// `art`: the picture printed on a box nobody scanned; it is then as wide as a box's front may be, so none is cut away.
+inline Scanned scanned(Kind kind, float usual_depth, float front, float back, float side, bool plastic, float art = 0) {
+    if (side > 1) side = 1 / side;
+    const float face = front > 0 ? front : back;
+    if (plastic && kind.media == Media::disc) {
+        if ((face == 0 ? side > 0 : face > 0.66f && face < 0.745f) && side < 0.105f) { // Of the spine alone too.
+            kind.package = Package::keep_case; kind.style = Style::plain; return {kind, 0.711f, 0.074f}; }
+        // A jewel case's leaflet is square and its back wider; without either a square front may be a box's.
+        const bool slim = side > 0 ? side < 0.11f : back > 1.08f && back < 1.34f;
+        if (front > 0.94f && front < 1.2f && slim) { kind.package = Package::keep_case; kind.style = Style::cd; return {kind, aspect(kind), 0.08f}; }
+    }
+    const bool printed = (art > 0.64f && art < 0.80f) || (kind.media == Media::cartridge && art > 1.25f && art < 1.45f);
+    return {kind, face > 0 ? std::clamp(face, 0.60f, 1.60f) : printed ? art : aspect(kind), side > 0 && side < 0.45f ? std::clamp(side, 0.05f, 0.30f) : usual_depth};
 }
 }

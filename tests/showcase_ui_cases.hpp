@@ -48,7 +48,7 @@ int LauncherUiTest::showcaseOptions(HWND window) {
         app.buildShelves();
         for (const auto& game : app.installed_library_)
             for (const auto& [title, date] : titles) if (date && game.name.get() == title) app.showcase_dates_[gameKey(game)] = date;
-        for (auto& category : app.categories_) if (category.id != "recent") app.showcaseSort(category.games);
+        app.showcaseOrderRows(false);
         for (size_t i = 0; i < app.categories_.size(); ++i) if (app.categories_[i].id == id) { app.showCategory(i); return true; }
         return false;
     };
@@ -62,6 +62,7 @@ int LauncherUiTest::showcaseOptions(HWND window) {
     if (line.empty() || !rows(line.c_str()) || name(0) != L"Portal 2" || name(1) != L"Terraria" || app.cards_.size() != 7 || name(6) != L"Zapomniana gra") return 34001;
     app.settings_.showcase_order = Order::newest;
     if (!rows(line.c_str()) || name(0) != L"Baldur's Gate 3" || name(6) != L"Zapomniana gra") return 34002;
+    if (!rows("recent") || name(0) != L"Baldur's Gate 3") return 34056; // Ostatnio grane too.
     app.settings_.showcase_order = Order::oldest;
 
     // Across: Left and Right change the game, Down goes to "…".
@@ -85,6 +86,69 @@ int LauncherUiTest::showcaseOptions(HWND window) {
     rows(line.c_str()); app.focusCard(2);
     if (!capture(L"showcase-solid-museum.png")) return 34010;
 
+    // Discs as large as they are beside their boxes, both ways of the layout.
+    if (rows("recent")) {
+        const auto kept = app.cards_;
+        for (const bool across : {false, true}) {
+            app.settings_.showcase_across = across;
+            for (const auto* platform : {L"PS1", L"PS2", L"PS4", L"GameCube", L"N64"}) {
+                auto& game = app.cards_[0].game;
+                game = Game{}; game.kind = GameKind::nonsteam; game.source = GameSource::custom; game.platform = platform; game.name = std::wstring(L"Gra na ") + platform;
+                game.source_id = "custom:disc-" + text_encoding::utf8Lenient(platform); game.installed = true; game.rom = L"C:/roms/x.iso";
+                app.focusCard(0);
+                app.renderer_.gpuCaptureForTest(true);
+                if (!capture((std::wstring(across ? L"showcase-disc-across-" : L"showcase-disc-") + platform + L".png").c_str())) return 34057;
+                app.renderer_.gpuCaptureForTest(false);
+            }
+        }
+        app.cards_ = kept; app.settings_.showcase_across = false;
+        // A game whose scan is on its way: its box waits for it, no longer than it must, then comes in whole.
+        {
+            auto& box = app.big_box_;
+            const bool moving = std::exchange(app.settings_.screen_transitions, true);
+            app.focusCard(1); settle();
+            box.shown = 0; box.waiting = true; box.seen = 0; app.case_scans_done_.clear();
+            const float yaw = box.yaw;
+            if (!app.tickBigBox(0.05f) || !box.waiting || box.seen != 0 || box.yaw != yaw) return 34060;
+            app.case_scans_done_ = box.key; // Nobody scanned it.
+            app.tickBigBox(0.05f);
+            if (box.waiting || box.seen <= 0 || box.seen >= 1) return 34061;
+            app.tickBigBox(0.3f);
+            if (box.seen != 1) return 34062;
+            box.shown = 0; box.waiting = true; box.seen = 0; app.case_scans_done_.clear();
+            for (int i = 0; i < 20 && box.waiting; ++i) app.tickBigBox(0.05f);
+            if (box.waiting || box.shown > big_box::scan_wait + 0.06f) return 34063;
+            // One seen before, or read ahead: with its box from the first moment. The shelf lets go of the oldest.
+            const auto id = app.caseArtId(app.cards_[1].game);
+            if (app.caseArtReady(app.cards_[1].game)) return 34064;
+            app.case_art_.put(id, {});
+            if (!app.caseArtReady(app.cards_[1].game)) return 34064;
+            CaseArtShelf shelf;
+            CaseArt large; large.front = shareImage(std::vector<uint8_t>(CaseArtShelf::max_bytes / 2 - 1));
+            shelf.put("a", large); shelf.put("b", large);
+            if (!shelf.find("a")) return 34065;
+            shelf.put("c", large);
+            if (!shelf.contains("a") || shelf.contains("b") || !shelf.contains("c")) return 34065;
+            app.forgetCaseArt();
+            if (app.caseArtReady(app.cards_[1].game)) return 34066;
+            app.settings_.screen_transitions = moving;
+            settle();
+        }
+        // Laid across, Left and Right change the game: with a pad the way to the menu is said beside "…"; Down reaches it too.
+        app.settings_.showcase_across = true;
+        app.settings_.input_hints = true; app.pad_input_ = app.pad_connected_ = true;
+        app.focusCard(1);
+        { ViewContext context; app.showcaseContext(context); if (!context.showcase_hold) return 34058; }
+        if (!capture(L"showcase-across-hold.png")) return 34051;
+        app.settings_.showcase_ground = Ground::night;
+        if (!capture(L"showcase-across-hold-dark.png")) return 34051;
+        app.settings_.showcase_ground = Ground::solid;
+        app.showcaseVertical(1);
+        if (app.showcaseAction() != 1) return 34052;
+        app.showcaseVertical(-1);
+        app.settings_.showcase_across = false;
+        { ViewContext context; app.showcaseContext(context); if (context.showcase_hold) return 34059; }
+    }
     // The line of years beside the names: one console's games begin with its own date, the newest first end with it.
     app.settings_.showcase_timeline = true;
     if (!capture(L"showcase-timeline.png")) return 34041;
@@ -167,6 +231,25 @@ int LauncherUiTest::showcaseOptions(HWND window) {
         }
     }
     if (shots != 14) return 34020;
+    app.settings_.input_hints = false; app.pad_input_ = app.pad_connected_ = false;
+    app.settings_.showcase_across = true;
+    // The logo waits for the console and its shaders, which a worker makes; the frames after it are then short.
+    app.focusCard(0);
+    app.console_pack_.models.clear();
+    if (!app.showcaseDue()) return 34053;
+    app.prepareSolids();
+    for (int i = 0; i < 1000 && !app.solids_ready_->load(); ++i) Sleep(5);
+    settle();
+    if (app.showcaseDue()) return 34054;
+    app.renderer_.discardTargetForTest();
+    for (int i = 0; i < 6; ++i) {
+        app.boot_logo_seconds_ = i < 2 ? 1.0f : boot_logo::opens + 0.034f * static_cast<float>(i - 2);
+        const auto from = std::chrono::steady_clock::now();
+        app.paint();
+        if (count) std::printf("logo frame %d: %.1f ms\n", i, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count());
+        if (FAILED(app.renderer_.draw_result_for_test)) return 34055;
+    }
+    app.boot_logo_seconds_ = -1;
     app.focusCard(0); settle();
     app.bigBoxTurn();
     if (!capture(L"showcase-console-back.png")) return 34021;

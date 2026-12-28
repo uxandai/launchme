@@ -100,6 +100,37 @@ int LauncherUiTest::launchAnimation(HWND window) {
     if (app.dismissLaunchAnimation(started + std::chrono::milliseconds(300)) || !app.launchAnimationActive()) return 2521;
     if (!app.dismissLaunchAnimation(started + std::chrono::seconds(2))) return 2522;
     if (app.launchAnimationActive() || app.screen_ != ScreenMode::shelves || dispatched.size() != 1) return 2513;
+    // X does the same; B, once the game was told to start, gives it up: no session is left, and it is closed should it still come.
+    {
+        app.focusCard(0); app.game_sessions_.clear(); app.cancelGameFocus();
+        std::vector<GameProcess> alive;
+        int ended = 0;
+        const auto resume = app.quick_resume_;
+        app.quick_resume_.find = [&](const Game&) { return alive; };
+        app.quick_resume_.terminate = [&](const auto& list) { ended += static_cast<int>(list.size()); return process_freeze::Result::ok; };
+        app.settings_.input_hints = true;
+        app.launch(); app.tick();
+        if (!app.launchCancellable()) return 2544;
+        app.launch_animation_started_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(4000);
+        if (!app.renderer_.captureForTest(captures / L"launch-hints.png", [&] { app.paint(); })) return 2545;
+        const auto press = [&](WORD button) { pad.buttons = 0; app.controller(pad); pad.buttons = button; app.controller(pad); pad.buttons = 0; app.controller(pad); };
+        press(XINPUT_GAMEPAD_X);
+        if (app.launchAnimationActive() || app.game_sessions_.empty() || app.cancelled_launch_.until || dispatched.size() != 2) return 2546;
+        app.game_sessions_.clear(); app.cancelGameFocus(); app.focusCard(0);
+        app.launch(); app.tick();
+        app.launch_animation_started_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(4000);
+        press(XINPUT_GAMEPAD_B);
+        if (app.launchAnimationActive() || !app.game_sessions_.empty() || !app.cancelled_launch_.until || ended) return 2547;
+        const auto at = app.cancelled_launch_.until - 20000;
+        app.pollCancelledLaunch(at);
+        if (ended || !app.cancelled_launch_.until) return 2548;
+        alive.push_back(GameProcess{77});
+        app.pollCancelledLaunch(at + 1500); app.pollCancelledLaunch(at + 3000);
+        if (ended != 1 || app.cancelled_launch_.until) return 2549;
+        app.quick_resume_ = resume;
+        app.game_sessions_.clear(); dispatched.resize(1);
+        app.showCategory(0); app.openLibrary(); // Closed, it left the home's row.
+    }
     // Left alone in front, it stays while the game still starts and while it runs without having
     // shown a window (a splash, a shader compile), up to its longest wait.
     const auto after = [&](std::chrono::milliseconds ms) { return *app.launch_animation_started_ + ms; };

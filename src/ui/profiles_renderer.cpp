@@ -30,7 +30,7 @@ void Renderer::drawSignIn() {
             const float w = static_cast<float>(pixels.width), h = static_cast<float>(pixels.height), shown = view->backdrop * alpha;
             if (w > 0 && h > 0) {
                 const float scale = std::max(width / w, height / h) * (1.03f - 0.03f * view->backdrop); // Settles as it comes up.
-                const float x = (width - w * scale) * 0.5f, y = (height - h * scale) * 0.5f;
+                const float x = std::clamp(width * 0.5f - view->focus_x * w * scale, std::min(0.0f, width - w * scale), 0.0f), y = std::clamp(height * 0.5f - view->focus_y * h * scale, std::min(0.0f, height - h * scale), 0.0f);
                 const auto source = D2D1::RectF(0, 0, w, h);
                 target_->DrawBitmap(picture, D2D1::RectF(x, y, x + w * scale, y + h * scale), shown, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
                 brush(D2D1::ColorF(0.02f, 0.025f, 0.04f, (view->video ? 0.58f : std::lerp(0.42f, 0.68f, std::clamp(sign_in_picture_.brightness, 0.0f, 1.0f))) * shown));

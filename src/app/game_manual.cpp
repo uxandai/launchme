@@ -9,6 +9,7 @@
 #include "../platform/diagnostics.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/pdf_pages.hpp"
+#include "../platform/text_encoding.hpp"
 #include "../platform/user_config.hpp"
 #include "../ui/ui_motion.hpp"
 
@@ -17,59 +18,129 @@
 
 namespace {
 bool emulated(const Game& game) { return game.kind == GameKind::nonsteam && game.app_id && !game.platform.empty() && game.platform != L"PC"; }
+
+struct CaseAsk {
+    Game game;
+    game_case::Kind kind;
+    bool real = false, kept = false; // The scans; or only those already on disk.
+};
+std::optional<media_relief::Tint> readMedium(std::vector<uint8_t>& medium, const game_case::Kind& kind) {
+    if (medium.empty()) return {};
+    if (game_case::bareDisc(kind)) { medium = medium_scan::disc(medium); return {}; }
+    auto label = medium_scan::label(medium, kind.shape);
+    medium = std::move(label.picture);
+    return label.shell;
+}
+// One edition's scans before ScreenScraper's two, which may be another's; those only when they are on disk (else `open`).
+CaseArt readCase(const CaseAsk& ask, const std::filesystem::path& root) {
+    box_scans::Scans box;
+    if (ask.real) box = box_scans::scans(ask.game, root);
+    else if (ask.kept) box = box_scans::cached(ask.game, root);
+    CaseArt art;
+    if (box.back.empty() && emulated(ask.game) && !hasDisplayPlatform(ask.game)) {
+        if (file_io::isFile(case_extras::backCopy(ask.game, root)) && (!box.spine.empty() || file_io::isFile(case_extras::sideCopy(ask.game, root)))) {
+            box.back = case_extras::back(ask.game, root);
+            if (box.spine.empty()) box.spine = case_extras::side(ask.game, root);
+        } else art.open = true;
+    }
+    art.shell = readMedium(box.medium, ask.kind);
+    art.front = shareImage(std::move(box.front)); art.back = shareImage(std::move(box.back));
+    art.spine = shareImage(std::move(box.spine)); art.medium = shareImage(std::move(box.medium));
+    return art;
+}
 }
 
-void Launcher::requestCaseExtras(const Game& source) {
+// The front of its box may be a scan's (requestCaseExtras).
+bool Launcher::boxScansWanted(const Game& game) const {
+    return runtime_started_ && (settings_.box_scans || hasDisplayPlatform(game) || library_state_.display_platform.contains(gameKey(game)));
+}
+
+// The game as its box is asked for: with the platform chosen for it.
+Game Launcher::caseGame(const Game& source) const {
     auto game = source;
+    if (const auto it = library_state_.display_platform.find(gameKey(game)); it != library_state_.display_platform.end()) game.display_platform = it->second;
+    return game;
+}
+
+std::string Launcher::caseArtId(const Game& game) const {
+    return gameKey(game) + "|" + text_encoding::utf8Lenient(hasDisplayPlatform(game) ? game.display_platform.get() : std::wstring{}) + (settings_.box_scans ? "|1" : "|0");
+}
+
+bool Launcher::caseArtReady(const Game& source) const { return case_art_.contains(caseArtId(caseGame(source))); }
+
+void Launcher::requestCaseExtras(const Game& source) {
+    const auto game = caseGame(source);
     const auto key = gameKey(game);
-    if (const auto it = library_state_.display_platform.find(key); it != library_state_.display_platform.end())
-        game.display_platform = it->second;
     if (case_extras_key_ == key) return; // Asked already (the answers stay with the renderer and case_manuals_).
     case_extras_key_ = key;
     const uint32_t generation = ++case_extras_generation_;
     const bool overridden = hasDisplayPlatform(game);
     if (!runtime_started_ || (!emulated(game) && !settings_.box_scans && !overridden)) return;
-    work_.start([game, key, generation, real = settings_.box_scans, cached_only = !settings_.box_scans && overridden, kind = big_box::kindOf(game_case::platformOf(game), game.rom), alive = alive_, hwnd = hwnd_] {
-        const auto post = [&](box_scans::Scans box, std::filesystem::path manual, std::optional<media_relief::Tint> shell = {}) {
+    const auto id = caseArtId(game);
+    std::optional<CaseArt> ready;
+    if (const auto* art = case_art_.find(id)) {
+        ready = *art;
+        caseExtrasArrived(generation, key, id, *ready);
+        if (!emulated(game)) return;
+    }
+    work_.start([ask = CaseAsk{game, big_box::kindOf(game_case::platformOf(game), game.rom), settings_.box_scans, !settings_.box_scans && overridden},
+                 key, id, generation, ready = std::move(ready), alive = alive_, hwnd = hwnd_]() mutable {
+        const auto post = [&](std::function<void(Launcher&)> run) {
             auto message = std::make_unique<RemoteMessage>();
-            message->run = [generation, key, box = std::move(box), manual = std::move(manual), shell](Launcher& app) mutable {
-                app.caseExtrasArrived(generation, key, std::move(box), manual, shell);
-            };
+            message->run = std::move(run);
             if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
         };
         const auto root = userConfigDirectory();
-        // The box first: it shows while the manual may still be downloading. One edition's three scans before
-        // ScreenScraper's two, which may be another's.
-        box_scans::Scans box;
-        if (real) box = box_scans::scans(game, root);
-        else if (cached_only) box = box_scans::cached(game, root);
+        // The box first: it shows while its back from elsewhere and the manual may still be downloading.
+        auto art = ready ? std::move(*ready) : readCase(ask, root);
+        if (!ready) post([=](Launcher& app) { app.caseExtrasArrived(generation, key, id, art); }); // Also an empty one: nobody has scanned it, the box need not wait.
         if (!alive->load()) return;
-        if (box.back.empty() && emulated(game) && !hasDisplayPlatform(game)) {
-            box.back = case_extras::back(game, root);
+        if (art.open) {
+            art.back = shareImage(case_extras::back(ask.game, root));
             if (!alive->load()) return;
-            if (box.spine.empty()) box.spine = case_extras::side(game, root);
+            if (!art.spine) art.spine = shareImage(case_extras::side(ask.game, root));
             if (!alive->load()) return;
+            art.open = false;
+            post([=](Launcher& app) { app.caseExtrasArrived(generation, key, id, art); });
         }
-        // Of the medium's scan its sticker (and the colour of its shell), or the disc alone.
-        std::optional<media_relief::Tint> shell;
-        if (!box.medium.empty()) {
-            if (game_case::bareDisc(kind)) box.medium = medium_scan::disc(box.medium);
-            else {
-                auto label = medium_scan::label(box.medium, kind.shape);
-                box.medium = std::move(label.picture);
-                shell = label.shell;
-            }
-        }
-        if (box.any()) post(std::move(box), {}, shell);
-        if (!emulated(game)) return;
-        auto manual = case_extras::manual(game, root);
-        if (!manual.empty()) post({}, std::move(manual));
+        if (!emulated(ask.game)) return;
+        if (const auto manual = case_extras::manual(ask.game, root); !manual.empty())
+            post([=](Launcher& app) { if (generation == app.case_extras_generation_) { app.case_manuals_[key] = manual; InvalidateRect(app.hwnd_, nullptr, FALSE); } });
     });
 }
+
+// The boxes on either side, one after another, while this one is looked at. Going on elsewhere leaves out the rest.
+void Launcher::prefetchCases() {
+    const uint32_t turn = ++*case_prefetch_turn_;
+    if (!boxShown() || selected_ >= cards_.size() || gameKey(cards_[selected_].game) != case_extras_key_) return;
+    std::vector<std::pair<std::string, CaseAsk>> asks;
+    for (const int step : {1, -1, 2, -2}) {
+        const auto index = static_cast<ptrdiff_t>(selected_) + step;
+        if (index < 0 || index >= static_cast<ptrdiff_t>(cards_.size()) || !isGame(cards_[static_cast<size_t>(index)].game)) continue;
+        const auto game = caseGame(cards_[static_cast<size_t>(index)].game);
+        auto id = caseArtId(game);
+        if (!boxScansWanted(game) || case_art_.contains(id)) continue;
+        asks.emplace_back(std::move(id), CaseAsk{game, big_box::kindOf(game_case::platformOf(game), game.rom), settings_.box_scans, !settings_.box_scans});
+    }
+    if (asks.empty()) return;
+    work_.start([asks = std::move(asks), turn, now = case_prefetch_turn_, epoch = case_art_epoch_, alive = alive_, hwnd = hwnd_] {
+        const auto root = userConfigDirectory();
+        for (const auto& [id, ask] : asks) {
+            if (!alive->load() || now->load() != turn) return;
+            auto message = std::make_unique<RemoteMessage>();
+            message->run = [id = id, epoch, art = readCase(ask, root)](Launcher& app) { if (epoch == app.case_art_epoch_ && !app.case_art_.contains(id)) app.case_art_.put(id, art); };
+            if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+        }
+    });
+}
+
+// Something about the scans changed: read again when next asked for.
+void Launcher::forgetCaseArt() { case_art_.clear(); ++case_art_epoch_; }
 
 void Launcher::fetchGameBoxScan(const Game& game, bool report_note) {
     const auto key = gameKey(game);
     if (!runtime_started_ || key.empty()) return;
+    forgetCaseArt();
     case_extras_key_ = key;
     const uint32_t generation = ++case_extras_generation_;
     const uint64_t props_generation = props_art_generation_;
@@ -86,15 +157,7 @@ void Launcher::fetchGameBoxScan(const Game& game, bool report_note) {
             if (box.spine.empty()) box.spine = case_extras::side(game, root);
             if (!alive->load()) return;
         }
-        std::optional<media_relief::Tint> shell;
-        if (!box.medium.empty()) {
-            if (game_case::bareDisc(kind)) box.medium = medium_scan::disc(box.medium);
-            else {
-                auto label = medium_scan::label(box.medium, kind.shape);
-                box.medium = std::move(label.picture);
-                shell = label.shell;
-            }
-        }
+        const auto shell = readMedium(box.medium, kind);
         auto message = std::make_unique<RemoteMessage>();
         message->run = [generation, props_generation, report_note, key, platform, box = std::move(box), shell](Launcher& app) mutable {
             auto front = box.front.empty() ? ImageBytes{} : shareImage(std::move(box.front));
@@ -128,13 +191,15 @@ void Launcher::fetchGameBoxScan(const Game& game, bool report_note) {
     });
 }
 
-void Launcher::caseExtrasArrived(uint32_t generation, const std::string& key, box_scans::Scans box, const std::filesystem::path& manual, std::optional<media_relief::Tint> shell) {
+void Launcher::caseExtrasArrived(uint32_t generation, const std::string& key, const std::string& id, const CaseArt& art) {
     if (generation != case_extras_generation_) return;
-    if (!box.front.empty()) renderer_.setCaseFront(key, shareImage(std::move(box.front)));
-    if (!box.back.empty()) renderer_.setCaseBack(key, shareImage(std::move(box.back)));
-    if (!box.spine.empty()) renderer_.setCaseSide(key, shareImage(std::move(box.spine)));
-    if (!box.medium.empty()) renderer_.setCaseMedium(key, shareImage(std::move(box.medium)), shell);
-    if (!manual.empty()) case_manuals_[key] = manual;
+    case_art_.put(id, art);
+    case_scans_done_ = key;
+    if (art.front) renderer_.setCaseFront(key, art.front);
+    if (art.back) renderer_.setCaseBack(key, art.back);
+    if (art.spine) renderer_.setCaseSide(key, art.spine);
+    if (art.medium) renderer_.setCaseMedium(key, art.medium, art.shell);
+    prefetchCases();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

@@ -96,6 +96,7 @@ void Launcher::launchFlagsBegin(const Game& game, const GameAction* action) {
 
 void Launcher::launchFlagsEnd(const std::string& key, std::wstring_view how) {
     launchScriptsEnded(key); // Its script after the exit (launch_scripts.cpp).
+    if (lossless_.scaled == key) { lossless_.session.stop(); lossless_.scaled.clear(); lossless_.shown = 0; }
     const auto found = launch_runs_.find(key);
     if (found == launch_runs_.end()) return;
     const auto run = found->second;

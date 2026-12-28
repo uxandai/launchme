@@ -180,7 +180,7 @@ void run(const std::shared_ptr<State>& state) {
         ULONGLONG since = GetTickCount64(), asked = since;
         while (state->wait(100)) {
             const auto now = GetTickCount64();
-            if (window && GetForegroundWindow() == window) break; // The player went back to it another way.
+            if (!request.in_front && window && GetForegroundWindow() == window) break; // The player went back to it another way.
             if (owner && now - asked >= 500) {
                 asked = now;
                 if (!SendMessageTimeoutW(owner, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 1500, nullptr)) break; // Something waits for the game.

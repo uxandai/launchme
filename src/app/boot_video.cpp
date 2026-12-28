@@ -118,10 +118,27 @@ std::filesystem::path Launcher::chooseBootVideoFile() const {
     return {};
 }
 
+// The boxes' and consoles' shaders take most of a second to make: on a worker while the start is shown, not in the first frame that has one.
+void Launcher::prepareSolids() {
+#ifdef _WIN32
+    if (!work_.start([ready = solids_ready_] { (void)Box3D::compiled(); (void)Console3D::compiled(); ready->store(true); }, [ready = solids_ready_](auto&&...) { ready->store(true); })) solids_ready_->store(true);
+#else
+    solids_ready_->store(true);
+#endif
+}
+
+// Gablota behind the logo is still without what stands in it.
+bool Launcher::showcaseDue() const {
+    if (!showcaseActive() || cards_.empty()) return false;
+    const auto console = showcaseConsole();
+    return !solids_ready_->load() || (!console.empty() && !console_pack_.models.contains(std::string(console)));
+}
+
 void Launcher::prepareBootVideo() {
 #ifdef LAUNCHME_UI_TEST
     return;
 #else
+    prepareSolids();
     if (desktop_mode_) return;
     if (settings_.boot_logo) { startBootLogo(); return; }
     const auto chosen = chooseBootVideoFile();
@@ -192,7 +209,7 @@ void Launcher::tickBootLogo() {
     boot_logo_seconds_ += passed;
     // It goes once the home screen behind has its first cover; one that takes too long is not waited for.
     if (!boot_logo_opened_ && !boot_logo_preview_ && profiles_.sign_in.alpha <= 0.003f && boot_logo_seconds_ >= boot_logo::leaves && boot_logo_held_ < boot_logo::longest_hold &&
-        (cards_.empty() || (isGame(cards_[std::min(selected_, cards_.size() - 1)].game) && !renderer_.hasCover(selected_)))) {
+        (cards_.empty() || showcaseDue() || (isGame(cards_[std::min(selected_, cards_.size() - 1)].game) && !renderer_.hasCover(selected_)))) {
         boot_logo_held_ += passed;
         boot_logo_seconds_ = boot_logo::leaves;
         return;
@@ -286,7 +303,7 @@ void Launcher::tickBootVideo(float dt, bool& needs_paint) {
     }
 
     if (boot_video_alpha_ > 0.0f) {
-        boot_video_alpha_ = std::max(0.0f, boot_video_alpha_ - dt / boot_video_fade_seconds);
+        boot_video_alpha_ = std::max(0.0f, boot_video_alpha_ - std::min(dt, boot_logo::longest_frame) / boot_video_fade_seconds);
         if (boot_video_alpha_ <= 0.001f) {
             boot_video_alpha_ = 0.0f;
             renderer_.clearBootVideo();

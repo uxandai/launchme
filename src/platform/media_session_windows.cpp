@@ -6,6 +6,7 @@
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Storage.Streams.h>
 
 #include <chrono>
 #include <filesystem>
@@ -85,6 +86,38 @@ GlobalSystemMediaTransportControlsSession currentSession() {
     return manager.GetCurrentSession();
 }
 
+// The picture of what plays. Asked for a few times after each change: some players name the next title first and hand
+// its picture over a moment later. Then the last one stays.
+std::shared_ptr<const std::vector<uint8_t>> coverOf(const GlobalSystemMediaTransportControlsSessionMediaProperties& props, const std::wstring& what) {
+    static std::mutex mutex;
+    static std::wstring last;
+    static int looks = 0;
+    static std::shared_ptr<const std::vector<uint8_t>> kept;
+    std::lock_guard lock(mutex);
+    if (what != last) { last = what; looks = 0; kept.reset(); }
+    constexpr int enough = 4;
+    if (looks >= enough) return kept;
+    ++looks;
+    try {
+        constexpr uint32_t most = 8 * 1024 * 1024;
+        const auto reference = props.Thumbnail();
+        if (!reference) return kept;
+        auto opening = reference.OpenReadAsync();
+        if (!waitBrief(opening, 500)) return kept;
+        const auto stream = opening.GetResults();
+        if (!stream || !stream.Size() || stream.Size() > most) return kept;
+        const auto size = static_cast<uint32_t>(stream.Size());
+        winrt::Windows::Storage::Streams::Buffer buffer(size);
+        auto reading = stream.ReadAsync(buffer, size, winrt::Windows::Storage::Streams::InputStreamOptions::None);
+        if (!waitBrief(reading, 700)) return kept;
+        const auto got = reading.GetResults();
+        if (!got || !got.Length()) return kept;
+        std::vector<uint8_t> bytes(got.data(), got.data() + got.Length());
+        if (!kept || *kept != bytes) kept = std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
+    } catch (...) {} // A player without one.
+    return kept;
+}
+
 } // namespace
 
 State poll() {
@@ -108,6 +141,7 @@ State poll() {
             if (auto props = props_op.GetResults()) {
                 out.title = props.Title().c_str();
                 out.artist = props.Artist().c_str();
+                out.cover = coverOf(props, out.app_name + L'\n' + out.artist + L'\n' + out.title);
             }
         }
     } catch (...) {

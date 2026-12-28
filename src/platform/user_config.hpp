@@ -22,7 +22,7 @@ DrawerStyle parseDrawerStyle(std::string_view text);
 inline constexpr std::array<std::string_view, 4> exit_style_names{"trail", "smear", "tv", "tiles"}; // AppSettings::ExitStyle.
 inline constexpr std::array<std::string_view, 6> launch_centre_names{"logo", "poster", "square", "medium", "name", "none"}; // AppSettings::LaunchCentre.
 inline constexpr std::array<std::string_view, 4> achievement_sounds{"set", "bells", "classic", "none"}; // AppSettings::AchievementSound.
-inline constexpr std::array<std::string_view, 6> hud_level_names{"off", "fps", "compact", "graph", "full", "custom"}; // AppSettings::HudLevel.
+inline constexpr std::array<std::string_view, 5> hud_level_names{"off", "fps", "compact", "full", "custom"}; // AppSettings::HudLevel.
 inline constexpr std::array<std::string_view, 4> hud_corner_names{"top_left", "top_right", "bottom_left", "bottom_right"}; // AppSettings::HudCorner.
 inline constexpr std::array<std::string_view, 6> achievement_places{"bottom_right", "bottom", "bottom_left", "top_right", "top", "top_left"}; // AppSettings::AchievementPlace.
 
@@ -289,9 +289,9 @@ struct AppSettings {
     // Flix: a "Wszystkie" tile first in every game row (not Recent, PC platforms or Emulation),
     // with a random background of that category; it opens the library of the category.
     bool flix_category_all = false;
-    // Search results (Szukaj): square covers, 2:3 posters or 920:430 landscape tiles.
-    enum class SearchArt { square, poster, landscape };
-    SearchArt search_art = SearchArt::square;
+    // Search results (Szukaj): 2:3 posters, square covers or 920:430 landscape tiles.
+    enum class SearchArt { poster, square, landscape };
+    SearchArt search_art = SearchArt::poster;
     enum class SearchLook { list, covers };
     SearchLook search_look = SearchLook::list; // Szukaj: a list with a preview or full-width covers.
     // Tryb TV: the view (library_view::View's saved number) of a console's, a collection's and a
@@ -517,7 +517,7 @@ struct AppSettings {
     enum class DeviceMenu { compact, full };
     DeviceMenu device_menu = DeviceMenu::compact;
     // The counter over a game (hud_look.hpp): how much of it, or `custom`, what the detailed settings below say.
-    enum class HudLevel { off, fps, compact, graph, full, custom };
+    enum class HudLevel { off, fps, compact, full, custom };
     enum class HudCorner { top_left, top_right, bottom_left, bottom_right };
     static constexpr uint32_t hud_white = 0xF7F7F7;
     HudLevel hud_level = HudLevel::off;
@@ -545,6 +545,7 @@ struct AppSettings {
     // Launchme changed for the player, by the program's path, as they were before.
     std::set<std::string> fullscreen_told;
     std::map<std::wstring, std::wstring> fullscreen_layers;
+    std::set<std::string> overlay_keeps_focus; // Games seen to minimize themselves when the in-game overlay took the focus.
     std::vector<widgets::Preference> widget_layout; // Stable IDs, including temporarily disabled plugins.
     // Experimental: read the 2026 Steam Controller over HID while Steam is not running.
     bool steam_controller = false;

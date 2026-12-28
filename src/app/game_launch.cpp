@@ -354,6 +354,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
 }
 
 void Launcher::finishLaunch() {
+    cancelled_launch_ = {};
     const auto choice = std::exchange(launch_set_now_, {});
     const auto* set = launchSet(choice.key, choice.index);
     auto action = launchSetAction(pending_game_, set); // Wersje: its program or options in place of the game's.
@@ -595,12 +596,43 @@ bool Launcher::launchAnimationMoving(std::chrono::steady_clock::time_point) cons
     return !launch_animation_rested_;
 }
 
-// Back (Esc, B, the mouse's back button) hides the picture early; the press that started the game
+// X (Backspace, the mouse's back button) hides the picture early, the game starts on; the press that started the game
 // (and its repeats) does not.
 bool Launcher::dismissLaunchAnimation(std::chrono::steady_clock::time_point now) {
     if (!launchAnimationActive() || now - *launch_animation_started_ < std::chrono::duration<float>(launch_animation::dismiss_after)) return false;
     endLaunchAnimation();
     return true;
+}
+
+// Its session is there: the start can be given up.
+bool Launcher::launchCancellable() const { return launchAnimationActive() && !launch_animation_ending_ && !pending_launch_ && game_sessions_.contains(launch_artwork_key_); }
+
+// Anuluj (B, Esc): the picture goes and the game that was starting is closed.
+bool Launcher::cancelGameLaunch(std::chrono::steady_clock::time_point now) {
+    const bool close = launchCancellable();
+    const auto key = launch_artwork_key_;
+    if (!dismissLaunchAnimation(now)) return false;
+    if (!close) return true;
+    cancelGameFocus();
+    auto game = trackedGame(key);
+    if (gameKey(game) != key) game = pending_game_;
+    if (gameKey(game) != key) return true;
+    if (sessionProcesses(key, game).empty()) cancelled_launch_ = {game, GetTickCount64() + 30000, 0}; // Steam may still be on its way with it.
+    closeGame(game);
+    return true;
+}
+
+void Launcher::pollCancelledLaunch(uint64_t now) {
+    auto& gone = cancelled_launch_;
+    if (!gone.until || now < gone.next) return;
+    gone.next = now + 1000;
+    if (now >= gone.until) { gone = {}; return; }
+    const auto game = gone.game;
+    const auto processes = sessionProcesses(gameKey(game), game);
+    if (processes.empty()) return;
+    gone = {};
+    if (game_sessions_.contains(gameKey(game))) closeGame(game);
+    else quick_resume_.terminate(processes);
 }
 
 void Launcher::endLaunchAnimation() {

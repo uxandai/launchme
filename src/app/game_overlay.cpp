@@ -40,13 +40,17 @@ GameOverlayBackend::GameOverlayBackend() {
     // left in front keeps the pad (Steam Input routes it to the window in front). Taken as the launcher's
     // own return takes it (process_freeze::bringForward), and given back the same way.
     show = [](OverlayWindow& window, const RECT& rect) {
-        return window.show(rect, true, [](HWND overlay) { return process_freeze::bringForward(overlay) ? TRUE : FALSE; });
+        return window.show(rect, !window.quiet(), [](HWND overlay) { return process_freeze::bringForward(overlay) ? TRUE : FALSE; });
     };
     focus = [](HWND window) {
         if (IsIconic(window) || !IsWindowVisible(window)) ShowWindow(window, SW_RESTORE);
         process_freeze::bringForward(window);
     };
 #ifdef _WIN32
+    minimized = [](const GameWindow& target) { return IsIconic(target.window) != FALSE; };
+#ifndef LAUNCHME_UI_TEST
+    keys = [](HWND overlay, HWND game, overlay_keyboard::Chord chord) { return overlay_keyboard::capture(overlay, game, chord); };
+#endif
     program = [](const GameWindow& target) {
         std::wstring path(32768, L'\0');
         DWORD size = static_cast<DWORD>(path.size());
@@ -59,6 +63,31 @@ GameOverlayBackend::GameOverlayBackend() {
 #endif
 }
 
+HWND Launcher::overlayFront() const {
+    const HWND front = overlay_backend_.foreground();
+    if (!overlay_target_ || (!overlay_quiet_ && !overlay_pause_) || overlayForeground(front)) return front;
+    if (!front) return overlay_quiet_ ? overlay_target_->window : front;
+    return overlay_keyboard::standsFor(front, overlay_target_->window) ? overlay_target_->window : front;
+}
+
+// A game that is held or suspended is no program that hangs.
+void Launcher::pollStillGames() {
+    const bool still = overlay_pause_ || std::any_of(game_sessions_.begin(), game_sessions_.end(), [](const auto& one) { return one.second.frozen(); });
+    if (still_games_ == still) return;
+    still_games_ = still;
+    quick_resume_.expect_still(still);
+}
+
+game_fps::Reading Launcher::overlayFps() const {
+    constexpr uint64_t fresh_ms = 5000; // Older than that when the overlay opened: nothing of this moment.
+    if (overlay_target_ && overlay_pause_ && overlay_fps_.key == overlay_target_->key && overlay_fps_.at + fresh_ms > overlay_opened_at_) return overlay_fps_.reading;
+    auto reading = overlay_snapshot_.fps;
+    // Lossless Scaling is set aside under the panel: its frames as they were just before.
+    if (overlay_target_ && !reading.shown && lossless_.session.generates() && lossless_.scaled == overlay_target_->key && lossless_.frames_at + fresh_ms > overlay_opened_at_)
+        reading.shown = lossless_.frames;
+    return reading;
+}
+
 int Launcher::dashboardTileCount() const { return friends_layout::dashboard::tile_count + static_cast<int>(plugin_widgets_.size()) + hud::measured(settings_); }
 
 void Launcher::configureGameOverlay() {
@@ -69,7 +98,7 @@ void Launcher::configureGameOverlay() {
         else if (!guide && guide_timer_active_) { KillTimer(hwnd_, guide_timer); guide_timer_active_ = false; }
         if (guide || frames || settings_.fps_limiter) overlay_monitor_.start(work_);
     }
-    overlay_monitor_.configure(guide || frames || settings_.fps_limiter, frames || overlay_target_, overlay_target_ ? overlay_target_->window : nullptr);
+    overlay_monitor_.configure(guide || frames || settings_.fps_limiter || lossless_.session.wanted(), frames || overlay_target_, overlay_target_ ? overlay_target_->window : nullptr);
     if (game_overlay_) game_overlay_->appearance(settings_);
     if (hud_window_) hud_window_->appearance(settings_); // Its words may have the interface's accent.
     dashboard_tile_ = std::min(dashboard_tile_, dashboardTileCount() - 1);
@@ -85,7 +114,7 @@ bool Launcher::guideHotkeyWanted() const {
     if (closing_ || !settings_.guide_overlay || !settings_.guide_menu) return false;
     // GOG Galaxy's overlay answers Shift+Tab in its game: Launchme's opens with Guide there.
     if (settings_.overlay_key == AppSettings::OverlayKey::shift_tab && gogOverlayOwnsShiftTab()) return false;
-    const auto foreground = overlay_backend_.foreground();
+    const auto foreground = overlayFront();
     if (!foreground || foreground == hwnd_) return false;
     return gameOverlayOpen() ? overlayForeground(foreground) :
         overlay_snapshot_.target && foreground == overlay_snapshot_.target->window;
@@ -165,7 +194,7 @@ LRESULT Launcher::hudMessage(HWND window, UINT message, WPARAM wparam, LPARAM lp
     if (message == WM_PAINT && hud_window_) {
         ViewContext context;
         hudContext(context);
-        context.game_fps = overlay_snapshot_.fps;
+        context.game_fps = overlayFps();
         context.dashboard.sensors = sensors_;
         context.hud_badges = hudBadges();
         hud_window_->renderer().paintHud(context);
@@ -214,11 +243,13 @@ std::vector<std::wstring> Launcher::hudBadges() const {
 }
 
 void Launcher::updateHud() {
-    // Over the game in front (Guide closed): the pinned widgets in a corner. Never interactive.
-    const auto target = overlay_snapshot_.target;
+    // Over the game in front: the pinned widgets in a corner, under the Guide's bar and panel while they are open. Never interactive.
+    const bool under = gameOverlayOpen();
+    const auto target = under ? overlay_target_ : overlay_snapshot_.target;
+    const auto fps = overlayFps();
     const auto look = hud::look(settings_);
-    const bool want = runtime_started_ && guideOverlayOn() && look.shown && (!look.pins.empty() || !hudBadges().empty()) && !gameOverlayOpen() && target &&
-        overlay_backend_.foreground() == target->window;
+    const bool want = runtime_started_ && guideOverlayOn() && look.shown && (!look.pins.empty() || !hudBadges().empty()) && target &&
+        (under || overlay_backend_.foreground() == target->window);
     if (!want) {
         if (hud_window_ && hud_visible_) hud_window_->hide();
         hud_visible_ = false;
@@ -241,10 +272,10 @@ void Launcher::updateHud() {
     else if (!sensors && hud_polling_) { hud_polling_ = false; if (!friends_open_) stopDashboardPoll(); }
     std::wstring signature;
     for (const auto& pin : pins) signature += std::wstring(pin.begin(), pin.end()) + L',';
-    signature += std::to_wstring(static_cast<int>(overlay_snapshot_.fps.status)) + L',' +
-        std::to_wstring(static_cast<int>(overlay_snapshot_.fps.fps + 0.5)) + L',' + std::to_wstring(static_cast<int>(overlay_snapshot_.fps.low + 0.5)) + L',' +
-        std::to_wstring(static_cast<int>(overlay_snapshot_.fps.frametime_ms * 10 + 0.5)) + L',' +
-        std::to_wstring(static_cast<int>(overlay_snapshot_.fps.frametime_max_ms * 10 + 0.5)) + L',' +
+    signature += std::to_wstring(static_cast<int>(fps.status)) + L',' +
+        std::to_wstring(static_cast<int>(fps.fps + 0.5)) + L',' + std::to_wstring(static_cast<int>(fps.low + 0.5)) + L',' + std::to_wstring(static_cast<int>(fps.shown + 0.5)) + L',' +
+        std::to_wstring(static_cast<int>(fps.frametime_ms * 10 + 0.5)) + L',' +
+        std::to_wstring(static_cast<int>(fps.frametime_max_ms * 10 + 0.5)) + L',' +
         std::to_wstring(sensors_.cpu.value_or(-1)) + L',' + std::to_wstring(sensors_.gpu.value_or(-1)) + L',' +
         std::to_wstring(sensors_.ram_used.value_or(-1) / 64) + L',' + std::to_wstring(sensors_.vram_used.value_or(-1) / 64);
     if (look.loads) signature += L',' + std::to_wstring(sensors_.cpu_load.value_or(-1)) + L',' + std::to_wstring(sensors_.gpu_load.value_or(-1));
@@ -255,12 +286,13 @@ void Launcher::updateHud() {
         std::to_wstring(settings_.hud_text_rgb ? settings_.hud_text_rgb : settings_.ui_accent_rgb);
     if (look.graph) { // A new curve every half second.
         uint32_t hash = 17;
-        for (const float value : overlay_snapshot_.fps.graph) hash = hash * 31 + static_cast<uint32_t>(value * 4);
+        for (const float value : fps.graph) hash = hash * 31 + static_cast<uint32_t>(value * 4);
         signature += L',' + std::to_wstring(hash);
     }
     if (!hud_visible_) {
         hud_signature_ = signature;
         hud_visible_ = hud_window_->show(monitorRect(target->window), false);
+        if (under && game_overlay_) SetWindowPos(hud_window_->handle(), game_overlay_->handle(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // Switched on from the panel: still under it.
     } else if (signature != hud_signature_) {
         hud_signature_ = signature;
         hud_window_->invalidate();
@@ -269,6 +301,7 @@ void Launcher::updateHud() {
 
 void Launcher::tickGameOverlay(uint64_t now) {
     if (!gameOverlayOpen() || now <= overlay_tick_at_) return;
+    overlayKeepGame(now);
     const float seconds = static_cast<float>(now - overlay_tick_at_) / 1000;
     overlay_tick_at_ = now;
     if (game_switcher_) measureGames(switcher_games_);
@@ -278,10 +311,11 @@ void Launcher::tickGameOverlay(uint64_t now) {
     const float x = overlay_fps_focus_ && overlayFpsCard() ? quick_menu::glass::fpsCenter(width) : quick_menu::guideCenter(width, overlay_selected_, overlayGlass());
     bool moved = overlay_motion_.step(seconds, overlay_closing_, friends_open_, x, !panelCombined());
     animateMenuFocus(std::min(seconds, 0.05f), moved); // The drawer's focus frame and the dialog's highlight glide here too.
-    if (overlay_closing_ && overlay_motion_.hidden()) { closeGameOverlay(true); return; }
+    if (overlay_closing_ && overlay_motion_.hidden()) { if (!overlayWaitsForPad(now)) closeGameOverlay(true); return; }
     // Out of Zasilanie or the frame counter's options: there is no bar to land on, so the panel is back.
     if (panelCombined() && !friends_open_ && !power_menu_ && !game_switcher_ && !device_popup_ && !overlay_closing_) openOverlayDrawer();
     moved |= tickPanel(std::min(seconds, 0.05f));
+    moved |= tickPowerEntrance();
     dashboardPollHold(now);
     // The focus ring's light keeps circling while the bar is shown (wrapped: float precision). The glass bar has no
     // ring: it is drawn again only when something moves, not every frame over the game.
@@ -293,6 +327,7 @@ void Launcher::tickGameOverlay(uint64_t now) {
 void Launcher::dismissGameOverlay() {
     if (!gameOverlayOpen() || overlay_closing_) return;
     overlay_closing_ = true;
+    overlay_close_by_ = overlay_tick_at_ + 700;
     closeFriends(); closePowerMenu(); closeGameSwitcher();
     if (device_popup_ && device_popup_->overlay) closeDevicePopup();
     invalidateGameOverlay();
@@ -327,7 +362,7 @@ void Launcher::toggleGameOverlay([[maybe_unused]] bool widgets_first) {
 void Launcher::openOverlayDrawer() {
     friends_open_ = true; friends_list_ = false; plugin_drawer_active_ = false;
     drawer_page_ = {};
-    dashboard_tile_ = 0; drawer_glide_.valid = false; clock_check_at_ = 0;
+    dashboard_tile_ = 0; dashboard_tool_ = -1; drawer_page_asked_ = drawer_page::Id::note; drawer_glide_.valid = false; clock_check_at_ = 0;
     dashboard_scroll_ = 0;
     if (const auto layout = dashboardLayout(); !layout.items.empty()) dashboard_tile_ = layout.items.front().source;
     if (runtime_started_) { loadFriends(); startDashboardPoll(); }
@@ -349,7 +384,10 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
     overlay_selected_ = 0; overlay_fps_focus_ = false; overlay_target_ = target;
     overlay_closing_ = false;
     overlay_tick_at_ = overlay_opened_at_ = GetTickCount64();
-    losslessFind();
+    overlayFocusOver();
+    if (settings_.overlay_keeps_focus.contains(target.key)) overlayWithoutFocus(target);
+    if (!lossless_.save_at) lossless_.key.clear(); // Read anew: its own window may have changed them.
+    losslessFind(true);
     pollBackgroundMode(false); // The overlay is drawn by this process: its normal priority back at once.
     frame_limit_ = 240;
     // Size the hidden window before the first frame, so the spring starts at
@@ -368,6 +406,7 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
         shown = overlay_backend_.show(*game_overlay_, rect);
     }
     if (!shown) { closeGameOverlay(false); return false; }
+    if (overlay_quiet_) diagnostics::log("info", L"Overlay without the focus: " + libraryGameName(target.key));
     pauseUnderOverlay(target);
     // A window may be recognized before the periodic running-game scan. Adopt it
     // through the existing session path so Home immediately offers "Wróć".
@@ -416,8 +455,9 @@ void Launcher::closeGameOverlay(bool return_to_game) {
     }
     if (return_to_game && overlay_backend_.valid(target)) overlay_backend_.focus(target.window);
     if (game_overlay_) game_overlay_->hide();
+    overlayFocusOver();
     pad_start_.swallow(false); controller_direction_ = 0;
-    overlay_monitor_.configure((settings_.guide_overlay && settings_.guide_menu) || hud::measured(settings_) || settings_.fps_limiter, hud::measured(settings_));
+    overlay_monitor_.configure((settings_.guide_overlay && settings_.guide_menu) || hud::measured(settings_) || settings_.fps_limiter || lossless_.session.wanted(), hud::measured(settings_));
     next_overlay_poll_ = 0;
     updateGuideHotkey();
     if (guide_timer_active_) paceGuideTimer(); // Its motion runs on that timer.
@@ -426,6 +466,7 @@ void Launcher::closeGameOverlay(bool return_to_game) {
 void Launcher::overlayDashboard() {
     // Whatever the launcher was doing behind the game (tray, background priority, released graphics)
     // ends before it is shown, so the page opens live instead of as a frozen frame.
+    overlay_pause_.reset(); // Held in front, the game would not let the focus go.
     leaveTray(); pollBackgroundMode(false); restoreMemory();
     still_since_ = std::chrono::steady_clock::now(); frame_limit_ = 240;
     overlay_backend_.focus(hwnd_);
@@ -471,7 +512,7 @@ void Launcher::pollOverlayReturn() {
     const auto target = *overlay_return_;
     // Guide opened again, the game is gone or another one starts: nothing to return to.
     if (gameOverlayOpen() || pending_launch_ || !game_sessions_.contains(target.key) || !overlay_backend_.valid(target)) { overlay_return_.reset(); return; }
-    if (screen_ != ScreenMode::shelves || settingsOpen() || devicesOpen() || manual_.open) return; // Still in it (or in a page it opened).
+    if (screen_ != ScreenMode::shelves || settingsOpen() || devicesOpen() || manual_.open || dualsense_.setup.open) return; // Still in it (or in a page it opened).
     overlay_return_.reset();
     overlay_backend_.focus(target.window);
 }
@@ -563,6 +604,7 @@ void Launcher::overlayClick(float x, float y) {
         else if (drawerPageOpen()) drawerPageClick(x - left, y);
         else if (!friends_list_) {
             const int tile = dashboardHit(left, x, y);
+            dashboard_tool_ = tile == static_cast<int>(friends_layout::dashboard::Tile::game) ? dashboardGameToolAt(x, y) : -1;
             if (tile != friends_layout::dashboard::no_hit) dashboardActivate(tile);
         } else if (friend_chat_.open) friendChatClick(x - left, y);
         else friendsListClick(left, x, y, true);
@@ -591,6 +633,9 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
         // message left mapped Tab/Options routed to the hidden dashboard.
         return DefWindowProcW(window, message, wparam, lparam);
     case WM_KEYDOWN:
+        if (wparam == VK_RETURN && panel_.recent >= 0 && !power_menu_ && !game_switcher_ && !device_popup_) {
+            if (dashboardPress(1, true, GetTickCount64())) return 0;
+        }
         if (wparam == VK_RETURN && dashboardEditing() && dashboard_tile_ >= 0) {
             if (!(lparam & (1LL << 30))) dashboardPress(1, true, GetTickCount64());
             return 0;
@@ -608,9 +653,14 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
     case WM_KILLFOCUS:
         soundKey(0, false);
         if (dashboard_press_source_ == 1 || dashboard_press_source_ == 3) dashboardCancelPress();
+        panelCancelPress(1); panelCancelPress(3);
         return 0;
     case WM_LBUTTONDOWN:
         dashboard_pointer_release_ = false;
+        if (!power_menu_ && !game_switcher_ && !device_popup_) {
+            const auto view = drawerViewport();
+            if (panelCardDown(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale, static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale)) { dashboard_pointer_release_ = true; return 0; }
+        }
         if (dashboardEditing() && !power_menu_) {
             const auto view = drawerViewport();
             const float x = static_cast<float>(GET_X_LPARAM(lparam)) / view.scale, y = static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale;
@@ -629,6 +679,11 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
             drawerPageDrag(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - panelContents());
             return 0;
         }
+        if (drawerPageOpen() && !power_menu_ && !game_switcher_ && !device_popup_) {
+            const auto view = drawerViewport();
+            drawerPageHover(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - panelContents(), static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale);
+            return 0;
+        }
         if (dashboard_press_source_ == 3 || dashboardShown()) {
             const auto view = drawerViewport();
             dashboardPointerMove(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale, static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale);
@@ -637,6 +692,7 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
     case WM_CAPTURECHANGED:
         drawer_page_drag_ = false;
         if (dashboard_press_source_ == 3) dashboardCancelPress();
+        panelCancelPress(3);
         return 0;
     case WM_LBUTTONUP:
         if (drawer_page_drag_) { drawer_page_drag_ = false; ReleaseCapture(); }
@@ -765,13 +821,19 @@ void Launcher::pollGameOverlay() {
     auto snapshot = overlay_backend_.read ? overlay_backend_.read() : overlay_monitor_.snapshot();
     if (snapshot.revision != overlay_snapshot_.revision) {
         overlay_snapshot_ = std::move(snapshot);
+        if (!lossless_.session.generates()) overlay_snapshot_.fps.shown = 0;
+        else if (overlay_snapshot_.fps.shown > 0) { lossless_.frames = overlay_snapshot_.fps.shown; lossless_.frames_at = now; }
+        // Held, the game draws nothing, or a frame now and then: what it ran at before stays on the panel.
+        if (!overlay_pause_ && overlay_snapshot_.target && overlay_snapshot_.fps.status == game_fps::Status::ready)
+            overlay_fps_ = {overlay_snapshot_.target->key, overlay_snapshot_.fps, now};
         if (friends_open_) { InvalidateRect(hwnd_, nullptr, FALSE); invalidateGameOverlay(); }
         fullscreenLook();
     }
     if (gameOverlayOpen()) {
-        const auto foreground = overlay_backend_.foreground();
+        const auto foreground = overlayFront();
         if (!overlay_backend_.valid(*overlay_target_) || (foreground && !overlayForeground(foreground))) closeGameOverlay(false);
     }
+    if (overlay_keys_ && !gameOverlayOpen() && overlay_keys_->idle()) overlay_keys_.reset();
     updateGuideHotkey();
     updateLimiter();
 }

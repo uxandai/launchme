@@ -9,8 +9,21 @@
 // On Windows, keep one copy of the page, before any menus or dialogs. Navigating properties
 // then doesn't redraw the library (including the PSfive glass and the game's 3D box) each frame.
 bool Renderer::editorSceneReady(const ViewContext& context) {
-#if defined(_WIN32) && !defined(LAUNCHME_UI_TEST)
-    if (context.custom_editor && context.custom_editor->open && context.custom_editor->flags &&
+#ifdef _WIN32
+    // The other layers that cover the page and move for long (a download's disc, a film, a list being filled): the
+    // page is drawn live until its own pictures have faded in, then once for all of them.
+    const int layer = context.trailer_fullscreen ? 1 : context.recap && context.recap->open ? 2 : context.identify ? 3 :
+                      context.bulk_covers && context.bulk_covers->open ? 4 : context.gog_install && context.gog_install->open ? 5 :
+                      context.emulator_setup ? 6 : context.recomp && context.recomp->open ? 7 : 0;
+    const auto now = std::chrono::steady_clock::now();
+    const bool editor = context.custom_editor && context.custom_editor->open && context.custom_editor->flags;
+    if (layer != scene_layer_) { scene_layer_ = layer; scene_from_ = now; if (!editor) editor_scene_.Reset(); }
+#ifdef LAUNCHME_UI_TEST
+    const bool ready = scene_cache_for_test_ && (editor || layer);
+#else
+    const bool ready = editor || (layer && now - scene_from_ > std::chrono::milliseconds(1200));
+#endif
+    if (ready &&
         context.launch_animation_seconds < 0 && !context.theme_scene && !context.desktop_embed &&
         context.screen_transition >= 0.999f && !screen_changed_ && !scanning_ && !layered_ &&
         !keep_scene_armed_ && !desktop_backdrop_armed_ && !crt_frame_) {
@@ -453,8 +466,8 @@ void Renderer::drawCustomGameEditor() {
                     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((more.left + more.right) * 0.5f + 7.0f * static_cast<float>(dot), middle(more)), 2.2f, 2.2f), solid_.Get());
                 right = more.left - 18;
             }
-            toggle(right, y, option.on, !halved);
-            right -= halved ? 66.0f : 66.0f + 148 + 12;
+            if (option.kind == Option::Kind::lossless_get) { desktopGlyph(0xE8A7, right - 14, y, 19, gray(0.80f)); right -= 44; } // Opens its page.
+            else { toggle(right, y, option.on, !halved); right -= halved ? 66.0f : 66.0f + 148 + 12; }
         }
         const float left = r.left + (lined ? layout.labelInset() : 24.0f);
         const auto dot = option.label.find(L" · "); // Whose it is, under it.

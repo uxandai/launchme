@@ -864,6 +864,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         if (friend_chat_.hover != hover) { friend_chat_.hover = hover; InvalidateRect(hwnd_, nullptr, FALSE); }
     }
     if (drawer_page_drag_) { const auto view = drawerViewport(); drawerPageDrag(mouse_x / view.scale - panelContents()); return; }
+    if (friends_open_ && drawerPageOpen() && topModal() == Modal::none) { const auto view = drawerViewport(); drawerPageHover(mouse_x / view.scale - panelContents(), mouse_y / view.scale); }
     if (dashboard_press_source_ == 3 || (dashboardShown() && topModal() == Modal::none)) { const auto view = drawerViewport(); dashboardPointerMove(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (devicesOpen()) { const auto view = renderer_.viewport(); deviceDrag(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (cropOpen()) { const auto view = renderer_.viewport(); cropDrag(mouse_x / view.scale, mouse_y / view.scale); return; }
@@ -945,6 +946,7 @@ void Launcher::pointerUp(bool cancelled) {
     }
     if (library_view_drag_) { library_view_drag_ = false; if (GetCapture() == hwnd_) ReleaseCapture(); saveLibraryPreferences(); }
     if (std::exchange(drawer_page_drag_, false) && GetCapture() == hwnd_) ReleaseCapture();
+    if (cancelled) panelCancelPress(3);
     if (cancelled && dashboard_press_source_ == 3) dashboardCancelPress();
     else dashboardPress(3, false, GetTickCount64());
     if (audio_drag_column_ >= 0) {

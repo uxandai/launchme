@@ -43,11 +43,28 @@ void Renderer::drawDrawerGround(float x, float width, float progress) {
         brush(palette::gray(0.045f)); target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, height), solid_.Get());
         line(x, 0, x, height, palette::gray(1, 0.10f), 1);
     } else if (layered_) {
-        // In-game overlay: cannot frost the game underneath, so use a crisp solid pane
-        // with a subtle edge highlight instead of a muddy semi-transparent gradient.
-        brush(D2D1::ColorF(0.055f, 0.062f, 0.075f, progress));
-        target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, height), solid_.Get());
-        line(x, 0, x, height, palette::gray(1, 0.12f * progress), 1.0f);
+        // Over a game: frosting it would cost frames, so the pane is solid from its first moment (it slides in) and only
+        // looks like frosted glass: a few wide, soft lights on it that stand still.
+        const auto pane = D2D1::RectF(x, 0, viewport_.width, height);
+        brush(D2D1::ColorF(0.050f, 0.056f, 0.070f));
+        target_->FillRectangle(pane, solid_.Get());
+        const auto accent = uiAccent();
+        struct Light { float at_x, at_y, wide, high; D2D1_COLOR_F colour; float strength; };
+        const Light lights[] = {
+            {0.12f, 0.06f, 0.95f, 0.34f, D2D1::ColorF(0.44f, 0.58f, 0.86f), 0.17f},
+            {0.96f, 0.36f, 0.80f, 0.30f, D2D1::ColorF(0.62f, 0.50f, 0.84f), 0.11f},
+            {0.04f, 0.70f, 0.78f, 0.27f, D2D1::ColorF(accent.r, accent.g, accent.b), 0.07f},
+            {0.80f, 1.00f, 1.00f, 0.32f, D2D1::ColorF(0.36f, 0.62f, 0.74f), 0.14f}};
+        for (const auto& light : lights) {
+            const auto tone = [&](float part) { return D2D1::ColorF(light.colour.r, light.colour.g, light.colour.b, light.strength * part); };
+            const D2D1_GRADIENT_STOP stops[] = {{0, tone(1)}, {0.35f, tone(0.70f)}, {0.70f, tone(0.17f)}, {1, tone(0)}}; // Close to a bell.
+            ComPtr<ID2D1RadialGradientBrush> glow;
+            if (auto* collection = gradientStops(stops, 4); collection && SUCCEEDED(target_->CreateRadialGradientBrush(
+                    D2D1::RadialGradientBrushProperties(D2D1::Point2F(x + width * light.at_x, height * light.at_y), {}, width * light.wide, height * light.high),
+                    collection, glow.GetAddressOf())))
+                target_->FillRectangle(pane, glow.Get());
+        }
+        line(x, 0, x, height, palette::gray(1, 0.14f), 1.0f);
     } else if (const bool frosted = frostPane(D2D1::RectF(x, 0, viewport_.width, height), progress); friends_backdrop_) {
         const float edge = viewport_.width - width;
         friends_backdrop_->SetStartPoint(D2D1::Point2F(edge - viewport_.width * drawer_style_.fade_fraction, 0));

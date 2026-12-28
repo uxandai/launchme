@@ -1,6 +1,7 @@
 #include "game_overlay_monitor.hpp"
 #include <PresentMonTraceConsumer.hpp>
 #include <TraceSession.hpp>
+#include <dxgi.h>
 #include <shellapi.h>
 
 namespace {
@@ -13,9 +14,13 @@ double qpcSeconds() {
 // starts/stops them; no caller waits for ETW on the window thread.
 class Capture {
 public:
-    explicit Capture(uint32_t pid) : pid_(pid) {
+    // scaler: what covers the game with its own picture. The game's frames then never reach the screen, so following
+    // them there finds none, or only lost ones: both are counted as they are handed over.
+    explicit Capture(uint32_t pid, uint32_t scaler) : pid_(pid), scaler_(scaler) {
         consumer_.mFilteredProcessIds = true;
+        consumer_.mTrackDisplay = !scaler;
         consumer_.AddTrackedProcessForFiltering(pid);
+        if (scaler) consumer_.AddTrackedProcessForFiltering(scaler);
         const auto name = L"Launchme-FPS-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
         error_ = session_.Start(&consumer_, nullptr, nullptr, name.c_str());
         if (error_ != ERROR_SUCCESS) return;
@@ -30,6 +35,7 @@ public:
         } catch (...) { session_.Stop(); error_ = ERROR_NOT_ENOUGH_MEMORY; }
     }
     ~Capture() { session_.Stop(); if (thread_.joinable()) thread_.join(); }
+    uint32_t scaler() const { return scaler_; }
     // `look`: how the frames that came since the last call got to the screen.
     game_fps::Reading read(game_fps::History& history, fullscreen_compat::Look& look) {
         look.trace = fullscreen_compat::Trace::absent;
@@ -47,11 +53,17 @@ public:
         const bool discontinuity = events != lost_events_ || buffers != lost_buffers_ ||
             std::any_of(lost.begin(), lost.end(), [&](const auto& present) { return present->ProcessId == pid_; });
         lost_events_ = events; lost_buffers_ = buffers;
-        if (discontinuity) { history.clear(); return {game_fps::Status::collecting}; }
+        if (discontinuity && !scaler_) { history.clear(); return {game_fps::Status::collecting}; }
         const double frequency = static_cast<double>(session_.mTimestampFrequency.QuadPart);
         if (frequency <= 0) return {game_fps::Status::failed};
         // Displayed presents only: dropped/test/failed presents do not inflate FPS.
-        for (const auto& p : presents)
+        for (const auto& p : presents) {
+            if (p->IsLost || (p->PresentFlags & DXGI_PRESENT_TEST)) continue;
+            if (scaler_) {
+                if (p->ProcessId == scaler_) shown_.present(p->SwapChainAddress, p->PresentStartTime / frequency);
+                else if (p->ProcessId == pid_) history.present(p->SwapChainAddress, p->PresentStartTime / frequency);
+                continue;
+            }
             if (p->ProcessId == pid_ && !p->IsLost && p->FinalState == PresentResult::Presented && p->ScreenTime) {
                 history.present(p->SwapChainAddress, p->ScreenTime / frequency);
                 if (p->PresentMode == PresentMode::Unknown) continue;
@@ -59,11 +71,16 @@ public:
                 ++(legacy ? look.legacy : look.other);
                 look.trace = fullscreen_compat::Trace::read;
             }
-        return history.read(qpcSeconds());
+        }
+        const auto now = qpcSeconds();
+        auto reading = history.read(now);
+        if (const auto shown = shown_.read(now); scaler_ && shown.status == game_fps::Status::ready) reading.shown = shown.fps;
+        return reading;
     }
 private:
     PMTraceConsumer consumer_;
-    uint32_t pid_ = 0;
+    uint32_t pid_ = 0, scaler_ = 0;
+    game_fps::History shown_; // The scaler's.
     TraceSession session_;
     ULONG error_ = ERROR_SUCCESS, lost_events_ = 0, lost_buffers_ = 0;
     std::atomic_bool failed_{false};
@@ -76,6 +93,7 @@ struct GameOverlayMonitor::State {
     std::condition_variable wake;
     bool started = false, stop = false, enabled = false, fps = false;
     HWND retained = nullptr;
+    uint32_t scaler = 0;
     std::shared_ptr<const std::vector<Game>> candidates = std::make_shared<const std::vector<Game>>();
     Snapshot value;
 };
@@ -93,6 +111,7 @@ void GameOverlayMonitor::candidates(std::vector<Game> games) {
     { std::lock_guard lock(state_->mutex); state_->candidates = std::make_shared<const std::vector<Game>>(std::move(games)); }
     state_->wake.notify_one();
 }
+void GameOverlayMonitor::scaler(uint32_t pid) { std::lock_guard lock(state_->mutex); state_->scaler = pid; }
 GameOverlayMonitor::Snapshot GameOverlayMonitor::snapshot() const { std::lock_guard lock(state_->mutex); return state_->value; }
 void GameOverlayMonitor::start(BackgroundWork& work) {
     { std::lock_guard lock(state_->mutex); if (state_->started) return; state_->started = true; }
@@ -117,12 +136,13 @@ void GameOverlayMonitor::start(BackgroundWork& work) {
         for (;;) {
             bool enabled = false, fps = false;
             HWND retained = nullptr;
+            uint32_t scaler = 0;
             std::shared_ptr<const std::vector<Game>> games;
             {
                 std::unique_lock lock(shared->mutex);
                 if (!shared->enabled && !capture) shared->wake.wait(lock, [&] { return shared->stop || shared->enabled; });
                 if (shared->stop) break;
-                enabled = shared->enabled; fps = shared->fps; retained = shared->retained; games = shared->candidates;
+                enabled = shared->enabled; fps = shared->fps; retained = shared->retained; scaler = shared->scaler; games = shared->candidates;
             }
             const auto foreground = GetForegroundWindow();
             DWORD foreground_pid = 0;
@@ -144,7 +164,8 @@ void GameOverlayMonitor::start(BackgroundWork& work) {
             const bool trace = fps || (in_front && !refused && fullscreen.wantsTrace(look.shell, GetTickCount64()));
             if (next != target || !trace) { capture.reset(); history.clear(); }
             target = next;
-            if (enabled && trace && target && !capture) capture = std::make_unique<Capture>(target->process.pid);
+            if (capture && capture->scaler() != scaler) capture.reset(); // The frames so far stay.
+            if (enabled && trace && target && !capture) capture = std::make_unique<Capture>(target->process.pid, scaler);
             auto reading = game_fps::Reading{!fps ? game_fps::Status::disabled : game_fps::Status::waiting};
             look.trace = refused ? Trace::absent : Trace::waiting;
             if (capture) {

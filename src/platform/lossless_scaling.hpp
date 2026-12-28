@@ -1,8 +1,9 @@
 #pragma once
 // Lossless Scaling (Steam app 993090, Windows), the player's own copy: where it is, which keys switch its scaling, and
-// the steps that scale the game in front. It is only started (-StartMinimized) and sent its own shortcut, as from the
-// keyboard: its settings are read, never written, and none of its code is loaded. The reading of its settings, the keys and
-// the steps are pure; the system's side is in Backend, which tests replace, so they never start it nor press a key.
+// the steps that scale the game in front. Here it is only started (-StartMinimized) and sent its own shortcut, as from
+// the keyboard: what is left for the versions whose library is not known (lossless_engine.hpp) and while its own window is
+// open. Its settings are only written for the options of a game (lossless_profiles.hpp). The reading of its settings, the
+// keys and the steps are pure; the system's side is in Backend, which tests replace, so they never start it nor press a key.
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -67,6 +68,10 @@ struct Backend {
     std::function<bool(const std::vector<Stroke>&)> send;
     std::function<uint64_t()> now;
     std::function<void(int ms)> sleep;
+    std::function<std::optional<std::string>()> settings;  // Its Settings.xml; nullopt: none yet, or not to be read.
+    std::function<bool(const std::string&)> store;         // In its place; the first time the old one is kept beside it.
+    std::function<bool()> quit;                            // Its window's X, pressed for the player.
+    std::function<std::string(const std::filesystem::path& program)> version; // Its library's (lossless_host.hpp); empty: none.
 };
 Backend system(); // Other systems: nothing installed.
 

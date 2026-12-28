@@ -1,5 +1,6 @@
 // Included after LauncherUiTest: Ustawienia → Profile, "Kto gra?" with its PIN pad, and what a child's profile sees
 // and may do (src/app/profiles.cpp, profiles_sign_in.cpp). Captures: profiles-*.png.
+#include "../src/artwork/background_focus.hpp"
 #include "../src/ui/boot_logo.hpp"
 int LauncherUiTest::profiles(HWND window) {
     using namespace settings_ui;
@@ -144,7 +145,14 @@ int LauncherUiTest::profiles(HWND window) {
         app.rememberSignInArt();
         if (remembered() != second) return 9963;
         app.library_state_.hidden.erase(key); app.buildShelves(); app.rememberSignInArt();
+        // The part of it chosen in "Popraw kadr" goes with it, and is gone with another picture.
+        if (!saveBackgroundFocus(played[0], file_io::readBytes(text_encoding::wideLenient(first), 1 << 20), {0.2f, 0.5f}, coverCacheDirectory())) return 9969;
+        app.rememberSignInArt();
+        if (remembered() != first + "\n200 500") return 9970;
         app.showSignIn(true);
+        if (const auto& chosen = app.profiles_.sign_in.backdrops[static_cast<size_t>(app.profiles_.sign_in.selected)]; std::abs(chosen.focus_x - 0.2f) > 0.001f || chosen.focus_y != 0.5f) return 9971;
+        clearBackgroundFocus(played[0], coverCacheDirectory()); app.rememberSignInArt();
+        if (remembered() != first) return 9972;
         const auto& backdrops = app.profiles_.sign_in.backdrops;
         const auto mine = static_cast<size_t>(app.profiles_.sign_in.selected);
         if (mine >= backdrops.size() || backdrops[mine].video || text_encoding::utf8Lenient(backdrops[mine].file.wstring()) != first) return 9964;

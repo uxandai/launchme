@@ -10,6 +10,8 @@
 
 class Console3D {
 public:
+    // Its shaders, made once for every device: tens of milliseconds, so a worker asks for them before the first frame (boot_video.cpp).
+    static bool compiled();
     // Whether `device` can draw it; asked once a device.
     bool supported(ID3D11Device* device);
     // The model in a square of `side` pixels (the bitmap itself is larger), transparent round it, premultiplied; null when it

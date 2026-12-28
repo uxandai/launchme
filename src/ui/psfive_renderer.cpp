@@ -154,6 +154,15 @@ float Renderer::drawPsfiveBadge(const std::wstring& platform, float x, float cen
         }
         return badge_width;
     }
+    if (platform == L"Epic Games") { // Its picture is a filled shield with light words: as ink only a black patch. The mark has them cut out.
+        constexpr float side = 20.0f, badge_width = side + 2 * pad;
+        if (!draw) return badge_width;
+        const float half = psfive_layout::badge_height * 0.5f;
+        brush(gray(0.97f, alpha));
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, center_y - half, x + badge_width, center_y + half), 5, 5), solid_.Get());
+        desktopBrand("epic", x + badge_width * 0.5f, center_y, side, D2D1::ColorF(0.02f, 0.022f, 0.026f, alpha));
+        return badge_width;
+    }
     const auto found = platform_badges_.find(platform);
     const Cover* logo = found != platform_badges_.end() && found->second.bitmap && !render_detail::wordOnlyBadge(platform) ? &found->second : nullptr;
     D2D1_RECT_F source{};
@@ -441,7 +450,6 @@ void Renderer::drawPsfiveButtons(bool frost) {
     if (!isGame(game) || game.kind == GameKind::catalog) return;
     const float height = viewport_.height, scale = context_->psfive_scale;
     const float lift = smoothFade(context_->quick_progress), raise = context_->psfive_raise;
-    const float rise = psfive_layout::quick_lift * lift + raise; // The glide below has neither.
     // The quick bar takes the focus: the white pill fades while it is open (and returns after).
     const int focus = lift < 0.5f ? context_->psfive_action : -1;
     const float pill_alpha = 1.0f - lift;
@@ -474,7 +482,7 @@ void Renderer::drawPsfiveButtons(bool frost) {
         auto r = psfive_layout::action(context_->psfive_action, height, scale, lift, raise, extra.width);
         if (context_->psfive_action_glide) {
             const auto& glide = *context_->psfive_action_glide;
-            r = {glide.left, glide.top - rise, glide.right, glide.bottom - rise};
+            r = {glide.left, r.top, glide.right, r.bottom}; // It glides sideways only: the height is the buttons' own.
         }
         // The focused pill a touch larger (as on the PS5), pressed in for a moment as the game starts.
         const float press = std::sin(std::clamp(context_->launch_progress * 5.0f, 0.0f, 1.0f) * 3.14159265f);

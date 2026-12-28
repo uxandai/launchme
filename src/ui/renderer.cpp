@@ -6,6 +6,7 @@
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
 #include "ui_motion.hpp"
+#include "boot_logo.hpp"
 #include <dwmapi.h>
 #include "carousel.hpp"
 #include "category_rail.hpp"
@@ -161,20 +162,27 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         updateViewport();
         const bool exit_snapshot = context.exit_progress >= 0 && exit_frame_;
         if (!exit_snapshot) { uploadDecoded(); stepArtworkAnimations(context.artwork_motion_index); }
-        if (exit_snapshot || (context.screensaver && context.screensaver->opacity >= 0.999f)) {
-            // A captured exit frame or opaque screensaver covers everything. Skip
+        // The start's logo or video, or an emulator's, before it lets the screen behind it through.
+        const bool intro = !exit_snapshot && ((context.boot_logo_seconds >= 0 && context.boot_logo_seconds < boot_logo::opens) || context.boot_video_alpha >= 0.999f);
+        if (exit_snapshot || intro || (context.screensaver && context.screensaver->opacity >= 0.999f)) {
+            // A captured exit frame, an intro or an opaque screensaver covers everything. Skip
             // the launcher scene and leave its selection/hero handoff untouched.
             context_ = &context;
             beginFrame();
             target_->BeginDraw();
+            if (intro) crtBegin(); // Through the CRT filter, as the frames after it.
             target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
             target_->Clear(color(0, 0, 0));
-            if (!exit_snapshot) drawScreensaver(*context.screensaver);
+            if (!exit_snapshot && !intro) drawScreensaver(*context.screensaver);
             if (context.boot_video_alpha > 0.001f) drawBootVideo(context.boot_video_alpha, context.boot_video_fill, context.boot_video_color);
-        if (context.boot_logo_seconds >= 0) drawBootLogo(context.boot_logo_seconds);
-        if (context.exit_progress >= 0) drawExitTransition(context.exit_progress);
+            if (context.boot_logo_seconds >= 0) drawBootLogo(context.boot_logo_seconds);
+            if (context.exit_progress >= 0) drawExitTransition(context.exit_progress);
+            if (intro) crtFinish();
             const auto submitted = std::chrono::steady_clock::now();
             const auto result = finishFrame(target_->EndDraw());
+#ifdef LAUNCHME_UI_TEST
+            draw_result_for_test = result; if (intro) ++intros_for_test;
+#endif
             if (profiling_) {
                 timing_ = {std::chrono::duration<double, std::milli>(submitted - started).count(),
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - submitted).count(), pending_upload_ms_, pending_uploads_};
@@ -567,7 +575,8 @@ float Renderer::reveal(const Cover& cover) const {
 bool Renderer::animating() const {
     // A cached page cannot advance its hero or wallpaper until properties close.
     if (editor_scene_) return ui_animating_ || decoder_.pending() > 0 || decoder_.completed() != decoded_seen_ || uploads_left_ ||
-                              std::chrono::steady_clock::now() - last_reveal_ < reveal_duration;
+                              std::chrono::steady_clock::now() - last_reveal_ < reveal_duration ||
+                              std::chrono::steady_clock::now() - skeleton_at_ < std::chrono::milliseconds(150); // A spinner over it.
     return ui_animating_ || status_fading_ || decoder_.pending() > 0 || decoder_.completed() != decoded_seen_ || uploads_left_ ||
            std::chrono::steady_clock::now() - cinematic_changed_ < std::chrono::milliseconds(350) || cinematic_waiting_ ||
            hero_mix_ < 1 || hero_waiting_ ||

@@ -89,6 +89,7 @@ void Launcher::leaveWarm() {
 }
 
 void Launcher::releaseMemory() {
+    forgetCaseArt();
     if (memory_released_) return;
     memory_warm_ = false;
     const auto before = currentMemoryUsage();

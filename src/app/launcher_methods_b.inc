@@ -1,6 +1,9 @@
 // Private methods and helper types of Launcher, part 2 (included inside class Launcher).
 public:
     // Back while it plays (main.cpp: Esc/Backspace, the pad: B); false while too young to dismiss.
+    bool launchCancellable() const;
+    bool cancelGameLaunch(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+    void pollCancelledLaunch(uint64_t now);
     bool dismissLaunchAnimation(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 private:
     void loadFriends(bool retry = false); // retry: the same open drawer asking again after a roster without statuses.
@@ -24,6 +27,11 @@ private:
     void dashboardMove(int horizontal, int vertical);
     void dashboardActivate(int tile);
     friends_layout::dashboard::Layout dashboardLayout() const;
+    // The buttons on the tile of the game in play, over it (drawer_page's names for them).
+    std::vector<drawer_page::Id> dashboardGameTools() const;
+    int dashboardGameToolAt(float x, float y) const; // Coordinates in the active window; -1: none.
+    void dashboardGameTool(drawer_page::Id tool);
+    int dashboard_tool_ = -1; // While that tile has the focus.
     bool gameWidgetsPlaced() const; // Gra and Zrzut ekranu have places of their own.
     void gameTile(places::Tile& tile);
     std::wstring playedText(const std::string& key) const;
@@ -67,14 +75,18 @@ private:
     void overlayHints(ViewContext& context) const;
     bool drawerHints(ViewContext& context) const; // The open drawer's own; false: it has none of its own.
     void panelFrame(const GameWindow& target);
-    void panelRecentRun(int index, int action);
+    void panelRecentRun(int index, bool close);
+    bool panelPress(int source, bool down, uint64_t now); // On a card of the running games: a tap goes to it, a hold asks whether to close it.
+    void panelPollHold(uint64_t now);
+    void panelCancelPress(int source);
+    bool panelCardDown(float x, float y);
     void panelDevices(side_panel::Section section);
     void panelShots();
     void panelRows(std::vector<drawer_page::Row>& rows);
     bool panelAdjust(const drawer_page::Row& row, int by);
     void panelHudLevel(int level); // The counter's, from the game's page.
-    std::vector<int> panelLimits() const; // The steps, with the game's own value among them.
-    void panelLimit(int step);
+    void panelLimit(int step);    // Brak, 30, 60, Własny: that one gets a slider under it.
+    void panelLimitSet(int fps);
     bool panelPageAccept(const drawer_page::Row& row);
     bool tickPanel(float dt);
     void panelContext(ViewContext& context);
@@ -94,6 +106,8 @@ private:
     void drawerPageMove(int horizontal, int vertical);
     void drawerPageAccept();
     void drawerPageChoose(int option);
+    void drawerPageHover(float x, float y); // From the drawer's left edge: the focus follows the pointer, as on the widgets.
+    const devices::Controller* panelPad(const std::wstring& id) const;
     void drawerPageDevices(devices::Panel panel);
     void drawerPageClick(float x, float y); // `x` from the drawer's left edge.
     void drawerPageDrag(float x);
@@ -854,6 +868,8 @@ private:
     void pickLocalBootVideo();
     void clearBootVideo();
     void prepareBootVideo();
+    void prepareSolids();
+    bool showcaseDue() const;
     void previewBootVideo();
     void cancelBootVideo();
     void finishBootVideo();
@@ -1353,7 +1369,7 @@ private:
     void showcaseContext(ViewContext& context) const;
     int showcaseDate(const Game& game) const;            // yyyymmdd; 0: not known.
     void showcaseSort(std::vector<Game>& games) const;   // By it; the home's own tiles stay in their places.
-    void showcaseOrderRows();                            // Every row but Ostatnio grane, once the rows are built.
+    void showcaseOrderRows(bool learn = true);                          // Every row, once they are built.
     // Its consoles in 3D: src/app/console_pack.cpp.
     bool consolePackPresent() const;
     void consolePackDownload();
@@ -1438,7 +1454,7 @@ private:
     bool psfiveTopActive() const;
     float psfiveMenuScroll() const; // Animated offset, shared by drawing and pointer input.
     std::vector<size_t> psfiveTabs() const; // The first psfiveVisibleTabs() category indices, in shelf order.
-    size_t psfiveVisibleTabs() const; // Three; with "Ikony zamiast nazw" every category that has an icon, before "Więcej...".
+    size_t psfiveVisibleTabs() const; // Three; with "Ikony zamiast nazw" up to six, before "Więcej...".
     int psfiveTabCount() const; // Includes "Więcej..." when there are more categories.
     int psfiveActiveTab() const;           // The tab of the shown category; -1: none.
     void psfiveSelectTab(int tab, bool keep_focus);

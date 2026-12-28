@@ -20,18 +20,29 @@ board::Layout Launcher::dashboardLayout() const {
     for (const auto& w : plugin_widgets_) ids.push_back(w.plugin + "/" + w.item.id);
     if (hud::measured(settings_)) ids.push_back("");
     auto saved = settings_.widget_layout;
+    // Its own tile has the screenshot and the clip as buttons; their widgets are there for who placed them.
+    const bool tools = !dashboardGameTools().empty();
+    if (tools)
+        for (auto& id : ids)
+            if ((id == "capture" || id == "clip") && std::none_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == id && !p.hidden; })) id.clear();
+    // The side panel has sections and shortcuts for these: there as widgets only for who placed them.
+    if (panelCombined())
+        for (auto& id : ids)
+            if ((id == "downloads" || id == "controllers" || id == "audio") && std::none_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == id; })) {
+                if (editing) saved.push_back({id, widgets::Size::icon, true}); else id.clear();
+            }
     const auto placedAlready = [&](std::string_view id) { return std::any_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == id; }); };
     // Zasilanie stands beside Wydajność, where a tile's room is free, until the widgets are arranged by hand.
     if (powerWidgetOffered() && !placedAlready("battery") && !placedAlready("perf"))
         for (const char* id : {"steam", "discord", "perf", "battery"}) if (!placedAlready(id)) saved.push_back({id, widgets::Size::square});
     // What belongs to the game in play comes first, until it is placed by hand: its tile, then a row of icons that
-    // starts with the screenshot.
+    // starts with the screenshot, where the tile has no button for it.
     const auto offered = [&](std::string_view id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
     std::vector<widgets::Preference> first;
     if (offered("game") && !placedAlready("game")) first.push_back({"game", widgets::Size::wide});
-    if (offered("capture") && !placedAlready("capture")) {
+    if (tools ? !placedAlready("game") : offered("capture") && !placedAlready("capture")) {
         size_t row = first.size() + 4;
-        first.push_back({"capture", widgets::Size::icon});
+        if (!tools) first.push_back({"capture", widgets::Size::icon});
         if (offered("clip") && !placedAlready("clip")) first.push_back({"clip", widgets::Size::icon});
         for (const auto& p : saved) if (first.size() < row && offered(p.id) && !p.hidden && p.size == widgets::Size::icon) first.push_back(p);
         for (const auto& id : ids)
@@ -47,6 +58,44 @@ board::Layout Launcher::dashboardLayout() const {
             placed.push_back({id, board::Layout::defaultSize(id)});
     placed.push_back({"profile", widgets::Size::wide});
     return {ids, placed, !overlay, editing};
+}
+
+std::vector<drawer_page::Id> Launcher::dashboardGameTools() const {
+    std::vector<drawer_page::Id> tools;
+    if (!overlay_target_ || panelCombined()) return tools;
+    const auto& saved = settings_.widget_layout;
+    const auto own = std::find_if(saved.begin(), saved.end(), [](const auto& p) { return p.id == "game"; });
+    if (own != saved.end() && (own->hidden || own->size == widgets::Size::icon)) return tools;
+    if (profileAllows(profiles::Action::screenshots)) tools.push_back(drawer_page::Id::capture);
+    if (clipReady()) tools.push_back(drawer_page::Id::clip);
+    if (const auto session = game_sessions_.find(overlay_target_->key); settings_.quick_resume && session != game_sessions_.end() && !session->second.frozen())
+        tools.push_back(drawer_page::Id::suspend);
+    tools.push_back(drawer_page::Id::close);
+    return tools;
+}
+
+int Launcher::dashboardGameToolAt(float x, float y) const {
+    const auto layout = dashboardLayout();
+    constexpr int game = static_cast<int>(board::Tile::game);
+    if (dashboardEditing() || !layout.find(game)) return -1;
+    const float push = panelShortcuts().empty() ? 0.0f : side_panel::shortcuts_room;
+    const auto box = layout.tile(game, panelContents(), dashboard_scroll_);
+    const int count = static_cast<int>(dashboardGameTools().size());
+    for (int i = 0; i < count; ++i) if (board::Layout::gameButton(box, i, count).contains(x, y - push)) return i;
+    return -1;
+}
+
+void Launcher::dashboardGameTool(drawer_page::Id tool) {
+    if (tool == drawer_page::Id::close && drawer_page_asked_ != tool) { // What was not saved is lost: asked first.
+        drawer_page_asked_ = tool; audio_.context();
+        invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    drawer_page_asked_ = drawer_page::Id::note;
+    if (tool == drawer_page::Id::close) closeOverlayGame();
+    else if (tool == drawer_page::Id::capture) overlayShot(); // The panel goes first: it would be in the picture.
+    else if (tool == drawer_page::Id::clip) saveClip();
+    else if (tool == drawer_page::Id::suspend) suspendOverlayGame();
 }
 
 bool Launcher::gameWidgetsPlaced() const {
@@ -207,6 +256,7 @@ void Launcher::dashboardReorder(int target) {
 }
 
 bool Launcher::dashboardPress(int source, bool down, uint64_t now) {
+    if (panelPress(source, down, now)) return true;
     if (!down) {
         if (dashboard_press_source_ != source) return false;
         dashboardPollHold(now);
@@ -225,6 +275,7 @@ bool Launcher::dashboardPress(int source, bool down, uint64_t now) {
 }
 
 void Launcher::dashboardPollHold(uint64_t now) {
+    panelPollHold(now);
     if (dashboard_press_source_ && dashboardEditing() && !dashboard_grabbed_ && now - dashboard_pressed_at_ >= 450) {
         dashboard_grabbed_ = true; audio_.navigate();
         invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE);
@@ -263,9 +314,12 @@ void Launcher::dashboardPointerDown(float x, float y) {
 void Launcher::dashboardPointerMove(float x, float y) {
     if (!dashboard_press_source_ && dashboardShown() && !power_menu_ && !device_popup_ && !game_switcher_) {
         const int hit = dashboardHit(panelContents(), x, y);
-        if (hit != board::no_hit && (hit != dashboard_tile_ || panel_.rail >= 0 || panel_.shortcut >= 0)) {
+        const int tool = hit == static_cast<int>(board::Tile::game) ? dashboardGameToolAt(x, y) : -1;
+        if (hit != board::no_hit && (hit != dashboard_tile_ || tool != dashboard_tool_ || panel_.rail >= 0 || panel_.shortcut >= 0)) {
             panel_.rail = panel_.shortcut = -1;
             dashboard_tile_ = hit;
+            if (tool != dashboard_tool_) drawer_page_asked_ = drawer_page::Id::note;
+            dashboard_tool_ = tool;
             invalidateGameOverlay();
             InvalidateRect(hwnd_, nullptr, FALSE);
         }

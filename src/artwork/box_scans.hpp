@@ -1,7 +1,7 @@
 #pragma once
 // Scans of a game's real box: its front, back and spine, and of the cartridge or disc that lay in it. Which there are is a list of ours (launchme-plugins, boxes/boxes.zip:
 // names only, about 3 MB), downloaded once the player switches "Skany pudełek" on; the pictures come from the LaunchBox
-// Games Database's server, one box at a time, for games the player looks at, and are kept. Nintendo's consoles also have
+// Games Database's server for the games the player looks at and the two on either side, and are kept. Nintendo's consoles also have
 // GameTDB's scans of the whole wrap, cut here into its three parts.
 #include "../model/game.hpp"
 #include "../net/http.hpp"

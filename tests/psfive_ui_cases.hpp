@@ -87,6 +87,13 @@ int LauncherUiTest::psfive(HWND window) {
     if (std::abs(play_rest.bottom - (view.height - 145)) > 1 || play_raised.bottom > quick_menu::centerY(view.height, 1, false) - 44 ||
         std::abs(layout::labelLeft() - (layout::anchorX() + layout::focus_tile + layout::focus_gap)) > 0.5f) return 4950;
     if (!capture(L"psfive-row.png")) return 4907;
+    {   // Epic's shield has light words on a filled ground: drawn from its mark, never as one black patch.
+        const auto kept = app.cards_[0].game.source;
+        app.cards_[0].game.source = GameSource::epic;
+        const bool drawn = capture(L"psfive-epic.png");
+        app.cards_[0].game.source = kept;
+        if (!drawn) return 4899;
+    }
     {
         // Still loading (the start-up hold, scanning_): the background already carries PSfive's side,
         // shade and Przyciemnienie tła, so it does not turn darker in one frame when the row appears.
@@ -640,6 +647,10 @@ int LauncherUiTest::psfive(HWND window) {
         std::abs(app.cards_[app.selected_ + 1].size - 137.28f) > 1 ||
         std::abs(layout::action(0, view.height, large).left - layout::anchorX(large)) > 0.5f) return 4944;
     if (!capture(L"psfive-large.png")) return 4961; // Also: no clock.
+    app.changeCategory(1); settle(); // On "Graj" with larger tiles: the white pill lies on its button, not under it.
+    if (app.psfive_action_ != 0 || !capture(L"psfive-large-play.png")) return 5044;
+    app.changeCategory(-1); settle();
+    if (app.psfive_action_ != -1) return 5045;
     app.settings_.psfive_size = AppSettings::XmbSize::compact; settle();
     if (std::abs(app.cards_[app.selected_].size - 145.6f) > 1 ||
         std::abs(app.cards_[app.selected_ + 1].size - 91.52f) > 1 ||

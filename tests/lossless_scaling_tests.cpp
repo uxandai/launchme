@@ -1,11 +1,11 @@
 // Lossless Scaling's shortcut from its settings, where it is, and the steps to a scaled game
 // (src/platform/lossless_scaling.hpp). The program, the game, the keys and the clock are all invented here.
-#include "../src/platform/lossless_scaling.hpp"
+#include "../src/platform/lossless_engine.hpp"
 
 #include <fstream>
 #include <iostream>
 
-#define CHECK(condition) do { if (!(condition)) { std::cerr << "lossless scaling: line " << __LINE__ << ": " #condition "\n"; return 1; } } while (false)
+#define CHECK(...) do { if (!(__VA_ARGS__)) { std::cerr << "lossless scaling: line " << __LINE__ << ": " #__VA_ARGS__ "\n"; return 1; } } while (false)
 
 using namespace lossless_scaling;
 
@@ -113,10 +113,167 @@ int scaling() {
     world = {}; world.starts_well = false; CHECK(startBefore(backend) == Result::not_started && world.keys.empty());
     return 0;
 }
+
+#ifdef _WIN32 // Its paths are Windows'.
+std::string profileText(const std::string& title, const std::string& path, const std::string& frames) {
+    return "    <Profile>\r\n      <Title>" + title + "</Title>\r\n" + (path.empty() ? "" : "      <Path>" + path + "</Path>\r\n") +
+           "      <AutoScale>false</AutoScale>\r\n      <AutoScaleDelay>0</AutoScaleDelay>\r\n      <ScalingType>Off</ScalingType>\r\n      <LSFG3Mode1>FIXED</LSFG3Mode1>\r\n"
+           "      <LSFG3Multiplier>2</LSFG3Multiplier>\r\n      <LSFG3Target>60</LSFG3Target>\r\n      <FrameGeneration>" + frames + "</FrameGeneration>\r\n      <NewThing>7</NewThing>\r\n    </Profile>\r\n";
+}
+std::string settingsText(const std::string& profiles, const std::string& tray = "false") {
+    return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Settings>\r\n  <Hotkey>S</Hotkey>\r\n  <CloseToTray>" + tray + "</CloseToTray>\r\n"
+           "  <FrameGenerationCollapsed>false</FrameGenerationCollapsed>\r\n  <GameProfiles>\r\n" + profiles + "  </GameProfiles>\r\n</Settings>";
+}
+
+int gameProfiles() {
+    const auto first = profileText("Domy\xC5\x9Blne", "", "Off"), split = profileText("Split", "C:\\Gry\\Split\\Split.exe", "LSFG3");
+    const auto xml = settingsText(first + split);
+    const ProfileGame known{L"Split", L"C:\\gry\\split\\", {}}, fresh{L"R&D <1>", L"D:\\Steam\\steamapps\\common\\R&D", {}};
+    CHECK(known.usable() && fresh.usable() && !ProfileGame{L"x", L"D:\\", {}}.usable() && !ProfileGame{L"x", {}, {}}.usable() && !ProfileGame{L"x", L"D:\\a;b", {}}.usable());
+    CHECK((profileOf(xml, known) == Profile{"Off", "LSFG3", false, 2, 60, false}) && (profileOf(xml, fresh) == Profile{}));
+    // Its own profile: only the changed values, in place.
+    const Profile wanted{"LS1", "LSFG3", true, 2, 120, true};
+    const auto changed = withProfile(xml, known, wanted);
+    CHECK(changed && profileOf(*changed, known) == wanted && profileOf(*changed, fresh) == Profile{} && changed->find("<Path>") == changed->rfind("<Path>"));
+    CHECK(changed->starts_with(xml.substr(0, xml.find("<Title>Split"))) && withProfile(*changed, known, *profileOf(xml, known)) == xml); // And back, byte for byte.
+    // None yet: a copy of the default one, last, for everything in the game's folder.
+    const auto added = withProfile(xml, fresh, wanted);
+    CHECK(added && profileOf(*added, fresh) == wanted && profileOf(*added, known) == profileOf(xml, known));
+    CHECK(added->find("    <Profile>\r\n      <Title>R&amp;D &lt;1&gt;</Title>\r\n      <Path>D:\\Steam\\steamapps\\common\\R&amp;D\\*</Path>\r\n      <AutoScale>true</AutoScale>") != std::string::npos);
+    CHECK(added->starts_with(xml.substr(0, xml.find("  </GameProfiles>") - 2)) && added->ends_with("    </Profile>\r\n  </GameProfiles>\r\n</Settings>"));
+    CHECK(withProfile(*added, fresh, Profile{}) && withProfile(*added, fresh, Profile{})->find("R&amp;D &lt;1&gt;") == added->find("R&amp;D &lt;1&gt;")); // The same one again.
+    // By its program, or a file's bare name among several paths.
+    const ProfileGame program{L"Split", L"C:\\Gry\\Split", L"C:\\Gry\\Split\\Split.exe"}, other{L"Other", L"C:\\Gry\\Split", L"C:\\Gry\\Split\\Other.exe"};
+    CHECK(profileOf(xml, program)->frames == "LSFG3" && profileOf(xml, other)->frames == "Off");
+    CHECK(profileOf(settingsText(first + profileText("Two", "a.exe; SPLIT.EXE", "LSFG2")), program)->frames == "LSFG2");
+    CHECK(withProfile(xml, other, wanted)->find("<Path>C:\\Gry\\Split\\Other.exe</Path>") != std::string::npos);
+    // Not understood: left alone.
+    CHECK(!profileOf("", known) && !profileOf(settingsText(""), known) && !profileOf(settingsText(split), known) && !withProfile("<Settings />", known, wanted));
+    CHECK(!profileOf(settingsText("    <Profile>\r\n      <Title>Old</Title>\r\n      <ScalingType>Off</ScalingType>\r\n    </Profile>\r\n"), known));
+    CHECK(!staysOnClose(xml) && staysOnClose(settingsText(first, "true")));
+
+    struct World { std::string file; bool running = false, closes = true, writes = true, starts_well = true; int starts = 0, stores = 0, quits = 0; uint64_t clock = 0; } world;
+    Backend backend;
+    backend.program = [] { return std::filesystem::path(L"C:\\Lossless Scaling\\LosslessScaling.exe"); };
+    backend.running = [&] { return world.running; };
+    backend.start = [&](const std::filesystem::path&) { ++world.starts; return world.running = world.starts_well; };
+    backend.now = [&] { return world.clock; };
+    backend.sleep = [&](int ms) { world.clock += static_cast<uint64_t>(ms); };
+    CHECK(apply(backend, known, wanted) == Applied::unreadable);
+    backend.settings = [&]() -> std::optional<std::string> { return world.file.empty() ? std::nullopt : std::optional(world.file); };
+    backend.store = [&](const std::string& text) { ++world.stores; if (world.writes) world.file = text; return world.writes; };
+    backend.quit = [&] { ++world.quits; if (world.closes) { world.running = false; world.file.insert(world.file.find("<Hotkey>"), "<Closed>1</Closed>"); } return true; };
+    CHECK(apply(backend, known, wanted) == Applied::unreadable && !world.stores);
+    world.file = xml; CHECK(apply(backend, known, wanted) == Applied::done && world.file == *changed && !world.starts && !world.quits);
+    CHECK(apply(backend, known, wanted) == Applied::done && world.stores == 1); // Nothing to change.
+    world = {xml, true}; // Running: closed, then what it wrote on its way out is changed, and it is back.
+    CHECK(apply(backend, known, wanted) == Applied::done && world.quits == 1 && world.starts == 1 && world.running && world.file.find("<Closed>1</Closed>") != std::string::npos && profileOf(world.file, known) == wanted);
+    world = {xml, true, false}; CHECK(apply(backend, known, wanted) == Applied::running && world.file == xml && !world.starts && !world.stores);
+    world = {settingsText(first, "true"), true}; CHECK(apply(backend, known, wanted) == Applied::running && !world.quits); // Its X only hides it.
+    world = {xml, true, true, false}; CHECK(apply(backend, known, wanted) == Applied::not_written && world.starts == 1);
+    world = {xml, true, true, true, false}; CHECK(apply(backend, known, wanted) == Applied::not_started && world.stores == 1);
+    return 0;
+}
+#else
+int gameProfiles() { return 0; }
+#endif
+}
+
+int engine() {
+    CHECK(known("3.3.0.0") && known("3.3.1.0") && !known("3.2.2.0") && !known("3.30.0.0") && !known("3.4.0.0") && !known(""));
+    CHECK(std::string_view(generatorOf("3.3.0.0")) == "LSFG4" && std::string_view(generatorOf("3.2.2.0")) == "LSFG3" && std::string_view(generatorOf("")) == "LSFG3");
+    // The call as one line, and back.
+    EngineSettings s;
+    s.type = 2; s.factor = 1.75f; s.vrs = true; s.frames = 1; s.multiplier = 3; s.gpu = 2; s.setup = 5; s.hdr = true;
+    const auto line = engineLine(s);
+    CHECK(parseEngineLine(line) == s && std::count(line.begin(), line.end(), ' ') == 32);
+    CHECK(!parseEngineLine("") && !parseEngineLine("1 2 3") && !parseEngineLine(line + " 1") && !parseEngineLine(line.substr(0, line.size() - 1) + "x"));
+
+#ifdef _WIN32 // Its paths are Windows'.
+    // What the player set in its window is kept, what is chosen here goes on top; the numbers are the library's.
+    const std::string xml = "<Settings>\n  <GameProfiles>\n    <Profile>\n      <Title>Default</Title>\n      <AutoScale>false</AutoScale>\n      <ScalingType>Off</ScalingType>\n"
+        "      <ScalingFitMode>Fullscreen</ScalingFitMode>\n      <FSRType>OPTIMIZED</FSRType>\n      <LS1Type>PERFORMANCE</LS1Type>\n      <Sharpness>7</Sharpness>\n      <LS1Sharpness>2</LS1Sharpness>\n"
+        "      <LSFG2Mode>X3</LSFG2Mode>\n      <LSFG3Mode1>FIXED</LSFG3Mode1>\n      <LSFG3Multiplier>2</LSFG3Multiplier>\n      <LSFG3Target>60</LSFG3Target>\n      <FrameGeneration>Off</FrameGeneration>\n"
+        "      <LSFGFlowScale>50</LSFGFlowScale>\n      <SyncMode>VSYNC1</SyncMode>\n      <DrawFps>true</DrawFps>\n      <CaptureApi>DXGI</CaptureApi>\n      <PreferredGpuId>1</PreferredGpuId>\n      <MaxFrameLatency>999</MaxFrameLatency>\n"
+        "    </Profile>\n  </GameProfiles>\n</Settings>";
+    const ProfileGame game{L"Split", L"C:\\Gry\\Split", {}};
+    auto wanted = *profileOf(xml, game);
+    CHECK(wanted.flow == 50 && wanted.sync == "VSYNC1" && !wanted.light && wanted.latency == 3); // 999: not one it has.
+    wanted.scaling = "FSR"; wanted.frames = "LSFG4"; wanted.adaptive = true; wanted.target = 120;
+    auto chosen = engineSettings(xml, game, wanted);
+    CHECK(chosen.type == 2 && chosen.subtype == 1 && chosen.sharpness == 7 && chosen.fit == 1 && chosen.frames == 1 && chosen.frame_mode == 1 && chosen.target == 120);
+    CHECK(chosen.flow == 50 && chosen.sync == 2 && !chosen.fps && chosen.gpu == 1 && chosen.latency == 3 && chosen.capture == 0);
+    chosen = engineSettings(xml, game, {"LS1", "LSFG2", true, 3, 60, false});
+    CHECK(chosen.type == 1 && chosen.subtype == 1 && chosen.sharpness == 2 && chosen.frames == 3 && chosen.frame_mode == 1 && chosen.multiplier == 3);
+    wanted.flow = 75; wanted.sync = "OFF"; wanted.latency = 1; // Written and read back; the graphics card stays.
+    const auto advanced = withProfile(xml, game, wanted);
+    CHECK(advanced && profileOf(*advanced, game) == wanted && advanced->find("<LSFGFlowScale>75<") != std::string::npos);
+    chosen = engineSettings(*advanced, game, wanted);
+    CHECK(chosen.flow == 75 && chosen.sync == 0 && chosen.latency == 1 && chosen.gpu == 1);
+    wanted.light = true;
+    CHECK(engineSettings(*advanced, game, wanted).size == 1 && !withProfile(*advanced, game, wanted)); // An element that file has not.
+#endif
+    const auto fresh = engineSettings("", {}, {"Off", "LSFG4", false, 2, 60, false}); // Never run: its usual values.
+    CHECK(fresh.type == 0 && fresh.frames == 1 && fresh.frame_mode == 0 && fresh.gsync && fresh.sync == 1);
+    return 0;
+}
+
+int session() {
+    using Process = Seen::Process;
+    struct World {
+        Seen seen;
+        int opens = 0, closes = 0, applies = 0, scales = 0;
+        bool starts = true, takes = true;
+        EngineSettings last;
+    } world;
+    Engine fake;
+    fake.open = [&] { ++world.opens; world.seen = {}; if (world.starts) world.seen.process = Process::ready; else world.seen.failed = true; };
+    fake.close = [&] { ++world.closes; world.seen = {}; };
+    fake.apply = [&](const EngineSettings& s) { ++world.applies; world.last = s; };
+    fake.scale = [&](uintptr_t window, const EngineSettings& s) { ++world.scales; world.last = s; world.seen.window = window; if (world.takes) { world.seen.status = 2; world.seen.picture = true; } else world.seen.error = 3; };
+    fake.seen = [&] { return world.seen; };
+    uint64_t now = 1000;
+    const Session::Look game{true, 7, false}, panel{true, 0, true}, held{true, 7, true}, elsewhere{true, 0, false};
+    const auto run = [&](Session& one, const Session::Look& look, uint64_t ms) { for (const auto end = now + ms; now < end; now += 50) one.tick(look, now); };
+    EngineSettings first, second;
+    first.frames = 1; second.frames = 1; second.multiplier = 3;
+
+    Session one(fake); // From the panel: ready behind it, asked for once the game is in front, exactly once.
+    one.tick(game, now); CHECK(!world.opens && !one.wanted());
+    one.want(first, 0); run(one, held, 500); CHECK(world.opens == 1 && !world.scales && !one.on());
+    run(one, game, 600); CHECK(world.scales == 1 && one.on() && world.last == first);
+    run(one, game, 20000); CHECK(world.scales == 1 && world.opens == 1 && !world.closes);
+    // Over the panel it is set aside: a change goes in at once and it comes back by itself.
+    world.seen.status = 1; world.seen.picture = false; one.change(second); run(one, panel, 500);
+    CHECK(world.applies == 1 && world.last == second && !world.closes);
+    world.seen.status = 2; world.seen.picture = true; run(one, game, 3000); CHECK(world.scales == 1 && !world.closes && one.on());
+    // A game that keeps the front under the panel: closed at once, ready again behind it, and asked anew after it.
+    one.change(first); run(one, held, 1000); CHECK(world.closes == 1 && world.opens == 2 && world.scales == 1 && one.wanted() && one.generates());
+    run(one, game, 1000); CHECK(world.closes == 1 && world.opens == 2 && world.scales == 2 && world.last == first && one.on());
+    one.change(first); run(one, game, 500); CHECK(world.closes == 1); // The same again: nothing.
+    // Behind another program it lets go by itself; when it does not, it is closed, and back with the game.
+    run(one, elsewhere, 1500); CHECK(world.closes == 2 && one.wanted());
+    run(one, game, 1000); CHECK(world.scales == 3 && one.on());
+    // Another window of the same game.
+    run(one, {true, 8, false}, 1500); CHECK(world.scales == 4 && world.seen.window == 8);
+    one.tick({false, 0, false}, now); CHECK(!one.wanted() && one.takeProblem() == Session::Problem::none && world.seen.process == Process::none);
+
+    world = {}; Session late(fake); // With the game: a while in front first.
+    late.want(first, 5000); run(late, game, 4900); CHECK(!world.scales); run(late, game, 1000); CHECK(world.scales == 1 && late.on());
+    late.stop(); CHECK(!late.wanted() && world.closes == 1);
+
+    world = {}; world.takes = false; Session refused(fake); // Three times, further apart, and it is said once.
+    refused.want(first, 0); run(refused, game, 20000);
+    CHECK(world.scales == 3 && !refused.wanted() && refused.takeProblem() == Session::Problem::not_taken && refused.takeProblem() == Session::Problem::none);
+    world = {}; world.starts = false; Session broken(fake);
+    broken.want(first, 0); run(broken, game, 5000);
+    CHECK(world.opens == 1 && !broken.wanted() && broken.takeProblem() == Session::Problem::not_started);
+    Session none; none.want(first, 0); CHECK(!none.wanted()); // No engine here.
+    return 0;
 }
 
 int main() {
-    if (shortcuts() || installation() || steps() || scaling()) return 1;
+    if (shortcuts() || installation() || steps() || scaling() || gameProfiles() || engine() || session()) return 1;
     std::cout << "Lossless Scaling: its shortcut, its place and the steps passed\n";
     return 0;
 }

@@ -12,6 +12,7 @@
 // of the picture) is kept per game in <config>\artwork\focus\<key>.background, bound to the
 // picture's bytes, so another picture of the game starts centred again.
 std::optional<CropFocus> backgroundFocus(const Game& game, std::span<const uint8_t> bytes, const std::filesystem::path& cache);
+std::optional<CropFocus> backgroundFocus(const Game& game, const std::filesystem::path& picture, const std::filesystem::path& cache); // Read only for a game that has one.
 bool saveBackgroundFocus(const Game& game, std::span<const uint8_t> bytes, CropFocus focus, const std::filesystem::path& cache);
 bool clearBackgroundFocus(const Game& game, const std::filesystem::path& cache);
 uint64_t backgroundHash(std::span<const uint8_t> bytes); // FNV-1a 64 of the picture's bytes.

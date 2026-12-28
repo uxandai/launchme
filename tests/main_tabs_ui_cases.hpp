@@ -30,7 +30,9 @@ int LauncherUiTest::mainTabs(HWND window) {
 
     using Layout = AppSettings::HomeLayout; using Top = AppSettings::HomeTop; using main_tabs::Tab;
     const auto at = [&](Tab tab) { const auto tabs = app.mainTabList(); return tabs[static_cast<size_t>(app.mainTabIndex())] == tab; };
-    if (AppSettings{}.home_top != Top::categories || app.mainTabs() || app.mainTabsShown()) return 27601; // Off as it comes.
+    if (AppSettings{}.home_top != Top::tabs) return 27601; // As it comes.
+    app.settings_.home_top = Top::categories;
+    if (app.mainTabs() || app.mainTabsShown()) return 27601;
     int step = 27610;
     for (const auto& [layout, name] : {std::pair{Layout::psfive, L"psfive"}, std::pair{Layout::flix, L"flix"}, std::pair{Layout::shelves, L"mist"},
                                        std::pair{Layout::metro, L"metro"}, std::pair{Layout::strips, L"strips"}}) {

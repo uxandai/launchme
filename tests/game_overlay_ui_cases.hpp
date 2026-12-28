@@ -225,11 +225,12 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (app.overlay_motion_.drawer <= 0 || app.overlay_motion_.drawer >= 1) return 1853;
     animate();
     if (app.overlay_motion_.drawer != 1 || app.overlay_motion_.bar != 0) return 1854;
-    { // The game in play stands first, then a row of icons that starts with the screenshot.
+    { // The game in play stands first, with the screenshot as a button on it, then a row of icons.
         using board = friends_layout::dashboard::Tile;
         const auto first = app.dashboardLayout().items;
-        if (first.size() < 6 || first[0].id != "game" || first[0].size != widgets::Size::wide || first[1].id != "capture" || app.dashboard_tile_ != static_cast<int>(board::game)) return 28101;
-        for (int i = 1; i < 5; ++i) if (first[static_cast<size_t>(i)].size != widgets::Size::icon || first[static_cast<size_t>(i)].box.top != first[1].box.top) return 28102;
+        if (first.size() < 6 || first[0].id != "game" || first[0].size != widgets::Size::wide ||
+            std::any_of(first.begin(), first.end(), [](const auto& item) { return item.id == "capture"; }) || app.dashboard_tile_ != static_cast<int>(board::game)) return 28101;
+        for (int i = 1; i < 4; ++i) if (first[static_cast<size_t>(i)].size != widgets::Size::icon || first[static_cast<size_t>(i)].box.top != first[1].box.top) return 28102;
         if (!capture(L"game-guide-widgets-game.png")) return 28103;
         app.overlayKey(VK_RETURN); // Its page: pause, close, the frame limit.
         if (app.drawer_page_.page != drawer_page::Page::game || app.drawer_page_.rows.size() < 3) return 28104;
@@ -766,16 +767,24 @@ int LauncherUiTest::gameOverlay(HWND window) {
         using drawer_page::Id;
         if (app.panelSection() != side_panel::Section::game || !app.panel_.games.empty()) return 28121; // One game: no card of it.
         const auto* first = app.drawer_page_.focused();
-        if (!first || first->id != Id::tools || first->actions != std::vector<Id>{Id::capture, Id::clip, Id::suspend} || first->chosen != 0) return 28122;
-        if (rowOf(Id::resume) >= 0 || app.drawer_page_.rows.back().id != Id::close || rowOf(Id::volume) < 0 || rowOf(Id::achievements) < 0) return 28123;
+        if (!first || first->id != Id::tools || first->actions != std::vector<Id>{Id::capture, Id::clip, Id::suspend, Id::close} || first->chosen != 0) return 28122;
+        if (rowOf(Id::resume) >= 0 || rowOf(Id::close) >= 0 || rowOf(Id::volume) < 0 || rowOf(Id::achievements) < 0) return 28123;
         if (!capture(L"game-guide-panel.png")) return 28124;
         {
             ViewContext hints; app.overlayHints(hints);
             if (hints.hints.empty() || hints.hints.back().button != HintButton::back || hints.hints.back().label != L"Wróć do gry") return 28125;
         }
-        app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT); // The last button stays; the way out is on the left.
-        if (app.panel_.rail >= 0 || app.drawer_page_.focused()->chosen != 2) return 28126;
-        app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT);
+        {   // Zamknij asks first; going off it takes that back.
+            for (int i = 0; i < 3; ++i) app.overlayKey(VK_RIGHT);
+            app.overlayKey(VK_RETURN);
+            if (!app.gameOverlayOpen() || app.drawer_page_asked_ != Id::close || app.drawer_page_.focused()->options.back() != L"Na pewno?" || !capture(L"game-guide-panel-close.png")) return 28154;
+            app.overlayKey(VK_LEFT);
+            if (app.drawer_page_asked_ != Id::note || app.drawer_page_.focused()->options.back() != L"Zamknij") return 28155;
+            app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT);
+        }
+        app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT); // The last button stays; the way out is on the left.
+        if (app.panel_.rail >= 0 || app.drawer_page_.focused()->chosen != 3) return 28126;
+        app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT);
         if (app.panel_.rail < 0) return 28127;
         app.overlayKey(VK_RIGHT); app.overlayKey(VK_DOWN);
         if (!app.drawer_page_.focused() || app.drawer_page_.focused()->id != Id::volume) return 28128;
@@ -792,20 +801,50 @@ int LauncherUiTest::gameOverlay(HWND window) {
             const auto saved = app.settings_;
             app.settings_.hud_level = Level::off; app.drawerPageRepaint();
             app.drawer_page_.focus = rowOf(Id::fps);
-            if (!app.drawer_page_.focused() || app.drawer_page_.focused()->options.size() != 6 || app.drawer_page_.focused()->chosen != 0) return 28136;
+            if (!app.drawer_page_.focused() || app.drawer_page_.focused()->options.size() != 5 || app.drawer_page_.focused()->chosen != 0) return 28136;
             app.overlayKey(VK_RIGHT); app.overlayKey(VK_RIGHT);
             if (app.settings_.hud_level != Level::compact || app.drawer_page_.focused()->id != Id::fps || app.drawer_page_.focused()->chosen != 2) return 28137;
             app.overlayKey(VK_LEFT);
             if (app.settings_.hud_level != Level::fps) return 28138;
-            for (int i = 0; i < 3; ++i) app.overlayKey(VK_RETURN);
-            if (app.settings_.hud_level != Level::full) return 28139;
+            for (int i = 0; i < 2; ++i) app.overlayKey(VK_RETURN);
+            if (app.settings_.hud_level != Level::full || rowOf(Id::counter) >= 0) return 28139;
             for (const auto& [language, name] : {std::pair{i18n::Language::pl, L"pl"}, {i18n::Language::de, L"de"}, {i18n::Language::es, L"es"}, {i18n::Language::fr, L"fr"}, {i18n::Language::pt_br, L"pt"}}) {
                 i18n::setLanguage(language); app.drawerPageRepaint(); app.drawer_page_.focus = rowOf(Id::fps); animate();
                 if (!capture((std::wstring(L"game-guide-panel-counter-") + name + L".png").c_str())) return 28140;
             }
             i18n::setLanguage(i18n::Language::pl);
-            for (int i = 0; i < 2; ++i) app.overlayKey(VK_RETURN);
-            if (app.settings_.hud_level != Level::off) return 28141;
+            app.overlayKey(VK_RETURN); // Its own: what it shows is a row lower, in the counter's dialog.
+            if (app.settings_.hud_level != Level::custom || rowOf(Id::counter) != rowOf(Id::fps) + 1) return 28142;
+            app.overlayKey(VK_DOWN); app.overlayKey(VK_RETURN); animate();
+            if (!app.hud_menu_ || !app.gameOverlayOpen() || !app.power_was_open_) return 28143;
+            app.power_opened_at_ -= std::chrono::seconds(5); // Past its entrance, which the overlay itself draws.
+            if (!capture(L"game-guide-panel-counter-options.png")) return 28153;
+            app.overlayKey(VK_ESCAPE);
+            if (app.hud_menu_ || !app.gameOverlayOpen() || !app.drawer_page_.focused() || app.drawer_page_.focused()->id != Id::counter) return 28144;
+            app.overlayKey(VK_UP); app.overlayKey(VK_RETURN);
+            if (app.settings_.hud_level != Level::off || rowOf(Id::counter) >= 0) return 28141;
+            // The limit: none, 30, 60, and one's own with a slider under it, also when that comes to 60.
+            app.settings_.fps_game_limits.erase(target.key); app.settings_.fps_limit = 0; app.panel_.own_limit.clear(); app.drawerPageRepaint();
+            app.drawer_page_.focus = rowOf(Id::fps_limit);
+            const auto limit = [&] { return app.gameFpsLimit(target.key); };
+            if (app.drawer_page_.focused()->options.size() != 4 || app.drawer_page_.focused()->chosen != 0 || rowOf(Id::fps_own) >= 0) return 28145;
+            app.overlayKey(VK_RIGHT); if (limit() != 30) return 28146;
+            app.overlayKey(VK_RIGHT); if (limit() != 60 || rowOf(Id::fps_own) >= 0) return 28147;
+            app.overlayKey(VK_RIGHT);
+            if (limit() != 60 || app.drawer_page_.focused()->chosen != 3 || rowOf(Id::fps_own) != rowOf(Id::fps_limit) + 1) return 28148;
+            app.overlayKey(VK_DOWN); app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT); app.overlayKey(VK_LEFT);
+            if (limit() != 57 || app.drawer_page_.focused()->id != Id::fps_own) return 28149;
+            animate();
+            if (!capture(L"game-guide-panel-own-limit.png")) return 28150;
+            {   // The mouse picks the pill it is on, in both rows.
+                const auto pillOf = [&](Id id, int option) { return drawer_page::Layout{app.drawer_page_, 0, app.drawerViewport().height}.option(rowOf(id), option); };
+                const auto strip = pillOf(Id::fps, 2);
+                app.drawerPageClick((strip.left + strip.right) / 2, (strip.top + strip.bottom) / 2);
+                if (app.settings_.hud_level != Level::compact || limit() != 57) return 28151;
+                const auto thirty = pillOf(Id::fps_limit, 1); // The page may have moved to the row before.
+                app.drawerPageClick((thirty.left + thirty.right) / 2, (thirty.top + thirty.bottom) / 2);
+                if (limit() != 30 || rowOf(Id::fps_own) >= 0) return 28152;
+            }
             app.settings_ = saved; app.drawerPageRepaint(); app.drawer_page_.focus = rowOf(Id::achievements); animate();
         }
         app.overlayKey(VK_RETURN, true);

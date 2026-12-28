@@ -57,9 +57,9 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 - **Interface** saves the layout, colours, wallpaper, controller prompts, interface sounds and local music together in personal styles. In Sound, press A or Enter on a sound set to preview it. Browse AudioLoader sets from DeckThemes.
 - **Video wallpapers** include installed Wallpaper Engine projects. With Aurelia enabled and signed in, choose Steam Workshop in the video wallpaper gallery to search for videos tagged Everyone. Confirm a subscription to install and apply a video.
 - **Dark or light, rounded or square**, a CRT filter and 17 colour themes for the desktop window.
-- **Over the game**: one page for the game (screenshot, clip, pause, volume, achievements left, frame limit), widgets or a side panel, temperatures, music, friends, power and Wi-Fi.
+- **Over the game**: one page for the game (screenshot, clip, pause, volume, achievements left, frame limit), widgets or a side panel, your controllers, temperatures, music, friends, power and Wi-Fi.
 - **DualSense over Bluetooth as if on a cable**: triggers, haptics, speaker and microphone ([bridge](docs/dualsense.md)).
-- **Even frames**: a frame limiter, for all games or one, and a performance overlay from a plain FPS number to temperatures, load and a frame-time graph. Lossless Scaling starts with the games you choose.
+- **Even frames**: a frame limiter, for all games or one, and a performance overlay from a plain FPS number to temperatures, load and a frame-time graph. With Lossless Scaling installed, its frame generation and scaling are switched in the side panel, without its window.
 - **Quick resume**: suspend a game, play another and come back, also after closing the launcher. Suspended games can be moved out of RAM.
 - **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)), and as a game's second screen when a mod
   draws one ([Balatro first](docs/SECOND_SCREEN.md)).

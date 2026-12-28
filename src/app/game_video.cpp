@@ -22,7 +22,7 @@ const Game* Launcher::videoCandidate() const {
     if ((!settings_.game_videos && !settings_.steam_trailers) || !runtime_started_ || pending_launch_ || launchAnimationActive() ||
         screensaverActive() || gameOverlayOpen()) return nullptr;
     // Never under Ustawienia (Tryb TV and the desktop sheet) or a dialog over the library.
-    if (settingsOpen() || customEditorOpen() || fileBrowserOpen() || bulkCoversOpen()) return nullptr;
+    if (settingsOpen() || customEditorOpen() || fileBrowserOpen() || bulkCoversOpen() || gogInstallOpen() || emuSetupOpen()) return nullptr;
     if (snitchActive() || stripsActive()) return nullptr; // Their pages have no background for a video.
     if (bladesActive() && placesFocused()) return nullptr; // Blades: video plays for the focused game, not place tiles.
     if (glassyActive() && !settings_.glassy_video) return nullptr;

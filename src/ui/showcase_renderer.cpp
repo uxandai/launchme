@@ -341,6 +341,14 @@ void Renderer::drawShowcase() {
                     brush(ink);
                     for (int dot = -1; dot <= 1; ++dot)
                         target_->FillEllipse(D2D1::Ellipse({(r.left + r.right) * 0.5f + static_cast<float>(dot) * 11 * u, (r.top + r.bottom) * 0.5f}, 3.4f * u, 3.4f * u), solid_.Get());
+                    if (context_->showcase_hold && !on) { // Left and Right change the game here: the pad's way to the menu, beside it.
+                        const bool light = std::exchange(light_, showcaseDarkInk());
+                        const InputHint hold{HintButton::accept, tr(L"Przytrzymaj"), {}};
+                        const float cy = (r.top + r.bottom) * 0.5f, x = r.right + 16 * u;
+                        const float wide_glyph = [&] { const OwnColours page(*this, false); return drawHintGlyph(hold, x, cy, 0.9f * told); }(); // The page's ink, as the hints at its foot.
+                        light_ = light;
+                        textLine(hold.label, x + wide_glyph + 8 * u, cy, 200 * u, settings_body_font_.Get(), faded(look.ink, 0.62f * told));
+                    }
                 }
             }
             if (count == 1) showcase_actions_[1] = {};
@@ -458,7 +466,7 @@ void Renderer::drawShowcaseTimeline(const showcase_layout::Layout& layout, D2D1_
 
 // A console in its square, over its shadow: its model as it is turned, else its picture.
 void Renderer::drawConsole(const console_model::Exhibit& console, D2D1_RECT_F r, const big_box::State& state, float alpha) {
-    if (alpha < 0.003f || r.right - r.left < 8) return;
+    if (r.right - r.left < 8) return;
     auto& kept = console_;
     const bool fresh = !(kept.of == console);
     if (fresh) { kept = {}; kept.of = console; }
@@ -485,7 +493,7 @@ void Renderer::drawConsole(const console_model::Exhibit& console, D2D1_RECT_F r,
             }
     }
     if (!bitmap) bitmap = kept.bitmap.Get();
-    if (!bitmap) return;
+    if (!bitmap || alpha < 0.003f) return; // Made before it is seen: the first frame of its entrance does not wait for it.
     const float side = r.right - r.left;
     const auto& foot = kept.outline;
     if (foot.right > foot.left) softEllipse({r.left + side * (foot.left + foot.right) * 0.5f, r.top + side * (foot.foot - 0.035f)}, side * (foot.right - foot.left) * 0.60f, side * 0.07f, 0.34f * alpha, 0.30f);

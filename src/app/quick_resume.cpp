@@ -388,6 +388,7 @@ void Launcher::closeGame(const Game& game) {
 // "Graj" on a game that already runs switches to it instead of starting it again. This holds
 // whatever the experimental options say: a second copy of a running game is never started.
 bool Launcher::switchToGame(const Game& game) {
+    if (overlay_quiet_) overlay_pause_.reset(); // Held in front, it would not let the focus go to another.
     const auto state = sessionState(game);
     if (state == SessionState::frozen) { dismissMenu(); resumeGame(game); return true; }
     const auto key = gameKey(game);

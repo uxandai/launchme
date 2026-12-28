@@ -470,7 +470,7 @@ void Launcher::controllerInput(const PadReading& state) {
     }
     if (gameOverlayOpen()) {
         if (overlay_closing_) { swallow(); return; }
-        const auto foreground = overlay_backend_.foreground();
+        const auto foreground = overlayFront();
         if (!foreground) { swallow(); return; } // Transient focus handoff / secure desktop.
         if (!overlayForeground(foreground)) { closeGameOverlay(false); swallow(); return; }
         if (overlay_pause_) overlay_pause_->padHeld(buttons != 0);
@@ -555,8 +555,9 @@ void Launcher::controllerInput(const PadReading& state) {
         swallow(); return;
     }
     if (launchAnimationActive()) {
-        // B hides the starting game's picture (once it is past the press that started it).
-        if ((buttons & XINPUT_GAMEPAD_B) && !(controller_buttons_ & XINPUT_GAMEPAD_B)) dismissLaunchAnimation();
+        // B gives the start up, X hides its picture (once it is past the press that started it).
+        const auto fresh = buttons & ~controller_buttons_;
+        if (fresh & XINPUT_GAMEPAD_B) cancelGameLaunch(); else if (fresh & XINPUT_GAMEPAD_X) dismissLaunchAnimation();
         swallow(); return;
     }
     // Screensaver: any button or stick ends it (A opens the shown game, LB/RB step); the waking input is swallowed until released.

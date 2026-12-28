@@ -44,7 +44,10 @@ library_view::Options Launcher::libraryPresentation() const {
         return options;
     }
     library_view::Options options;
-    if (screen_ == ScreenMode::search && !desktopActive()) library_view::setGridArt(options, static_cast<int>(settings_.search_art));
+    if (screen_ == ScreenMode::search && !desktopActive()) {
+        using Art = AppSettings::SearchArt;
+        options.grid_art = settings_.search_art == Art::square ? library_view::GridArt::squares : settings_.search_art == Art::poster ? library_view::GridArt::posters : library_view::GridArt::landscape;
+    }
     if (screen_ == ScreenMode::store && !desktopActive()) options.grid_art = library_view::GridArt::landscape;
     return options;
 }

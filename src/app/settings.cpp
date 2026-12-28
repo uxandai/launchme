@@ -1041,8 +1041,8 @@ void Launcher::settingsClick(float x, float y) {
 
 // A picture chosen in a Control::pictures row.
 void Launcher::settingsPicture(settings_ui::Id id, int option) {
-    if (id == Id::panel_mode && settings_.panel_combined != (option == 1)) {
-        settings_.panel_combined = option == 1;
+    if (id == Id::panel_mode && settings_.panel_combined != (option == 0)) {
+        settings_.panel_combined = option == 0;
         settings_.handheld_panel = false; // The player's own choice: turning the handheld mode off leaves it.
         closeQuick();
         settingsChanged();

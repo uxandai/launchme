@@ -80,6 +80,7 @@ void Renderer::drawRecompDisc(float cx, float cy, float radius, float turn, floa
         D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
         target_->SetTransform(D2D1::Matrix3x2F::Rotation(turn * 180.0f / pi, D2D1::Point2F(cx, cy)) * base);
         const float r = radius * 0.965f;
+        printed *= reveal(*art); // Just come: it fades in over the bare disc.
         fillImage(*art, D2D1::RectF(cx - r, cy - r, cx + r, cy + r), r, printed);
         target_->SetTransform(base);
         over(disc_gloss_brush_.Get(), r, printed); // Lacquer over the print: the same light, fainter.
@@ -164,8 +165,10 @@ void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float ra
     if (medal.running) ui_animating_ = true;
     // Under way it shows both sides by turns; at a halt it finishes the turn it is in, and done it rests on its print.
     const bool print = (scan && scan->bitmap) || (art && art->bitmap);
-    if (medal.medium != Medium::disc || !medal.present || !print) motion.side = -1;
-    else if (motion.side < 0) { if (medal.running) motion.side = side_rest + side_turn; } // Its print is what was there before.
+    if (scan && scan->bitmap && !motion.scanned) motion.scanned = !(art && art->bitmap) || motion.side < 0 || dataShown(motion.side);
+    if (!motion.scanned) scan = nullptr;
+    if (medal.medium != Medium::disc || !medal.present || !print) { motion.side = -1; motion.bare = medal.running; }
+    else if (motion.side < 0) { if (medal.running) motion.side = motion.bare ? side_rest - 0.4f : side_rest + side_turn; } // Its print is what was there before; one that has just come is turned over to.
     else if (medal.running || !sideResting(motion.side) || (medal.done && !sidePrinted(motion.side))) {
         motion.side = std::fmod(motion.side + dt, side_cycle);
         ui_animating_ = true;
@@ -216,7 +219,7 @@ void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float ra
     const float breath = medal.medium == Medium::disc ? 1.0f : 1 + 0.018f * motion.spin * std::sin(elapsed_ * 2.6f); // No disc to spin: it breathes while the work goes on.
     object(grow * breath, shown, [&] {
         if (medal.medium == Medium::disc && motion.side >= 0) drawTurningDisc(cx, cy, inner, motion, art, scan);
-        else if (medal.medium == Medium::disc) drawRecompDisc(cx, cy, inner, motion.turn, motion.printed, motion.lean_x, motion.lean_y, art);
+        else if (medal.medium == Medium::disc) drawRecompDisc(cx, cy, inner, motion.turn, motion.printed, motion.lean_x, motion.lean_y, scan ? scan : art);
         else if (medal.medium == Medium::cartridge) drawInstallMedium(cx, cy, inside, medal.shape, medal.tone, motion.printed, motion.lean_x, motion.lean_y, art);
         else drawRecompBox(cx, cy, inside, medal.tone, art);
     });
@@ -467,7 +470,7 @@ void Renderer::drawRecompPage(const State& ui, const Layout& layout, float alpha
     }
 }
 
-void Renderer::drawRecompCard(const State& ui, const Layout& layout, float ease, Motion& motion, Cover* art) {
+void Renderer::drawRecompCard(const State& ui, const Layout& layout, float ease, Motion& motion, Cover* art, Cover* scan) {
     const auto panel = box(layout.panel());
     if (desktopDialogs()) { // The window's theme, as its other dialogs.
         desktopShadow(layout.panel(), 14, 1.4f * ease);
@@ -501,7 +504,7 @@ void Renderer::drawRecompCard(const State& ui, const Layout& layout, float ease,
         const float cy = zone.top + (zone.bottom - zone.top) * 0.5f - 36;
         Medal medal{ui.id, ui.medium, ui.tone, ui.medium == Medium::package || done || ui.loaded || running, ui.loaded || running || done, running, done, ui.stage == Stage::done && ui.failed, ui.progress,
                     ui.shape == media_relief::Shape::floppy35 ? tr(L"Upuść tutaj obraz dyskietki") : ui.medium == Medium::cartridge ? tr(L"Upuść tutaj plik z kartridżem") : tr(L"Upuść tutaj obraz płyty"), ui.shape};
-        drawInstallMedal(medal, cx, cy, radius, motion, art, ease);
+        drawInstallMedal(medal, cx, cy, radius, motion, art, ease, scan);
         const float under = cy + radius, middle = zone.right - zone.left - 48;
         const auto big = running && ui.progress >= 0 ? std::to_wstring(static_cast<int>(std::floor(std::clamp(std::min(ui.progress, motion.share), 0.0f, 1.0f) * 100 + 0.001f))) + L"%" : std::wstring{};
         if (!big.empty()) textLine(big, zone.left + 24, under + 48, middle, settings_heading_font_.Get(), palette::text(ease), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -599,14 +602,14 @@ void Renderer::drawRecomp() {
 }
 
 // The installer's card over whatever is behind it: it rises into place as every other dialog does.
-void Renderer::drawInstallCard(const State& ui, const Layout& layout, float enter, Motion& motion, Cover* art) {
+void Renderer::drawInstallCard(const State& ui, const Layout& layout, float enter, Motion& motion, Cover* art, Cover* scan) {
     { const OwnColours own(*this); brush(D2D1::ColorF(0, dimAlpha((desktopDialogs() ? desktop_theme::dialog_dim : 0.72f) * enter))); }
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     const float ease = std::min(enter, modalEntrance(0x5EC1u + ui.shown, 0.17f)), scale = 0.96f + 0.04f * ease;
     D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
     target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(viewport_.width * 0.5f, viewport_.height * 0.5f)) *
                           D2D1::Matrix3x2F::Translation(0, 18.0f * (1 - ease)) * base);
-    drawRecompCard(ui, layout, ease, motion, art);
+    drawRecompCard(ui, layout, ease, motion, art, scan);
     drawRecompRows(ui, layout, ease);
     drawRecompStatus(ui, layout, ease);
     drawRecompButtons(ui, layout, ease);

@@ -141,18 +141,23 @@
     // The side panel (side_panel.cpp): what has the focus outside its contents (-1: nothing), the running games as cards
     // with the last frame of each, the newest screenshots, and the device service's list for its pages.
     struct Panel {
-        int rail = -1, recent = -1, recent_action = 0, shortcut = -1, shot = 0;
+        int rail = -1, recent = -1, shortcut = -1, shot = 0;
         float recent_at = 0;
         float recent_fade = 0;
         float section_fade = 1.0f;
         std::vector<Game> games;
         std::map<std::string, ImageBytes> frames;
-        std::string asked;                          // The game whose card was told to close it once: the next press does.
+        std::string asked;                          // The game whose card was held: the next press closes it.
+        int press = 0;                              // What holds a card down (dashboardPress's source); negative: it has acted already.
+        uint64_t press_at = 0;
         std::vector<std::pair<screenshots::Entry, ImageBytes>> shots;
         uint64_t shots_from = 0;                    // The gallery's revision they were picked from, plus one.
         std::string shots_game;
         std::optional<device_popup::State> devices;
         int tool = 0;                               // The game's page: which of its buttons has the focus.
+        int pad_action = 0;                         // Kontrolery: which of a pad's buttons has the focus.
+        std::wstring asked_pad;                     // The pad whose disconnecting waits for a second press.
+        std::string own_limit;                      // The game whose limit is being set by hand: 30 and 60 are its own values too.
         bool manual = false, from_bar = false;      // The game has a manual; the page was opened from the Guide bar.
         SteamAchievements achievements;             // Of the game below, what is left first.
         std::string achievements_key;
@@ -327,6 +332,7 @@
     Game pending_game_;
     std::string launch_played_key_; // Focused in Recent once the cover animation ends.
     std::string launch_artwork_key_;
+    struct { Game game; uint64_t until = 0, next = 0; } cancelled_launch_; // Given up before its process was there: closed as it comes.
     std::optional<std::chrono::steady_clock::time_point> launch_animation_started_;
     std::optional<std::chrono::steady_clock::time_point> launch_animation_ending_; // Its fade-out began.
     bool launch_animation_rested_ = false; // Another window (the game) was in front: it rests behind it.

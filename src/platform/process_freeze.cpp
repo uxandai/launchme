@@ -264,6 +264,24 @@ bool trim(const std::vector<GameProcess>&) { return false; }
 bool bringForward(void*) { return false; }
 #endif
 
+void expectStill(bool still) {
+#ifdef _WIN32
+    constexpr UINT ours = 3'599'991; // About an hour, and nobody else's number.
+    UINT now = 0;
+    if (!SystemParametersInfoW(SPI_GETHUNGAPPTIMEOUT, 0, &now, 0) || (now == ours) == still) return;
+    UINT usual = 5000;
+    if (!still) { // As the player's registry has it, for whoever changed it there.
+        wchar_t text[16]{};
+        DWORD size = sizeof(text) - sizeof(wchar_t);
+        if (RegGetValueW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", L"HungAppTimeout", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS)
+            if (const auto own = wcstoul(text, nullptr, 10); own >= 1000 && own < ours) usual = own;
+    }
+    SystemParametersInfoW(SPI_SETHUNGAPPTIMEOUT, still ? ours : usual, nullptr, 0);
+#else
+    (void)still;
+#endif
+}
+
 std::optional<std::vector<FrozenGame>> load(const std::filesystem::path& file) {
     std::error_code error;
     if (!std::filesystem::exists(file, error)) {

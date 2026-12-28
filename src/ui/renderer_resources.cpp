@@ -381,7 +381,7 @@ bool Renderer::createTargetResources() {
     for (auto& image : profile_images_) createBitmap(image);
     for (auto& image : recap_images_) createBitmap(image);
     for (auto& image : recomp_images_) createBitmap(image);
-    createBitmap(install_art_);
+    createBitmap(install_art_); createBitmap(install_next_); createBitmap(install_scan_);
     for (auto& image : storage_covers_) createBitmap(image);
     for (auto& image : music_covers_) createBitmap(image);
     for (auto& image : desktop_recent_) createBitmap(image);
@@ -485,7 +485,7 @@ void Renderer::discardTarget() {
     for (auto& image : profile_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : recap_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : recomp_images_) { image.bitmap.Reset(); image.brush.Reset(); }
-    install_art_.bitmap.Reset(); install_art_.brush.Reset();
+    for (auto* image : {&install_art_, &install_next_, &install_scan_}) { image->bitmap.Reset(); image->brush.Reset(); }
     for (auto& image : storage_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : music_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : desktop_recent_) { image.bitmap.Reset(); image.brush.Reset(); }

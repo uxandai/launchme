@@ -235,6 +235,34 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (app.settings_.home_top != AppSettings::HomeTop::tabs || !capture(L"theme-studio-top.png")) return 8349;
     key(VK_LEFT);
     if (app.settings_.home_top != AppSettings::HomeTop::categories) return 8349;
+    { // The preview shows the categories as the home does, in every layout that has them.
+        const auto kept = app.settings_.home_layout;
+        const int row = app.theme_.row;
+        for (const auto layout : {AppSettings::HomeLayout::shelves, AppSettings::HomeLayout::flix, AppSettings::HomeLayout::metro, AppSettings::HomeLayout::psfive,
+                                  AppSettings::HomeLayout::strips, AppSettings::HomeLayout::showcase}) {
+            app.setHomeLayout(static_cast<int>(layout)); app.themeRefreshHome(true); app.themeBuildOptions();
+            app.snapCardsForTransition();
+            app.detail_ = 1; app.screen_transition_ = 1; app.arrived_ = 5; app.theme_.scene_in = 1;
+            for (int i = 0; i < 40; ++i) app.themeAnimate(0.05f);
+            float strip = -1;
+            app.context_for_test_ = [&](ViewContext& context) { if (!context.home_tabs.empty()) strip = context.home_tabs_alpha; };
+            app.paint();
+            app.context_for_test_ = {};
+            if (app.homeTabsShown() && strip < 0.6f) return 8351;
+            if (!capture((L"theme-studio-categories-" + std::to_wstring(static_cast<int>(layout)) + L".png").c_str())) return 8349;
+        }
+        // PSfive without the strip: the names, or icons, in its own top bar.
+        const auto tabs = std::pair{app.settings_.psfive_category_tabs, app.settings_.home_tab_icons};
+        app.setHomeLayout(static_cast<int>(AppSettings::HomeLayout::psfive)); app.settings_.psfive_category_tabs = false;
+        for (const bool icons : {false, true}) {
+            app.settings_.home_tab_icons = icons; app.themeRefreshHome(true); app.themeBuildOptions(); app.snapCardsForTransition();
+            app.detail_ = 1; app.screen_transition_ = 1; app.arrived_ = 5; app.theme_.scene_in = 1;
+            for (int i = 0; i < 40; ++i) app.themeAnimate(0.05f);
+            if (!capture(icons ? L"theme-studio-categories-icons.png" : L"theme-studio-categories-names.png")) return 8349;
+        }
+        std::tie(app.settings_.psfive_category_tabs, app.settings_.home_tab_icons) = tabs;
+        app.setHomeLayout(static_cast<int>(kept)); app.themeRefreshHome(true); app.themeBuildOptions(); app.theme_.row = row;
+    }
     key(VK_DOWN);
     if (app.theme_.options[static_cast<size_t>(app.theme_.row)].kind != theme_ui::Kind::toggle) return 8109;
     const auto toggled = app.theme_.options[static_cast<size_t>(app.theme_.row)].id;
@@ -301,6 +329,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (app.settings_.wallpaper != AppSettings::WallpaperKind::none || app.theme_.options[static_cast<size_t>(find(Id::wallpaper_pick))].trash) return 8142;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::screens));
     if (find(Id::panel_borders) < 0 || find(Id::search_art) < 0 || find(Id::search_look) < 0) return 8123;
+    if (find(Id::search_look) > find(Id::theme_advanced) || find(Id::search_art) > find(Id::theme_advanced)) return 8123; // Not hidden in Zaawansowane.
     if (!capture(L"theme-studio-other.png")) return 8124;
 
     // Save this look, change it, load it back; delete it (twice: the first press asks).

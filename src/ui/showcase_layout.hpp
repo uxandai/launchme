@@ -20,12 +20,13 @@ struct Layout {
     float middle() const { return height * (across ? 0.400f : 0.4815f); }  // Of the name.
     float floor() const { return height * (across ? 0.716f : 0.8417f); }   // Where the box stands.
     float boxCentre() const { return titleLeft() * 0.381f; }
-    float mediumRight() const { return titleLeft() - 80 * unit(); }
+    float share() const { return across ? 0.76f : 1.0f; } // Of the box and what lies beside it, against the upright layout's.
+    float mediumRight() const { return boxCentre() + (titleLeft() - 80 * unit() - boxCentre()) * share(); } // As near the smaller box.
     // The front of the box, as if it faced the viewer; `shown`: its scan's proportions (0: the kind's).
     settings_ui::Rect box(const game_case::Kind& kind, float shown = 0) const {
         const float u = unit(), aspect = shown > 0 ? shown : game_case::aspect(kind);
         const float usual = kind.package == game_case::Package::big_box ? 735 * u : 720 * u * (0.45f + 0.55f * game_case::height(kind));
-        const float h = std::min(usual, 640 * u / std::max(0.2f, aspect)) * (across ? 0.76f : 1.0f), w = h * aspect;
+        const float h = std::min(usual, 640 * u / std::max(0.2f, aspect)) * share(), w = h * aspect;
         return {boxCentre() - w * 0.5f, floor() - h, boxCentre() + w * 0.5f, floor()};
     }
     // The square a console turns in.

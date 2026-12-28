@@ -259,7 +259,7 @@ void Launcher::closeFriends() {
     closeDrawerPage();
     panelDevices(side_panel::Section::widgets); // Their list is not read any more.
     panel_.from_bar = false;
-    panel_.rail = panel_.recent = panel_.shortcut = -1;
+    panel_.rail = panel_.recent = panel_.shortcut = -1; panel_.press = 0; panel_.asked.clear();
     dashboardEdit(false);
     dropPluginCommand();
     friends_open_ = false;
@@ -406,6 +406,16 @@ void Launcher::dashboardMove(int horizontal, int vertical) {
     if (!friends_open_ || friends_list_) return;
     if (drawer_page_) { drawerPageMove(horizontal, vertical); return; }
     dashboardPollHold(GetTickCount64());
+    if (dashboard_tile_ == static_cast<int>(dashboard::Tile::game) && horizontal && !dashboardEditing()) { // Along its buttons first.
+        const int count = static_cast<int>(dashboardGameTools().size()), next = std::min(dashboard_tool_, count - 1) + horizontal;
+        if (next >= -1 && next < count) {
+            dashboard_tool_ = next; drawer_page_asked_ = drawer_page::Id::note;
+            audio_.navigate(); invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+    }
+    dashboard_tool_ = -1;
+    if (!drawer_page_) drawer_page_asked_ = drawer_page::Id::note;
     const auto layout = dashboardLayout();
     int next = layout.move(dashboard_tile_, horizontal, vertical);
     if (next == dashboard::power && dashboardEditing()) next = dashboard::reorganize; // Organizing: its check alone up there.
@@ -432,6 +442,7 @@ void Launcher::dashboardMove(int horizontal, int vertical) {
 void Launcher::dashboardActivate(int tile) {
     if (!dashboardShown() || tile < dashboard::lowest || tile >= dashboardTileCount()) return;
     dashboard_tile_ = tile;
+    const int tool = std::exchange(dashboard_tool_, -1);
     if (tile == dashboard::power) { // Zasilanie: the power menu over the screen (it closes the drawer).
         if (dashboard_editing_) dashboardEdit(false);
         // Opened again, the drawer starts on its first tile.
@@ -486,8 +497,7 @@ void Launcher::dashboardActivate(int tile) {
     case dashboard::Tile::gpu: openHudMenu(); break;
     case dashboard::Tile::media:
         if (music_.active || media_.active) mediaCommand(media_session::Command::play_pause);
-        else if (!gameOverlayOpen()) { closeFriends(); openMusicPlayer(); }
-        else navigationBoundary();
+        else openDrawerPage(drawer_page::Page::music);
         break;
     case dashboard::Tile::downloads: {
         const auto target = overlay_target_; // Over a game: the launcher's page, and the game again after it.
@@ -496,13 +506,18 @@ void Launcher::dashboardActivate(int tile) {
         if (target) overlay_return_ = target;
         break;
     }
-    case dashboard::Tile::controllers: if (gameOverlayOpen()) overlayDevicesPage(devices::Panel::controllers); else { closeFriends(); openDevices(devices::Panel::controllers); } break;
-    case dashboard::Tile::audio: if (gameOverlayOpen()) overlayDevicesPage(devices::Panel::audio); else { closeFriends(); openDevices(devices::Panel::audio); } break;
+    case dashboard::Tile::controllers: overlayDevicesPage(devices::Panel::controllers); break; // The same page on the home and over a game; its last row has the rest.
+    case dashboard::Tile::audio: overlayDevicesPage(devices::Panel::audio); break;
     case dashboard::Tile::battery: openDrawerPage(drawer_page::Page::power); break; // Over a game too: that is where it matters.
     case dashboard::Tile::network: openDrawerPage(drawer_page::Page::network); break;
     case dashboard::Tile::capture: if (overlay_target_) overlayShot(); break;
     case dashboard::Tile::clip: saveClip(); break;
-    case dashboard::Tile::game: openGamePage(); audio_.context(); break;
+    case dashboard::Tile::game:
+        if (const auto tools = dashboardGameTools(); tool >= 0 && tool < static_cast<int>(tools.size())) {
+            dashboard_tool_ = tool; // A clip keeps the panel open, on its button.
+            dashboardGameTool(tools[static_cast<size_t>(tool)]);
+        } else { openGamePage(); audio_.context(); }
+        break;
     case dashboard::Tile::profile:
         if (gameOverlayOpen()) break; // Over a game the page would open behind it.
         openProfile(); // Closes the drawer and opens over the screen beneath it.

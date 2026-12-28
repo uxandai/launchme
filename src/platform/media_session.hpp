@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdint>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace media_session {
 
@@ -13,6 +16,7 @@ struct State {
     std::wstring title;
     std::wstring artist;
     std::wstring app_name;
+    std::shared_ptr<const std::vector<uint8_t>> cover; // The picture the player gives with the title; the same one while it does not change.
     bool operator==(const State&) const = default;
 };
 

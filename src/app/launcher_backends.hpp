@@ -9,6 +9,7 @@
 #include "../platform/hdr_display.hpp"
 #include "../platform/game_memory.hpp"
 #include "../platform/game_pause.hpp"
+#include "../platform/overlay_keys.hpp"
 #include "../platform/process_freeze.hpp"
 #include "../ui/overlay_window.hpp"
 
@@ -29,6 +30,11 @@ struct QuickResumeBackend {
     std::function<bool(const Game&)> protected_alive = hasProtectedGameProcess;
     std::function<uint64_t(const std::vector<GameProcess>&)> memory = process_freeze::memory;
     std::function<bool(const std::vector<GameProcess>&)> trim = process_freeze::trim;
+#ifdef LAUNCHME_UI_TEST // The whole system's.
+    std::function<void(bool)> expect_still = [](bool) {};
+#else
+    std::function<void(bool)> expect_still = process_freeze::expectStill;
+#endif
     std::function<std::vector<game_memory::Usage>(const std::vector<std::vector<GameProcess>>&)> usage = game_memory::of;
     std::function<game_memory::Card()> card = game_memory::card;
 };
@@ -68,5 +74,8 @@ struct GameOverlayBackend {
 #else
     std::function<std::unique_ptr<game_pause::Pause>(game_pause::Request)> pause = game_pause::begin;
 #endif
+    std::function<bool(const GameWindow&)> minimized;
+    // The keyboard while the game keeps the focus. Never in the tests: it is the whole system's.
+    std::function<std::unique_ptr<overlay_keyboard::Capture>(HWND overlay, HWND game, overlay_keyboard::Chord)> keys;
     std::function<std::wstring(const GameWindow&)> program; // The full path of the game's program.
 };

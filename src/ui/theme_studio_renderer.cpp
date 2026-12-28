@@ -202,7 +202,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         break;
     }
     case Look::art: { // The shape of the search result's picture.
-        const float h = std::min(art_h, 44.0f), w = index == 0 ? h : index == 1 ? h * 2.0f / 3.0f : h * 1.78f;
+        const float h = std::min(art_h, 44.0f), w = index == 0 ? h * 2.0f / 3.0f : index == 1 ? h : h * 1.78f; // As AppSettings::SearchArt.
         const auto shape = corners::rect(D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f), 5, 5);
         {
             const OwnColours own(*this);

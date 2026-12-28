@@ -61,52 +61,47 @@ void Renderer::drawRecentApps(float room, float alpha) {
     const int front = static_cast<int>(std::lround(chosen));
     const float drift = (1.0f - alpha) * 18.0f;
     const OwnColours own(*this); // Over a picture: the same in the light interface.
-    brush(D2D1::ColorF(0.012f, 0.015f, 0.02f, 0.84f * alpha)); // The game under them steps back: the words read on any picture.
+    brush(D2D1::ColorF(0.012f, 0.015f, 0.02f, 0.93f * alpha)); // The game under them steps back: the words read on any picture, and nothing of a bright one shows through.
     target_->FillRectangle(D2D1::RectF(0, 0, room, viewport_.height), solid_.Get());
     target_->PushAxisAlignedClip(D2D1::RectF(0, 0, room, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    std::vector<int> order;
-    for (int i = 0; i < static_cast<int>(apps.size()); ++i) if (i != front) order.push_back(i);
-    order.push_back(front);
-    for (const int i : order) {
+    for (int i = 0; i < static_cast<int>(apps.size()); ++i) {
         const auto& app = apps[static_cast<size_t>(i)];
-        const auto r = layout.card(i, chosen);
-        if (r.right < 0 || r.left > room) continue;
-        const float near_by = std::clamp(1 - std::abs(static_cast<float>(i) - chosen), 0.0f, 1.0f), shown = alpha * (0.62f + 0.38f * near_by);
-        const auto frame = D2D1::RectF(r.left, r.top + drift, r.right, r.bottom + drift);
-        softShadow(frame, 20, 26, 14, 0.6f * shown);
+        auto r = layout.card(i, chosen);
+        r.top += drift; r.bottom += drift;
+        if (r.bottom < 0 || r.top > viewport_.height) continue;
+        const bool focused = i == front && context_->recent_app_focus, asked = i == front && context_->recent_app_asked;
+        const float near_by = std::clamp(1 - std::abs(static_cast<float>(i) - chosen), 0.0f, 1.0f), shown = alpha * (0.68f + 0.32f * near_by);
+        const auto frame = D2D1::RectF(r.left, r.top, r.right, r.bottom);
         const auto shape = corners::rect(frame, 20, 20);
-        brush(D2D1::ColorF(0.08f, 0.088f, 0.1f, shown)); target_->FillRoundedRectangle(shape, solid_.Get());
-        if (auto* image = placeImage(frames_at + static_cast<size_t>(i), app.frame)) fillImage(*image, frame, corners::square ? 0.0f : 20.0f, shown * reveal(*image), app.frozen);
-        // Its cover, name and state above it, as a phone writes them over its cards.
-        const float cy = r.top - 38 + drift;
-        const auto mark = D2D1::RectF(r.left + 4, cy - 23, r.left + 50, cy + 23);
-        if (auto* image = placeImage(covers_at + static_cast<size_t>(i), app.cover)) fillImage(*image, mark, corners::square ? 0.0f : 11.0f, shown * reveal(*image));
-        textGroup(app.name, app.status, mark.right + 14, cy, r.right - mark.right - 30, friend_name_font_.Get(), gray(0.98f, shown), friend_status_font_.Get(),
-                  app.current ? uiAccent(shown) : gray(0.72f, shown), 1);
-        if (app.frozen) { // Wstrzymana: a pause mark in the middle of its frame.
-            const float cx = (r.left + r.right) * 0.5f, my = (frame.top + frame.bottom) * 0.5f;
-            brush(D2D1::ColorF(0, 0, 0, 0.5f * shown)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, my), 38, 38), solid_.Get());
-            brush(gray(0.98f, shown));
-            for (const float dx : {-11.0f, 5.0f}) target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx + dx, my - 15, cx + dx + 7, my + 15), 2, 2), solid_.Get());
+        const float lit = 0.05f + 0.05f * near_by; // Solid: a row further on has only its picture and words dimmer.
+        brush(D2D1::ColorF(lit, lit * 1.1f, lit * 1.28f, alpha)); target_->FillRoundedRectangle(shape, solid_.Get());
+        if (const float held = focused ? context_->recent_app_hold : 0; held > 0.02f) { // Held: the row fills up, then asks.
+            target_->PushAxisAlignedClip(D2D1::RectF(frame.left, frame.top, frame.left + (frame.right - frame.left) * std::min(1.0f, held), frame.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            brush(palette::dangerStrong(0.26f * alpha)); target_->FillRoundedRectangle(shape, solid_.Get());
+            target_->PopAxisAlignedClip();
         }
+        const auto p = side_panel::Recent::picture(r);
+        const auto picture = D2D1::RectF(p.left, p.top, p.right, p.bottom);
+        brush(gray(1, 0.06f * alpha)); target_->FillRoundedRectangle(corners::rect(picture, 12, 12), solid_.Get());
+        if (auto* image = placeImage(frames_at + static_cast<size_t>(i), app.frame)) fillImage(*image, picture, corners::square ? 0.0f : 12.0f, shown * reveal(*image), app.frozen);
+        if (app.frozen) { // Wstrzymana: a pause mark in the middle of its frame.
+            const float cx = (picture.left + picture.right) * 0.5f, my = (picture.top + picture.bottom) * 0.5f;
+            brush(D2D1::ColorF(0, 0, 0, 0.5f * shown)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, my), 26, 26), solid_.Get());
+            brush(gray(0.98f, shown));
+            for (const float dx : {-8.0f, 3.0f}) target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx + dx, my - 11, cx + dx + 5, my + 11), 2, 2), solid_.Get());
+        }
+        const float cy = (frame.top + frame.bottom) * 0.5f;
+        const auto mark = D2D1::RectF(picture.right + 24, cy - 30, picture.right + 84, cy + 30);
+        if (auto* image = placeImage(covers_at + static_cast<size_t>(i), app.cover)) fillImage(*image, mark, corners::square ? 0.0f : 11.0f, shown * reveal(*image));
+        if (asked) textGroup(tr(L"Zamknąć grę?"), tr(L"Niezapisane postępy przepadną."), mark.right + 18, cy, r.right - mark.right - 40, friend_name_font_.Get(), palette::danger(shown), friend_status_font_.Get(), gray(0.8f, shown), 1);
+        else textGroup(app.name, app.status, mark.right + 18, cy, r.right - mark.right - 40, friend_name_font_.Get(), gray(0.98f, shown), friend_status_font_.Get(),
+                       app.current ? uiAccent(shown) : gray(0.72f, shown), 1);
         ComPtr<ID2D1RoundedRectangleGeometry> rim;
-        if (i == front && context_->recent_app_action >= 0) {
+        if (focused) {
             const float out = focusOutset(3.2f);
             if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(frame.left - out, frame.top - out, frame.right + out, frame.bottom + out), 20 + out, 20 + out), rim.GetAddressOf())))
-                drawCoverOutline(rim.Get(), uiAccent(), alpha, false);
-        } else if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, rim.GetAddressOf()))) glassRim(rim.Get(), 0.7f * shown);
-    }
-    const auto& app = apps[static_cast<size_t>(front)];
-    for (int which = 0; which < 2; ++which) {
-        const auto r = layout.button(which);
-        const auto at = D2D1::RectF(r.left, r.top + drift, r.right, r.bottom + drift);
-        brush(D2D1::ColorF(0.03f, 0.034f, 0.042f, alpha)); // Nothing of the home shows through the button.
-        target_->FillRoundedRectangle(corners::rect(at, (r.bottom - r.top) * 0.5f, (r.bottom - r.top) * 0.5f), solid_.Get());
-        const auto ink = drawButton(at, context_->recent_app_action == which ? 1.0f : 0.0f, alpha, false);
-        const std::wstring words = which ? context_->recent_app_asked ? tr(L"Na pewno? Naciśnij jeszcze raz") : tr(L"Zamknij grę") : app.current ? tr(L"Wróć do gry") : tr(L"Przejdź do gry");
-        const float w = std::min(r.right - r.left - 70, std::ceil(textAdvance(words, action_font_.Get())) + 2), start = (r.left + r.right - w - 30) * 0.5f, cy = (at.top + at.bottom) * 0.5f;
-        desktopGlyph(which ? 0xE711 : 0xE768, start + 9, cy, 18, ink);
-        labelLine(words, start + 30, cy, w, action_font_.Get(), ink);
+                drawCoverOutline(rim.Get(), asked ? palette::dangerStrong(1) : uiAccent(), alpha, false);
+        } else if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, rim.GetAddressOf()))) glassRim(rim.Get(), 0.6f * alpha);
     }
     target_->PopAxisAlignedClip();
 }

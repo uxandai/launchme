@@ -506,7 +506,7 @@ int main() {
         // round trip, junk keeps the defaults, "accent" means the interface accent.
         const AppSettings defaults;
         if (defaults.button_rgb != 0xF5F5F5 || defaults.button_idle != AppSettings::ButtonIdle::gray ||
-            defaults.tile_entrance != AppSettings::TileEntrance::grow || defaults.focus_gap != AppSettings::FocusGap::none || defaults.search_art != AppSettings::SearchArt::square || defaults.search_look != AppSettings::SearchLook::list ||
+            defaults.tile_entrance != AppSettings::TileEntrance::grow || defaults.focus_gap != AppSettings::FocusGap::none || defaults.search_art != AppSettings::SearchArt::poster || defaults.search_look != AppSettings::SearchLook::list ||
             !defaults.shelves_hero_facts) return 110;
         auto looks = config;
         looks.button_rgb = 0x0070D1; looks.button_idle = AppSettings::ButtonIdle::tinted; looks.tile_entrance = AppSettings::TileEntrance::none;
@@ -711,11 +711,11 @@ int main() {
             restored.fps_limit_mode != 1 || restored.fps_badges || restored.hud_pins != limiter.hud_pins) return 60;
         if (restored.steam_hide_launch_window || !AppSettings{}.steam_hide_launch_window || restored.hud_enabled || restored.hud_layout != 1 || !restored.hud_label_colors || restored.hud_size != 70 || restored.cpu_temp_source != 1) return 63;
         // Exclusive fullscreen: the games it was said of, and the Windows values as they were before the repair.
-        limiter.fullscreen_told = {"steam:42", "epic:a:b"};
+        limiter.fullscreen_told = {"steam:42", "epic:a:b"}; limiter.overlay_keeps_focus = {"steam:7", "epic:c:d"};
         limiter.fullscreen_layers = {{L"C:\\Gry\\Żółw\\gra.exe", L"~ RUNASADMIN DISABLEDXMAXIMIZEDWINDOWEDMODE"}};
         if (!saveAppSettings(limiter, other)) return 165;
         const auto again = loadAppSettings(other);
-        if (again.fullscreen_told != limiter.fullscreen_told || again.fullscreen_layers != limiter.fullscreen_layers) return 166;
+        if (again.fullscreen_told != limiter.fullscreen_told || again.overlay_keeps_focus != limiter.overlay_keeps_focus || again.fullscreen_layers != limiter.fullscreen_layers) return 166;
         if (!parseAppSettings("fullscreen_layer=C:\\a.exe\nfullscreen_layer=|x\nfullscreen_layer=C:\\a.exe|\n").fullscreen_layers.empty()) return 167;
         const auto strange = parseAppSettings("hud_size=20\nhud_layout=7\ncpu_temp_source=x\n");
         if (!strange.hud_enabled || strange.hud_size != 100 || strange.hud_layout != 0 || strange.cpu_temp_source != 0) return 64;
@@ -740,7 +740,7 @@ int main() {
         const auto level = [](const char* text) { return parseAppSettings(text).hud_level; };
         if (level("") != Level::off || level("hud_pins=ram\nhud_enabled=0\n") != Level::off || level("hud_enabled=1\n") != Level::off) return 203;
         if (level("game_fps=1\n") != Level::custom || level("hud_pins=ram\n") != Level::custom || level("game_fps=1\nhud_enabled=0\n") != Level::custom) return 204;
-        if (level("game_fps=1\nhud_level=off\n") != Level::off || level("hud_level=full\n") != Level::full || level("game_fps=1\nhud_level=giant\n") != Level::custom) return 205;
+        if (level("game_fps=1\nhud_level=off\n") != Level::off || level("hud_level=full\n") != Level::full || level("hud_level=graph\n") != Level::full || level("game_fps=1\nhud_level=giant\n") != Level::custom) return 205;
         const auto strange = parseAppSettings("hud_text_color=blue\nhud_background=140\nhud_corner=middle\nhud_size=160\n");
         if (strange.hud_text_rgb != AppSettings::hud_white || strange.hud_background != 62 || strange.hud_corner != AppSettings::HudCorner::top_left || strange.hud_size != 100) return 206;
 
@@ -752,10 +752,8 @@ int main() {
         if (!hud::look(set).measure || hud::look(set).pins != std::vector<std::string>{"fps"} || hud::look(set).graph || hud::sensors(hud::look(set))) return 208;
         set.hud_level = Level::compact;
         if (hud::look(set).pins != std::vector<std::string>{"fps", "cpu", "gpu"} || !hud::look(set).low || !hud::look(set).strip || hud::look(set).loads || !hud::sensors(hud::look(set))) return 209;
-        set.hud_level = Level::graph;
-        if (!hud::look(set).graph || !hud::look(set).frametime || !hud::look(set).spike || hud::sensors(hud::look(set))) return 210;
         set.hud_level = Level::full;
-        if (hud::look(set).pins.size() != 5 || !hud::look(set).loads || hud::look(set).strip) return 211;
+        if (hud::look(set).pins.size() != 5 || !hud::look(set).graph || !hud::look(set).frametime || !hud::look(set).spike || !hud::look(set).loads || hud::look(set).strip) return 211;
         set.hud_level = Level::custom;
         if (hud::look(set).pins != set.hud_pins || !hud::look(set).strip || !hud::look(set).graph || hud::look(set).frametime || !hud::look(set).measure) return 212;
         set.game_fps = false;

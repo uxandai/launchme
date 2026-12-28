@@ -232,6 +232,7 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
         } else if (option.kind == Kind::gpu_profile || option.kind == Kind::gpu_profile_after)
             option.value = gpuProfileLabel(choices.gpu[option.kind == Kind::gpu_profile_after]);
     }
+    losslessShow(ui);
     const bool aurelia = choices.aurelia_shown ? ui.switchOn(Kind::aurelia) : choices.aurelia;
     std::wstring line;
     if (game.source == GameSource::steam && game.kind == GameKind::steam)
@@ -281,6 +282,8 @@ void Launcher::customEditorOptionStep(int step) {
     if (!ui.optionOn(ui.option)) return;
     auto& option = ui.options[static_cast<size_t>(ui.option)];
     if (option.location()) return;
+    if (option.kind == Kind::lossless_get) { navigationBoundary(); return; }
+    const auto kind = option.kind;
     auto& choices = launch_choices_;
     const auto walk = [&](int& index, int count) {
         if (count < 2) { navigationBoundary(); return false; }
@@ -304,7 +307,13 @@ void Launcher::customEditorOptionStep(int step) {
     else if (option.kind == Kind::gpu_profile || option.kind == Kind::gpu_profile_after) {
         if (!walk(choices.gpu[option.kind == Kind::gpu_profile_after], static_cast<int>(gpu_choices_.size()) + 1)) return;
     }
-    else option.on = !option.on;
+    else if (option.kind == Kind::lossless_frames || option.kind == Kind::lossless_scaling) {
+        int chosen = 0;
+        const int count = static_cast<int>(losslessChoices(option.kind, chosen).size());
+        if (!walk(chosen, count)) return;
+        losslessChoose(option.kind, chosen);
+    }
+    else { option.on = !option.on; losslessTouched(kind); }
     launchChoicesShow(ui);
     if (ui.flags && !ui.flags_key.empty()) {
         launchChoicesSave(ui.flags_key);
@@ -327,6 +336,10 @@ void Launcher::customEditorOptionAccept() {
         if (!folder.is_absolute() || !file_io::isFolder(folder) ||
             execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
             showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
+    } else if (option.kind == Kind::lossless_get) {
+        const auto app = std::to_wstring(lossless_scaling::steam_app);
+        if (execute_(hwnd_, GameAction{L"steam://store/" + app, {}, {}, ActionKind::open_client}) <= 32)
+            execute_(hwnd_, GameAction{L"https://store.steampowered.com/app/" + app + L"/", {}, {}, ActionKind::open_client});
     } else if (option.kind == Kind::fps_limit) customEditorLimitChoose(ui.ring);
     else if (option.choice()) customEditorDropdown(Item::option, ui.option);
     else customEditorOptionStep(1);
@@ -463,7 +476,8 @@ void Launcher::customEditorDropdown(Item owner, int index) {
         } else if (kind == Kind::gpu_profile || kind == Kind::gpu_profile_after) {
             for (int i = 0; i <= static_cast<int>(gpu_choices_.size()); ++i) list.items.push_back(gpuProfileLabel(i));
             list.chosen = choices.gpu[kind == Kind::gpu_profile_after];
-        } else return;
+        } else if (kind == Kind::lossless_frames || kind == Kind::lossless_scaling) list.items = losslessChoices(kind, list.chosen);
+        else return;
     }
     if (list.items.empty()) return;
     list.chosen = std::clamp(list.chosen, 0, static_cast<int>(list.items.size()) - 1);
@@ -547,6 +561,7 @@ void Launcher::customEditorDropdownChoose(int item) {
     } else if (kind == Kind::epic_account) choices.epic_account = item;
     else if (kind == Kind::steam_account) choices.account = item;
     else if (kind == Kind::gpu_profile || kind == Kind::gpu_profile_after) choices.gpu[kind == Kind::gpu_profile_after] = item;
+    else if (kind == Kind::lossless_frames || kind == Kind::lossless_scaling) losslessChoose(kind, item);
     else if (kind == Kind::emulator && item < static_cast<int>(choices.emulators.size())) {
         choices.emulator = item;
         if (choices.emulators[static_cast<size_t>(item)].pick) {
@@ -728,6 +743,7 @@ void Launcher::launchChoicesSave(const std::string& key) {
 
 void Launcher::applyDisplayPlatformChange(const std::string& key) {
     if (case_extras_key_ == key) { case_extras_key_.clear(); ++case_extras_generation_; }
+    forgetCaseArt();
     renderer_.setCaseFront(key, {}); renderer_.setCaseBack(key, {}); renderer_.setCaseSide(key, {}); renderer_.setCaseMedium(key, {}, {});
     if (big_box_.key == key) big_box_.asked = false;
     const auto found = library_state_.display_platform.find(key);

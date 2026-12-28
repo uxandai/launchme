@@ -13,6 +13,7 @@ enum class Status { disabled, waiting, collecting, ready, denied, failed };
 struct Reading {
     Status status = Status::disabled;
     double fps = 0, low = 0;
+    double shown = 0; // With the frames Lossless Scaling makes between the game's own; 0: none.
     std::vector<float> graph; // Frame times in ms, oldest first, evenly spread over the last six seconds.
     double frametime_ms = 0, frametime_max_ms = 0; // Mean and slowest single frame (ms) in the last second.
     bool operator==(const Reading&) const = default;

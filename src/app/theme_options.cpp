@@ -25,7 +25,7 @@ const wchar_t* placeName(int index) {
     return names[static_cast<size_t>(std::clamp(index, 0, 2))];
 }
 const wchar_t* artName(int index) {
-    static constexpr std::array<const wchar_t*, 3> names{trKey(L"Okładki"), trKey(L"Plakaty"), trKey(L"Kafle")};
+    static constexpr std::array<const wchar_t*, 3> names{trKey(L"Plakaty"), trKey(L"Okładki"), trKey(L"Kafle")}; // As AppSettings::SearchArt.
     return names[static_cast<size_t>(std::clamp(index, 0, 2))];
 }
 const wchar_t* idleName(int index) {
@@ -69,7 +69,7 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::showcase_ground: return trKey(L"Za pudełkiem i tytułem. Tło gry pokazuje też jej wideo.");
     case Id::box_scans: return trKey(L"Prawdziwy przód, tył i grzbiet gier w Gablocie i w widokach z pudełkiem 3D. Pobiera listę (3 MB), a potem skany oglądanych gier.");
     case Id::showcase_colour: return trKey(L"Jeden kolor bez cieni i ziarna. „Z pudełka” zmienia się z każdą grą.");
-    case Id::showcase_order: return trKey(L"Po dacie premiery gier i konsol. „Ostatnio grane” zostaje w kolejności grania.");
+    case Id::showcase_order: return trKey(L"Po dacie premiery gier i konsol, w każdym rzędzie, także w „Ostatnio grane”.");
     case Id::showcase_across: return trKey(L"Poziomo: gry i daty na osi u dołu, zmieniasz je w lewo i w prawo.");
     case Id::showcase_timeline: return trKey(L"Cienka linia przy nazwach z rokiem każdej premiery. Gry jednej konsoli zaczynają się od jej własnej.");
     case Id::showcase_consoles: return trKey(L"Zamiast logo tam, gdzie jest model. Obracasz je prawą gałką albo myszą. Autorzy modeli: README.");
@@ -88,7 +88,7 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::add_game_tile: return trKey(L"W pierwszym rzędzie; dodaje grę spoza sklepów.");
     case Id::screenshots_tile: case Id::music_tile: return trKey(L"W pierwszym rzędzie trybu TV.");
     case Id::glance_tile: return trKey(L"W pierwszym rzędzie trybu TV zamiast pływającego skrótu.");
-    case Id::home_inside: return trKey(L"Konsola lub sklep pokaże gry w tym samym rzędzie, z kaflem powrotu, zamiast w bibliotece.");
+    case Id::home_inside: return trKey(L"Kolekcja, konsola lub sklep pokaże gry w tym samym rzędzie, z kaflem powrotu, zamiast w bibliotece.");
     case Id::tv_scheme: return trKey(L"Ciemne, jasne albo takie jak w systemie.");
     case Id::ui_accent: return trKey(L"Przełączniki, suwaki, zaznaczenia i powiadomienia.");
     case Id::button_color: return trKey(L"Wypełnienie zaznaczonego przycisku. Kolor napisu dobiera się sam.");
@@ -233,6 +233,9 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
         }
         // Core layout options (the 2–4 choices that define the chosen dashboard).
         const auto layout_start = options.size();
+        // XMB and Snitch have no rows to open one in; Blades always does (home_inside.cpp).
+        if (s.home_layout != HomeLayout::xmb && s.home_layout != HomeLayout::snitch && s.home_layout != HomeLayout::blades && s.home_layout != HomeLayout::glassy)
+            toggle(Id::home_inside, L"Otwieraj kolekcje na ekranie głównym", s.home_inside);
         if (s.home_layout == HomeLayout::shelves) {
             toggle(Id::mist_top, L"Kafle u góry", s.mist_top);
             if (!s.mist_top) {
@@ -340,9 +343,6 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
                 if (s.glance && !s.handheld_mode) toggle(Id::glance_tile, L"Kafel „Glance”", s.glance_tile);
                 toggle(Id::music_tile, L"Kafel „Muzyka”", s.music_tile);
             }
-            // XMB and Snitch have no rows to open one in; Blades always does (home_inside.cpp).
-            if (s.home_layout != HomeLayout::xmb && s.home_layout != HomeLayout::snitch && s.home_layout != HomeLayout::blades && s.home_layout != HomeLayout::glassy)
-                toggle(Id::home_inside, L"Otwieraj kafle na ekranie głównym", s.home_inside);
         }
         resetRow(L"Przywróć ustawienia tego układu");
         break;
@@ -457,6 +457,8 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
             cards(Id::theme_transition_mode, Look::transition_mode, L"Przejścia ekranów", trans_mode, {{tr(L"Wyłączone")}, {tr(L"Płynne")}, {tr(L"Wygięte")}});
             cards(Id::details_mode, Look::details, L"Szczegóły gry", s.details_window ? 1 : 0, {{tr(L"Cała strona")}, {tr(L"W oknie")}});
             cards(Id::menu_dialog, Look::menu, L"Menu gry", menuLook(), names(menu_looks, menu_looks.size()));
+            cards(Id::search_look, Look::finder, L"Układ wyszukiwarki", static_cast<int>(s.search_look), names(search_looks, search_looks.size()));
+            cards(Id::search_art, Look::art, L"Grafiki w wyszukiwarce", static_cast<int>(s.search_art), {{tr(artName(0))}, {tr(artName(1))}, {tr(artName(2))}});
             const int hints_preset = !s.input_hints ? 0 : s.hints_clean ? 1 : 2;
             cards(Id::theme_hints_preset, Look::hint, L"Podpowiedzi przycisków", hints_preset, {{tr(L"Wyłączone")}, {tr(L"Minimalne")}, {tr(L"Z tłem")}});
             options.back().section = tr(L"Podpowiedzi");
@@ -471,13 +473,13 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
                 toggle(Id::show_battery, L"Stan baterii", s.show_battery);
                 toggle(Id::show_wifi, L"Zasięg Wi-Fi", s.show_wifi);
             }
-        } else toggle(Id::screen_transitions, L"Animacje przejść ekranów", s.screen_transitions);
-        fold(L"Zaawansowane", crt_filter::available && !desktop ? L"Wyszukiwarka, ramki okien i filtr CRT" : L"Wyszukiwarka i ramki okien", adv);
+        } else {
+            toggle(Id::screen_transitions, L"Animacje przejść ekranów", s.screen_transitions);
+            cards(Id::search_art, Look::art, L"Grafiki w wyszukiwarce", static_cast<int>(s.search_art), {{tr(artName(0))}, {tr(artName(1))}, {tr(artName(2))}});
+        }
+        fold(L"Zaawansowane", crt_filter::available && !desktop ? L"Ramki okien i filtr CRT" : L"Ramki okien", adv);
         if (adv) {
             toggle(Id::panel_borders, L"Ramki okien", s.panel_borders);
-            options.back().section = tr(L"Okna i wyszukiwarka");
-            if (!desktop) cards(Id::search_look, Look::finder, L"Układ wyszukiwarki", static_cast<int>(s.search_look), names(search_looks, search_looks.size()));
-            cards(Id::search_art, Look::art, L"Grafiki w wyszukiwarce", static_cast<int>(s.search_art), {{tr(artName(0))}, {tr(artName(1))}, {tr(artName(2))}});
             if (crt_filter::available && !desktop) {
                 toggle(Id::crt, L"Filtr CRT", s.crt);
                 options.back().section = tr(L"Efekty obrazu");
@@ -496,7 +498,7 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
         break;
     }
     case theme_ui::Tab::bar: // Panel: mode picker + Guide overlay on top; individual bottom-bar toggles tucked under fold.
-        cards(Id::panel_mode, Look::panel, L"Pasek i widżety", s.panel_combined ? 1 : 0, {{tr(L"Osobno")}, {tr(L"Razem w panelu")}});
+        cards(Id::panel_mode, Look::panel, L"Pasek i widżety", s.panel_combined ? 0 : 1, {{tr(L"Razem w panelu")}, {tr(L"Osobno")}});
         if (!s.panel_combined) {
             cards(Id::overlay_style, Look::overlay, L"Styl paska", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
             toggle(Id::quick_bar_fold, L"Zwijaj dolny pasek", s.quick_bar_fold);

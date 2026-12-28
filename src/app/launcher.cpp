@@ -145,6 +145,8 @@ Launcher::~Launcher() {
     overlay_monitor_.stop();
     overlay_target_.reset();
     game_overlay_.reset();
+    overlay_pause_.reset();
+    if (still_games_.value_or(false)) quick_resume_.expect_still(false);
     controller_input_.stopRumble();
     ratings_alive_->store(false);
     ++*identify_token_;
@@ -624,6 +626,9 @@ void Launcher::tick() {
     focusCouchCategory();
     showDualSenseOffer();
     showFullscreenNotice();
+    pollLossless();
+    pollCancelledLaunch(GetTickCount64());
+    pollStillGames();
     pollJumpList();
     rememberPlace();
     if (library_state_dirty_ && !restore_pending_ && GetTickCount64() >= next_library_save_) {
@@ -1164,7 +1169,10 @@ void Launcher::tick() {
     pollPcInstallations();
     pollDrmFree();
     followSteamInstall();
-    if (gogInstallOpen() && (gog_install_ui_.snapshot.busy() || steamInstallMoving())) needs_paint = true;
+    if (gogInstallOpen() && (gog_install_ui_.snapshot.busy() || steamInstallMoving())) {
+        needs_paint = true;
+        if (last_tick_ms_ >= install_art_at_) { install_art_at_ = last_tick_ms_ + 1000; requestInstallArt(); }
+    }
     if (emuSetupOpen() && (emu_setup_.plan || emu_setup_.searching || emu_setup_.looking)) needs_paint = true; // The marks turn.
     if (recompOpen() && recomps_.job) needs_paint = true; // The disc turns in the drive.
     // Pobierania follows the sources four times a second while it is open.
@@ -1226,11 +1234,7 @@ void Launcher::tick() {
     tickAnimatedArt(needs_paint); // The focused card's animated artwork (src/app/animated_art.cpp).
     if (artworkOpen() && renderer_.artworkAnimationDue()) needs_paint = true; // Zmień grafikę's moving tiles.
     tickPsfiveDetails(dt, needs_paint); // PSfive's details sliding in under the row (src/app/psfive_details.cpp).
-    if (power_menu_.has_value() != power_was_open_) { // Zasilanie and the widget options: their entrance.
-        power_was_open_ = power_menu_.has_value();
-        if (power_was_open_) power_opened_at_ = std::chrono::steady_clock::now();
-    }
-    if (power_was_open_ && std::chrono::steady_clock::now() - power_opened_at_ < std::chrono::duration<float>(power_entrance_seconds + 0.05f)) needs_paint = true;
+    if (tickPowerEntrance()) needs_paint = true;
     tickDetailsMedia(dt, needs_paint);  // Szczegóły's screenshots and similar games (src/app/details_media.cpp).
     // Endless decorative motion alone (below) draws at most 60 times a second: on a 144 or 240 Hz
     // screen a gliding name or a pulsing frame does not need every refresh.

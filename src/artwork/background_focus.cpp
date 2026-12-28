@@ -1,5 +1,6 @@
 #include "background_focus.hpp"
 #include "../platform/atomic_file.hpp"
+#include "../platform/file_io.hpp"
 #include "../platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -36,6 +37,13 @@ std::optional<CropFocus> backgroundFocus(const Game& game, std::span<const uint8
     focus.x = std::clamp(focus.x, 0.0f, 1.0f);
     focus.y = std::clamp(focus.y, 0.0f, 1.0f);
     return focus;
+}
+
+std::optional<CropFocus> backgroundFocus(const Game& game, const std::filesystem::path& picture, const std::filesystem::path& cache) {
+    std::error_code error;
+    const auto file = focusFile(game, cache);
+    if (file.empty() || !std::filesystem::exists(file, error)) return std::nullopt;
+    return backgroundFocus(game, file_io::readBytes(picture, 40 * 1024 * 1024), cache);
 }
 
 bool saveBackgroundFocus(const Game& game, std::span<const uint8_t> bytes, CropFocus focus, const std::filesystem::path& cache) {

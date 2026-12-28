@@ -8,7 +8,7 @@ LRESULT CALLBACK OverlayWindow::proc(HWND window, UINT message, WPARAM wparam, L
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
     }
     if (message == WM_ERASEBKGND) return 1;
-    if (self && message == WM_MOUSEACTIVATE && self->passive_) return MA_NOACTIVATE;
+    if (self && message == WM_MOUSEACTIVATE && (self->passive_ || self->quiet_)) return MA_NOACTIVATE;
     if (self && message == WM_NCHITTEST && self->passive_) return HTTRANSPARENT;
     if (self && message == WM_SIZE) self->renderer_.resize();
     if (self && self->dispatch_) return self->dispatch_(window, message, wparam, lparam);

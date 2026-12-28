@@ -108,6 +108,11 @@ void Renderer::drawFinder() {
         if (state.aspect != 1.0f && at < posters_.size() && posters_[at].bitmap) return &posters_[at];
         return at < covers_.size() && covers_[at].bitmap ? &covers_[at] : nullptr;
     };
+    // A square is cropped to what the art's focus says, as the tiles are; a poster or a wide tile is kept whole.
+    const auto fillCard = [&](Cover& image, D2D1_RECT_F art, float radius, float opacity) {
+        if (std::abs((art.right - art.left) / std::max(1.0f, art.bottom - art.top) - 1) < 0.02f) fillImage(image, art, radius, opacity);
+        else fillPoster(image, art, radius, opacity, false, nullptr);
+    };
     const float reach = 26;
     const float outside = layout.grid() ? 14.0f : 6.0f; // The focused cover and its outline reach past the column.
     beginEdgeFade(D2D1::RectF(finder::Layout::margin - outside, layout.listTop() - (state.scroll > 1 ? 8.0f : 34.0f), layout.listRight() + outside, layout.listBottom()), reach);
@@ -168,7 +173,7 @@ void Renderer::drawFinder() {
         art = D2D1::RectF(art.left - lift, art.top - lift, art.right + lift, art.bottom + lift);
         auto* const image = cardPicture(row.card);
         keep(art, 0, image, true, true);
-        if (image) fillPoster(*image, art, radius, reveal(*image), false, nullptr);
+        if (image) fillCard(*image, art, radius, reveal(*image));
         else draw(ui::IconTile{.r = {art.left, art.top, art.right, art.bottom}, .icon = desktop_ui::glyph::game, .radius = 14});
         if (focused || held) {
             brush(uiAccent(focused ? 1.0f : 0.55f));
@@ -188,7 +193,7 @@ void Renderer::drawFinder() {
         if (flipped() && (focused || held)) { brush(gray(1, focused ? 0.13f : 0.06f)); target_->FillRoundedRectangle(corners::rect(box(r), 18, 18), solid_.Get()); }
         const float mid = (r.top + r.bottom) * 0.5f;
         const bool game = row.card >= 0 || (row.picture && !row.round);
-        if (image && from_card) fillPoster(*image, art, corners::square ? 0.0f : 8.0f, reveal(*image), false, nullptr);
+        if (image && from_card) fillCard(*image, art, corners::square ? 0.0f : 8.0f, reveal(*image));
         else if (image) fillImage(*image, art, corners::square ? 0.0f : row.round ? (art.bottom - art.top) * 0.5f : 8.0f, reveal(*image));
         else if (row.person) friendPicture(row.person, row.title, FriendNetwork::steam, D2D1::RectF(art.left + 6, art.top + 6, art.right - 6, art.bottom - 6), 1);
         else if (row.icon) draw(ui::IconTile{.r = {art.left + (game ? 0.0f : 4.0f), art.top + 4, art.right - (game ? 0.0f : 4.0f), art.bottom - 4}, .icon = row.icon, .radius = 14});
@@ -204,7 +209,7 @@ void Renderer::drawFinder() {
         const Moved going(*this, D2D1::IdentityMatrix(), 1 - gone);
         auto* const image = seen.picture.bitmap ? &seen.picture : nullptr;
         if (!seen.cover) drawRow(seen.row, seen.at, seen.art, seen.column, image, seen.from_card, false, false);
-        else if (image) fillPoster(*image, seen.art, corners::square ? 0.0f : 14.0f, 1, false, nullptr);
+        else if (image) fillCard(*image, seen.art, corners::square ? 0.0f : 14.0f, 1);
     }
     for (int i = 0; i < std::min(state.covers, static_cast<int>(state.rows.size())); ++i) if (i != state.focus) drawCover(i);
     if (layout.cover(state.focus) && state.focus < static_cast<int>(state.rows.size())) drawCover(state.focus);

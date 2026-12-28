@@ -371,6 +371,8 @@ void Renderer::setPlatformBadge(const std::wstring& platform, std::vector<uint8_
 
 void Renderer::shareBadge(const Renderer& from, const std::wstring& key) {
     const auto found = from.platform_badges_.find(key);
+    if (const auto mine = platform_badges_.find(key); mine != platform_badges_.end() && mine->second.loaded() && found != from.platform_badges_.end() &&
+        found->second.pixels && mine->second.pixels && mine->second.pixels->size() == found->second.pixels->size()) return; // Asked with every look at the pads.
     if (found != from.platform_badges_.end() && found->second.pixels && !found->second.pixels->empty()) setPlatformBadge(key, *found->second.pixels);
 }
 

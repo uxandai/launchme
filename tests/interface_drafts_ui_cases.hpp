@@ -149,8 +149,8 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
     row(PageId::readouts, Kind::readouts, L"").options = {L"117|FPS", L"1440p|144 Hz", L"HDR|" + std::wstring(tr(L"Włączone")), L"VRR|48–144"};
     { auto& r = row(PageId::resume, Kind::action, tr(L"Wróć do gry")); r.icon = glyph::play; }
     { auto& r = row(PageId::close, Kind::action, tr(L"Zamknij grę")); r.icon = glyph::close; r.danger = true; }
-    { auto& r = row(PageId::fps_limit, Kind::choice, tr(L"Limit klatek")); r.options = {tr(L"Brak"), L"30", L"60", L"120"}; r.chosen = 2; }
-    { auto& r = row(PageId::fps, Kind::choice, tr(L"Licznik wydajności")); r.options = {tr(L"Brak"), L"FPS", tr(L"Pasek"), tr(L"Wykres"), tr(L"Pełny"), tr(L"Własne")}; r.chosen = 2; }
+    { auto& r = row(PageId::fps_limit, Kind::choice, tr(L"Limit klatek")); r.options = {tr(L"Brak"), L"30", L"60", tr(L"Własny")}; r.chosen = 2; }
+    { auto& r = row(PageId::fps, Kind::choice, tr(L"Licznik wydajności")); r.options = {tr(L"Brak"), L"FPS", tr(L"Pasek"), tr(L"Pełny"), tr(L"Własne")}; r.chosen = 2; }
     page.focus = 2;
     int action = -1; float chosen = 0;
     app.context_for_test_ = [&](ViewContext& context) {
@@ -159,7 +159,7 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
         context.scene_for_test = hero(1091500);
         context.recent_apps = {{L"Cyberpunk 2077", tr(L"Teraz grasz"), hero(1091500), poster(1091500), true, false}, {L"ELDEN RING", tr(L"Wstrzymana"), hero(1245620), poster(1245620), false, true},
                                {L"Hades", tr(L"Wstrzymana"), hero(1145360), poster(1145360), false, true}};
-        context.recent_app = chosen; context.recent_app_action = action;
+        context.recent_app = chosen; context.recent_app_focus = action >= 0;
     };
     if (!capture(L"draft-panel-game.png")) return 27030;
     chosen = 1; action = 0;
@@ -204,8 +204,8 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
     app.context_for_test_ = [&](ViewContext& context) {
         rows = *context.settings_rows;
         settings_ui::Row pick{settings_ui::Id::panel_mode, settings_ui::Control::pictures, tr(L"Pasek i widżety"), L"Gdzie są skróty, widżety i menu w grze."};
-        pick.choices = {{.label = L"Osobno", .detail = L"Pasek na dole, widżety z boku"}, {.label = L"Razem w panelu", .detail = L"Wszystko z boku, bez dolnego paska"}};
-        pick.choice = 1;
+        pick.choices = {{.label = L"Razem w panelu", .detail = L"Wszystko z boku, bez dolnego paska"}, {.label = L"Osobno", .detail = L"Pasek na dole, widżety z boku"}};
+        pick.choice = 0;
         settings_ui::Row side{settings_ui::Id::panel_mode, settings_ui::Control::choice, L"Strona panelu", L"Z której strony się wysuwa."};
         side.choices = {{.label = L"Prawa"}, {.label = L"Lewa"}}; side.value = L"Prawa";
         rows.insert(rows.begin(), {pick, side});

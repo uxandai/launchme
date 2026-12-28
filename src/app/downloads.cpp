@@ -607,6 +607,15 @@ download_art::Target Launcher::downloadArtTarget(const Game& game) const {
     return download_art::forGame(game);
 }
 
+// The install dialog's: a cover when there is none yet and the disc's real print; both come in while the game downloads.
+void Launcher::requestInstallArt() {
+    const auto& game = gog_install_ui_.game;
+    if (!isGame(game)) return;
+    const auto* art = art_.find(gameKey(game));
+    if (!art || !art->cover) requestDownloadArt(game);
+    if (!art || !art->disc) requestArt(game, CoverMessage::Kind::disc);
+}
+
 void Launcher::requestDownloadArt(const Game& game) {
     auto target = downloadArtTarget(game);
     const auto key = target.key();

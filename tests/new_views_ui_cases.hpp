@@ -7,6 +7,7 @@
 
 int LauncherUiTest::newViews(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
+    app.settings_.home_top = AppSettings::HomeTop::categories;
     app.settings_.launch_animation = false; app.settings_.glance = app.settings_.companion = false;
     app.settings_.show_uninstalled = true;
     if (!app.renderer_.initialize(window)) return 26000;
@@ -404,6 +405,16 @@ int LauncherUiTest::newViews(HWND window) {
     {
         const int whole = run(5000, -1), pressed = run(5000, 6), least = static_cast<int>(boot_logo::total / boot_logo::longest_frame);
         if (whole < least || whole > least + 2 + static_cast<int>(boot_logo::longest_hold / boot_logo::longest_frame) + 1 || pressed >= 30 || !app.boot_logo_opened_ || app.bootInputHeld()) return 26043;
+    }
+    // Until it opens nothing behind it is drawn; then the home is, under the black. A boot video covers it too, until it fades.
+    {
+        const auto covered = [&](float logo, float video) {
+            app.boot_logo_seconds_ = logo; app.boot_video_alpha_ = video;
+            const int before = app.renderer_.intros_for_test;
+            app.paint();
+            return app.renderer_.intros_for_test != before;
+        };
+        if (!covered(0.3f, 0) || !covered(boot_logo::leaves + 0.1f, 0) || covered(boot_logo::opens, 0) || !covered(-1, 1) || covered(-1, 0.9f) || covered(-1, 0)) return 26044;
     }
     app.boot_logo_seconds_ = -1;
     // ---- The tabs at the top over the same library, and Settings in both modes ----

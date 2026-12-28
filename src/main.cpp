@@ -6,6 +6,7 @@
 #include "platform/frame_clock.hpp"
 #include "platform/app_identity.hpp"
 #include "platform/profile_transfer.hpp"
+#include "platform/lossless_host.hpp"
 #include "platform/profiles.hpp"
 #include "platform/unix_time.hpp"
 #include "platform/text_encoding.hpp"
@@ -166,8 +167,9 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         if (message == WM_SETCURSOR && LOWORD(lparam) == HTCLIENT) { SetCursor(nullptr); return TRUE; }
     }
     if (app && app->launchAnimationActive()) {
-        // Back hides the starting game's picture; every other key and click waits for its end.
-        if ((message == WM_KEYDOWN && (wparam == VK_ESCAPE || wparam == VK_BACK) && !(lparam & (1LL << 30))) ||
+        // Esc gives the start up, Backspace hides its picture; every other key and click waits for its end.
+        if (message == WM_KEYDOWN && wparam == VK_ESCAPE && !(lparam & (1LL << 30))) app->cancelGameLaunch();
+        else if ((message == WM_KEYDOWN && wparam == VK_BACK && !(lparam & (1LL << 30))) ||
             (message == WM_XBUTTONUP && GET_XBUTTON_WPARAM(wparam) == XBUTTON1)) app->dismissLaunchAnimation();
         if ((message >= WM_KEYFIRST && message <= WM_KEYLAST) ||
             (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)) return 0;
@@ -676,6 +678,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
             if (started) { LocalFree(arguments); return 0; }
             // A machine without Explorer still gets the normal startup below.
         }
+        // The process Lossless Scaling's library runs in: nothing of the launcher is there.
+        if (argument_count == 2 && std::wstring_view(arguments[1]) == lossless_scaling::host_argument) { LocalFree(arguments); return lossless_scaling::runHost(); }
         for (int i = 1; i < argument_count; ++i) {
             if (std::wstring_view(arguments[i]).starts_with(L"--jump=")) jump = arguments[i] + 7;
             else if (std::wstring_view(arguments[i]).starts_with(L"--after-update=")) updated_from = static_cast<DWORD>(_wtoi(arguments[i] + 15));

@@ -62,6 +62,8 @@ static const wchar_t* drawerPageTitle(drawer_page::Page page) {
     case Page::achievements: return tr(L"Osiągnięcia");
     case Page::audio: return tr(L"Dźwięk");
     case Page::controllers: return tr(L"Kontrolery");
+    case Page::music: return tr(L"Muzyka");
+    case Page::screenshots: return tr(L"Zrzuty ekranu");
     default: return tr(L"Sieć");
     }
 }
@@ -96,9 +98,10 @@ void Renderer::drawDrawerPage(float x) {
     float y = top - std::clamp(state.scroll, 0.0f, layout.maxScroll());
     for (int i = 0; i < static_cast<int>(state.rows.size()); ++i) {
         const auto& row = state.rows[static_cast<size_t>(i)];
+        y += drawer_page::above(state.rows, static_cast<size_t>(i));
         if (y > viewport_.height - 12) break;
         const Rect r{x + margin, y, x + friends_layout::drawer_width - margin, y + drawer_page::height(row)};
-        y = r.bottom + gap;
+        y = r.bottom;
         if (r.bottom < top - 8) continue;
         const bool focused = state.focus == i && !context_->panel_away;
         const float left = r.left + padding, right = r.right - padding, mid = (r.top + r.bottom) * 0.5f, dim = row.enabled ? 1.0f : 0.5f;
@@ -123,12 +126,12 @@ void Renderer::drawDrawerPage(float x) {
             for (int at = 0; at < count; ++at) {
                 const auto b = Layout::tool(r, at, count);
                 const auto place = corners::rect(D2D1::RectF(b.left, b.top, b.right, b.bottom), 16, 16);
-                const bool chosen = focused && at == row.chosen;
-                brush(chosen ? uiAccent() : flipped() ? cardFill() : gray(1, 0.065f)); target_->FillRoundedRectangle(place, solid_.Get());
+                const bool chosen = focused && at == row.chosen, close = row.actions[static_cast<size_t>(at)] == Id::close, asked = close && row.danger;
+                brush(asked ? palette::dangerStrong(1) : chosen ? uiAccent() : flipped() ? cardFill() : gray(1, 0.065f)); target_->FillRoundedRectangle(place, solid_.Get());
                 brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(place, solid_.Get(), 1);
-                const auto ink = chosen ? inkOn(uiAccent()) : gray(0.92f);
+                const auto ink = asked ? D2D1::ColorF(1, 1, 1) : chosen ? inkOn(uiAccent()) : close ? palette::danger(1) : gray(0.92f);
                 desktopGlyph(row.icons[static_cast<size_t>(at)], (b.left + b.right) * 0.5f, b.top + 32, 27, ink);
-                labelLine(row.options[static_cast<size_t>(at)], b.left + 6, b.bottom - 22, b.right - b.left - 12, menu_font_.Get(), chosen ? ink : gray(0.78f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                labelLine(row.options[static_cast<size_t>(at)], b.left + 6, b.bottom - 22, b.right - b.left - 12, count > 3 ? friend_status_font_.Get() : menu_font_.Get(), chosen || close ? ink : gray(0.78f), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             continue;
         }
@@ -153,94 +156,105 @@ void Renderer::drawDrawerPage(float x) {
         case Kind::player: {
             const auto& np = context_->panel_music;
             const auto& media = context_->dashboard.media;
-            const bool external = !np.active && media.active;
-            const bool active = np.active || external;
-            const bool playing = np.active ? np.playing : (external && media.playing);
-            const auto cov = D2D1::RectF(left, r.top + 16.0f, left + 56.0f, r.top + 72.0f);
-            if (np.active && np.cover_slot >= 0) drawMusicCoverRounded(np.cover_slot, cov, 10.0f);
-            else if (external && context_->media_cover_slot >= 0) drawMusicCoverRounded(context_->media_cover_slot, cov, 10.0f);
-            else {
-                brush(gray(1, 0.08f));
-                target_->FillRoundedRectangle(corners::rect(cov, 10, 10), solid_.Get());
-                desktopGlyph(0xE8D6, (cov.left + cov.right) * 0.5f, (cov.top + cov.bottom) * 0.5f, 24.0f, gray(0.58f));
-            }
-            const float tx = cov.right + 14.0f;
-            const float viz_w = playing ? 42.0f : 0.0f;
-            const float tw = std::max(60.0f, right - tx - viz_w);
+            const bool external = !np.active && media.active, active = np.active || external;
+            const bool playing = np.active ? np.playing : external && media.playing;
             const std::wstring title = np.active
                 ? (np.buffering ? std::wstring(np.ytdlp_downloading ? tr(L"Pobieranie yt-dlp…") : tr(L"Buforowanie…")) : np.title)
-                : external
-                    ? (media.title.empty() ? std::wstring(media.playing ? tr(L"Odtwarzanie") : tr(L"Wstrzymano")) : media.title)
-                    : std::wstring(tr(L"Nic nie gra"));
+                : external ? (media.title.empty() ? std::wstring(media.playing ? tr(L"Odtwarzanie") : tr(L"Wstrzymano")) : media.title)
+                : !context_->panel_music_resume.empty() ? context_->panel_music_resume : std::wstring(tr(L"Nic nie gra"));
             const std::wstring sub = np.active ? np.album
                 : external ? (!media.artist.empty() ? media.artist : !media.app_name.empty() ? media.app_name : std::wstring(tr(L"Multimedia")))
-                : !context_->panel_music_resume.empty() ? (std::wstring(tr(L"Ostatnio: ")) + context_->panel_music_resume)
-                : std::wstring(tr(L"Soundtracki YouTube i Steam OST"));
-            textLine(title, tx, cov.top + 18.0f, tw, friend_name_font_.Get(), gray(0.97f));
-            textLine(sub, tx, cov.top + 41.0f, tw, toast_sub_font_.Get(), gray(0.62f));
-
-            // 8-bar live visualizer on the right of the header (only while playing).
-            if (playing) {
+                : !context_->panel_music_resume.empty() ? std::wstring(tr(L"Ostatnio słuchane")) : std::wstring(tr(L"Soundtracki YouTube i Steam OST"));
+            if (row.compact) { // Nothing plays and nothing has: a line, not an empty player.
+                desktopGlyph(0xE8D6, left + 22, mid, 30, gray(0.7f));
+                textGroup(title, sub, left + 60, mid, right - left - 60, menu_font_.Get(), gray(0.95f), toast_sub_font_.Get(), gray(0.62f), 1);
+                break;
+            }
+            const auto cv = Layout::playerCover(r);
+            const auto cover = D2D1::RectF(cv.left, cv.top, cv.right, cv.bottom);
+            const float round = corners::square ? 0.0f : 16.0f;
+            softShadow(cover, round, 18, 8, 0.42f);
+            brush(flipped() ? gray(0.88f) : gray(0.13f));
+            target_->FillRoundedRectangle(corners::rect(cover, 16, 16), solid_.Get());
+            if (auto* image = placeImage(158, context_->panel_cover)) {
+                image->focus = context_->panel_cover_focus;
+                fillImage(*image, cover, round, reveal(*image) * (active && !playing ? 0.72f : 1.0f));
+            } else desktopGlyph(0xE8D6, (cover.left + cover.right) * 0.5f, (cover.top + cover.bottom) * 0.5f, 84, gray(0.5f));
+            brush(gray(1, 0.13f));
+            target_->DrawRoundedRectangle(corners::rect(cover, 16, 16), solid_.Get(), 1);
+            if (playing) { // The sound itself, on the cover's foot.
                 constexpr int bars = 8;
-                const float vx = right - bars * 4.5f;
-                const float cy = (cov.top + cov.bottom) * 0.5f;
-                for (int b = 0; b < bars; ++b) {
-                    const float lvl = np.active && np.playing
-                        ? std::clamp(np.spectrum[static_cast<size_t>(b * 2)], 0.08f, 1.0f)
-                        : (0.28f + 0.52f * std::abs(std::sin(elapsed_ * (3.6f + b * 0.45f) + b)));
-                    const float h = 3.0f + lvl * 16.0f;
-                    brush(uiAccent(0.92f));
-                    target_->FillRoundedRectangle(corners::rect(
-                        D2D1::RectF(vx + b * 4.5f, cy - h * 0.5f, vx + b * 4.5f + 2.4f, cy + h * 0.5f), 1.2f, 1.2f), solid_.Get());
+                const float vx = cover.right - 16 - bars * 6.0f, foot = cover.bottom - 14;
+                brush(D2D1::ColorF(0, 0, 0, 0.5f));
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(vx - 9, foot - 27, cover.right - 9, foot + 6), 9, 9), solid_.Get());
+                for (int n = 0; n < bars; ++n) {
+                    const float level = np.active ? std::clamp(np.spectrum[static_cast<size_t>(n * 2)], 0.08f, 1.0f)
+                                                  : 0.28f + 0.52f * std::abs(std::sin(elapsed_ * (3.6f + static_cast<float>(n) * 0.45f) + static_cast<float>(n)));
+                    const float x0 = vx + static_cast<float>(n) * 6;
+                    brush(D2D1::ColorF(1, 1, 1, 0.95f));
+                    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x0, foot - 2 - level * 20, x0 + 3.2f, foot), 1.6f, 1.6f), solid_.Get());
                 }
             }
-
-            // Progress bar with buffered rail and timestamps (matches bottom music popup).
-            {
-                const auto pb = drawer_page::Layout::playerSeekBar(r);
-                const float cy = (pb.top + pb.bottom) * 0.5f;
-                const float frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.position / np.duration, 0.0, 1.0)) : 0.0f;
-                const float buf_frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.buffered / np.duration, static_cast<double>(frac), 1.0)) : 0.0f;
-                brush(gray(1, 0.16f));
-                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - 2.0f, pb.right, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
-                if (buf_frac > frac + 0.002f) {
-                    brush(gray(1, 0.36f));
-                    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - 2.0f, pb.left + (pb.right - pb.left) * buf_frac, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
-                }
-                if (frac > 0.001f) {
-                    brush(uiAccent());
-                    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - 2.0f, pb.left + (pb.right - pb.left) * frac, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
-                }
-                if (np.active && np.duration > 0.1) {
-                    const auto fmt = [](double s) {
-                        const int total = std::max(0, static_cast<int>(s));
-                        wchar_t buf[16]{};
-                        swprintf_s(buf, L"%d:%02d", total / 60, total % 60);
-                        return std::wstring(buf);
-                    };
-                    textLine(fmt(np.position), pb.left, pb.top - 9.0f, 70.0f, toast_sub_font_.Get(), gray(0.55f));
-                    textLine(fmt(np.duration), pb.right - 70.0f, pb.top - 9.0f, 70.0f, toast_sub_font_.Get(), gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
-                }
+            const bool timed = np.active && np.duration > 0.1;
+            const float words = cover.bottom + (timed ? 24.0f : 36.0f);
+            textLine(title, left, words, right - left, friend_name_font_.Get(), gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(sub, left, words + 25, right - left, toast_sub_font_.Get(), gray(0.62f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (timed) { // Another player says neither its length nor where it is.
+                const auto bar = Layout::playerSeekBar(r);
+                const float cy = (bar.top + bar.bottom) * 0.5f, whole = bar.right - bar.left;
+                const float at = static_cast<float>(std::clamp(np.position / np.duration, 0.0, 1.0)), loaded = static_cast<float>(std::clamp(np.buffered / np.duration, static_cast<double>(at), 1.0));
+                const auto part = [&](float share, D2D1_COLOR_F ink) {
+                    if (share < 0.002f) return;
+                    brush(ink);
+                    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(bar.left, cy - 2.5f, bar.left + whole * share, cy + 2.5f), 2.5f, 2.5f), solid_.Get());
+                };
+                part(1, gray(1, 0.16f)); part(loaded, gray(1, 0.34f)); part(at, uiAccent());
+                brush(uiAccent());
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bar.left + whole * at, cy), 5.5f, 5.5f), solid_.Get());
+                const auto clock = [](double seconds) {
+                    const int all = std::max(0, static_cast<int>(seconds));
+                    return std::to_wstring(all / 60) + (all % 60 < 10 ? L":0" : L":") + std::to_wstring(all % 60);
+                };
+                textLine(clock(np.position), bar.left, cy + 20, 70, toast_sub_font_.Get(), gray(0.58f));
+                textLine(clock(np.duration), bar.right - 70, cy + 20, 70, toast_sub_font_.Get(), gray(0.58f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             }
-
-            // Transport buttons: Prev, Play/Pause, Next, Stop (3 buttons for external SMTC).
-            const int count = external ? 3 : 4;
-            const wchar_t glyphs[4] = {0xE892, playing ? static_cast<wchar_t>(0xE769) : static_cast<wchar_t>(0xE768), 0xE893, 0xE71A};
-            for (int b = 0; b < count; ++b) {
-                const auto br = drawer_page::Layout::playerButton(r, b, count);
-                const auto d2d = D2D1::RectF(br.left, br.top, br.right, br.bottom);
-                const float cx = (br.left + br.right) * 0.5f, cy = (br.top + br.bottom) * 0.5f;
-                const bool sel = focused && row.chosen == b;
-                const bool enabled = b == 1 ? (active || !context_->panel_music_resume.empty())
-                                   : external ? (b == 0 ? media.can_previous : media.can_next)
-                                   : np.active;
-                const auto ink = drawButton(d2d, sel ? 1.0f : 0.0f, enabled ? 1.0f : 0.45f, false, b == 1);
-                if (b == 1 && np.active && np.buffering) {
-                    const float start_a = std::fmod(elapsed_ * 4.8f, 6.2831853f);
-                    desktopArc(cx, cy, 8.5f, start_a, 4.4f, ink, 2.2f);
-                } else {
-                    desktopGlyph(glyphs[b], cx, cy, b == 1 ? 16.0f : 14.0f, ink);
-                }
+            const int count = std::max(1, row.maximum), play = Layout::playerPlay(count);
+            for (int n = 0; n < count; ++n) {
+                const auto b = Layout::playerButton(r, n, count);
+                const bool enabled = n == play ? np.active || !external || media.can_play_pause : !external || (n < play ? media.can_previous : media.can_next);
+                const auto ink = drawButton(D2D1::RectF(b.left, b.top, b.right, b.bottom), focused && row.chosen == n ? 1.0f : 0.0f, enabled ? 1.0f : 0.45f, false, n == play);
+                const float cx = (b.left + b.right) * 0.5f, cy = (b.top + b.bottom) * 0.5f;
+                if (n == play && np.active && np.buffering) desktopArc(cx, cy, 11, std::fmod(elapsed_ * 4.8f, 6.2831853f), 4.4f, ink, 2.6f);
+                else desktopGlyph(n < play ? wchar_t{0xE892} : n == play ? (playing ? wchar_t{0xE769} : wchar_t{0xE768}) : n == play + 1 ? wchar_t{0xE893} : wchar_t{0xE71A}, cx, cy, n == play ? 23.0f : 16.0f, ink);
+            }
+            break;
+        }
+        case Kind::pad: {
+            const bool none = row.picture == devices::Picture::none;
+            const auto ph = Layout::padPhoto(r, row.compact);
+            const auto photo = D2D1::RectF(ph.left, ph.top, ph.right, ph.bottom);
+            if (row.on) drawControllerPicture(row.picture, photo);
+            else { const Moved faint(*this, D2D1::IdentityMatrix(), none ? 0.28f : 0.45f); drawControllerPicture(row.picture, photo); }
+            if (row.player > 0) { // Its number, on the colour its light has.
+                const auto light = row.light ? D2D1_COLOR_F(D2D1::ColorF(*row.light)) : uiAccent();
+                const float cx = r.left + (row.compact ? 22.0f : 30.0f), cy = r.top + (row.compact ? 22.0f : 30.0f);
+                brush(light); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 12, 12), solid_.Get());
+                textLine(std::to_wstring(row.player), cx - 12, cy, 24, toast_sub_font_.Get(), inkOn(light), DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            if (!row.compact && row.value >= 0 && !none) drawBatteryGlyph(right - 34, r.top + 30, 32, {row.value, row.level > 0}, gray(0.92f));
+            const int count = static_cast<int>(row.actions.size());
+            const float from = row.compact ? r.left + 150 : left, name = row.compact ? (count ? r.top + 30 : mid - 12) : r.top + 147;
+            const float room = (row.compact || count != 1 ? right : Layout::padAction(r, 0, 1, false).left - 14) - from;
+            textLine(row.title, from, name, room, menu_font_.Get(), gray(0.97f));
+            textLine(row.text, from, name + 23, room, toast_sub_font_.Get(), gray(0.62f));
+            for (int n = 0; n < count; ++n) {
+                const auto b = Layout::padAction(r, n, count, row.compact);
+                const auto place = pill(D2D1::RectF(b.left, b.top, b.right, b.bottom));
+                const bool chosen = focused && n == row.chosen, sure = row.danger && row.actions[static_cast<size_t>(n)] == Id::pad_link;
+                const auto ground = sure ? palette::danger() : chosen ? uiAccent() : gray(1, 0.11f);
+                brush(ground); target_->FillRoundedRectangle(place, solid_.Get());
+                if (!chosen && !sure) { brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(place, solid_.Get(), 1); }
+                labelLine(row.options[static_cast<size_t>(n)], b.left + 8, (b.top + b.bottom) * 0.5f, b.right - b.left - 16, toast_sub_font_.Get(), chosen || sure ? inkOn(ground) : gray(0.9f), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             break;
         }
@@ -275,9 +289,10 @@ void Renderer::drawDrawerPage(float x) {
         case Kind::slider: {
             const auto track = layout.track(i);
             const float cy = (track.top + track.bottom) * 0.5f;
-            textLine(row.title, left, r.top + 30, 160, friend_name_font_.Get(), gray(0.97f, dim));
-            textLine((row.unit == L" W" ? std::to_wstring(row.minimum) + L"–" + std::to_wstring(row.maximum) : std::to_wstring(row.value)) + row.unit, right - 160, r.top + 30, 160, toast_sub_font_.Get(), gray(0.55f),
-                     DWRITE_TEXT_ALIGNMENT_TRAILING);
+            const std::wstring number = (row.unit == L" W" ? std::to_wstring(row.minimum) + L"–" + std::to_wstring(row.maximum) : std::to_wstring(row.value)) + row.unit;
+            const float room = textAdvance(number, toast_sub_font_.Get()) + 4; // The title has the rest: long in some languages.
+            textLine(row.title, left, r.top + 30, right - left - room - 12, friend_name_font_.Get(), gray(0.97f, dim));
+            textLine(number, right - room, r.top + 30, room, toast_sub_font_.Get(), gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             draw(ui::Slider{.left = track.left + 4, .right = track.right - 4, .y = cy,
                             .level = static_cast<float>(row.value - row.minimum) / static_cast<float>(std::max(1, row.maximum - row.minimum)), .focused = focused, .available = row.enabled});
             break;

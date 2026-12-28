@@ -188,6 +188,8 @@ bool Launcher::warnSuspendedLost(power_menu::Item item) {
 
 void Launcher::pauseUnderOverlay(const GameWindow& target) {
     overlay_pause_.reset();
-    if (!settings_.overlay_pauses_game || !overlay_backend_.pause) return;
-    overlay_pause_ = overlay_backend_.pause({target.process, target.window, hwnd_, userConfigDirectory() / L"overlay-pause.txt"});
+    // Left with the focus it would play on with every press meant for the overlay: held whatever the setting says.
+    if ((!settings_.overlay_pauses_game && !overlay_quiet_) || !overlay_backend_.pause) return;
+    overlay_pause_ = overlay_backend_.pause({target.process, target.window, hwnd_, userConfigDirectory() / L"overlay-pause.txt",
+                                             game_pause::rest_ms, overlay_quiet_});
 }

@@ -1,5 +1,6 @@
 #include "lossless_scaling.hpp"
 #include "ascii_text.hpp"
+#include "atomic_file.hpp"
 #include "file_io.hpp"
 #include "text_encoding.hpp"
 #include "../library/steam.hpp"
@@ -204,26 +205,61 @@ Result startBefore(const Backend& backend) {
 }
 
 #ifdef _WIN32
+namespace {
+std::filesystem::path settingsFile() {
+    wchar_t local[MAX_PATH]{};
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    if (!length || length >= MAX_PATH) return {};
+    return std::filesystem::path(local) / L"Lossless Scaling" / L"Settings.xml";
+}
+std::vector<DWORD> processes() {
+    std::vector<DWORD> found;
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return found;
+    PROCESSENTRY32W entry{sizeof(entry)};
+    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+        if (_wcsicmp(entry.szExeFile, executable) == 0) found.push_back(entry.th32ProcessID);
+    CloseHandle(snapshot);
+    return found;
+}
+}
 Backend system() {
     Backend backend;
     backend.program = [] { return find(findSteamRoot()); };
     backend.hotkey = []() -> std::optional<Hotkey> {
-        wchar_t local[MAX_PATH]{};
-        const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
-        if (!length || length >= MAX_PATH) return std::nullopt;
-        const auto file = std::filesystem::path(local) / L"Lossless Scaling" / L"Settings.xml";
+        const auto file = settingsFile();
+        if (file.empty()) return std::nullopt;
         const auto text = file_io::readTextWithoutBom(file, settings_limit);
         if (text.empty() && file_io::isFile(file)) return std::nullopt; // There, but not to be read: no guess at its keys.
         return parseHotkey(text);
     };
-    backend.running = [] {
-        const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if (snapshot == INVALID_HANDLE_VALUE) return false;
-        PROCESSENTRY32W entry{sizeof(entry)};
-        bool found = false;
-        for (BOOL more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry)) found = _wcsicmp(entry.szExeFile, executable) == 0;
-        CloseHandle(snapshot);
-        return found;
+    backend.running = [] { return !processes().empty(); };
+    backend.settings = []() -> std::optional<std::string> {
+        const auto file = settingsFile();
+        auto text = file.empty() ? std::string{} : file_io::readTextWithoutBom(file, settings_limit);
+        return text.empty() ? std::nullopt : std::optional(std::move(text));
+    };
+    backend.store = [](const std::string& text) {
+        const auto file = settingsFile();
+        if (file.empty()) return false;
+        auto old = file; old += L".before-launchme";
+        std::error_code error;
+        if (!file_io::isFile(old)) std::filesystem::copy_file(file, old, error);
+        return !error && atomic_file::write(file, text);
+    };
+    backend.quit = [] { // WPF's window: titled, without an owner, shown or minimized.
+        struct Search { std::vector<DWORD> processes; bool asked = false; } search{processes()};
+        EnumWindows([](HWND window, LPARAM data) -> BOOL {
+            auto& state = *reinterpret_cast<Search*>(data);
+            DWORD pid = 0;
+            GetWindowThreadProcessId(window, &pid);
+            wchar_t kind[64]{};
+            if (std::find(state.processes.begin(), state.processes.end(), pid) == state.processes.end() || !IsWindowVisible(window) || GetWindow(window, GW_OWNER) ||
+                !GetWindowTextLengthW(window) || !GetClassNameW(window, kind, 64) || wcsncmp(kind, L"HwndWrapper", 11) != 0) return TRUE;
+            state.asked |= PostMessageW(window, WM_CLOSE, 0, 0) != FALSE; // Refused when it runs as administrator.
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&search));
+        return search.asked;
     };
     backend.start = [](const std::filesystem::path& program) {
         const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));

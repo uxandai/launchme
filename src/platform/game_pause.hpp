@@ -18,6 +18,7 @@ struct Request {
     void* owner = nullptr;        // The launcher's: the game goes on when it stops answering.
     std::filesystem::path journal; // Names the game held, for the next start to wake it (recover).
     unsigned rest = rest_ms;
+    bool in_front = false;        // It keeps the focus under the overlay: being in front is no sign the player went back.
 };
 class Pause {
 public:

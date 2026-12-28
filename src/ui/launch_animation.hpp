@@ -3,10 +3,8 @@
 #include <cmath>
 #include <numbers>
 
-// Starting a game: a cinematic full-screen launch stage with slow Ken Burns background motion,
-// breathing game-coloured volumetric aurora glow, rising bokeh embers, an anamorphic light flare
-// reveal behind the logo (or title), a multi-ring orbital loader with sonar pulse, and a frosted
-// status pill. Once the game's window takes the foreground it rests behind it and fades out cleanly.
+// Starting a game: a full-screen stage with slow Ken Burns background motion, the logo (or what the
+// player chose), a ring, a status pill and the ways out of it. Once the game's window takes the foreground it rests behind it and fades out cleanly.
 namespace launch_animation {
 inline constexpr float seconds = 10.0f;      // The shortest run in front of the user.
 inline constexpr float longest = 120.0f;     // A game that never shows (the session's start-up limit).

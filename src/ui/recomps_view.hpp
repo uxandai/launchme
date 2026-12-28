@@ -40,6 +40,8 @@ struct Motion {
     float present = 0, printed = 0, spin = 0, turn = 0, share = 0;
     float lean_x = 0, lean_y = 0; // Towards the pointer, -1..1; positive: that edge away from the eye.
     float side = -1;              // Where a disc is in its slow turning over (`discAngle`), seconds; -1: not begun.
+    bool bare = false;            // It has turned without a print: the one that comes is shown by turning over to it.
+    bool scanned = false;         // Its real print is the one shown; taken up only while the data side is towards the eye.
 };
 // While its game installs a disc shows its data side and its printed one by turns: a rest, half a turn, a rest, half a turn.
 inline constexpr float side_rest = 3.4f, side_turn = 1.1f, side_cycle = 2 * (side_rest + side_turn);
@@ -50,6 +52,7 @@ inline float discAngle(float seconds) {
     const float half = std::fmod(seconds, side_rest + side_turn), t = std::clamp((half - side_rest) / side_turn, 0.0f, 1.0f);
     return 3.14159265f * ((sidePrinted(seconds) ? 1.0f : 0.0f) + t * t * (3 - 2 * t));
 }
+inline bool dataShown(float seconds) { return std::cos(discAngle(seconds)) > 0; }
 // What the disc in its ring says: a dashed ring waits for the player's file, a filling one is the
 // installation's share, a whole one is done.
 struct Medal {

@@ -96,6 +96,9 @@ struct DrawerDashboard {
     std::vector<devices::Controller> controllers; // Kontrolery: the connected pads.
     bool clip_saving = false;            // Klip: being written now.
     places::Tile game;                   // Gra: the one in play, its picture and how long it has been played.
+    bool game_tool_asked = false; // The chosen one closes the game and waits for a second press.
+    std::vector<std::pair<wchar_t, std::wstring>> game_tools; // Its buttons: the glyph and, for the focused one, what it does.
+    int game_tool = -1;                  // The focused one; -1: the tile itself.
     float volume = -1;                   // Dźwięk: the system output 0..1 (-1 unknown).
     bool muted = false;
     std::optional<BatteryStatus> battery; // Zasilanie: none on a desktop computer.
@@ -269,6 +272,8 @@ struct ViewContext {
     music_ui::DesktopBarView music_bar;
     music_ui::NowPlaying panel_music;     // Side panel → Muzyka: live mini-player snapshot.
     std::wstring panel_music_resume;      // Last album title when idle, for one-click resume.
+    ImageBytes panel_cover;               // The cover of what plays, or of that album: the picture itself, for either renderer.
+    CropFocus panel_cover_focus;
     bool music_playing = false;      // Soundtrack player is currently playing (bar/sidebar/tile indicator).
     int media_cover_slot = -1;       // Renderer music_covers_ slot for dashboard Media tile cover art.
     bool screenshots_bar = true;
@@ -563,6 +568,7 @@ struct ViewContext {
     std::wstring prompt_body;   // What the answer changes, under the question (the desktop window's dialog).
     float exit_progress = -1; // -1 inactive, 0..1 one-shot fade to black.
     AppSettings::ExitStyle exit_style = AppSettings::ExitStyle::trail;
+    std::vector<InputHint> launch_hints; // The ways out of the starting game's picture.
     float boot_logo_seconds = -1; // The logo's start animation; < 0: none.
     size_t frozen_games = 0;
     int power_menu = -1; // Selected row of power_labels; -1 = closed.
@@ -733,6 +739,7 @@ struct ViewContext {
     console_model::Exhibit showcase_console;                       // The tile's console in 3D in place of its logo,
     bool showcase_console_due = false;                             // or on its way: neither is drawn.
     float showcase_glide = 0;
+    bool showcase_hold = false; // Laid across, with a pad: A held opens the menu, said beside "…".
     int showcase_focus = 0;
     std::wstring showcase_action, showcase_facts;
     const finder::State* finder = nullptr; // Szukaj (finder_renderer.cpp); borrowed for the frame.
@@ -827,8 +834,9 @@ struct ViewContext {
     std::vector<RecentApp> recent_apps;
     float recent_app = 0;       // The chosen card, fractional while it glides.
     float recent_fade = 1.0f;   // Smooth fade in/out when switching between Gra and other sections.
-    int recent_app_action = -1; // -1: the focus is in the panel; 0 Wróć do gry, 1 Zamknij grę.
-    bool recent_app_asked = false; // Zamknij grę waits for its second press.
+    bool recent_app_focus = false; // On the list, not in the panel.
+    float recent_app_hold = 0;     // 0..1 while the press on it is held.
+    bool recent_app_asked = false; // Held long enough: the next press closes the game.
 #ifdef LAUNCHME_UI_TEST
     ImageBytes scene_for_test; // Stands in for the game under the panel.
 #endif

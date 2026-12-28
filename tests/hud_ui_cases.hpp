@@ -49,13 +49,19 @@ int LauncherUiTest::performanceHud(HWND window) {
         return hud.renderer().captureForTest(path(name), [&] { hud.renderer().paintHud(view); });
     };
     auto& settings = app.settings_;
-    for (const auto& [level, name] : {std::pair{Level::fps, L"fps"}, {Level::compact, L"compact"}, {Level::graph, L"graph"}, {Level::full, L"full"}}) {
+    for (const auto& [level, name] : {std::pair{Level::fps, L"fps"}, {Level::compact, L"compact"}, {Level::full, L"full"}}) {
         app.setHudLevel(level);
         const auto view = context();
         if (!view.fps_widget || !view.hud_shown || view.hud_pins.empty() || view.hud_pins.front() != "fps") return 63002;
         if (settings.game_fps || !settings.hud_pins.empty()) return 63003; // The detailed settings are left alone.
         if (!shot(std::wstring(L"hud-level-") + name + L".png")) return 63004;
     }
+    frames.shown = 233; // Lossless Scaling's frames between the game's own: a number of their own.
+    for (const bool strip : {false, true}) {
+        app.setHudLevel(strip ? Level::compact : Level::full);
+        if (!shot(strip ? L"hud-generated-compact.png" : L"hud-generated-full.png")) return 63011;
+    }
+    frames.shown = 0;
     settings.hud_text_rgb = 0; settings.hud_background = 0; settings.hud_corner = Corner::top_right;
     if (!shot(L"hud-look-accent-clear-right.png")) return 63005;
     settings.hud_text_rgb = 0xF5C542; settings.hud_background = 100; settings.hud_corner = Corner::bottom_right; settings.hud_size = 150;
@@ -84,7 +90,7 @@ int LauncherUiTest::performanceHud(HWND window) {
     app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(Category::gaming)); app.buildSettingsRows();
     if (!app.revealSetting(Id::hud_level) || !app.settings_state_.at(Page::hud)) return 63011;
-    if (app.settings_rows_.empty() || app.settings_rows_.front().id != Id::hud_level || app.settings_rows_.front().choices.size() != 6 ||
+    if (app.settings_rows_.empty() || app.settings_rows_.front().id != Id::hud_level || app.settings_rows_.front().choices.size() != 5 ||
         find(Id::hud_text_color) < 0 || find(Id::hud_background) < 0 || find(Id::hud_corner) < 0 || find(Id::hud_size) < 0 ||
         find(Id::game_fps) >= 0 || find(Id::hud_pin) >= 0) return 63012;
     if (!capture(L"hud-settings-tv-off.png")) return 63013;
@@ -115,7 +121,7 @@ int LauncherUiTest::performanceHud(HWND window) {
     app.desktop_mode_ = true;
     if (!app.revealSetting(Id::hud_level) || !capture(L"hud-settings-desktop-custom.png")) return 63027;
     settings.hud_corner = Corner::top_left;
-    if (!choose(Id::hud_level, static_cast<int>(Level::graph)) || !capture(L"hud-settings-desktop-graph.png")) return 63028;
+    if (!choose(Id::hud_level, static_cast<int>(Level::compact)) || !capture(L"hud-settings-desktop-compact.png")) return 63028;
     app.closeSettingsPage(); app.buildSettingsRows();
     if (!capture(L"hud-settings-desktop-list.png")) return 63029;
     app.desktop_mode_ = false; app.buildSettingsRows();

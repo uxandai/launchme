@@ -24,6 +24,11 @@ ComPtr<ID3DBlob> compile(const char* entry, const char* target) {
     }
     return code;
 }
+struct Shaders { ComPtr<ID3DBlob> vs, shadow, ps; };
+const Shaders& shaders() {
+    static const Shaders once{compile("vs", "vs_4_0"), compile("vsShadow", "vs_4_0"), compile("ps", "ps_4_0")};
+    return once;
+}
 
 Constants constants(const console_model::Model& model, const console_model::View& view) {
     Constants c{};
@@ -79,6 +84,8 @@ bool console_model::decodeTextures(Model& model) {
     return done;
 }
 
+bool Console3D::compiled() { return shaders().vs && shaders().shadow && shaders().ps; }
+
 bool Console3D::supported(ID3D11Device* device) {
     if (!device) return false;
     if (device != device_) { reset(); device_ = device; failed_ = !create(device); }
@@ -94,7 +101,7 @@ bool Console3D::create(ID3D11Device* device) {
     // Its own pipeline state: Direct2D's (and video's) are never touched.
     const D3D_FEATURE_LEVEL level = device->GetFeatureLevel();
     if (FAILED(device1->CreateDeviceContextState(0, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr, state_.GetAddressOf()))) return false;
-    static const auto vs = compile("vs", "vs_4_0"), shadow = compile("vsShadow", "vs_4_0"), ps = compile("ps", "ps_4_0");
+    const auto& [vs, shadow, ps] = shaders();
     if (!vs || !shadow || !ps || FAILED(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, vertex_shader_.GetAddressOf())) ||
         FAILED(device->CreateVertexShader(shadow->GetBufferPointer(), shadow->GetBufferSize(), nullptr, shadow_shader_.GetAddressOf())) ||
         FAILED(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, pixel_shader_.GetAddressOf()))) return false;

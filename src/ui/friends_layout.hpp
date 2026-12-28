@@ -198,6 +198,13 @@ struct Layout {
         const float right = box.right - 20 - 40.0f * static_cast<float>(2 - index);
         return {right - 34, box.top + 18, right, box.top + 52};
     }
+    // Gra over a game: what is done to it at once (Zrzut ekranu, Klip, Wstrzymaj), in its tile's top right corner.
+    static Rect gameButton(const Rect& box, int index, int count) {
+        const bool wide = box.right - box.left > tile_width * 1.5f;
+        const float size = wide ? 46.0f : 34.0f, between = wide ? 10.0f : 6.0f, inset = wide ? 16.0f : 12.0f;
+        const float right = box.right - inset - (size + between) * static_cast<float>(count - 1 - index);
+        return {right - size, box.top + inset, right, box.top + inset + size};
+    }
     // A widget added after the layout was saved: the long ones as tiles, the small readings as icons.
     static widgets::Size defaultSize(const std::string& id) {
         if (id == "media" || id == "game") return widgets::Size::wide;

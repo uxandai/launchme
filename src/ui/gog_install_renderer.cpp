@@ -22,14 +22,21 @@ void Renderer::drawInstallDisc(float cx, float cy, float radius, float opacity, 
 void Renderer::drawGogInstall() {
     if (!context_->gog_install || !context_->gog_install->open) return;
     const auto card = install_card::of(*context_->gog_install);
-    drawInstallCard(card, {viewport_.width, viewport_.height}, modalEntrance(9, 0.17f), install_motion_, install_art_.loaded() ? &install_art_ : nullptr);
+    // Another cover came: it takes the place of the first while the disc shows its data side.
+    if (install_next_.bitmap && (install_motion_.side < 0 || recomps_ui::dataShown(install_motion_.side))) { install_art_ = std::move(install_next_); install_next_ = {}; }
+    drawInstallCard(card, {viewport_.width, viewport_.height}, modalEntrance(9, 0.17f), install_motion_, install_art_.loaded() ? &install_art_ : nullptr, install_scan_.loaded() ? &install_scan_ : nullptr);
 }
 
-void Renderer::setInstallArt(const ImageBytes& pixels) {
-    if (!pixels || pixels->empty()) { install_art_ = {}; return; }
-    if (install_art_.same(pixels)) return;
-    install_art_ = {};
-    install_art_.short_edge = 640;
-    install_art_.pixels = pixels;
-    createBitmap(install_art_);
+void Renderer::setInstallArt(const std::string& key, const ImageBytes& pixels, const ImageBytes& scan) {
+    if (key != install_art_key_) { install_art_ = {}; install_next_ = {}; install_scan_ = {}; install_art_key_ = key; }
+    const auto put = [&](Cover& image, const ImageBytes& bytes) {
+        if (!bytes || bytes->empty() || image.same(bytes)) return;
+        image = {};
+        image.short_edge = 640;
+        image.pixels = bytes;
+        createBitmap(image);
+    };
+    if (install_art_.same(pixels)) install_next_ = {};
+    else put(install_art_.bitmap ? install_next_ : install_art_, pixels);
+    put(install_scan_, scan);
 }

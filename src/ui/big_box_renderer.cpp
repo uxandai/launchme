@@ -123,6 +123,13 @@ void Renderer::setCaseFront(const std::string& key, ImageBytes pixels) {
     createBitmap(case_front_);
 }
 
+bool Renderer::caseScansDecoding(const std::string& key) const {
+    const auto due = [&](const Cover& scan, const std::string& of) { return of == key && scan.pixels && !scan.bitmap && scan.decoding; };
+    // The back is out of sight; without a front it says the box's proportions.
+    const bool front = case_front_key_ == key && case_front_.loaded();
+    return due(case_front_, case_front_key_) || (!front && due(case_back_, case_back_key_)) || due(case_side_, case_side_key_) || due(case_medium_, case_medium_key_);
+}
+
 void Renderer::setCaseSide(const std::string& key, ImageBytes pixels) {
     if (key != case_side_key_ || !pixels || pixels->empty()) { case_side_ = {}; case_side_key_ = key; }
     if (!pixels || pixels->empty() || case_side_.pixels == pixels) return;
@@ -207,26 +214,18 @@ ID3D11Device* Renderer::device3d() const {
 
 // What the scans say about a box: a carton takes their proportions, and a PC game that came in a DVD case gets one.
 Renderer::BoxShape Renderer::boxShape(const std::string& key, const game_case::Kind& kind) const {
-    BoxShape shape{kind, game_case::aspect(kind), big_box::thickness(kind)};
-    if (kind.style != game_case::Style::big_box) return shape;
+    if (kind.style != game_case::Style::big_box) return {kind, game_case::aspect(kind), big_box::thickness(kind)};
     const auto ratio = [&](const Cover& scan, const std::string& of) {
         if (of != key || !scan.bitmap) return 0.0f;
         const auto size = scan.bitmap->GetSize();
         return size.height > 1 ? size.width / size.height : 0.0f;
     };
-    const float front = ratio(case_front_, case_front_key_), back = ratio(case_back_, case_back_key_);
-    float side = ratio(case_side_, case_side_key_);
-    if (side > 1) side = 1 / side;
-    const float face = front > 0 ? front : back;
-    if ((context_->showcase || library_view::boxOf(context_->library_options) != library_view::Box::big_box) && kind.media == game_case::Media::disc && face > 0.66f && face < 0.745f && (side == 0 || side < 0.105f)) {
-        shape.kind.package = game_case::Package::keep_case;
-        shape.kind.style = game_case::Style::plain;
-        shape.aspect = 0.711f; shape.depth = 0.074f;
-        return shape;
-    }
-    if (face > 0) shape.aspect = std::clamp(face, 0.60f, 1.60f);
-    if (side > 0 && side < 0.45f) shape.depth = std::clamp(side, 0.05f, 0.30f);
-    return shape;
+    const auto printed = [&](const auto& of) { return selected_ < of.size() ? package_look::ratio(of[selected_].bitmap.Get()) : 0.0f; };
+    const float cover = printed(covers_), poster = printed(posters_); // As caseFaces picks between them.
+    const auto shape = game_case::scanned(kind, big_box::thickness(kind), ratio(case_front_, case_front_key_), ratio(case_back_, case_back_key_),
+                                          ratio(case_side_, case_side_key_), context_->showcase || library_view::boxOf(context_->library_options) != library_view::Box::big_box,
+                                          package_look::preferCover(cover, poster, game_case::aspect(kind), false) ? cover : poster);
+    return {shape.kind, shape.aspect, shape.depth};
 }
 
 ComPtr<ID2D1Bitmap> Renderer::paintFace(float width, float height, const std::function<void()>& draw) {
@@ -822,9 +821,9 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
 
 // What the game came on, beside the foot of its box: a cartridge or a diskette standing in front of it, turning with it, a
 // disc showing from behind it. `showcase`: on the home, larger, its right edge there.
-void Renderer::drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, const big_box::State& state, float alpha, float showcase) {
+void Renderer::drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, const big_box::State& state, float alpha, float showcase, float share) {
     const auto& game = card.game;
-    const float h = front.bottom - front.top;
+    const float h = front.bottom - front.top, page = viewport_.height * share; // Gablota's sizes are its page's.
     const float lean_x = std::clamp(state.lean_x * 0.7f + std::sin(state.yaw - big_box::rest_yaw) * 0.6f, -1.0f, 1.0f);
     const float lean_y = std::clamp(-state.lean_y * 0.7f - state.pitch, -1.0f, 1.0f);
     Cover* poster = selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] : nullptr;
@@ -838,15 +837,15 @@ void Renderer::drawBoxMedium(const GameCard& card, const game_case::Kind& kind, 
     const bool frozen = sessionOf(game) == SessionState::frozen;
     if (bare_disc) {
         auto* scan = selected_ < discs_.size() && discs_[selected_].bitmap ? &discs_[selected_] : own_scan;
-        const bool small_one = kind.style == game_case::Style::gamecube;
-        const float radius = showcase > 0 ? viewport_.height * (small_one ? 0.145f : kind.package == game_case::Package::big_box ? 0.199f : 0.213f) : h * (small_one ? 0.17f : 0.255f);
-        const auto centre = showcase > 0 ? D2D1::Point2F(showcase - radius, front.bottom - viewport_.height * 0.041f - radius)
-                                         : D2D1::Point2F(front.right - radius * 0.06f, front.bottom - radius - h * 0.02f);
+        const float radius = h * game_case::discRadius(kind);
+        // As far out of the box for every platform; a jewel case's is as tall as the case itself.
+        const auto centre = showcase > 0 ? D2D1::Point2F(showcase - radius, front.bottom - std::min(page * 0.041f, h * 0.5f - radius) - radius)
+                                         : D2D1::Point2F(front.right + h * (kind.style == game_case::Style::gamecube ? 0.16f : 0.24f) - radius, front.bottom - radius - std::min(h * 0.02f, h * 0.5f - radius));
         drawGameDisc(centre.x, centre.y, radius, alpha, 14 + lean_x * 55, art, scan, frozen, game.name);
         return;
     }
     const float aspect = media_relief::aspect(kind.shape);
-    float w = (showcase > 0 ? viewport_.height * 0.29f : h * 0.33f) * std::sqrt(aspect), mh = w / aspect;
+    float w = (showcase > 0 ? page * 0.29f : h * 0.33f) * std::sqrt(aspect), mh = w / aspect;
     const auto platform = game_case::platformOf(game);
     if (boxesIn3d()) {
         const float cx = showcase > 0 ? showcase - w * 0.5f : front.right + w * 0.10f, foot = front.bottom + h * 0.035f;
@@ -916,6 +915,8 @@ void Renderer::drawFocusedBox(const GameCard& card, float fade, bool medium, con
     const auto kind = big_box::kindFor(game, showcase ? library_view::Box::automatic : library_view::boxOf(context_->library_options));
     const float launch = smoothFade(context_->launch_progress);
     const auto state = context_->big_box && context_->big_box->key == gameKey(game) ? *context_->big_box : big_box::State{};
+    if (state.waiting) return;
+    fade *= smoothFade(state.seen);
     auto shape = boxShape(gameKey(game), kind);
     const auto rest = showcase ? showcase->box(shape.kind, shape.aspect) : big_box::place(context_->library_options, viewport_.width, viewport_.height, context_->album_slanted, shape.kind, shape.aspect);
     shape.rest = rest.bottom - rest.top;
@@ -929,7 +930,7 @@ void Renderer::drawFocusedBox(const GameCard& card, float fade, bool medium, con
         target_->FillRectangle(D2D1::RectF(cx - reach * 1.25f, middle - reach, cx + reach * 1.25f, middle + reach), shelf_glow_.Get());
     }
     const bool behind = game_case::bareDisc(kind);
-    if (medium && behind) drawBoxMedium(card, kind, front, state, fade, showcase ? showcase->mediumRight() : 0);
+    if (medium && behind) drawBoxMedium(card, shape.kind, front, state, fade, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
     drawBoxInRound(card, shape, front, state.shownYaw(), state.shownPitch(), fade);
-    if (medium && !behind) drawBoxMedium(card, kind, front, state, fade, showcase ? showcase->mediumRight() : 0);
+    if (medium && !behind) drawBoxMedium(card, kind, front, state, fade, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
 }

@@ -22,6 +22,7 @@ public:
     void stop();
     void configure(bool enabled, bool fps, HWND retained = nullptr);
     void candidates(std::vector<Game> games);
+    void scaler(uint32_t pid); // Lossless Scaling's process while its picture is over the game; 0: none. Its frames are counted apart.
     Snapshot snapshot() const;
 private:
     struct State;

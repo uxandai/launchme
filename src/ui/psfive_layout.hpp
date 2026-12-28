@@ -39,7 +39,7 @@ constexpr float logo_width = 420, logo_height = 150, logo_gap = 56;
 // Top bar. Tabs from the left margin; right to left the clock (a reserved box, right-aligned
 // text), then Menu and Widgets. Three categories and an optional overflow tab on the left.
 constexpr float tabs_left = 77, tab_gap = 48;
-constexpr size_t visible_tabs = 3;
+constexpr size_t visible_tabs = 3, visible_icon_tabs = 6; // The second: at most, with icons for names.
 // Beside the clock, as on the PS5: Szukaj, Centrum powiadomień and Ustawienia.
 enum TopItem { top_search, top_notifications, top_settings };
 constexpr int top_count = 3;

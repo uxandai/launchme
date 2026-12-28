@@ -44,22 +44,22 @@ struct Rail {
     }
 };
 
-// Przełącz grę beside the panel: a row of cards with each game's last frame, the chosen one in the middle.
+// Przełącz grę beside the panel: the running and suspended games one under another, each with its last frame and its
+// name. A press goes to the chosen one; held, it asks whether to close it.
 struct Recent {
     float width = 1088, height = 900; // The room left of the panel.
     int count = 0;
-    float cardWidth() const { return std::min({width * 0.68f, 860.0f, (height - 330) * 16.0f / 9.0f}); }
+    static constexpr float row_height = 164, gap = 14, head = 48, foot = 96, inset = 12;
+    float rowWidth() const { return std::min(width - 80, 820.0f); }
     Rect card(int index, float chosen) const {
-        const float offset = static_cast<float>(index) - chosen, near_by = std::clamp(1 - std::abs(offset), 0.0f, 1.0f);
-        const float scale = 0.86f + 0.14f * near_by, w = cardWidth() * scale, h = w * 9.0f / 16.0f;
-        const float cx = width * 0.5f + offset * (cardWidth() * 0.93f + 34), cy = height * 0.47f;
-        return {cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f};
+        const float pitch = row_height + gap, total = pitch * static_cast<float>(count) - gap, room = height - head - foot;
+        const float top = total <= room ? head + (room - total) * 0.5f : head - std::clamp(chosen * pitch + (row_height - room) * 0.5f, 0.0f, total - room);
+        const float x = (width - rowWidth()) * 0.5f, y = top + static_cast<float>(index) * pitch;
+        return {x, y, x + rowWidth(), y + row_height};
     }
-    static constexpr float button_width = 330, button_height = 54, button_gap = 12;
-    Rect button(int which) const { // 0: Wróć do gry; 1: Zamknij grę. Under the chosen card, one over the other: Left and Right go between the cards.
-        const auto c = card(0, 0);
-        const float x = (width - button_width) * 0.5f, y = c.bottom + 30 + static_cast<float>(which) * (button_height + button_gap);
-        return {x, y, x + button_width, y + button_height};
+    static Rect picture(const Rect& card) { // The game's last frame.
+        const float h = row_height - 2 * inset, w = std::min(h * 16.0f / 9.0f, (card.right - card.left) * 0.42f);
+        return {card.left + inset, card.top + inset, card.left + inset + w, card.bottom - inset};
     }
 };
 }

@@ -9,6 +9,7 @@
 #include "../platform/updater.hpp"
 #include "../platform/launch.hpp"
 #include "../model/game_card.hpp"
+#include "case_art.hpp"
 #include "../artwork/box_scans.hpp"
 #include "../artwork/text_crop.hpp"
 #include "../model/notification.hpp"

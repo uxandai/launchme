@@ -339,6 +339,7 @@
     std::filesystem::path videoFolder() const;
     bool closing_ = false, close_ready_ = false, exit_black_painted_ = false;
     std::chrono::steady_clock::time_point close_started_{};
+    std::shared_ptr<std::atomic_bool> solids_ready_ = std::make_shared<std::atomic_bool>(false); // prepareSolids() is done.
     float boot_logo_seconds_ = -1; // The logo's start animation (boot_video.cpp); < 0: none.
     bool boot_logo_preview_ = false, boot_logo_running_ = false, boot_logo_opened_ = false;
     float boot_logo_held_ = 0; // Seconds the logo waited for the home screen behind it.

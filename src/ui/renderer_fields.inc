@@ -311,7 +311,8 @@
     std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).
     Cover aurelia_cover_; // The game whose Aurelia pages are open.
     std::vector<Cover> recomp_images_;  // Recompy's open game: cover, key art, logo.
-    Cover install_art_;                 // The stores' install dialog: its game's cover.
+    Cover install_art_, install_next_, install_scan_; // The stores' install dialog: its game's cover, one that came later, the disc's real print.
+    std::string install_art_key_;
     recomps_ui::Motion recomp_motion_, install_motion_, download_motion_;
     // The light on a disc (disc_light.hpp): its bare side and the lacquer's, made anew when the disc leans.
     static constexpr int disc_light_side = 128;
@@ -523,6 +524,8 @@
     Microsoft::WRL::ComPtr<ID2D1Bitmap> editor_scene_; // Game properties keep the page below them still.
     bool editorSceneReady(const ViewContext& context);
     void captureEditorScene();
+    int scene_layer_ = 0; // The layer over the page (editorSceneReady) and since when.
+    std::chrono::steady_clock::time_point scene_from_{};
     Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_scene_; // Szczegóły w oknie: the screen it was opened from, until it is blurred.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> kept_blur_;  // That screen blurred, a quarter of its size: once, not in every frame.
     bool keep_scene_armed_ = false;

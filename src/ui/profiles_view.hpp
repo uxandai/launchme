@@ -36,6 +36,7 @@ struct View {
     bool refused = false; // The message says that the PIN was not taken.
     bool still = false;  // Without animations: red, no shake.
     float backdrop = 0;  // The pointed person's own wallpaper (Renderer::setSignInImage, or the preview video), 0..1.
+    float focus_x = 0.5f, focus_y = 0.5f; // The part of it at the screen's centre, as they chose for the game's background.
     bool video = false;
     uint32_t accent = 0; // Their colour; 0: this interface's.
 };

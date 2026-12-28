@@ -369,6 +369,8 @@ std::wstring Launcher::launchArguments(const Game& game) const {
 }
 
 void Launcher::closeCustomEditor() {
+    if (lossless_.save_at) losslessSave();
+    if (!gameOverlayOpen()) lossless_.key.clear(); // Read again the next time: its own window may change them too.
     varsClose(); // A Steam game's launch options go to Steam.
     if (custom_editor_.music_offered) musicTabClose(); // A track listened to stops, the previews go.
     const auto& ui = custom_editor_;

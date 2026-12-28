@@ -49,6 +49,10 @@ private:
     big_box::State big_box_;        // How Big Box's box is turned.
     std::string case_extras_key_;   // The game whose back and manual were asked for last.
     uint32_t case_extras_generation_ = 0;
+    std::string case_scans_done_;   // The game whose scans have been looked for: they are with the renderer, or there are none.
+    CaseArtShelf case_art_;         // Boxes looked at and their neighbours (caseArtId).
+    uint32_t case_art_epoch_ = 0;   // Moved on by forgetCaseArt(): what was being read then is not kept.
+    std::shared_ptr<std::atomic<uint32_t>> case_prefetch_turn_ = std::make_shared<std::atomic<uint32_t>>(0);
     std::unordered_map<std::string, std::filesystem::path> case_manuals_; // Game key -> its manual (a PDF).
     manual_ui::State manual_;       // Instrukcja.
     bool menu_manual_ = false;      // The open game menu's game has one.
@@ -638,6 +642,13 @@ private:
     WORD overlayPadPair() const;
     void overlayClick(float x, float y);
     void overlayAccept();
+    // The window in front, for the overlay: a game held still counts as itself also once Windows takes it for hung and
+    // puts a stand-in in its place, or nothing at all.
+    HWND overlayFront() const;
+    void pollStillGames();
+    std::optional<bool> still_games_; // What Windows was last told; nullopt: nothing since the start.
+    game_fps::Reading overlayFps() const; // As it was before the game was held.
+    struct { std::string key; game_fps::Reading reading; uint64_t at = 0; } overlay_fps_;
     bool overlayForeground(HWND window) const {
         return gameOverlayOpen() && (window == overlay_target_->window || (game_overlay_ && window == game_overlay_->handle()));
     }
@@ -717,6 +728,14 @@ private:
     bool overlay_opening_ = false;
     uint64_t overlay_opened_at_ = 0;
     void overlayRefit(); // Its own opening changed the display's mode.
+    // A game that minimizes itself when it loses the focus (src/app/overlay_focus.cpp): the overlay stands over it without.
+    bool overlay_quiet_ = false;
+    uint64_t overlay_pause_at_ = 0, overlay_close_by_ = 0;
+    std::unique_ptr<overlay_keyboard::Capture> overlay_keys_;
+    void overlayWithoutFocus(const GameWindow& target);
+    void overlayKeepGame(uint64_t now);
+    bool overlayWaitsForPad(uint64_t now) const;
+    void overlayFocusOver();
     // Games in true exclusive fullscreen (src/app/fullscreen.cpp), over which Guide and the counter cannot be seen.
     launcher_state::FullscreenGames fullscreen_games_;
     void fullscreenLook();
@@ -728,10 +747,28 @@ private:
     void fullscreenRows(std::vector<drawer_page::Row>& rows, const std::string& key) const;
     // Lossless Scaling (src/app/lossless.cpp).
     launcher_state::Lossless lossless_;
-    void losslessFind();
+    void losslessFind(bool again = false);
+    bool losslessEngine() const { return lossless_scaling::known(lossless_.version) && !lossless_.window_open; }
+    void losslessLoad(const Game& game);
+    void losslessWant(const Game& game, uint64_t delay_ms);
+    void losslessToggle();                                    // From the panel over the game.
+    void losslessPanelRows(std::vector<drawer_page::Row>& rows, const std::string& key);
+    bool losslessPanelStep(const drawer_page::Row& row, int by); // by 0: the next one, round.
+    bool losslessPanelSet(drawer_page::Id id, int value);     // Under "Zaawansowane"; false: not one of them.
+    void losslessNote();
+    void losslessChanged();
     void losslessOption(custom_game_ui::State& ui);
     void losslessBefore(const Game& game);
     void losslessScale();
+    // Its options for the edited game, under the switch while that is on.
+    void losslessRows(custom_game_ui::State& ui);
+    void losslessShow(custom_game_ui::State& ui) const;
+    std::vector<std::wstring> losslessChoices(custom_game_ui::Option::Kind kind, int& chosen) const;
+    void losslessChoose(custom_game_ui::Option::Kind kind, int item);
+    void losslessTouched(custom_game_ui::Option::Kind kind); // A switch flipped.
+    void losslessSave();
+    void losslessRefused(lossless_scaling::Applied why);
+    void pollLossless();
     bool overlay_closing_ = false;
     GuideMotion overlay_motion_;
     uint64_t overlay_tick_at_ = 0;
@@ -1004,6 +1041,7 @@ private:
     enum class MenuKind { hud, game_close }; // What the layer shows: the widget options, or the close menu of the game behind Guide.
     struct HudMenuRow { HudAction action; std::wstring label; wchar_t icon; bool gap; std::string key; int toggle = -1; std::wstring value; bool danger = false; }; // toggle: -1 none, 0 off, 1 on; value: shown with arrows.
     static constexpr int hud_menu_window = 8; // Rows shown at once; more scroll.
+    bool tickPowerEntrance();
     void openHudMenu();
     void openGameCloseMenu(); // Guide's "Zamknij grę": Wstrzymaj (when quick resume is on), Zamknij grę, Anuluj.
     void closeOverlayGame();

@@ -61,14 +61,13 @@ void Launcher::psfiveFocusAction(int action) {
 
 // Its own top bar: three categories and "Więcej..."; with "Pasek kategorii" (psfiveStrip) every
 // category is a tab of the strip in the middle, with no overflow.
-// With the icons on, the categories that have one (the platforms, emulation, publishers, developers, favourites)
-// are small enough to all stand in the bar; "Więcej..." keeps the rest.
+// With the icons on (the platforms, emulation, publishers, developers, favourites) a few more fit: those that follow
+// the first three without a named one between them. "Więcej..." keeps the rest.
 size_t Launcher::psfiveVisibleTabs() const {
     if (homeCategoriesOff()) return 0;
     size_t shown = psfive_layout::visible_tabs;
     if (settings_.home_tab_icons && !psfiveStrip())
-        for (size_t i = 0; i < categories_.size(); ++i)
-            if (homeTabGlyph(i)) shown = std::max(shown, i + 1);
+        while (shown < psfive_layout::visible_icon_tabs && shown < categories_.size() && homeTabGlyph(shown)) ++shown;
     return std::min(shown, categories_.size());
 }
 

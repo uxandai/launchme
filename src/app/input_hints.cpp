@@ -49,17 +49,23 @@ bool Launcher::drawerHints(ViewContext& context) const {
     if (friends_open_ && panelCombined() && !dashboardEditing() && !plugin_drawer_active_) { // The side panel: its sections from anywhere in it.
         const auto items = panelItems();
         const auto* row = drawerPageOpen() ? drawer_page_.focused() : nullptr;
-        if (panel_.recent >= 0) add(HintButton::accept, panel_.recent_action == 1 ? tr(L"Zamknij grę") : tr(L"Przejdź do gry"));
+        if (panel_.recent >= 0) {
+            const bool own = overlay_target_ && panel_.recent < static_cast<int>(panel_.games.size()) && gameKey(panel_.games[static_cast<size_t>(panel_.recent)]) == overlay_target_->key;
+            add(HintButton::accept, !panel_.asked.empty() ? tr(L"Zamknij grę") : own ? tr(L"Wróć do gry") : tr(L"Przejdź do gry"));
+            if (panel_.asked.empty()) add(HintButton::accept, tr(L"Przytrzymaj: zamknij grę"));
+        }
         else if (panel_.rail >= 0) add(HintButton::accept, side_panel::atFoot(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
         else if (row && row->kind == drawer_page::Kind::toggle) add(HintButton::accept, tr(L"Przełącz"));
+        else if (row && row->kind == drawer_page::Kind::pad) { if (row->chosen >= 0) add(HintButton::accept, row->options[static_cast<size_t>(row->chosen)]); }
         else if (!row || (row->kind != drawer_page::Kind::slider && row->kind != drawer_page::Kind::achievement)) add(HintButton::accept, tr(L"Wybierz"));
         if (pad_input_) hints.push_back({HintButton::shoulders, tr(L"Sekcje"), {}});
-        add(HintButton::back, panel_.recent >= 0 || drawer_page_.page == drawer_page::Page::achievements ? tr(L"Wstecz") : gameOverlayOpen() ? tr(L"Wróć do gry") : tr(L"Zamknij"));
+        add(HintButton::back, panel_.recent >= 0 && !panel_.asked.empty() ? tr(L"Anuluj") : panel_.recent >= 0 || drawer_page_.page == drawer_page::Page::achievements ? tr(L"Wstecz") : gameOverlayOpen() ? tr(L"Wróć do gry") : tr(L"Zamknij"));
         return true;
     }
     if (drawerPageOpen()) {
         const auto* row = drawer_page_.focused();
-        if (row && row->kind != drawer_page::Kind::slider && row->kind != drawer_page::Kind::achievement)
+        if (row && row->kind == drawer_page::Kind::pad) { if (row->chosen >= 0) add(HintButton::accept, row->options[static_cast<size_t>(row->chosen)]); }
+        else if (row && row->kind != drawer_page::Kind::slider && row->kind != drawer_page::Kind::achievement)
             add(HintButton::accept, row->kind == drawer_page::Kind::toggle ? tr(L"Przełącz") : row->kind == drawer_page::Kind::choice ? tr(L"Zmień") : row->kind == drawer_page::Kind::tools ? tr(L"Wybierz") : tr(L"Otwórz"));
         add(HintButton::back, tr(L"Wstecz"));
         return true;
@@ -74,6 +80,13 @@ bool Launcher::drawerHints(ViewContext& context) const {
                 hints.push_back({HintButton::search, item->hidden ? tr(L"Przywróć") : tr(L"Ukryj"), L"Del"});
             } else add(HintButton::accept, tr(L"Gotowe"));
             add(HintButton::back, tr(L"Gotowe"));
+            return true;
+        }
+        if (const auto tools = dashboardGameTools(); dashboard_tile_ == static_cast<int>(board::Tile::game) && dashboard_tool_ >= 0 && dashboard_tool_ < static_cast<int>(tools.size())) {
+            const auto tool = tools[static_cast<size_t>(dashboard_tool_)]; // What the button does is said here: it has only its picture.
+            add(HintButton::accept, tool == drawer_page::Id::capture ? tr(L"Zrzut ekranu") : tool == drawer_page::Id::clip ? tr(L"Klip") : tool == drawer_page::Id::suspend ? tr(L"Wstrzymaj") :
+                drawer_page_asked_ == tool ? tr(L"Na pewno? Naciśnij jeszcze raz") : tr(L"Zamknij grę"));
+            add(HintButton::back, tr(L"Zamknij"));
             return true;
         }
         add(HintButton::accept, tr(L"Wybierz"));

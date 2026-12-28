@@ -95,6 +95,7 @@ D2D1_SIZE_F Renderer::hudPanel(const ViewContext& context, std::optional<D2D1_PO
             line.reserve = context.fps_low ? L"888   1% 888" : L"888";
             line.id = id;
             lines.push_back(std::move(line));
+            if (reading.shown > 0) lines.push_back({L"FG", fpsNumber(reading.shown), false, false, "fg", false, L"888"}); // What Lossless Scaling makes of it.
             if (context.fps_frametime) {
                 const double ms = reading.frametime_ms > 0 ? reading.frametime_ms : (reading.fps > 0 ? 1000.0 / reading.fps : 0.0);
                 std::wstring ft_val = ready && ms > 0 ? frametimeNumber(ms) + L" ms" : std::wstring(L"-");
@@ -134,6 +135,7 @@ D2D1_SIZE_F Renderer::hudPanel(const ViewContext& context, std::optional<D2D1_PO
     const auto labelInk = [&](const Line& line) -> D2D1_COLOR_F {
         if (!context.hud_label_colors) return white ? gray(0.70f) : ink(0.72f);
         if (line.id == "fps") return D2D1::ColorF(0.46f, 0.88f, 0.56f);
+        if (line.id == "fg") return D2D1::ColorF(0.72f, 0.90f, 0.42f);
         if (line.id == "ft") return D2D1::ColorF(0.38f, 0.86f, 0.88f);
         if (line.id == "cpu") return D2D1::ColorF(0.46f, 0.71f, 1.0f);
         if (line.id == "gpu") return D2D1::ColorF(0.74f, 0.58f, 1.0f);

@@ -639,6 +639,7 @@ std::string settingsText(const AppSettings& settings) {
         if (!pad.empty() && color != dualsense_effects::color_auto)
             output << "dualsense_color_" << pad << '=' << dualsense_effects::formatColorSetting(color) << '\n';
     for (const auto& [game, limit] : settings.fps_game_limits) output << "fps_game_limit=" << limit << ':' << game << '\n';
+    for (const auto& game : settings.overlay_keeps_focus) output << "overlay_keeps_focus=" << game << '\n';
     for (const auto& game : settings.fullscreen_told) output << "fullscreen_told=" << game << '\n';
     for (const auto& [program, before] : settings.fullscreen_layers)
         if (before.find_first_of(L"\r\n") == std::wstring::npos) output << "fullscreen_layer=" << text_encoding::utf8(program) << '|' << text_encoding::utf8(before) << '\n';

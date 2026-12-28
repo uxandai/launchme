@@ -155,6 +155,7 @@ void Launcher::cropAccept() {
             crop_background_ && saveBackgroundFocus(crop_state_.game, *crop_background_, crop_state_.focus, cache);
         if (!saved) { showNotification(NotificationKind::error, tr(L"Nie udało się zapisać kadru"), L""); return; }
         art_.at(key).hero_focus = crop_state_.focus; // The screens bind it from art_ (no new decode).
+        profiles_.art_due = true; // The sign-in screen shows the same part of it.
         closeCropEditor();
         return;
     }

@@ -92,6 +92,19 @@ int LauncherUiTest::homeOptions(HWND window) {
     if (app.homeTabGlyph(pc) != L'\uE770' || app.categoryGlyph(0) != 0) return 7915;
     settle();
     if (!capture(L"home-options-psfive-icons.png")) return 7916;
+    {   // Own collections keep their names: one with an icon far behind them does not bring them all onto the bar.
+        const auto kept = app.categories_;
+        const auto iconed = kept[pc];
+        auto named = iconed;
+        named.id = "user-collections.uc-named";
+        app.categories_ = {named, iconed, iconed, iconed, named, named, named, iconed};
+        const size_t shown = app.psfiveVisibleTabs();
+        const int count = app.psfiveTabCount();
+        app.categories_ = std::vector(8, iconed);
+        const size_t most = app.psfiveVisibleTabs();
+        app.categories_ = kept;
+        if (shown != 4 || count != 5 || most != 6) return 7930;
+    }
     app.settings_.home_layout = AppSettings::HomeLayout::metro; app.settings_.metro_category_tabs = false;
     app.buildShelves(); app.showCategory(0); settle();
     if (!capture(L"home-options-metro-icons.png")) return 7917;

@@ -43,7 +43,7 @@ GridPage browse(ArtworkProvider provider, const Game& game, ArtworkKind kind, co
 std::vector<uint8_t> download(ArtworkProvider provider, const GridAsset& asset, bool thumbnail, const ArtworkHttp& get = httpGet);
 
 // GameTDB's scan of a Nintendo box's whole wrap (back, spine and front in one picture), kept under the configuration.
-struct Wrap { std::vector<uint8_t> bytes; float spine_share = 0.05f; };
+struct Wrap { std::vector<uint8_t> bytes; float spine_share = 0.05f; std::filesystem::path file; }; // file: its copy on disk.
 Wrap gametdbWrap(const Game& game, const Context& context, const ArtworkHttp& get = httpGet);
 
 // Parsers, exposed for tests.

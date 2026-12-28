@@ -198,7 +198,31 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         if (hidden) line(cx, cy - 4.5f, cx, cy + 4.5f, gray(0.98f), 2);
     };
     if (index == static_cast<int>(dashboard::Tile::game) && !icon) { // The home's tile of a place, in the game's picture.
-        drawPlace(board.game, D2D1::RectF(r.left, r.top, r.right, r.bottom), focused && !board.editing ? 1.0f : 0.0f, 152); // The gliding frame would lie under its picture.
+        drawPlace(board.game, D2D1::RectF(r.left, r.top, r.right, r.bottom), 0.0f, 152);
+        const int tools = board.editing ? 0 : static_cast<int>(board.game_tools.size());
+        for (int i = 0; i < tools; ++i) { // Over any picture: each on a dark disc of its own.
+            const auto b = dashboard::Layout::gameButton({r.left, r.top, r.right, r.bottom}, i, tools);
+            const bool chosen = focused && board.game_tool == i;
+            const float cx = (b.left + b.right) * 0.5f, cy = (b.top + b.bottom) * 0.5f, half = (b.right - b.left) * 0.5f;
+            const auto disc = D2D1::Ellipse(D2D1::Point2F(cx, cy), half, half);
+            const bool asked = chosen && board.game_tool_asked;
+            brush(asked ? palette::dangerStrong(1) : chosen ? D2D1::ColorF(0.96f, 0.96f, 0.97f) : D2D1::ColorF(0.03f, 0.035f, 0.045f, 0.62f));
+            target_->FillEllipse(disc, solid_.Get());
+            if (!chosen) { brush(D2D1::ColorF(1, 1, 1, 0.22f)); target_->DrawEllipse(disc, solid_.Get(), 1.0f); }
+            desktopGlyph(board.game_tools[static_cast<size_t>(i)].first, cx, cy, half, chosen && !asked ? D2D1::ColorF(0.05f, 0.05f, 0.06f) : D2D1::ColorF(1, 1, 1, 0.95f));
+        }
+        // The gliding frame lies under its picture: a light ring of its own, with a dark one inside that keeps it
+        // apart from a bright cover. Thinner while one of the buttons has the focus.
+        if (focused && !board.editing) {
+            const bool whole = board.game_tool < 0;
+            const auto ring = [&](float out, float thick, D2D1_COLOR_F ink) {
+                const auto box = D2D1::RectF(r.left - out, r.top - out, r.right + out, r.bottom + out);
+                brush(ink);
+                target_->DrawRoundedRectangle(corners::rect(box, 18 + out, 18 + out), solid_.Get(), thick);
+            };
+            ring(-1.0f, 3.0f, D2D1::ColorF(0, 0, 0, whole ? 0.55f : 0.3f));
+            ring(3.0f, whole ? 5.0f : 2.0f, whole ? uiAccent() : gray(1, 0.5f));
+        }
         editBadge();
         return;
     }
@@ -429,11 +453,13 @@ void Renderer::drawMediaWave(float x, float center_y, float height, bool playing
 void Renderer::drawMediaTile(const friends_layout::Rect& r, bool wide, bool focused) {
     const auto& media = context_->dashboard.media;
     const float left = r.left + tile_padding, inner = r.right - r.left - 2 * tile_padding;
-    const bool has_cover = media.active && context_->media_cover_slot >= 0;
+    auto* const picture = media.active ? placeImage(159, context_->panel_cover) : nullptr;
+    const bool has_cover = picture != nullptr;
     const bool playing = media.active && media.playing;
     if (has_cover) {
         const float side = 46.0f;
-        drawMusicCoverRounded(context_->media_cover_slot, D2D1::RectF(left, r.top + tile_padding - 2.0f, left + side, r.top + tile_padding - 2.0f + side), 9.0f);
+        picture->focus = context_->panel_cover_focus;
+        fillImage(*picture, D2D1::RectF(left, r.top + tile_padding - 2.0f, left + side, r.top + tile_padding - 2.0f + side), corners::square ? 0.0f : 9.0f, reveal(*picture));
         if (playing) drawMediaWave(left + side + 18.0f, r.top + tile_padding + 21.0f, 18.0f, true, focused ? 1.0f : 0.85f);
     } else if (playing) {
         drawMediaWave(left + 44.0f, r.top + tile_padding + 15.0f, 20.0f, true, focused ? 1.0f : 0.85f);

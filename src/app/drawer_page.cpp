@@ -363,7 +363,7 @@ void Launcher::drawerPageRepaint() {
 
 void Launcher::drawerPageMove(int horizontal, int vertical) {
     if (vertical) {
-        if ((drawer_page_.page == Page::music || panelCombined()) && vertical < 0 && drawer_page_.focus <= 0) { navigationBoundary(); return; }
+        if (panelCombined() && vertical < 0 && drawer_page_.focus <= 0) { navigationBoundary(); return; }
         if (!drawer_page_.move(vertical > 0 ? 1 : -1)) { navigationBoundary(); return; }
         drawer_page_asked_ = Id::note;
         audio_.navigate();
@@ -466,22 +466,42 @@ void Launcher::drawerPageClick(float x, float y) {
                 return;
             }
         }
-        const int count = (!music_.active && media_.active) ? 3 : 4;
-        auto& control = drawer_page_.rows[static_cast<size_t>(hit)].chosen;
-        control = 1;
+        const int count = std::max(1, row.maximum);
         for (int i = 0; i < count; ++i)
-            if (drawer_page::Layout::playerButton(card, i, count).contains(x, y)) control = i;
-        drawerPageAccept();
+            if ((row.compact && !i) || drawer_page::Layout::playerButton(card, i, count).contains(x, y) ||
+                (i == drawer_page::Layout::playerPlay(count) && drawer_page::Layout::playerCover(card).contains(x, y))) { // The cover plays and pauses.
+                drawer_page_.rows[static_cast<size_t>(hit)].chosen = i;
+                drawerPageAccept();
+                return;
+            }
+        panelRepaint();
+        return;
+    }
+    if (row.kind == Kind::pad) { // Only its buttons act: the card is large.
+        const int count = static_cast<int>(row.actions.size());
+        for (int i = 0; i < count; ++i)
+            if (drawer_page::Layout::padAction(layout.row(hit), i, count, row.compact).contains(x, y)) {
+                if (panel_.pad_action != i) drawer_page_asked_ = Id::note;
+                panel_.pad_action = i; drawerPageBuild(); drawerPageAccept();
+                return;
+            }
+        drawerPageRepaint();
         return;
     }
     if (row.kind == Kind::tools) {
         const int count = static_cast<int>(row.actions.size());
         for (int i = 0; i < count; ++i)
-            if (drawer_page::Layout::tool(layout.row(hit), i, count).contains(x, y)) { panel_.tool = i; drawerPageBuild(); drawerPageAccept(); return; }
+            if (drawer_page::Layout::tool(layout.row(hit), i, count).contains(x, y)) { if (panel_.tool != i) drawer_page_asked_ = Id::note; panel_.tool = i; drawerPageBuild(); drawerPageAccept(); return; }
         return;
     }
     if (row.kind == Kind::choice) {
-        for (int i = 0; i < static_cast<int>(row.options.size()); ++i) if (layout.option(hit, i).contains(x, y)) { drawerPageChoose(i); return; }
+        for (int i = 0; i < static_cast<int>(row.options.size()); ++i) if (layout.option(hit, i).contains(x, y)) {
+            if (row.id == Id::fps_limit) panelLimit(i);
+            else if (row.id == Id::fps) panelHudLevel(i);
+            else if (losslessPanelSet(row.id, i)) audio_.navigate();
+            else drawerPageChoose(i);
+            return;
+        }
         drawerPageRepaint();
         return;
     }
@@ -493,6 +513,16 @@ void Launcher::drawerPageClick(float x, float y) {
     drawerPageAccept();
 }
 
+void Launcher::drawerPageHover(float x, float y) {
+    if (!drawerPageOpen() || drawer_page_drag_ || x < 0 || x > friends_layout::drawer_width) return;
+    const int hit = drawer_page::Layout{drawer_page_, 0, drawerViewport().height}.hit(x, y);
+    if (hit < 0 || !drawer_page::focusable(drawer_page_.rows[static_cast<size_t>(hit)]) || (hit == drawer_page_.focus && panel_.rail < 0 && panel_.recent < 0)) return;
+    drawer_page_asked_ = Id::note;
+    drawer_page_.focus = hit; // Without scrolling to it: the row would run from under the pointer.
+    panel_.rail = panel_.recent = -1;
+    panelRepaint();
+}
+
 void Launcher::drawerPageDrag(float x) {
     if (!drawer_page_drag_ || !drawer_page_) return;
     const auto* row = drawer_page_.focused();
@@ -501,7 +531,8 @@ void Launcher::drawerPageDrag(float x) {
     if (value != row->value) {
         if (row->id == Id::music_volume) musicSetVolume(static_cast<float>(value) / 100.0f);
         else if (row->id == Id::volume && panel_.devices) deviceVolume(*panel_.devices, static_cast<float>(value) / 100.0f);
-        else powerLimitChoose(value);
+        else if (row->id == Id::fps_own) panelLimitSet(value);
+        else if (!losslessPanelSet(row->id, value)) powerLimitChoose(value);
     }
     drawerPageRepaint();
 }

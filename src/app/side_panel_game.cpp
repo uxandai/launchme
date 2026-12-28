@@ -86,24 +86,28 @@ void Launcher::panelGameRows(std::vector<Row>& rows) {
     }
     fullscreenRows(rows, key);
     const bool can_suspend = settings_.quick_resume && !frozen && session != game_sessions_.end();
+    size_t first = rows.size(); // Small groups with room between them: the game, what goes with it, Lossless Scaling, the frames.
+    const auto group = [&] { if (first && first < rows.size()) rows[first].apart = true; first = rows.size(); };
     if (here) {
         Row numbers; numbers.id = Id::readouts; numbers.kind = Kind::readouts;
-        const auto& fps = overlay_snapshot_.fps;
+        const auto fps = overlayFps();
         const bool rate = fps.status == game_fps::Status::ready && fps.fps > 0;
         if (rate || hud::measured(settings_)) numbers.options.push_back((rate ? std::to_wstring(static_cast<int>(fps.fps + 0.5)) : std::wstring(L"—")) + L"|FPS");
+        if (rate && fps.shown > 0) numbers.options.push_back(std::to_wstring(static_cast<int>(fps.shown + 0.5)) + L"|FG"); // With the generated ones.
         if (rate && fps.low > 0) numbers.options.push_back(std::to_wstring(static_cast<int>(fps.low + 0.5)) + L"|1% low");
         if (sensors_.gpu) numbers.options.push_back(std::to_wstring(static_cast<int>(*sensors_.gpu)) + L"°|GPU");
         if (sensors_.cpu) numbers.options.push_back(std::to_wstring(static_cast<int>(*sensors_.cpu)) + L"°|CPU");
         if (!numbers.options.empty()) rows.push_back(std::move(numbers));
         Row tools; tools.id = Id::tools; tools.kind = Kind::tools;
         const auto tool = [&](Id id, const wchar_t* title, wchar_t icon) { tools.actions.push_back(id); tools.options.emplace_back(title); tools.icons.push_back(icon); };
-        if (profileAllows(profiles::Action::screenshots)) tool(Id::capture, tr(L"Zrzut ekranu"), 0xE722);
+        if (profileAllows(profiles::Action::screenshots)) tool(Id::capture, tr(L"Zrzut"), 0xE722);
         if (clipReady()) tool(Id::clip, clips_.saving ? tr(L"Zapisywanie…") : tr(L"Klip"), 0xE7C8);
         if (can_suspend) tool(Id::suspend, tr(L"Wstrzymaj"), 0xE769);
-        if (!tools.actions.empty()) {
-            tools.chosen = panel_.tool = std::clamp(panel_.tool, 0, static_cast<int>(tools.actions.size()) - 1);
-            rows.push_back(std::move(tools));
-        }
+        tools.danger = drawer_page_asked_ == Id::close;
+        tool(Id::close, tools.danger ? tr(L"Na pewno?") : tr(L"Zamknij"), 0xE711);
+        tools.chosen = panel_.tool = std::clamp(panel_.tool, 0, static_cast<int>(tools.actions.size()) - 1);
+        rows.push_back(std::move(tools));
+        first = rows.size();
         if (panel_.devices && panel_.devices->panel == devices::Panel::audio && panel_.devices->data.audio[0].available) {
             auto& slider = add(rows, Id::volume, Kind::slider, tr(L"Głośność"));
             slider.value = static_cast<int>(std::lround(panel_.devices->data.audio[0].volume * 100)); slider.maximum = 100; slider.unit = L"%";
@@ -111,6 +115,7 @@ void Launcher::panelGameRows(std::vector<Row>& rows) {
     } else {
         add(rows, Id::resume, Kind::action, tr(L"Wróć do gry")).icon = 0xE768;
         if (can_suspend) add(rows, Id::suspend, Kind::action, tr(L"Wstrzymaj grę")).icon = 0xE769;
+        first = rows.size();
     }
     if (known) {
         const auto next = std::find_if(earned_list.items.begin(), earned_list.items.end(), [](const auto& one) { return !one.achieved; });
@@ -119,23 +124,32 @@ void Launcher::panelGameRows(std::vector<Row>& rows) {
         row.value = static_cast<int>(earned_list.unlocked); row.maximum = static_cast<int>(earned_list.total);
     }
     if (panel_.manual) add(rows, Id::manual, Kind::action, tr(L"Instrukcja")).icon = 0xE82D;
-    if (here && !lossless_.program.empty())
-        add(rows, Id::scaling, Kind::action, tr(L"Skalowanie"), tr(L"Włącza lub wyłącza Lossless Scaling.")).icon = 0xE740;
+    group();
+    if (here) losslessPanelRows(rows, key);
+    group();
 #ifndef __APPLE__
     if (here && profileAllows(profiles::Action::settings)) {
         auto& limit = add(rows, Id::fps_limit, Kind::choice, tr(L"Limit klatek"));
         const int now_limit = gameFpsLimit(key);
-        for (const int step : panelLimits()) {
-            limit.options.push_back(step ? std::to_wstring(step) : std::wstring(tr(L"Brak")));
-            if (step == now_limit) limit.chosen = static_cast<int>(limit.options.size()) - 1;
+        limit.options = {tr(L"Brak"), L"30", L"60", tr(L"Własny")}; // As panelLimit counts them.
+        limit.chosen = panel_.own_limit == key ? 3 : now_limit <= 0 ? 0 : now_limit == 30 ? 1 : now_limit == 60 ? 2 : 3;
+        if (limit.chosen == 3) {
+            auto& own = add(rows, Id::fps_own, Kind::slider, tr(L"Własny limit"));
+            own.value = now_limit; own.unit = L" FPS";
+            own.minimum = std::min(20, now_limit); own.maximum = std::max({120, overlay_display_.hz, now_limit});
         }
         auto& counter = add(rows, Id::fps, Kind::choice, tr(L"Licznik wydajności")); // Indexed like AppSettings::HudLevel.
-        for (const auto* level : {tr(L"Brak"), L"FPS", tr(L"Pasek"), tr(L"Wykres"), tr(L"Pełny"), tr(L"Własne")}) counter.options.emplace_back(level);
+        for (const auto* level : {tr(L"Brak"), L"FPS", tr(L"Pasek"), tr(L"Pełny"), tr(L"Własne")}) counter.options.emplace_back(level);
         counter.chosen = static_cast<int>(settings_.hud_level);
+        if (settings_.hud_level == AppSettings::HudLevel::custom) // What it shows, in the counter's own dialog.
+            add(rows, Id::counter, Kind::action, tr(L"Opcje licznika"), tr(L"Wskaźniki, układ, rozmiar i limiter.")).icon = 0xE713;
     }
 #endif
+    group();
+    if (here) return; // Zamknij stands with the buttons above.
     auto& close = add(rows, Id::close, Kind::action, drawer_page_asked_ == Id::close ? tr(L"Na pewno? Naciśnij jeszcze raz") : tr(L"Zamknij grę"));
     close.icon = 0xE711; close.danger = true;
+    group();
 }
 
 // ---- What they do ------------------------------------------------------------------------------------------

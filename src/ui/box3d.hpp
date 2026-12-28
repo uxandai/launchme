@@ -15,6 +15,8 @@
 
 class Box3D {
 public:
+    // Its shaders, made once for every device: over half a second, so a worker asks for them before the first frame (boot_video.cpp).
+    static bool compiled();
     struct Faces {
         ID2D1Bitmap1* front = nullptr;
         ID2D1Bitmap1* back = nullptr;

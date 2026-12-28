@@ -547,6 +547,7 @@ private:
     float recapWords(const std::wstring& value, IDWriteTextFormat* format, float size, float y, float anchor, float width, float seconds, D2D1_COLOR_F ink);
     float hintsWidth(std::vector<float>* glyph_widths, std::vector<float>* label_widths); // The pill's content, glyphs and labels.
     float hintGlyphWidth(const InputHint& hint);
+    float hintRowWidth(const std::vector<InputHint>& hints);
     void drawHintRow(const std::vector<InputHint>& hints, float right, float cy, float alpha);
     float hintsLeft();          // The hints pill's left edge (the screen's width without one).
     float hintsCenterY() const; // The middle of the hints' line.
@@ -612,8 +613,8 @@ private:
     void drawRecomp();
     void drawRecompPage(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float alpha);
     // The installer every installation shares: its card, and the disc in its ring (also Pobierania's).
-    void drawInstallCard(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float enter, recomps_ui::Motion& motion, Cover* art);
-    void drawRecompCard(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float ease, recomps_ui::Motion& motion, Cover* art);
+    void drawInstallCard(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float enter, recomps_ui::Motion& motion, Cover* art, Cover* scan = nullptr);
+    void drawRecompCard(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float ease, recomps_ui::Motion& motion, Cover* art, Cover* scan);
     void drawInstallMedal(const recomps_ui::Medal& medal, float cx, float cy, float radius, recomps_ui::Motion& motion, Cover* art, float alpha, Cover* scan = nullptr);
     void drawTurningDisc(float cx, float cy, float radius, const recomps_ui::Motion& motion, Cover* art, Cover* scan);
     // Both whole, however faint: what shows them faintly draws them in a layer. lean: recomps_ui::Motion's.
@@ -749,7 +750,7 @@ private:
     BoxShape boxShape(const std::string& key, const game_case::Kind& kind) const;
     bool boxesIn3d() const;
     void drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_RECT_F front, float yaw, float pitch, float alpha);
-    void drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, const big_box::State& state, float alpha, float showcase = 0);
+    void drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, const big_box::State& state, float alpha, float showcase = 0, float share = 1);
     void drawGameManual();
     bool caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height, float yaw);
     Cover* manualPage(int page);

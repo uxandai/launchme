@@ -1466,6 +1466,24 @@ int LauncherUiTest::run(HWND window) {
         install.state = gog::InstallState::downloading; install.done = 524288; install.total = 1048576;
         account_backend->installation = install; app.pollGogInstall();
         if (!capture(L"gog-installer-downloading.png") || app.gog_install_ui_.snapshot.progress().percent() != 50) return 213;
+        {   // While it downloads its card moves in every frame: the page under it is kept, not drawn again.
+            const auto frames = [&] {
+                const auto from = std::chrono::steady_clock::now();
+                for (int i = 0; i < 40; ++i) app.paint();
+                return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count() / 40;
+            };
+            const double live = frames();
+            if (app.renderer_.hasEditorScene()) return 21980;
+            app.renderer_.scene_cache_for_test_ = true;
+            app.paint();
+            if (!app.renderer_.hasEditorScene()) return 21981;
+            const double kept = frames();
+            std::cerr << "install card: " << live << " ms a frame live, " << kept << " ms kept\n";
+            if (!capture(L"gog-installer-kept.png")) return 21982;
+            app.renderer_.scene_cache_for_test_ = false;
+            app.paint();
+            if (app.renderer_.hasEditorScene()) return 21983;
+        }
         app.gogInstallKey(VK_ESCAPE, false);
         const auto download = std::find_if(app.cards_.begin(), app.cards_.end(), [](const GameCard& card) { return card.game.source_id == "77"; });
         if (download == app.cards_.end() || download->game.installation.percent() != 50 || download->game.installed ||

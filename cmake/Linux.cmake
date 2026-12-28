@@ -183,6 +183,10 @@ set(LAUNCHME_CORE_SOURCES
     src/platform/gpu_profiles.cpp
     src/platform/fullscreen_compat.cpp
     src/platform/lossless_scaling.cpp
+    src/platform/lossless_profiles.cpp
+    src/platform/lossless_engine.cpp
+    src/platform/lossless_host.cpp
+    src/platform/overlay_keys.cpp
     src/platform/game_hud.cpp
     src/platform/protected_file.cpp
     src/platform/zip_archive.cpp
@@ -476,6 +480,7 @@ if(BUILD_TESTING)
     launchme_executable(gpu_profiles_tests TEST graphics_card_profiles SOURCES tests/gpu_profiles_tests.cpp)
     launchme_executable(fullscreen_compat_tests TEST exclusive_fullscreen_and_its_repair SOURCES tests/fullscreen_compat_tests.cpp)
     launchme_executable(lossless_scaling_tests TEST lossless_scaling_shortcut_and_steps SOURCES tests/lossless_scaling_tests.cpp)
+    launchme_executable(overlay_keys_tests TEST overlay_keys_over_a_game SOURCES tests/overlay_keys_tests.cpp)
     launchme_executable(launch_scripts_tests TEST launch_scripts_before_after_game SOURCES tests/launch_scripts_tests.cpp)
     launchme_executable(game_mods_tests TEST game_mods_install_and_detection SOURCES tests/game_mods_tests.cpp)
     launchme_executable(nfc_tests TEST nfc_uid_parsing_and_state SOURCES tests/nfc_tests.cpp)

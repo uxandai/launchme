@@ -508,8 +508,10 @@ void Launcher::requestVisibleArt() {
         jobs_->focus = gameKey(cards_[selected_].game);
         // A look-ahead is bounded to the current game and +1; rapid navigation discards stale queued work.
         const auto next = discArt() && selected_ + 1 < cards_.size() ? gameKey(cards_[selected_ + 1].game) : std::string{};
+        const auto installing = gogInstallOpen() ? gameKey(gog_install_ui_.game) : std::string{};
         for (auto* queue : {&jobs_->jobs, &jobs_->secondary, &jobs_->prefetch})
             std::erase_if(*queue, [&](const Job& job) {
+                if (!installing.empty() && gameKey(job.game) == installing) return false; // Its card shows the disc.
                 if (job.kind != CoverMessage::Kind::disc || (discArt() && (gameKey(job.game) == jobs_->focus || gameKey(job.game) == next))) return false;
                 jobs_->requested.erase(job.key); return true;
             });

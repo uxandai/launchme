@@ -1,4 +1,4 @@
-// Included after LauncherUiTest: "Otwieraj kafle na ekranie głównym" (src/app/home_inside.cpp) on the layouts with rows,
+// Included after LauncherUiTest: "Otwieraj kolekcje na ekranie głównym" (src/app/home_inside.cpp) on the layouts with rows,
 // and the battery and Wi-Fi among the hints (src/app/device_status.cpp). Captures: inside-*.png, status-*.png.
 int LauncherUiTest::homeInside(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;

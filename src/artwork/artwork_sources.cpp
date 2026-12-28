@@ -593,6 +593,7 @@ Wrap gametdbWrap(const Game& game, const Context& context, const ArtworkHttp& ge
     constexpr size_t limit = 24 * 1024 * 1024;
     for (const auto& id : ids) {
         const auto copy = context.config / L"artwork" / L"gametdb" / L"wraps" / (platform + L"-" + wide(id) + L".img");
+        wrap.file = copy;
         if (wrap.bytes = file_io::readBytes(copy, limit); !wrap.bytes.empty()) return wrap;
         for (const auto& region : gametdbRegions(platform, id)) {
             auto response = get(L"https://art.gametdb.com/" + platform + L"/coverfullHQ/" + region + L"/" + wide(id) + extension, L"", limit);

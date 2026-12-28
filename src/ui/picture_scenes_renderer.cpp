@@ -346,6 +346,7 @@ void Renderer::drawMenuScene(int option, D2D1_RECT_F picture, float time, float 
 
 // Pasek i widżety: the bottom bar and the drawer (0), or everything in the side panel (1).
 void Renderer::drawPanelScene(int option, D2D1_RECT_F picture, float time, float emphasis) {
+    if (option < 2) option = 1 - option; // As they are chosen: together first. Below 1 is together.
     const bool moving = emphasis > 0.5f && time > 0;
     const float loop = std::fmod(time, 5.0f), bar_in = moving ? eased(loop, 0, 0.5f) : 1.0f, panel_in = moving ? eased(loop, option ? 0.0f : 0.7f, option ? 0.5f : 1.2f) : 1.0f;
     sceneIn(picture, 14, emphasis, [&] {

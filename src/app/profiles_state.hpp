@@ -45,7 +45,7 @@ struct ProfilesState {
         std::wstring refused;   // What was said then: that message is red, others are not.
         // Each person's own wallpaper (their settings): the pointed one's is behind them. One at a time: it goes
         // dark, then the next one comes up.
-        struct Backdrop { bool video = false; std::filesystem::path file; uint32_t accent = 0; };
+        struct Backdrop { bool video = false; std::filesystem::path file; uint32_t accent = 0; float focus_x = 0.5f, focus_y = 0.5f; };
         std::vector<Backdrop> backdrops;
         int backdrop = -1;       // Whose is shown.
         float backdrop_mix = 0;

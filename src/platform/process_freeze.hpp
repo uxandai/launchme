@@ -25,6 +25,10 @@ Result terminate(const std::vector<GameProcess>& processes);
 // For suspended ones: a running game would only read it all back.
 uint64_t memory(const std::vector<GameProcess>& processes);
 bool trim(const std::vector<GameProcess>& processes);
+// Windows calls a window that is still for five seconds "not responding" and puts a pale stand-in in its place, which
+// also takes the foreground. While a game is held on purpose that time is made long, for this session of Windows only;
+// false gives back the player's own, also when a launcher that did not end well left it long.
+void expectStill(bool still);
 // Conservative: a process that cannot be inspected counts as alive.
 bool alive(const std::vector<GameProcess>& processes);
 // Restores and activates the largest visible top-level window of the processes. Linux: X11 and XWayland windows only.

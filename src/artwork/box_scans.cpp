@@ -11,10 +11,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <future>
 #include <mutex>
 
 namespace box_scans {
 namespace {
+std::mutex list_guard; // The list is replaced only while nobody reads it.
 constexpr size_t list_limit = 32 * 1024 * 1024, table_limit = 8 * 1024 * 1024, picture_limit = 24 * 1024 * 1024;
 std::filesystem::path folder(const std::filesystem::path& root) { return root / L"artwork" / L"boxes"; }
 std::filesystem::path customFolder(const Game& game, const std::filesystem::path& root) {
@@ -57,6 +59,15 @@ std::vector<uint8_t> picture(const std::string& name, const std::filesystem::pat
     writeCachedImage(copy, response.body);
     return std::move(response.body);
 }
+// The box's four, side by side: one after another they took about a second the first time.
+Scans pictures(const Names& names, const std::filesystem::path& root, const Get& get) {
+    const auto ask = [&](const std::string& name) { return std::async(name.empty() ? std::launch::deferred : std::launch::async, [&] { return picture(name, root, get); }); };
+    auto back = ask(names.back), spine = ask(names.spine), medium = ask(names.medium);
+    Scans out;
+    out.front = picture(names.front, root, get);
+    out.back = back.get(); out.spine = spine.get(); out.medium = medium.get();
+    return out;
+}
 std::vector<std::string_view> tables(const Game& game) {
     const std::wstring platform = hasDisplayPlatform(game) ? game.display_platform.get() :
                                   game.kind == GameKind::nonsteam ? game.platform : std::wstring{};
@@ -73,7 +84,9 @@ std::vector<std::string_view> tables(const Game& game) {
 }
 
 std::string key(std::wstring_view title) {
-    const auto text = unicode_text::decomposeCompatible(title);
+    std::wstring plain(title);
+    std::erase_if(plain, [](wchar_t c) { return c == L'\u2122' || c == L'\u2120'; }); // Else "tm" and "sm" of the word.
+    const auto text = unicode_text::decomposeCompatible(plain);
     std::string out, word;
     const auto close = [&] {
         if (word != "the" && word != "a" && word != "an") out += word;
@@ -100,8 +113,7 @@ std::string key(std::wstring_view title) {
 std::filesystem::path listFile(const std::filesystem::path& config_root) { return folder(config_root) / L"boxes.zip"; }
 
 bool prepare(const std::filesystem::path& config_root, const Get& get) {
-    static std::mutex guard;
-    std::lock_guard lock(guard);
+    std::lock_guard lock(list_guard);
     const auto file = listFile(config_root);
     std::error_code error;
     const bool here = file_io::isFile(file);
@@ -117,27 +129,48 @@ bool prepare(const std::filesystem::path& config_root, const Get& get) {
     std::filesystem::create_directories(file.parent_path(), error);
     auto fresh = file; fresh += L".new";
     if (!atomic_file::write(fresh, std::string_view(reinterpret_cast<const char*>(response.body.data()), response.body.size()))) return here;
-    zip_archive::Reader reader;
-    const bool good = reader.open(fresh) && reader.find("PC.tsv") >= 0;
+    const bool good = [&] { zip_archive::Reader reader; return reader.open(fresh) && reader.find("PC.tsv") >= 0; }(); // Closed again: Windows renames no open file.
     if (good) std::filesystem::rename(fresh, file, error);
     if (!good || error) { std::error_code ignored; std::filesystem::remove(fresh, ignored); return here; }
     return true;
 }
 
+// What a title may be called in the list, the likeliest first: itself, its edition spelled out, then the game it is an
+// edition or a remaster of ("Rayman Origins Enhanced Edition" and "Diablo II: Resurrected" came in no box of their own).
+static std::vector<std::string> spellings(const std::string& wanted) {
+    std::vector<std::string> out{wanted};
+    const auto add = [&](std::string one) { if (one.size() > 2 && std::find(out.begin(), out.end(), one) == out.end()) out.push_back(std::move(one)); };
+    static constexpr std::pair<std::string_view, std::string_view> known[] = { // Sold under the first part's name.
+        {"starcraftii", "starcraftiiwingsofliberty"}, {"warcraftiii", "warcraftiiireignofchaos"}, {"warcraftiiireforged", "warcraftiiireignofchaos"}};
+    for (const auto& [name, box] : known) if (wanted == name) add(std::string(box));
+    std::string_view rest = wanted;
+    if (rest.ends_with("gold")) add(wanted + "edition");
+    if (rest.ends_with("edition")) {
+        rest.remove_suffix(7);
+        for (const std::string_view kind : {"gameofyear", "goty", "digitaldeluxe", "deluxe", "gold", "definitive", "special", "complete", "ultimate", "enhanced", "standard", "anniversary", "legendary", "premium", "collectors"})
+            if (rest.ends_with(kind)) { rest.remove_suffix(kind.size()); break; }
+    } else for (const std::string_view end : {"goty", "gold", "remastered", "remaster", "resurrected", "reforged"})
+        if (rest.ends_with(end)) { rest.remove_suffix(end.size()); break; }
+    add(std::string(rest));
+    return out;
+}
+
 std::optional<Names> find(const Game& game, const std::filesystem::path& config_root) {
     const auto wanted = key(game.name);
     if (wanted.empty()) return std::nullopt;
-    zip_archive::Reader reader;
-    if (!reader.open(listFile(config_root))) return std::nullopt;
-    for (const auto table : tables(game)) {
-        const auto rows = reader.read(std::string(table) + ".tsv", table_limit);
-        if (!rows) continue;
-        const std::string_view all = *rows;
-        const auto start = "\n" + wanted + "\t";
+    std::vector<std::string> lists;
+    {
+        std::lock_guard lock(list_guard);
+        zip_archive::Reader reader;
+        if (!reader.open(listFile(config_root))) return std::nullopt;
+        for (const auto table : tables(game)) if (auto rows = reader.read(std::string(table) + ".tsv", table_limit)) lists.emplace_back(rows->begin(), rows->end());
+    }
+    for (const auto& title : spellings(wanted)) for (const std::string_view all : lists) {
+        const auto start = "\n" + title + "\t";
         size_t at = all.starts_with(std::string_view(start).substr(1)) ? 0 : all.find(start);
         if (at == std::string_view::npos) continue;
         if (all[at] == '\n') ++at;
-        auto row = all.substr(at + wanted.size() + 1);
+        auto row = all.substr(at + title.size() + 1);
         row = row.substr(0, row.find('\n'));
         Names names;
         for (auto* one : {&names.front, &names.back, &names.spine, &names.medium}) {
@@ -182,6 +215,19 @@ bool saveCustom(const Game& game, const Scans& box, const std::filesystem::path&
     return ok;
 }
 
+// The wrap's three parts, cut once and kept beside it: writing them as PNG takes longer than reading everything else.
+static Scans wrapParts(const artwork_sources::Wrap& wrap) {
+    const auto part = [&](const wchar_t* name) { auto file = wrap.file; file.replace_extension(name); return file; };
+    const auto front = part(L".front.img"), back = part(L".back.img"), spine = part(L".spine.img");
+    if (!wrap.file.empty()) {
+        Scans kept{file_io::readBytes(front, picture_limit), file_io::readBytes(back, picture_limit), file_io::readBytes(spine, picture_limit), {}};
+        if (!kept.front.empty() && !kept.back.empty() && !kept.spine.empty()) return kept;
+    }
+    auto whole = cut(wrap.bytes, wrap.spine_share);
+    if (whole.any() && !wrap.file.empty()) { writeCachedImage(front, whole.front); writeCachedImage(back, whole.back); writeCachedImage(spine, whole.spine); }
+    return whole;
+}
+
 Scans cached(const Game& game, const std::filesystem::path& config_root) {
     if (auto custom = readCustom(game, config_root); custom.any()) return custom;
     Scans out;
@@ -202,7 +248,7 @@ Scans cached(const Game& game, const std::filesystem::path& config_root) {
     const auto no_net = [](const std::wstring&, const std::wstring&, size_t) -> HttpResponse { return {}; };
     const auto wrap = artwork_sources::gametdbWrap(game, context, no_net);
     if (wrap.bytes.empty()) return out;
-    auto whole = cut(wrap.bytes, wrap.spine_share);
+    auto whole = wrapParts(wrap);
     if (!whole.any()) return out;
     whole.medium = std::move(out.medium);
     return whole;
@@ -212,10 +258,7 @@ Scans lookup(const Game& game, const std::filesystem::path& config_root, const G
     Scans out;
     if (prepare(config_root, get))
         if (const auto names = find(game, config_root)) {
-            out.back = picture(names->back, config_root, get);
-            out.front = picture(names->front, config_root, get);
-            out.spine = picture(names->spine, config_root, get);
-            out.medium = picture(names->medium, config_root, get);
+            out = pictures(*names, config_root, get);
         }
     if (!out.back.empty()) return out;
     // Nobody's back there: the whole wrap from GameTDB (Nintendo's consoles).
@@ -224,7 +267,7 @@ Scans lookup(const Game& game, const std::filesystem::path& config_root, const G
     context.title = game.name;
     const auto wrap = artwork_sources::gametdbWrap(game, context, get);
     if (wrap.bytes.empty()) return out;
-    auto whole = cut(wrap.bytes, wrap.spine_share);
+    auto whole = wrapParts(wrap);
     if (!whole.any()) return out;
     whole.medium = std::move(out.medium);
     return whole;

@@ -10,6 +10,9 @@ public:
     bool create(bool passive, Dispatch dispatch);
     bool show(const RECT& rect, bool activate, const Activate& focus = SetForegroundWindow);
     void hide();
+    // The game under it keeps the focus (it would minimize itself without): shown, and clicked, without taking it.
+    void keepsFocus(bool elsewhere) { quiet_ = elsewhere; }
+    bool quiet() const { return quiet_; }
     HWND handle() const { return window_; }
     Renderer& renderer() { return renderer_; }
     void invalidate() { if (window_) InvalidateRect(window_, nullptr, FALSE); }
@@ -17,7 +20,7 @@ public:
 private:
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     HWND window_ = nullptr;
-    bool passive_ = false;
+    bool passive_ = false, quiet_ = false;
     Dispatch dispatch_;
     Renderer renderer_;
 };

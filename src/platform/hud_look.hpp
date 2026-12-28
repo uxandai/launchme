@@ -33,7 +33,6 @@ inline Look look(const AppSettings& settings) {
     case Level::off: return one;
     case Level::fps: one.pins = {"fps"}; one.strip = true; break;
     case Level::compact: one.pins = {"fps", "cpu", "gpu"}; one.low = one.strip = one.badges = true; break;
-    case Level::graph: one.pins = {"fps"}; one.frametime = one.spike = one.graph = one.badges = true; break;
     case Level::full:
         one.pins = {"fps", "cpu", "gpu", "ram", "vram"};
         one.low = one.frametime = one.spike = one.graph = one.loads = one.badges = true;

@@ -123,6 +123,17 @@ void Launcher::openGameCloseMenu() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// Zasilanie and the counter's options fade in; true while they do. Over a game the overlay asks for itself: nothing else
+// draws it again there, and the dialog would stay unseen until the next key.
+bool Launcher::tickPowerEntrance() {
+    const auto now = std::chrono::steady_clock::now();
+    if (power_menu_.has_value() != power_was_open_) {
+        power_was_open_ = power_menu_.has_value();
+        if (power_was_open_) power_opened_at_ = now;
+    }
+    return power_was_open_ && now - power_opened_at_ < std::chrono::duration<float>(power_entrance_seconds + 0.05f);
+}
+
 void Launcher::openHudMenu() {
     if (power_menu_) return;
     hud_menu_kind_ = MenuKind::hud;

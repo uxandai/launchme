@@ -53,7 +53,7 @@ int LauncherUiTest::interfacePack(HWND window) {
                                                std::tuple{CoverMessage::Kind::hero, L"library_hero.jpg", 620u, 200u}, std::tuple{CoverMessage::Kind::logo, L"logo.png", 200u, 80u}}) {
             if (kind == CoverMessage::Kind::logo && !real) continue;
             auto message = std::make_unique<CoverMessage>();
-            message->key = gameKey(game); message->kind = kind; message->generation = app.jobs_->generation.load(); message->bytes = *art(title.id, name, w, h);
+            message->key = gameKey(game); message->kind = kind; message->generation = app.jobs_->generation.load(); message->bytes = *art(title.id, name, w, kind == CoverMessage::Kind::cover && title.id == 1145360 ? 300u : h); // Hades has only a poster.
             app.onCover(std::move(message));
         }
     }
@@ -237,6 +237,57 @@ int LauncherUiTest::interfacePack(HWND window) {
                               item.section == Section::friends ? L"panel-friends.png" : item.section == Section::power ? L"panel-power.png" : item.section == Section::network ? L"panel-network.png" : nullptr;
         if (name && !capture(name)) return 29045;
     }
+    {   // Kontrolery: a card for each pad, its photo, and its buttons; disconnecting is asked first.
+        using drawer_page::Id;
+        const auto kept = app.connected_pads_;
+        const auto pad = [](const wchar_t* id, const wchar_t* name, devices::Picture picture, std::optional<int> battery, const wchar_t* address) {
+            devices::Controller one; one.id = id; one.name = name; one.picture = picture; one.battery = battery; one.bluetooth_id = address; one.bluetooth = *address;
+            one.connection = *address ? L"Bluetooth" : L"USB"; return one;
+        };
+        app.connected_pads_ = {pad(L"a", L"DualSense Wireless Controller", devices::Picture::dualsense, 80, L"aa")};
+        app.connected_pads_[0].player_index = 1; app.connected_pads_[0].led_color = 0x2D6BFF;
+        app.panelShow(Section::controllers); app.panel_.rail = -1; settle();
+        const auto cards = [&] { return std::count_if(app.drawer_page_.rows.begin(), app.drawer_page_.rows.end(), [](const auto& row) { return row.kind == drawer_page::Kind::pad; }); };
+        if (cards() != 1 || app.drawer_page_.rows[0].actions != std::vector{Id::pad_options, Id::pad_link} || app.drawer_page_.rows[0].player != 1 || app.drawer_page_.rows[0].value != 80) return 29090;
+        app.drawer_page_.focus = 0; app.drawerPageMove(1, 0);
+        if (app.drawer_page_.rows[0].chosen != 1 || !capture(L"panel-pads-one.png")) return 29091;
+        app.drawerPageAccept();
+        if (!app.drawer_page_.rows[0].danger || app.drawer_page_.rows[0].options[1] != L"Na pewno?" || !capture(L"panel-pads-sure.png")) return 29092;
+        app.drawerPageMove(-1, 0);
+        if (app.drawer_page_.rows[0].danger) return 29093; // Moved away: not asked any more.
+        app.connected_pads_.push_back(pad(L"b", L"Xbox Wireless Controller", devices::Picture::xbox, 35, L""));
+        app.panelShow(Section::controllers); app.panel_.rail = -1; settle();
+        if (cards() != 2 || !app.drawer_page_.rows[1].actions.empty() || !capture(L"panel-pads-two.png")) return 29094;
+        app.connected_pads_.push_back(pad(L"c", L"Nintendo Switch Pro Controller", devices::Picture::switch_pro, std::nullopt, L"cc"));
+        app.connected_pads_.push_back(pad(L"d", L"DUALSHOCK 4 Wireless Controller", devices::Picture::dualshock4, 10, L"dd"));
+        app.connected_pads_[3].connected = false;
+        app.panelShow(Section::controllers); app.panel_.rail = -1; settle();
+        if (cards() != 4 || !app.drawer_page_.rows[3].compact || app.drawer_page_.rows[3].options.back() != L"Połącz" || !capture(L"panel-pads-four.png")) return 29095;
+        if (drawer_page::Layout{app.drawer_page_, 0, 900}.maxScroll() > 0) return 29096;
+        app.connected_pads_ = kept;
+    }
+    {   // Muzyka: a large cover, the bar and the buttons; no list of tracks.
+        using drawer_page::Id;
+        const auto rows = [&] { std::vector<Id> ids; for (const auto& row : app.drawer_page_.rows) ids.push_back(row.id); return ids; };
+        app.panelShow(Section::music); app.panel_.rail = -1; settle();
+        if (rows() != std::vector{Id::player, Id::soundtrack} || !app.drawer_page_.rows[0].compact || !capture(L"panel-music-empty.png")) return 29100;
+        app.media_ = {};
+        app.media_.active = app.media_.playing = app.media_.can_play_pause = app.media_.can_next = app.media_.can_previous = true;
+        app.media_.title = L"Midnight City"; app.media_.artist = L"M83"; app.media_.app_name = L"Spotify";
+        app.media_.cover = std::make_shared<const std::vector<uint8_t>>(pngFixture(150, 640, 640));
+        app.drawerPageRepaint(); settle();
+        if (rows() != std::vector{Id::player, Id::soundtrack} || app.drawer_page_.rows[0].maximum != 3) return 29101; // Its volume is its own.
+        app.paint(); Sleep(120); app.paint();
+        if (!capture(L"panel-music-other-player.png")) return 29102;
+        app.media_ = {};
+        const auto kept = app.music_.session.current_album;
+        auto& album = app.music_.session.current_album;
+        album.id = "test"; album.title = L"Hades: Original Soundtrack"; album.tracks.resize(3);
+        app.drawerPageRepaint(); settle();
+        if (rows() != std::vector{Id::player, Id::music_volume, Id::soundtrack} || app.drawer_page_.rows[0].compact || app.drawer_page_.rows[0].maximum != 1 || app.drawer_page_.rows[0].chosen != 0 || !capture(L"panel-music-last.png")) return 29103;
+        album = kept;
+        app.drawerPageRepaint();
+    }
     // Left from the contents: the rail; Up and Down there change the section; Right goes back in.
     app.panelShow(Section::widgets); app.panel_.shortcut = 0;
     app.navigate(-1, true);
@@ -259,15 +310,22 @@ int LauncherUiTest::interfacePack(HWND window) {
     if (!capture(L"panel-game.png")) return 29052;
     app.navigate(-1, true); app.navigate(-1, true); // The rail, then the cards beyond it.
     if (app.panel_.recent < 0) return 29053;
-    app.navigate(1, true); settle();
-    if (!capture(L"panel-game-cards.png")) return 29054;
-    {   // Its Zamknij grę asks first, and anything else done takes the question back.
+    app.friendsMove(1); settle(); // One under another.
+    if (app.panel_.recent != 1 || !capture(L"panel-game-cards.png")) return 29054;
+    {   // Held, it asks whether to close the game; Back or moving on takes the question back.
         const auto running = app.game_sessions_.size();
-        app.panel_.recent_action = 1;
-        app.panelRecentRun(app.panel_.recent, 1);
+        if (!app.dashboardPress(2, true, 1000)) return 29056;
+        app.dashboardPollHold(1300);
+        if (!app.panel_.asked.empty() || app.panel_.press != 2) return 29056;
+        app.dashboardPollHold(1700);
+        if (!app.dashboardPress(2, false, 1800) || app.panel_.press) return 29056; // Let go: neither the game nor its end.
+        settle();
         if (app.panel_.asked.empty() || app.game_sessions_.size() != running || !capture(L"panel-game-asked.png")) return 29057;
+        app.back();
+        if (!app.panel_.asked.empty() || app.panel_.recent != 1) return 29058;
+        app.dashboardPress(2, true, 2000); app.dashboardPollHold(2700); app.dashboardPress(2, false, 2800);
         app.panelMove(0, -1);
-        if (!app.panel_.asked.empty() || app.panel_.recent_action != 0) return 29058;
+        if (!app.panel_.asked.empty() || app.panel_.recent != 0) return 29058;
     }
     {   // A limit for one game does not bring the forgotten global one back.
         const auto kept = app.settings_;
@@ -287,7 +345,8 @@ int LauncherUiTest::interfacePack(HWND window) {
     settle();
     {
         const auto tiles = app.dashboardLayout().items;
-        if (tiles.size() < 6 || tiles[0].id != "game" || tiles[0].size != widgets::Size::wide || tiles[1].id != "capture" || app.dashboard_tile_ != tiles[0].source) return 29071;
+        if (tiles.size() < 6 || tiles[0].id != "game" || tiles[0].size != widgets::Size::wide ||
+            std::any_of(tiles.begin(), tiles.end(), [](const auto& item) { return item.id == "capture"; }) || app.dashboardGameTools() != std::vector{drawer_page::Id::capture, drawer_page::Id::close} || app.dashboard_tile_ != tiles[0].source) return 29071;
         for (size_t i = 1; i < 4; ++i) if (tiles[i].size != widgets::Size::icon || tiles[i].box.top != tiles[1].box.top) return 29072;
         if (!capture(L"widgets-game.png")) return 29073;
         struct Recording final : clip_recorder::Recorder {
@@ -297,7 +356,21 @@ int LauncherUiTest::interfacePack(HWND window) {
         app.clips_.recorder = std::make_shared<Recording>(); // Klip beside the screenshot while the game is recorded.
         const auto with_clip = app.dashboardLayout().items;
         settle();
-        if (with_clip.size() != tiles.size() + 1 || with_clip[1].id != "capture" || with_clip[2].id != "clip" || with_clip[2].size != widgets::Size::icon || !capture(L"widgets-game-clip.png")) return 29080;
+        if (with_clip.size() != tiles.size() || app.dashboardGameTools() != std::vector{drawer_page::Id::capture, drawer_page::Id::clip, drawer_page::Id::close}) return 29080;
+        // Right walks along the buttons, then the tile is left as before; Left comes back to it.
+        app.dashboardMove(1, 0); app.dashboardMove(1, 0);
+        if (app.dashboard_tool_ != 1 || app.dashboard_tile_ != tiles[0].source || !capture(L"widgets-game-clip.png")) return 29081;
+        app.dashboardMove(-1, 0); app.dashboardMove(-1, 0);
+        if (app.dashboard_tool_ != -1 || app.dashboard_tile_ != tiles[0].source) return 29082;
+        app.dashboardMove(1, 0); app.dashboardMove(0, 1);
+        if (app.dashboard_tool_ != -1 || app.dashboard_tile_ == tiles[0].source) return 29083;
+        app.dashboard_tile_ = tiles[0].source;
+        // Placed by hand and shown, the widget is there as well; hidden, only the button.
+        app.settings_.widget_layout = {{"capture", widgets::Size::icon, true}};
+        if (app.dashboardLayout().find(static_cast<int>(friends_layout::dashboard::Tile::capture)) || app.dashboardGameTools().empty()) return 29084;
+        app.settings_.widget_layout = {{"capture", widgets::Size::icon, false}};
+        if (!app.dashboardLayout().find(static_cast<int>(friends_layout::dashboard::Tile::capture))) return 29085;
+        app.settings_.widget_layout.clear();
         app.clips_.recorder.reset();
         // Arranging keeps what is seen.
         const auto saved = app.settings_.widget_layout;
@@ -322,15 +395,11 @@ int LauncherUiTest::interfacePack(HWND window) {
     // ---- Settings -----------------------------------------------------------------------------------------
     app.showCategory(0); app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance)); app.buildSettingsRows();
-    if (!app.settingsOpen() || !app.revealSetting(settings_ui::Id::panel_mode)) return 29060;
-    settle();
-    if (!capture(L"settings-panel.png")) return 29061;
-    app.navigate(1, true); settle();
+    if (!app.settingsOpen()) return 29060;
+    app.settingsPicture(settings_ui::Id::panel_mode, 0); settle(); // Its cards are on the theme studio's page of the bar.
     if (!app.settings_.panel_combined) return 29062;
-    if (!app.revealSetting(settings_ui::Id::details_mode)) return 29063;
     app.settingsPicture(settings_ui::Id::details_mode, 1);
     if (!app.settings_.details_window || !capture(L"settings-details.png")) return 29064;
-    if (!app.revealSetting(settings_ui::Id::menu_dialog)) return 29069;
     app.settingsPicture(settings_ui::Id::menu_dialog, 2); settle();
     if (app.menuLook() != 2 || !capture(L"settings-menu.png")) return 29070;
     app.settingsPicture(settings_ui::Id::menu_dialog, 1);
@@ -344,9 +413,9 @@ int LauncherUiTest::interfacePack(HWND window) {
     app.settings_.settings_icons_top = false; app.settingsChanged();
     // The bottom hints stand on the picture; with the option off, on their glass pill.
     app.settings_state_.selectCategory(category); app.buildSettingsRows(); settle();
-    if (!app.settings_.hints_clean || !app.revealSetting(settings_ui::Id::hints_clean) || !capture(L"hints-clean.png")) return 29195;
-    app.settingsActivate(); settle();
-    if (app.settings_.hints_clean || !capture(L"hints-pill.png")) return 29196;
+    if (!app.settings_.hints_clean || !capture(L"hints-clean.png")) return 29195;
+    app.settings_.hints_clean = false; app.settingsChanged(); settle();
+    if (!capture(L"hints-pill.png")) return 29196;
     app.settings_.hints_clean = true; app.settingsChanged();
     app.settings_.glass_rgb = 0x2A6FB0; app.settings_.glass_rgb_level = 0.6f; app.settingsChanged();
     app.back(); app.back(); app.showCategory(0); settle();
@@ -373,6 +442,6 @@ int LauncherUiTest::interfacePack(HWND window) {
     if (app.isFavorite(wanted) == starred) return 29083;
     if (app.desktop_quick_.open) app.desktopQuickClose();
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance)); app.buildSettingsRows();
-    if (!app.revealSetting(settings_ui::Id::panel_mode) || !capture(L"window-settings-panel.png")) return 29084;
+    if (!app.revealSetting(settings_ui::Id::menu_dialog) || !capture(L"window-settings-menu.png")) return 29084;
     return 0;
 }

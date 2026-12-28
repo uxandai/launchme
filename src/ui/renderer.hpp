@@ -265,6 +265,8 @@ public:
     // pages (a few kept, the farthest from the newest let go).
     void setCaseFront(const std::string& key, ImageBytes pixels); // The real box's front (box_scans.hpp).
     void setCaseBack(const std::string& key, ImageBytes pixels);
+    // A scan given to it for that game is not a picture yet.
+    bool caseScansDecoding(const std::string& key) const;
     void setCaseSide(const std::string& key, ImageBytes pixels); // The spine's scan (box-2D-side).
     // Gablota: the card whose name is under a point, the button there (0 Graj, 1 "…"), and where a button stands.
     int showcaseRowAt(float x, float y) const;
@@ -358,13 +360,18 @@ public:
     // Recompy's screen (src/ui/recomps_renderer.cpp): the open game's cover, key art and logo.
     void resetRecompImages(size_t count) { recomp_images_.clear(); recomp_images_.resize(count); }
     void setRecompImage(size_t index, ImageBytes pixels);
-    void setInstallArt(const ImageBytes& pixels); // Null: none (yet).
+    void setInstallArt(const std::string& key, const ImageBytes& pixels, const ImageBytes& scan); // Null: none (yet). `scan`: the disc's real print.
     // Storage Manager game cover thumbnails (src/app/storage.cpp).
     void resetStorageCovers(size_t count) { storage_covers_.clear(); storage_covers_.resize(count); }
     void setStorageCover(size_t index, ImageBytes pixels);
     // Soundtrack Player album/game cover & backdrop slots (src/app/music_player.cpp).
     void resetMusicCovers(size_t count) { music_covers_.clear(); music_covers_.resize(count); }
     void setMusicCover(size_t index, ImageBytes pixels, CropFocus focus = {}, uint32_t short_edge = 512);
+    std::pair<ImageBytes, CropFocus> musicCover(int index) const { // Its picture as it came, for another renderer or a larger place.
+        if (index < 0 || static_cast<size_t>(index) >= music_covers_.size()) return {};
+        const auto& cover = music_covers_[static_cast<size_t>(index)];
+        return {cover.encoded(), cover.focus};
+    }
     bool hasMusicCover(size_t index) const { return index < music_covers_.size() && music_covers_[index].loaded(); }
     void setTileBackdrop(ImageBytes bytes);
     void setPlatformBadge(const std::wstring& platform, std::vector<uint8_t> pixels);
@@ -479,6 +486,7 @@ public:
     D2D1_COLOR_F buttonInkForTest(float focus) const { return buttonInk(focus); }
     int overlayAlphaForTest(int x, int y) const;
     std::pair<float, float> medalForTest() const { return {medal_spot_.x, medal_spot_.y}; }
+    bool scene_cache_for_test_ = false; // The page under a layer is kept at once (editorSceneReady); else always live in tests.
     std::optional<float> disc_side_for_test_; // Where the installer's disc is in its turning over (recomps_ui::discAngle).
     float discSideForTest() const { return download_motion_.side; }
     float medalRadiusForTest() const { return medal_spot_.reach / 1.7f; }
@@ -569,6 +577,7 @@ public:
     ID2D1Bitmap* heroLeavingBitmapForTest() const { return hero_leaving_.bitmap.Get(); }
     D2D1_COLOR_F platformTileFillForTest(const Game& game) const { return platformTileFill(game, 1); }
     HRESULT draw_result_for_test = S_OK;
+    int intros_for_test = 0; // Frames with nothing drawn but the start's logo or video.
     unsigned sharpened_for_test = 0; // Backgrounds sent through the sharpening shader, added up.
     float psfiveClockAdvanceForTest(const std::wstring& value) { return psfive_clock_font_ ? textAdvance(value, psfive_clock_font_.Get()) : 0; }
 #endif

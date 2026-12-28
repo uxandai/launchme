@@ -1,4 +1,4 @@
-// "Otwieraj kafle na ekranie głównym": a console's or a store's tile does not lead to the library but turns its own row
+// "Otwieraj kolekcje na ekranie głównym": a console's or a store's tile does not lead to the library but turns its own row
 // into that list: a Back tile, the games, and at the end the way to the whole library. The row's category lends its
 // place (its games are swapped and given back), so every layout draws it as any other row.
 #include "launcher.hpp"
@@ -26,9 +26,10 @@ std::vector<Game> Launcher::homeInsideGames(const Game& tile) const {
     std::stable_sort(games.begin(), games.end(), [](const Game& a, const Game& b) {
         return a.last_played != b.last_played ? a.last_played > b.last_played : a.installed && !b.installed;
     });
-    const size_t most = settings_.home_layout == AppSettings::HomeLayout::blades ? most_on_blade : most_games;
+    const bool showcase = settings_.home_layout == AppSettings::HomeLayout::showcase; // One game at a time: a long row costs nothing.
+    if (showcase) showcaseSort(games); // By date all of them, not the last played ones alone.
+    const size_t most = showcase || settings_.home_layout == AppSettings::HomeLayout::blades ? most_on_blade : most_games;
     if (games.size() > most) games.resize(most);
-    showcaseSort(games);
     return games;
 }
 

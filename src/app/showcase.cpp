@@ -99,6 +99,7 @@ void Launcher::showcaseContext(ViewContext& context) const {
     context.showcase_glide = showcase_glide_.valid ? showcase_glide_.value.value : static_cast<float>(selected_);
     context.showcase_focus = showcaseAction();
     const auto& game = cards_[selected_].game;
+    context.showcase_hold = settings_.showcase_across && settings_.input_hints && pad_input_ && pad_connected_ && isGame(game);
     context.showcase_action = isGame(game) ? actionLabel(game) : tr(L"Otwórz");
     auto& facts = context.showcase_facts;
     const auto add = [&](const std::wstring& value) { if (!value.empty()) facts += (facts.empty() ? L"" : L"  ·  ") + value; };
@@ -177,8 +178,8 @@ void Launcher::showcaseSort(std::vector<Game>& games) const {
     games = std::move(sorted);
 }
 
-void Launcher::showcaseOrderRows() {
+void Launcher::showcaseOrderRows(bool learn) {
     if (settings_.home_layout != AppSettings::HomeLayout::showcase) return;
-    if (game_index_) showcase_dates_ = game_index_->read([](const game_index::Index& index) { return index.releases(); });
-    for (auto& category : categories_) if (category.id != "recent") showcaseSort(category.games);
+    if (learn && game_index_) showcase_dates_ = game_index_->read([](const game_index::Index& index) { return index.releases(); });
+    for (auto& category : categories_) showcaseSort(category.games);
 }

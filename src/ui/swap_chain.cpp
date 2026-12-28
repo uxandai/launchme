@@ -104,7 +104,7 @@ bool SwapChainTarget::createComposition(ID2D1Factory* factory, HWND window, UINT
     description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
     description.SampleDesc = {1, 0};
     description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    description.BufferCount = 2;
+    description.BufferCount = 3; // Whole frames in turn (present), without waiting for a buffer.
     description.Scaling = DXGI_SCALING_STRETCH;
     description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     description.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
@@ -115,10 +115,15 @@ bool SwapChainTarget::createComposition(ID2D1Factory* factory, HWND window, UINT
             return false;
         }
     }
+    ComPtr<IDCompositionEffectGroup> effect;
     if (FAILED(create_dcomp(dxgi.Get(), IID_PPV_ARGS(dcomp_device_.GetAddressOf()))) ||
         FAILED(dcomp_device_->CreateTargetForHwnd(window, TRUE, dcomp_target_.GetAddressOf())) ||
         FAILED(dcomp_device_->CreateVisual(dcomp_visual_.GetAddressOf())) ||
         FAILED(dcomp_visual_->SetContent(swap_chain_.Get())) ||
+        // Not quite 1 (it still rounds to a full 255): a picture with an effect is always composed. Without one Windows may
+        // put it on a plane of its own over a full-screen game, where for a moment it loses what is solid in it.
+        FAILED(dcomp_device_->CreateEffectGroup(effect.GetAddressOf())) || FAILED(effect->SetOpacity(0.999f)) ||
+        FAILED(dcomp_visual_->SetEffect(effect.Get())) ||
         FAILED(dcomp_target_->SetRoot(dcomp_visual_.Get())) ||
         FAILED(dcomp_device_->Commit())) { reset(); return false; }
     composition_ = true;
@@ -205,7 +210,7 @@ HRESULT SwapChainTarget::present(bool immediate) {
         }
     }
 #endif
-    const HRESULT shown = swap_chain_->Present(immediate ? 0 : 1, !composition_ && immediate && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+    const HRESULT shown = swap_chain_->Present(immediate && !composition_ ? 0 : 1, !composition_ && immediate && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
     // Occluded (minimized, a locked screen) and the like are no failures: the next frame tries again.
     return shown == DXGI_ERROR_DEVICE_REMOVED || shown == DXGI_ERROR_DEVICE_RESET || shown == DXGI_ERROR_DEVICE_HUNG ? shown : S_OK;
 }

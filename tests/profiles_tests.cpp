@@ -110,7 +110,7 @@ int settings(const std::filesystem::path& root) {
     using settings_owner::Owner;
     // Every setting Launchme writes is on one of the two lists.
     AppSettings all;
-    all.fps_game_limits["steam:1"] = 60; all.fullscreen_told.insert("steam:1"); all.fullscreen_layers[L"C:\\Game.exe"] = L"~ DISABLEDXMAXIMIZEDWINDOWEDMODE"; all.companion_costumes["rin"] = "a"; all.companion_voice_ids["rin"] = "b"; all.companion_cities["rin"] = "c";
+    all.fps_game_limits["steam:1"] = 60; all.fullscreen_told.insert("steam:1"); all.overlay_keeps_focus.insert("steam:1"); all.fullscreen_layers[L"C:\\Game.exe"] = L"~ DISABLEDXMAXIMIZEDWINDOWEDMODE"; all.companion_costumes["rin"] = "a"; all.companion_voice_ids["rin"] = "b"; all.companion_cities["rin"] = "c";
     const auto path = root / L"settings.ini";
     CHECK(saveAppSettings(all, path));
     std::ifstream input(path, std::ios::binary);
