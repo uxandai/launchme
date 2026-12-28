@@ -173,9 +173,9 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
         return;
     }
     if (card.game.kind == GameKind::glance) {
-        // Glance: its glyph over an amber tint (the colour of its Metro tile).
+        // Glance: its glyph over a cool blue tint.
         if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {
-            brush(D2D1::ColorF(0.92f, 0.58f, 0.20f, 0.22f * transparency)); target_->FillGeometry(shape.Get(), solid_.Get());
+            brush(D2D1::ColorF(0.26f, 0.57f, 0.92f, 0.22f * transparency)); target_->FillGeometry(shape.Get(), solid_.Get());
         }
         drawGlanceGlyph(cx, cy, size * 0.36f, ink);
         return;

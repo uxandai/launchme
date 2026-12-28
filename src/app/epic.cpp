@@ -195,10 +195,9 @@ void Launcher::openEpicInstall(const Game& original) {
     dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
     if (!same || gog_install_ui_.game.epic_player != game.epic_player) {
         gog_install_ui_ = {}; gog_install_ui_.game = game;
-        PWSTR path = nullptr; std::filesystem::path root = userConfigDirectory();
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &path))) { root = path; CoTaskMemFree(path); }
         auto& request = gog_install_ui_.request; request.product = game.source_id;
-        request.install_directory = root / L"Games" / (L"Epic-" + text_encoding::wide(game.source_id));
+        request.install_directory = game.installed && game.install_directory.is_absolute() ? game.install_directory.get() :
+            storeInstallRoot(GameSource::epic) / amazon::folderName(game.name, game.source_id);
         request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
         gog_install_ui_.snapshot.product = game.source_id; gog_install_ui_.snapshot.state = gog::InstallState::ready;
         if constexpr (hostGameSystem() == GameSystem::mac) // The game's own macOS build first; without one Legendary takes Windows'.

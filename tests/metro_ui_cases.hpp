@@ -20,6 +20,10 @@ int LauncherUiTest::metro(HWND window) {
     const auto settle = [&] { for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); } };
     app.settings_.home_layout = AppSettings::HomeLayout::metro;
     // Metro's own lower-case tabs first; the "Pasek kategorii" strip (on by default) is checked below.
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.panel_combined = app.settings_.quick_bar_fold = false;
+    app.settings_.shelves_size = 100; // Poster geometry below uses a 1.0 scale.
+    app.settings_.metro_3d = false; // Flat pages first, perspective mode below.
     app.settings_.metro_category_tabs = false;
     // The store and console shortcuts' cells; Glance and Towarzyszka there: home_widgets_ui_cases.hpp.
     app.settings_.glance = app.settings_.companion = false;
@@ -114,7 +118,7 @@ int LauncherUiTest::metro(HWND window) {
     if (app.selected_ != page_one) return 2716;
     // The shortcut slides to its page; "Wszystkie" opens the category library and Back returns there.
     app.metroFocus(*find(0, Role::pc_platforms)); app.launch();
-    if (app.metro_page_ != *pcs_page || app.screen_ != ScreenMode::shelves) return 2717;
+    if (app.metro_page_ != *pcs_page || app.screen_ != ScreenMode::shelves) return 32717;
     app.metroFocus(app.metro_pages_[*action_page].begin); app.launch();
     if (app.screen_ != ScreenMode::library || app.library_category_ != "metro-0") return 2718;
     app.back();

@@ -57,7 +57,7 @@ bool Launcher::refreshPlaces(bool now) {
         if (place_shot_) tile.pictures = {place_shot_};
         requestPlaceShot();
     }
-    if (settings_.blades_glance && settings_.glance) {
+    if (settings_.blades_glance && !settings_.handheld_mode && settings_.glance) {
         const auto note = giveawayNote();
         add(Id::glance, L"Glance", note.empty() ? std::wstring(tr(L"Newsy i premiery")) : note, 0xE787);
     }

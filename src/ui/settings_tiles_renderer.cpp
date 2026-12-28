@@ -19,6 +19,13 @@ void Renderer::drawControllerPicture(devices::Picture picture, D2D1_RECT_F area)
     const float w = area.right - area.left, h = area.bottom - area.top;
     if (w < 4 || h < 4) return;
     if (picture == devices::Picture::none) picture = devices::Picture::generic;
+    const auto fallback = [&] {
+        // Every family has drawn art (a neutral pad for unknown devices); keep its 440 x 300 proportions.
+        const float aspect = 440.0f / 300.0f;
+        const float dw = std::min(w, h * aspect), dh = dw / aspect;
+        const float x = area.left + (w - dw) * 0.5f, y = area.top + (h - dh) * 0.5f;
+        drawControllerArt(picture, D2D1::RectF(x, y, x + dw, y + dh));
+    };
     const auto found = platform_badges_.find(L"controller:" + std::to_wstring(static_cast<int>(picture)));
     if (found != platform_badges_.end() && found->second.bitmap) {
         // The downloaded photo, trimmed to the pad itself.
@@ -29,14 +36,18 @@ void Renderer::drawControllerPicture(devices::Picture picture, D2D1_RECT_F area)
         if (sw <= 0 || sh <= 0) return;
         const float scale = std::min(w / sw, h / sh), iw = sw * scale, ih = sh * scale;
         const float x = area.left + (w - iw) * 0.5f, y = area.top + (h - ih) * 0.5f;
-        target_->DrawBitmap(found->second.bitmap.Get(), D2D1::RectF(x, y, x + iw, y + ih), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, source);
+        auto& photo = found->second;
+        if (photo.revealed == std::chrono::steady_clock::time_point{}) photo.revealed = std::chrono::steady_clock::now();
+        const float amount = moves() ? reveal(photo) : 1.f;
+        if (amount < 1.f) {
+            ui_animating_ = true;
+            const Moved out(*this, D2D1::IdentityMatrix(), 1.f - amount);
+            fallback();
+        }
+        target_->DrawBitmap(photo.bitmap.Get(), D2D1::RectF(x, y, x + iw, y + ih), amount, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, source);
         return;
     }
-    // Every family has drawn art (a neutral pad for unknown devices); keep its 440 x 300 proportions.
-    const float aspect = 440.0f / 300.0f;
-    const float dw = std::min(w, h * aspect), dh = dw / aspect;
-    const float x = area.left + (w - dw) * 0.5f, y = area.top + (h - dh) * 0.5f;
-    drawControllerArt(picture, D2D1::RectF(x, y, x + dw, y + dh));
+    fallback();
 }
 
 void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settings_ui::Row& row, int index, float scroll, bool focused) {
@@ -54,6 +65,12 @@ void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settin
     };
     const auto accent = uiAccent();
     const auto body = settings_body_font_.Get();
+    std::optional<Moved> gallery;
+    if (row.control == Control::pads && moves()) {
+        const float appear = smoothHover(0x706164735f726f77ull, count > 1);
+        if (count > 1 && appear < 1.f)
+            gallery.emplace(*this, D2D1::Matrix3x2F::Translation(0, 6 * (1 - appear)), .12f + .88f * appear);
+    }
     const int first = layout.firstTile(row.control, count, focus), end = std::min(count, first + layout.visibleTiles(row.control, count));
     for (int which = first; which < end; ++which) {
         const auto& tile = row.tiles[which];

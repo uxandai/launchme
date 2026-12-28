@@ -3,7 +3,7 @@
 // switches and sliders applied at once to the running launcher, Cofnij, and saving, loading and deleting looks.
 int LauncherUiTest::themeStudio(HWND window) {
     using namespace settings_ui;
-    Launcher app; app.hwnd_ = window;
+    Launcher app; app.settings_.panel_combined = false; app.settings_.home_top = AppSettings::HomeTop::categories; app.hwnd_ = window;
     app.boundary_feedback_ = [] {};
     if (!app.renderer_.initialize(window)) return 8100;
     const auto capture = [&](const wchar_t* name) {
@@ -94,7 +94,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     const auto has = [&](Id id) {
         return std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const Row& row) { return row.id == id; });
     };
-    if (!has(Id::theme_studio) || !has(Id::launch_tv_mode) || has(Id::font) || has(Id::tile_shape) || has(Id::tv_text) || has(Id::less_motion)) return 8101;
+    if (!has(Id::theme_studio) || !has(Id::launch_tv_mode) || has(Id::font) || has(Id::tile_shape) || !has(Id::tv_text) || !has(Id::less_motion)) return 8101;
     if (!capture(L"settings-interface-short.png")) return 8102;
     // The pictures of layouts stand in the theme's colours: the chosen one, the others in greys.
     {
@@ -109,6 +109,14 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.revealSetting(Id::theme_studio);
     app.settingsActivate();
     if (!app.themeStudioOpen() || app.topModal() != Launcher::Modal::theme_studio) return 8103;
+    if (app.theme_.current() != theme_ui::Tab::looks) return 27001;
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::audio));
+    if (find(Id::ui_sound) != 0 || find(Id::theme_music_file) < 0 ||
+        app.theme_.options.front().cards.front().label != tr(L"Brak") || !capture(L"theme-studio-sound.png")) return 27002;
+    for (auto tab : {theme_ui::Tab::tiles, theme_ui::Tab::backdrop, theme_ui::Tab::bar})
+        app.theme_.advanced[static_cast<int>(tab)] = true;
+    app.theme_.advanced[static_cast<int>(theme_ui::Tab::layout)] = true;
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
     if (!capture(L"theme-studio-layout.png")) return 8104;
     {
         if (find(Id::mist_top) < 0 || find(Id::mist_expand) >= 0 || app.cards_.size() < 3) return 10951;
@@ -159,10 +167,13 @@ int LauncherUiTest::themeStudio(HWND window) {
     // circle on the focused item; it goes away with the tab.
     {
         if (find(Id::quick_bar_audio) >= 0 || find(Id::screenshots_bar) >= 0) return 15609; // No longer under Układ.
-        app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
-        if (app.theme_.tab != 2 || app.theme_.tab + 1 != static_cast<int>(theme_ui::Tab::tiles)) return 15610;
+        app.theme_.advanced[static_cast<int>(theme_ui::Tab::bar)] = true;
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
+        if (app.theme_.current() != theme_ui::Tab::bar || app.theme_.tab - 1 != static_cast<int>(theme_ui::Tab::tiles)) return 15610;
+        for (int i = 0; i < 45; ++i) app.themeAnimate(.05f);
+        if (!capture(L"theme-studio-widget-panel.png")) return 27010;
         const int bar_row = find(Id::quick_bar_audio);
-        if (bar_row < 0 || find(Id::panel_mode) != 0 || find(Id::overlay_style) != 1 || find(Id::quick_bar_fold) != 2 || find(Id::quick_bar_store) != 3 || find(Id::quick_bar_widgets) < 0) return 15605;
+        if (bar_row < 0 || find(Id::panel_mode) != 0 || find(Id::overlay_style) != 1 || find(Id::quick_bar_fold) != 2 || find(Id::quick_bar_store) <= find(Id::theme_advanced) || find(Id::quick_bar_widgets) < 0) return 15605;
         app.theme_.row = bar_row;
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.themeBarItem() != quick_menu::bar_item::audio || app.theme_.bar_shown < 0.99f) return 15606;
@@ -209,12 +220,14 @@ int LauncherUiTest::themeStudio(HWND window) {
     key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); // Back to the shelves.
     if (app.settings_.home_layout != AppSettings::HomeLayout::shelves || find(Id::shelves_posters) < 0) return 8108;
     // A switch: Down to it, Enter flips it, Left and Right set it.
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::tiles));
     key(VK_DOWN); // The corners, square and round again.
     if (app.theme_.options[static_cast<size_t>(app.theme_.row)].id != Id::tv_corners) return 8109;
     key(VK_RIGHT);
     if (!app.settings_.tv_square) return 8109;
     key(VK_LEFT);
     if (app.settings_.tv_square) return 8109;
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
     key(VK_DOWN);
     // The top line: cards as well, and it applies at once.
     if (app.theme_.options[static_cast<size_t>(app.theme_.row)].id != Id::home_top) return 8349;
@@ -230,7 +243,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (toggled == Id::show_categories && app.settings_.show_categories == before) return 8110;
 
     // Tiles tab: LB/RB (PgUp/PgDn) change the tab; the shape cards and a slider apply at once.
-    key(VK_NEXT); key(VK_NEXT); key(VK_NEXT);
+    key(VK_NEXT); key(VK_NEXT);
     if (app.theme_.tab != static_cast<int>(theme_ui::Tab::tiles) || find(Id::tile_shape) < 0) return 8111;
     app.theme_.row = find(Id::tile_shape); app.theme_.card = app.theme_.options[static_cast<size_t>(app.theme_.row)].current;
     key(VK_RIGHT); key(VK_RIGHT);
@@ -246,7 +259,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (!capture(L"theme-studio-tiles.png")) return 8115;
 
     // Colours and fonts.
-    app.themeSetTab(static_cast<int>(theme_ui::Tab::colors));
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::backdrop));
     if (find(Id::ui_accent) < 0 || find(Id::button_color) < 0 || find(Id::accent) < 0) return 8116;
     app.theme_.row = find(Id::ui_accent); app.theme_.card = app.theme_.options[static_cast<size_t>(app.theme_.row)].current;
     key(VK_RIGHT);
@@ -258,7 +271,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     key(VK_RIGHT); key(VK_RIGHT);
     if (app.settings_.font_family != fonts[2]) return 8119;
     if (!capture(L"theme-studio-fonts.png")) return 8120;
-    app.themeSetTab(static_cast<int>(theme_ui::Tab::wallpaper));
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::backdrop));
     if (!capture(L"theme-studio-wallpaper.png")) return 8176;
     if (find(Id::glass) < 0 || find(Id::background_grid_style) < 0 || find(Id::wallpaper_pick) < 0) return 8121;
     if (find(Id::hide_home_game_background) < 0 || find(Id::hide_details_game_background) < 0) return 15727;
@@ -270,13 +283,13 @@ int LauncherUiTest::themeStudio(HWND window) {
     {
         const auto view = app.renderer_.viewport();
         const theme_ui::Layout tabs{view.width, view.height};
-        for (const auto id : {Id::hide_home_game_background, Id::wallpaper_tiles, Id::glass, Id::opacity}) {
+        for (const auto id : {Id::hide_home_game_background, Id::wallpaper_tiles, Id::glass}) {
             const int i = find(id);
             if (i < 0 || app.theme_.options[i].section.empty()) return 15734;
             app.theme_.row = i; app.themeEnsureVisible();
             const auto r = tabs.option(app.theme_.options, i, app.theme_.scroll);
             if (tabs.hit(app.theme_, r.left + 10, r.top - tabs.section_h / 2).kind != theme_ui::Hit::none) return 15735;
-            if (id == Id::opacity && !capture(L"theme-wallpaper-effects.png")) return 15736;
+            if (id == Id::glass && !capture(L"theme-wallpaper-effects.png")) return 15736;
         }
         app.theme_.scroll = app.theme_.shown_scroll = 0;
     }
@@ -286,7 +299,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (!capture(L"theme-studio-wallpaper.png")) return 8122;
     key(VK_RETURN); // Bin: the wallpaper goes.
     if (app.settings_.wallpaper != AppSettings::WallpaperKind::none || app.theme_.options[static_cast<size_t>(find(Id::wallpaper_pick))].trash) return 8142;
-    app.themeSetTab(static_cast<int>(theme_ui::Tab::other));
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::tiles));
     if (find(Id::panel_borders) < 0 || find(Id::search_art) < 0 || find(Id::search_look) < 0) return 8123;
     if (!capture(L"theme-studio-other.png")) return 8124;
 
@@ -298,7 +311,8 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (app.theme_.row != last || app.theme_.bar) return 8125;
     {
     app.themeSetTab(static_cast<int>(theme_ui::Tab::looks));
-    if (!app.theme_.bar || app.theme_.item != theme_ui::State::undo_item) return 8125;
+    if (!app.theme_.bar || app.theme_.item != theme_ui::State::first_saved) return 8125;
+    key(VK_UP);
     key(VK_RIGHT); key(VK_RETURN); // Zapisz wygląd…
     if (!app.theme_.naming || app.theme_.name.empty()) return 8126;
     for (int i = 0; i < 20; ++i) key(VK_BACK);
@@ -308,7 +322,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     // The ready-made looks come first, the saved one after them.
     const int ready = static_cast<int>(theme_preset::builtins().size());
     if (app.theme_.naming || app.theme_.builtins != ready || app.theme_.saved.size() != static_cast<size_t>(ready + 1) ||
-        app.theme_.saved[0] != L"Steam-ish" || app.theme_.saved.back() != L"Neon 1x" || app.theme_.active != ready) return 8128;
+        app.theme_.saved[0] != L"Launchme" || app.theme_.saved.back() != L"Neon 1x" || app.theme_.active != ready) return 8128;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::tiles)); // Tab change keeps the saved list.
     if (app.theme_.bar) return 8139;
     app.settings_.tile_shape = AppSettings::TileShape::rounded; app.settings_.font_family = L"Arial"; app.settingsChanged();
@@ -324,23 +338,23 @@ int LauncherUiTest::themeStudio(HWND window) {
 
     // Steam-ish: the default home with Steam's posters and its blue; Xbox-ish: Metro, square tiles, green.
     // A ready-made look stays (Delete only says so), and its name is not free for a saved one.
-    app.theme_.item = theme_ui::State::first_saved; app.theme_.bar = true;
+    app.theme_.item = theme_ui::State::first_saved + 2; app.theme_.bar = true;
     key(VK_RETURN);
     if (app.settings_.home_layout != AppSettings::HomeLayout::shelves || !app.settings_.shelves_steam || app.settings_.ui_accent_rgb != 0x1A9FFF ||
-        app.theme_.active != 0) return 8157;
+        app.theme_.active != 2) return 8157;
     if (!capture(L"theme-studio-ready-steam.png")) return 8158;
     key(VK_DELETE); key(VK_DELETE);
     if (app.theme_.delete_armed || app.theme_.saved.size() != static_cast<size_t>(ready) || app.theme_.status.empty()) return 8159;
     key(VK_DOWN); key(VK_RETURN);
     if (app.settings_.home_layout != AppSettings::HomeLayout::metro || app.settings_.tile_shape != AppSettings::TileShape::square ||
-        app.settings_.ui_accent_rgb != 0x107C10 || app.theme_.active != 1) return 8160;
+        app.settings_.ui_accent_rgb != 0x107C10 || app.theme_.active != 3) return 8160;
     if (!capture(L"theme-studio-ready-xbox.png")) return 8161;
     // PS3-ish: the XMB with landscape icons; Switch-ish: Snitch with the dock in colour.
     key(VK_DOWN); key(VK_DOWN); key(VK_RETURN);
-    if (app.settings_.home_layout != AppSettings::HomeLayout::xmb || !app.settings_.xmb_landscape || app.theme_.active != 3) return 8171;
+    if (app.settings_.home_layout != AppSettings::HomeLayout::xmb || !app.settings_.xmb_landscape || app.theme_.active != 5) return 8171;
     if (!capture(L"theme-studio-ready-ps3.png")) return 8172;
     key(VK_DOWN); key(VK_RETURN);
-    if (app.settings_.home_layout != AppSettings::HomeLayout::snitch || !app.settings_.snitch_colour_icons || app.theme_.active != 4) return 8173;
+    if (app.settings_.home_layout != AppSettings::HomeLayout::snitch || !app.settings_.snitch_colour_icons || app.theme_.active != 6) return 8173;
     if (!capture(L"theme-studio-ready-switch.png")) return 8174;
     app.settings_.ui_accent_rgb = 0xE60012; app.settingsChanged(); // Its accent changed: no look matches; saved under a name of its own.
     app.themeRefreshActive();
@@ -374,11 +388,11 @@ int LauncherUiTest::themeStudio(HWND window) {
     {
         const auto before = app.settings_;
         auto row = app.readyLookRow();
-        if (row.id != Id::ready_look || row.choices.size() < 4 || row.choice != 0 || row.choices[1].label != L"Steam-ish") return 8167;
-        app.settings_state_.choice = 3; // PS5-ish.
+        if (row.id != Id::ready_look || row.choices.size() < 4 || row.choice != 0 || row.choices[1].label != L"Launchme") return 8167;
+        app.settings_state_.choice = 2; // PS5-ish.
         if (!app.readyLookChoose(row)) return 8168;
         if (app.settings_.home_layout != AppSettings::HomeLayout::psfive || loadAppSettings().home_layout != AppSettings::HomeLayout::psfive ||
-            app.readyLookRow().choice != 3) return 8169;
+            app.readyLookRow().choice != 2) return 8169;
         app.themeApplyLook(before); app.saveSettings();
         if (app.readyLookRow().choice != 0) return 8170;
     }
@@ -397,6 +411,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     const auto close = layout.close();
     app.themeStudioClick((close.left + close.right) * 0.5f, (close.top + close.bottom) * 0.5f);
     if (app.themeStudioOpen()) return 8138;
+    app.settings_.quick_bar_fold = false;
     // ... and on the home the pointer finds the glass bar's icons where they are drawn.
     if (app.topModal() == Launcher::Modal::none) {
         app.settings_.overlay_style = AppSettings::OverlayStyle::glass;

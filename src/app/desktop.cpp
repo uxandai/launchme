@@ -69,7 +69,8 @@ desktop_ui::Layout Launcher::desktopLayout() const {
     layout.narrow = desktop_narrow_anim_;
     layout.pane_width = static_cast<float>(settings_.desktop_pane);
     layout.favorite = favoritesShown();
-    layout.versions = selected_ < cards_.size() && versions_.find(cards_[selected_].game) != nullptr; // Zmień wersję beside Graj.
+    const auto* copies = selected_ < cards_.size() ? versions_.find(cards_[selected_].game) : nullptr;
+    layout.versions = copies && copies->size() > 1; // Zmień wersję beside Graj.
     layout.pane_open = desktopPaneShown();
     layout.pane_t = desktop_pane_anim_;
     layout.pane_leaving = !desktopPaneOpen();

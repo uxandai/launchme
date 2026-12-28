@@ -108,6 +108,7 @@ private:
     void gamePowerEnded(const std::string& key);
     uint32_t themeBarItem() const;
     bool themeOverlayFocused() const;
+    bool themePanelFocused() const;
     void dashboardStick(int16_t ry, uint64_t now);
     void mediaCommand(media_session::Command command);
     void openDiscord();
@@ -208,6 +209,10 @@ private:
     uint64_t completedInstallRank(const Game& game) const;
     void pollGog();
     void openGogInstall(const Game& game);
+    std::filesystem::path defaultStoreInstallRoot(GameSource source) const;
+    std::filesystem::path storeInstallRoot(GameSource source) const;
+    std::filesystem::path* storeInstallFolderSetting(GameSource source);
+    const std::filesystem::path* storeInstallFolderSetting(GameSource source) const;
     // Steam in Launchme's hands (src/app/steam_install.cpp): the install dialog picks the library
     // (gog_install_ui_ with `steam`), Play on another remembered account's game switches Steam to it.
     bool steamInstallDialogWanted(const Game& game) const;
@@ -1089,12 +1094,26 @@ private:
     // their tiles) is indexed when the search opens; the page lists the ones that match the typed words.
     struct SettingsHit {
         int category = 0;
+        int studio_tab = -1;
+        settings_ui::Id studio_row = settings_ui::Id::theme_studio;
+        std::optional<GameSource> platform;
         std::vector<settings_ui::Page> path; // The tiles opened on the way.
         settings_ui::Id id = settings_ui::Id::font;
         std::string key, plugin_setting;
         std::wstring title, description, where, value;
     };
     std::vector<SettingsHit> settings_hits_;
+    struct SettingsSearchReturn {
+        settings_ui::State state;
+        std::wstring query;
+        SettingsHit hit;
+        float scroll;
+        size_t caret;
+        bool desktop, expanded, bnet;
+        std::string destination;
+    };
+    std::optional<SettingsSearchReturn> settings_search_return_;
+    bool restoreSettingsSearch();
     // Szukaj in the TV mode (src/app/finder.cpp).
     finder::Layout finderLayout() const;
     float finderAspect() const; // Of the games' pictures.

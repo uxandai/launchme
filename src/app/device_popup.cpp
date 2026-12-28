@@ -1,9 +1,11 @@
+#include "../ui/snitch_layout.hpp"
 // Kontrolery and Dźwięk on the bar as a compact menu over the button (Dostosuj wygląd → Pasek dolny / Nakładka →
 // Menu kontrolerów i dźwięku: Kompaktowe), on the home's bar and on the Guide overlay's over a game, which then
 // stays in front: the volume, mute and the output; the pads with their pictures, Połącz / Rozłącz and pairing. The
 // pad, the keyboard and the mouse all drive it; its last row opens the full-screen panel. Geometry and rows:
 // src/ui/device_popup.hpp; drawing: src/ui/device_popup_renderer.cpp.
 #include "launcher.hpp"
+#include "handheld_pad.hpp"
 #include "../model/bridged_controllers.hpp"
 #include "../ui/quick_menu.hpp"
 
@@ -21,7 +23,8 @@ device_popup::Layout Launcher::devicePopupLayout() const {
     const bool glass = overlayGlass() && (overlay || !desktop_mode_);
     if (overlay)
         return {view.width, quick_menu::guideCenter(view.width, overlay_selected_, glass), device_popup::bottom(view.height, overlay_motion_.bar, true, glass)};
-    return {view.width, quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask(), glass),
+    return {view.width, snitchActive() ? snitch_layout::dockX(view.width, quick_selected_, quick_menu::store_slots, settings_.screenshots_bar, quickBarMask()) :
+        quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask(), glass),
             device_popup::bottom(view.height, quick_progress_, false, glass)};
 }
 
@@ -65,6 +68,7 @@ void Launcher::pollDevicePopup() {
     auto snapshot = device_service_->snapshot();
     if (state.panel == devices::Panel::audio && snapshot.revision && snapshot.revision == state.data.revision) return;
     controller_input_.enrich(snapshot.controllers);
+    launcher_state::handheldPad(snapshot.controllers, settings_.handheld_mode);
     devices::mergeBridgedControllers(snapshot.controllers, dualsense_.attached);
     devices::assignDualSenseVisuals(snapshot.controllers, settings_.dualsense_colors);
     auto& incoming = snapshot.audio[0];

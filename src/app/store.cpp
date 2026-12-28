@@ -155,7 +155,7 @@ Game Launcher::installedCatalogGame(const Game& game) const {
 // catalog entries can resolve to another game, so the rest are used in place, not copied.
 std::wstring Launcher::actionLabel(const Game& game) const {
     if (launcherTile(game)) return tr(L"Otwórz");
-    if (appEntry(game)) return game.installed ? tr(L"Otwórz") : missingFileLabel(game);
+    if (appEntry(game)) return game.installed ? (psfiveActive() ? tr(L"Odtwórz") : tr(L"Otwórz")) : missingFileLabel(game);
     if (game.source == GameSource::gacha && !game.installed) {
         if (const auto* title = gacha::find(game.source_id); title && title->coming) return tr(L"Strona gry"); // Not out yet.
         return game.install_action->target.starts_with(L"https://") ? tr(L"Pobierz klienta") : tr(L"Instaluj w kliencie");

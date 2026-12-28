@@ -199,6 +199,8 @@ int LauncherUiTest::settingsDevices(HWND window) {
         card.size = i == app.selected_ ? 330.0f : 165.0f; card.x = 57.0f + i * 185.0f; card.y = 735.0f - card.size; card.opacity = 1;
     }
     if (!capture(L"home-hints-xbox.png")) return 3233;
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.panel_combined = false;
     app.openQuick();
     app.inputHints(context);
     if (!context.hints.empty()) return 3234; // The bottom bar must not overlap a second set of prompts.
@@ -209,7 +211,7 @@ int LauncherUiTest::settingsDevices(HWND window) {
     app.settings_state_.selectCategory(static_cast<int>(Category::audio)); app.buildSettingsRows();
     app.openSettingsPage(Page::sounds);
     const int set_row = find(Id::ui_sound);
-    if (set_row < 0 || app.settings_rows_[static_cast<size_t>(set_row)].choices.size() != ui_sounds.size() ||
+    if (set_row < 0 || app.settings_rows_[static_cast<size_t>(set_row)].choices.size() != ui_sound_choices.size() ||
         find(Id::ui_volume) < 0 || find(Id::ui_muted) < 0 || find(Id::ui_sound_moves) < 0 || find(Id::ui_sound_menus) < 0 ||
         find(Id::ui_sound_launch) < 0 || find(Id::toast_sound) < 0 || find(Id::boot_sound) < 0 ||
         app.settings_rows_[static_cast<size_t>(find(Id::toast_sound))].control != Control::toggle) return 3250;
@@ -227,10 +229,10 @@ int LauncherUiTest::settingsDevices(HWND window) {
     select(find(Id::toast_sound)); app.settingsActivate();
     if (app.settings_.toast_sound == toast_before) return 3256;
     // Brak: silence, notifications included; the set's other rows go, the start sound stays.
-    select(set_row); app.settingsActivate(); app.settings_state_.choice = ui_sound_none; app.settingsActivate();
+    select(set_row); app.settingsActivate(); app.settings_state_.choice = 0; app.settingsActivate();
     if (app.settings_.ui_sound != ui_sound_none || app.audio_.ui_.on || find(Id::ui_volume) >= 0 || find(Id::toast_sound) >= 0 ||
         find(Id::boot_sound) < 0) return 3257;
-    select(find(Id::ui_sound)); app.settingsActivate(); app.settings_state_.choice = 0; app.settingsActivate();
+    select(find(Id::ui_sound)); app.settingsActivate(); app.settings_state_.choice = 1; app.settingsActivate();
     if (app.settings_.ui_sound != 0 || !app.audio_.ui_.on || find(Id::ui_volume) < 0) return 3258;
 
     // Custom sets (<config>/sounds/<name>, sound_packs.hpp): a folder with focus is listed after the built-in
@@ -246,10 +248,10 @@ int LauncherUiTest::settingsDevices(HWND window) {
     app.buildSettingsRows();
     {
         const int row = find(Id::ui_sound);
-        if (row < 0 || app.settings_rows_[static_cast<size_t>(row)].choices.size() != ui_sounds.size() + 1 ||
+        if (row < 0 || app.settings_rows_[static_cast<size_t>(row)].choices.size() != ui_sound_choices.size() + 1 ||
             app.settings_rows_[static_cast<size_t>(row)].choices.back().label != L"Arcade" || find(Id::ui_sound_packs) != row + 1) return 3259;
         { std::lock_guard lock(app.music_jobs_->mutex); app.music_jobs_->cues.clear(); }
-        select(row); app.settingsActivate(); app.settings_state_.choice = static_cast<int>(ui_sounds.size()); app.settingsActivate();
+        select(row); app.settingsActivate(); app.settings_state_.choice = static_cast<int>(ui_sound_choices.size()); app.settingsActivate();
         if (app.settings_.ui_sound_pack != L"Arcade" || app.settings_.ui_sound != 0 || !app.audio_.ui_.on ||
             app.settings_rows_[static_cast<size_t>(find(Id::ui_sound))].value != L"Arcade") return 3260;
         std::lock_guard lock(app.music_jobs_->mutex);
@@ -281,9 +283,9 @@ int LauncherUiTest::settingsDevices(HWND window) {
     // A set whose folder went away: the built-in set plays and the list shows it.
     std::filesystem::remove_all(sounds / L"Arcade", fs_error);
     app.buildSettingsRows();
-    if (app.settings_rows_[static_cast<size_t>(find(Id::ui_sound))].choice != 0 ||
-        app.settings_rows_[static_cast<size_t>(find(Id::ui_sound))].choices.size() != ui_sounds.size()) return 3267;
-    select(find(Id::ui_sound)); app.settingsActivate(); app.settings_state_.choice = 0; app.settingsActivate();
+    if (app.settings_rows_[static_cast<size_t>(find(Id::ui_sound))].choice != 1 ||
+        app.settings_rows_[static_cast<size_t>(find(Id::ui_sound))].choices.size() != ui_sound_choices.size()) return 3267;
+    select(find(Id::ui_sound)); app.settingsActivate(); app.settings_state_.choice = 1; app.settingsActivate();
     if (!app.settings_.ui_sound_pack.empty()) return 3268;
     std::filesystem::remove_all(sounds, fs_error);
     return 0;

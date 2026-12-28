@@ -2,7 +2,7 @@
 // shelf in place of its background, with the music ducked: emulated games their ES-DE video, else
 // ScreenScraper's; Steam games (steam_trailers) their store trailer, PC games from other stores
 // the Steam trailer of the same game (steam_app_match.hpp), and Switch / Switch 2 games their
-// nintendo.com trailer before ScreenScraper and Steam. Moving on, a menu, a launch,
+// nintendo.com trailer before ScreenScraper and Steam. Moving on, a launch,
 // the screensaver or losing the foreground stops it at once.
 #include "launcher.hpp"
 #include "../artwork/esde_art.hpp"
@@ -33,8 +33,8 @@ const Game* Launcher::videoCandidate() const {
     const bool search = screen_ == ScreenMode::search && !desktop_mode_;
     if (screen_ != ScreenMode::shelves && screen_ != ScreenMode::platform_games && screen_ != ScreenMode::details && !library && !search) return nullptr;
     // The desktop window: in its pane's picture, while nothing covers the library.
-    if (desktop_mode_ && (screen_ != ScreenMode::shelves || desktop_menu_)) return nullptr;
-    if (menu_open_ || cards_.empty() || IsIconic(hwnd_) || GetForegroundWindow() != hwnd_) return nullptr;
+    if (desktop_mode_ && screen_ != ScreenMode::shelves) return nullptr;
+    if (cards_.empty() || IsIconic(hwnd_) || GetForegroundWindow() != hwnd_) return nullptr;
     const auto& game = cards_[screen_ == ScreenMode::details ? 0 : std::min(selected_, cards_.size() - 1)].game;
     if (settings_.steam_trailers && nintendoSwitchTrailer(game)) return &game;
     if (settings_.game_videos && game.kind == GameKind::nonsteam && game.platform != L"PC" && game.app_id) return &game;

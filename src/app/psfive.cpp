@@ -20,7 +20,7 @@ bool Launcher::psfiveActive() const {
     return settings_.home_layout == AppSettings::HomeLayout::psfive && screen_ == ScreenMode::shelves && !desktop_mode_;
 }
 
-float Launcher::psfiveScale() const { return psfive_layout::sizeScale(static_cast<int>(settings_.psfive_size)); }
+float Launcher::psfiveScale() const { return psfive_layout::sizeScale(static_cast<int>(settings_.psfive_size)) * (settings_.handheld_mode ? 0.80f : 1.0f); }
 
 bool Launcher::psfiveTopAvailable() const {
     return psfiveActive() && !pending_launch_ && !friends_open_ && !quick_open_ && !menu_open_ && !keyboard_.open &&
@@ -153,7 +153,7 @@ bool Launcher::psfiveAccept() {
 
 bool Launcher::psfiveOpensDetails() const {
     return settings_.accept_action == AppSettings::AcceptAction::details && selected_ < cards_.size() &&
-           isGame(cards_[selected_].game) && cards_[selected_].game.kind != GameKind::catalog;
+           isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game) && cards_[selected_].game.kind != GameKind::catalog;
 }
 
 void Launcher::psfiveActivate() {
@@ -197,7 +197,7 @@ void Launcher::psfiveVertical(int amount) {
     if (psfiveDetailsShown()) { psfiveDetailsVertical(amount); return; } // The details under the row (psfive_details.cpp).
     // Opcje układu → Szczegóły pod rzędem: Down from the buttons scrolls to the game's details and
     // the menu (quick bar) comes from above the tabs; without it the menu is under the buttons.
-    const bool details = settings_.psfive_details;
+    const bool details = settings_.psfive_details && selected_ < cards_.size() && !appEntry(cards_[selected_].game);
     if (psfiveTopFocused()) { // The top bar: Down back to the row.
         if (amount > 0) {
             if (!psfiveStrip() && psfive_top_ == static_cast<int>(psfiveVisibleTabs()) && psfive_top_ < psfiveTabCount()) openCategoryMenu();
@@ -246,7 +246,7 @@ void Launcher::psfiveClickCard(size_t index, bool double_click) {
     // once; with "Szczegóły" a click focuses it and goes down to "Graj", and a double click opens
     // its details.
     if (!psfiveButtons()) return;
-    if (settings_.accept_action == AppSettings::AcceptAction::launch) {
+    if (appEntry(game) || settings_.accept_action == AppSettings::AcceptAction::launch) {
         if (!moved || double_click) {
             if (!actionEnabled(game)) { navigationBoundary(); return; }
             launch();

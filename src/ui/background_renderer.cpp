@@ -217,14 +217,20 @@ float Renderer::stepCinematicFade(ID2D1Bitmap* candidate) {
         if (t < 1 && candidate && candidate == cinematic_previous_hero_.Get()) {
             // Back to the picture fading out: the cross-fade runs backwards from where it is.
             std::swap(cinematic_hero_, cinematic_previous_hero_);
+            std::swap(cinematic_focus_, cinematic_previous_focus_);
             cinematic_changed_ = now - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>((1 - t) * cinematic_fade_seconds));
         } else if (t < 1 || detail_ < 0.30f) cinematic_waiting_ = t < 1 && detail_ >= 0.30f; // Held: the fade under way or a passing focus.
         else {
             cinematic_previous_hero_ = cinematic_hero_;
+            cinematic_previous_focus_ = cinematic_focus_;
             cinematic_hero_ = candidate;
             cinematic_changed_ = now;
         }
     }
+    // Keep each bitmap paired with its own crop while the selection moves ahead of the fade.
+    if (candidate == cinematic_hero_.Get())
+        cinematic_focus_ = candidate && selected_ < heroes_.size() && candidate == heroes_[selected_].bitmap.Get()
+            ? heroes_[selected_].focus : CropFocus{};
     const float fade = smoothFade(progress());
     if (fade >= 1) cinematic_previous_hero_.Reset();
     return fade;
@@ -324,9 +330,8 @@ void Renderer::drawBackground() {
         auto* candidate = selected_ < heroes_.size() ? heroes_[selected_].bitmap.Get() : nullptr;
         const float fade = stepCinematicFade(candidate);
         // Kinowy plays the video in its focused tile (drawRectangularCard): the wallpaper stays.
-        const CropFocus focus = candidate == cinematic_hero_.Get() && selected_ < heroes_.size() ? heroes_[selected_].focus : CropFocus{};
         const float level = artworkOpacity(0.85f);
-        drawWallpapers({cinematic_previous_hero_.Get(), level * (1 - fade)}, {cinematic_hero_.Get(), level * fade, focus});
+        drawWallpapers({cinematic_previous_hero_.Get(), level * (1 - fade), cinematic_previous_focus_}, {cinematic_hero_.Get(), level * fade, cinematic_focus_});
         lightVeil(selected_ < heroes_.size() ? heroes_[selected_].brightness : 0.35f, candidate ? level : 0.0f, 0.66f * std::lerp(0.8f, 1.0f, artworkShade()));
     } else if (cards_ && !cards_->empty()) {
         const Cover* slot = tile_backdrop_.bitmap ? &tile_backdrop_ : selected_ < heroes_.size() ? &heroes_[selected_] : nullptr;

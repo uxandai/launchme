@@ -242,7 +242,7 @@ constexpr float top = 35, height = 40, hint_room = 64, left = 72 + hint_room;
 // The Filtry button beside the tabs (library_ui::Layout::filters): narrower on a small canvas
 // (Tryb handhelda), so the three tabs keep room for their names.
 inline float filtersWidth(float width) { return width < 1560.0f ? std::clamp(width * 0.145f, 168.0f, 224.0f) : std::clamp(width * 0.19f, 230.0f, 300.0f); }
-inline float right(float width) { return width - 204 - filtersWidth(width) - hint_room; }
+inline float right(float width) { return width - 168 - filtersWidth(width) - hint_room; }
 inline float slot(float width) { return std::clamp((right(width) - left) / 3, 190.0f, 320.0f); } // Between tab centres.
 inline float center(float width) { return left + 1.5f * slot(width); }
 inline float focusOffset(float current) { return std::clamp(current, 0.0f, 1.0f) - 1; }

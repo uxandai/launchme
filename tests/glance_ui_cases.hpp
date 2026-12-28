@@ -1,7 +1,7 @@
 #include <xinput.h>
 
 int LauncherUiTest::glanceHub(HWND window, bool live) {
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false; app.settings_.panel_combined = false;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     app.browse_ = [](const std::wstring& url) { dispatched.push_back(url); };
     app.overlay_backend_.foreground = [window] { return window; };
@@ -226,9 +226,9 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
     app.quick_open_ = true; pad.buttons = pad_right_trigger; app.controller(pad);
     if (app.glanceOpen()) return 6021;
     app.quick_open_ = false;
-    app.openSettings(); app.settings_state_.category = static_cast<int>(settings_ui::Category::system); app.buildSettingsRows();
+    app.openSettings(); app.settings_state_.category = static_cast<int>(settings_ui::Category::system); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::system_features);
     const auto row = std::find_if(app.settings_rows_.begin(),app.settings_rows_.end(),[](const auto& r) { return r.id==settings_ui::Id::glance; });
-    if (row == app.settings_rows_.end() || row->section != tr(L"Funkcje")) return 6022; // System → Funkcje, first of its section.
+    if (row == app.settings_rows_.end() || !app.settings_state_.at(settings_ui::Page::system_features)) return 6022; // System → Funkcje, first of its section.
     app.settings_state_.options = true; app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(row-app.settings_rows_.begin());
     app.settingsActivate(); app.saveSettings();
     if (app.settings_.glance || loadAppSettings().glance) return 6023;

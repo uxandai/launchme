@@ -112,7 +112,7 @@ void Launcher::rebuildMetro(bool preserve_background) {
             tile.name = companion::name(companionLook());
             middle.emplace_back(std::move(tile), Role::companion);
         }
-        if (settings_.glance) {
+        if (!settings_.handheld_mode && settings_.glance) {
             Game tile;
             tile.kind = GameKind::glance;
             tile.name = L"Glance";

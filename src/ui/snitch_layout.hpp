@@ -17,8 +17,13 @@ inline float dockY(float height) { return height * 0.85f; }
 inline float dockScale(float width, int plugins, bool screenshots = true, uint32_t mask = quick_menu::bar_item::all) {
     return std::min(0.82f, (width - 128) / (quick_menu::count(plugins, false, screenshots, mask) * quick_menu::step));
 }
+inline float dockCenter(float width, int index, int plugins, bool screenshots, uint32_t mask) {
+    // This dock already scales both icons and spacing. Applying compact bar spacing again overlaps hits.
+    const int count = quick_menu::count(plugins, false, screenshots, mask);
+    return width * 0.5f + (index - (count - 1) * 0.5f) * quick_menu::step;
+}
 inline float dockX(float width, int index, int plugins, bool screenshots = true, uint32_t mask = quick_menu::bar_item::all) {
-    return width * 0.5f + (quick_menu::center(width, index, plugins, false, screenshots, mask) - width * 0.5f) * dockScale(width, plugins, screenshots, mask);
+    return width * 0.5f + (dockCenter(width, index, plugins, screenshots, mask) - width * 0.5f) * dockScale(width, plugins, screenshots, mask);
 }
 inline int hitDock(float width, float height, float x, float y, int plugins, bool screenshots = true, uint32_t mask = quick_menu::bar_item::all) {
     const float scale = dockScale(width, plugins, screenshots, mask), radius = 44 * scale;

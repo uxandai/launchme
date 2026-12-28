@@ -35,6 +35,8 @@ struct ProfilesState {
         std::wstring message;
         std::function<void()> approved; // An administrator's PIN is asked for this instead of a person.
         float alpha = 0, time = 0;
+        int pressed_key = -1;
+        float key_flash = 0;
         float ring_x = 0, ring_y = 0;
         bool ring_valid = false, ring_pin = false;
         std::vector<float> person_focus;

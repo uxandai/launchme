@@ -376,12 +376,15 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                      !(GetKeyState(VK_MENU) & 0x8000) && !app->desktopMode() && !app->searching() &&
                      !app->libraryTypeAhead() && !app->editingSecret() && !app->editingArtworkSearch() &&
                      !app->companionOpen() && app->trailerFullscreenSupported()) {
+                app->swallowNextChar();
                 if (app->trailerFullscreenReady()) app->openTrailerFullscreen();
             }
             else if (wparam == 'N' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
                      !(GetKeyState(VK_MENU) & 0x8000) && !app->desktopMode() && app->topModal() == Launcher::Modal::none &&
-                     !app->searching() && !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen())
+                     !app->searching() && !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen()) {
+                app->swallowNextChar();
                 app->toggleNotificationCenter();
+            }
             else if (wparam == 'Z' && !(lparam & (1LL << 30)) && (GetKeyState(VK_CONTROL) & 0x8000)) app->undoLast();
             else if ((app->editingSecret() || app->editingArtworkSearch()) && wparam == 'V' && (GetKeyState(VK_CONTROL) & 0x8000)) app->pasteSecret();
             else if ((app->editingSecret() || app->editingArtworkSearch()) && wparam == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) app->selectSecret();
@@ -394,6 +397,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             // A/D double as Left/Right, except where letters are text (search fields, and the
             // library screen, where typing opens its search).
             else if (wparam == VK_LEFT || (wparam == 'A' && !app->searching() && !app->artworkOpen() && !app->libraryTypeAhead() && !app->editingSecret())) {
+                if (wparam == 'A') app->swallowNextChar();
                 if (app->friendsOpen()) app->navigate(-1);
                 else if (app->mainTabsFocused()) app->mainTabMove(-1);
                 else if (app->settingsOpen()) app->settingsAdjust(-1);
@@ -402,6 +406,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 else app->navigate(-1);
             }
             else if (wparam == VK_RIGHT || (wparam == 'D' && !app->searching() && !app->artworkOpen() && !app->libraryTypeAhead() && !app->editingSecret())) {
+                if (wparam == 'D') app->swallowNextChar();
                 if (app->friendsOpen()) app->navigate(1);
                 else if (app->mainTabsFocused()) app->mainTabMove(1);
                 else if (app->settingsOpen()) app->settingsAdjust(1);
@@ -441,13 +446,14 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (wparam == VK_F5 && app->settingsOpen()) { app->saveSettings(); app->retryStore(); }
             else if (wparam == VK_F5) app->retryStore();
             else {
-                const bool qe_shoulder = (app->qeCategories() || app->settingsIconsOnTop() || (app->friendsOpen() && app->panelCombined())) && !app->desktopMode() && !app->searching() &&
+                const bool qe_shoulder = (app->qeCategories() || app->settingsIconsOnTop() || app->storeTabsShown() || (app->friendsOpen() && app->panelCombined())) && !app->desktopMode() && !app->searching() &&
                                          !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen() &&
                                          !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000);
                 const bool shoulder_prev = wparam == VK_PRIOR || (qe_shoulder && wparam == 'Q');
                 const bool shoulder_next = wparam == VK_NEXT || (qe_shoulder && wparam == 'E');
                 const bool shoulder = shoulder_prev || shoulder_next;
                 const int shoulder_dir = shoulder_prev ? -1 : 1;
+                if (shoulder && qe_shoulder && (wparam == 'Q' || wparam == 'E')) app->swallowNextChar();
                 if (shoulder && app->friendsOpen()) {
                     if (app->panelCombined() && !app->friendChatOpen() && !(lparam & (1LL << 30))) app->panelStep(shoulder_dir);
                 }
@@ -475,6 +481,11 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                          !app->searching() && !app->friendsOpen() && !(lparam & (1LL << 30)) &&
                          !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000))
                     app->companionMindStepFilter(wparam == 'Q' ? -1 : 1);
+                else if (wparam == 'F' && !app->desktopMode() && !(lparam & (1LL << 30)) &&
+                         !(GetKeyState(VK_MENU) & 0x8000) && app->pluginPageCanSearch()) {
+                    app->openPluginPageSearch();
+                    app->swallowNextChar();
+                }
                 else if (wparam == 'F' && !app->desktopMode() && app->homeOverlayAvailable() && !(lparam & (1LL << 30)) &&
                          !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000)) {
                     app->openSearch();

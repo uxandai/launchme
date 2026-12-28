@@ -26,6 +26,7 @@ int LauncherUiTest::drawerPages(HWND window) {
     machine->radio.signal = 82;
 
     Launcher app; app.hwnd_ = window;
+    app.settings_.panel_combined = false; // Exercise the standalone drawer and its right-edge hit targets.
     std::vector<GameAction> opened;
     static std::vector<GameAction>* opened_here = nullptr;
     opened_here = &opened;

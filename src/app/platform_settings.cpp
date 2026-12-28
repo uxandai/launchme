@@ -77,8 +77,16 @@ void Launcher::pcSettingsRows() {
         settings_rows_.push_back(std::move(row));
     };
     if (!settings_state_.platform()) {
-        // Platformy PC: Steam, the DRM-free catalogue (the user's own library: its folders and the games
-        // added by hand), then the stores by name. Emulacja is a category of its own.
+        // A single fold holds every disabled source, including the local catalogues.
+        const size_t first = settings_rows_.size();
+        std::vector<Row> inactive;
+        const auto sourceRow = [&](Row row) {
+            if (row.checked) settings_rows_.push_back(std::move(row));
+            else {
+                row.indent = 1;
+                inactive.push_back(std::move(row));
+            }
+        };
         {
             const auto steam_installed = std::count_if(installed_library_.begin(), installed_library_.end(), [](const auto& game) {
                 return game.source == GameSource::steam && game.kind == GameKind::steam && game.installed;
@@ -87,19 +95,18 @@ void Launcher::pcSettingsRows() {
             if (aurelia_active_) summary += L" · Aurelia";
             Row steam{Id::pc_platform, Control::platform, L"Steam", std::move(summary), tr(L"Opcje"), settings_.steam_enabled};
             steam.source = GameSource::steam;
-            steam.section = tr(L"Platformy PC");
-            settings_rows_.push_back(std::move(steam));
+            sourceRow(std::move(steam));
         }
         {
             auto summary = drmSummary();
             if (!custom_games_.empty()) summary += L" · " + (tr(L"Dodane ręcznie: ") + std::to_wstring(custom_games_.size()));
             Row drm{Id::pc_platform, Control::platform, tr(L"Katalog DRM-free"), std::move(summary), tr(L"Opcje"),
                     settings_.enabled_pc_sources.contains(sourceSlug(GameSource::drmfree))};
-            drm.source = GameSource::drmfree; settings_rows_.push_back(std::move(drm));
+            drm.source = GameSource::drmfree; sourceRow(std::move(drm));
         }
         {
             Row own{Id::pc_platform, Control::platform, tr(L"Aplikacje"), appsSummary(), tr(L"Opcje"), appsShown()};
-            own.source = GameSource::app; settings_rows_.push_back(std::move(own));
+            own.source = GameSource::app; sourceRow(std::move(own));
         }
         // The stores that are on, then the others in a fold: most players use two or three of them. A store
         // switched on or off moves at once (pcSettingsActivate keeps the focus on it).
@@ -109,15 +116,24 @@ void Launcher::pcSettingsRows() {
             if (!settings_.enabled_pc_sources.contains(sourceSlug(source))) { off.push_back(source); continue; }
             platformRow(source, 0);
         }
-        if (off.empty()) return;
+        const auto count = inactive.size() + off.size();
+        if (!count) {
+            settings_rows_[first].section = tr(L"Platformy PC");
+            return;
+        }
         // What is inside, by name (three, then how many more).
         std::wstring names;
-        for (size_t i = 0; i < off.size() && i < 3; ++i) names += (i ? L", " : L"") + std::wstring(sourceName(off[i]));
-        if (off.size() > 3) names += L" +" + std::to_wstring(off.size() - 3);
+        for (size_t i = 0; i < count && i < 3; ++i)
+            names += (i ? L", " : L"") + (i < inactive.size() ? inactive[i].title : std::wstring(sourceName(off[i - inactive.size()])));
+        if (count > 3) names += L" +" + std::to_wstring(count - 3);
         Row fold{Id::platforms_more, Control::fold, tr(L"Więcej platform"), names + L" · " + tr(L"Włącz, żeby dodać ich gry."),
-                 std::to_wstring(off.size()), platforms_all_};
+                 std::to_wstring(count), platforms_all_};
         settings_rows_.push_back(std::move(fold));
-        if (platforms_all_) for (const auto source : off) platformRow(source, 1);
+        settings_rows_[first].section = tr(L"Platformy PC");
+        if (platforms_all_) {
+            for (auto& row : inactive) settings_rows_.push_back(std::move(row));
+            for (const auto source : off) platformRow(source, 1);
+        }
         return;
     }
 
@@ -125,6 +141,16 @@ void Launcher::pcSettingsRows() {
     if (source == GameSource::drmfree) { drmSettingsRows(); return; }
     if (source == GameSource::app) { appsSettingsRows(); return; }
     const auto add = [&](Row row) { row.source = source; settings_rows_.push_back(std::move(row)); };
+    const auto addInstallFolder = [&] {
+        const auto* custom = storeInstallFolderSetting(source);
+        if (!custom) return;
+        const bool empty = custom->empty();
+        add({Id::store_install_folder, Control::action, tr(L"Domyślny folder instalacji"),
+             empty ? (std::wstring(tr(L"Domyślny: ")) + defaultStoreInstallRoot(source).wstring()) : custom->wstring(),
+             tr(L"Zmień…")});
+        if (!empty) add({Id::store_install_reset, Control::action, tr(L"Przywróć domyślny folder"),
+                         defaultStoreInstallRoot(source).wstring(), tr(L"Przywróć")});
+    };
     if (source == GameSource::steam) {
         // The Steam client's library and launch options, then Aurelia: optional, and only for the
         // games it is chosen for (or every game, with its default), the client keeps the rest.
@@ -134,14 +160,14 @@ void Launcher::pcSettingsRows() {
             std::error_code ec;
             const auto root = findSteamRoot();
             const bool has_root = !root.empty() && std::filesystem::is_directory(root, ec);
-            const bool installed = has_root && std::filesystem::exists(root / L".cef-enable-remote-debugging", ec);
+            const bool cef_installed = has_root && std::filesystem::exists(root / L".cef-enable-remote-debugging", ec);
             const bool connected = steam_sync_snapshot_ && steam_sync_snapshot_->account == account_ && steam_sync_error_.empty();
             std::wstring desc;
             if (!has_root) desc = tr(L"Nie znaleziono folderu instalacji Steam.");
-            else if (installed && connected) desc = tr(L"Plik .cef-enable-remote-debugging aktywny. Połączono ze Steam.");
-            else if (installed) desc = tr(L"Plik .cef-enable-remote-debugging istnieje — zrestartuj Steam, aby aktywować mostek.");
+            else if (cef_installed && connected) desc = tr(L"Plik .cef-enable-remote-debugging aktywny. Połączono ze Steam.");
+            else if (cef_installed) desc = tr(L"Plik .cef-enable-remote-debugging istnieje — zrestartuj Steam, aby aktywować mostek.");
             else desc = tr(L"Kolekcje oraz ukryte i prywatne gry zapisują się od razu. Wymaga restartu Steama.");
-            Row bridge{Id::steam_cef_bridge, Control::toggle, tr(L"Mostek Steam (CEF)"), std::move(desc), {}, installed};
+            Row bridge{Id::steam_cef_bridge, Control::toggle, tr(L"Mostek Steam (CEF)"), std::move(desc), {}, cef_installed};
             bridge.locked = !has_root;
             add(std::move(bridge));
         }
@@ -198,6 +224,7 @@ void Launcher::pcSettingsRows() {
             [&](const auto& entry) { return entry.first.starts_with(prefix); });
         add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
             tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        addInstallFolder();
         if (!is_gog) {
             Row gifts{Id::epic_free_games, Control::toggle, tr(L"Darmowe gry w bibliotece"),
                 tr(L"Gry, które Epic rozdaje do wybranego dnia. „Odbierz” otwiera stronę gry i dodajesz ją do swojego konta."), {}, settings_.epic_free_games};
@@ -249,6 +276,7 @@ void Launcher::pcSettingsRows() {
             [&](const auto& entry) { return entry.first.starts_with(prefix); });
         add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
             tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        addInstallFolder();
         if (connected) add({Id::amazon_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
         return;
     }
@@ -298,6 +326,7 @@ void Launcher::pcSettingsRows() {
             [&](const auto& entry) { return entry.first.starts_with(prefix); });
         add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
             tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        addInstallFolder();
         if (has_key || !itch_library_.empty())
             add({Id::itch_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń klucz API i lokalną listę gier itch.io."), tr(L"Wyloguj")});
         return;
@@ -345,6 +374,7 @@ void Launcher::pcSettingsRows() {
             [&](const auto& entry) { return entry.first.starts_with(prefix); });
         add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
             tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        addInstallFolder();
         if (connected) add({Id::xbox_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
     } else if (source == GameSource::ea) {
         add({Id::pc_connect, Control::action, tr(L"Konto"), account(source), ea_import_.busy ? tr(L"Importowanie…") :
@@ -489,17 +519,20 @@ bool Launcher::pcSettingsActivate(const Row& row) {
     if (drmSettingsActivate(row) || (row.id != Id::pc_platform && appsSettingsActivate(row))) return true;
     if (row.id == Id::pc_platform) {
         if (settings_state_.editing) openPlatformSettings(row.source);
-        else if (row.source == GameSource::steam) {
-            // Steam can be switched off like any store: its games, collections and friends leave the launcher.
-            settings_.steam_enabled = !settings_.steam_enabled;
-            settingsChanged(true); rebuildCards(true); audio_.context();
-        } else {
-            const auto source = row.source; // The rows are built again below: row goes with them.
-            const auto key = sourceSlug(source);
-            const bool enabled = !settings_.enabled_pc_sources.erase(key);
-            if (enabled) settings_.enabled_pc_sources.insert(key);
-            if (enabled && source == GameSource::app) refreshApps();
-            settingsChanged(true); audio_.context();
+        else {
+            const auto source = row.source;
+            bool enabled;
+            if (source == GameSource::steam) {
+                enabled = settings_.steam_enabled = !settings_.steam_enabled;
+            } else {
+                const auto key = sourceSlug(source);
+                enabled = !settings_.enabled_pc_sources.erase(key);
+                if (enabled) settings_.enabled_pc_sources.insert(key);
+                if (enabled && source == GameSource::app) refreshApps();
+            }
+            settingsChanged(true);
+            if (source == GameSource::steam) rebuildCards(true);
+            audio_.context();
             // On, it joins the stores above "Więcej platform"; off, it goes into it: the focus goes with it
             // (onto the fold while that is closed).
             buildSettingsRows();
@@ -527,6 +560,25 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         else if (row.source == GameSource::xbox) xboxCommand(xboxWorking(xbox_state_.state) ? xbox_account::Command::cancel : xbox_account::Command::connect);
         else if (row.source == GameSource::ea) { if (ea_import_.awaiting) cancelWebImport(row.source); else startWebImport(row.source); }
     } else if (row.id == Id::pc_excluded) openExcludedGames(row.source);
+    else if (row.id == Id::store_install_folder || row.id == Id::store_install_reset) {
+        const auto source = row.source;
+        auto* target = storeInstallFolderSetting(source);
+        if (!target) return true;
+        const auto update = [this, source](const std::filesystem::path& path) {
+            if (auto* slot = storeInstallFolderSetting(source)) *slot = path;
+            settingsChanged(true);
+            if (settingsOpen()) buildSettingsRows();
+        };
+        if (row.id == Id::store_install_reset) { update({}); return true; }
+        file_browser::Request request;
+        request.mode = file_browser::Mode::folder;
+        request.title = std::wstring(sourceName(source)) + L" — " + std::wstring(tr(L"Domyślny folder instalacji"));
+        request.initial = storeInstallRoot(source);
+        request.native = [this, title = request.title, initial = request.initial] { return pickPath(hwnd_, true, title, {}, {}, false, initial); };
+        openFileBrowser(std::move(request), [update](const std::filesystem::path& picked) {
+            if (picked.is_absolute()) update(picked);
+        });
+    }
     else if (row.id == Id::openbnet_more) {
         openbnet_more_ = !openbnet_more_;
         buildSettingsRows(); audio_.context(); ensureSettingVisible();

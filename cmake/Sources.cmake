@@ -278,6 +278,7 @@ set(LAUNCHME_APP_SOURCES
     src/plugins/manager.cpp
     src/plugins/achievements.cpp
     src/app/artwork_browser.cpp
+    src/app/workshop_wallpapers.cpp
     src/app/boot_video.cpp
     src/app/emulation_intro.cpp
     src/app/animated_art.cpp
@@ -344,7 +345,6 @@ set(LAUNCHME_APP_SOURCES
     src/app/flix.cpp
     src/app/main_tabs.cpp
     src/app/metro.cpp
-    src/app/settings_mode.cpp
     src/app/psfive.cpp
     src/app/snitch.cpp
     src/app/strips.cpp

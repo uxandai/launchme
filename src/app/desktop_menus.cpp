@@ -73,10 +73,11 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         items.push_back(std::move(collections));
         if (const auto* group = versions_.find(game); group && group->size() > 1) items.push_back({Action::versions, tr(L"Zmień wersję"), {}, glyph::swap});
         separator();
-        // The rest in three groups, each a submenu: the game's data and art, compat, and the extras.
-        const wchar_t* submenu_names[] = {trKey(L"Dane i grafika"), trKey(L"Opcje gry"), trKey(L"Więcej")};
-        const wchar_t group_icons[] = {glyph::picture, glyph::settings, glyph::more};
-        for (int group = 0; group < 3; ++group) {
+        if (!gameFolder(game).empty()) items.push_back({Action::folder, tr(L"Otwórz folder gry"), {}, glyph::folder_open});
+        const wchar_t* submenu_names[] = {trKey(L"Dane i grafika"), trKey(L"Dodatki i narzędzia"), trKey(L"Skróty"),
+                                          trKey(L"Zapisy gier"), trKey(L"Pluginy"), trKey(L"Widoczność gry")};
+        const wchar_t group_icons[] = {glyph::picture, glyph::settings, glyph::link, glyph::history, glyph::open, glyph::hide};
+        for (int group = 0; group < 6; ++group) {
             auto inside = desktopGroupItems(game, group);
             if (appEntry(game)) std::erase_if(inside, [](const MenuItem& item) { return item.action != Action::artwork; }); // A program: its picture only.
             if (inside.empty()) continue;
@@ -87,24 +88,14 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
             items.push_back(std::move(item));
         }
         separator();
-        if (inRecent(game) && session == SessionState::none) items.push_back({Action::forget_recent, tr(L"Usuń z ostatnio granych"), {}, glyph::history});
-        if (!hideableCopies(game).empty()) {
-            const bool hidden = hiddenInLauncher(game);
-            items.push_back({Action::hide, hidden ? tr(L"Usuń z ukrytych") : tr(L"Ukryj"), {}, hidden ? glyph::view : glyph::hide});
-        }
-        if (canToggleSteamPrivate(game)) {
-            const bool priv = privateInSteam(game);
-            items.push_back({Action::steam_private, priv ? tr(L"Usuń z prywatnych") : tr(L"Jako prywatna"), {}, priv ? glyph::unlock : glyph::lock});
-        }
-        if (canExclude(game)) { MenuItem exclude{Action::exclude, tr(L"Wyklucz z biblioteki"), {}, glyph::exclude}; exclude.danger = true; items.push_back(std::move(exclude)); }
         if (canUninstall(game) && session == SessionState::none) { // Never while it runs or is suspended.
-            if (hideableCopies(game).empty() && !canExclude(game)) separator();
+
             MenuItem uninstall{Action::uninstall, tr(L"Odinstaluj…"), {}, glyph::remove};
             uninstall.danger = true;
             items.push_back(std::move(uninstall));
         }
         if (canRemoveFromLibrary(game) && session == SessionState::none) { // A game added by hand: its entry, after a question.
-            if (hideableCopies(game).empty() && !canExclude(game)) separator();
+
             MenuItem remove{Action::remove_game, tr(L"Usuń z biblioteki…"), {}, glyph::remove};
             remove.danger = true;
             items.push_back(std::move(remove));
@@ -146,22 +137,24 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-// The single-game menu's groups (submenus): 0 Dane i grafika, 1 Opcje gry, 2 Więcej.
+// Match the single-game submenu order above.
 std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
     std::vector<MenuItem> items;
     if (group == 0) {
         items.push_back({Action::artwork, tr(L"Zmień grafikę…"), {}, glyph::picture});
+        if (isGame(game) && !appEntry(game) && !gameKey(game).empty() && profileAllows(profiles::Action::game_properties)) {
+            items.push_back({Action::crop_cover, tr(L"Kadruj okładkę"), {}, glyph::edit});
+            items.push_back({Action::find_covers, tr(L"Szukaj okładek"), {}, glyph::search});
+        }
         items.push_back({Action::retry_art, tr(L"Pobierz grafiki ponownie"), {}, glyph::refresh});
+        // Not for a Steam game: Steam knows what it is.
+        if (!steamArtwork(game) && !gameKey(game).empty()) items.push_back({Action::identify, tr(L"Zidentyfikuj grę…"), {}, glyph::search});
     } else if (group == 1) {
+        if (gameManualAvailable(game)) items.push_back({Action::manual, tr(L"Instrukcja"), {}, glyph::manual});
         // Właściwości gry… lives at the top level of the menu now; keep Proton / Wine… on Linux.
         if (extrasAvailable(game) && sessionState(game) == SessionState::none) items.push_back({Action::game_extras, tr(L"Dodatki gry…"), {}, glyph::add});
         if (compatMenu(game)) items.push_back({Action::compat_options, std::wstring(tr(L"Proton / Wine")) + L"…", {}, glyph::settings});
-    } else {
-        const auto line = [&] { if (!items.empty() && !items.back().separator) { MenuItem separator; separator.separator = true; items.push_back(separator); } };
-        // Not for a Steam game: Steam knows what it is.
-        if (!steamArtwork(game) && !gameKey(game).empty()) items.push_back({Action::identify, tr(L"Zidentyfikuj grę…"), {}, glyph::search});
-        if (!gameFolder(game).empty()) items.push_back({Action::folder, tr(L"Otwórz folder gry"), {}, glyph::folder_open});
-        if (gameManualAvailable(game)) items.push_back({Action::manual, tr(L"Instrukcja"), {}, glyph::manual});
+    } else if (group == 2) {
         // Skróty: the game started through Launchme from outside it (Pulpit, Menu Start, Steam), each a toggle.
         for (const auto place : {ShortcutPlace::desktop, ShortcutPlace::menu, ShortcutPlace::steam}) {
             if (!shortcutAvailable(game, place)) continue;
@@ -169,22 +162,32 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
                           place == ShortcutPlace::desktop ? glyph::tv : place == ShortcutPlace::menu ? glyph::library : glyph::game};
             item.value = static_cast<int>(place);
             item.checked = hasShortcut(game, place);
-            if (items.empty() || items.back().action != Action::shortcut_toggle) line();
+
             items.push_back(std::move(item));
         }
-        // Zapisy: a backup now, the newest one back, every backup (Ustawienia → Zapisy), Ludusavi for PC games.
-        if (!gameKey(game).empty()) {
-            line();
-            for (auto& item : desktopSaveItems(game)) items.push_back(std::move(item));
+    } else if (group == 3 && !gameKey(game).empty()) {
+        return desktopSaveItems(game);
+    } else if (group == 5) {
+        const auto session = sessionState(game);
+        if (inRecent(game) && session == SessionState::none) items.push_back({Action::forget_recent, tr(L"Usuń z ostatnio granych"), {}, glyph::history});
+        if (!hideableCopies(game).empty()) {
+            const bool hidden = hiddenInLauncher(game);
+            items.push_back({Action::hide, hidden ? tr(L"Usuń z ukrytych") : tr(L"Ukryj"), {}, hidden ? glyph::view : glyph::hide});
         }
+        if (canToggleSteamPrivate(game)) {
+            const bool priv = privateInSteam(game);
+            items.push_back({Action::steam_private, priv ? tr(L"Usuń z prywatnych") : tr(L"Jako prywatna"), {}, priv ? glyph::unlock : glyph::lock});
+        }
+        if (canExclude(game)) { MenuItem exclude{Action::exclude, tr(L"Wyklucz z biblioteki"), {}, glyph::exclude}; exclude.danger = true; items.push_back(std::move(exclude)); }
+    } else if (group == 4) {
         const auto plugins = pluginContext(game);
-        if (!plugins.empty()) line();
+
         for (size_t i = 0; i < plugins.size(); ++i) {
             MenuItem item{Action::plugin, plugins[i].item.title.localized(), {}, glyph::open};
             item.value = static_cast<int>(i);
             items.push_back(std::move(item));
         }
-        while (!items.empty() && items.front().separator) items.erase(items.begin());
+
     }
     return items;
 }
@@ -515,6 +518,8 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
         return;
     case Action::versions: if (game) openVersions(*game, false); return;
     case Action::details: if (game) openDetails(*game); return;
+    case Action::crop_cover: if (game) openCropEditor(*game); return;
+    case Action::find_covers: if (game) searchGameCovers(*game); return;
     case Action::artwork: if (game) openArtworkBrowser(*game); return;
     case Action::retry_art: for (const auto& each : games) retryGameArtwork(each, &each == &games.front()); return;
     case Action::missing_art: openBulkCovers(games); return; // Pobierz brakujące okładki, for these games only.

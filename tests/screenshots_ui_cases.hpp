@@ -12,7 +12,7 @@ int LauncherUiTest::screenshots(HWND window) {
     std::filesystem::create_directories(temp_dir);
     std::filesystem::create_directories(low_thumb_dir);
 
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.panel_combined = false; app.settings_.quick_bar_fold = false;
     app.hwnd_ = window;
     app.boundary_feedback_ = [] {};
     if (!app.renderer_.initialize(window)) return 8800;
@@ -133,9 +133,11 @@ int LauncherUiTest::screenshots(HWND window) {
         return -1;
     };
     // The bar's switches have a tab of their own (Pasek dolny, before Kafelki): its style first, Zrzuty ekranu after Sklepy and Pobierania.
+    app.theme_.advanced[static_cast<int>(theme_ui::Tab::bar)] = true;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
     const int bar_opt_idx = findThemeOpt(settings_ui::Id::screenshots_bar);
     if (const int store = findThemeOpt(settings_ui::Id::quick_bar_store); store < 1 || bar_opt_idx != store + 2 || !app.theme_.options[static_cast<size_t>(bar_opt_idx)].on) return 8830;
+    app.theme_.advanced[static_cast<int>(theme_ui::Tab::layout)] = true;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
     const int add_idx = findThemeOpt(settings_ui::Id::add_game_tile);
     const int tile_idx = findThemeOpt(settings_ui::Id::screenshots_tile);
@@ -159,6 +161,8 @@ int LauncherUiTest::screenshots(HWND window) {
     // Toggle tile back off via ThemeStudio and verify it disappears.
     app.openSettings();
     app.themeStudio(true);
+    app.theme_.advanced[static_cast<int>(theme_ui::Tab::layout)] = true;
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
     app.themeToggle(tile_idx);
     if (app.settings_.screenshots_tile || hasTile()) return 8806;
     app.themeStudio(false);
@@ -436,7 +440,6 @@ int LauncherUiTest::screenshots(HWND window) {
             break;
         }
         app.screenshots_.minecraft_fn = [minecraft] { return minecraft; };
-        app.settings_.settings_basic = false;
         app.openSettings();
         app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
         app.openSettingsPage(settings_ui::Page::screenshots);

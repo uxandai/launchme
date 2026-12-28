@@ -144,10 +144,8 @@ void Launcher::openItchInstall(const Game& game) {
     const auto state = gog_install_ui_.snapshot.state;
     if (!same || state == gog::InstallState::none || state == gog::InstallState::error || state == gog::InstallState::completed) {
         gog_install_ui_ = {}; gog_install_ui_.game = game;
-        PWSTR path = nullptr; std::filesystem::path root = userConfigDirectory();
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &path))) { root = path; CoTaskMemFree(path); }
         auto& request = gog_install_ui_.request; request.product = game.source_id;
-        request.install_directory = root / L"Games" / (L"itch-" + amazon::folderName(game.name, game.source_id));
+        request.install_directory = storeInstallRoot(GameSource::itch) / amazon::folderName(game.name, game.source_id);
         gog_install_ui_.snapshot.product = game.source_id; gog_install_ui_.snapshot.state = gog::InstallState::loading;
         gog_install_ui_.row = 3;
         // Its files: what there is for this system.

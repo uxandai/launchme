@@ -136,6 +136,7 @@ int LauncherUiTest::updates(HWND window) {
     const auto tools = app.desktopTools();
     if (tools.empty() || tools.front() != desktop_ui::Tool::update) return 9208;
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
+    app.openSettingsPage(settings_ui::Page::system_updates);
     { // The channels: beta finds the pre-release, stable takes it back; a running beta stays on its channel by itself.
         const auto channel = [&]() -> const settings_ui::Row* {
             const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::update_channel; });

@@ -167,7 +167,33 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         textLine(L"Aa", left, art_cy + 1, right - left, sample_font, gray(1, chosen ? 1.0f : 0.75f), DWRITE_TEXT_ALIGNMENT_CENTER);
         break;
     }
-    case Look::hint: { // A key cap: glass, or white with dark ink.
+    case Look::hint: { // Either 3-card hints preset (Wyłączone / Minimalne / Z tłem) or 2-card key style (Szklane / Białe).
+        if (option.id == Id::input_hints) {
+            const auto family = index == 0 ? (context_->hint_device == HintDevice::keyboard ? HintDevice::xbox : context_->hint_device)
+                              : index == 1 ? HintDevice::xbox : index == 2 ? HintDevice::playstation : HintDevice::nintendo;
+            drawHintGlyph({HintButton::accept, {}, {}}, cx - 27, art_cy, 1, family);
+            drawHintGlyph({HintButton::back, {}, {}}, cx + 3, art_cy, 1, family);
+            break;
+        }
+        if (option.id == Id::theme_hints_preset) {
+            if (index == 0) {
+                const auto cap = corners::rect(D2D1::RectF(cx - 18, art_cy - 12, cx + 18, art_cy + 12), 7, 7);
+                brush(gray(1, 0.10f)); target_->FillRoundedRectangle(cap, solid_.Get());
+                line(cx - 18, art_cy + 12, cx + 18, art_cy - 12, gray(1, 0.55f), 2.0f);
+            } else {
+                if (index == 2) {
+                    const auto pill_r = corners::rect(D2D1::RectF(cx - 42, art_cy - 15, cx + 42, art_cy + 15), 15, 15);
+                    brush(gray(1, 0.16f)); target_->FillRoundedRectangle(pill_r, solid_.Get());
+                    brush(gray(1, 0.28f)); target_->DrawRoundedRectangle(pill_r, solid_.Get(), 1.0f);
+                }
+                const auto cap = corners::rect(D2D1::RectF(cx - 32, art_cy - 10, cx - 8, art_cy + 10), 6, 6);
+                brush(gray(0.95f, chosen ? 0.96f : 0.72f)); target_->FillRoundedRectangle(cap, solid_.Get());
+                textLine(L"A", cx - 32, art_cy, 24, toast_sub_font_.Get(), gray(0.10f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                brush(ink);
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx - 2, art_cy - 3, cx + 32, art_cy + 3), 3, 3), solid_.Get());
+            }
+            break;
+        }
         const auto cap = corners::rect(D2D1::RectF(cx - 22, art_cy - 13, cx + 22, art_cy + 13), 8, 8);
         brush(index == 0 ? gray(1, 0.22f) : gray(0.96f, 1)); target_->FillRoundedRectangle(cap, solid_.Get());
         textLine(L"A", cx - 22, art_cy, 44, friend_section_font_.Get(), index == 0 ? gray(1, 0.95f) : gray(0.1f), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -356,6 +382,130 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         brush(soft); target_->FillRoundedRectangle(part(4, 18, 6), solid_.Get());
         break;
     }
+    case Look::backdrop_style: { // Vivid game art, dimmed backdrop, or calm wallpaper-only canvas.
+        const float h = std::min(art_h, 42.0f), w = h * 16.0f / 9.0f;
+        const auto r = D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f);
+        target_->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        if (index == 2) {
+            brush(D2D1::ColorF(0.08f, 0.09f, 0.11f, 1.0f)); target_->FillRectangle(r, solid_.Get());
+            brush(gray(1, 0.16f));
+            for (float gy = r.top + 8; gy < r.bottom; gy += 11)
+                for (float gx = r.left + 9; gx < r.right; gx += 12)
+                    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(gx, gy), 1.3f, 1.3f), solid_.Get());
+        } else {
+            const float bright = index == 0 ? 1.0f : 0.56f;
+            brush(uiAccent(0.45f * bright)); target_->FillRectangle(r, solid_.Get());
+            brush(gray(1, 0.85f * bright)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + w * 0.72f, r.top + h * 0.28f), h * 0.13f, h * 0.13f), solid_.Get());
+            brush(uiAccent(0.75f * bright)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + w * 0.74f, r.bottom + h * 0.10f), w * 0.34f, h * 0.52f), solid_.Get());
+            brush(uiAccent(0.95f * bright)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + w * 0.28f, r.bottom + h * 0.14f), w * 0.36f, h * 0.62f), solid_.Get());
+            if (index == 1) {
+                brush(D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.44f)); target_->FillRectangle(r, solid_.Get());
+            }
+        }
+        for (int t = 0; t < 3; ++t) {
+            const float sx = r.left + 8 + t * 18.0f;
+            brush(t == 0 ? gray(0.96f, 0.92f) : gray(1, 0.32f));
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sx, r.bottom - 13, sx + 13, r.bottom - 3), 2.5f, 2.5f), solid_.Get());
+        }
+        target_->PopAxisAlignedClip();
+        brush(ink); target_->DrawRoundedRectangle(corners::rect(r, 4, 4), solid_.Get(), 1.4f);
+        break;
+    }
+    case Look::glass_preset: { // Flat opaque panel, balanced glass, or airy bright frosted glass.
+        const float h = std::min(art_h, 42.0f), w = std::min(art_w * 0.78f, 74.0f);
+        const auto back = D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f);
+        // Colourful accent blob behind the panel so translucency reads at a glance.
+        brush(uiAccent(0.72f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(back.left + w * 0.34f, art_cy), h * 0.38f, h * 0.38f), solid_.Get());
+        brush(gray(1, 0.40f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(back.right - w * 0.28f, art_cy - 4), h * 0.26f, h * 0.26f), solid_.Get());
+        const auto pane = corners::rect(D2D1::RectF(back.left + 8, back.top + 4, back.right - 2, back.bottom - 2), 8, 8);
+        const float opacity = index == 0 ? 0.96f : index == 1 ? 0.68f : 0.40f;
+        brush(D2D1::ColorF(0.08f, 0.09f, 0.11f, opacity)); target_->FillRoundedRectangle(pane, solid_.Get());
+        if (index > 0) {
+            brush(gray(1, index == 2 ? 0.18f : 0.09f)); target_->FillRoundedRectangle(pane, solid_.Get());
+        }
+        brush(gray(1, index == 0 ? 0.22f : index == 1 ? 0.42f : 0.72f));
+        target_->DrawRoundedRectangle(pane, solid_.Get(), index == 2 ? 1.8f : 1.2f);
+        break;
+    }
+    case Look::focus_preset: { // Clean outline, console trace or pulsing neon halo.
+        const float side = std::min(art_w, art_h) * 0.66f;
+        const auto rect = D2D1::RectF(cx - side * 0.5f, art_cy - side * 0.5f, cx + side * 0.5f, art_cy + side * 0.5f);
+        const auto rr = corners::rect(rect, 7, 7);
+        const bool neon = index == 2 || (index == 3 && glow_pulse_);
+        const bool trace = index == 1 || (index == 3 && glow_trace_);
+        const float halo_strength = moves() && neon ? .5f + .5f * std::sin(elapsed_ * 2.5f) : .5f;
+        if (index >= 1) {
+            const float spread = neon ? 4.5f + 2.5f * halo_strength : 3.5f;
+            brush(uiAccent(neon ? .16f + .36f * halo_strength : .18f));
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(rect.left - spread, rect.top - spread, rect.right + spread, rect.bottom + spread), 10, 10),
+                                          solid_.Get(), neon ? 7.0f : 4.5f);
+        }
+        brush(soft); target_->FillRoundedRectangle(rr, solid_.Get());
+        if (index >= 1) {
+            target_->PushAxisAlignedClip(rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            line(rect.left - 4, rect.bottom - 2, rect.right - 2, rect.top - 4, gray(1, index == 2 ? 0.28f : 0.22f), 5.0f);
+            target_->PopAxisAlignedClip();
+        }
+        brush(index == 0 ? ink : uiAccent(0.95f));
+        target_->DrawRoundedRectangle(rr, solid_.Get(), index == 0 ? 1.8f : 2.2f);
+        if (trace && moves()) {
+            const float t = std::fmod(elapsed_ * 0.6f, 1.0f), perimeter = 4 * side, at = t * perimeter;
+            const auto point = [&](float d) {
+                d = std::fmod(d + perimeter, perimeter);
+                if (d < side) return D2D1::Point2F(rect.left + d, rect.top);
+                if (d < 2 * side) return D2D1::Point2F(rect.right, rect.top + d - side);
+                if (d < 3 * side) return D2D1::Point2F(rect.right - (d - 2 * side), rect.bottom);
+                return D2D1::Point2F(rect.left, rect.bottom - (d - 3 * side));
+            };
+            for (int step = 0; step < 8; ++step) {
+                brush(gray(1, 0.92f * (1 - step / 8.0f)));
+                target_->FillEllipse(D2D1::Ellipse(point(at - step * 2.5f), 2.4f, 2.4f), solid_.Get());
+            }
+        }
+        break;
+    }
+    case Look::transition_mode: { // Off (static), Smooth (gliding layers), Curved (lens bow).
+        const float h = std::min(art_h, 38.0f), w = h * 1.45f;
+        if (index == 0) {
+            const auto r = corners::rect(D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f), 5, 5);
+            brush(soft); target_->FillRoundedRectangle(r, solid_.Get());
+            brush(ink); target_->DrawRoundedRectangle(r, solid_.Get(), 1.6f);
+        } else if (index == 1) {
+            const auto back = corners::rect(D2D1::RectF(cx - w * 0.62f, art_cy - h * 0.44f, cx + w * 0.34f, art_cy + h * 0.44f), 5, 5);
+            brush(gray(1, 0.10f)); target_->FillRoundedRectangle(back, solid_.Get());
+            brush(gray(1, 0.30f)); target_->DrawRoundedRectangle(back, solid_.Get(), 1.2f);
+            const auto front = corners::rect(D2D1::RectF(cx - w * 0.30f, art_cy - h * 0.52f, cx + w * 0.64f, art_cy + h * 0.52f), 5, 5);
+            brush(soft); target_->FillRoundedRectangle(front, solid_.Get());
+            brush(ink); target_->DrawRoundedRectangle(front, solid_.Get(), 1.7f);
+        } else {
+            const float x0 = cx - w * 0.56f, x1 = cx + w * 0.56f, y0 = art_cy - h * 0.50f, y1 = art_cy + h * 0.50f;
+            Microsoft::WRL::ComPtr<ID2D1PathGeometry> path;
+            Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+            if (SUCCEEDED(factory_->CreatePathGeometry(path.GetAddressOf())) && SUCCEEDED(path->Open(sink.GetAddressOf()))) {
+                sink->BeginFigure(D2D1::Point2F(x0, y0 + 5), D2D1_FIGURE_BEGIN_FILLED);
+                sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(cx, y0 - 5), D2D1::Point2F(x1, y0 + 5)));
+                sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(x1 + 5, art_cy), D2D1::Point2F(x1, y1 - 5)));
+                sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(cx, y1 + 5), D2D1::Point2F(x0, y1 - 5)));
+                sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(x0 - 5, art_cy), D2D1::Point2F(x0, y0 + 5)));
+                sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                if (SUCCEEDED(sink->Close())) {
+                    brush(soft); target_->FillGeometry(path.Get(), solid_.Get());
+                    brush(uiAccent(0.9f)); target_->DrawGeometry(path.Get(), solid_.Get(), 1.8f);
+                }
+            }
+        }
+        break;
+    }
+    case Look::waveform: {
+        const float spacing = std::min(8.0f, art_w / 16);
+        for (int i = -7; i <= 7; ++i) {
+            const float amplitude = 0.22f + 0.68f * std::abs(std::sin((i + 9) * (1.45f + index * 0.27f)));
+            const float h = art_h * 0.45f * amplitude * (1 - 0.065f * std::abs(i));
+            const float x = cx + spacing * i;
+            line(x, art_cy - h, x, art_cy + h, chosen ? uiAccent(1) : ink, spacing * 0.48f);
+        }
+        break;
+    }
     case Look::text: break;
     }
     if (!swatch) {
@@ -508,7 +658,7 @@ void Renderer::drawThemeStudio() {
         if (state.hover.kind == theme_ui::Hit::close) fill(back, gray(1, 0.14f), 18);
         drawBackArrow(render_detail::box(back), gray(0.96f, 0.92f));
         const auto title = layout.title();
-        labelLine(tr(L"Dostosuj wygląd"), title.left, 106, title.right - title.left, settings_heading_font_.Get(), gray(0.96f));
+        labelLine(tr(L"Interfejs"), title.left, 106, title.right - title.left, settings_heading_font_.Get(), gray(0.96f));
     }
     {
         const float tab_w = layout.tabWidth(), x = layout.tabsLeft() + state.tab_pos * tab_w;
@@ -538,11 +688,12 @@ void Renderer::drawThemeStudio() {
         const auto r = layout.option(state.options, i, scroll);
         if (r.bottom < list.top - 20 || r.top - layout.headingHeight(o) > list.bottom + 20) continue;
         if (!o.section.empty()) {
-            const float y = r.top - layout.section_h * 0.5f - 1;
+            // Sit closer to the controls below than the ones above (Gestalt proximity) for clear section breaks.
+            const float y = r.top - 22.0f;
             const float left = r.left + 5;
-            textLine(o.section, left, y, r.right - left, settings_body_font_.Get(), gray(1, 0.68f));
+            textLine(o.section, left, y, r.right - left, settings_body_font_.Get(), gray(1, 0.78f));
             const float rule = left + textAdvance(o.section, settings_body_font_.Get()) + 16;
-            if (rule < r.right) line(rule, y, r.right - 4, y, gray(1, 0.15f), 1.0f);
+            if (rule < r.right) line(rule, y, r.right - 4, y, gray(1, 0.18f), 1.0f);
         }
         const bool focused = state.row == i;
         const auto name_ink = gray(1, focused ? 0.97f : 0.85f);
@@ -620,6 +771,30 @@ void Renderer::drawThemeStudio() {
             }
             break;
         }
+        case Kind::fold: {
+            const bool hovered = state.hover.index == i && state.hover.kind == theme_ui::Hit::fold;
+            draw(ui::Card{.r = r, .lit = focused ? 1.0f : hovered ? 0.45f : o.on ? 0.25f : 0.0f});
+            const float y = middle(r);
+            const float room = r.right - r.left - 130;
+            if (!o.note.empty()) {
+                textLine(o.title, r.left + 22, y - 9, room, settings_body_font_.Get(), name_ink);
+                textLine(o.note, r.left + 22, y + 11, room, toast_sub_font_.Get(), gray(1, 0.50f));
+            } else {
+                textLine(o.title, r.left + 22, y, room, settings_body_font_.Get(), name_ink);
+            }
+            textLine(o.on ? tr(L"Ukryj") : tr(L"Pokaż"), r.right - 114, y, 70, toast_sub_font_.Get(),
+                     o.on ? uiAccent(0.92f) : gray(1, focused ? 0.85f : 0.48f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            const float cx = r.right - 28;
+            const auto chev = o.on ? uiAccent(0.95f) : gray(1, focused ? 0.95f : 0.65f);
+            if (o.on) {
+                line(cx - 6, y - 2.5f, cx, y + 3.5f, chev, 2.0f);
+                line(cx, y + 3.5f, cx + 6, y - 2.5f, chev, 2.0f);
+            } else {
+                line(cx - 2.5f, y - 6, cx + 3.5f, y, chev, 2.0f);
+                line(cx + 3.5f, y, cx - 2.5f, y + 6, chev, 2.0f);
+            }
+            break;
+        }
         }
     }
     // Wyglądy: Cofnij zmiany and Zapisz wygląd, the saved looks under them as rows; or the name field while naming.
@@ -645,10 +820,20 @@ void Renderer::drawThemeStudio() {
             const auto undo_ink = drawButton(u, state.item == theme_ui::State::undo_item ? 1.0f : 0.0f, 1, false, state.hover.kind == theme_ui::Hit::revert);
             textLine(tr(L"Cofnij zmiany"), u.left, (u.top + u.bottom) * 0.5f, u.right - u.left, settings_body_font_.Get(), undo_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
             const auto save_ink = drawButton(sv, state.item == theme_ui::State::save_item ? 1.0f : 0.0f, 1, false, state.hover.kind == theme_ui::Hit::save);
-            textLine(tr(L"Zapisz wygląd…"), sv.left, (sv.top + sv.bottom) * 0.5f, sv.right - sv.left, settings_body_font_.Get(), save_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(tr(L"Zapisz styl z dźwiękiem…"), sv.left, (sv.top + sv.bottom) * 0.5f, sv.right - sv.left, settings_body_font_.Get(), save_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
+        const auto drawLookSection = [&](const wchar_t* heading, float y) {
+            if (y < list.top - 24 || y > list.bottom + 24) return;
+            const float left = list.left + 5;
+            textLine(heading, left, y, list.right - left, settings_body_font_.Get(), gray(1, 0.78f));
+            const float rule = left + textAdvance(heading, settings_body_font_.Get()) + 16;
+            if (rule < list.right) line(rule, y, list.right - 4, y, gray(1, 0.18f), 1.0f);
+        };
+        if (state.builtins > 0) drawLookSection(tr(L"Gotowe style"), layout.chip(0, sc, state.builtins).top - 20.0f);
+        if (static_cast<int>(state.saved.size()) > state.builtins && state.builtins > 0)
+            drawLookSection(tr(L"Twoje style"), layout.chip(state.builtins, sc, state.builtins).top - 20.0f);
         for (int i = 0; i < static_cast<int>(state.saved.size()); ++i) {
-            const auto r = layout.chip(i, sc);
+            const auto r = layout.chip(i, sc, state.builtins);
             if (r.bottom < list.top - 20 || r.top > list.bottom + 20) continue;
             const bool focused = state.item == theme_ui::State::first_saved + i;
             const bool hovered = (state.hover.kind == theme_ui::Hit::chip || state.hover.kind == theme_ui::Hit::chip_delete) && state.hover.index == i;
@@ -687,7 +872,46 @@ void Renderer::drawThemeStudio() {
 
     // The preview: the real home screen, live, in the screen's own proportions.
     const auto pv = layout.preview();
-    if (scene) {
+    if (state.current() == theme_ui::Tab::audio) {
+        const auto find = [&](Id id) -> const theme_ui::Option* {
+            for (const auto& option : state.options) if (option.id == id) return &option;
+            return nullptr;
+        };
+        const float gap = 14, inset = 28, left = pv.left + inset, right = pv.right - inset;
+        const auto channel = [&](Id source, Id volume, float top, float bottom, bool muted) {
+            const auto* choice = find(source);
+            if (!choice || choice->current < 0 || choice->current >= static_cast<int>(choice->cards.size())) return;
+            const auto* slider = find(volume);
+            const auto& focus = state.options[static_cast<size_t>(state.row)];
+            const bool active = focus.id == source || focus.id == volume ||
+                (source == Id::music_theme && focus.id == Id::theme_music_file) ||
+                (source == Id::ui_sound && (focus.id == Id::ui_muted || focus.id == Id::sound_themes));
+            const theme_ui::Rect panel{pv.left, top, pv.right, bottom};
+            fill(panel, gray(1, active ? 0.095f : 0.05f), 18);
+            outline(panel, active ? uiAccent(0.55f) : gray(1, 0.12f), 1.5f, 18);
+            const float h = bottom - top;
+            labelLine(choice->section, left, top + h * .23f, right - left - 140, settings_body_font_.Get(), gray(1, .7f));
+            labelLine(choice->cards[static_cast<size_t>(choice->current)].label, left, top + h * .51f,
+                      right - left, settings_heading_font_.Get(), gray(.96f));
+            if (!slider) return;
+            labelLine(muted ? std::wstring(tr(L"Wyciszone")) : slider->value, right - 140, top + h * .23f,
+                      140, settings_body_font_.Get(), gray(.96f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            const float y = top + h * .79f;
+            fill({left, y - 4, right, y + 4}, gray(1, .14f), 4);
+            const float length = (right - left) * std::clamp(slider->level_shown, 0.f, 1.f);
+            if (length > 0) fill({left, y - 4, left + length, y + 4}, muted ? gray(1, .3f) : uiAccent(), 4);
+        };
+        const auto* mute = find(Id::ui_muted);
+        channel(Id::ui_sound, Id::ui_volume, pv.top, middle(pv) - gap / 2, mute && mute->on);
+        const auto* volume = find(Id::ui_volume);
+        if (volume && volume->level > 0 && !(mute && mute->on) && state.status.empty() &&
+            state.options[static_cast<size_t>(state.row)].id == Id::ui_sound) {
+            const auto bar = layout.statusLine();
+            const float x = bar.left + drawHintGlyph({HintButton::accept, {}, {}}, bar.left, middle(bar), 1) + 10;
+            labelLine(tr(L"Odsłuchaj zestaw"), x, middle(bar), bar.right - x, settings_body_font_.Get(), gray(1, .72f));
+        }
+        channel(Id::music_theme, Id::music, middle(pv) + gap / 2, pv.bottom, false);
+    } else if (scene) {
         const auto rect = corners::rect(box(pv), 18, 18);
         Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> mask;
         if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(rect, mask.GetAddressOf()))) {

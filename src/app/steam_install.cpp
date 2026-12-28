@@ -13,6 +13,68 @@
 #include <algorithm>
 
 namespace {
+#if defined(_WIN32) && !defined(LAUNCHME_UI_TEST)
+// Only restore Steam's main window when the native install request brought it forward.
+// The Steam wizard, license agreements and every other prompt keep their own focus.
+struct SteamInstallFocus {
+    HWND owner = nullptr;
+    HWND main = nullptr;
+    bool minimized = false;
+    ULONGLONG until = 0;
+    DWORD input = 0;
+
+    static bool client(HWND window) {
+        if (!window || GetWindow(window, GW_OWNER)) return false;
+        wchar_t title[128]{}, type[64]{};
+        GetWindowTextW(window, title, 128);
+        GetClassNameW(window, type, 64);
+        if (std::wstring_view(title) != L"Steam" || std::wstring_view(type) != L"SDL_app") return false;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(window, &pid);
+        const auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!process) return false;
+        wchar_t path[32768]{};
+        DWORD size = 32768;
+        const bool ok = QueryFullProcessImageNameW(process, 0, path, &size) != FALSE;
+        CloseHandle(process);
+        if (!ok) return false;
+        const auto root = findSteamRoot();
+        if (root.empty()) return false;
+        const auto helper = root / L"bin" / L"cef" / L"cef.win64" / L"steamwebhelper.exe";
+        return !_wcsicmp(path, helper.c_str()) || !_wcsicmp(path, (root / L"steam.exe").c_str());
+    }
+
+    void begin(HWND hwnd) {
+        *this = {};
+        LASTINPUTINFO last{sizeof(last)};
+        if (GetForegroundWindow() != hwnd || !GetLastInputInfo(&last)) return;
+        main = FindWindowW(L"SDL_app", L"Steam");
+        minimized = main && IsIconic(main);
+        if (main && IsWindowVisible(main) && !minimized) return;
+        owner = hwnd;
+        input = last.dwTime;
+        until = GetTickCount64() + 12000;
+    }
+
+    void tick(bool active) {
+        if (!owner) return;
+        LASTINPUTINFO last{sizeof(last)};
+        if (!active || GetTickCount64() > until || !GetLastInputInfo(&last) || last.dwTime != input) {
+            owner = nullptr;
+            return;
+        }
+        const HWND current = GetForegroundWindow();
+        if (!current || current == owner) return;
+        if (client(current) && IsWindowEnabled(current) && GetLastActivePopup(current) == current) {
+            ShowWindowAsync(current, minimized ? SW_SHOWMINNOACTIVE : SW_HIDE);
+            SetForegroundWindow(owner);
+        }
+        owner = nullptr;
+    }
+};
+thread_local SteamInstallFocus install_focus;
+#endif
+
 bool steamGame(const Game& game) { return game.source == GameSource::steam && game.kind == GameKind::steam && game.app_id; }
 }
 
@@ -96,6 +158,9 @@ void Launcher::steamInstallAccept() {
         askCloseBlockingGames(BlockedAction::steam_install);
         return;
     }
+#if defined(_WIN32) && !defined(LAUNCHME_UI_TEST)
+    install_focus.begin(hwnd_);
+#endif
     ui.steam_busy = true;
     ui.row = install_card::close;
     const auto generation = ++steam_install_generation_;
@@ -131,6 +196,9 @@ void Launcher::steamInstallFinished(uint32_t generation, bool ok) {
 void Launcher::followSteamInstall() {
     constexpr uint64_t late_ms = 60000;
     auto& ui = gog_install_ui_;
+#if defined(_WIN32) && !defined(LAUNCHME_UI_TEST)
+    install_focus.tick(ui.open && ui.steam && !ui.aurelia && (ui.steam_busy || ui.steam_sent) && !ui.steam_done);
+#endif
     if (!ui.steam || !ui.steam_sent || ui.steam_done) return;
     const Game* now = nullptr;
     for (const auto* list : {&installed_library_, &private_category_.games})

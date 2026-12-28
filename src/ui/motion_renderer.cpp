@@ -166,8 +166,11 @@ void Renderer::drawHoldCharge(ID2D1Geometry* shape, float alpha) {
     }
     sink->EndFigure(D2D1_FIGURE_END_OPEN);
     if (FAILED(sink->Close())) return;
-    brush(uiAccent(alpha));
-    target_->DrawGeometry(path.Get(), solid_.Get(), 5.0f, roundStroke());
+    const float strength = alpha * std::min(1.0f, share * 9.0f);
+    for (const auto& [width, opacity] : {std::pair{9.f, .06f}, {5.f, .13f}, {2.4f, .78f}}) {
+        brush(uiAccent(strength * opacity));
+        target_->DrawGeometry(path.Get(), solid_.Get(), width, roundStroke());
+    }
 }
 
 // Another game: the name shown so far is let go; how far the new one has come (0: only with the background, as after a screen change).

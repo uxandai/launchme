@@ -31,7 +31,7 @@ void Launcher::glassyFocusTop(int item) {
 }
 
 void Launcher::glassyFocusAction(int action) {
-    const bool game = selected_ < cards_.size() && isGame(cards_[selected_].game);
+    const bool game = selected_ < cards_.size() && isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game);
     const int count = game ? glassy_layout::action_count : 1;
     const int next = action >= 0 && glassyActive() && !cards_.empty() ? std::clamp(action, 0, count - 1) : -1;
     if (next >= 0) glassy_top_ = -1;
@@ -131,7 +131,7 @@ void Launcher::glassyHorizontal(int amount) {
             audio_.navigate();
             return;
         }
-        const bool game = selected_ < cards_.size() && isGame(cards_[selected_].game);
+        const bool game = selected_ < cards_.size() && isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game);
         const int count = game ? glassy_layout::action_count : 1;
         const int next = std::clamp(glassy_action_ + amount, 0, count - 1);
         if (next == glassy_action_) { navigationBoundary(); return; }
@@ -181,7 +181,7 @@ bool Launcher::glassyAccept() {
     }
     if (cards_.empty() || selected_ >= cards_.size()) return false;
     const auto& game = cards_[selected_].game;
-    const bool real_game = isGame(game);
+    const bool real_game = isGame(game) && !appEntry(game);
     if (glassyActionsFocused()) {
         if (real_game && glassy_action_ == glassy_layout::action_more) {
             openContextMenu();
@@ -226,12 +226,12 @@ void Launcher::glassyHover(float x, float y) {
     const auto view = renderer_.viewport();
     const bool large = settings_.glassy_large_tiles;
     const bool has_clock_pill = settings_.glassy_clock || settings_.glassy_visualizer;
-    const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
+    const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game);
     const int top = glassy_layout::hitTop(x, y, view.width, view.height, has_clock_pill);
     const int action = cards_.empty() ? -1 : glassy_layout::hitAction(x, y, view.width, view.height, real_game);
     const int row = glassy_layout::hitRow(x, y, cards_.size(), glassy_scroll_, view.width, view.height, large);
     int chip = -1;
-    const bool glance_chip = settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
+    const bool glance_chip = !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
     const bool comp_chip = settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
     if (glassy_layout::widgetChip(glassy_layout::chip_glance, view.width, view.height, glance_chip, comp_chip).contains(x, y))
         chip = glassy_layout::chip_glance;
@@ -274,7 +274,7 @@ bool Launcher::glassyClick(float x, float y, bool double_click) {
     }
 
     // Right-top Glance / Companion chips.
-    const bool glance_chip = settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
+    const bool glance_chip = !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
     const bool comp_chip = settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
     if (glassy_layout::widgetChip(glassy_layout::chip_glance, view.width, view.height, glance_chip, comp_chip).contains(x, y)) {
         if (!double_click) openGlance();
@@ -303,7 +303,7 @@ bool Launcher::glassyClick(float x, float y, bool double_click) {
 
     // Right-bottom action buttons.
     if (!cards_.empty() && selected_ < cards_.size()) {
-        const bool real_game = isGame(cards_[selected_].game);
+        const bool real_game = isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game);
         if (const int action = glassy_layout::hitAction(x, y, view.width, view.height, real_game); action >= 0) {
             if (!double_click) {
                 glassyFocusAction(action);
@@ -369,7 +369,7 @@ void Launcher::fillGlassyContext(ViewContext& context) {
     g.video_in_card = settings_.glassy_video;
     g.clock_shown = settings_.glassy_clock;
     if (g.clock_shown) g.clock = drawer_clock::time(local_time_(), i18n::localeName());
-    g.glance_chip = settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
+    g.glance_chip = !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
     g.companion_chip = settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
     if (g.companion_chip) g.companion_name = companion::name(companionLook());
     g.spectrum = glassy_spectrum_;

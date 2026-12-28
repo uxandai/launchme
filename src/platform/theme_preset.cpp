@@ -1,5 +1,7 @@
 #include "theme_preset.hpp"
 #include "dir_walk.hpp"
+#include "file_io.hpp"
+#include "atomic_file.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,12 +11,22 @@
 
 namespace theme_preset {
 namespace {
-// One list for copying and comparing: every appearance field, by member.
+#define LAUNCHME_LOOK_AUDIO(X) \
+    X(ui_sound) X(ui_sound_pack) X(ui_volume) X(ui_muted) X(ui_sound_moves) X(ui_sound_menus) \
+    X(ui_sound_launch) X(ui_sound_keys) X(ui_sound_jingles) X(toast_sound) X(music_theme) X(music_file) X(music_path)
+
+void copyAudio(const AppSettings& from, AppSettings& to) {
+#define COPY_AUDIO(field) to.field = from.field;
+    LAUNCHME_LOOK_AUDIO(COPY_AUDIO)
+#undef COPY_AUDIO
+    to.music_volume = from.music_volume;
+}
+
 #define LAUNCHME_LOOK_FIELDS(X) \
     X(home_layout) X(font_family) X(cover_accent_rgb) X(ui_accent_rgb) X(button_rgb) X(button_idle) \
     X(glow_level) X(glow_pulse) X(glow_trace) X(cover_art_glow) X(glass_sweep) X(focus_spring) X(focus_gap) X(background_grid) \
     X(background_grid_style) X(tile_shape) X(tile_entrance) X(console_colors) X(panel_borders) \
-    X(screen_transitions) X(screen_bend) X(glass) X(glass_rgb) X(glass_rgb_level) X(panel_combined) X(details_window) X(panel_icons_left) X(settings_icons_top) X(hint_style) X(hints_clean) X(tv_scheme) X(tv_square) X(menu_dialog) X(menu_side) X(search_art) X(search_look) X(home_tiles) X(home_top) X(home_inside) X(add_game_tile) \
+    X(screen_transitions) X(screen_bend) X(glass) X(glass_rgb) X(glass_rgb_level) X(panel_combined) X(details_window) X(panel_icons_left) X(settings_icons_top) X(hint_style) X(hint_colors) X(hint_glyphs) X(input_hints) X(hints_clean) X(tv_scheme) X(tv_square) X(menu_dialog) X(menu_side) X(search_art) X(search_look) X(home_tiles) X(home_top) X(home_inside) X(add_game_tile) \
     X(show_categories) X(shelves_posters) X(shelves_steam) X(shelves_category_all) X(shelves_hero_facts) X(shelves_size) X(shelves_lift) X(shelves_logo_center) \
     X(mist_top) X(mist_expand) X(mist_text) X(mist_compact) X(mist_summary) X(xmb_text) X(xmb_lower) X(xmb_compact) X(xmb_hide_meta) X(psfive_text) X(psfive_lower) X(psfive_compact) X(psfive_hide_meta) X(blade_shape) X(blades_art) X(blades_categories) X(blades_library) X(blades_stores) X(blades_downloads) X(blades_shots) X(blades_glance) X(blades_assistant) X(blades_music) X(blades_achievements) X(blades_longest) X(blades_gallery) X(blades_phone) X(strips_slanted) X(album_slanted) X(psfive_summary) \
     X(xmb_posters) X(xmb_landscape) X(xmb_recent_icon) X(xmb_favorites_icon) X(xmb_title_glow) X(xmb_icons_only) X(xmb_size) \
@@ -33,18 +45,44 @@ void copyLook(const AppSettings& from, AppSettings& to) {
 #define LAUNCHME_COPY(field) to.field = from.field;
     LAUNCHME_LOOK_FIELDS(LAUNCHME_COPY)
 #undef LAUNCHME_COPY
+    copyAudio(from, to);
     to.drawer = from.drawer;
 }
 
 bool sameLook(const AppSettings& a, const AppSettings& b) {
 #define LAUNCHME_COMPARE(field) if (!(a.field == b.field)) return false;
     LAUNCHME_LOOK_FIELDS(LAUNCHME_COMPARE)
+    LAUNCHME_LOOK_AUDIO(LAUNCHME_COMPARE)
 #undef LAUNCHME_COMPARE
+    if (std::abs(a.music_volume - b.music_volume) >= 0.0005f) return false;
     // Saved with six digits: close is the same.
     return std::abs(a.drawer.opacity - b.drawer.opacity) < 0.0005f && std::abs(a.drawer.fade_fraction - b.drawer.fade_fraction) < 0.0005f;
 }
 
 namespace {
+// Launchme: clean signature look — Mist shelves, top tabs, combined side panel, spring focus, frosted glass.
+void launchmeDefault(AppSettings& s) {
+    s.home_layout = AppSettings::HomeLayout::shelves;
+    s.shelves_steam = false; s.shelves_posters = false; s.mist_top = false; s.mist_text = false;
+    s.shelves_size = 110; s.shelves_hero_facts = true; s.mist_summary = true;
+    s.home_top = AppSettings::HomeTop::tabs; s.panel_combined = true;
+    s.backdrop_fade = AppSettings::BackdropFade::both;
+    s.ui_accent_rgb = 0xEEEEEE; s.button_rgb = 0xF5F5F5; s.button_idle = AppSettings::ButtonIdle::gray;
+    s.cover_accent_rgb = 0; s.glow_level = 0.7f; s.glow_pulse = false; s.glow_trace = true; s.glass_sweep = true; s.focus_spring = true;
+    s.glass = 0.7f; s.tile_shape = AppSettings::TileShape::squircle;
+    s.font_family = L"Segoe UI"; s.hint_style = AppSettings::HintStyle::glass; s.hints_clean = true;
+    s.crt = false;
+}
+// Blades 360: smooth arc blades with posters, Xbox green accent and rounded covers.
+void blades360(AppSettings& s) {
+    s.home_layout = AppSettings::HomeLayout::blades;
+    s.blade_shape = AppSettings::BladeShape::arc; s.blades_art = AppSettings::BladeArt::posters;
+    s.ui_accent_rgb = 0x52B043; s.button_rgb = 0x52B043; s.button_idle = AppSettings::ButtonIdle::dark;
+    s.cover_accent_rgb = 0x52B043; s.focus_spring = true;
+    s.tile_shape = AppSettings::TileShape::rounded;
+    s.font_family = L"Segoe UI"; s.hint_style = AppSettings::HintStyle::glass;
+    s.crt = false;
+}
 // Steam-ish: the default home with Steam's look (posters, Ostatnio grane as one row with a wide first tile),
 // Steam's blue with a white focus frame, tiles with square corners.
 void steamish(AppSettings& s) {
@@ -60,7 +98,7 @@ void steamish(AppSettings& s) {
 // Xbox-ish: Metro's pages of tiles under its own lower-case tabs, Xbox green, square tiles, Segoe UI.
 void xboxish(AppSettings& s) {
     s.home_layout = AppSettings::HomeLayout::metro;
-    s.metro_category_tabs = false; s.metro_title_corner = false; s.metro_3d = false; s.metro_light = false;
+    s.metro_category_tabs = false; s.metro_title_corner = false; s.metro_3d = true; s.metro_light = false;
     s.ui_accent_rgb = 0x107C10; s.button_rgb = 0x107C10; s.button_idle = AppSettings::ButtonIdle::dark;
     s.cover_accent_rgb = 0x107C10;
     s.tile_shape = AppSettings::TileShape::square;
@@ -107,8 +145,8 @@ void switchish(AppSettings& s) {
     s.hint_style = AppSettings::HintStyle::white;
     s.crt = false;
 }
-constexpr Builtin ready_made[] = {{L"Steam-ish", steamish}, {L"Xbox-ish", xboxish}, {L"PS5-ish", ps5ish},
-                                  {L"PS3-ish", ps3ish}, {L"Switch-ish", switchish}};
+constexpr Builtin ready_made[] = {{L"Launchme", launchmeDefault}, {L"PS5-ish", ps5ish}, {L"Steam-ish", steamish},
+                                  {L"Xbox-ish", xboxish}, {L"Blades 360", blades360}, {L"PS3-ish", ps3ish}, {L"Switch-ish", switchish}};
 } // namespace
 
 std::span<const Builtin> builtins() { return ready_made; }
@@ -175,14 +213,19 @@ bool save(std::wstring_view name, const AppSettings& settings, const std::filesy
     std::filesystem::create_directories(base, error);
     AppSettings look;
     copyLook(settings, look);
-    return saveAppSettings(look, file);
+    return atomic_file::writeDurable(file, "theme_audio=1\n" + settingsText(look));
 }
 
 bool load(std::wstring_view name, AppSettings& settings, const std::filesystem::path& base) {
     const auto file = fileFor(name, base);
     std::error_code error;
     if (file.empty() || !std::filesystem::is_regular_file(file, error)) return false;
-    copyLook(loadAppSettings(file), settings);
+    const auto text = file_io::readTextWithoutBom(file, 1024 * 1024);
+    if (text.empty() || text.find('\0') != std::string::npos || text.find('=') == std::string::npos) return false;
+    auto look = parseAppSettings(text);
+    // Legacy files serialized default audio values even though they only captured visuals.
+    if (!text.starts_with("theme_audio=1\n") && !text.starts_with("theme_audio=1\r\n")) copyAudio(settings, look);
+    copyLook(look, settings);
     return true;
 }
 

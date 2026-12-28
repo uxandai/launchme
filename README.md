@@ -54,7 +54,9 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 
 **On the couch**
 - **Ten home layouts**: Mist, Blades, PSfive, XMB, Flix, Metro, Glassy, Strips, Snitch and Showcase. Ten library views, from a plain grid to Big Box.
-- **Dark or light, rounded or square**, wallpapers, a CRT filter, sound sets, 17 colour themes for the desktop window.
+- **Interface** saves the layout, colours, wallpaper, controller prompts, interface sounds and local music together in personal styles. In Sound, press A or Enter on a sound set to preview it. Browse AudioLoader sets from DeckThemes.
+- **Video wallpapers** include installed Wallpaper Engine projects. With Aurelia enabled and signed in, choose Steam Workshop in the video wallpaper gallery to search for videos tagged Everyone. Confirm a subscription to install and apply a video.
+- **Dark or light, rounded or square**, a CRT filter and 17 colour themes for the desktop window.
 - **Over the game**: widgets or one side panel, frame rate and temperatures, music, friends, power and Wi-Fi.
 - **DualSense over Bluetooth as if on a cable**: triggers, haptics, speaker and microphone ([bridge](docs/dualsense.md)).
 - **Even frames**: a frame limiter, for all games or one, with a frame-time graph.

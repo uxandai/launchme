@@ -8,12 +8,12 @@
 #include <string_view>
 #include <vector>
 
-// Saved looks (Settings → Interfejs → Dostosuj): the appearance part of AppSettings kept under a name in
-// <config>\themes\<name>.ini, in the format of settings.ini. Nothing but appearance is copied in or out.
+// Saved looks (Settings → Interfejs → Dostosuj): the appearance and audio part of AppSettings kept under a name in
+// <config>\themes\<name>.ini, in the format of settings.ini. Older files preserve current audio.
 namespace theme_preset {
 
 // Copies every appearance setting of `from` into `to` (layout and its options, tiles, colours, fonts,
-// wallpaper, glass, motion); everything else in `to` stays.
+// wallpaper, glass, motion) and audio preferences; everything else in `to` stays.
 void copyLook(const AppSettings& from, AppSettings& to);
 // True when both have the same look.
 bool sameLook(const AppSettings& a, const AppSettings& b);

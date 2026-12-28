@@ -50,7 +50,9 @@ int LauncherUiTest::excludedGames(HWND window) {
     // Właściwości gry, three submenus (Dane i grafika, Opcje gry, Więcej) and Odinstaluj; a submenu of one row is that row.
     {
         const auto rows = options() ? app.menuRows() : context_menu::Rows{};
-        std::vector<Item> expected{Item::launch, Item::artwork, Item::merge};
+        std::vector<Item> expected{Item::launch, Item::artwork};
+        if (rows.metadata) expected.insert(expected.end(), {Item::crop_cover, Item::find_covers});
+        expected.push_back(Item::merge);
         if (rows.identify && !rows.identified) expected.push_back(Item::identify);
         if (rows.compat) expected.push_back(Item::compat); // Off Windows: its Wine or Proton.
         if (rows.saves) expected.push_back(Item::saves);
@@ -65,7 +67,7 @@ int LauncherUiTest::excludedGames(HWND window) {
                 for (int k = 0; k < context_menu::rows(inside); ++k) shown.push_back(context_menu::item(k, inside));
             } else shown.push_back(item);
         }
-        if (!app.menu_open_ || shown != expected || context_menu::rows(rows) > 5) return 3101;
+        if (!app.menu_open_ || shown != expected || context_menu::rows(rows) > 6) return 3101;
     }
     app.menu_progress_ = 1;
     if (!capture(L"details-options-exclude.png")) return 3102;

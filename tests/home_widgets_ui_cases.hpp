@@ -8,7 +8,7 @@
 int LauncherUiTest::homeWidgets(HWND window) {
     using home_widgets::Placement;
     using metro_layout::Role;
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false;
     app.settings_.launch_animation = false;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     app.overlay_backend_.foreground = [window] { return window; };
@@ -115,7 +115,7 @@ int LauncherUiTest::homeWidgets(HWND window) {
         if (!metroTile(Role::glance) || !metroTile(Role::pc_platforms) || metroTile(Role::companion) ||
             app.metro_tiles_[*metroTile(Role::glance)].rect.left != first.left) return 7312;
         app.settings_.companion = true;
-        app.settings_.music_tile = true;
+        app.settings_.xmb_size = AppSettings::XmbSize::normal; app.settings_.music_tile = true;
     }
 
     // XMB: right after the recent games, before "Wszystkie gry".

@@ -270,7 +270,24 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     if (info && !back_art) back_meta = info->genres + L"|" + info->developer + L"|" + info->publisher + L"|" + info->release_date + L"|" + info->players;
     const bool want_rich_back = back_art != nullptr || detail_ >= 0.99f || std::cos(yaw) <= 0.40f;
     auto& faces = case_faces_;
-    const bool base_changed = !faces.front || !faces.back || !faces.spine ||
+    // Retain the previous print only for a late scan of this same game.
+    const auto now = std::chrono::steady_clock::now();
+    if (!moves() || faces.key != key || faces.target != target_.Get()) {
+        faces.old_front.Reset(); faces.old_back.Reset(); faces.old_spine.Reset();
+    } else if ((front_art && faces.front_art != front_art->bitmap.Get()) ||
+               (side_art && faces.side_art != side_art->bitmap.Get()) ||
+               (back_art && faces.back_art != back_art->bitmap.Get())) {
+        faces.old_front = faces.front;
+        faces.old_back = faces.back;
+        faces.old_spine = faces.spine;
+        faces.old_aspect = faces.aspect;
+        faces.old_depth = faces.depth;
+        faces.scan_start = now;
+    }
+    const bool blending = faces.old_front || faces.old_back || faces.old_spine;
+    const float mix = blending ? smoothFade(std::clamp(std::chrono::duration<float>(now - faces.scan_start).count() / .20f, 0.f, 1.f)) : 1.f;
+    if (mix < 1.f) ui_animating_ = true;
+    const bool base_changed = blending || !faces.front || !faces.back || !faces.spine ||
                               faces.key != key || faces.style != kind.style || faces.platform != platform ||
                               faces.aspect != aspect || faces.depth != depth_of_height || faces.target != target_.Get();
     const bool front_dirty = base_changed || faces.art != (art ? art->bitmap.Get() : nullptr) ||
@@ -307,7 +324,13 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     const float rim = keep ? boxBorder(look) : 0;
     const float tall = std::clamp(std::round(viewport_.height * viewport_.scale * 0.62f), 768.0f, 1200.0f);
     const float wide = std::round(tall * aspect);
-    const auto paint = [&](float w, float h, const auto& draw) { return paintFace(w, h, [&] { draw(w, h); }); };
+    const auto paint = [&](ID2D1Bitmap* previous, float w, float h, const auto& draw) {
+        return paintFace(w, h, [&] {
+            draw(w, h);
+            if (previous && mix < 1.f)
+                target_->DrawBitmap(previous, D2D1::RectF(0, 0, w, h), 1.f - mix, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        });
+    };
     const auto artBitmap = [&](Cover& image) { return frozen && grayBrush(image) ? image.gray_bitmap.Get() : image.bitmap.Get(); };
     // The game's art over a part of a face, as the shelf prints it (a square cover centred over its own blur).
     const auto print = [&](D2D1_RECT_F r, float face_aspect, float opacity) {
@@ -331,7 +354,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     // The front: the shelf's own package front, flat, with no lamp of its own (the 3D light is the lamp).
     if (front_dirty) {
     faces.front.Reset(); faces.front1.Reset(); faces.front_ver = ++prints;
-    faces.front = paint(wide, tall, [&](float w, float h) {
+    faces.front = paint(faces.old_front.Get(), wide, tall, [&](float w, float h) {
         target_->Clear(D2D1::ColorF(look.rim.r, look.rim.g, look.rim.b, 1));
         if (front_art) {
             const float m = rim * w, edge = wrapped ? 0 : m;
@@ -390,11 +413,11 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     faces.back.Reset(); faces.back1.Reset(); faces.back_ver = ++prints;
     faces.back_detailed = want_rich_back;
     if (!want_rich_back) {
-        faces.back = paint(64, 64, [&](float, float) {
+        faces.back = paint(faces.old_back.Get(), 64, 64, [&](float, float) {
             target_->Clear(D2D1::ColorF(0.05f, 0.055f, 0.07f, 1));
         });
     } else
-    faces.back = paint(wide, tall, [&](float w, float h) {
+    faces.back = paint(faces.old_back.Get(), wide, tall, [&](float w, float h) {
         const float m = rim * w;
         const auto place = D2D1::RectF(m, m, wrapped ? w : w - m, h - m);
         if (m > 0) target_->Clear(D2D1::ColorF(look.rim.r, look.rim.g, look.rim.b, 1));
@@ -630,7 +653,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     if (spine_dirty) {
     faces.spine.Reset(); faces.spine1.Reset(); faces.spine_ver = ++prints;
     const float thick = std::max(40.0f, std::round(tall * depth_of_height));
-    faces.spine = paint(thick, tall, [&](float w, float h) {
+    faces.spine = paint(faces.old_spine.Get(), thick, tall, [&](float w, float h) {
         target_->Clear(D2D1::ColorF(look.spine.r, look.spine.g, look.spine.b, 1));
         if (side_art) {
             auto* bitmap = artBitmap(*side_art);
@@ -663,6 +686,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
         }
     });
     }
+    if (mix >= 1.f) { faces.old_front.Reset(); faces.old_back.Reset(); faces.old_spine.Reset(); }
     if (!faces.front || !faces.back || !faces.spine) { faces.front.Reset(); return false; }
 
 #ifdef _WIN32
@@ -703,6 +727,11 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
         const float rest_h = shape.rest * S;
         box3d::Pose pose;
         pose.width = rest_h * aspect; pose.height = rest_h; pose.depth = rest_h * depth_of_height;
+        if (faces.old_front) {
+            const float blend = smoothFade(std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - faces.scan_start).count() / .20f, 0.f, 1.f));
+            pose.width = rest_h * std::lerp(faces.old_aspect, aspect, blend);
+            pose.depth = rest_h * std::lerp(faces.old_depth, depth_of_height, blend);
+        }
         pose.make = kind.package == game_case::Package::big_box ? box3d::Make::carton : package_look::scanFirst(kind) ? box3d::Make::jewel : box3d::Make::keep;
         pose.corner = pose.width * std::max(0.006f, look.corner * 0.5f);
         pose.border = pose.make == box3d::Make::keep ? boxBorder(look) : 0;

@@ -11,7 +11,7 @@
 
 int LauncherUiTest::psfive(HWND window) {
     namespace layout = psfive_layout;
-    Launcher app;
+    Launcher app; app.settings_.panel_combined = false; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false; app.settings_.music_tile = true;
     app.settings_.launch_animation = false;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     app.read_sensors_ = [] { return sensors::Reading{true, 48, 61}; };
@@ -632,7 +632,7 @@ int LauncherUiTest::psfive(HWND window) {
     app.settings_state_.editing = true;
     for (int i = 0; i < 4; ++i) app.settingsAdjust(1);
     if (app.settings_.psfive_size != AppSettings::XmbSize::large || app.settings_rows_[size_row].value != L"120%" ||
-        app.settings_.xmb_size != AppSettings::XmbSize::normal) return 4940;
+        app.settings_.xmb_size != 110) return 4940;
     for (int i = 0; i < 4; ++i) app.settingsAdjust(1);
     if (app.settings_.psfive_size != AppSettings::XmbSize::most) return 4941;
     app.settingsAdjust(-1); app.settingsAdjust(-1);

@@ -92,20 +92,23 @@ namespace glass {
 inline constexpr float step = 84, box = 70, readouts = 450, divider = 20, group_gap = 14, bar_h = 96, margin = 40, pad = 13;
 // The readout cards, left to right: FPS, the resolution and refresh rate, HDR, VRR (8 apart).
 inline constexpr float card_gap = 8, fps_w = 132, mode_w = 150, hdr_w = 64, vrr_w = 80;
-inline float icons(int count, bool guide) { return count * step + (guide ? group_gap : 0); }
+inline float spacing(float width, int count, bool guide) {
+    return std::min(width <= 1320 ? 72.0f : step, (width - 2 * pad - 48 - (guide ? group_gap : 0)) / std::max(1, count));
+}
+inline float icons(int count, bool guide, float width = 1600) { return count * spacing(width, count, guide) + (guide ? group_gap : 0); }
 // Only over a game: the home's bar has no game to measure and no use for the display's mode.
 inline float readoutWidth(float width, int count = guide_count, bool guide = true) {
     if (!guide) return 0;
-    return width - icons(count, guide) - 2 * pad - divider - 48 >= readouts ? readouts : 0;
+    return width - icons(count, guide, width) - 2 * pad - divider - 48 >= readouts ? readouts : 0;
 }
 inline float panelWidth(float width, int count = guide_count, bool guide = true) {
     const float r = readoutWidth(width, count, guide);
-    return 2 * pad + (r > 0 ? r + divider : 0) + icons(count, guide);
+    return 2 * pad + (r > 0 ? r + divider : 0) + icons(count, guide, width);
 }
 inline float left(float width, int count = guide_count, bool guide = true) { return width * 0.5f - panelWidth(width, count, guide) * 0.5f; }
 inline float center(float width, int index, int count = guide_count, bool guide = true) {
     const float r = readoutWidth(width, count, guide);
-    return left(width, count, guide) + pad + (r > 0 ? r + divider : 0) + (index + 0.5f) * step + (guide && index >= prefix(true) ? group_gap : 0);
+    return left(width, count, guide) + pad + (r > 0 ? r + divider : 0) + (index + 0.5f) * spacing(width, count, guide) + (guide && index >= prefix(true) ? group_gap : 0);
 }
 // The FPS card (the first readout): its middle, and whether a point is on it. None on a screen without readouts.
 inline float fpsCenter(float width, int count = guide_count, bool guide = true) { return left(width, count, guide) + pad + fps_w * 0.5f; }
@@ -117,9 +120,12 @@ inline float centerY(float height, float progress) {
 }
 // The bar's geometry; `glass_bar`: the glass game bar instead of the circles.
 inline constexpr float step = 116, guide_gap = 32;
+inline float spacing(float width, int count, bool guide) {
+    return std::min(width <= 1320 ? 90.0f : step, (width - 72 - (guide ? guide_gap : 0)) / std::max(1, count));
+}
 inline float center(float width, int index, int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all, bool glass_bar = false) {
     if (glass_bar) return glass::center(width, index, count(plugins, guide, screenshots, mask), guide);
-    return width * 0.5f + (index - (count(plugins, guide, screenshots, mask) - 1) * 0.5f) * step +
+    return width * 0.5f + (index - (count(plugins, guide, screenshots, mask) - 1) * 0.5f) * spacing(width, count(plugins, guide, screenshots, mask), guide) +
         (guide ? (index < prefix(guide) ? -guide_gap * 0.5f : guide_gap * 0.5f) : 0);
 }
 inline float centerY(float height, float progress, bool guide, bool glass_bar = false) {
@@ -129,7 +135,9 @@ inline float centerY(float height, float progress, bool guide, bool glass_bar = 
 }
 inline int hit(float width, float height, float x, float y, int plugins, bool guide, float progress = 1, bool screenshots = true, uint32_t mask = bar_item::all,
                bool glass_bar = false) {
-    const float reach_y = glass_bar ? glass::box * 0.5f + 8 : 48, reach_x = glass_bar ? glass::step * 0.5f : 43;
+    const float reach_y = glass_bar ? glass::box * 0.5f + 8 : 48, reach_x = glass_bar ?
+        glass::spacing(width, count(plugins, guide, screenshots, mask), guide) * 0.5f :
+        std::min(43.0f, spacing(width, count(plugins, guide, screenshots, mask), guide) * 0.5f);
     if (std::abs(y - centerY(height, progress, guide, glass_bar)) > reach_y) return -1;
     for (int i = 0; i < count(plugins, guide, screenshots, mask); ++i)
         if (std::abs(x - center(width, i, plugins, guide, screenshots, mask, glass_bar)) < reach_x) return i;

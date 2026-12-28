@@ -1,7 +1,7 @@
 #include <xinput.h>
 
 int LauncherUiTest::gameOverlay(HWND window) {
-    Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false; app.settings_.panel_combined = false; app.hwnd_ = window; app.execute_ = fakeExecute;
     if (!app.renderer_.initialize(window)) return 1800;
     auto library = std::make_unique<LibraryMessage>();
     Game game{5100, L"Overlay fixture"}; game.install_directory = LR"(C:\Fixture\Overlay)";

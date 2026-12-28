@@ -43,10 +43,11 @@ void Renderer::drawLibraryControls() {
     const float alpha = libraryBarAlpha();
     const bool with_search = context_->screen == ScreenMode::library; // Not in a console's games.
     if (alpha >= 0.01f) {
-        drawButtonGlass(box(layout.filters()), alpha);
+        drawButtonGlass(box(layout.toolbar(with_search)), alpha);
         if (with_search) {
-            drawButtonGlass(box(layout.search()), alpha);
-            drawButtonGlass(box(layout.views()), alpha);
+            const auto s = layout.search(), v = layout.views();
+            line(s.left, s.top + 11.0f, s.left, s.bottom - 11.0f, gray(1.0f, 0.11f * alpha), 1.0f);
+            line(v.left, v.top + 11.0f, v.left, v.bottom - 11.0f, gray(1.0f, 0.11f * alpha), 1.0f);
         }
         const bool bar_focus = state.focus >= 0 && !state.open();
         if (bar_focus) {
@@ -826,8 +827,7 @@ void Renderer::drawLibraryAmbient(float opacity) {
     if (!candidate && selected_ < heroes_.size()) candidate = heroes_[selected_].bitmap.Get();
     if (!candidate && selected_ < posters_.size()) candidate = posters_[selected_].bitmap.Get();
     const float fade = stepCinematicFade(candidate);
-    const CropFocus focus = selected_ < heroes_.size() && heroes_[selected_].bitmap.Get() == cinematic_hero_.Get() ? heroes_[selected_].focus : CropFocus{};
-    drawWallpapers({cinematic_previous_hero_.Get(), opacity * (1 - fade)}, {cinematic_hero_.Get(), opacity * fade, focus});
+    drawWallpapers({cinematic_previous_hero_.Get(), opacity * (1 - fade), cinematic_previous_focus_}, {cinematic_hero_.Get(), opacity * fade, cinematic_focus_});
 }
 
 void Renderer::drawLibraryDetailed() {
@@ -895,8 +895,9 @@ void Renderer::drawLibraryStage() {
 // starts at the left; its glass pill glides to the middle with the next selection. The strip
 // fades with the bar as the grid scrolls.
 void Renderer::drawLibraryTabs() {
+    const bool store = context_->screen == ScreenMode::store;
     drawCategoryStrip(context_->library_tabs, context_->library_tab_glide.value_or(static_cast<float>(context_->library_tab)),
-                      context_->screen == ScreenMode::store, libraryBarAlpha(), false, context_->screen == ScreenMode::store ? plugin_ui::Layout::tabs_drop : 0.0f, context_->screen == ScreenMode::store); // The stores' strip sits level with their Back circle.
+                      store, libraryBarAlpha(), false, store ? plugin_ui::Layout::tabs_drop : 0.0f, store, store ? 110.0f : 0.0f);
 }
 
 // Metro, Flix and PSfive (their "Pasek kategorii" option): the library's strip in the middle of the screen.

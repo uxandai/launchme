@@ -343,6 +343,8 @@
     uint32_t sound_generation_[4]{};
     bool boot_played_ = false;
     artwork_ui::State artwork_state_;
+    std::unordered_map<std::string, std::wstring> workshop_cursors_;
+    std::vector<std::filesystem::path> workshop_libraries_;
     // "Zmień grafikę": every gallery page seen while it is open (type, page, source) with the
     // thumbnails that arrived, so going back to Plakat after Tło shows it at once instead of asking
     // SteamGridDB and reading every thumbnail again. Freed when the browser closes.
@@ -499,6 +501,8 @@
     std::shared_ptr<bulk_covers::Control> bulk_control_;
     uint64_t bulk_generation_ = 0;
     std::vector<Game> bulk_games_;
+    std::unordered_set<std::string> cover_searches_;
+    void searchGameCovers(const Game& game);
     std::optional<bulk_covers::Operations> bulk_ops_; // Injected offline UI tests.
     std::unordered_set<uint32_t> completed_installs_;
     std::unordered_map<std::string, uint64_t> completed_install_order_, completed_install_at_;

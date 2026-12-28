@@ -247,7 +247,7 @@ void build(Builder& a, devices::Picture picture) {
     case Picture::xbox_adaptive: adaptive(a); break;
     case Picture::steam_controller: steamController(a); break;
     case Picture::steam_controller2: steamController2(a); break;
-    case Picture::steam_deck: steamDeck(a); break;
+    case Picture::rog_ally: case Picture::rog_ally_x: case Picture::steam_deck: steamDeck(a); break;
     default: break; // A ready icon draws it.
     }
 }

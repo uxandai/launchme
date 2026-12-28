@@ -29,7 +29,7 @@ enum class Category { appearance, library, emulation, saves, compat, media, audi
 enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, glass_colour, glass_colour_level, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_free_games, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
                 ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, dualsense_game_light, focus_spring, flix_size,
-                plugin_install, plugin_enabled, plugin_setting, plugin_remove, plugin_shop, plugin_notices, plugin_offer_install, plugin_open_page, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
+                plugin_install, plugin_enabled, plugin_setting, plugin_remove, plugin_shop, plugin_notices, plugin_offer_install, plugin_open_page, pc_connect, pc_client, pc_refresh, pc_excluded, store_install_folder, store_install_reset, steam_sync, steam_cef_bridge,
                  app_add, app_found, app_added, app_scan, drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
                  glow_level, cover_art_glow, glass_sweep, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, identify_in_background, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
@@ -76,7 +76,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // Interfejs → Tryb TV: how tiles appear; the artwork of search results.
                    tile_entrance, search_art, search_look,
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
-                   theme_studio, ready_look,
+                   theme_studio, theme_music_file, ready_look, theme_advanced, theme_focus_preset, theme_glass_preset, theme_transition_mode, theme_backdrop_preset, theme_hints_preset,
                    // Opcje układu: the default home's facts under the logo.
                    shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, mist_summary, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, blades_shape, blades_art,
                    blades_library, blades_stores, blades_downloads, blades_shots, blades_glance, blades_assistant, blades_music, blades_achievements, blades_longest, blades_gallery, blades_phone,
@@ -169,7 +169,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // Biblioteka → Emulacja (src/app/emulation_settings.cpp): a system's row (Row::key its folder),
                    // the other systems' fold; a system's page: its emulator, how it was found, the program
                    // chosen by hand and its reset, the launch arguments and the command they make.
-                   show_battery, show_wifi, home_inside, home_top, settings_basic, settings_hidden,
+                   show_battery, show_wifi, home_inside, home_top,
                    phone, phone_remote, phone_keyboard, phone_games, phone_friends, phone_shots, phone_live_port, phone_second_screen, phone_pin, phone_paired, // System → Telefon (src/app/phone.cpp).
                    romm_address, romm_code, romm_refresh, romm_logout, // Emulacja → Serwer RomM (src/app/romm.cpp).
                    emulation_system, emulation_more, platforms_more, emulation_emulator, emulation_detected, emulation_program,
@@ -182,7 +182,7 @@ enum class Id { font, panel_mode, details_mode, panel_side, settings_icons_top, 
                    // XMB → Platforma jako logo i opcje w stylu PS3; Metro → Tytuł w rogu.
                    xmb_platform_badge, xmb_landscape, xmb_recent_icon, xmb_favorites_icon, xmb_title_glow, xmb_icons_only, metro_title_corner,
                    // Okna i podpowiedzi → Wygląd podpowiedzi (AppSettings::hint_style).
-                   hint_style, hints_clean, box_scans,
+                   hint_style, hint_colors, hints_clean, box_scans,
                    // Interfejs → Kolory: Tryb TV's and the window's (AppSettings::tv_scheme / desktop_scheme).
                    tv_scheme, desktop_scheme,
                    tv_corners, desktop_corners, // Rounded or square (AppSettings::tv_square / desktop_square).
@@ -277,6 +277,7 @@ enum class Page {
     library_visibility, library_views, default_grid, launching, outside_shortcuts,
     drm_roots, // DRM-free → Katalogi: adding a folder and every folder with its removal.
     settings_search, // Search in every category's settings: the field and the settings found (src/app/settings_search.cpp).
+    system_window, system_help, system_remote, system_notifications, system_updates, system_features, interface_keys, interface_details,
     appearance_all, // Interfejs → Wszystkie opcje wyglądu: the classic list of every appearance setting (the studio has them as pictures).
     // System → Kopia i przenoszenie: export and its parts; a picked backup's import; Playnite's library read.
     transfer, transfer_import, playnite,
@@ -633,7 +634,6 @@ struct State {
     bool back_focused = false;
     bool page_back_focused = false;
     bool icons_top = false; // Ikony na górze: the categories are a row of tiles over the list.
-    bool mode_focused = false; // Podstawowe / Zaawansowane beside the heading: Up from the first row.
     // Pages opened from the category's rows, innermost last; empty: the category's own list.
     std::vector<PageFrame> pages;
     // Set when a page closes: the row it was opened from, focused by the next rebuild of the rows.
@@ -645,7 +645,6 @@ struct State {
     int row() const { return selected[category]; }
     float offset() const { return scroll[category]; }
     bool backFocused() const { return back_focused && !options; }
-    bool modeFocused() const { return mode_focused && !options && !subpage(); }
     bool pageBackFocused() const { return page_back_focused && !options && subpage(); }
     // A page opened from a row of its category (its rows replace the category's list).
     bool subpage() const { return !pages.empty(); }
@@ -668,7 +667,7 @@ struct State {
     void open(Page page, std::string key = {}, int value = 0, std::optional<RowRef> opener = std::nullopt) {
         pages.push_back({page, std::move(key), value, row(), offset(), std::move(opener)});
         selected[category] = 0; scroll[category] = 0;
-        options = true; back_focused = page_back_focused = mode_focused = editing = false; subcontrol = 0;
+        options = true; back_focused = page_back_focused = editing = false; subcontrol = 0;
         reopen.reset();
     }
     // Back from the innermost page to the row it was opened from.
@@ -678,7 +677,7 @@ struct State {
         pages.pop_back();
         selected[category] = frame.parent_row; scroll[category] = frame.parent_scroll;
         reopen = std::move(frame.opener);
-        back_focused = page_back_focused = mode_focused = editing = false; options = true; subcontrol = 0;
+        back_focused = page_back_focused = editing = false; options = true; subcontrol = 0;
     }
     // Closes `page` and every page opened from it; false when it is not open.
     bool close(Page page) {
@@ -696,7 +695,7 @@ struct State {
         closeAll();
         category = std::clamp(index, 0, static_cast<int>(categories.size()) - 1);
         if (!categoryOpen(category)) category = static_cast<int>(Category::profiles);
-        options = editing = back_focused = page_back_focused = mode_focused = false;
+        options = editing = back_focused = page_back_focused = false;
         subcontrol = 0;
         tile = 0;
     }
@@ -719,11 +718,10 @@ struct State {
         for (int left = std::abs(amount) - 1; left > 0; --left) next = nextCategory(next, amount < 0 ? -1 : 1); // PageUp, PageDown.
         selectCategory(next);
     }
-    void enter(int count) { if (count > 0) { options = true; back_focused = page_back_focused = mode_focused = false; subcontrol = 0; clamp(count); } }
+    void enter(int count) { if (count > 0) { options = true; back_focused = page_back_focused = false; subcontrol = 0; clamp(count); } }
     // False means the caller should leave Settings. Back never changes a value.
     bool back() {
         if (editing) { editing = false; return true; }
-        if (mode_focused) { mode_focused = false; return true; } // To the categories.
         if (options) { options = false; subcontrol = 0; return true; }
         return false;
     }
@@ -820,7 +818,6 @@ struct Layout {
         return badge(index, scroll, item.control);
     }
     static constexpr float badge_space = 148; // What a badge takes from the row's text.
-    static constexpr float mode_width = 300;
     static constexpr float heading_cap_top = 90, described_top = 186, plain_top = 156, rail_top = plain_top;
     static constexpr float footer_logo = 36; // System's logo on the hints line.
     // Extra space above a row that starts a section; its heading is centred section_label above the row.
@@ -892,7 +889,6 @@ struct Layout {
     }
     // Back: a glass dot level with the heading (the rail's pill glides up onto it); backBar is the line at the bottom the file browser's buttons use.
     Rect backButton() const { return icons_top ? Rect{57, 34, 97, 74} : Rect{56, 86, 92, 122}; }
-    Rect modeSwitch() const { return icons_top ? Rect{width - 57 - mode_width, 34, width - 57, 74} : Rect{contentRight() - mode_width, 84, contentRight(), 124}; } // Podstawowe | Zaawansowane.
     Rect pageBack() const { const float y = 84 + (icons_top ? top_offset : 0); return {contentLeft(), y, contentLeft() + 42, y + 42}; }
     Rect backBar() const { return {56, height - 110, railRight() - 22, height - 62}; }
     Rect saveStatus() const { return {contentLeft(), height - 55, contentLeft() + 340, height - 13}; }

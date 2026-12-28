@@ -76,10 +76,10 @@ float Renderer::drawDeviceState(const InputHint& hint, float x, float cy, float 
     return battery_width;
 }
 
-float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float alpha) {
+float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float alpha, std::optional<HintDevice> preview) {
     if (deviceState(hint)) return drawDeviceState(hint, x, cy, alpha);
-    const auto device = context_->hint_device;
-    const auto ink = keyCapInk(alpha); // Light on glass key caps, dark on white ones.
+    const auto device = preview.value_or(context_->hint_device);
+    auto ink = keyCapInk(alpha); // Light on glass key caps, dark on white ones.
     // Key caps and pad buttons: pills (circles) of light glass, no outline.
     const auto pill = [&](float width, const std::wstring& caption) {
         drawKeyCap(D2D1::RectF(x, cy - 11.5f, x + width, cy + 11.5f), alpha);
@@ -119,6 +119,21 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
     // Face buttons by position: bottom accept, right back, top menu, left search.
     const int position = hint.button == HintButton::accept ? 0 : hint.button == HintButton::back ? 1 :
                          hint.button == HintButton::menu ? 2 : 3;
+    if (context_->hint_colors) {
+        // Bottom, right, top, left. Use deeper shades on white key caps.
+        static constexpr uint32_t bright[][4] = {
+            {0x79EA86, 0xFF8280, 0xFFE064, 0x79BFFF},
+            {0x84C3FF, 0xFF848B, 0x72E6BF, 0xFFA0DA},
+            {0xFFE064, 0xFF8280, 0x79BFFF, 0x79EA86}
+        };
+        static constexpr uint32_t dark[][4] = {
+            {0x147334, 0xB72428, 0x815600, 0x1854AC},
+            {0x1854AC, 0xB72428, 0x006854, 0x9E246B},
+            {0x815600, 0xB72428, 0x1854AC, 0x147334}
+        };
+        const int family = device == HintDevice::playstation ? 1 : device == HintDevice::nintendo ? 2 : 0;
+        ink = D2D1::ColorF((context_->hint_white ? dark : bright)[family][position], alpha);
+    }
     if (device == HintDevice::playstation) {
         brush(ink);
         if (position == 0) { line(cx - 5, cy - 5, cx + 5, cy + 5, ink, 1.7f); line(cx + 5, cy - 5, cx - 5, cy + 5, ink, 1.7f); }

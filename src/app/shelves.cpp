@@ -852,9 +852,9 @@ std::vector<Game> Launcher::homeSpecialTiles() const {
     const auto tile = [&](GameKind kind, std::wstring name) { Game game; game.kind = kind; game.name = std::move(name); tiles.push_back(std::move(game)); };
     if (!public_library_.empty()) tile(GameKind::all, snitch ? tr(L"Wszystkie") : tr(L"Wszystkie gry"));
     if (settings_.home_tiles != AppSettings::HomeTiles::layout && !desktop_mode_) {
-        if (settings_.glance && settings_.glance_tile) tile(GameKind::glance, L"Glance");
+        if (!settings_.handheld_mode && settings_.glance && settings_.glance_tile) tile(GameKind::glance, L"Glance");
         if (settings_.companion) tile(GameKind::companion, companion::name(companionLook()));
-    } else if (settings_.glance && settings_.glance_tile && !desktop_mode_) {
+    } else if (!settings_.handheld_mode && settings_.glance && settings_.glance_tile && !desktop_mode_) {
         tile(GameKind::glance, L"Glance");
     }
     if (settings_.add_game_tile && !desktop_mode_) tile(GameKind::add, tr(L"Dodaj grę"));

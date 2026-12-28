@@ -121,13 +121,15 @@ struct Layout {
     static constexpr float top = 260, gap = 18;
     // The search field starts level with the first rail tab.
     // Then "Szukaj", "Kadruj" (covers and backgrounds) and, for emulated games, the "Źródło: …" dropdown at the row's right end.
+    float providerWidth() const { return std::clamp((right() - left()) * 0.30f, 160.0f, provider_width); }
+    float cropWidth() const { return std::clamp((right() - left()) * 0.15f, 104.0f, crop_width); }
     float searchRight() const {
-        return right() - (providers ? provider_width + provider_gap : 0.0f) - (cropping() ? crop_width + provider_gap : 0.0f);
+        return right() - (providers ? providerWidth() + provider_gap : 0.0f) - (cropping() ? cropWidth() + provider_gap : 0.0f);
     }
-    settings_ui::Rect cropButton() const { return {searchRight() + provider_gap, settings_ui::Layout::rail_top, searchRight() + provider_gap + crop_width, settings_ui::Layout::rail_top + 55}; }
-    settings_ui::Rect searchBox() const { return {left(), settings_ui::Layout::rail_top, searchRight() - 100, settings_ui::Layout::rail_top + 55}; }
-    settings_ui::Rect searchButton() const { return {searchRight() - 88, settings_ui::Layout::rail_top, searchRight(), settings_ui::Layout::rail_top + 55}; }
-    settings_ui::Rect providerButton() const { return {right() - provider_width, settings_ui::Layout::rail_top, right(), settings_ui::Layout::rail_top + 55}; }
+    settings_ui::Rect cropButton() const { return {searchRight() + provider_gap, settings_ui::Layout::rail_top, searchRight() + provider_gap + cropWidth(), settings_ui::Layout::rail_top + 55}; }
+    settings_ui::Rect searchBox() const { return {left(), settings_ui::Layout::rail_top, searchRight() - 124, settings_ui::Layout::rail_top + 55}; }
+    settings_ui::Rect searchButton() const { return {searchRight() - 112, settings_ui::Layout::rail_top, searchRight(), settings_ui::Layout::rail_top + 55}; }
+    settings_ui::Rect providerButton() const { return {right() - providerWidth(), settings_ui::Layout::rail_top, right(), settings_ui::Layout::rail_top + 55}; }
     // Its open list under it: one row per offered source (State::choices order).
     settings_ui::Rect providerList() const {
         const auto b = providerButton();
@@ -142,7 +144,7 @@ struct Layout {
         return -1;
     }
     // "Wyczyść" inside the field's right end, shown while it holds text.
-    settings_ui::Rect clearButton() const { const auto s = searchBox(); return {s.right - 112, s.top + 9, s.right - 9, s.bottom - 9}; }
+    settings_ui::Rect clearButton() const { const auto s = searchBox(); return {s.right - (s.right - s.left < 390 ? 48.f : 112.f), s.top + 9, s.right - 9, s.bottom - 9}; }
     settings_ui::Rect gameRow(size_t index, float scroll) const { return {left(), top + index * 58 - scroll, right(), top + index * 58 + 50 - scroll}; }
     float bottom() const { return height - 78; }
     int columns() const {

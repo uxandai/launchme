@@ -280,6 +280,7 @@ bool Launcher::initialize(HWND hwnd) {
     if (!settings_.handheld_detected) {
         settings_.handheld_detected = true;
         settings_.handheld_mode = settings_.handheld_mode || handheld_detect_();
+        if (settings_.handheld_mode) settings_.panel_combined = true;
         settings_dirty_ = true; settings_save_failed_ = false; settings_edited_ = std::chrono::steady_clock::now();
         if (settings_.handheld_mode) diagnostics::log("info", "Handheld detected: Tryb handhelda on");
     }
@@ -509,7 +510,7 @@ void Launcher::snapCardsForTransition() {
     const bool rail = categoryRailActive();
     const float shelf_inset = rail ? category_rail::Layout{view.width, view.height}.right() : 0;
     const bool shelf_posters = shelfPosters();
-    const float shelf_selected_mult = carousel::selectedFactor(shelf_posters);
+    const float shelf_selected_mult = carousel::selectedFactor(shelf_posters, shelfScale());
     // Ostatnio grane fits on one line while its tiles keep their size (8 games and Wszystkie); with more
     // (Glance, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
     const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset, shelfScale(), shelf_selected_mult);
@@ -524,7 +525,7 @@ void Launcher::snapCardsForTransition() {
     const float grid_width = library_layout::gridCanvas(libraryView(), view.width), grid_start = library_layout::gridStart(libraryView()); // Katalog's list on the left.
     const bool finder_cards = finderShown();
     const float search_pad = (screen_ == ScreenMode::search || (screen_ == ScreenMode::library && library_controls_.search)) && !desktopActive() && !catalogShown() ? 22.0f : 0.0f;
-    const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
+    const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 36.0f :
         library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
     const float compact_size = grid ? grid_layout::cell(grid_width, grid_columns) :
                                carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row, shelfScale(), shelf_selected_mult);
@@ -744,7 +745,7 @@ void Launcher::tick() {
     const bool rail = categoryRailActive();
     const float shelf_inset = rail ? category_rail::Layout{view.width, view.height}.right() : 0;
     const bool shelf_posters = shelfPosters();
-    const float shelf_selected_mult = carousel::selectedFactor(shelf_posters);
+    const float shelf_selected_mult = carousel::selectedFactor(shelf_posters, shelfScale());
     // Ostatnio grane fits on one line while its tiles keep their size (8 games and Wszystkie); with more
     // (Glance, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
     const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset, shelfScale(), shelf_selected_mult);
@@ -796,7 +797,7 @@ void Launcher::tick() {
     const float grid_width = library_layout::gridCanvas(libraryView(), view.width), grid_start = library_layout::gridStart(libraryView()); // Katalog's list on the left.
     const bool finder_cards = finderShown();
     const float search_pad = (screen_ == ScreenMode::search || (screen_ == ScreenMode::library && library_controls_.search)) && !desktopActive() && !catalogShown() ? 22.0f : 0.0f;
-    const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
+    const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 36.0f :
         library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
     const float compact_size = grid ? grid_layout::cell(grid_width, grid_columns) :
                                carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row, shelfScale(), shelf_selected_mult);
@@ -871,7 +872,7 @@ void Launcher::tick() {
     grid_lag_ = (grid_lag_ + grid_scroll_ - grid_lag_scroll_) * (1 - ease_y); // What the cards still have to go.
     grid_lag_scroll_ = grid_scroll_;
     if (std::abs(grid_lag_) < 0.1f) grid_lag_ = 0;
-    const bool step_cards = !desktop && screen_ != ScreenMode::plugin_page && screen_ != ScreenMode::downloads && !glanceOpen() && !screenshotsOpen() && !companionOpen();
+    const bool step_cards = !desktop && screen_ != ScreenMode::plugin_page && screen_ != ScreenMode::downloads && !artworkOpen() && !glanceOpen() && !screenshotsOpen() && !companionOpen();
     const bool near_only = step_cards && grid && !finder_cards && !libraryCarousel() && arrived_ > 3.5f && cards_.size() > 400;
     size_t near_first = 0, near_end = cards_.size(), walk_first = 0, walk_end = step_cards ? cards_.size() : 0;
     if (near_only) {
@@ -1229,7 +1230,10 @@ void Launcher::tick() {
     tickDetailsMedia(dt, needs_paint);  // Szczegóły's screenshots and similar games (src/app/details_media.cpp).
     // Endless decorative motion alone (below) draws at most 60 times a second: on a 144 or 240 Hz
     // screen a gliding name or a pulsing frame does not need every refresh.
-    bool decorative = music_decorative;
+    // Transitions must keep their own cadence between frames of a low-frame-rate wallpaper.
+    const bool browsing_motion = (glanceOpen() || artworkOpen()) && watched && !settings_.less_motion &&
+        settings_.screen_transitions && now - last_input_ < std::chrono::milliseconds(350);
+    bool decorative = music_decorative || browsing_motion;
     if (renderer_.marqueeActive() && GetForegroundWindow() == hwnd_) decorative = true; // A long focused name glides (fadingLine).
     // Card rows (controllers, companions, the TV layouts) and the on-screen keyboard: their focus frame
     // glides, pulses or carries its travelling light as a focused cover's does.

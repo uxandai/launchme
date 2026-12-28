@@ -395,8 +395,6 @@ bool Launcher::settingsExtraChoose(const Row& row) {
 
 // The action rows: the wallpaper picker and "Bez tapety"; false: not one of them.
 bool Launcher::settingsExtraActivate(const Row& row) {
-    if (row.id == Id::settings_basic) { settingsMode(!settings_.settings_basic); return true; }
-    if (row.id == Id::settings_hidden) { settings_reveal_ = true; buildSettingsRows(); audio_.context(); return true; }
     if (phoneSettingsActivate(row)) return true;     // System → Telefon (phone.cpp).
     if (emulationSettingsActivate(row)) return true; // Folder ROM-ów (emulation_library.cpp).
     if (gameModsSettingsActivate(row)) return true;  // Uruchamianie → Mody gier: Pobrane mody (game_mods.cpp).

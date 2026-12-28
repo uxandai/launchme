@@ -277,7 +277,7 @@ void Renderer::drawGlassy() {
     // =========================================================================
     if (!scanning_ && !cards.empty() && selected_ < cards.size()) {
         const auto& focused_game = cards[selected_].game;
-        const bool real_game = isGame(focused_game);
+        const bool real_game = isGame(focused_game) && !appEntry(focused_game);
         const float content_alpha = 0.72f + 0.28f * smoothFade(detail_);
 
         // ---------------------------------------------------------------------
@@ -552,7 +552,7 @@ void Renderer::drawGlassy() {
                 if (i == glassy_layout::action_play) {
                     if (real_game && drawInstallProgress(focused_game, box(br), ink, focused ? gray(0.05f, 0.16f) : gray(1.0f, 0.20f), friend_status_font_.Get()))
                         continue;
-                    const std::wstring caption = real_game ? context_->primary_action : std::wstring(tr(L"Otwórz"));
+                    const std::wstring caption = (real_game || appEntry(focused_game)) ? context_->primary_action : std::wstring(tr(L"Otwórz"));
                     textLine(caption, br.left + 12.0f, bcy, br.right - br.left - 24.0f,
                              action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
                 } else if (i == glassy_layout::action_details) {

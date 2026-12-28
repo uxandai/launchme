@@ -1701,8 +1701,9 @@ int LauncherUiTest::companionChat(HWND window) {
         const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& r) { return r.id == id; });
         return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());
     };
+    app.openSettingsPage(settings_ui::Page::system_features);
     // Glance stays in System; all companion settings live on their own page.
-    if (row(settings_ui::Id::glance) < 0 || app.settings_rows_[row(settings_ui::Id::glance)].section != tr(L"Funkcje") ||
+    if (row(settings_ui::Id::glance) < 0 ||
         row(settings_ui::Id::companion) >= 0 || row(settings_ui::Id::companion_look) >= 0) return 7039;
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion));
     app.buildSettingsRows();

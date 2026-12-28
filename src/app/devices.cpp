@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "handheld_pad.hpp"
 #include "../model/controller_pictures.hpp"
 #include "../model/bridged_controllers.hpp"
 #include <cmath>
@@ -87,6 +88,7 @@ void Launcher::onControllers(std::unique_ptr<ControllersMessage> message) {
         return std::any_of(pads.begin(), pads.end(), [&](const auto& pad) { return pad.id == id; });
     };
     controller_input_.enrich(message->controllers);
+    launcher_state::handheldPad(message->controllers, settings_.handheld_mode);
     devices::mergeBridgedControllers(message->controllers, dualsense_.attached);
     devices::assignDualSenseVisuals(message->controllers, settings_.dualsense_colors);
     const auto notify = [&](const devices::Controller& pad, bool connected) {
@@ -209,6 +211,7 @@ void Launcher::pollDevices() {
     auto snapshot = device_service_->snapshot();
     if (device_state_.panel == devices::Panel::audio && snapshot.revision && snapshot.revision == device_state_.data.revision) return;
     controller_input_.enrich(snapshot.controllers);
+    launcher_state::handheldPad(snapshot.controllers, settings_.handheld_mode);
     devices::mergeBridgedControllers(snapshot.controllers, dualsense_.attached);
     devices::assignDualSenseVisuals(snapshot.controllers, settings_.dualsense_colors);
     for (int column = 0; column < 2; ++column) {

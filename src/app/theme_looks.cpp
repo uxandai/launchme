@@ -35,7 +35,10 @@ bool Launcher::themeLookFor(const std::wstring& name, AppSettings& look) const {
 
 // Which look (ready-made or saved) the current one equals, or -1.
 int Launcher::themeMatchingLook(const std::vector<std::wstring>& names) const {
-    for (size_t i = 0; i < names.size(); ++i) {
+    // A personal look may differ from its built-in base only in sound.
+    const auto first = std::min(names.size(), theme_preset::builtins().size());
+    for (size_t n = 0; n < names.size(); ++n) {
+        const auto i = (first + n) % names.size();
         AppSettings look;
         if (themeLookFor(names[i], look) && theme_preset::sameLook(look, settings_)) return static_cast<int>(i);
     }

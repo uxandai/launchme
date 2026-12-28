@@ -38,7 +38,7 @@ int LauncherUiTest::hltbDetails(HWND window) {
     const auto comparison = app.renderer_.detailsComparison(), achievements = app.renderer_.detailsAchievements();
     const auto view = app.renderer_.viewport(); const details_layout::Layout layout{view.width, view.height};
     // One row of equal cards: Opis, Informacje, Czas gry (comparison), then Osiągnięcia last.
-    if (achievements.left <= comparison.right || std::abs(comparison.top - achievements.top) > 0.5f || comparison.bottom > view.height - 10 ||
+    if (achievements.left <= comparison.right || std::abs(comparison.top - achievements.top) > 0.5f || comparison.bottom - layout.cardsScroll() > view.height - 10 ||
         std::abs((comparison.right - comparison.left) - (achievements.right - achievements.left)) > 0.5f) return 3305;
     // The cards sit under the buttons, the logo (or title) over the line of facts.
     const auto actions = app.detailsActions();

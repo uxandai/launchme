@@ -6,6 +6,7 @@
 #ifdef _WIN32
 #include <shobjidl.h>
 #else
+#include "../library/xdg_paths.hpp"
 #include "../platform/file_dialog.hpp"
 #endif
 #include <algorithm>
@@ -35,6 +36,37 @@ std::filesystem::path pickFolder(HWND owner, const wchar_t* title, const std::fi
 #endif
 }
 }
+std::filesystem::path Launcher::defaultStoreInstallRoot(GameSource source) const {
+#ifdef _WIN32
+    (void)source;
+    return knownFolder(FOLDERID_Profile) / L"Games";
+#else
+    auto home = xdg_paths::home();
+    if (home.empty()) home = userConfigDirectory();
+    const wchar_t* sub = source == GameSource::epic ? L"Epic" : source == GameSource::gog ? L"GOG" :
+                         source == GameSource::amazon ? L"Amazon" : source == GameSource::xbox ? L"Xbox" :
+                         source == GameSource::itch ? L"itch" : L"";
+    return *sub ? (home / L"Games" / sub) : (home / L"Games");
+#endif
+}
+std::filesystem::path* Launcher::storeInstallFolderSetting(GameSource source) {
+    switch (source) {
+    case GameSource::gog: return &settings_.gog_install_folder;
+    case GameSource::epic: return &settings_.epic_install_folder;
+    case GameSource::amazon: return &settings_.amazon_install_folder;
+    case GameSource::xbox: return &settings_.xbox_install_folder;
+    case GameSource::itch: return &settings_.itch_install_folder;
+    default: return nullptr;
+    }
+}
+const std::filesystem::path* Launcher::storeInstallFolderSetting(GameSource source) const {
+    return const_cast<Launcher*>(this)->storeInstallFolderSetting(source);
+}
+std::filesystem::path Launcher::storeInstallRoot(GameSource source) const {
+    if (const auto* custom = storeInstallFolderSetting(source); custom && !custom->empty() && custom->is_absolute())
+        return *custom;
+    return defaultStoreInstallRoot(source);
+}
 void Launcher::openGogInstall(const Game& game) {
     if (!profileMay(profiles::Action::install)) return;
     if (!gog_service_ || gog_state_.account.empty()) return;
@@ -49,7 +81,7 @@ void Launcher::openGogInstall(const Game& game) {
         request.product = game.source_id;
         request.download_root = knownFolder(FOLDERID_Downloads);
         request.install_directory = game.installed && game.install_directory.is_absolute() ? game.install_directory.get() : // Aktualizuj: where it is.
-            knownFolder(FOLDERID_Profile) / L"Games" / (L"GOG-" + text_encoding::wide(game.source_id));
+            storeInstallRoot(GameSource::gog) / amazon::folderName(game.name, game.source_id);
         request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
         gog_install_ui_.snapshot.product = game.source_id;
         gog_install_ui_.snapshot.state = gog::InstallState::loading;
@@ -163,9 +195,9 @@ void Launcher::gogInstallAccept() {
         request.initial = initial;
         request.native = [this, title, initial] { return pickFolder(hwnd_, title.c_str(), initial); };
         const auto product = ui.request.product;
-        const auto subfolder = bnet || itch ? ui.request.install_directory.filename().wstring() : xbox ? L"Xbox-" + xbox_account::folderName(ui.game.name, ui.game.xbox_product) :
-                               amazon ? L"Amazon-" + amazon::folderName(ui.game.name, product) :
-                               (epic ? L"Epic-" : L"GOG-") + text_encoding::wide(product);
+        const auto subfolder = bnet ? ui.request.install_directory.filename().wstring() :
+                               xbox ? xbox_account::folderName(ui.game.name, ui.game.xbox_product) :
+                               amazon::folderName(ui.game.name, product);
         openFileBrowser(std::move(request), [this, game, product, subfolder](const std::filesystem::path& folder) {
             auto& install = gog_install_ui_;
             if (!install.open || install.request.product != product || install.snapshot.busy()) return;

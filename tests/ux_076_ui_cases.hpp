@@ -108,8 +108,10 @@ int LauncherUiTest::ux076(HWND window) {
     app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system));
     app.buildSettingsRows();
+    app.openSettingsPage(settings_ui::Page::system_help);
     if (std::none_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == settings_ui::Id::start_reset; })) return 12049;
-    app.back(); settle();
+    while (app.settingsOpen()) app.back();
+    app.buildShelves(); app.showCategory(0); settle();
 
     // ---- Zidentyfikuj grę: it starts at once, the best match is taken; no match: the player types; the stores' text as the last resort.
     app.desktop_mode_ = true;

@@ -20,6 +20,7 @@ int LauncherUiTest::dashboard(HWND window) {
     int focus_requests = 0;
     bool discord_window = false, discord_installed = true;
     Launcher app;
+    app.settings_.panel_combined = false; // Standalone drawer first, combined panel below.
     app.hwnd_ = window; app.execute_ = dashboardExecute;
     app.local_time_ = [moment] { return moment; };
     app.read_sensors_ = [] { return sensors::Reading{true, 48, 61}; }; // Polled on the worker.
@@ -304,6 +305,14 @@ int LauncherUiTest::dashboard(HWND window) {
     app.dashboard_tile_ = last_tile; app.dashboardEnsureVisible();
     const auto visible = app.dashboardLayout().tile(last_tile, 0, app.dashboard_scroll_);
     if (visible.bottom > view.height - 19 || (app.dashboardLayout().maxScroll(view.height) > 0 && app.dashboard_scroll_ <= 0)) return 753;
+    const bool combined = app.settings_.panel_combined;
+    app.settings_.panel_combined = true;
+    app.dashboardEnsureVisible(); // Combined mode removes the media widget and reflows the grid.
+    const float edit_left = app.panelContents();
+    const auto edited = app.dashboardLayout().tile(last_tile, edit_left, app.dashboard_scroll_);
+    if (!app.panelShortcuts().empty() || app.dashboardHit(edit_left, (edited.left + edited.right) / 2,
+        (edited.top + edited.bottom) / 2) != last_tile) return 15753;
+    app.settings_.panel_combined = combined;
     app.closeFriends();
     app.settings_.widget_layout.clear(); app.settings_dirty_ = true; app.saveSettings(); // Isolate later UI fixtures.
     return 0;

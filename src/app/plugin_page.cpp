@@ -181,18 +181,20 @@ void Launcher::switchStoreTab(int amount) {
     openStoreTab(next);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
-// A neighbouring tab of the strip in the top bar (the library's geometry).
+// A neighbouring tab of the strip in the top bar (matching drawCategoryStrip's right-toolbar clearance).
 bool Launcher::storeTabClick(float x, float y) {
     if (!storeTabsShown()) return false;
-    const float width = drawerViewport().width;
+    const auto view = drawerViewport();
+    const float width = view.width;
+    const float taken = screen_ == ScreenMode::store ? 110.0f : plugin_ui::Layout{width, view.height}.toolbarTaken(plugin_page_);
     std::optional<int> offset;
     if (storeTabCount() <= 3) { // A short strip takes only its own room, centred (Renderer::drawCategoryStrip, fit).
-        const float count = static_cast<float>(storeTabCount()), slot = library_tabs::home::slot(width);
+        const float count = static_cast<float>(storeTabCount()), slot = library_tabs::home::slot(width, taken);
         if (y >= library_tabs::top + plugin_ui::Layout::tabs_drop && y < library_tabs::top + plugin_ui::Layout::tabs_drop + library_tabs::height) {
-            const float index = (x - library_tabs::home::center(width)) / slot + (count - 1) * 0.5f;
+            const float index = (x - library_tabs::home::center(width, taken)) / slot + (count - 1) * 0.5f;
             if (index > -0.5f && index < count - 0.5f) offset = static_cast<int>(std::lround(index)) - storeTabIndex();
         }
-    } else offset = library_tabs::home::hit(x, y, width, storeTabIndex(), plugin_ui::Layout::tabs_drop);
+    } else offset = library_tabs::home::hit(x, y, width, storeTabIndex(), plugin_ui::Layout::tabs_drop, taken);
     if (!offset) return false;
     if (*offset) switchStoreTab(*offset);
     return true;
@@ -459,6 +461,13 @@ bool Launcher::pluginPageBack() {
     pluginPageCommand(plugin_page_.back_command);
     audio_.navigate();
     return true;
+}
+void Launcher::openPluginPageSearch() {
+    if (!pluginPageCanSearch()) return;
+    plugin_page_.search_open = true;
+    plugin_page_.focus = 0;
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::pluginPageType(wchar_t character) {
     if (!pluginPageTyping() || character < L' ' || character == 127 || plugin_page_.query.size() >= plugin_ui::query_limit) return;

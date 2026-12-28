@@ -47,9 +47,11 @@ void Launcher::buttonHints(ViewContext& context) const {
         if (sign.leaving) return;
         add(HintButton::accept, tr(L"Wybierz"));
         if (sign.pin) {
+            const bool manual = !signInLength();
+            if (!pad && !manual) hints.pop_back();
             add(HintButton::search, tr(L"Usuń"));
-            if (pad) add(HintButton::drawer, tr(L"Zaloguj")); // Start / Options.
-            else { hints.back().key = L"⌫"; hints.front().label = tr(L"Zaloguj"); }
+            if (pad && manual) add(HintButton::drawer, tr(L"Zaloguj")); // Start / Options.
+            else if (!pad) { hints.back().key = L"⌫"; if (manual) hints.front().label = tr(L"Zaloguj"); }
         }
         if (sign.pin || !sign.start) add(HintButton::back, tr(L"Wstecz"));
         return;
@@ -169,8 +171,13 @@ void Launcher::buttonHints(ViewContext& context) const {
         add(HintButton::back, friends_open_ ? tr(L"Wstecz") : tr(L"Zamknij"));
         return;
     }
-    if (menu_open_ && menu_group_ >= 0) { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Wstecz")); return; } // Back to the menu itself.
-    if (friends_open_ || menu_open_ || category_menu_open_) { selectAndClose(); return; }
+    if (menu_open_) {
+        const auto item = context_menu::item(menu_selected_, menuRows());
+        add(HintButton::accept, context_menu::opens(item) >= 0 ? tr(L"Otwórz") : tr(L"Wybierz"));
+        add(HintButton::back, menu_group_ >= 0 ? tr(L"Wstecz") : tr(L"Zamknij"));
+        return;
+    }
+    if (friends_open_ || category_menu_open_) { selectAndClose(); return; }
     if (libraryControls() && library_controls_.open()) {
         const bool views = library_controls_.panel == library_ui::Panel::views;
         const bool close = views && library_controls_.view_row == library_ui::views::closeRow(libraryView());
@@ -202,13 +209,13 @@ void Launcher::buttonHints(ViewContext& context) const {
         const int button = libraryControls() && libraryButtons() && !library_controls_.open() && library_controls_.focus < 0 ? library_controls_.action : -1;
         if (button >= 0) add(HintButton::accept, libraryOverview() ? (button == 0 ? std::wstring(tr(L"Szczegóły")) : actionLabel(*game)) :
                                                       button == 0 ? actionLabel(*game) : std::wstring(tr(L"Menu gry")));
-        else add(HintButton::accept, settings_.accept_action == AppSettings::AcceptAction::details ? std::wstring(tr(L"Szczegóły")) : actionLabel(*game));
-        if (pad) add(HintButton::menu, tr(L"Menu gry"));
+        else add(HintButton::accept, !appEntry(*game) && settings_.accept_action == AppSettings::AcceptAction::details ? std::wstring(tr(L"Szczegóły")) : actionLabel(*game));
+        if (pad && (button != 1 || libraryOverview())) add(HintButton::menu, tr(L"Menu gry"));
     };
     const auto addTrailerHint = [&] {
-        if (!trailerFullscreenSupported()) return;
+        if (!trailerFullscreenReady()) return;
         if (!pad && (searching() || libraryTypeAhead())) return;
-        hints.push_back({HintButton::stick_press, tr(L"Zwiastun"), L"T", !trailerFullscreenReady()});
+        hints.push_back({HintButton::stick_press, tr(L"Zwiastun"), L"T", false});
     };
     switch (screen_) {
     case ScreenMode::glance:
@@ -282,7 +289,6 @@ void Launcher::buttonHints(ViewContext& context) const {
         return;
     }
     case ScreenMode::settings: {
-        if (settings_state_.modeFocused()) { add(HintButton::accept, tr(L"Zmień")); add(HintButton::back, tr(L"Wstecz")); return; }
         if (settings_state_.pageBackFocused() || settings_state_.backFocused()) { add(HintButton::accept, tr(L"Wstecz")); return; }
         if (settings_rows_.empty() && settings_state_.options) { add(HintButton::back, tr(L"Wstecz")); return; }
         const auto* row = settings_state_.options && !settings_rows_.empty() ? &settings_rows_[settings_state_.row()] : nullptr;
@@ -298,8 +304,13 @@ void Launcher::buttonHints(ViewContext& context) const {
             if (pad) add(HintButton::search, tr(L"Klawiatura"));
             return;
         }
-        if (settings_state_.icons_top && !settings_state_.editing) hints.push_back({HintButton::shoulders, tr(L"Kategorie"), settings_.qe_categories ? L"Q E" : L"PgUp PgDn"});
+        if (row && row->locked) { add(HintButton::back, tr(L"Wstecz")); return; }
+        if (!row && settings_state_.icons_top && !settings_state_.editing) hints.push_back({HintButton::shoulders, tr(L"Kategorie"), settings_.qe_categories ? L"Q E" : L"PgUp PgDn"});
         if (!row) add(HintButton::accept, tr(L"Otwórz"));
+        else if (row->control == settings_ui::Control::action && !row->value.empty() && row->value.size() <= 16 &&
+                 (row->id == settings_ui::Id::store_install_folder || row->id == settings_ui::Id::store_install_reset ||
+                  row->id == settings_ui::Id::theme_studio || row->id == settings_ui::Id::logs))
+            add(HintButton::accept, row->value.c_str());
         else if (row->control == settings_ui::Control::toggle) add(HintButton::accept, tr(L"Przełącz"));
         else if (row->control == settings_ui::Control::slider) add(HintButton::accept, settings_state_.editing ? tr(L"Gotowe") : tr(L"Zmień"));
         else if (row->control == settings_ui::Control::page || row->control == settings_ui::Control::count) add(HintButton::accept, tr(L"Otwórz"));
@@ -311,7 +322,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         if (row && row->control == settings_ui::Control::sources && !row->tiles.empty() &&
             row->tiles[std::clamp(settings_state_.tile, 0, static_cast<int>(row->tiles.size()) - 1)].level >= 0)
             add(HintButton::shoulders, tr(L"Głośność")); // The focused source's volume, LB/RB or PgUp/PgDn.
-        if (!settings_state_.at(settings_ui::Page::settings_search)) hints.push_back({HintButton::menu, tr(L"Szukaj"), L"F3"});
+        if (hints.size() < 3 && !settings_state_.at(settings_ui::Page::settings_search)) hints.push_back({HintButton::menu, tr(L"Szukaj"), L"F3"});
         add(HintButton::back, tr(L"Wstecz"));
         return;
     }
@@ -350,14 +361,18 @@ void Launcher::buttonHints(ViewContext& context) const {
     case ScreenMode::store:
     case ScreenMode::platform_games:
         play();
-        if (storeTabsShown() && storeTabCount() > 1) add(HintButton::shoulders, tr(L"Sklepy"));
+        if (searchBackFocused() || (libraryControls() && library_controls_.focus == library_ui::back_button)) return;
+        if (recentSearchFocused()) { add(HintButton::back, tr(L"Wstecz")); return; }
         if (finderShown() && !recentSearchesShown() && !finder_.rows.empty()) add(HintButton::shoulders, tr(L"Rodzaj"));
-        if (pad && !recentSearchFocused()) add(HintButton::search, tr(L"Szukaj"));
-        else if (screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
-        if (mainTabsShown()) add(HintButton::shoulders, tr(L"Zakładki"));
+        else if (storeTabsShown() && storeTabCount() > 1) add(HintButton::shoulders, tr(L"Sklepy"));
+        else if (mainTabsShown()) add(HintButton::shoulders, tr(L"Zakładki"));
         else if (libraryTabsShown() || catalogShown()) add(HintButton::shoulders, tr(L"Kategorie"));
-        if (bigBoxReachable()) hints.push_back({HintButton::stick_press, tr(L"Obróć"), L"F2"});
-        addTrailerHint();
+        if (pad && !searching()) add(HintButton::search, tr(L"Szukaj"));
+        else if (!pad && screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
+        if (game && isGame(*game) && !finderItem() && !finderActions() && !catalogFocused() && !libraryBandFocused()) {
+            if (bigBoxReachable()) hints.push_back({HintButton::stick_press, tr(L"Obróć"), L"F2"});
+            else addTrailerHint();
+        }
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::shelves:
@@ -373,7 +388,7 @@ void Launcher::buttonHints(ViewContext& context) const {
             else add(HintButton::accept, psfive_action_ >= psfive_layout::action_count ? tr(L"Zmień") : tr(L"Menu gry"));
         } else if (glassyTopFocused()) add(HintButton::accept, tr(L"Otwórz"));
         else if (glassyActionsFocused()) {
-            const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
+            const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game);
             if (!real_game || glassy_action_ == 0) add(HintButton::accept, actionLabel(cards_[selected_].game));
             else if (glassy_action_ == 1) add(HintButton::accept, tr(L"Szczegóły"));
             else add(HintButton::accept, tr(L"Menu gry"));

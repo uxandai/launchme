@@ -100,6 +100,7 @@ struct AppSettings {
     std::filesystem::path multimc_path;
     bool openbnet_enabled = false;
     std::filesystem::path openbnet_folder; // Optional Windows games root or one installation.
+    std::filesystem::path gog_install_folder, epic_install_folder, amazon_install_folder, xbox_install_folder, itch_install_folder;
     std::filesystem::path gacha_folder, gacha_hoyo, gacha_kuro;
     std::vector<std::filesystem::path> gacha_pins;
     float music_volume = 0.075f;
@@ -248,11 +249,11 @@ struct AppSettings {
     bool shelves_category_all = false; // Default home: a "Wszystkie" tile first on game shelves (as flix_category_all).
     // Default home: the focused game's playtime, last played, release date and platform centred under
     // its logo (raised a little), each under a small capitalised heading; the corner badge moves there.
-    int shelves_size = TileSize::normal; // The default home's tiles.
+    int shelves_size = 110; // The default home's tiles (slightly larger compact tiles for cleaner balance).
     static constexpr int most_lift = 24;
     int shelves_lift = 0;                // ...and how much higher their row stands, in percent of the screen.
     bool shelves_logo_center = false;    // The game's logo in the middle instead of on the left.
-    bool shelves_hero_facts = false;
+    bool shelves_hero_facts = true;
     bool mist_top = false;
     bool mist_expand = false;
     bool mist_text = false;
@@ -276,10 +277,10 @@ struct AppSettings {
     // The tiles' size in a home layout, in percent (steps of five).
     struct TileSize { static constexpr int least = 70, compact = 80, normal = 100, large = 120, most = 130; };
     using XmbSize = TileSize;
-    int xmb_size = TileSize::normal;
+    int xmb_size = 110;
     int psfive_size = TileSize::normal;
     bool psfive_clock = true;              // PSfive: the time in the top bar's right corner.
-    float psfive_dim = 0;                  // PSfive: extra darkening of the background picture, 0..1 (0 = as it was).
+    float psfive_dim = 0.25f;              // PSfive: extra darkening of the background picture, 0..1 (0 = as it was).
     using FlixSize = TileSize; // Flix posters and capsules.
     int flix_size = TileSize::normal;
     // Flix: a "Wszystkie" tile first in every game row (not Recent, PC platforms or Emulation),
@@ -296,7 +297,7 @@ struct AppSettings {
     struct GridDefault { int art = 0, columns = 0; bool operator==(const GridDefault&) const = default; };
     std::map<std::string, GridDefault> default_grids; // pc, console, collection, studio, all
     // Metro: the pages beside the focused one stand back at 80% until they take the focus.
-    bool metro_3d = false;
+    bool metro_3d = true;
     // Metro / Flix: the library's category strip in the middle at the top (LB/RB, Page Up/Down change
     // the category; Metro: in place of its own lower-case tabs).
     bool metro_category_tabs = true, flix_category_tabs = true;
@@ -327,6 +328,7 @@ struct AppSettings {
     enum class HintStyle { glass, white };
     HintStyle hint_style = HintStyle::glass;
     bool box_scans = false; // Big Box: a game's real front, back and spine, downloaded (box_scans.hpp).
+    bool hint_colors = false; // Colour the four controller face symbols.
     bool hints_clean = true; // The bottom-right hints without the glass pill behind them.
     // The starting game's background and picture for a few seconds (src/ui/launch_animation.hpp). Always
     // on and no longer saved or shown in Ustawienia; tests switch it off to launch without it.
@@ -538,7 +540,7 @@ struct AppSettings {
     std::map<std::string, uint32_t> dualsense_colors;
     // Experimental: the focus outline springs on its own, apart from the cover (PS5-like),
     // with an inner glow at list edges; menu highlights overshoot slightly too.
-    bool focus_spring = false;
+    bool focus_spring = true;
     // An empty band between the focus outline and the picture: none, the outline moved outward by its
     // own width (outside), or the outline on the tile's edge and the picture drawn smaller inside it.
     enum class FocusGap { none, outside, inside };
@@ -630,7 +632,7 @@ struct AppSettings {
     float artwork_clarity = 0.5f;
     // Extra dark vignette over the home backdrop / video (Mist, PSFive, XMB, Snitch).
     enum class BackdropFade { bottom, left, diagonal, both };
-    BackdropFade backdrop_fade = BackdropFade::bottom;
+    BackdropFade backdrop_fade = BackdropFade::both;
     // Media i dane → Okładki → Tła gier w 4K: keeps up to 3840×2160 in the disk cache and prefers 4K
     // Steam / SteamGridDB heroes over local 1920×620 copies.
     bool backgrounds_4k = false;
@@ -651,7 +653,7 @@ struct AppSettings {
     bool boot_logo = true; // Tryb TV starts with launchme's logo and its tune, instead of a video.
     // Mniej ruchu: 0 off; otherwise what it switched off, to bring back (settings_actions.cpp, setLessMotion).
     int less_motion = 0;
-    bool quick_bar_fold = false; // Tryb TV's bottom bar: beyond six items the rest under Więcej.
+    bool quick_bar_fold = true; // Tryb TV's bottom bar: beyond six items the rest under Więcej.
     int tv_text = 0; // Tryb TV's text and buttons: 0 as designed, 1 larger, 2 the largest.
     uint32_t exit_color_rgb = 0x57D1F0; // 0 = interface accent (ui_accent_rgb / desktop_accent_rgb).
     // Tryb TV: Wszystkie, Glance and Towarzyszka (with Dodaj grę) as tiles of the first row in
@@ -689,10 +691,10 @@ struct AppSettings {
     // Metro: a white page with dark text (the light theme of Windows Phone).
     bool metro_light = false;
     // Snitch: the dock's News/eShop/Album/Controllers discs in colour, as on the real Switch.
-    bool snitch_colour_icons = false;
+    bool snitch_colour_icons = true;
     // The side panel (src/app/side_panel.cpp): everything of the bottom bar in the drawer, with its sections as icons at
     // its edge; the icons on the inner side instead of the screen's edge.
-    bool panel_combined = false, panel_icons_left = true;
+    bool panel_combined = true, panel_icons_left = true;
     // Szczegóły gry in the TV mode: a card over the blurred home instead of a whole page.
     bool details_window = false;
     bool settings_icons_top = false; // Ustawienia of Tryb TV: the categories as a row of tiles over the list.
@@ -700,11 +702,11 @@ struct AppSettings {
     float glass_rgb_level = 0.4f; // How much of it.
     enum class BladeShape { classic, arc, straight };
     enum class BladeArt { posters, squares, landscape };
-    BladeShape blade_shape = BladeShape::classic;
+    BladeShape blade_shape = BladeShape::arc;
     BladeArt blades_art = BladeArt::posters;
     bool blades_categories = false; // Blades: the categories as a strip at the top too.
     // Blades: which tiles stand under the games, and on the player's page.
-    bool blades_library = true, blades_stores = true, blades_downloads = true, blades_shots = true, blades_glance = true, blades_assistant = true, blades_music = true;
+    bool blades_library = true, blades_stores = true, blades_downloads = false, blades_shots = false, blades_glance = true, blades_assistant = true, blades_music = false;
     bool blades_achievements = true, blades_longest = true, blades_gallery = true, blades_phone = true;
     bool strips_slanted = true; // Strips: slanted edges, or straight ones.
     // Gablota: what is behind the box (dark, the box's colour, paper, the player's wallpaper, the game's picture or video)
@@ -736,7 +738,7 @@ struct AppSettings {
     // Bitmask of optional items shown on Tryb TV's bottom quick bar (quick_menu::bar_item).
     uint32_t quick_bar_mask = 0x7Fu;
     // Soundtrack player (src/app/music_player.cpp): independent of AppSettings::game_music.
-    bool music_tile = true;                 // TV home tile "Muzyka" (configurable in Dostosuj wygląd).
+    bool music_tile = false;                // TV home tile "Muzyka" (configurable in Dostosuj wygląd).
     bool friends_bar = true;                // Bottom bar "Znajomi": who is playing or online in a small panel.
     bool music_bar = true;                  // Bottom bar mini-widget "Muzyka" (synced with quick_bar_mask).
     bool music_mute_on_game = true;         // Pause/mute soundtrack playback while a game is running.
@@ -759,9 +761,8 @@ struct AppSettings {
     bool show_battery = true, show_wifi = true; // On the home screen of a computer with a battery (src/app/device_status.cpp).
     // What stands at the top of the home: the categories (each layout's own way), the launcher's tabs (Start, Biblioteka,
     // Ustawienia, Więcej: src/app/main_tabs.cpp) or nothing. XMB, Snitch and Glassy have a menu of their own.
-    bool settings_basic = false; // Settings without the technical and rarely changed rows (src/ui/settings_basic.hpp).
     enum class HomeTop { categories, tabs, hidden };
-    HomeTop home_top = HomeTop::categories;
+    HomeTop home_top = HomeTop::tabs;
     bool home_inside = false; // A console's or store's tile opens in its own row (src/app/home_inside.cpp).
     bool phone = false;     // launchme in the phone's browser (src/app/phone.cpp).
     bool phone_remote = true, phone_keyboard = true, phone_games = true, phone_friends = true, phone_shots = true; // What a phone may do.

@@ -2,6 +2,7 @@
 // one of them is shown; its snapshots fill the source tiles, the Bluetooth audio rows and the
 // controller gallery. The devices screen (quick bar) takes the service over while it is open.
 #include "launcher.hpp"
+#include "handheld_pad.hpp"
 #include "../model/bridged_controllers.hpp"
 #include "../platform/text_encoding.hpp"
 
@@ -32,6 +33,8 @@ void Launcher::syncSettingsDevices() {
     settings_device_panel_ = wanted;
     settings_devices_ready_ = false;
     settings_device_poll_ = 0;
+    if (*wanted == devices::Panel::controllers)
+        for (const auto& pad : connected_pads_) requestControllerPicture(pad.picture);
     // Everything up to the opening belongs to the previous panel: wait for the worker's next pass.
     auto opened = device_service_->snapshot();
     for (const auto& [kind, bytes] : opened.images)
@@ -44,7 +47,7 @@ void Launcher::pollSettingsDevices() {
     if (!settings_device_panel_ || !device_service_ || !settingsOpen()) return;
     const auto now = GetTickCount64();
     if (now < settings_device_poll_) return;
-    settings_device_poll_ = now + 150;
+    settings_device_poll_ = now + (settings_devices_ready_ ? 150 : 40);
     // A picker or a slider being edited keeps its list until it closes.
     if (settings_state_.editing || settings_dragging_) return;
     auto snapshot = device_service_->snapshot();
@@ -53,6 +56,7 @@ void Launcher::pollSettingsDevices() {
             renderer_.setPlatformBadge(L"controller:" + std::to_wstring(static_cast<int>(kind)), bytes);
     if (snapshot.revision == settings_devices_.revision) return;
     controller_input_.enrich(snapshot.controllers);
+    launcher_state::handheldPad(snapshot.controllers, settings_.handheld_mode);
     devices::mergeBridgedControllers(snapshot.controllers, dualsense_.attached);
     devices::assignDualSenseVisuals(snapshot.controllers, settings_.dualsense_colors);
     for (const auto& pad : snapshot.controllers) requestControllerPicture(pad.picture);

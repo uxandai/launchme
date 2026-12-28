@@ -211,7 +211,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         const float stroke = std::max(1.8f, side * 0.022f);
         const auto ink = gray(0.94f, 0.9f * transparency);
         if (game.kind == GameKind::glance) {
-            brush(D2D1::ColorF(0.92f, 0.58f, 0.20f, 0.20f * transparency));
+            brush(D2D1::ColorF(0.26f, 0.57f, 0.92f, 0.20f * transparency));
             target_->FillGeometry(shape.Get(), solid_.Get());
             drawGlanceGlyph(cx, cy, side * 0.36f, ink);
         } else if (game.kind == GameKind::screenshots) {

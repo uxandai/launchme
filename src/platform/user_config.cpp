@@ -202,6 +202,7 @@ constexpr FlagSetting flag_settings[] = {
     {"panel_combined", &AppSettings::panel_combined},
     {"panel_icons_left", &AppSettings::panel_icons_left},
     {"settings_icons_top", &AppSettings::settings_icons_top},
+    {"hint_colors", &AppSettings::hint_colors},
     {"hints_clean", &AppSettings::hints_clean},
     {"box_scans", &AppSettings::box_scans},
     {"strips_slanted", &AppSettings::strips_slanted},
@@ -351,7 +352,6 @@ constexpr FlagSetting flag_settings[] = {
     {"show_battery", &AppSettings::show_battery},
     {"show_wifi", &AppSettings::show_wifi},
     {"home_inside", &AppSettings::home_inside},
-    {"settings_basic", &AppSettings::settings_basic},
     {"companion_remote", &AppSettings::companion_remote},
     {"companion_memory", &AppSettings::companion_memory},
     {"companion_notes", &AppSettings::companion_notes},
@@ -1215,7 +1215,8 @@ AppSettings parseAppSettings(std::string_view text) {
                 std::find(settings.gacha_pins.begin(), settings.gacha_pins.end(), path) == settings.gacha_pins.end())
                 settings.gacha_pins.push_back(path);
         }
-        else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "ui_sound_pack" || key == "multimc_path" || key == "openbnet_folder" || key == "gacha_folder" || key == "gacha_hoyo" || key == "gacha_kuro") {
+        else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "ui_sound_pack" || key == "multimc_path" || key == "openbnet_folder" || key == "gacha_folder" || key == "gacha_hoyo" || key == "gacha_kuro" ||
+                 key == "gog_install_folder" || key == "epic_install_folder" || key == "amazon_install_folder" || key == "xbox_install_folder" || key == "itch_install_folder") {
             // UTF-8; a folder must be absolute, a file a plain name (no folders, no line breaks).
             const auto decoded = text_encoding::wide(value);
             if (key == "sound_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.sound_folder = decoded; }
@@ -1224,6 +1225,11 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (key == "gacha_kuro") { if (std::filesystem::path(decoded).is_absolute()) settings.gacha_kuro = decoded; }
             else if (key == "multimc_path") { if (std::filesystem::path(decoded).is_absolute()) settings.multimc_path = decoded; }
             else if (key == "openbnet_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.openbnet_folder = decoded; }
+            else if (key == "gog_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.gog_install_folder = decoded; }
+            else if (key == "epic_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.epic_install_folder = decoded; }
+            else if (key == "amazon_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.amazon_install_folder = decoded; }
+            else if (key == "xbox_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.xbox_install_folder = decoded; }
+            else if (key == "itch_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.itch_install_folder = decoded; }
             else if (key == "file_browser_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.file_browser_folder = decoded; }
             else if (!decoded.empty() && decoded.find_first_of(L"\\/:\r\n") == std::wstring::npos && decoded != L"." && decoded != L"..")
                 (key == "music_file" ? settings.music_file : key == "ui_sound_pack" ? settings.ui_sound_pack : settings.boot_file) = decoded;
@@ -1245,7 +1251,7 @@ AppSettings parseAppSettings(std::string_view text) {
                                   key == "toast_sound" ? static_cast<int>(toast_sounds.size()) :
                                   static_cast<int>(ui_sounds.size());
                 if (used == value.size() && index >= 0 && index < limit) {
-                    if (key == "ui_sound") settings.ui_sound = index;
+                    if (key == "ui_sound") settings.ui_sound = index == 1 ? 0 : index;
                     else if (key == "toast_sound") settings.toast_sound = index;
                     else settings.boot_sound = index;
                 }

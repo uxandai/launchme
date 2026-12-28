@@ -403,6 +403,8 @@ void Launcher::menuAccept() {
         break;
     }
     case Item::details: openDetails(game); break;
+    case Item::crop_cover: openCropEditor(game); break;
+    case Item::find_covers: dismissMenu(); searchGameCovers(game); break;
     case Item::retry: retryGameArtwork(game); dismissMenu(); break;
     case Item::folder:
         dismissMenu();

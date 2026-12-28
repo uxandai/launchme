@@ -15,6 +15,7 @@ namespace profiles {
 enum class Kind { owner, adult, child };
 
 struct Pin {
+    int length = 0; // Older profiles require explicit confirmation.
     std::array<uint8_t, 16> salt{};
     std::array<uint8_t, 32> hash{}; // PBKDF2-HMAC-SHA256.
     uint32_t iterations = 0;        // 0: no PIN.

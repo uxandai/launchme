@@ -2,7 +2,7 @@
 #include "../src/ui/snitch_layout.hpp"
 
 int LauncherUiTest::snitch(HWND window) {
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false; app.settings_.music_tile = true;
     app.settings_.launch_animation = false;
     app.settings_.home_layout = AppSettings::HomeLayout::snitch;
     app.settings_.show_uninstalled = true;

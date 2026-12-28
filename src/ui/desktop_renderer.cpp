@@ -368,6 +368,11 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     const float start = (r.left + r.right - (glyph_width + gap + label_width)) * 0.5f;
     if (glyph) desktopGlyph(glyph, start + 8, cy, 15, ink);
     if (!label.empty()) labelLine(label, start + glyph_width + gap, cy, label_width + 2, desktop_button_font_.Get(), ink);
+    if (enabled && (pressed || squeezed > .01f) && context_ && context_->press_seconds >= 0 && context_->press_seconds < .16f) {
+        const float fade = 1 - context_->press_seconds / .16f;
+        desktopFill(r, radius, gray(1, .26f * fade * fade));
+        ui_animating_ = true;
+    }
     if (squish) target_->SetTransform(base);
 }
 

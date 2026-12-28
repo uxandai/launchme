@@ -181,7 +181,7 @@ void Renderer::drawFinder() {
             target_->FillRoundedRectangle(corners::rect(D2D1::RectF(art.left + 8, y - 14, art.left + 8 + w, y + 14), 14, 14), solid_.Get());
             labelLine(row.kind, art.left + 19, y, w - 20, toast_sub_font_.Get(), gray(0.95f));
         }
-        labelLine(row.title, r.left + 2, r.bottom - finder::Layout::cover_title * 0.5f + 5 + lift * 0.5f, r.right - r.left - 4, settings_body_font_.Get(), gray(focused || held ? 0.98f : 0.70f));
+        labelLine(row.title, r.left + 2, r.bottom - finder::Layout::cover_title * 0.5f + 5 + lift * 0.5f, r.right - r.left - 4, menu_font_.Get(), gray(focused || held ? 1.0f : 0.86f));
     };
     const auto drawRow = [&](const finder::Row& row, settings_ui::Rect r, D2D1_RECT_F art, float column, Cover* image, bool from_card, bool focused, bool held) {
         draw(ui::Card{.r = r, .radius = 18, .lit = focused ? 1.0f : held ? 0.45f : 0.0f});

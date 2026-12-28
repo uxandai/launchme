@@ -236,6 +236,11 @@ void Renderer::draw(const ui::IconButton& button) {
     const float radius = std::min(8.0f, (r.bottom - r.top) * 0.25f);
     if (level > 0.002f) desktopFill(r, radius, gray(1, level * button.alpha));
     if (button.active) desktopStroke(r, radius, uiAccent(button.alpha), 1.5f);
+    if (button.pressed && context_ && context_->press_seconds >= 0 && context_->press_seconds < .16f) {
+        const float fade = 1 - context_->press_seconds / .16f;
+        desktopFill(r, radius, gray(1, .26f * button.alpha * fade * fade));
+        ui_animating_ = true;
+    }
     if (!button.icon) return; // Its caller draws the picture.
     auto ink = button.ink ? *button.ink : button.active ? uiAccent() : gray(std::lerp(0.70f, 0.96f, button.hover));
     ink.a *= button.alpha;

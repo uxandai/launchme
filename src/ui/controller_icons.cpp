@@ -55,7 +55,7 @@ const Icon* find(Picture picture) {
     case Picture::joycon_pair: return &joy_cons;
     case Picture::eightbitdo_sn: case Picture::eightbitdo_zero2: return &snes;
     case Picture::eightbitdo_pro: case Picture::logitech: return &stadia; // Both sticks low, the d-pad above them.
-    case Picture::steam_controller: case Picture::steam_controller2: case Picture::steam_deck: case Picture::xbox_adaptive: return nullptr;
+    case Picture::steam_controller: case Picture::steam_controller2: case Picture::rog_ally: case Picture::rog_ally_x: case Picture::steam_deck: case Picture::xbox_adaptive: return nullptr;
     default: return &xbox_one;
     }
 }

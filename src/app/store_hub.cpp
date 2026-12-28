@@ -244,7 +244,7 @@ plugin_ui::Page Launcher::promosPage() {
     const auto currency = promos::priceLimit(hub.currency, 1) ? hub.currency : std::string("USD");
     const auto limit = [&](int level) { return std::wstring(tr(L"Do ")) + roundMoney(promos::priceLimit(currency, level), currency); };
 
-    // The chips: a category each, then the big stores.
+    // Focused high-signal filter chips (store-specific filters live in the compact Filtry dropdown).
     const bool plain = !filter.level && !filter.discount, deals = filter.show == Show::deals;
     page.rows.push_back(chip(tr(L"Wszystko"), "show-all", !filter.narrowed()));
     if (!hub.feed.free_now.empty()) page.rows.push_back(chip(std::wstring(tr(L"Za darmo")) + L"  " + std::to_wstring(hub.feed.free_now.size()), "show-free", filter.show == Show::free));
@@ -254,10 +254,6 @@ plugin_ui::Page Launcher::promosPage() {
         page.rows.push_back(chip(tr(L"Od −75%"), "show-deep", deals && filter.discount == 75 && !filter.level));
     }
     if (!hub.feed.online.empty()) page.rows.push_back(chip(tr(L"Zawsze darmowe"), "show-online", filter.show == Show::online));
-    if (!hub.feed.addons.empty()) page.rows.push_back(chip(tr(L"Dodatki"), "show-addons", filter.show == Show::addons));
-    for (const auto* name : {L"Steam", L"GOG", L"Epic Games", L"itch.io"})
-        if (std::any_of(shops.begin(), shops.end(), [&](const auto& shop) { return shop.first == name; }))
-            page.rows.push_back(chip(name, "shop-" + text_encoding::utf8Lenient(name), filter.shop == name));
 
     const auto tile = [&](const Offer& offer, bool big) {
         plugin_ui::Row row;
@@ -271,8 +267,6 @@ plugin_ui::Page Launcher::promosPage() {
         row.badge = soon ? tr(L"Wkrótce") : offer.free ? tr(L"Za darmo") : L"-" + std::to_wstring(offer.discount) + L"%";
         row.badge_strong = !soon;
         if (owned.contains(promos::titleKey(offer.title)) || (offer.free && offer.store == promos::Store::epic && have.has(offer))) row.corner = tr(L"W bibliotece");
-        else if (promos::fresh(offer, now)) row.corner = tr(L"Nowość");
-        else if (offer.rating) row.corner = L"★ " + std::to_wstring(offer.rating) + L"%";
         if (!offer.free) row.price = offer.price;
         row.was = offer.regular;
         // "Epic Games · jeszcze 3 dni", "GOG".

@@ -17,6 +17,8 @@ inline constexpr std::array<SoundOption, 3> ui_sounds{{
     {trKey(L"Syntetyczny"), nullptr},
     {trKey(L"Brak"), nullptr},
 }};
+// Stored IDs stay stable. The retired synthetic set (1) migrates to Minimal (0).
+inline constexpr std::array<int, 2> ui_sound_choices{2, 0};
 inline constexpr int ui_sound_none = 2; // Brak: no interface sounds at all, notifications included.
 // The pack's other cues, next to its focus file (assets/uisfx/minimal/).
 inline bool uiSoundPack(const SoundOption* option) {

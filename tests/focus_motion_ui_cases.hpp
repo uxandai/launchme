@@ -6,6 +6,10 @@
 
 int LauncherUiTest::focusMotion(HWND window) {
     Launcher app;
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.panel_combined = app.settings_.quick_bar_fold = false;
+    app.settings_.focus_spring = false;
+    app.settings_.shelves_size = 100;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     if (!app.renderer_.initialize(window)) return 1600;
     app.boundary_feedback_ = [] {};
@@ -15,7 +19,7 @@ int LauncherUiTest::focusMotion(HWND window) {
         library->games.push_back(game);
     }
     app.onLibrary(std::move(library));
-    const auto frame = [&](int ms) { app.last_frame_ -= std::chrono::milliseconds(ms); app.tick(); };
+    const auto frame = [&](int ms) { app.last_frame_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(ms); app.tick(); };
     const auto settle = [&] { for (int i = 0; i < 40; ++i) frame(50); };
     wchar_t folder[4096]{};
     const auto folder_length = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
@@ -83,7 +87,7 @@ int LauncherUiTest::focusMotion(HWND window) {
     if (!capture(L"quick-circle-rest.png")) return 1639; // White circle, dark icon.
     app.closeQuick(); settle();
 
-    // Spring outline, off by default: the card keeps its own edge and nothing springs.
+    // Spring outline disabled: the card keeps its own edge and nothing springs.
     for (size_t i = 0; i < app.cards_.size(); ++i) {
         app.renderer_.setCover(i, pngFixture(static_cast<uint8_t>(60 + i * 12), 48, 48), {});
         app.cards_[i].cover_opacity = 1;

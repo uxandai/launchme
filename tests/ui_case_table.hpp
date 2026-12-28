@@ -26,7 +26,6 @@ const Case cases[] = {
     {"saves", LauncherUiTest::saves},
     {"home-inside", LauncherUiTest::homeInside},
     {"main-tabs", LauncherUiTest::mainTabs},
-    {"settings-modes", LauncherUiTest::settingsModes},
     {"phone", LauncherUiTest::phoneApp},
     {"category-rail", LauncherUiTest::categoryRail},
     {"library-views", LauncherUiTest::libraryViews},

@@ -63,18 +63,10 @@ void Renderer::drawGrid() {
     beginScreenForeground();
     // Back: a glass circle with the white dot (white with a dark dot while it has the focus; in
     // the library the bar's white pill glides onto it: drawLibraryControls).
-    if (store) { // Two-band store header matching plugin_page_renderer.cpp 1:1!
+    if (store) { // Single-band store header matching plugin_page_renderer.cpp 1:1!
         const auto box = plugin_ui::Layout::backBox(viewport_.width);
         const auto r = D2D1::RectF(box.left, box.top, box.right, box.bottom);
         drawBackArrow(r, drawButton(r, context_->grid_back ? 1.0f : 0.0f, 1, false));
-
-        // Band 2: Big bold white Store Title on left + native Settings gear on right
-        const float col_l = plugin_ui::Layout::columnLeft(viewport_.width);
-        const float title_cy = plugin_ui::Layout::header_top + plugin_ui::Layout::header_height * 0.5f;
-        std::wstring store_name = !context_->store_title.empty() ? context_->store_title : std::wstring(tr(L"Sklep"));
-        if (context_->store_title.empty() && context_->store_tab >= 0 && static_cast<size_t>(context_->store_tab) < context_->store_tabs.size())
-            store_name = context_->store_tabs[static_cast<size_t>(context_->store_tab)].title;
-        textLine(store_name, col_l, title_cy, viewport_.width - 2 * col_l - 72.0f, settings_heading_font_.Get(), color(0.97f, 0.97f, 0.97f));
 
         const auto gb = plugin_ui::Layout::storeSettingsBox(viewport_.width);
         const auto gear = D2D1::RectF(gb.left, gb.top, gb.right, gb.bottom);
@@ -118,13 +110,12 @@ void Renderer::drawGrid() {
     if (store) {
         const float col_l = plugin_ui::Layout::columnLeft(width);
         if (cards_ && !cards_->empty()) {
-            // Bold white section heading with right-aligned count — never overlapped by tiles!
             const std::wstring count_text = std::to_wstring(cards_->size());
             const float cw = std::ceil(textAdvance(count_text, action_font_.Get())) + 16.0f;
-            textLine(tr(L"Wyniki"), col_l + 2.0f, 250.0f, width - 2 * col_l - cw - 8.0f, category_font_.Get(), color(0.97f, 0.97f, 0.97f));
-            textLine(count_text, width - col_l - cw, 250.0f, cw - 2.0f, action_font_.Get(), color(0.62f, 0.66f, 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            textLine(tr(L"Wyniki"), col_l + 2.0f, 182.0f, width - 2 * col_l - cw - 8.0f, category_font_.Get(), color(0.97f, 0.97f, 0.97f));
+            textLine(count_text, width - col_l - cw, 182.0f, cw - 2.0f, action_font_.Get(), color(0.62f, 0.66f, 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         } else if (!context_->store_status.empty()) {
-            textLine(context_->store_status, col_l, 290.0f, width - 2 * col_l, menu_font_.Get(), color(0.76f, 0.80f, 0.84f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(context_->store_status, col_l, 220.0f, width - 2 * col_l, menu_font_.Get(), color(0.76f, 0.80f, 0.84f), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     }
     drawLibraryTabs();
@@ -181,7 +172,7 @@ void Renderer::drawGrid() {
     else {
         // Under the pinned header (from the search field's foot): unfocused scrolled tiles clip cleanly,
         // while a focused tile sitting below the header draws unclipped so its cover glow never cuts off.
-        const float grid_clip_top = store ? 260.0f : context_->catalog_shown && !filtering ? 92.0f : 160.0f;
+        const float grid_clip_top = store ? 196.0f : context_->catalog_shown && !filtering ? 92.0f : 160.0f;
         if (pinned)
             target_->PushAxisAlignedClip(D2D1::RectF(0, grid_clip_top, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         drawCollectionBand(); // Siatka's collection tiles above the rows.

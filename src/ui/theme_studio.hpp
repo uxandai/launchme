@@ -13,18 +13,17 @@
 // launcher's part is src/app/theme_studio*.cpp, the drawing src/ui/theme_studio_renderer.cpp.
 namespace theme_ui {
 using Rect = settings_ui::Rect;
-// Paski: the bottom bar and the overlay over a game, which share a look. Kolory: the font too.
-enum class Tab { layout, wallpaper, bar, tiles, colors, startup, other, looks };
-// The Looks tab (Wyglądy: Cofnij zmiany, Zapisz wygląd, the ready-made and saved looks), the last tab.
+// 6 focused tabs: Styles first for 1-click themes, then Layout, Background & colours, Tiles, Panel (bar + overlay), Startup.
+enum class Tab { looks, layout, backdrop, tiles, bar, startup, audio };
 inline constexpr bool looks_tab_shown = true;
-inline constexpr int tab_count = looks_tab_shown ? 8 : 7;
-inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tło"), trKey(L"Widżety"), trKey(L"Kafelki"), trKey(L"Kolory"),
-                                               trKey(L"Rozruch"), trKey(L"Inne"), trKey(L"Wyglądy")};
+inline constexpr int tab_count = 7;
+inline constexpr const wchar_t* tab_names[] = {trKey(L"Style"), trKey(L"Układ"), trKey(L"Tło i kolory"), trKey(L"Kafelki"),
+                                               trKey(L"Panel"), trKey(L"Rozruch"), trKey(L"Dźwięk")};
 
-// cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button.
-enum class Kind { cards, toggle, slider, action };
+// cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button; fold: expandable section.
+enum class Kind { cards, toggle, slider, action, fold };
 // How a card is drawn.
-enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, text_size, hint, art, place, idle, overlay, scheme, corners, top, backdrop, fade, menu, panel, details, finder };
+enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, text_size, hint, art, place, idle, overlay, scheme, corners, top, backdrop, fade, menu, panel, details, finder, backdrop_style, glass_preset, focus_preset, transition_mode, waveform };
 
 struct Card { std::wstring label; uint32_t color = 0; };
 struct Option {
@@ -43,7 +42,7 @@ struct Option {
 };
 
 struct Hit {
-    enum Kind { none, close, tab, option, card, toggle, minus, plus, track, action, trash, revert, save, chip, chip_delete, name_ok, name_cancel, name_field };
+    enum Kind { none, close, tab, option, card, toggle, minus, plus, track, action, trash, fold, revert, save, chip, chip_delete, name_ok, name_cancel, name_field };
     Kind kind = none;
     int index = 0; // The tab, option or chip.
     int slot = 0;   // card: which card of the option.
@@ -83,6 +82,8 @@ struct State {
     float scene_in = 1;         // The preview coming back from black after the home was built again.
     float bar_shown = 0;        // Paski: the bottom bar rises in the preview...
     float overlay_shown = 0;    // ...or, on one of the overlay's own options, the Guide overlay over the preview's home.
+    float panel_shown = 0;      // ...or, on panel / opacity / glass options, the real side panel in the preview.
+    std::array<bool, tab_count> advanced{}; // Per-tab collapsible power-user options (collapsed by default).
     // Opened from another place in Ustawienia (Kontrolery → Wygląd nakładki): closing goes back to that row.
     int back_category = -1;
     settings_ui::Id back_row = settings_ui::Id::theme_studio;
@@ -99,14 +100,14 @@ struct State {
 
 struct Layout {
     float width, height;
-    static constexpr float side = 56, inner = 14, title_h = 30, option_gap = 12, section_h = 44, card_gap = 10, toggle_h = 56, slider_h = 62, action_h = 62, bottom_pad = 36;
+    static constexpr float side = 56, inner = 14, title_h = 32, option_gap = 20, section_h = 62, card_gap = 12, toggle_h = 60, slider_h = 64, action_h = 62, fold_h = 56, bottom_pad = 52;
 
     // The heading as on the other screens: the back dot at the top left, the title beside it, the tabs centred.
     Rect backGlass() const { return {56, 86, 92, 122}; }
     Rect close() const { return {50, 80, 98, 128}; }
-    Rect title() const { return {108, 84, 108 + 330, 128}; }
+    Rect title() const { return {108, 84, std::min(438.0f, capLeft().left - 12), 128}; }
     // The tabs sit at the right (the title has the left), with the RB cap at the right margin.
-    float tabWidth() const { return std::clamp((width - 700) / tab_count, 80.0f, 124.0f); }
+    float tabWidth() const { return std::clamp((width - 470) / tab_count, 80.0f, 144.0f); }
     float tabsLeft() const { return width - side - 52 - tabWidth() * tab_count; }
     Rect tab(int index) const { const float x = tabsLeft() + index * tabWidth(); return {x, 84, x + tabWidth(), 124}; }
     Rect capLeft() const { const auto t = tab(0); return {t.left - 52, t.top + 5, t.left - 10, t.bottom - 5}; }
@@ -133,6 +134,7 @@ struct Layout {
         case Look::layout: case Look::menu: case Look::panel: case Look::details: case Look::finder: return 178;
         case Look::overlay: return 190;
         case Look::swatch: return 56;
+        case Look::backdrop_style: case Look::glass_preset: case Look::focus_preset: case Look::transition_mode: return 148;
         case Look::font: case Look::text_size: return 140;
         default: return 140;
         }
@@ -142,6 +144,7 @@ struct Layout {
         case Look::layout: case Look::menu: case Look::panel: case Look::details: case Look::finder: return 126;
         case Look::overlay: return 100;
         case Look::swatch: return 56;
+        case Look::backdrop_style: case Look::glass_preset: case Look::focus_preset: case Look::transition_mode: return 92;
         case Look::font: case Look::text_size: return 84;
         default: return 88;
         }
@@ -176,6 +179,7 @@ struct Layout {
         }
         case Kind::toggle: return option.note.empty() ? toggle_h : toggle_h + 18.0f;
         case Kind::slider: return slider_h;
+        case Kind::fold: return fold_h;
         default: return action_h;
         }
     }
@@ -216,15 +220,22 @@ struct Layout {
     Rect trashButton(const Rect& r) const { const auto b = actionButton(r); return {b.left - 12 - 42, b.top, b.left - 12, b.bottom}; }
     Rect actionButton(const Rect& r) const { const float y = (r.top + r.bottom) * 0.5f; return {r.right - 214, y - 21, r.right - 12, y + 21}; }
 
-    // The Wyglądy tab: Cofnij zmiany and Zapisz wygląd side by side, the saved looks as rows under them. It all
-    // scrolls with `scroll`; while naming, the name field takes the buttons' place.
-    static constexpr float chip_gap = 10, button_w = 110, row_h = 52, look_h = 84;
-    float lookTop(int item) const { return item < State::first_saved ? 0.0f : row_h + chip_gap + static_cast<float>(item - State::first_saved) * (look_h + chip_gap); }
-    float looksTotal(const State& state) const { return state.saved.empty() ? row_h : lookTop(State::first_saved + static_cast<int>(state.saved.size()) - 1) + look_h; }
+    // The Wyglądy tab: Cofnij zmiany and Zapisz wygląd side by side, then ready-made and saved looks in separated sections.
+    static constexpr float chip_gap = 12, button_w = 110, row_h = 52, look_h = 84, look_head_h = 44;
+    float lookTop(int item, int builtins = 0) const {
+        if (item < State::first_saved) return 0.0f;
+        const int idx = item - State::first_saved;
+        float y = row_h + chip_gap + (builtins > 0 ? look_head_h : 0.0f) + static_cast<float>(idx) * (look_h + chip_gap);
+        if (builtins > 0 && idx >= builtins) y += look_head_h + 6.0f;
+        return y;
+    }
+    float looksTotal(const State& state) const {
+        return state.saved.empty() ? row_h : lookTop(State::first_saved + static_cast<int>(state.saved.size()) - 1, state.builtins) + look_h;
+    }
     Rect undo(float scroll) const { const auto l = list(); const float half = (l.right - l.left - chip_gap) * 0.5f, y = l.top - scroll; return {l.left, y, l.left + half, y + row_h}; }
     Rect saveButton(float scroll) const { const auto l = list(), u = undo(scroll); return {u.right + chip_gap, u.top, l.right, u.bottom}; }
-    Rect chip(int saved_index, float scroll) const {
-        const auto l = list(); const float y = l.top + lookTop(State::first_saved + saved_index) - scroll;
+    Rect chip(int saved_index, float scroll, int builtins = 0) const {
+        const auto l = list(); const float y = l.top + lookTop(State::first_saved + saved_index, builtins) - scroll;
         return {l.left, y, l.right, y + look_h};
     }
     // The home it brings, small, at the row's left edge.
@@ -257,7 +268,7 @@ struct Layout {
             if (undo(state.scroll).contains(x, y)) { h.kind = Hit::revert; return h; }
             if (saveButton(state.scroll).contains(x, y)) { h.kind = Hit::save; return h; }
             for (int i = 0; i < static_cast<int>(state.saved.size()); ++i) {
-                const auto c = chip(i, state.scroll);
+                const auto c = chip(i, state.scroll, state.builtins);
                 if (!c.contains(x, y)) continue;
                 h.kind = i >= state.builtins && chipDelete(c).contains(x, y) ? Hit::chip_delete : Hit::chip; h.index = i;
                 return h;
@@ -285,6 +296,7 @@ struct Layout {
                 } else h.kind = Hit::option;
                 return h;
             }
+            case Kind::fold: h.kind = Hit::fold; return h;
             default: h.kind = actionButton(r).contains(x, y) ? Hit::action : o.trash && trashButton(r).contains(x, y) ? Hit::trash : Hit::option; return h;
             }
         }

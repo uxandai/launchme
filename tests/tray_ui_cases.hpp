@@ -102,7 +102,7 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
         app.settings_.hide_while_playing = false; app.pollTray();
         if (app.inTray() || !IsWindowVisible(window)) return 1960;
         // The rows (System → Okno i język) and their toggles.
-        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
+        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::system_window);
         const auto find = [&](settings_ui::Id id) {
             return std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& r) { return r.id == id; });
         };
@@ -334,7 +334,7 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
     const auto settle = [&] { for (int i = 0; i < 40; ++i) { app.tick(); app.paint(); Sleep(5); } };
     {
         // System → Okno i język: the two tray rows under Uruchamiaj z systemem Windows.
-        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
+        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::system_window);
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::close_to_tray; });
         if (row == app.settings_rows_.end()) return 28421;
         app.settings_state_.options = true;

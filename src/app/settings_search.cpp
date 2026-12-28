@@ -2,7 +2,6 @@
 // The index is read from the rows themselves (buildSettingsRows) when the search opens, so it never drifts
 // from what the lists show; the page lists the settings that have every typed word, a click or A jumps to one.
 #include "launcher.hpp"
-#include "../ui/settings_basic.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -37,7 +36,6 @@ void Launcher::buildSettingsSearchIndex() {
     const auto saved_query = std::exchange(settings_search_query_, {});
     const bool platforms_all = platforms_all_;
     platforms_all_ = true; // The stores folded away are found too.
-    settings_indexing_ = true; // And the advanced rows in the basic mode.
     settings_rows_page_.clear();
     buildSettingsRows();
     settings_hits_.clear();
@@ -56,11 +54,41 @@ void Launcher::buildSettingsSearchIndex() {
                 SettingsHit hit;
                 hit.category = category; hit.path = path; hit.id = row.id; hit.key = row.key; hit.plugin_setting = row.plugin_setting;
                 hit.title = row.title; hit.description = row.description;
+                if (tile && row.page == Page::sound_themes) hit.description += L" DeckThemes AudioLoader";
                 hit.where = section.empty() ? where : where + L" › " + section;
                 hit.value = row.control == Control::toggle ? row.checked ? std::wstring(tr(L"Włączone")) : std::wstring(tr(L"Wyłączone")) : row.value;
                 settings_hits_.push_back(std::move(hit));
             }
-            if (tile && depth < 3) {
+            if (row.id == Id::pc_platform) {
+                const auto overview = settings_state_;
+                const bool folded = std::exchange(openbnet_more_, true);
+                settings_state_.open(Page::platform, {}, static_cast<int>(row.source), RowRef::of(row));
+                settings_rows_.clear();
+                pcSettingsRows();
+                profileFilterSettings(settings_rows_);
+                for (const auto& option : settings_rows_) {
+                    // Index controls only. Account names, local paths and sign-in payloads stay out of search.
+                    if (content(option.id) || option.title.empty() || option.control == Control::fold ||
+                        option.id == Id::epic_logout || option.id == Id::gacha_unpin ||
+                        (option.id == Id::pc_refresh && option.locked) ||
+                        (option.id == Id::pc_connect && row.source == GameSource::battlenet) ||
+                        (option.control == Control::secret && option.id != Id::itch_key)) continue;
+                    SettingsHit hit;
+                    hit.category = category;
+                    hit.id = option.id;
+                    hit.key = option.key;
+                    hit.platform = row.source;
+                    hit.title = option.title;
+                    hit.where = where + L" › " + row.title;
+                    if (option.control == Control::toggle)
+                        hit.value = option.checked ? tr(L"Włączone") : tr(L"Wyłączone");
+                    settings_hits_.push_back(std::move(hit));
+                }
+                openbnet_more_ = folded;
+                settings_state_ = overview;
+                settings_rows_ = rows;
+            }
+            if (tile && row.page != Page::sound_themes && depth < 3) {
                 settings_state_.selected[category] = static_cast<int>(i);
                 settings_state_.open(row.page, {}, 0, RowRef::of(row));
                 buildSettingsRows();
@@ -84,34 +112,43 @@ void Launcher::buildSettingsSearchIndex() {
         buildSettingsRows();
         walk(category, 0, {}, tr(categories[static_cast<size_t>(category)].title));
     }
-    // Index ThemeStudio (Dostosuj wygląd) options so searching "tapeta", "szkło", "czcionka", "kolory", etc. finds them.
-    {
-        const int appearance = static_cast<int>(settings_ui::Category::appearance);
-        const std::wstring base_where = std::wstring(tr(categories[static_cast<size_t>(appearance)].title)) + L" › " + tr(L"Dostosuj wygląd");
-        const struct { const wchar_t* title; const wchar_t* desc; const wchar_t* tab; } studio_entries[] = {
-            {L"Tapeta i tło", L"Tapeta, przyciemnienie, siatka na tle, efekt szkła, Wallpaper Engine", L"Tapeta"},
-            {L"Efekt szkła i obramowania paneli", L"Przezroczystość szkła, ramki okien dialogowych i kart", L"Tapeta"},
-            {L"Kafelki i kształt okładek", L"Rozmiar kafli, kształt narożników, poświata okładek, poświata z okładki, odstęp focusu, pojawianie się kafli", L"Kafelki"},
-            {L"Kolory akcentu i przycisków", L"Kolor akcentu interfejsu, kolor przycisków, styl podpowiedzi przycisków", L"Kolory"},
-            {L"Czcionka interfejsu", L"Wybór kroju czcionki trybu TV", L"Czcionki"},
-            {L"Wideo startowe i animacja uruchomienia", L"Film przy starcie, ekran ładowania gry i animacja wyjścia", L"Rozruch"},
-            {L"Widoki bibliotek i opcje układu TV", L"Mist, XMB, Flix, Metro, PSFive, Snitch, Glassy, Strips, Gablota, pasek kategorii", L"Układ"},
-        };
-        for (const auto& entry : studio_entries) {
-            SettingsHit hit;
-            hit.category = appearance;
-            hit.id = Id::theme_studio;
-            hit.title = tr(entry.title);
-            hit.description = tr(entry.desc);
-            hit.where = base_where + L" › " + tr(entry.tab);
-            hit.value = tr(L"Otwórz");
-            settings_hits_.push_back(std::move(hit));
+    // Build the TV controls without opening the studio or changing the running layout.
+    const auto base = settings_hits_;
+    for (const auto& parent : base) {
+        if (parent.id == Id::plugin_enabled) {
+            if (!plugins_.find(parent.key)) continue;
+            settings_state_.selectCategory(parent.category);
+            settings_state_.open(Page::plugin, parent.key, 0, {});
+            buildSettingsRows();
+            for (const auto& row : settings_rows_) if (row.id == Id::plugin_setting) {
+                SettingsHit hit;
+                hit.category = parent.category;
+                hit.id = row.id;
+                hit.key = parent.key;
+                hit.plugin_setting = row.plugin_setting;
+                hit.title = row.title;
+                hit.where = parent.where + L" › " + parent.title;
+                settings_hits_.push_back(std::move(hit));
+            }
+        }
+        if (parent.id != Id::theme_studio) continue;
+        for (int tab = 1; tab < theme_ui::tab_count; ++tab) {
+            for (const auto& option : themeOptions(static_cast<theme_ui::Tab>(tab), true, false)) {
+                if (option.kind == theme_ui::Kind::fold || option.id == Id::less_motion || option.id == Id::tv_text) continue;
+                SettingsHit hit = parent;
+                hit.studio_tab = tab;
+                hit.studio_row = option.id;
+                hit.title = option.title;
+                hit.description = option.note;
+                for (const auto& card : option.cards) hit.description += L" " + card.label;
+                hit.where = parent.where + L" › " + parent.title + L" › " + tr(theme_ui::tab_names[tab]);
+                settings_hits_.push_back(std::move(hit));
+            }
         }
     }
     settings_state_ = saved;
     settings_search_query_ = saved_query;
     platforms_all_ = platforms_all;
-    settings_indexing_ = false;
     settings_rows_page_.clear();
     buildSettingsRows(); // The list the search was opened from, for the page's opener.
 }
@@ -233,17 +270,61 @@ void Launcher::settingsSearchEdited() {
 // To the setting: its category, the tiles on the way, the row focused (and scrolled into view).
 void Launcher::settingsSearchJump(size_t index) {
     if (index >= settings_hits_.size()) return;
-    settingsJumpTo(settings_hits_[index]);
+    SettingsSearchReturn origin{settings_state_, settings_search_query_, settings_hits_[index],
+        desktop_sheet_scroll_, desktop_settings_search_caret_, desktop_mode_, platforms_all_, openbnet_more_, {}};
+    settingsJumpTo(origin.hit);
+    origin.destination = settingsPage();
+    if (themeStudioOpen()) theme_.from_settings = true;
+    if (settingsOpen() || themeStudioOpen()) settings_search_return_ = std::move(origin);
+}
+
+bool Launcher::restoreSettingsSearch() {
+    auto saved = std::exchange(settings_search_return_, std::nullopt);
+    if (!saved || !categoryOpen(saved->state.category)) return false;
+    clearSecretInput();
+    clearRemovals();
+    settings_flash_row_ = -1;
+    settings_motion_.valid = false;
+    settings_state_ = std::move(saved->state);
+    settings_state_.editing = false;
+    settings_search_query_ = std::move(saved->query);
+    desktop_settings_search_caret_ = saved->caret;
+    platforms_all_ = saved->expanded;
+    openbnet_more_ = saved->bnet;
+    buildSettingsSearchIndex();
+    // A changed setting can add or remove results. Match by identity, not the old index.
+    const auto& target = saved->hit;
+    for (size_t i = 0; i < settings_rows_.size(); ++i) {
+        const auto& row = settings_rows_[i];
+        if (row.id != Id::settings_hit || row.locked) continue;
+        const auto& hit = settings_hits_[std::stoul(row.key)];
+        if (hit.category == target.category && hit.id == target.id && hit.key == target.key &&
+            hit.path == target.path && hit.platform == target.platform && hit.plugin_setting == target.plugin_setting &&
+            hit.studio_tab == target.studio_tab && hit.studio_row == target.studio_row && hit.title == target.title) {
+            settings_state_.selected[settings_state_.category] = static_cast<int>(i);
+            break;
+        }
+    }
+    ensureSettingVisible();
+    if (desktop_mode_) {
+        desktop_sheet_page_ = desktopSettingsPage();
+        desktop_sheet_row_ = settings_state_.row();
+        desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = std::clamp(saved->scroll, 0.0f, desktopSettingsLayout().maxScroll());
+    }
+    settingsPreviewFocus();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
 }
 
 // Also from Ctrl+K (desktop_quick.cpp), with a hit from its own copy of the index: Settings already open.
 void Launcher::settingsJumpTo(SettingsHit hit) {
+    settings_search_return_.reset();
     settings_search_query_.clear();
     desktop_settings_search_focus_ = false;
     desktop_settings_search_caret_ = 0;
     clearSecretInput();
+    if (!categoryOpen(hit.category)) return;
     settings_state_.selectCategory(hit.category);
-    if (settings_.settings_basic && (settings_ui::advanced(hit.id) || std::any_of(hit.path.begin(), hit.path.end(), [](Page page) { return settings_ui::advanced(page); }))) settings_reveal_ = true;
     if (hit.id == Id::pc_platform) platforms_all_ = true; // A store in "Więcej platform": the fold opens on it.
     settings_motion_.valid = false;
     buildSettingsRows();
@@ -254,6 +335,38 @@ void Launcher::settingsJumpTo(SettingsHit hit) {
         settings_state_.options = true;
         return true;
     };
+    if (hit.studio_tab >= 0) {
+        if (!select([](const Row& row) { return row.id == Id::theme_studio && !row.locked; })) return;
+        if (desktop_mode_) setDesktopMode(false);
+        themeStudio(true);
+        if (!themeStudioOpen()) return;
+        themeSetTab(hit.studio_tab);
+        const auto focus = [&] {
+            for (size_t i = 0; i < theme_.options.size(); ++i) if (theme_.options[i].id == hit.studio_row) {
+                theme_.row = static_cast<int>(i);
+                theme_.card = theme_.options[i].current;
+                return true;
+            }
+            return false;
+        };
+        if (!focus()) {
+            theme_.advanced[hit.studio_tab] = true;
+            themeBuildOptions();
+            focus();
+        }
+        themeSyncExample();
+        themeEnsureVisible();
+        return;
+    }
+    if (hit.platform) {
+        openPlatformSettings(*hit.platform);
+        if (*hit.platform == GameSource::battlenet && std::none_of(settings_rows_.begin(), settings_rows_.end(),
+                [&](const Row& row) { return row.id == hit.id; })) {
+            openbnet_more_ = true;
+            buildSettingsRows();
+        }
+    }
+    if (hit.id == Id::plugin_setting && plugins_.find(hit.key)) openSettingsPage(Page::plugin, hit.key);
     for (const auto page : hit.path) {
         if (!select([&](const Row& row) { return row.control == Control::page && row.id == Id::page && row.page == page; })) break;
         openSettingsPage(page);

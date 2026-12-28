@@ -161,7 +161,7 @@ void Launcher::panelRail(int index, bool act) {
 // The shortcuts over the widgets: what the bottom bar leads to on the home; over a game none.
 std::vector<places::Tile> Launcher::panelShortcuts() const {
     std::vector<places::Tile> tiles;
-    if (!panelCombined() || gameOverlayOpen()) return tiles;
+    if (!panelCombined() || gameOverlayOpen() || dashboardEditing()) return tiles;
     const auto add = [&](places::Id id, std::wstring title, wchar_t icon, int badge = 0) {
         places::Tile tile; tile.id = id; tile.title = std::move(title); tile.icon = icon; tile.badge = badge; tiles.push_back(std::move(tile));
     };
@@ -178,8 +178,12 @@ float Launcher::dashboardHeight() const { // The room the widgets scroll in: the
 int Launcher::dashboardHit(float drawer_left, float x, float y) const {
     const auto shortcuts = panelShortcuts();
     const float height = dashboardHeight(), room = shortcuts.empty() ? 0.0f : side_panel::shortcuts_room;
-    if (y >= friends_layout::dashboard::grid_top - 8) y -= room;
-    const int hit = dashboardLayout().hit(drawer_left, x, y, dashboard_scroll_, height);
+    if (y >= friends_layout::dashboard::grid_top - 8) {
+        y -= room;
+        if (y < friends_layout::dashboard::grid_top - 8) return friends_layout::dashboard::no_hit;
+    }
+    const auto layout = dashboardLayout();
+    const int hit = layout.hit(drawer_left, x, y, std::min(dashboard_scroll_, layout.maxScroll(height)), height);
     return panelCombined() && (hit == friends_layout::dashboard::power || hit == friends_layout::dashboard::settings) ? friends_layout::dashboard::no_hit : hit;
 }
 
@@ -761,7 +765,7 @@ bool Launcher::tickPanel(float dt) {
 }
 
 void Launcher::panelContext(ViewContext& context) {
-    if (!panelCombined() || (!friends_open_ && friends_progress_ < 0.003f)) return;
+    if (!panelCombined() || (!friends_open_ && context.friends_progress < 0.003f)) return;
     ViewContext::SidePanel view;
     view.items = panelItems();
     view.current = panelIndex(view.items);

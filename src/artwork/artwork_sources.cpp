@@ -512,6 +512,7 @@ const char* slug(ArtworkProvider provider) {
     case ArtworkProvider::danbooru: return "danbooru";
     case ArtworkProvider::motionbgs: return "motionbgs";
     case ArtworkProvider::steam_backgrounds: return "steam_backgrounds";
+    case ArtworkProvider::workshop: return "workshop";
     case ArtworkProvider::wallpaper_engine: return "wallpaper_engine";
     case ArtworkProvider::steamdeckrepo: return "steamdeckrepo";
     case ArtworkProvider::local: return "local";
@@ -535,6 +536,7 @@ const wchar_t* name(ArtworkProvider provider) {
     case ArtworkProvider::danbooru: return L"Danbooru";
     case ArtworkProvider::motionbgs: return L"MotionBGs";
     case ArtworkProvider::steam_backgrounds: return L"Steam";
+    case ArtworkProvider::workshop: return L"Steam Workshop";
     case ArtworkProvider::wallpaper_engine: return L"Wallpaper Engine (Video)";
     case ArtworkProvider::steamdeckrepo: return L"Steam Deck Repo";
     case ArtworkProvider::local: return tr(L"Lokalne");

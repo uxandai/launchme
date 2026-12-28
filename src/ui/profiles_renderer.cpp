@@ -97,7 +97,7 @@ void Renderer::drawSignIn() {
     const float told = wrong && !view->still ? std::clamp(view->wrong / 0.16f, 0.0f, 1.0f) : 1.0f, name_y = layout.face().bottom + (view->tv ? 34.0f : 22.0f);
     if (view->message.empty() || told < 1) centred(person.name, middle, name_y, width - 80, name_font, gray(0.97f, alpha * (view->message.empty() ? 1.0f : 1 - told)));
     if (!view->message.empty()) centred(view->message, middle, name_y, width - 80, name_font, view->refused ? palette::danger(alpha * told) : gray(0.97f, alpha * told));
-    const int dots = std::max(4, wrong ? view->wrong_dots : view->typed);
+    const int dots = std::max(std::max(4, view->length), wrong ? view->wrong_dots : view->typed);
     // A wrong PIN: what was typed shakes its head, red, and goes.
     const float shake = wrong && !view->still ? 16.0f * std::sin(view->wrong * 46) * (1 - std::min(1.0f, view->wrong / 0.34f)) * (view->tv ? 1.0f : 0.6f) : 0.0f;
     const float red = wrong ? 1 - std::clamp((view->wrong - 0.22f) / 0.18f, 0.0f, 1.0f) : 0.0f;
@@ -108,12 +108,17 @@ void Renderer::drawSignIn() {
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, layout.dotsY()), radius, radius), solid_.Get());
         if (red > 0 && i < view->wrong_dots) { brush(palette::dangerStrong(red * alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, layout.dotsY()), radius, radius), solid_.Get()); }
     }
-    for (int i = 0; i < sign_in::key_count; ++i) {
+    for (int i = 0; i < (view->manual ? sign_in::key_count : sign_in::key_accept); ++i) {
         const auto r = layout.key(i);
         const bool chosen = i == view->key, over = i == view->hover_key;
+        const float flash = i == view->pressed_key ? view->key_flash : 0.0f;
         const float round = layout.keySize() * 0.5f;
         desktopFill(r, round, gray(1, (chosen ? 0.20f : over ? 0.14f : 0.08f) * alpha));
         const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+        if (flash > 0) {
+            const float strength = view->still ? 0.18f : 0.38f * flash * (2.0f - flash);
+            desktopFill(r, round, gray(1, strength * alpha));
+        }
         const float glyph_size = view->tv ? 22.0f : 16.0f;
         if (i == sign_in::key_erase) desktopGlyph(view->typed ? L'\uE750' : L'\uE72B', cx, cy, glyph_size, gray(0.9f, alpha));
         else if (i == sign_in::key_accept) desktopGlyph(L'\uE73E', cx, cy, glyph_size, gray(0.9f, alpha));

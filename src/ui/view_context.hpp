@@ -414,7 +414,6 @@ struct ViewContext {
     // home_tab: the shown category's (fractional while gliding) index; home_tabs_focus: Metro's Up from the tiles.
     std::vector<LibraryTab> home_tabs;
     // "Pasek u góry" (main_tabs.hpp): the tabs shown now, the focus (main_tabs::no_focus: elsewhere), the category beside them.
-    std::optional<bool> settings_mode; // Settings' switch beside the heading: true basic, false advanced; not shown on a page.
     bool main_top = false, home_categories_off = false;
     std::vector<std::wstring> main_tabs;
     float main_tab = 0, main_tabs_alpha = 1, main_tabs_taken = 0, main_tabs_top = 0;
@@ -426,6 +425,7 @@ struct ViewContext {
     float home_tabs_taken = 0; // The width of what stands right of the strip (library_tabs::home).
     bool home_tabs_focus = false;
     bool strip_hints = false; // The small LB/RB (PgUp/PgDn) caps beside a category strip (Podpowiedzi przycisków on).
+    bool hint_colors = false;
     bool hint_white = false;  // Interfejs → Wygląd podpowiedzi: white key caps with dark ink instead of glass.
     bool hints_clean = true;  // Interfejs → Podpowiedzi bez tła: the bottom-right hints without their glass pill.
     bool qe_categories = false; // Interfejs → Tryb TV: Q / E in place of PgUp / PgDn.

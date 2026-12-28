@@ -328,6 +328,18 @@ bool video(ArtworkProvider provider) {
     return provider == ArtworkProvider::motionbgs || provider == ArtworkProvider::steam_backgrounds || provider == ArtworkProvider::wallpaper_engine;
 }
 
+std::filesystem::path workshopVideo(uint64_t id, const std::vector<std::filesystem::path>& libraries) {
+    for (const auto& root : libraries) {
+        const auto item = root / L"steamapps" / L"workshop" / L"content" / L"431960" / std::to_wstring(id);
+        const auto project = json::parse(file_io::readTextWithoutBom(item / L"project.json", 1024 * 1024), 1024 * 1024);
+        if (!project || !ascii_text::equalIgnoreCase(field(&*project, "type"), "video") ||
+            ascii_text::equalIgnoreCase(field(&*project, "contentrating"), "mature")) continue;
+        const auto file = insideItem(item, field(&*project, "file"));
+        if (!file.empty() && videoFile(file) && file_io::isFile(file)) return file;
+    }
+    return {};
+}
+
 GridPage wallpaperEngine(const std::wstring& query, int page, const std::vector<std::filesystem::path>& libraries) {
     GridPage out;
     out.provider = ArtworkProvider::wallpaper_engine;

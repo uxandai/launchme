@@ -288,7 +288,11 @@ void Launcher::propsLoadArtwork(const Game& game) {
 void Launcher::propsArtAction(Item item) {
     auto& ui = custom_editor_;
     if (!ui.open || !ui.artwork_offered) return;
-    const auto game = launch_choices_.game;
+    auto game = launch_choices_.game;
+    // The platform picker can still be dirty when switching straight to the artwork tab.
+    const auto choice = static_cast<size_t>(launch_choices_.display_platform);
+    if (choice < launch_choices_.display_platforms.size() && !launch_choices_.display_platforms[choice].divider)
+        game.display_platform = launch_choices_.display_platforms[choice].value;
     const auto openReturning = [&](auto&& fn) {
         if (!customEditorLeave()) return;
         props_return_game_ = game;

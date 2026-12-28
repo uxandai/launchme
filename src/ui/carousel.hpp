@@ -11,8 +11,11 @@ inline int distance(size_t index, size_t selected, size_t count) {
 }
 
 // Selected tile width relative to a compact tile: 2x for squares (280x280), 1.4x for 2:3 posters
-// (196x294) so a focused vertical poster keeps the same height budget as a focused square.
-inline float selectedFactor(bool posters) { return posters ? 1.4f : 2.0f; }
+// (196x294) at 100%. `scale` (AppSettings::shelves_size) scales only the compact tiles while
+// keeping the focused tile at its resting size, reducing disproportion when tiles are enlarged.
+inline float selectedFactor(bool posters, float scale = 1.0f) {
+    return (posters ? 1.4f : 2.0f) / std::max(0.5f, scale);
+}
 
 // `scale`: the tiles' size setting (AppSettings::shelves_size).
 inline float smallSize(size_t count, float width, bool fixed_row, float scale = 1, float selected_mult = 2.0f) {

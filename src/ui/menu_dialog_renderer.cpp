@@ -24,6 +24,8 @@ wchar_t icon(context_menu::Item item, bool hidden, bool priv) {
     case context_menu::Item::suspend: return glyph::pause;
     case context_menu::Item::plugin: return glyph::open;
     case context_menu::Item::details: return glyph::info;
+    case context_menu::Item::crop_cover: return glyph::edit;
+    case context_menu::Item::find_covers: return glyph::search;
     case context_menu::Item::artwork: return glyph::picture;
     case context_menu::Item::retry: return glyph::refresh;
     case context_menu::Item::close: return glyph::stop;
@@ -51,7 +53,8 @@ wchar_t icon(context_menu::Item item, bool hidden, bool priv) {
     case context_menu::Item::studio_earlier: return L'\uE70E'; // Chevron up.
     case context_menu::Item::studio_later: return glyph::chevron_down;
     case context_menu::Item::studio_hide: return glyph::hide;
-    case context_menu::Item::more: case context_menu::Item::group_more: return glyph::more;
+    case context_menu::Item::more: return glyph::more;
+    case context_menu::Item::group_more: return glyph::hide;
     case context_menu::Item::group_data: return glyph::picture;
     case context_menu::Item::group_options: return glyph::game;
     }
@@ -177,7 +180,7 @@ void Renderer::drawContextMenuDialog() {
         title_left = box.right + 24;
     }
     textLine(context_->tile_menu ? context_->tile_title : active.game.name.get(), title_left, panel.top + 64, panel.right - title_left - 30, psfive_name_font_.Get(), color(0.97f, 0.97f, 0.97f, alpha));
-    textLine(context_->tile_menu ? tr(L"Opcje") : rows.open == 0 ? tr(L"Dane i grafika") : rows.open == 1 ? tr(L"Opcje gry") : rows.open == 2 ? tr(L"Więcej") : tr(L"Menu gry"), title_left, panel.top + 93, panel.right - title_left - 30, settings_body_font_.Get(), color(0.6f, 0.6f, 0.6f, alpha));
+    textLine(context_->tile_menu ? tr(L"Opcje") : rows.open == 0 ? tr(L"Dane i grafika") : rows.open == 1 ? tr(L"Dodatki i narzędzia") : rows.open == 2 ? tr(L"Widoczność gry") : tr(L"Menu gry"), title_left, panel.top + 93, panel.right - title_left - 30, settings_body_font_.Get(), color(0.6f, 0.6f, 0.6f, alpha));
     const std::wstring account_label = tr(L"Konto Steam: ") + context_->menu_steam_account;
     const auto label = [&](context_menu::Item item, int row) -> std::wstring {
         switch (item) {
@@ -188,6 +191,8 @@ void Renderer::drawContextMenuDialog() {
             return index >= 0 && index < static_cast<int>(context_->menu_plugins.size()) ? context_->menu_plugins[static_cast<size_t>(index)] : std::wstring{};
         }
         case context_menu::Item::details: return tr(L"Szczegóły");
+        case context_menu::Item::crop_cover: return tr(L"Kadruj okładkę");
+        case context_menu::Item::find_covers: return tr(L"Szukaj okładek");
         case context_menu::Item::artwork: return tr(L"Zmień grafikę");
         case context_menu::Item::retry: return tr(L"Pobierz grafiki ponownie");
         case context_menu::Item::close: return tr(L"Zamknij grę");
@@ -207,8 +212,8 @@ void Renderer::drawContextMenuDialog() {
         case context_menu::Item::identify: return rows.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę…");
         case context_menu::Item::more: return tr(L"Więcej opcji");
         case context_menu::Item::group_data: return tr(L"Dane i grafika");
-        case context_menu::Item::group_options: return tr(L"Opcje gry");
-        case context_menu::Item::group_more: return tr(L"Więcej");
+        case context_menu::Item::group_options: return tr(L"Dodatki i narzędzia");
+        case context_menu::Item::group_more: return tr(L"Widoczność gry");
         case context_menu::Item::forget_recent: return tr(L"Usuń z ostatnio granych");
         case context_menu::Item::collections: return tr(L"Kolekcje");
         case context_menu::Item::favorite: return rows.favorited ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");

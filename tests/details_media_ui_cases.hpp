@@ -108,7 +108,7 @@ int LauncherUiTest::detailsMedia(HWND window) {
     app.openDetails(game); settle();
     if (app.detailsMediaReady() || app.detailsActions().shots) return 22022;
     app.changeCategory(1); settle();
-    if (app.detailsMediaFocused() || app.details_scroll_ != 0) return 22023;
+    if (app.detailsMediaFocused() || std::abs(app.details_scroll_ - details_layout::Layout{view.width, view.height}.cardsScroll()) > 1) return 22023;
     app.back(); settle();
     app.settings_.details_media = true;
     // Desktop: the sections under the columns; a screenshot opens the viewer, a click closes it;

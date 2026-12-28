@@ -268,7 +268,7 @@ struct Layout {
     Layout(float width, float height, bool drawer = false, DialogShape shape = {}, float search_unfold = 0.0f)
         : width(width), height(height), drawer(drawer), dialog(shape.shown && !drawer),
           search_unfold((!drawer && !shape.shown) ? std::clamp(search_unfold, 0.0f, 1.0f) : 0.0f),
-          top(drawer ? 112.0f : (164.0f + this->search_unfold * 76.0f)), left(drawer ? 24.0f : grid_layout::left(width, 0)) {
+          top(drawer ? 112.0f : (102.0f + this->search_unfold * 72.0f)), left(drawer ? 24.0f : grid_layout::left(width, 0)) {
         if (dialog) {
             panel = std::min(std::clamp(shape.head + shape.body + 32, 260.0f, 640.0f), height - 72);
             left = (width - std::min(1000.0f, width - 80)) * 0.5f + 32; top = panelTop() + shape.head;
@@ -277,67 +277,83 @@ struct Layout {
     Layout(float width, float height, bool drawer, DialogShape shape, bool search_open)
         : Layout(width, height, drawer, shape, search_open ? 1.0f : 0.0f) {}
 
-    // Two-band store header:
-    //   Band 1 (y = 31..79):  Back circle on left + centered Store Tabs strip (library_tabs::top = 34).
-    //   Band 2 (y = 98..146): Big bold white Store Title on left + right-aligned icon toolbar.
-    //   Band 3 (y = 162..220): Animated 58px search pill (when unfolded).
+    // Unified single-band store header (matches Library's top bar):
+    //   Band 1 (y = 31..79): Back circle + Store Tabs strip + right-aligned segmented glass toolbar.
+    //   Search (y = 96..150): Animated 54px search pill when unfolded.
     static constexpr float tabs_drop = 0;
     static float columnLeft(float width) { return grid_layout::left(width, 0); }
-    static constexpr float status_top = 152;
-    static constexpr float header_top = 98.0f;
-    static constexpr float header_height = 48.0f;
-    float fieldTop() const { return 162.0f; }
+    static constexpr float status_top = 86;
+    static constexpr float header_top = 32.0f;
+    static constexpr float header_height = 46.0f;
+    float fieldTop() const { return 96.0f; }
 
     struct Box {
         float left, top, right, bottom;
         bool contains(float x, float y) const { return x >= left && x < right && y >= top && y < bottom; }
     };
 
-    Box field() const { return {left, fieldTop(), width - left, fieldTop() + 58.0f}; }
+    Box field() const { return {left, fieldTop(), width - left, fieldTop() + 54.0f}; }
     Box fieldClear() const { const auto f = field(); return {f.right - 54.0f, f.top, f.right, f.bottom}; }
     bool framed() const { return !drawer && !dialog; }
-    static Box backBox(float width) { const float l = columnLeft(width); return {l, 31, l + 48, 79}; }
-    static Box storeSettingsBox(float width) { const float l = columnLeft(width); return {width - l - 46.0f, header_top + 1.0f, width - l, header_top + 47.0f}; }
+    static Box backBox(float) { return {28.0f, 31.0f, 76.0f, 79.0f}; }
+    static Box storeSettingsBox(float width) { return {width - 48.0f - 46.0f, 32.0f, width - 48.0f, 78.0f}; }
     float panelTop() const { return std::max(32.0f, (height - panel) * 0.5f); }
     float bottom() const { return dialog ? panelTop() + panel - 24 : height - (drawer ? 16 : 76); } // A full page ends above the key hints.
-    float backLeft() const { return dialog ? left : drawer ? 24.0f : left; }
+    float backLeft() const { return dialog ? left : drawer ? 24.0f : 28.0f; }
     float backTop() const { return dialog ? panelTop() + 24 : drawer ? 38.0f : 31.0f; }
     float maxScroll(const Page& page) const { return std::max(0.0f, page.total - (bottom() - top)); }
     float rowTop(const Page& page, size_t i) const { return top + page.rows[i].top - page.scroll; }
 
     bool back(float x, float y) const { const float size = drawer ? 36.0f : 48.0f; return x >= backLeft() && x < backLeft() + size && y >= backTop() && y < backTop() + size; }
 
-    // Band 2 right-aligned controls (46px tall glass circles/pills, plenty of room beside the store title):
-    // [Filters pill] [Search] [Refresh] [Settings]
+    // Right-aligned segmented toolbar on Band 1: [Filters | Search | Refresh | Settings]
     Box topButton(const Page& page, int id) const {
         if (!framed()) return {0, 0, 0, 0};
         if (id == focus_back) {
-            if (page.subpage()) return {left, 44.0f, left + 48.0f, 92.0f}; // Prominent Back beside title (like Settings / Downloads).
-            return {backLeft(), backTop(), backLeft() + 48.0f, backTop() + 48.0f};
+            if (page.subpage()) return {left, 36.0f, left + 48.0f, 84.0f};
+            return {28.0f, 31.0f, 76.0f, 79.0f};
         }
-        float right = width - left;
-        const float t = (page.subpage() ? 45.0f : header_top + 1.0f), b = t + 46.0f, gap = 10.0f;
+        float right = page.subpage() ? (width - left) : (width - 48.0f);
+        const float t = page.subpage() ? 37.0f : 32.0f, b = t + 46.0f;
         if (page.has_settings) {
             Box r{right - 46.0f, t, right, b};
             if (id == focus_settings) return r;
-            right = r.left - gap;
+            right = r.left;
         }
         if (page.hasRefresh()) {
             Box r{right - 46.0f, t, right, b};
             if (id == focus_refresh) return r;
-            right = r.left - gap;
+            right = r.left;
         }
         if (page.hasSearch()) {
             Box r{right - 46.0f, t, right, b};
             if (id == focus_search_btn) return r;
-            right = r.left - gap;
+            right = r.left;
         }
         if (page.hasFilters()) {
-            const float fw = std::clamp(132.0f + static_cast<float>(page.filter_label.size()) * 8.5f + (page.filter_count > 0 ? 28.0f : 0.0f), 152.0f, 260.0f);
+            const float fw = std::clamp(112.0f + static_cast<float>(page.filter_label.size()) * 8.0f + (page.filter_count > 0 ? 28.0f : 0.0f), 124.0f, 196.0f);
             Box r{right - fw, t, right, b};
             if (id == focus_filters) return r;
         }
         return {0, 0, 0, 0};
+    }
+
+    Box toolbarBox(const Page& page) const {
+        Box out{0, 0, 0, 0};
+        bool any = false;
+        for (int id : page.barButtons()) {
+            if (id == focus_back) continue;
+            const auto b = topButton(page, id);
+            if (b.right <= b.left) continue;
+            if (!any) { out = b; any = true; }
+            else { out.left = std::min(out.left, b.left); out.top = std::min(out.top, b.top); out.right = std::max(out.right, b.right); out.bottom = std::max(out.bottom, b.bottom); }
+        }
+        return out;
+    }
+
+    float toolbarTaken(const Page& page) const {
+        const auto tb = toolbarBox(page);
+        return tb.right > tb.left ? (width - tb.left + 16.0f) : 0.0f;
     }
 
     float titleRight(const Page& page) const {

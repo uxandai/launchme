@@ -2,7 +2,7 @@
 // (TV tile + bottom bar mini-widget popup, full TV player + visualizer, Desktop Soundtracks page
 // above Friends + Spotify-style bottom bar, Dashboard Media widget with cover art, settings & audio floor).
 int LauncherUiTest::musicPlayer(HWND window) {
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false; app.settings_.panel_combined = false;
     app.hwnd_ = window;
     app.boundary_feedback_ = [] {};
     app.execute_ = [](HWND, const GameAction&) -> INT_PTR { return 42; };
@@ -49,8 +49,8 @@ int LauncherUiTest::musicPlayer(HWND window) {
         return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
     };
 
-    // 2. Verify defaults: TV tile ON, bottom bar ON, desktop sidebar ON, mute_on_game ON, resume toggles OFF.
-    if (!app.settings_.music_tile || !app.settings_.music_bar || !app.settings_.desktop_sidebar_music ||
+    // 2. Verify defaults: TV tile OFF, bottom bar ON, desktop sidebar ON, mute_on_game ON, resume toggles OFF.
+    if (app.settings_.music_tile || !app.settings_.music_bar || !app.settings_.desktop_sidebar_music ||
         !app.settings_.music_mute_on_game || app.settings_.music_resume_tv || app.settings_.music_resume_desktop)
         return 8901;
 
@@ -60,6 +60,8 @@ int LauncherUiTest::musicPlayer(HWND window) {
             if (app.cards_[i].game.kind == GameKind::music) return static_cast<int>(i);
         return -1;
     };
+    if (findMusicTile() >= 0) return 27009;
+    app.settings_.music_tile = true; app.buildShelves(); app.showCategory(0);
     const int music_tile_idx = findMusicTile();
     if (music_tile_idx < 0) return 8902;
     app.selected_ = static_cast<size_t>(music_tile_idx);
@@ -70,11 +72,13 @@ int LauncherUiTest::musicPlayer(HWND window) {
 
     app.openSettings();
     app.themeStudio(true);
+    app.theme_.advanced[static_cast<int>(theme_ui::Tab::bar)] = true;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
     int bar_opt = -1;
     for (int i = 0; i < static_cast<int>(app.theme_.options.size()); ++i)
         if (app.theme_.options[static_cast<size_t>(i)].id == settings_ui::Id::music_bar) bar_opt = i;
     if (bar_opt < 0 || !app.theme_.options[static_cast<size_t>(bar_opt)].on) return 8903;
+    app.theme_.advanced[static_cast<int>(theme_ui::Tab::layout)] = true;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
     int tile_opt = -1;
     for (int i = 0; i < static_cast<int>(app.theme_.options.size()); ++i)

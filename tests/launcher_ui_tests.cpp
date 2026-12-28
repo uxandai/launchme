@@ -1492,6 +1492,7 @@ int LauncherUiTest::run(HWND window) {
         app.completed_installs_.clear(); app.completed_pc_installs_.clear();
         app.game_sessions_.clear(); app.game_activity_jobs_->active.clear();
         app.library_state_.last_played.clear(); app.gog_state_.account = "history-A";
+        app.settings_.music_tile = true; // Include both the library and music shortcuts in the count.
         Game recent_steam{71001, L"Steam recent fixture"}; recent_steam.last_played = 100;
         Game recent_external{71002, L"External recent fixture"}; recent_external.kind = GameKind::nonsteam;
         recent_external.shortcut_id = 71002; recent_external.last_played = 200;
@@ -1551,8 +1552,6 @@ int LauncherUiTest::run(HWND window) {
 #include "saves_ui_cases.hpp"
 #include "home_inside_ui_cases.hpp"
 #include "main_tabs_ui_cases.hpp"
-#include "../src/ui/settings_basic.hpp"
-#include "settings_mode_ui_cases.hpp"
 #include "phone_ui_cases.hpp"
 #include "glance_ui_cases.hpp"
 #include "pad_cursor_ui_cases.hpp"
@@ -1601,6 +1600,10 @@ int LauncherUiTest::xmb(HWND window) {
     app.execute_ = fakeExecute;
     if (!app.renderer_.initialize(window)) return 200;
     app.settings_.home_layout = AppSettings::HomeLayout::xmb;
+    app.settings_.music_tile = true;
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.panel_combined = app.settings_.quick_bar_fold = false;
+    app.settings_.xmb_size = AppSettings::XmbSize::normal;
     app.settings_.glance = app.settings_.companion = false; // Their tiles: home_widgets_ui_cases.hpp.
     auto library = std::make_unique<LibraryMessage>();
     library->account = 1;
@@ -2089,6 +2092,8 @@ int LauncherUiTest::power(HWND window) {
     app.onLibrary(std::move(library));
     app.showCategory(0);
     // Quick bar "Zasilanie" opens the menu instead of closing the launcher at once.
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.panel_combined = app.settings_.quick_bar_fold = false;
     app.openQuick();
     {   // Zwijaj dolny pasek: Więcej shows the other items, B brings the first ones back.
         app.settings_.quick_bar_fold = true;
@@ -2236,17 +2241,14 @@ int LauncherUiTest::language(HWND window) {
         return found == app.settings_rows_.end() ? nullptr : &*found;
     };
     const auto* language_row = english_row(settings_ui::Id::language);
-    const auto* tour_row = english_row(settings_ui::Id::tour);
-    const auto* discord_row = english_row(settings_ui::Id::discord);
-    const auto* update_row = english_row(settings_ui::Id::update);
-    const auto storage_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-        [](const settings_ui::Row& row) { return row.page == settings_ui::Page::storage; });
-    if (app.settings_rows_.size() < 3 || !language_row || language_row->title != L"Language" || language_row->value != L"English" ||
-        storage_row == app.settings_rows_.end() || !update_row || update_row->section != L"Updates" || update_row->value != L"Check now" ||
-        language_row->section != L"Window and language" ||
-        !tour_row || tour_row->title != L"Walkthrough" || tour_row->value != L"Show" ||
-        !discord_row || discord_row->title != L"Discord" || discord_row->value != L"Open" ||
-        !english_row(settings_ui::Id::about) || english_row(settings_ui::Id::about)->value != L"Open folder" ||
+    const auto has_page = [&](settings_ui::Page page, std::wstring_view title) {
+        return std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& row) {
+            return row.page == page && (title.empty() || row.title == title);
+        });
+    };
+    if (!language_row || language_row->title != L"Language" || language_row->value != L"English" ||
+        !has_page(settings_ui::Page::storage, {}) || !has_page(settings_ui::Page::system_updates, L"Updates") ||
+        !has_page(settings_ui::Page::system_help, L"Help and about") ||
         std::wstring(tr(settings_ui::categories[0].title)) != L"Interface" ||
         std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::media)].title)) != L"Media & data" ||
         std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::companion)].title)) != L"Assistant" ||
@@ -2255,13 +2257,24 @@ int LauncherUiTest::language(HWND window) {
     app.settingsActivate(); // Language picker: "System", "Polski", "English".
     if (!capture(L"settings-english-language.png")) return 506;
     app.back();
+    app.openSettingsPage(settings_ui::Page::system_updates);
+    const auto* update_row = english_row(settings_ui::Id::update);
+    if (!update_row || update_row->value != L"Check now") return 5041;
+    app.back();
+    app.openSettingsPage(settings_ui::Page::system_help);
+    const auto* tour_row = english_row(settings_ui::Id::tour);
+    const auto* discord_row = english_row(settings_ui::Id::discord);
+    if (!tour_row || tour_row->title != L"Walkthrough" || tour_row->value != L"Show" ||
+        !discord_row || discord_row->title != L"Discord" || discord_row->value != L"Open" ||
+        !english_row(settings_ui::Id::about) || english_row(settings_ui::Id::about)->value != L"Open folder") return 5042;
+    app.back();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance));
     app.buildSettingsRows();
-    app.openSettingsPage(settings_ui::Page::appearance_all); // The classic list (no tile since 0.7.6).
+    app.openSettingsPage(settings_ui::Page::appearance_all);
     app.revealSetting(settings_ui::Id::font);
     {
         const auto* font_row = english_row(settings_ui::Id::font);
-        if (!font_row || font_row->title != L"Font" || app.settings_rows_[0].section != L"TV mode") return 504;
+        if (!font_row || font_row->title != L"Font" || app.settings_rows_[0].section != L"TV mode") return 5043;
         if (!capture(L"settings-english-appearance.png")) return 505;
     }
     for (const auto category : {settings_ui::Category::library, settings_ui::Category::media, settings_ui::Category::audio,
@@ -2293,6 +2306,8 @@ int LauncherUiTest::language(HWND window) {
             card.opacity = 1;
         }
     };
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.panel_combined = app.settings_.quick_bar_fold = false;
     app.openQuick(); app.quick_progress_ = 1; settle();
     if (!capture(L"home-english-quick.png")) return 511;
     app.closeQuick(); app.quick_progress_ = 0;
@@ -2336,12 +2351,14 @@ int LauncherUiTest::language(HWND window) {
     if (!choose(1)) return 515;
     // Aurelia adds a section: assert the language/window rows by identity, not ordinal.
     const auto* polish_language = english_row(settings_ui::Id::language);
-    const auto* polish_update = english_row(settings_ui::Id::update);
-    if (i18n::language() != i18n::Language::pl || !polish_language || !polish_update ||
-        polish_update->section != L"Aktualizacje" || polish_update->value != L"Sprawdź teraz" ||
-        polish_language->section != L"Okno i język" || polish_language->title != L"Język" ||
+    if (i18n::language() != i18n::Language::pl || !polish_language || polish_language->title != L"Język" ||
+        !has_page(settings_ui::Page::system_updates, L"Aktualizacje") ||
         app.categories_[0].title != L"Ostatnio grane" || stand_in() != L"Ładowanie nazwy…" ||
         app.actionLabel(app.installed_library_[0]) != L"Graj") return 516;
+    app.openSettingsPage(settings_ui::Page::system_updates);
+    const auto* polish_update = english_row(settings_ui::Id::update);
+    if (!polish_update || polish_update->value != L"Sprawdź teraz") return 5161;
+    app.back();
     // "Systemowy" follows the Windows display language.
     if (!choose(0) || i18n::language() != i18n::systemLanguage()) return 517;
     app.saveSettings();
@@ -3030,6 +3047,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--music-player") {
         std::filesystem::create_directories(root);
         const auto code = window ? LauncherUiTest::musicPlayer(window) : 99;
+        if (code) std::cerr << "Music player regression: " << code << std::endl;
         if (window) DestroyWindow(window);
         std::error_code ec; std::filesystem::remove_all(root, ec);
         return code;

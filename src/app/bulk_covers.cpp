@@ -59,3 +59,40 @@ void Launcher::bulkCoversClose() {
     } else bulk_ui_.open = false;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
+
+// A single game's three cover formats, with no modal and no replacement of existing art.
+void Launcher::searchGameCovers(const Game& game) {
+    if (!isGame(game) || !profileMay(profiles::Action::game_properties)) return;
+#ifdef LAUNCHME_UI_TEST
+    if (!bulk_ops_) return;
+#endif
+    const auto key = gameKey(game);
+    if (key.empty() || !cover_searches_.insert(key).second) return;
+    const auto ops = bulk_ops_ ? *bulk_ops_ : bulk_covers::operations(coverCacheDirectory(), findSteamRoot(), settings_.emulation_rom_art);
+    if (showNotification(NotificationKind::launch, tr(L"Szukam okładek…"), game.name))
+        notifications_.back().age = notificationLifetime(notifications_.back()) - 1.15f;
+    struct Result { int saved = 0, existing = 0, failed = 0; };
+    runOnWorker([game, ops, alive = alive_] {
+        Result result;
+        for (auto kind : bulk_covers::kinds) {
+            if (!alive->load()) break;
+            if (ops.exists(game, kind)) { ++result.existing; continue; }
+            const auto outcome = ops.fetch(game, kind).result;
+            if (outcome == bulk_covers::Result::saved) ++result.saved;
+            else if (outcome != bulk_covers::Result::missing) ++result.failed;
+        }
+        return result;
+    }, [game, key](Launcher& app, std::optional<Result> result) {
+        app.cover_searches_.erase(key);
+        if (result && result->saved) {
+            for (auto kind : {CoverMessage::Kind::cover, CoverMessage::Kind::poster, CoverMessage::Kind::landscape})
+                app.invalidateArtwork(game, kind);
+            app.requestVisibleArt();
+        }
+        const bool error = !result || (result->failed && !result->saved);
+        const auto title = error ? std::wstring(tr(L"Nie udało się pobrać okładek")) :
+            result->saved ? std::wstring(tr(L"Pobrano okładki")) + L" · " + std::to_wstring(result->saved) :
+            std::wstring(result->existing == 3 ? tr(L"Wszystkie okładki są dostępne") : tr(L"Nie znaleziono nowych okładek"));
+        app.showNotification(error ? NotificationKind::error : NotificationKind::launch, title, game.name);
+    });
+}

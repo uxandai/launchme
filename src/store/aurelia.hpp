@@ -122,6 +122,7 @@ struct Request {
     // with -vv and all they write is appended there (play in this child, AURELIA_NO_DAEMON; a sync
     // through the daemon, which relays its output); standalone notes each step.
     std::filesystem::path log;
+    std::wstring workshop_cursor;
 };
 struct Reply {
     bool ok = false, cancelled = false;

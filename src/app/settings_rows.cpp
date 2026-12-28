@@ -70,7 +70,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::tile_members: return tr(L"Logo z gry");
     case Page::home_rows: return tr(L"Ekran główny i kolekcje");
     case Page::home_row: return homeRowTitle(frame->key);
-    case Page::library_visibility: return tr(L"Co pokazywać");
+    case Page::library_visibility: return tr(L"Widoczność gier");
     case Page::library_views: return tr(L"Widoki bibliotek");
     case Page::default_grid: {
         const wchar_t* group = frame->key == "pc" ? trKey(L"Platformy PC") :
@@ -95,6 +95,14 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::screenshots: return tr(L"Zrzuty ekranu");
     case Page::game_music: return tr(L"Muzyka z gier");
     case Page::soundtracks: return tr(L"Odtwarzacz soundtracków");
+    case Page::system_updates: return tr(L"Aktualizacje");
+    case Page::system_window: return tr(L"Uruchamianie i okno");
+    case Page::system_notifications: return tr(L"Powiadomienia i osiągnięcia");
+    case Page::system_remote: return tr(L"Dostęp zdalny");
+    case Page::system_features: return tr(L"Integracje");
+    case Page::system_help: return tr(L"Pomoc i informacje");
+    case Page::interface_keys: return tr(L"Nawigacja i skróty");
+    case Page::interface_details: return tr(L"Szczegóły gry");
     case Page::performance: return tr(L"Wydajność");
     case Page::phone: return tr(L"Telefon");
     case Page::achievements: return tr(L"Osiągnięcia");
@@ -406,13 +414,10 @@ void Launcher::buildSettingsRows() {
         {
             std::wstring summary = settings_.show_uninstalled ? tr(L"Wszystkie gry") : tr(L"Tylko zainstalowane");
             if (!library_state_.excluded_games.empty()) summary += L" · " + (tr(L"Wykluczone: ") + std::to_wstring(library_state_.excluded_games.size()));
-            pageRow(Page::library_visibility, tr(L"Co pokazywać"), tr(L"Niezainstalowane gry, ukryte i prywatne gry Steam, wykluczone gry."), std::move(summary));
+            pageRow(Page::library_visibility, tr(L"Widoczność gier"), tr(L"Niezainstalowane gry, ukryte i prywatne gry Steam, wykluczone gry."), std::move(summary));
         }
         pageRow(Page::library_views, tr(L"Widoki bibliotek"), tr(L"Domyślny widok platform PC, emulatorów, kolekcji i wydawców."),
                 library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
-        section(tr(L"Zapisy i skróty"));
-        add({Id::save_open_center, Control::action, tr(L"Zapisy gier"), tr(L"Osobna kategoria Zapisy."),
-             settings_.save_backup_after_game ? tr(L"Kopie włączone") : tr(L"Otwórz")});
         if (shortcutsEverywhere(false) || shortcutsEverywhere(true))
             pageRow(Page::outside_shortcuts, tr(L"Skróty poza Launchme"), tr(L"Skróty gier w Menu Start i bibliotece Steam."), {});
         break;
@@ -746,12 +751,12 @@ void Launcher::buildSettingsRows() {
             {
                 const int index = std::clamp(settings_.ui_sound, 0, static_cast<int>(ui_sounds.size()) - 1);
                 Row row{Id::ui_sound, Control::choice, tr(L"Zestaw dźwięków"), tr(L"Nawigacja, menu, uruchomienie gry i powiadomienia."), tr(ui_sounds[index].name)};
-                row.choice = index;
-                for (const auto& option : ui_sounds) row.choices.push_back({tr(option.name)});
+                row.choice = index == ui_sound_none ? 0 : 1;
+                for (const auto id : ui_sound_choices) row.choices.push_back({tr(ui_sounds[id].name)});
                 for (const auto& name : ui_sound_packs_) row.choices.push_back({name});
                 const auto chosen = std::find(ui_sound_packs_.begin(), ui_sound_packs_.end(), settings_.ui_sound_pack);
                 if (index != ui_sound_none && !settings_.ui_sound_pack.empty() && chosen != ui_sound_packs_.end()) {
-                    row.choice = static_cast<int>(ui_sounds.size() + static_cast<size_t>(chosen - ui_sound_packs_.begin()));
+                    row.choice = static_cast<int>(ui_sound_choices.size() + static_cast<size_t>(chosen - ui_sound_packs_.begin()));
                     row.value = *chosen;
                 }
                 add(std::move(row));
@@ -1090,7 +1095,7 @@ void Launcher::buildSettingsRows() {
         pair.pair = true;
         pair.title = tr(L"Sparuj kontroler");
         pair.caption = L"Bluetooth";
-        pair.value = list.empty() ? std::wstring(tr(L"Brak kontrolerów")) : std::wstring{};
+        pair.value = list.empty() && settings_devices_ready_ ? std::wstring(tr(L"Brak kontrolerów")) : std::wstring{};
         pair.action = tr(L"Sparuj");
         pads.tiles.push_back(std::move(pair));
         add(std::move(pads));
@@ -1233,28 +1238,96 @@ void Launcher::buildSettingsRows() {
                 userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt").empty() ? std::wstring(tr(L"Brak")) : std::wstring(tr(L"Zapisane"))});
             break;
         }
-        if (profileAllows(profiles::Action::phone)) {
-            section(tr(L"Telefon"));
-            pageRow(Page::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), settings_.phone ? tr(L"Włączone") : tr(L"Wyłączone"));
+        if (settings_state_.at(Page::system_updates)) {
+            {
+                const auto [title, help, button] = updateRow();
+                add({Id::update, Control::action, title, help, button});
+            }
+            add({Id::update_check, Control::toggle, tr(L"Sprawdzaj aktualizacje"),
+                tr(L"Powiadamia o nowych wydaniach na GitHubie."), {}, settings_.update_check});
+            {
+                Row channel{Id::update_channel, Control::choice, tr(L"Kanał aktualizacji"),
+                    betaChannel() ? tr(L"Beta: nowości wcześniej, czasem z błędami. Na stabilny wrócisz z kolejnym stabilnym wydaniem.") : tr(L"Stabilny: sprawdzone wydania. Beta dostaje nowości wcześniej.")};
+                channel.choices = {{tr(L"Stabilny")}, {tr(L"Beta")}};
+                channel.choice = betaChannel();
+                channel.value = channel.choices[static_cast<size_t>(channel.choice)].label;
+                add(std::move(channel));
+            }
+            break;
         }
-        section(tr(L"Pamięć masowa"));
+        if (settings_state_.at(Page::system_window)) {
+            add({Id::autostart, Control::toggle, tr(L"Uruchamiaj z systemem Windows"),
+                settings_.close_to_tray ? tr(L"Po zalogowaniu (okno desktopowe czeka w zasobniku).")
+                                        : tr(L"Po zalogowaniu (okno desktopowe startuje zminimalizowane)."),
+                {}, settings_.autostart});
+            // The notification area (src/app/tray.cpp).
+            add({Id::close_to_tray, Control::toggle, tr(L"Zamknięcie okna chowa do zasobnika"),
+                L"",
+                {}, settings_.close_to_tray});
+            add({Id::hide_while_playing, Control::toggle, tr(L"Chowaj do zasobnika podczas gry"),
+                tr(L"Ukrywa launcher z paska zadań i Alt+Tab, gdy działa gra."),
+                {}, settings_.hide_while_playing});
+            break;
+        }
+        if (settings_state_.at(Page::system_notifications)) {
+            {
+                const size_t unread = notification_center_.unreadCount();
+                const size_t total = notification_center_.items.size();
+                const std::wstring value = unread > 0 ? counts::fresh(unread)
+                                         : total > 0 ? std::to_wstring(total)
+                                                     : std::wstring(tr(L"Otwórz"));
+                add({Id::notifications_open, Control::action, tr(L"Centrum powiadomień"),
+                     tr(L"Powiadomienia z tej sesji."), value});
+            }
+            add({Id::notifications_dnd, Control::toggle, tr(L"Nie przeszkadzać podczas gry"),
+                tr(L"W trakcie gry powiadomienia trafiają po cichu do Centrum powiadomień."),
+                {}, settings_.notifications_dnd});
+            pageRow(Page::achievements, tr(L"Osiągnięcia"), tr(L"Karta nad grą, jej miejsce i dźwięk, źródła oraz trwała kopia zdobytych."),
+                    settings_.achievement_cards ? tr(L"Włączone") : tr(L"Wyłączone"));
+            break;
+        }
+        if (settings_state_.at(Page::system_remote)) {
+            if (profileAllows(profiles::Action::phone))
+                pageRow(Page::phone, tr(L"Telefon"), tr(L"Biblioteka, pilot i klawiatura w przeglądarce telefonu."), settings_.phone ? tr(L"Włączone") : tr(L"Wyłączone"));
+            pageRow(Page::sunshine, L"Sunshine / Apollo", tr(L"Granie na innym urządzeniu przez Moonlight."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone"));
+            break;
+        }
+        if (settings_state_.at(Page::system_features)) {
+            add({Id::glance, Control::toggle, L"Glance",
+                tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
+            add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
+                tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
+                {}, settings_.store_hub});
+            break;
+        }
+        if (settings_state_.at(Page::system_help)) {
+            // The version, and the folder with the logs and crash reports a user can send.
+            add({Id::about, Control::action, L"Launchme " + diagnostics::version(),
+                tr(L"Dane i raporty awarii (crashes): ") + userConfigDirectory().wstring(), tr(L"Otwórz folder")});
+            add({Id::logs, Control::action, tr(L"Logi"),
+                tr(L"Launchme z 3 dni oraz włączone logi gier."),
+                tr(L"Folder logów")});
+            add({Id::discord, Control::action, L"Discord",
+                tr(L"Pytania, pomysły i nowości: serwer społeczności Launchme."), tr(L"Otwórz")});
+            // The first run of both faces: Tryb TV's walkthrough (tour.cpp) and the desktop window's first steps
+            // (getting_started.cpp). The reset of both comes last on the page.
+            if (!desktop_mode_)
+                add({Id::tour, Control::action, tr(L"Przewodnik"),
+                    tr(L"Panele, menu gry, wybór układu i pierwsze kroki."), tr(L"Pokaż")});
+            add({Id::start_reset, Control::action, tr(L"Zresetuj wprowadzenie"),
+                desktop_mode_ ? tr(L"Pierwsze kroki wrócą na pasek boczny, a Tryb TV zacznie od przewodnika.")
+                              : tr(L"Przewodnik zacznie się teraz, a pierwsze kroki wrócą też do okna desktopowego."), tr(L"Zresetuj")});
+            break;
+        }
+        {
+            Row language{Id::language, Control::choice, tr(L"Język"), L""};
+            language.choices = {{tr(L"Systemowy")}, {L"Polski"}, {L"English"}, {L"Português (Brasil)"}, {L"Español"}, {L"Deutsch"}, {L"Français"}};
+            language.choice = std::clamp(static_cast<int>(settings_.language), 0, 6);
+            language.value = language.choices[language.choice].label;
+            add(std::move(language));
+        }
+        pageRow(Page::system_updates, tr(L"Aktualizacje"), {}, diagnostics::version());
         add(storageSummaryRow());
-        section(tr(L"Aktualizacje"));
-        {
-            const auto [title, help, button] = updateRow();
-            add({Id::update, Control::action, title, help, button});
-        }
-        add({Id::update_check, Control::toggle, tr(L"Sprawdzaj aktualizacje"),
-            tr(L"Powiadamia o nowych wydaniach na GitHubie."), {}, settings_.update_check});
-        {
-            Row channel{Id::update_channel, Control::choice, tr(L"Kanał aktualizacji"),
-                betaChannel() ? tr(L"Beta: nowości wcześniej, czasem z błędami. Na stabilny wrócisz z kolejnym stabilnym wydaniem.") : tr(L"Stabilny: sprawdzone wydania. Beta dostaje nowości wcześniej.")};
-            channel.choices = {{tr(L"Stabilny")}, {tr(L"Beta")}};
-            channel.choice = betaChannel();
-            channel.value = channel.choices[static_cast<size_t>(channel.choice)].label;
-            add(std::move(channel));
-        }
-        section(tr(L"Pobieranie"));
         {
             Row limit{Id::download_limit, Control::choice, tr(L"Limit prędkości pobierania"), tr(L"Gry i narzędzia pobierane przez launchme, razem. Steam ma własny limit w swoich ustawieniach.")};
             limit.choice = 0;
@@ -1265,70 +1338,15 @@ void Launcher::buildSettingsRows() {
             limit.value = limit.choices[static_cast<size_t>(limit.choice)].label;
             add(std::move(limit));
         }
-        section(tr(L"Okno i język"));
-        {
-            Row language{Id::language, Control::choice, tr(L"Język"), tr(L"Systemowy: zgodnie z językiem Windows.")};
-            language.choices = {{tr(L"Systemowy")}, {L"Polski"}, {L"English"}, {L"Português (Brasil)"}, {L"Español"}, {L"Deutsch"}, {L"Français"}};
-            language.choice = std::clamp(static_cast<int>(settings_.language), 0, 6);
-            language.value = language.choices[language.choice].label;
-            add(std::move(language));
-        }
-        add({Id::autostart, Control::toggle, tr(L"Uruchamiaj z systemem Windows"),
-            settings_.close_to_tray ? tr(L"Po zalogowaniu (okno desktopowe czeka w zasobniku).")
-                                    : tr(L"Po zalogowaniu (okno desktopowe startuje zminimalizowane)."),
-            {}, settings_.autostart});
-        // The notification area (src/app/tray.cpp).
-        add({Id::close_to_tray, Control::toggle, tr(L"Zamknięcie okna chowa do zasobnika"),
-            tr(L"✕ i Alt+F4 minimalizują launchme do ikony w zasobniku."),
-            {}, settings_.close_to_tray});
-        add({Id::hide_while_playing, Control::toggle, tr(L"Chowaj do zasobnika podczas gry"),
-            tr(L"Ukrywa launcher z paska zadań i Alt+Tab, gdy działa gra."),
-            {}, settings_.hide_while_playing});
-        section(tr(L"Funkcje"));
-        add({Id::glance, Control::toggle, L"Glance",
-            tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
-        add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
-            tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
-            {}, settings_.store_hub});
-        section(tr(L"Powiadomienia"));
-        {
-            const size_t unread = notification_center_.unreadCount();
-            const size_t total = notification_center_.items.size();
-            const std::wstring value = unread > 0 ? counts::fresh(unread)
-                                     : total > 0 ? std::to_wstring(total)
-                                                 : std::wstring(tr(L"Otwórz"));
-            add({Id::notifications_open, Control::action, tr(L"Centrum powiadomień"),
-                 tr(L"Powiadomienia z tej sesji."), value});
-        }
-        add({Id::notifications_dnd, Control::toggle, tr(L"Nie przeszkadzać podczas gry"),
-            tr(L"W trakcie gry powiadomienia trafiają po cichu do Centrum powiadomień."),
-            {}, settings_.notifications_dnd});
-        pageRow(Page::achievements, tr(L"Osiągnięcia"), tr(L"Karta nad grą, jej miejsce i dźwięk, źródła oraz trwała kopia zdobytych."),
-                settings_.achievement_cards ? tr(L"Włączone") : tr(L"Wyłączone"));
-        section(tr(L"Komputer"));
+        pageRow(Page::system_window, tr(L"Uruchamianie i okno"), {}, {});
+        pageRow(Page::system_notifications, tr(L"Powiadomienia i osiągnięcia"), {}, {});
+        pageRow(Page::performance, tr(L"Wydajność"), tr(L"Pamięć, efekty i praca w tle."), {});
+        pageRow(Page::system_remote, tr(L"Dostęp zdalny"), tr(L"Telefon"), L"Sunshine / Apollo");
+        pageRow(Page::system_features, tr(L"Integracje"), L"Glance", tr(L"Sklepy"));
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
                 tr(L"Ustawienia, biblioteka i grafiki; także import z Playnite."),
                 transfer_.restart_ready ? std::wstring(tr(L"Import gotowy")) : std::wstring{});
-        pageRow(Page::sunshine, L"Sunshine / Apollo", tr(L"Granie na innym urządzeniu przez Moonlight."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone"));
-        pageRow(Page::performance, tr(L"Wydajność"), tr(L"Pamięć, efekty i praca w tle."), {});
-        section(tr(L"Pomoc"));
-        // The version, and the folder with the logs and crash reports a user can send.
-        add({Id::about, Control::action, L"Launchme " + diagnostics::version(),
-            tr(L"Dane i raporty awarii (crashes): ") + userConfigDirectory().wstring(), tr(L"Otwórz folder")});
-        add({Id::logs, Control::action, tr(L"Logi"),
-            tr(L"Launchme z 3 dni oraz włączone logi gier."),
-            tr(L"Folder logów")});
-        add({Id::discord, Control::action, L"Discord",
-            tr(L"Pytania, pomysły i nowości: serwer społeczności Launchme."), tr(L"Otwórz")});
-        // The first run of both faces: Tryb TV's walkthrough (tour.cpp) and the desktop window's first steps
-        // (getting_started.cpp). The reset of both comes last on the page.
-        if (!desktop_mode_)
-            add({Id::settings_basic, Control::toggle, tr(L"Podstawowe ustawienia"), tr(L"Bez opcji technicznych i rzadko zmienianych. Wyszukiwarka nadal znajduje wszystkie."), {}, settings_.settings_basic});
-            add({Id::tour, Control::action, tr(L"Przewodnik"),
-                tr(L"Panele, menu gry, wybór układu i pierwsze kroki."), tr(L"Pokaż")});
-        add({Id::start_reset, Control::action, tr(L"Zresetuj wprowadzenie"),
-            desktop_mode_ ? tr(L"Pierwsze kroki wrócą na pasek boczny, a Tryb TV zacznie od przewodnika.")
-                          : tr(L"Przewodnik zacznie się teraz, a pierwsze kroki wrócą też do okna desktopowego."), tr(L"Zresetuj")});
+        pageRow(Page::system_help, tr(L"Pomoc i informacje"), {}, {});
         break;
     }
     }
@@ -1340,7 +1358,6 @@ void Launcher::buildSettingsRows() {
         settings_rows_page_ = settingsPage();
     }
     profileFilterSettings(settings_rows_);
-    settingsKeepBasic();
     if (selected_row) {
         const auto found = std::find_if(settings_rows_.begin(), settings_rows_.end(), [&](const Row& row) { return selected_row->matches(row); });
         if (found != settings_rows_.end()) settings_state_.selected[settings_state_.category] = static_cast<int>(found - settings_rows_.begin());

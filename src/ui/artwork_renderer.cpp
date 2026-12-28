@@ -123,10 +123,10 @@ void Renderer::drawArtworkBrowser() {
     if (state.search_focus && !state.query_selected) line(text_left + ink + 2, center(search) - 14, text_left + ink + 2, center(search) + 14, shade(0.92f), 1.6f);
     if (!state.query.empty()) {
         const auto clear_ink = drawButton(box(clear), 0, 1, false);
-        textLine(tr(L"Wyczyść"), clear.left, center(clear), clear.right - clear.left, button_font_.Get(), clear_ink);
+        textLine(clear.right - clear.left < 68 ? L"×" : tr(L"Wyczyść"), clear.left, center(clear), clear.right - clear.left, button_font_.Get(), clear_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     const auto search_ink = drawButton(box(search_button), 0, 1, false);
-    textLine(tr(L"Szukaj"), search_button.left, center(search_button), search_button.right - search_button.left, button_font_.Get(), search_ink);
+    textLine(tr(L"Szukaj"), search_button.left, center(search_button), search_button.right - search_button.left, button_font_.Get(), search_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     // "Kadruj" (covers and backgrounds): the crop editor, white with the focus.
     if (state.croppable()) {
         const auto crop = layout.cropButton();
@@ -138,7 +138,7 @@ void Renderer::drawArtworkBrowser() {
         const auto source = layout.providerButton();
         const auto source_ink = drawButton(box(source), state.provider_focus ? 1.0f : 0.0f, 1, false);
         const float arrow = source.right - 30, cy = center(source), d = state.provider_open ? -1.0f : 1.0f;
-        textLine(std::wstring(tr(L"Źródło")) + L": " + artwork_ui::providerName(state.activeProvider()), source.left + 22, cy, arrow - source.left - 34,
+        textLine((source.right - source.left < 300 ? std::wstring{} : std::wstring(tr(L"Źródło")) + L": ") + artwork_ui::providerName(state.activeProvider()), source.left + 22, cy, arrow - source.left - 34,
                  button_font_.Get(), source_ink);
         line(arrow - 6, cy - 3 * d, arrow, cy + 3 * d, source_ink, 1.8f);
         line(arrow, cy + 3 * d, arrow + 6, cy - 3 * d, source_ink, 1.8f);

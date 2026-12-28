@@ -91,8 +91,8 @@ int LauncherUiTest::organization(HWND window) {
     const int system = static_cast<int>(settings_ui::Category::system);
     app.openSettings(); app.settings_state_.selectCategory(system); app.buildSettingsRows();
     const auto storage = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.page == settings_ui::Page::storage; });
-    const auto update = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::update; });
-    if (storage == app.settings_rows_.end() || update == app.settings_rows_.end() || storage > update) return 3024; // The disks before updates.
+    const auto update = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.page == settings_ui::Page::system_updates; });
+    if (storage == app.settings_rows_.end() || update == app.settings_rows_.end() || storage < update) return 3024; // Updates above storage.
     const int appearance = static_cast<int>(settings_ui::Category::appearance);
     app.settings_state_.selectCategory(appearance); app.buildSettingsRows();
     const auto windowed = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::windowed; });

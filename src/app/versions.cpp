@@ -113,7 +113,8 @@ void Launcher::versionsChanged() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 int Launcher::versionsDetailAction() const {
-    return screen_ == ScreenMode::details && !cards_.empty() && versions_.find(cards_[0].game) ?
+    const auto* group = screen_ == ScreenMode::details && !cards_.empty() ? versions_.find(cards_[0].game) : nullptr;
+    return group && group->size() > 1 ?
         std::max({1, identifyDetailAction(), favoriteDetailAction(), collectionsDetailAction()}) + 1 : -2;
 }
 void Launcher::openVersions(const Game& game, bool launch) {

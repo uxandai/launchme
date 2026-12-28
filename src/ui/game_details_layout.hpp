@@ -59,23 +59,23 @@ struct Item {
 // Pill widths: wide enough for the longest label (Polish and English).
 inline float buttonWidth(Kind kind) {
     switch (kind) {
-    case Kind::primary: return 250;
-    case Kind::more: return 64;
-    case Kind::close: return 54;
-    case Kind::cloud: return 54;
-    case Kind::collections: return 180;
-    case Kind::favorite: return 54;
-    case Kind::versions: return 240;
-    case Kind::identify: return 240;
+    case Kind::primary: return 224;
+    case Kind::more: return 58;
+    case Kind::close: return 52;
+    case Kind::cloud: return 52;
+    case Kind::collections: return 166;
+    case Kind::favorite: return 52;
+    case Kind::versions: return 202;
+    case Kind::identify: return 206;
     default: return 0;
     }
 }
 struct Layout {
     float width, height;
     float scroll = 0; // The page moved up to show the strips under the cards.
-    static constexpr float margin = 77, button_height = 54, gap = 12, card_gap = 18;
+    static constexpr float margin = 77, button_height = 52, gap = 10, card_gap = 18;
     static constexpr float shot_width = 400, shot_height = 225, similar_size = 170, strip_gap = 18;
-    static constexpr float section_top = 110; // A focused strip's heading once scrolled to it.
+    static constexpr float section_top = 110, card_peek = 92; // Cards peek softly from the bottom edge until scrolled into view.
     float left() const { return margin; }
     float right() const { return width - margin; }
     // The achievements list (achievements_view.hpp) over the page: a centred panel.
@@ -83,9 +83,11 @@ struct Layout {
     float origin() const { return (width - panelWidth()) * 0.5f; }
     float top() const { return std::max(120.0f, (height - 630) * 0.5f); }
     settings_ui::Rect back() const { return {margin, 40 - scroll, margin + 44, 84 - scroll}; }
-    // Cards along the bottom, clear of the button hints.
-    float cardsBottom() const { return height - 64 - scroll; }
-    float cardsTop() const { return cardsBottom() - std::clamp(height * 0.29f, 236.0f, 330.0f); }
+    // Cards peek gently at the bottom edge at scroll == 0 so the hero breathes, and glide fully into view on Down.
+    float cardHeight() const { return std::clamp(height * 0.26f, 224.0f, 290.0f); }
+    float cardsTop() const { return height - card_peek - scroll; }
+    float cardsBottom() const { return cardsTop() + cardHeight(); }
+    float cardsScroll() const { return std::max(0.0f, cardHeight() - card_peek + 64.0f); }
     // The buttons in their order on screen, wrapped onto a second line when they do not fit.
     std::vector<Item> buttons(const Actions& a) const {
         std::vector<std::pair<int, Kind>> list{{0, Kind::primary}};
@@ -107,7 +109,7 @@ struct Layout {
             x += w + gap;
         }
         const int lines = line + 1;
-        const float bottom = cardsTop() - (a.mod_tip ? 88.f : 40.f);
+        const float bottom = cardsTop() - (a.mod_tip ? 84.f : 38.f);
         for (auto& item : items) {
             const float row = item.rect.top;
             item.rect.top = bottom - (lines - row) * button_height - (lines - 1 - row) * gap;
@@ -117,30 +119,30 @@ struct Layout {
     }
     settings_ui::Rect modTip(bool dismiss) const {
         const float end = std::min(right(), left() + 596);
-        return {dismiss ? end - 46 : left(), cardsTop() - 70, dismiss ? end : end - 54, cardsTop() - 24};
+        return {dismiss ? end - 46 : left(), cardsTop() - 66, dismiss ? end : end - 54, cardsTop() - 20};
     }
     float buttonsTop(const Actions& a) const {
         const auto list = buttons(a);
-        float top = cardsTop() - 40 - button_height;
+        float top = cardsTop() - 36 - button_height;
         for (const auto& item : list) top = std::min(top, item.rect.top);
         return top;
     }
     // The line of facts (platform, year, genre, playtime, then the rating) on its centre line.
-    float factsCenter(const Actions& a) const { return buttonsTop(a) - 44 - (a.badges ? 46.0f : 0.0f); }
-    float badgesCenter(const Actions& a) const { return buttonsTop(a) - 44; }
+    float factsCenter(const Actions& a) const { return buttonsTop(a) - 40 - (a.badges ? 46.0f : 0.0f); }
+    float badgesCenter(const Actions& a) const { return buttonsTop(a) - 40; }
     settings_ui::Rect rating(const Actions& a) const {
         if (a.rating_rect.right > a.rating_rect.left) return a.rating_rect;
         const float cy = factsCenter(a);
         return {left(), cy - 17, left() + 300, cy + 17};
     }
-    // The logo or title over the facts, the picture clear on its right.
+    // The logo or title over the facts, sitting comfortably lower so the hero artwork shines above.
     settings_ui::Rect logo(const Actions& a) const {
-        const float bottom = factsCenter(a) - 40;
-        return {left(), std::max(104.0f - scroll, bottom - 180), std::min(left() + 720, right()), bottom};
+        const float bottom = factsCenter(a) - 30;
+        return {left(), std::max(104.0f - scroll, bottom - 168), std::min(left() + 680, right()), bottom};
     }
     // The strips under the cards: each a heading (its centre line) over a row of pictures.
     bool hasShots(const Actions& a) const { return a.shots || a.shots_loading; }
-    float shotsLabel() const { return cardsBottom() + 80; } // Below the screen until the page moves.
+    float shotsLabel() const { return cardsBottom() + 64; } // Below the screen until the page moves.
     float shotsTop() const { return shotsLabel() + 26; }
     float similarLabel(const Actions& a) const { return hasShots(a) ? shotsTop() + shot_height + 52 : shotsLabel(); }
     float similarTop(const Actions& a) const { return similarLabel(a) + 26; }

@@ -422,10 +422,8 @@ int LauncherUiTest::newViews(HWND window) {
     if (!app.quick_open_ || !capture(L"top-more.png")) return 26052;
     app.closeQuick(); app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers)); app.buildSettingsRows();
-    if (!capture(L"mode-advanced.png")) return 26053;
-    app.settingsMode(true);
-    if (!capture(L"mode-basic.png")) return 26054;
-    app.settingsMode(false); app.back(); app.settings_.home_top = AppSettings::HomeTop::categories;
+    if (!capture(L"controller-settings.png")) return 26053;
+    app.back(); app.settings_.home_top = AppSettings::HomeTop::categories;
     // ---- The other looks over the real pictures: only for screenshots ----
     if (real) {
         for (const auto& [layout, name] : {std::pair{AppSettings::HomeLayout::shelves, L"look-mist.png"}, std::pair{AppSettings::HomeLayout::xmb, L"look-xmb.png"},

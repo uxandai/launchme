@@ -277,7 +277,7 @@ int main() {
     using XmbSize = AppSettings::XmbSize;
     if (parseAppSettings("").xmb_posters || parseAppSettings("xmb_posters=yes\n").xmb_posters ||
         !parseAppSettings(" xmb_posters = 1 \r\n").xmb_posters ||
-        parseAppSettings("xmb_size=unknown\n").xmb_size != XmbSize::normal ||
+        parseAppSettings("xmb_size=unknown\n").xmb_size != 110 ||
         parseAppSettings("xmb_size=small\n").xmb_size != XmbSize::compact ||
         parseAppSettings(" xmb_size = large \r\n").xmb_size != XmbSize::large) return 24;
     for (const auto size : {XmbSize::compact, XmbSize::normal, XmbSize::large})
@@ -291,7 +291,7 @@ int main() {
     // Flix: two tile sizes, also kept while another layout is selected.
     // In percent since 0.9.25; the words of older files are read, nonsense is not.
     if (parseAppSettings("xmb_size=115\n").xmb_size != 115 || parseAppSettings("shelves_size=70\n").shelves_size != 70 ||
-        parseAppSettings("shelves_size=200\nshelves_lift=90\n").shelves_size != 100 || parseAppSettings("shelves_lift=12\n").shelves_lift != 12 ||
+        parseAppSettings("shelves_size=200\nshelves_lift=90\n").shelves_size != 110 || parseAppSettings("shelves_lift=12\n").shelves_lift != 12 ||
         parseAppSettings("shelves_lift=90\n").shelves_lift || parseAppSettings("flix_size=1x\n").flix_size != 100) return 31;
     {
         auto chosen = config; chosen.shelves_size = 125; chosen.shelves_lift = 14; chosen.shelves_logo_center = true;
@@ -375,9 +375,9 @@ int main() {
             saved.dualsense_colors.at("aabbccddeeff") != 0xE62E2Du ||
             saved.dualsense_colors.at("112233445566") != 0x01000000u || !saveAppSettings(config, file)) return 15514;
     }
-    // Springy focus outline: opt-in, strict 0/1, survives a round trip.
-    if (AppSettings{}.focus_spring || !parseAppSettings("focus_spring=1\n").focus_spring ||
-        parseAppSettings("focus_spring=true\n").focus_spring || loadAppSettings(file).focus_spring) return 29;
+    // Springy focus outline: opt-out, strict 0/1, survives a round trip.
+    if (!AppSettings{}.focus_spring || !parseAppSettings("focus_spring=1\n").focus_spring ||
+        !parseAppSettings("focus_spring=true\n").focus_spring || !loadAppSettings(file).focus_spring) return 29;
     if (AppSettings{}.tv_scheme != AppSettings::Scheme::dark || AppSettings{}.desktop_scheme != AppSettings::Scheme::dark) return 31;
     experimental = config; experimental.tv_scheme = AppSettings::Scheme::light; experimental.desktop_scheme = AppSettings::Scheme::system;
     if (!saveAppSettings(experimental, file) || loadAppSettings(file).tv_scheme != AppSettings::Scheme::light ||
@@ -389,13 +389,13 @@ int main() {
     if (AppSettings{}.glass_sweep || !saveAppSettings(experimental, file) || !loadAppSettings(file).glass_sweep) return 30;
     experimental = config; experimental.dualsense_game_light = true;
     if (AppSettings{}.dualsense_game_light || !saveAppSettings(experimental, file) || !loadAppSettings(file).dualsense_game_light) return 30;
-    experimental = config; experimental.focus_spring = true;
-    if (!saveAppSettings(experimental, file) || !loadAppSettings(file).focus_spring || !saveAppSettings(config, file)) return 30;
+    experimental = config; experimental.focus_spring = false;
+    if (!saveAppSettings(experimental, file) || loadAppSettings(file).focus_spring || !saveAppSettings(config, file)) return 30;
     // 1.2.0: the side panel, Szczegóły w oknie, the settings' tiles on top, the glass tint, Blades with its categories.
     {
         const AppSettings plain;
         if (!plain.hints_clean || parseAppSettings("hints_clean=0\n").hints_clean) return 269;
-        if (plain.panel_combined || !plain.panel_icons_left || plain.details_window || plain.settings_icons_top || plain.glass_rgb || plain.blades_categories) return 260;
+        if (!plain.panel_combined || !plain.panel_icons_left || plain.details_window || plain.settings_icons_top || plain.glass_rgb || plain.blades_categories) return 260;
         auto pack = config;
         pack.home_layout = AppSettings::HomeLayout::blades;
         pack.panel_combined = pack.panel_icons_left = pack.details_window = pack.settings_icons_top = pack.blades_categories = true;
@@ -406,7 +406,7 @@ int main() {
         if (read.home_layout != AppSettings::HomeLayout::blades || !read.panel_combined || !read.panel_icons_left || !read.details_window || !read.settings_icons_top ||
             !read.blades_categories || read.hints_clean || read.glass_rgb != 0x2A6FB0 || std::abs(read.glass_rgb_level - 0.6f) > 0.001f) return 262;
         const auto junk = parseAppSettings("glass_color=blue\nglass_color_level=nan\npanel_combined=yes\n");
-        if (junk.glass_rgb || junk.glass_rgb_level != plain.glass_rgb_level || junk.panel_combined || parseAppSettings("glass_color_level=7\n").glass_rgb_level != 1.0f ||
+        if (junk.glass_rgb || junk.glass_rgb_level != plain.glass_rgb_level || !junk.panel_combined || parseAppSettings("glass_color_level=7\n").glass_rgb_level != 1.0f ||
             parseAppSettings("glass_color=#000000\n").glass_rgb != 0x010101 || !saveAppSettings(config, file)) return 263;
     }
     // Frames around dialogs, context menus and the walkthrough: off by default, strict 0/1, survives a round trip.
@@ -457,7 +457,7 @@ int main() {
     auto psfive = config; psfive.home_layout = AppSettings::HomeLayout::psfive; psfive.psfive_size = AppSettings::XmbSize::large; psfive.psfive_clock = false;
     if (AppSettings{}.psfive_size != AppSettings::XmbSize::normal || parseAppSettings("home_layout=psfive\n").home_layout != AppSettings::HomeLayout::psfive ||
         parseAppSettings("psfive_size=small\n").psfive_size != AppSettings::XmbSize::compact ||
-        parseAppSettings("psfive_size=small\n").xmb_size != AppSettings::XmbSize::normal ||
+        parseAppSettings("psfive_size=small\n").xmb_size != 110 ||
         parseAppSettings("psfive_size=huge\n").psfive_size != AppSettings::XmbSize::normal ||
         !AppSettings{}.psfive_clock || parseAppSettings("psfive_clock=0\n").psfive_clock || !parseAppSettings("psfive_clock=off\n").psfive_clock) return 62;
     if (!saveAppSettings(psfive, file) || loadAppSettings(file).home_layout != AppSettings::HomeLayout::psfive ||
@@ -489,9 +489,9 @@ int main() {
     auto steam_look = config; steam_look.shelves_steam = steam_look.shelves_posters = true;
     if (AppSettings{}.shelves_steam || !parseAppSettings("shelves_steam=1\n").shelves_posters || parseAppSettings("shelves_steam=on\n").shelves_steam ||
         !saveAppSettings(steam_look, file) || !loadAppSettings(file).shelves_steam || !saveAppSettings(config, file)) return 8346;
-    // Snitch's coloured dock icons: off by default, strict 0/1.
-    if (AppSettings{}.snitch_colour_icons || !parseAppSettings("snitch_colour_icons=1\n").snitch_colour_icons ||
-        parseAppSettings("snitch_colour_icons=on\n").snitch_colour_icons) return 8347;
+    // Snitch's coloured dock icons: on by default, strict 0/1.
+    if (!AppSettings{}.snitch_colour_icons || !parseAppSettings("snitch_colour_icons=1\n").snitch_colour_icons ||
+        !parseAppSettings("snitch_colour_icons=on\n").snitch_colour_icons) return 8347;
     // Sound folder and files picked from it (UTF-8): an absolute folder, plain file names only.
     auto picked = config; picked.sound_folder = std::filesystem::temp_directory_path() / L"Muzyka ąę"; picked.music_file = L"Temat ł.mp3"; picked.boot_file = L"start.wav";
     if (!saveAppSettings(picked, file)) return 51;
@@ -506,7 +506,7 @@ int main() {
         const AppSettings defaults;
         if (defaults.button_rgb != 0xF5F5F5 || defaults.button_idle != AppSettings::ButtonIdle::gray ||
             defaults.tile_entrance != AppSettings::TileEntrance::grow || defaults.focus_gap != AppSettings::FocusGap::none || defaults.search_art != AppSettings::SearchArt::square || defaults.search_look != AppSettings::SearchLook::list ||
-            defaults.shelves_hero_facts) return 110;
+            !defaults.shelves_hero_facts) return 110;
         auto looks = config;
         looks.button_rgb = 0x0070D1; looks.button_idle = AppSettings::ButtonIdle::tinted; looks.tile_entrance = AppSettings::TileEntrance::none;
         looks.focus_gap = AppSettings::FocusGap::inside; looks.search_art = AppSettings::SearchArt::landscape; looks.search_look = AppSettings::SearchLook::covers; looks.shelves_hero_facts = true;
@@ -538,9 +538,9 @@ int main() {
         if (junk.button_rgb != defaults.button_rgb || junk.button_idle != defaults.button_idle || junk.tile_entrance != defaults.tile_entrance ||
             junk.search_art != defaults.search_art || junk.search_look != defaults.search_look || junk.focus_gap != AppSettings::FocusGap::none || !saveAppSettings(config, file)) return 114;
     }
-    metro.metro_3d = true; // Its 3D effect: off by default, strict 0/1.
-    if (AppSettings{}.metro_3d || !parseAppSettings("metro_3d=1\n").metro_3d || parseAppSettings("metro_3d=yes\n").metro_3d ||
-        !saveAppSettings(metro, file) || !loadAppSettings(file).metro_3d || !saveAppSettings(config, file)) return 49;
+    metro.metro_3d = false; // Its 3D effect: on by default, strict 0/1.
+    if (!AppSettings{}.metro_3d || !parseAppSettings("metro_3d=1\n").metro_3d || !parseAppSettings("metro_3d=yes\n").metro_3d ||
+        !saveAppSettings(metro, file) || loadAppSettings(file).metro_3d || !saveAppSettings(config, file)) return 49;
     // Interface language: system by default, explicit choices survive a round trip, junk is ignored.
     using Language = AppSettings::LanguageChoice;
     if (AppSettings{}.language != Language::system || parseAppSettings("language=pl\n").language != Language::pl ||

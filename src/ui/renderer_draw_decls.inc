@@ -545,7 +545,7 @@ private:
     float hintsCenterY() const; // The middle of the hints' line.
     bool footerShowsPlatform() const; // The default home's footer: the platform beside the game's name.
     float drawDeviceState(const InputHint& hint, float x, float cy, float alpha);
-    float drawHintGlyph(const InputHint& hint, float x, float cy, float alpha); // Returns its width.
+    float drawHintGlyph(const InputHint& hint, float x, float cy, float alpha, std::optional<HintDevice> preview = {}); // Returns its width.
     // Home layout miniature (src/ui/settings_layout_renderer.cpp): option = AppSettings::HomeLayout,
     // time = seconds into its one-shot preview (0 = at rest), emphasis 1 for a focused or chosen tile.
     void drawLayoutScene(int option, D2D1_RECT_F picture, float time, float emphasis);
@@ -644,7 +644,6 @@ private:
     void drawLibraryTabs();     // Kinowy / Przegląd: the category strip.
     void drawMainTabs(float shown = 1);   // Start, Biblioteka, Ustawienia, Więcej (ViewContext::main_tabs).
     void drawMainMore();                  // The page behind Więcej, in the quick bar's place.
-    void drawSettingsMode(settings_ui::Rect r, bool basic, bool focused, IDWriteTextFormat* font); // Podstawowe | Zaawansowane.
     void drawHomeTabs();        // Metro / Flix: the same strip, centred (ViewContext::home_tabs).
     void drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tabs, float glide, bool home, float alpha, bool focused, float dy = 0, bool fit = false, float taken = 0);
     float drawShoulderHint(bool to_right, float edge, float cy, float alpha, std::optional<bool> forward = std::nullopt); // Beside the strip; `edge` the side facing it.
@@ -746,6 +745,9 @@ private:
     // Big Box's printed faces (caseFaces), kept while what they show is the same.
     struct CaseFaces {
         std::string key;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> old_front, old_back, old_spine;
+        std::chrono::steady_clock::time_point scan_start{};
+        float old_aspect = 0, old_depth = 0;
         const void* art = nullptr;
         const void* front_art = nullptr;
         const void* back_art = nullptr;

@@ -115,8 +115,8 @@ void Launcher::settingsChoose(const Row& row) {
         requestMusic();
     }
     else if (row.id == Id::ui_sound) { // Zestaw dźwięków: heard once it is read (Brak: silence).
-        const int builtin = static_cast<int>(ui_sounds.size());
-        if (settings_state_.choice < builtin) { settings_.ui_sound = std::max(0, settings_state_.choice); settings_.ui_sound_pack.clear(); }
+        const int builtin = static_cast<int>(ui_sound_choices.size());
+        if (settings_state_.choice < builtin) { settings_.ui_sound = ui_sound_choices[std::max(0, settings_state_.choice)]; settings_.ui_sound_pack.clear(); }
         else if (static_cast<size_t>(settings_state_.choice - builtin) < ui_sound_packs_.size()) {
             settings_.ui_sound_pack = ui_sound_packs_[static_cast<size_t>(settings_state_.choice - builtin)];
             settings_.ui_sound = 0; // Under it: the built-in set, if its folder goes away.
@@ -416,10 +416,12 @@ void Launcher::settingsToggle(const Row& row) {
     }
     else if (row.id == Id::handheld_mode) {
         settings_.handheld_mode = !settings_.handheld_mode;
+        if (settings_.handheld_mode) settings_.panel_combined = true;
         settingsChanged(true); audio_.context(); // Home rebuilt: Metro's start page has its own shape there.
         buildSettingsRows(); InvalidateRect(hwnd_, nullptr, FALSE); // The whole of Tryb TV redraws at the new size.
         return;
     }
+    else if (row.id == Id::hint_colors) { settings_.hint_colors = !settings_.hint_colors; settingsChanged(); audio_.context(); return; }
     else if (row.id == Id::less_motion) { setLessMotion(!settings_.less_motion); settingsChanged(); audio_.context(); return; }
     else if (row.id == Id::screen_transitions) {
         settings_.screen_transitions = !settings_.screen_transitions;

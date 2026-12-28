@@ -487,7 +487,6 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
                                     (layout.import_help && layout.secretBrowse().contains(x, y));
         if (settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].picker())
             return layout.hitChoice(x, y, static_cast<int>(settings_rows_[settings_state_.row()].pickList(settings_state_.tile).size()), settings_state_.choice) >= 0;
-        if (settingsModeShown() && layout.modeSwitch().contains(x, y)) return true;
         return layout.hitRail(x, y, settings_motion_.valid ? std::optional{settings_motion_.top_scroll.value} : std::nullopt) >= 0 || layout.backButton().contains(x, y) || (settings_state_.subpage() && layout.pageBack().contains(x, y)) ||
                (settings_save_failed_ && layout.saveStatus().contains(x, y)) ||
                layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset()) >= 0;
@@ -583,8 +582,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) || renderer_.psfiveTabAt(x, y) >= 0)) return true;
     if (showcaseActive() && !menu_open_ && renderer_.showcaseActionAt(x, y) >= 0) return true;
     if (glassyActive() && !menu_open_) {
-        const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
-        const bool glance_chip = settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
+        const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game);
+        const bool glance_chip = !settings_.handheld_mode && settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
         const bool comp_chip = settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
         const bool has_clock_pill = settings_.glassy_clock || settings_.glassy_visualizer;
         if (glassy_layout::hitTop(x, y, view.width, view.height, has_clock_pill) >= 0 ||
@@ -865,7 +864,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         if (friend_chat_.hover != hover) { friend_chat_.hover = hover; InvalidateRect(hwnd_, nullptr, FALSE); }
     }
     if (drawer_page_drag_) { const auto view = drawerViewport(); drawerPageDrag(mouse_x / view.scale - panelContents()); return; }
-    if (dashboard_press_source_ == 3) { const auto view = drawerViewport(); dashboardPointerMove(mouse_x / view.scale, mouse_y / view.scale); return; }
+    if (dashboard_press_source_ == 3 || (dashboardShown() && topModal() == Modal::none)) { const auto view = drawerViewport(); dashboardPointerMove(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (devicesOpen()) { const auto view = renderer_.viewport(); deviceDrag(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (cropOpen()) { const auto view = renderer_.viewport(); cropDrag(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (!settingsOpen()) return;

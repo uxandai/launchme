@@ -67,6 +67,8 @@ std::optional<Profile> person(const json::Value& value) {
     if (!account.empty() && account.size() <= 20 && std::all_of(account.begin(), account.end(), [](char c) { return c >= '0' && c <= '9'; }))
         for (const char c : account) out.steam_account = out.steam_account * 10 + static_cast<uint64_t>(c - '0');
     if (const auto* pin = value.get("pin")) {
+        out.pin.length = static_cast<int>(wholeOf(*pin, "length", 0, 8));
+        if (out.pin.length < 4) out.pin.length = 0;
         out.pin.iterations = static_cast<uint32_t>(wholeOf(*pin, "iterations", 0, 10'000'000));
         // A PIN that cannot be read must not become no PIN: nothing matches this one.
         if (!unhex(textOf(*pin, "salt"), out.pin.salt) || !unhex(textOf(*pin, "hash"), out.pin.hash) || !out.pin.iterations) { out.pin = {}; out.pin.iterations = 1; }
@@ -95,6 +97,7 @@ json::Value written(const Profile& profile) {
     if (profile.steam_account) out.properties["steam_account"] = json::string(std::to_string(profile.steam_account));
     if (profile.pin.set()) {
         auto pin = json::object();
+        if (profile.pin.length) pin.properties["length"] = json::number(profile.pin.length);
         pin.properties["salt"] = json::string(hex(profile.pin.salt));
         pin.properties["hash"] = json::string(hex(profile.pin.hash));
         pin.properties["iterations"] = json::number(profile.pin.iterations);
@@ -236,6 +239,7 @@ bool validPin(std::string_view digits) {
 std::optional<Pin> makePin(std::string_view digits) {
     if (!validPin(digits)) return std::nullopt;
     Pin pin;
+    pin.length = static_cast<int>(digits.size());
     pin.salt = randomBytes<16>(); pin.iterations = pin_iterations;
     const auto hash = password_crypto::pbkdf2Sha256(digits, pin.salt.data(), pin.salt.size(), pin.iterations, pin.hash.size());
     if (!hash || hash->size() != pin.hash.size()) return std::nullopt;
@@ -266,7 +270,12 @@ Try tryPin(Store& store, const Pin& pin, std::string_view digits, int64_t now) {
 }
 Try tryAdministrator(Store& store, std::string_view digits, int64_t now) {
     return counted(store, now, [&] {
-        return std::any_of(store.people.begin(), store.people.end(), [&](const Profile& one) { return one.administrator() && one.pin.set() && checkPin(one.pin, digits); });
+        for (auto& one : store.people) {
+            if (!one.administrator() || !one.pin.set() || !checkPin(one.pin, digits)) continue;
+            one.pin.length = static_cast<int>(digits.size());
+            return true;
+        }
+        return false;
     });
 }
 std::vector<std::string> pinsMissing(const Store& store) {

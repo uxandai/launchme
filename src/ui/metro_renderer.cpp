@@ -193,7 +193,7 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
         // Shortcut tiles: a diagonal gradient of their own colour, lighter at the top-left corner,
         // with a soft sheen while focused.
         const size_t gradient = role == Role::library ? 0 : role == Role::pc_platforms ? 1 : role == Role::emulation ? 2 :
-                                role == Role::glance ? 4 : role == Role::companion ? 5 : 3;
+                                role == Role::glance ? 0 : role == Role::companion ? 5 : 3;
         if (auto* fill = metro_gradients_[gradient].Get()) {
             fill->SetStartPoint(D2D1::Point2F(x, y));
             fill->SetEndPoint(D2D1::Point2F(x + tile_w, y + tile_h));

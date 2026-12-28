@@ -51,7 +51,7 @@ bool Launcher::tickBigBox(float dt) {
         if (settings_.screen_transitions) box.yaw = big_box::rest_yaw - 0.75f; // It comes round to its place.
     }
     box.shown += dt;
-    if (!box.asked && box.shown > 0.4f && isGame(game)) { box.asked = true; requestCaseExtras(game); }
+    if (!box.asked && box.shown > 0.075f && isGame(game)) { box.asked = true; requestCaseExtras(game); }
     const bool reachable = bigBoxReachable();
     if (!reachable) { box.stick_x = box.stick_y = 0; if (box.dragging) bigBoxRelease(); }
     const auto before = box;

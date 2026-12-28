@@ -132,6 +132,8 @@ inline Picture classifyController(uint16_t vendor, uint16_t product, std::wstrin
         return left == right ? Picture::joycon_pair : left ? Picture::joycon_left : Picture::joycon_right;
     }
     if (lower.starts_with(L"pro controller") || (has(L"switch") && has(L"pro controller"))) return Picture::switch_pro;
+    if (has(L"rog ally x") || has(L"rc72la")) return Picture::rog_ally_x;
+    if (has(L"rog ally") || has(L"rc71l")) return Picture::rog_ally;
     if (has(L"steam deck")) return Picture::steam_deck;
     if (has(L"steam controller")) return has(L"2nd") || has(L"second") || has(L"2026") || has(L"triton") || has(L"steam controller 2") ?
         Picture::steam_controller2 : Picture::steam_controller;
@@ -173,6 +175,8 @@ inline std::wstring controllerDisplayName(uint16_t vendor, uint16_t product, std
     case Picture::joycon_pair: return L"Joy-Con (L/R)";
     case Picture::steam_controller: return L"Steam Controller";
     case Picture::steam_controller2: return L"Steam Controller (2026)";
+    case Picture::rog_ally: return L"ROG Ally";
+    case Picture::rog_ally_x: return L"ROG Ally X";
     case Picture::steam_deck: return L"Steam Deck";
     case Picture::logitech: return L"Logitech Gamepad";
     case Picture::ultimate2: return L"8BitDo Ultimate 2 Wireless";

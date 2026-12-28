@@ -218,6 +218,10 @@ void Launcher::emulationSettingsRows() {
     // The page: the wizard, the console row, where emulated games come from, then the systems.
     add({Id::emulation_setup, Control::action, tr(L"Konfiguracja emulacji"), tr(L"Emulatory, foldery i BIOS-y krok po kroku, także w układzie, który już masz."),
         emu_setup_.plan ? tr(L"Pokaż postęp") : tr(L"Rozpocznij")});
+    if (settings_.emulation_launch_intro)
+        add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
+                tr(L"Własne pliki .mp4 nazwane jak konsola, np. switch.mp4 lub ps2.mp4."),
+                tr(L"Otwórz folder")});
     section(tr(L"Ekran główny"));
     add({Id::emulation, Control::toggle, tr(L"Rząd konsol na ekranie głównym"),
         tr(L"Zamiast kolekcji Steam ROM Manager."), {}, settings_.show_emulation});

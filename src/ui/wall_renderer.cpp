@@ -295,9 +295,8 @@ void Renderer::drawLibraryAlbumPage() {
         const float x = std::clamp(left + room * 0.5f - focus.x * w, width - w, left), y = std::clamp(foot * 0.5f - focus.y * h, foot - h, 0.0f);
         target_->DrawBitmap(image, D2D1::RectF(x, y, x + w, y + h), opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     };
-    const bool current = selected_ < heroes_.size() && heroes_[selected_].bitmap.Get() == cinematic_hero_.Get();
-    picture(cinematic_previous_hero_.Get(), 1 - fade, {});
-    picture(cinematic_hero_.Get(), fade, current ? heroes_[selected_].focus : CropFocus{});
+    picture(cinematic_previous_hero_.Get(), 1 - fade, cinematic_previous_focus_);
+    picture(cinematic_hero_.Get(), fade, cinematic_focus_);
     const auto shade = [&](D2D1_POINT_2F from, D2D1_POINT_2F to, std::initializer_list<D2D1_GRADIENT_STOP> list) {
         ComPtr<ID2D1GradientStopCollection> stops;
         ComPtr<ID2D1LinearGradientBrush> gradient;

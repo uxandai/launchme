@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "../library/steam.hpp"
 #include "../ui/artwork_fit.hpp"
 #include "../artwork/local_artwork.hpp"
 #include "../artwork/artwork_sources.hpp"
@@ -170,6 +171,12 @@ void Launcher::initializeArtworkBrowser() {
                 result->file = wallpaper_sources::storeLocal(std::filesystem::path(job.query), wallpapers, video, result->error);
                 result->video = video;
                 result->asset_id = 0;
+            } else if (job.wallpaper && job.type == ArtworkBrowserMessage::Type::apply && job.asset.workshop_id) {
+                auto roots = steamLibraryFolders(findSteamRoot());
+                roots.insert(roots.end(), job.workshop_libraries.begin(), job.workshop_libraries.end());
+                result->file = wallpaper_sources::workshopVideo(job.asset.workshop_id, roots);
+                result->video = true;
+                if (result->file.empty()) result->error = tr(L"Subskrypcja aktywna. Nie znaleziono obsługiwanego wideo.");
             } else if (job.wallpaper && job.type == ArtworkBrowserMessage::Type::apply) {
                 result->file = wallpaper_sources::store(job.provider, job.asset, wallpapers, result->error);
                 result->video = wallpaper_sources::video(job.provider);
@@ -232,6 +239,11 @@ void Launcher::initializeArtworkBrowser() {
                 }
             } else if (job.type == ArtworkBrowserMessage::Type::list) {
                 if (job.boot_video) result->page = boot_video_sources::browse(job.category, job.query, job.page, boot_videos);
+                else if (job.wallpaper && job.provider == ArtworkProvider::wallpaper_engine && !job.workshop_libraries.empty()) {
+                    auto roots = steamLibraryFolders(findSteamRoot());
+                    roots.insert(roots.end(), job.workshop_libraries.begin(), job.workshop_libraries.end());
+                    result->page = wallpaper_sources::wallpaperEngine(job.query, job.page, roots);
+                }
                 else if (job.wallpaper) result->page = wallpaper_sources::browse(job.provider, job.query, job.page);
                 else if (artwork_sources::own(job.provider)) {
                     artwork_sources::Context context{userConfigDirectory(), job.steam_app_id, job.query.empty() ? artworkTitle(job.game) : job.query,
@@ -363,6 +375,9 @@ void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> i
     artwork_state_ = {};
     artwork_pages_.clear(); artwork_page_key_.clear();
     artwork_state_.game = game;
+    // The properties dialog can still hold the game from before a platform change.
+    if (const auto it = library_state_.display_platform.find(gameKey(game)); it != library_state_.display_platform.end())
+        artwork_state_.game.display_platform = it->second;
     // Nothing to crop where backgrounds are shown whole; the desktop's banner still crops them.
     const auto view = renderer_.viewport();
     artwork_state_.whole_backgrounds = !desktop_mode_ && (settings_.artwork_fit == AppSettings::ArtworkFit::whole ||
@@ -394,6 +409,7 @@ void Launcher::openWallpaperBrowser() {
     artwork_return_scroll_ = grid_scroll_;
     artwork_state_ = {};
     artwork_pages_.clear(); artwork_page_key_.clear();
+    workshop_cursors_.clear();
     artwork_state_.wallpaper = true;
     artwork_state_.game.name = tr(L"Tapeta");
     artwork_state_.category = settings_.wallpaper == AppSettings::WallpaperKind::video ? 1 : 0;
@@ -427,6 +443,9 @@ std::vector<ArtworkProvider> Launcher::artworkChoices(const artwork_ui::State& s
     if (state.wallpaper) {
         if (state.videoWallpapers()) choices = {ArtworkProvider::motionbgs, ArtworkProvider::steam_backgrounds, ArtworkProvider::wallpaper_engine};
         else choices = {ArtworkProvider::wallhaven, ArtworkProvider::danbooru};
+        if (state.videoWallpapers() && aurelia_active_ && aurelia_authenticated_ && aurelia_transport_ &&
+            profileAllows(profiles::Action::stores) && profileAllows(profiles::Action::install))
+            choices.push_back(ArtworkProvider::workshop);
         return choices;
     }
     // ScreenScraper and ES-DE right after SteamGridDB for emulated games, as before.
@@ -550,6 +569,7 @@ void Launcher::loadArtworkPage() {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    if (state.wallpaper && state.provider == ArtworkProvider::workshop) { loadWorkshopWallpapers(); return; }
     {
         std::lock_guard lock(artwork_jobs_->mutex);
         const auto generation = artwork_jobs_->generation.fetch_add(1) + 1;
@@ -558,6 +578,7 @@ void Launcher::loadArtworkPage() {
         job.provider = state.provider;
         job.wallpaper = state.wallpaper;
         job.boot_video = state.boot_video;
+        if (job.provider == ArtworkProvider::wallpaper_engine && aurelia_active_ && aurelia_authenticated_) job.workshop_libraries = workshop_libraries_;
         if ((state.kind() == ArtworkKind::disc || state.kind() == ArtworkKind::scan) && !state.query.empty() && !state.picker()) job.game.name = state.query;
         // The other sources look the field's text up (the game's name until it is edited).
         if (state.picker() || artwork_sources::own(job.provider)) job.query = state.query;
@@ -1217,6 +1238,10 @@ void Launcher::artworkAccept() {
         return;
     }
     if (state.assets.empty() || state.assets[state.selected].id == state.applied_id || state.assets[state.selected].current) return;
+    if (state.wallpaper && state.provider == ArtworkProvider::workshop) {
+        subscribeWallpaper(state.assets[state.selected]);
+        return;
+    }
     state.applying = true;
     state.status = state.boot_video ? tr(L"Pobieranie wideo startowego…") : state.wallpaper ? tr(L"Pobieranie tapety…") : tr(L"Pobieranie grafiki…");
     {

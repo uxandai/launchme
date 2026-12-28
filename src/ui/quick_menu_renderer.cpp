@@ -20,7 +20,7 @@ void Renderer::drawQuickShade() {
 }
 
 void Renderer::drawQuickPanel() {
-    if (context_->main_top && !context_->guide_overlay) { drawMainMore(); return; }
+    if (context_->main_top && !context_->guide_overlay && !(context_->theme_studio && context_->theme_studio->bar_shown > 0.003f)) { drawMainMore(); return; }
     if (context_->overlay_glass && !(context_->snitch && !context_->guide_overlay)) { drawGlassBar(); return; }
     const bool snitch = context_->snitch && !context_->guide_overlay;
     const float focus_alpha = smoothFade(context_->quick_progress);
@@ -33,6 +33,10 @@ void Renderer::drawQuickPanel() {
     const bool shots = context_->screenshots_bar;
     const uint32_t mask = context_->quick_bar_mask;
     const auto screen = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
+    const auto iconX = [&](int index) {
+        return snitch ? snitch_layout::dockCenter(width, index, store, shots, mask) :
+                        quick_menu::center(width, index, store, home, shots, mask);
+    };
     const float compact = snitch ? snitch_layout::dockScale(width, store, shots, mask) : 1.0f;
     const auto base = snitch ? D2D1::Matrix3x2F::Scale(compact, compact) *
         D2D1::Matrix3x2F::Translation(width * (1 - compact) * 0.5f, snitch_layout::dockY(viewport_.height) - cy * compact) * screen : screen;
@@ -52,7 +56,7 @@ void Renderer::drawQuickPanel() {
     };
     if (snitch) for (int i = 0; i < quick_menu::count(store, false, shots, mask); ++i) {
         brush(disc(quick_menu::action(i, store, false, shots, mask)));
-        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(quick_menu::center(width, i, store, false, shots, mask), cy), 44), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(iconX(i), cy), 44), solid_.Get());
     }
     if (quick_fade_ && !snitch) {
         // Black rising from the bottom edge over the tiles still under the icons (Flix: the next
@@ -66,7 +70,7 @@ void Renderer::drawQuickPanel() {
     }
     // The focus circle glides between icons (src/app/focus_motion.cpp): translucent while it
     // travels, white once it rests on the selection, where the icon turns dark.
-    const float target_x = quick_menu::center(width, context_->quick_selected, store, home, shots, mask);
+    const float target_x = iconX(context_->quick_selected);
     const float circle_x = context_->quick_circle_x.value_or(target_x);
     const float solid = 1.0f - 0.72f * smoothFade(std::abs(circle_x - target_x) / 58.0f);
     // As on the PS5: a thin ring around the focused circle, a small dark gap away from it. The
@@ -88,27 +92,32 @@ void Renderer::drawQuickPanel() {
         quick_ring_->SetOpacity(opacity);
         target_->DrawRoundedRectangle(shape, quick_ring_.Get(), stroke);
     };
+    const float icon_scale = std::min(1.0f, quick_menu::spacing(width, quick_menu::count(store, home, shots, mask), home) / 110.0f);
     if (snitch) ring(48, 2.5f, solid * focus_alpha); // Around the dock's 44 discs.
     else {
         brush(color(0.93f, 0.93f, 0.93f, solid * focus_alpha));
-        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(circle_x, cy), 36), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(circle_x, cy), 36 * icon_scale), solid_.Get());
         // Only once the circle rests on an icon: a 3 px gap, then a 2 px ring.
-        ring(36 + 3 + 1, 2.0f, smoothFade((solid - 0.28f) / 0.72f) * focus_alpha);
+        ring(40 * icon_scale, 2.0f, smoothFade((solid - 0.28f) / 0.72f) * focus_alpha);
     }
-    const auto glyph = [&](quick_menu::Action action, float x, D2D1_COLOR_F ink, int index) { drawQuickGlyph(action, x, cy, ink, index, home); };
+    const auto glyph = [&](quick_menu::Action action, float x, D2D1_COLOR_F ink, int index) {
+        if (!snitch) target_->SetTransform(D2D1::Matrix3x2F::Scale(icon_scale, icon_scale, D2D1::Point2F(x, cy)) * base);
+        drawQuickGlyph(action, x, cy, ink, index, home);
+        target_->SetTransform(base);
+    };
     const int count = quick_menu::count(store, home, shots, mask);
     for (int i = 0; i < count; ++i) {
-        const float x = quick_menu::center(width, i, store, home, shots, mask);
+        const float x = iconX(i);
         const float lit = std::clamp(1.0f - std::abs(x - circle_x) / 116.0f, 0.0f, 1.0f);
         glyph(quick_menu::action(i, store, home, shots, mask), x, color(0.94f, 0.94f, 0.94f, (snitch ? 1.0f : std::lerp(0.67f, 0.99f, lit)) * alpha), i);
     }
     // The same icons in dark, clipped to the circle: they flip exactly under its edge.
     ComPtr<ID2D1RoundedRectangleGeometry> circle;
     if (!quick_layer_) target_->CreateLayer(quick_layer_.GetAddressOf());
-    if (!snitch && quick_layer_ && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::round(D2D1::Point2F(circle_x, cy), 36), circle.GetAddressOf()))) {
+    if (!snitch && quick_layer_ && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::round(D2D1::Point2F(circle_x, cy), 36 * icon_scale), circle.GetAddressOf()))) {
         target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), circle.Get()), quick_layer_.Get());
         for (int i = 0; i < count; ++i) {
-            const float x = quick_menu::center(width, i, store, home, shots, mask);
+            const float x = iconX(i);
             if (std::abs(x - circle_x) < 36 + 26) glyph(quick_menu::action(i, store, home, shots, mask), x, color(0.07f, 0.075f, 0.085f, solid * alpha), i);
         }
         target_->PopLayer();
@@ -116,7 +125,7 @@ void Renderer::drawQuickPanel() {
     // Pobierania: how many games are transferring now, in an accent dot at the icon's corner.
     if (context_->downloads_moving > 0) for (int i = 0; i < count; ++i) {
         if (quick_menu::action(i, store, home, shots, mask) != quick_menu::Action::downloads) continue;
-        const float bx = quick_menu::center(width, i, store, home, shots, mask) + 19, by = cy - 19;
+        const float bx = iconX(i) + 19, by = cy - 19;
         brush(uiAccent(alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, by), 10, 10), solid_.Get());
         const auto accent = uiAccent();
         const bool light = accent.r * 0.3f + accent.g * 0.59f + accent.b * 0.11f > 0.6f;
@@ -172,7 +181,7 @@ void Renderer::drawGlassBar() {
     const float target_x = context_->quick_fps_focus ? gb::fpsCenter(width, count, guide) : at(context_->quick_selected);
     const float cell_x = context_->quick_circle_x.value_or(target_x);
     const float solid = 1.0f - 0.72f * smoothFade(std::abs(cell_x - target_x) / 50.0f);
-    const float half = gb::box * 0.5f;
+    const float half = std::min(gb::box, gb::spacing(width, count, guide) - 12) * 0.5f;
     const auto card = [&](float x, float w, float fill) {
         brush(color(1, 1, 1, fill * alpha));
         target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, cy - gb::box * 0.5f, x + w, cy + gb::box * 0.5f), card_radius, card_radius), solid_.Get());
@@ -217,17 +226,25 @@ void Renderer::drawGlassBar() {
     const float cell_alpha = context_->quick_fps_focus ? std::clamp((std::abs(cell_x - target_x) - gb::fps_w * 0.5f) / 40.0f, 0.0f, 1.0f) * 0.28f : solid;
     const auto cell = squircle(D2D1::RectF(cell_x - half, cy - half, cell_x + half, cy + half), 0.5f);
     if (cell) { brush(color(0.96f, 0.96f, 0.96f, cell_alpha * alpha)); target_->FillGeometry(cell.Get(), solid_.Get()); }
+    const auto drawIcon = [&](int i, float x, D2D1_COLOR_F ink) {
+        const float scale = std::min(1.0f, half * 2 / gb::box);
+        D2D1_MATRIX_3X2_F saved{};
+        target_->GetTransform(&saved);
+        if (scale < 1) target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(x, cy)) * saved);
+        drawQuickGlyph(act(i), x, cy, ink, i, guide);
+        if (scale < 1) target_->SetTransform(saved);
+    };
     for (int i = 0; i < count; ++i) {
         const float x = at(i);
         const float lit = std::clamp(1.0f - std::abs(x - cell_x) / gb::step, 0.0f, 1.0f);
-        drawQuickGlyph(act(i), x, cy, color(0.95f, 0.95f, 0.95f, std::lerp(0.72f, 1.0f, lit) * alpha), i, guide);
+        drawIcon(i, x, color(0.95f, 0.95f, 0.95f, std::lerp(0.72f, 1.0f, lit) * alpha));
     }
     if (!quick_layer_) target_->CreateLayer(quick_layer_.GetAddressOf());
     if (cell && quick_layer_) {
         target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), cell.Get()), quick_layer_.Get());
         for (int i = 0; i < count; ++i) {
             const float x = at(i);
-            if (std::abs(x - cell_x) < half + 26) drawQuickGlyph(act(i), x, cy, color(0.07f, 0.075f, 0.085f, cell_alpha * alpha), i, guide);
+            if (std::abs(x - cell_x) < half + 26) drawIcon(i, x, color(0.07f, 0.075f, 0.085f, cell_alpha * alpha));
         }
         target_->PopLayer();
     }

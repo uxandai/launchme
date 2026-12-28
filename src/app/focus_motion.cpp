@@ -1,3 +1,4 @@
+#include "../ui/snitch_layout.hpp"
 // Focus motion: highlights glide between items (quick bar circle, Settings pill/row/scroll,
 // context menu, power menu and exit prompt, devices panels, drawer tiles and friends), and the
 // experimental spring outline (settings focus_spring) follows the focused cover on its own,
@@ -131,7 +132,8 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
 
     // Quick bar: the circle glides to the focused icon (snapped when the bar opens).
     if (quick_open_ || quick_progress_ > 0.003f) {
-        const float target = quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask(), overlayGlass());
+        const float target = snitchActive() ? snitch_layout::dockCenter(view.width, quick_selected_, quick_menu::store_slots, settings_.screenshots_bar, quickBarMask()) :
+        quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask(), overlayGlass());
         if (!quick_circle_valid_) { quick_circle_.snap(target); quick_circle_valid_ = true; }
         else quick_circle_.step(target, dt, spring::snappy.omega, spring::snappy.zeta);
         if (!quick_circle_.settled(target)) needs_paint = true;
@@ -145,7 +147,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         const auto layout = Layout::of(view.width, view.height, state, settings_rows_);
         const float top_scroll = state.icons_top ? layout.topScroll() : 0.0f;
         const auto pill = state.backFocused() ? layout.backButton() : layout.categoryRail(state.category);
-        const float rail_focus = state.options || state.pageBackFocused() || state.modeFocused() ? 0.0f : 1.0f;
+        const float rail_focus = state.options || state.pageBackFocused() ? 0.0f : 1.0f;
         const float row = layout.rowOffset(state.row()), scroll = state.offset(), height = layout.rowHeight(state.row());
         if (!motion.valid) {
             motion.top_scroll.snap(top_scroll);
@@ -373,7 +375,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
             } else needs_paint = true;
         }
         if (glassyActionsFocused() && !cards_.empty()) {
-            const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
+            const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game);
             const auto r = glassy_layout::actionRect(glassy_action_, view.width, view.height, real_game);
             glideBox(glassy_action_glide_, r.right > r.left, 0, r.left, r.top, r.right, r.bottom);
         } else glassy_action_glide_.valid = false;

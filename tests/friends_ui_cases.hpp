@@ -4,7 +4,7 @@
 #include "../src/friends/friend_networks.hpp"
 
 int LauncherUiTest::friendNetworksList(HWND window) {
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false; app.settings_.panel_combined = false;
     app.hwnd_ = window;
     app.settings_.launch_animation = false; app.settings_.glance = app.settings_.companion = false;
     if (!app.renderer_.initialize(window)) return 14000;
@@ -116,7 +116,7 @@ int LauncherUiTest::friendNetworksList(HWND window) {
 
 // Znajomi on the bottom bar: the small panel, its order, Dołącz by the pad and the mouse, the whole list, its switch.
 int LauncherUiTest::friendsBarPopup(HWND window) {
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.panel_combined = false; app.settings_.quick_bar_fold = false;
     app.hwnd_ = window;
     app.settings_.launch_animation = false; app.settings_.glance = app.settings_.companion = false;
     if (!app.renderer_.initialize(window)) return 14100;

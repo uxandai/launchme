@@ -1,6 +1,7 @@
 // Frame output and window state: ViewContext assembly for the renderer, notifications,
 // system volume polling, resize/fullscreen/focus handling and the performance overlay.
 #include "launcher.hpp"
+#include "handheld_pad.hpp"
 #include "../platform/unicode_text.hpp"
 #include "../ui/carousel.hpp"
 #include "../ui/category_rail.hpp"
@@ -102,7 +103,8 @@ void Launcher::paint(bool overlay) {
     if (musicPlayerOpen()) { musicFillView(music_view, desktop_mode_); context.music = &music_view; }
     if (music_.popup_open) { musicFillPopup(music_popup_view); context.music_popup = &music_popup_view; }
     musicFillDesktopBar(context.music_bar);
-    if (friends_open_ || friends_progress_ > 0.003f) {
+    const bool theme_panel_preview = theme_.open && !desktop_mode_ && theme_.panel_shown > 0.003f;
+    if (friends_open_ || friends_progress_ > 0.003f || theme_panel_preview) {
         musicFillNow(context.panel_music);
         if (!music_.active && !music_.session.current_album.tracks.empty())
             context.panel_music_resume = music_.session.current_album.title;
@@ -130,9 +132,9 @@ void Launcher::paint(bool overlay) {
     context.motion_enabled = !overlay && fadesWanted();
     // Properties animate their own exit. Only a window above them needs the last frame for a fade.
     context.keep_frame = context.motion_enabled && (!custom_editor_.open || fade_windows_ != 0);
-    if (settings_.screen_transitions && pressed_at_ != std::chrono::steady_clock::time_point{})
+    if (!settings_.less_motion && pressed_at_ != std::chrono::steady_clock::time_point{})
         context.press_seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - pressed_at_).count();
-    if (theme_.open && !desktop_mode_) { context.theme_scene = true; context.screen_transition = 1; } // The home behind the studio is drawn into its preview.
+    if (theme_.open && !desktop_mode_) { context.theme_scene = theme_.current() != theme_ui::Tab::audio; context.screen_transition = 1; } // The home behind the studio is drawn into its preview.
     context.wallpaper_zoom = wallpaper_zoom_;
     context.library_manager = libraryDialogOpen() ? &library_dialog_ : nullptr;
     context.detail_favorite_action = favoriteDetailAction();
@@ -221,6 +223,7 @@ void Launcher::paint(bool overlay) {
         // A Steam game's store details are on their way (the worker always answers, empty on failure).
         context.preview_waiting = steamArtwork(game) && game.app_id && !preview_.find(game);
     }
+    context.hint_colors = settings_.hint_colors;
     context.hint_white = settings_.hint_style == AppSettings::HintStyle::white;
     context.hints_clean = settings_.hints_clean;
     context.qe_categories = settings_.qe_categories;
@@ -351,7 +354,6 @@ void Launcher::paint(bool overlay) {
     context.settings_preview_option = settings_preview_.option;
     context.settings_preview_seconds = settings_preview_.seconds(GetTickCount64());
     context.settings_title = settingsPageTitle();
-    if (settingsModeShown()) context.settings_mode = settings_.settings_basic;
     context.settings_parent = settingsParentTitle();
     if (screen_ == ScreenMode::plugin_page) { arrangeStoreHub(); context.plugin_page = &plugin_page_; }
     if (plugin_drawer_active_) context.plugin_drawer = &plugin_page_;
@@ -506,14 +508,16 @@ void Launcher::paint(bool overlay) {
     context.details_modal = detailsWindow();
     context.details_modal_progress = details_window_progress_;
     context.detail_hover = screen_ == ScreenMode::details ? detail_hover_ : -3;
-    if (detailsMediaReady()) {
+    if (screen_ == ScreenMode::details) {
         ViewContext::DetailsMedia media;
         media.scroll = details_scroll_;
-        media.shots_scroll = psfive_shots_scroll_; media.similar_scroll = psfive_similar_scroll_;
-        media.shots = psfive_shot_full_urls_.size(); media.shot = psfive_shot_;
-        media.loading = psfive_shots_loading_;
-        media.viewer = psfive_shot_view_;
-        for (const auto& similar : psfive_similar_games_) media.similar_names.push_back(similar.name);
+        if (detailsMediaReady()) {
+            media.shots_scroll = psfive_shots_scroll_; media.similar_scroll = psfive_similar_scroll_;
+            media.shots = psfive_shot_full_urls_.size(); media.shot = psfive_shot_;
+            media.loading = psfive_shots_loading_;
+            media.viewer = psfive_shot_view_;
+            for (const auto& similar : psfive_similar_games_) media.similar_names.push_back(similar.name);
+        }
         context.details_media = std::move(media);
     }
     context.detail_achievements = achievementsDetailAction();
@@ -732,7 +736,7 @@ void Launcher::paint(bool overlay) {
         const auto view = renderer_.viewport();
         const float inset = categoryRailActive() ? category_rail::Layout{view.width, view.height}.right() : 0;
         const bool shelf_posters = shelfPosters();
-        const float selected_mult = carousel::selectedFactor(shelf_posters);
+        const float selected_mult = carousel::selectedFactor(shelf_posters, shelfScale());
         const bool fixed_row = !categoryRailActive() && category_ == 0 && carousel::fitsFixedRow(cards_.size(), view.width - inset, shelfScale(), selected_mult);
         const float tile = shelfSteamRow() ? carousel::steam_row::height * shelfScale() :
             selected_mult * carousel::smallSize(cards_.size(), view.width - inset, fixed_row, shelfScale(), selected_mult) / (shelf_posters ? 2.0f / 3.0f : 1.0f);
@@ -942,7 +946,7 @@ void Launcher::paint(bool overlay) {
     if (psfiveActive()) {
         context.psfive = true;
         psfive_pill_ = {};
-        if (psfiveButtons())
+        if (psfiveButtons() && !appEntry(cards_[selected_].game))
             if (const auto pills = pluginPills(cards_[selected_].game); !pills.empty()) {
                 const auto icon = plugins::icons::find(pills.front().badge->icon);
                 psfive_pill_ = {pills.front().badge->label, icon, renderer_.detailPillWidth(pills.front().badge->label, icon != 0)};
@@ -1004,7 +1008,7 @@ void Launcher::paint(bool overlay) {
             } else if (isGame(game)) context.psfive_caption = playNextReason(game);
         }
         // Szczegóły pod rzędem (psfive_details.cpp): the sheet while it peeks under the buttons, shows or slides away.
-        if ((psfiveDetailsShown() || psfive_details_progress_ > 0.001f || (psfive_hub_ > 0.001f && settings_.psfive_details)) && selected_ < cards_.size() && isGame(cards_[selected_].game)) {
+        if ((psfiveDetailsShown() || psfive_details_progress_ > 0.001f || (psfive_hub_ > 0.001f && settings_.psfive_details)) && selected_ < cards_.size() && isGame(cards_[selected_].game) && !appEntry(cards_[selected_].game)) {
             const auto& game = cards_[selected_].game;
             context.tech_badges = techBadges(game);
             if (auto own = modBadges(game); !own.empty()) { // This layout has one line of badges: the plugins' stand first in it.
@@ -1079,7 +1083,7 @@ void Launcher::paint(bool overlay) {
     context.snitch_colour_icons = settings_.snitch_colour_icons;
     context.menu_dialog = menuDialog();
     context.menu_side = settings_.menu_side;
-    context.friends_progress = friends_progress_;
+    context.friends_progress = std::max(friends_progress_, theme_panel_preview ? theme_.panel_shown : 0.0f);
     context.friends = &friends_;
     context.friends_loading = friends_loading_;
     if (friendTabs()) {
@@ -1094,13 +1098,14 @@ void Launcher::paint(bool overlay) {
     if (friends_list_ && friend_chat_.open) context.friend_chat = &friend_chat_;
     context.dashboard.focus = dashboard_tile_;
     context.dashboard.layout = dashboardLayout();
-    context.dashboard.scroll = std::min(dashboard_scroll_, context.dashboard.layout.maxScroll(dashboardHeight()));
+    dashboard_scroll_ = std::clamp(dashboard_scroll_, 0.0f, context.dashboard.layout.maxScroll(dashboardHeight()));
+    context.dashboard.scroll = dashboard_scroll_;
     context.dashboard.editing = dashboardEditing();
     context.dashboard.grabbed = dashboard_grabbed_;
     context.dashboard.edit_seconds = static_cast<float>(GetTickCount64() - dashboard_edit_at_) / 1000;
     context.dashboard.sensors = sensors_;
     context.dashboard.discord_running = discord_running_;
-    if (friends_progress_ > 0.003f || friends_open_) {
+    if (friends_progress_ > 0.003f || friends_open_ || theme_panel_preview) {
         const auto local = local_time_();
         context.dashboard.time = drawer_clock::time(local, i18n::localeName());
         context.dashboard.date = drawer_clock::date(local, i18n::localeName());
@@ -1197,6 +1202,7 @@ void Launcher::paint(bool overlay) {
             // HID battery reports may arrive just after the connection census. This only reads
             // cached Raw Input samples, so a toast never waits on device I/O in the paint loop.
             controller_input_.enrich(connected_pads_);
+            launcher_state::handheldPad(connected_pads_, settings_.handheld_mode);
             const auto pad = std::find_if(connected_pads_.begin(), connected_pads_.end(), [&](const auto& item) { return item.id == notice.device_id; });
             if (pad != connected_pads_.end()) notice.battery = pad->battery;
         }

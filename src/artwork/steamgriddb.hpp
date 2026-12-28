@@ -10,6 +10,7 @@ struct GridAsset {
     int width = 0, height = 0;
     std::wstring preview; // A video wallpaper's or boot video's moving preview, played before it is chosen.
     bool animated = false; // SteamGridDB's animated grid or hero: `url` is an animated WebP (animated_image.hpp).
+    uint64_t workshop_id = 0;
     bool current = false;  // Zmień grafikę: the art in use shown first (no `url`: nothing to download or apply).
 };
 // "Zmień grafikę" galleries: SteamGridDB, or for emulated shortcuts the media ScreenScraper
@@ -19,7 +20,7 @@ struct GridAsset {
 // Wallpaper Engine video subscriptions); steamdeckrepo: startup/suspend animations (boot_video_sources.hpp).
 enum class ArtworkProvider { steamgriddb, screenscraper, esde, steam, gog, xbox, nintendo, gametdb, titledb, thegamesdb, wikimedia,
                              wallhaven, danbooru, motionbgs, steam_backgrounds, wallpaper_engine, steamdeckrepo,
-                             local }; // local: the files the player added from disk (Zmień grafikę → Z dysku…)
+                             local, workshop }; // local: the files the player added from disk (Zmień grafikę → Z dysku…)
 struct GridPage {
     std::vector<GridAsset> assets;
     GridSource source;

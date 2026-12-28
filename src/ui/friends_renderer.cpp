@@ -35,7 +35,7 @@ void Renderer::drawDrawerGround(float x, float width, float progress) {
         target_->FillRectangle(D2D1::RectF(pane, 0, viewport_.width, height), solid_.Get());
         brush(palette::gray(1, 0.08f));
         target_->FillRectangle(D2D1::RectF(pane, 0, pane + 1, height), solid_.Get());
-    } else if (flipped()) {
+    } else if (flipped() && !context_->theme_scene) {
         // The light one: a white pane with an edge of its own; a fade would run into the white page.
         const float edge = std::min(1.0f, progress * 1.4f);
         { const OwnColours own(*this); brush(D2D1::ColorF(0.05f, 0.06f, 0.08f, 0.16f * progress)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), solid_.Get()); }
@@ -52,7 +52,7 @@ void Renderer::drawDrawerGround(float x, float width, float progress) {
         const float edge = viewport_.width - width;
         friends_backdrop_->SetStartPoint(D2D1::Point2F(edge - viewport_.width * drawer_style_.fade_fraction, 0));
         friends_backdrop_->SetEndPoint(D2D1::Point2F(edge, 0));
-        friends_backdrop_->SetOpacity(progress * drawer_style_.opacity * (frosted ? 1.0f - 0.3f * glass_level_ : 1.0f));
+        friends_backdrop_->SetOpacity(progress * drawer_style_.opacity * (frosted ? 1.0f - 0.3f * (theme_main_target_ ? std::max(0.65f, glass_level_) : glass_level_) : 1.0f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), friends_backdrop_.Get());
     }
 }

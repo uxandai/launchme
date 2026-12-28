@@ -1,8 +1,11 @@
 // First-run walkthrough (src/app/tour.cpp): each step opens its real panel, the tour takes the
 // input meant for the home screen, the last step picks the layout, finishing stores tour_done
-// and Settings → Wygląd → Przewodnik runs it again. Captures: tour-*.png.
+// and Settings / System / Help → Przewodnik runs it again. Captures: tour-*.png.
 int LauncherUiTest::tour(HWND window) {
-    Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
+    Launcher app;
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.panel_combined = app.settings_.quick_bar_fold = false;
+    app.hwnd_ = window; app.execute_ = fakeExecute;
     app.foreground_ = [](HWND) { return true; };
     app.read_sensors_ = [] { return sensors::Reading{true, 48, 61}; };
     app.discord_.running = [](const std::filesystem::path&) { return false; };
@@ -107,10 +110,11 @@ int LauncherUiTest::tour(HWND window) {
     if (!loadAppSettings().tour_done) return 2432;
     settle();
     if (app.tour_.alpha != 0) return 2433;
-    // Settings → Wygląd: the last row resets the state and starts the walkthrough over the home screen.
+    // Settings / System / Help: the walkthrough action resets the state and starts the walkthrough over the home screen.
     app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); // "Pomoc": the walkthrough, then Discord, last.
     app.buildSettingsRows();
+    app.openSettingsPage(settings_ui::Page::system_help);
     const auto tour_it = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
                                       [](const auto& row) { return row.id == settings_ui::Id::tour; });
     if (tour_it == app.settings_rows_.end() || tour_it->control != settings_ui::Control::action) return 2434;

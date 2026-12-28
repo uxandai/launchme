@@ -391,9 +391,9 @@ void Renderer::glassRim(ID2D1Geometry* shape, float strength, D2D1_COLOR_F light
 }
 
 bool Renderer::frostPane(D2D1_RECT_F pane, float opacity) {
-    if (desktop_style_ || glass_level_ <= 0.01f || pane.right - pane.left < 2 || opacity <= 0.004f) return false;
+    if (desktop_style_ || (!theme_main_target_ && glass_level_ <= 0.01f) || pane.right - pane.left < 2 || opacity <= 0.004f) return false;
     ComPtr<ID2D1RectangleGeometry> shape;
-    if (FAILED(factory_->CreateRectangleGeometry(pane, shape.GetAddressOf())) || !frostCapture(shape.Get(), glassBlur(24))) return false;
+    if (FAILED(factory_->CreateRectangleGeometry(pane, shape.GetAddressOf())) || !frostCapture(shape.Get(), (theme_main_target_ ? std::max(36.0f, glassBlur(48.0f)) : glassBlur(24.0f)))) return false;
     frostDraw(shape.Get(), opacity);
     // The drawer's open edge lit as the glass panels' rims: brighter at the top, fading down.
     if (pane.right < viewport_.width - 1 && pane.bottom - pane.top > 8) {
@@ -520,6 +520,16 @@ D2D1_COLOR_F Renderer::drawButton(D2D1_RECT_F r, float focus, float alpha, bool 
     }
     if (focus < 0.999f) drawButtonGlass(r, alpha, frosted, smoothHover(place ^ 0x40BE7ull, hovered), enabled);
     drawButtonFocus(r, focus * alpha * (enabled ? 1.0f : 0.55f));
+    if (enabled && (hovered || target) && context_ && context_->press_seconds >= 0 && context_->press_seconds < .16f) {
+        const float t = context_->press_seconds / .16f;
+        const float pulse = alpha * (1 - t) * (1 - t);
+        const auto shape = desktop_style_ ? corners::rect(r, 8, 8) : pill(r);
+        brush(uiAccent(.30f * pulse));
+        target_->FillRoundedRectangle(shape, solid_.Get());
+        brush(D2D1::ColorF(1, 1, 1, .54f * pulse));
+        target_->DrawRoundedRectangle(shape, solid_.Get(), 2.f);
+        ui_animating_ = true;
+    }
     return buttonInk(focus, enabled, alpha);
 }
 

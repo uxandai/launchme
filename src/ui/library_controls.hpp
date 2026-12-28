@@ -73,9 +73,13 @@ struct Layout {
     static constexpr float toggle_gap = 12, filters_width = 300, column_width = 300, column_gap = 12, heading_height = 42;
     // The longer column ends above the hints at the bottom of the lowest screen (900 high).
     static constexpr float row_step = std::min(53.0f, (900.0f - 90 - 74 - 16 - heading_height - toggle_gap) / filter_column_count);
-    settings_ui::Rect views() const { return {width - 64 - 46, 32, width - 64, 78}; }
-    settings_ui::Rect search() const { const auto v = views(); return {v.left - 12 - 46, 32, v.left - 12, 78}; }
-    settings_ui::Rect filters() const { const auto s = search(); return {s.left - 12 - library_tabs::filtersWidth(width), 32, s.left - 12, 78}; }
+    settings_ui::Rect views() const { return {width - 48 - 46, 32, width - 48, 78}; }
+    settings_ui::Rect search() const { const auto v = views(); return {v.left - 46, 32, v.left, 78}; }
+    settings_ui::Rect filters() const { const auto s = search(); return {s.left - library_tabs::filtersWidth(width), 32, s.left, 78}; }
+    settings_ui::Rect toolbar(bool with_search) const {
+        const auto f = filters();
+        return with_search ? settings_ui::Rect{f.left, f.top, views().right, f.bottom} : f;
+    }
     settings_ui::Rect back() const { return {16, 35, 52, 71}; }
     settings_ui::Rect button(int index) const { return index == back_button ? back() : index == search_button ? search() : index == views_button ? views() : filters(); }
     // The search field unfolds into the free line under the top bar.

@@ -143,7 +143,7 @@ void Renderer::drawDashboard(float x) {
             const float cy = (r.top + r.bottom) / 2;
             const bool toggle = extra.source != dashboard::quick_customize;
             const std::wstring label = extra.source == dashboard::quick_installed ? tr(L"Pokaż niezainstalowane") :
-                                       extra.source == dashboard::quick_hidden ? tr(L"Pokaż ukryte gry") : tr(L"Dostosuj wygląd");
+                                       extra.source == dashboard::quick_hidden ? tr(L"Pokaż ukryte gry") : tr(L"Interfejs");
             textLine(label, r.left + 18, cy, r.right - r.left - 100, friend_status_font_.Get(), gray(focused ? 0.99f : 0.9f));
             if (toggle) {
                 // The settings' own switch: accent track with a dark knob when on, dark track with a light knob off.

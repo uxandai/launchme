@@ -8,6 +8,9 @@ int LauncherUiTest::pcSettings(HWND window) {
     auto epic_service = std::make_unique<FakeEpic>(); auto* epic = epic_service.get(); app.epic_service_ = std::move(epic_service);
     auto steam = std::make_unique<LibraryMessage>(); steam->account = 1; steam->games = {Game{620, L"Portal 2"}};
     app.onLibrary(std::move(steam));
+    // Keep every platform in the enabled section for the ordering and cog checks.
+    app.settings_.enabled_pc_sources.insert(sourceSlug(GameSource::drmfree));
+    app.settings_.enabled_pc_sources.insert(sourceSlug(GameSource::app));
     for (const auto source : pc_sources) {
         Game game; game.kind = GameKind::store; game.source = source; game.source_id = "fixture"; game.name = L"Local game";
         app.store_library_.push_back(game); app.settings_.enabled_pc_sources.insert(sourceSlug(source));
@@ -62,11 +65,11 @@ int LauncherUiTest::pcSettings(HWND window) {
     app.settingsClick((cog.left + cog.right) * 0.5f, (cog.top + cog.bottom) * 0.5f);
     if (app.settings_state_.platform() != GameSource::gog) return 2002;
 #ifdef __APPLE__
-    constexpr size_t gog_rows = 6; // No Galaxy overlay: its helper is a Linux library.
+    constexpr size_t gog_rows = 7; // No Galaxy overlay: its helper is a Linux library.
 #else
-    constexpr size_t gog_rows = 7;
+    constexpr size_t gog_rows = 8;
 #endif
-    if (app.settings_rows_.size() != gog_rows) return 2025;
+    if (app.settings_rows_.size() != gog_rows || app.settings_rows_[3].id != Id::store_install_folder) return 2025;
     if (!gog->commands.empty() || dispatched.size() != dispatched_before) return 2026;
     for (const auto& row : app.settings_rows_) if (row.source != GameSource::gog || row.title.find(L"GOG") != row.title.npos) return 2003;
     // Osiągnięcia bez Galaxy (comet): on by default, a plain switch.
@@ -91,7 +94,7 @@ int LauncherUiTest::pcSettings(HWND window) {
     // Signed out: the account helper, Konto, Biblioteka, the (locked) own install, excluded games, the Xbox app.
     // Elsewhere than on Windows there is no Xbox app: the helper installs, so neither the switch nor the client shows.
     const bool xbox_app = hostGameSystem() == GameSystem::windows;
-    if (app.settings_state_.platform() != GameSource::xbox || app.settings_rows_.size() != (xbox_app ? 6 : 4) || app.settings_rows_[0].id != Id::xbox_helper ||
+    if (app.settings_state_.platform() != GameSource::xbox || app.settings_rows_.size() != (xbox_app ? 7 : 5) || app.settings_rows_[0].id != Id::xbox_helper ||
         select(Id::pc_client) != xbox_app) return 2010;
     if (!capture(L"pc-settings-xbox.png")) return 2011;
     if (xbox_app) {

@@ -213,6 +213,8 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::suspend: return tr(L"Wstrzymaj");
         case context_menu::Item::plugin: return L"";
         case context_menu::Item::details: return tr(L"Szczegóły");
+        case context_menu::Item::crop_cover: return tr(L"Kadruj okładkę");
+        case context_menu::Item::find_covers: return tr(L"Szukaj okładek");
         case context_menu::Item::artwork: return tr(L"Zmień grafikę");
         case context_menu::Item::retry: return tr(L"Pobierz grafiki ponownie");
         case context_menu::Item::close: return tr(L"Zamknij grę");
@@ -242,8 +244,8 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::studio_hide: return tr(L"Ukryj");
         case context_menu::Item::more: return tr(L"Więcej opcji");
         case context_menu::Item::group_data: return tr(L"Dane i grafika");
-        case context_menu::Item::group_options: return tr(L"Opcje gry");
-        case context_menu::Item::group_more: return tr(L"Więcej");
+        case context_menu::Item::group_options: return tr(L"Dodatki i narzędzia");
+        case context_menu::Item::group_more: return tr(L"Widoczność gry");
         }
         return L"";
     };

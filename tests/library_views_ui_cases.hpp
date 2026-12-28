@@ -10,7 +10,7 @@
 #include <set>
 
 int LauncherUiTest::libraryViews(HWND window) {
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false;
     app.settings_.menu_dialog = false; // The anchored menu's geometry is checked here (the dialog has its own cases).
     app.settings_.launch_animation = false; // Cancelled synthetic launches must not leave the cosmetic overlay running.
     app.settings_.accept_action = AppSettings::AcceptAction::launch; // Picking a card launches here; Szczegóły is checked on its own below.
@@ -1488,6 +1488,8 @@ int LauncherUiTest::libraryStateRecovery(HWND window) {
 
 int LauncherUiTest::categoryRail(HWND window) {
     Launcher app;
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.quick_bar_fold = app.settings_.panel_combined = false;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     if (!app.renderer_.initialize(window)) return 1600;
     const auto capture = [&](const wchar_t* name) {
@@ -1597,7 +1599,7 @@ int LauncherUiTest::categoryRail(HWND window) {
         rail().first() == 0 || rail().hit(x, rail().rowTop(app.category_) + 34) != static_cast<int>(app.category_)) return 1623;
     if (!capture(L"home-categories-scrolled.png")) return 1624;
     app.showCategory(0); app.changeCategory(-1);
-    if (!app.quick_open_) return 1625;
+    if (!app.quick_open_) return 32625;
     app.closeQuick();
     app.private_category_.games.push_back(app.public_library_.front()); app.togglePrivateCategory();
     // Ctrl+H: the hidden and private games become one more category at the bottom, focused.
@@ -1615,6 +1617,9 @@ int LauncherUiTest::categoryRail(HWND window) {
 
 int LauncherUiTest::flix(HWND window) {
     Launcher app;
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.settings_.quick_bar_fold = app.settings_.panel_combined = false;
+    app.settings_.music_tile = true;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     if (!app.renderer_.initialize(window)) return 950;
     const auto capture = [&](const wchar_t* name) {

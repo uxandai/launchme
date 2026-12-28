@@ -947,7 +947,7 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); if (profiles_.sign_in.pin) signInPadKey(profiles_.sign_in.key); else signInChoose(); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); signInKey(VK_ESCAPE, false); }
         else if (pressed(XINPUT_GAMEPAD_X) && profiles_.sign_in.pin) { noteUserInput(); signInKey(VK_BACK, false); }
-        else if (pressed(XINPUT_GAMEPAD_START) && profiles_.sign_in.pin) { noteUserInput(); signInTry(); }
+        else if (pressed(XINPUT_GAMEPAD_START) && profiles_.sign_in.pin && !signInLength()) { noteUserInput(); signInTry(); }
         break;
     case Modal::tour:
         // Walkthrough: D-pad/stick move between its buttons or layout tiles, A confirms, B goes back.

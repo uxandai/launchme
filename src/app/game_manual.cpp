@@ -18,8 +18,11 @@ namespace {
 bool emulated(const Game& game) { return game.kind == GameKind::nonsteam && game.app_id && !game.platform.empty() && game.platform != L"PC"; }
 }
 
-void Launcher::requestCaseExtras(const Game& game) {
+void Launcher::requestCaseExtras(const Game& source) {
+    auto game = source;
     const auto key = gameKey(game);
+    if (const auto it = library_state_.display_platform.find(key); it != library_state_.display_platform.end())
+        game.display_platform = it->second;
     if (case_extras_key_ == key) return; // Asked already (the answers stay with the renderer and case_manuals_).
     case_extras_key_ = key;
     const uint32_t generation = ++case_extras_generation_;

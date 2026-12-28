@@ -352,17 +352,18 @@ void Renderer::drawPanelScene(int option, D2D1_RECT_F picture, float time, float
         sceneHome(0, 0);
         sceneBox(0, 0, 480, 270, 0, sceneTone(0, 0.45f * panel_in));
         const float w = option ? 206.0f : 170.0f, x = 480 - (w + 10) * panel_in, inside = option ? w - 42 : w;
+        const float content_x = option ? x + 42 : x;
         sceneGlass(x, 10, w, 250, 16, 0.97f);
-        sceneBar(x + 14, 26, 62, 0.94f, 16);
-        sceneSlab(x + 12, 56, inside - 24, 62, 10, 1);
+        sceneBar(content_x + 14, 26, 62, 0.94f, 16);
+        sceneSlab(content_x + 12, 56, inside - 24, 62, 10, 1);
         for (int k = 0; k < 4; ++k) {
             const float half = (inside - 32) * 0.5f;
-            sceneBox(x + 12 + static_cast<float>(k % 2) * (half + 8), 126 + static_cast<float>(k / 2) * 63, half, 55, 9, sceneInk(0.13f));
+            sceneBox(content_x + 12 + static_cast<float>(k % 2) * (half + 8), 126 + static_cast<float>(k / 2) * 63, half, 55, 9, sceneInk(0.13f));
         }
-        if (option) { // Its rail: the lit section steps down.
-            sceneBox(x + w - 40, 22, 1, 226, 0, sceneInk(0.16f));
+        if (option) { // Its rail on the left: the lit section steps down.
+            sceneBox(x + 40, 22, 1, 226, 0, sceneInk(0.16f));
             const int lit = moving ? static_cast<int>(loop / 0.9f) % 5 : 0;
-            for (int k = 0; k < 5; ++k) sceneDot(x + w - 20, 40 + static_cast<float>(k) * 47, k == lit ? 13.0f : 9.0f, 0, k == lit ? 0.95f : 0.28f);
+            for (int k = 0; k < 5; ++k) sceneDot(x + 20, 40 + static_cast<float>(k) * 47, k == lit ? 13.0f : 9.0f, 0, k == lit ? 0.95f : 0.28f);
         } else { // The bottom bar: round buttons in a pill.
             const float y = 270 - 54 * bar_in;
             sceneGlass(46, y, 222, 44, 22, 0.97f);

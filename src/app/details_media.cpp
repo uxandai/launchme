@@ -125,7 +125,12 @@ bool Launcher::detailsMediaBack() {
         details_text_view_ = false; details_card_modal_ = 0; psfive_modal_scroll_ = 0;
         audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
     }
-    if (!detailsMediaFocused()) return false;
+    const bool on_card = [&] {
+        const auto all = detailsLayout().items(detailsActions());
+        const auto* item = detailsLayout().find(all, detail_action_);
+        return item && item->card();
+    }();
+    if (!detailsMediaFocused() && !(on_card && details_scroll_ > 1.0f)) return false;
     const auto row = detailsLayout().buttons(detailsActions());
     detail_action_ = std::any_of(row.begin(), row.end(), [&](const details_layout::Item& item) { return item.action == detail_column_; }) ? detail_column_ : 0;
     audio_.navigate();
@@ -142,7 +147,10 @@ bool Launcher::detailsMediaWheel(int amount) {
         if (std::abs(next - psfive_modal_scroll_) >= 0.5f) { psfive_modal_scroll_ = next; InvalidateRect(hwnd_, nullptr, FALSE); }
         return true;
     }
-    if (!detailsMediaReady()) return false;
+    if (!detailsMediaReady()) {
+        detailsMove(0, amount < 0 ? -1 : 1);
+        return true;
+    }
     details_layout::Actions actions;
     detailsMediaActions(actions);
     if (!actions.shots && !actions.similar) return false;
@@ -165,33 +173,38 @@ void Launcher::bindSimilarCovers(bool& needs_paint) {
 }
 
 void Launcher::tickDetailsMedia(float dt, bool& needs_paint) {
-    if (!detailsMedia()) {
-        if (screen_ != ScreenMode::details) {
-            details_scroll_ = 0;
-            details_text_view_ = false;
-            details_card_modal_ = 0;
-            detail_hover_ = -3;
-            if (psfive_shot_view_ && !psfiveDetailsShown()) psfive_shot_view_ = false;
-        }
+    if (screen_ != ScreenMode::details || cards_.empty()) {
+        details_scroll_ = 0;
+        details_text_view_ = false;
+        details_card_modal_ = 0;
+        detail_hover_ = -3;
+        if (psfive_shot_view_ && !psfiveDetailsShown()) psfive_shot_view_ = false;
         return;
     }
-    if (gameKey(cards_[0].game) != psfive_details_key_) psfiveLoadDetails(cards_[0].game);
+    const bool has_media = detailsMedia();
+    if (has_media && gameKey(cards_[0].game) != psfive_details_key_) psfiveLoadDetails(cards_[0].game);
     const auto view = detailsView();
     const details_layout::Layout layout{view.width, view.height};
     const auto actions = detailsActions();
+    const auto all = layout.items(actions);
+    const auto* focused_item = layout.find(all, detail_action_);
     // A focus gone with the strips (another game's, fewer pictures): the primary button.
-    if (detailsMediaFocused() && !layout.find(layout.items(actions), detail_action_)) detail_action_ = 0;
+    if (detailsMediaFocused() && !focused_item) { detail_action_ = 0; focused_item = layout.find(all, 0); }
     const auto ease = [&](float& value, float wanted, float rate) {
         const float before = value;
         if (std::abs(wanted - value) > 0.3f) { value += (wanted - value) * (1.0f - std::exp(-dt * rate)); needs_paint = true; }
         else value = wanted;
         return value - before;
     };
-    const float scroll_moved = ease(details_scroll_, detailsMediaFocused() ? layout.mediaScroll(actions, details_layout::similarAction(detail_action_)) : 0.0f, 9.0f);
+    const float wanted_scroll = detailsMediaFocused() ? layout.mediaScroll(actions, details_layout::similarAction(detail_action_))
+                              : (focused_item && focused_item->card()) ? layout.cardsScroll()
+                              : 0.0f;
+    const float scroll_moved = ease(details_scroll_, wanted_scroll, 9.0f);
     if (details_glide_.valid && std::abs(scroll_moved) > 0.001f) {
         details_glide_.box.top.value -= scroll_moved;
         details_glide_.box.bottom.value -= scroll_moved;
     }
+    if (!has_media) return;
     if (!desktop_mode_) {
         const float shot_step = details_layout::Layout::shot_width + details_layout::Layout::strip_gap;
         const float similar_step = details_layout::Layout::similar_size + details_layout::Layout::strip_gap;

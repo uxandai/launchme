@@ -87,7 +87,13 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         case C::branches: return ok(R"({"branches":["public","beta"]})");
         case C::libraries: return ok(R"({"libraries":[{"path":"\\\\?\\D:\\SteamLibrary","free_bytes":900000000000}]})");
         case C::stop: return fake->stop_failure ? aurelia::Reply{false, false, {}, L"Fixture refused"} : ok(R"({"app_id":902,"status":"stopped","forced":true})");
-        case C::workshop_browse: return ok(R"({"items":[{"id":12345678901234567,"title":"Moonlit paths"}]})");
+        case C::workshop_browse:
+            if (r.app == 431960) return ok(R"({"next_cursor":"next","items":[
+                {"id":12345678901234567,"app_id":431960,"title":"Moon","tags":["Video","Everyone"]},
+                {"id":2,"app_id":431960,"tags":["Scene","Everyone"]},
+                {"id":3,"app_id":431960,"tags":["Video","Mature"]},
+                {"id":4,"app_id":902,"tags":["Video","Everyone"]}]})");
+            return ok(R"({"items":[{"id":12345678901234567,"title":"Moonlit paths"}]})");
         case C::friends:
             if (fake->bare_friends) return ok(R"([{"steam_id":76561198000000002,"persona_name":null,"persona_state":null},{"steam_id":76561198000000004,"persona_name":null,"persona_state":null}])");
             return ok(R"([{"steam_id":76561198000000002,"persona_name":"Luna","persona_state":1,"game_name":"The Moonlit Archive"}])");
@@ -240,6 +246,25 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         fake->qr_approve = false;
     }
     app.aurelia_active_ = app.aurelia_authenticated_ = true; app.aurelia_account_ = app.account_;
+    {
+        app.openWallpaperBrowser();
+        app.showArtworkCategory(1);
+        auto& wall = app.artwork_state_;
+        if (wall.choices.back() != ArtworkProvider::workshop) return 27004;
+        wall.query = L"Moon";
+        app.chooseArtworkProvider(static_cast<int>(wall.choices.size()) - 1);
+        if (!wait([&] { return !wall.loading; }) || wall.assets.size() != 1 ||
+            wall.assets.front().workshop_id != 12345678901234567ULL || !wall.more) return 27005;
+        const auto calls = fake->count(C::workshop_subscribe);
+        wall.gallery = true;
+        app.artworkAccept();
+        if (!app.whats_new_.open || fake->count(C::workshop_subscribe) != calls) return 27006;
+        app.closeWhatsNew();
+        app.artworkPage(1);
+        if (!wait([&] { return !wall.loading; }) || fake->last(C::workshop_browse).workshop_cursor != L"next" ||
+            wall.more || fake->count(C::workshop_subscribe) != calls) return 27007;
+        app.closeArtworkBrowser();
+    }
     { // Not in Details' "…" any more: Opcje uruchamiania holds the choice.
         app.openDetails(game);
         const bool offered = app.screen_ != ScreenMode::details || app.menuRows().aurelia;

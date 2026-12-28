@@ -11,7 +11,7 @@ namespace context_menu {
 // Display order; hidden rows are skipped and the remaining ones shift up.
 // Experimental quick resume: "suspend" for a running game; while a game runs or
 // is suspended, "close" takes the place of "retry". Plugin rows follow the primary actions.
-// The crop editor opens from "Zmień grafikę" (the artwork browser's "Kadruj").
+// The crop editor also opens from "Zmień grafikę" (the artwork browser's "Kadruj").
 // "launch": Details' "…" → Opcje uruchamiania (a game's file, options and folder; Steam: its options).
 // "merge": Połącz z inną grą… (Launcher::openMergeDialog): one tile with Zmień wersję, whatever the titles. The
 // player's own title and details live in Właściwości gry → Ogólne ("launch").
@@ -28,9 +28,9 @@ namespace context_menu {
 // "update": Aktualizuj, a newer build of a game Launchme installed (Xbox, Epic, GOG, Amazon, itch.io, Battle.net) or a Steam update held back (Launcher::gameUpdateAvailable),
 // right after the play rows in every menu.
 // "manual": Instrukcja, the game's own manual, once one has been found.
-// "group_*": Dane i grafika, Opcje gry, Więcej: the long menu's rows behind three (Rows::submenus), as on the desktop;
+// "group_*": Dane i grafika, Dodatki i narzędzia, Widoczność gry: the long menu's rows behind three (Rows::submenus), as on the desktop;
 // a group of one row stands in the menu itself.
-enum class Item { primary, suspend, plugin, details, artwork, retry, close, folder, hide, steam_private, exclude, uninstall, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify,
+enum class Item { primary, suspend, plugin, details, artwork, crop_cover, find_covers, retry, close, folder, hide, steam_private, exclude, uninstall, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify,
                   studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves, manual, extras,
                   group_data, group_options, group_more };
 struct Rows {
@@ -71,24 +71,24 @@ constexpr auto order(Rows options) {
     using enum Item;
     if (options.submenus) return options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, launch, favorite, collections, versions,
-                   artwork, retry, merge, identify, group_data, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
+                   artwork, crop_cover, find_covers, retry, merge, identify, group_data, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
                    forget_recent, hide, steam_private, exclude, group_more, uninstall, remove, more} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, launch, favorite, collections, versions,
-                   artwork, retry, merge, identify, group_data, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
+                   artwork, crop_cover, find_covers, retry, merge, identify, group_data, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
                    forget_recent, hide, steam_private, exclude, group_more, uninstall, remove, more};
     return options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual, extras,
+                   plugin, artwork, crop_cover, find_covers, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual, extras,
                    group_data, group_options, group_more} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual, extras,
+                   plugin, artwork, crop_cover, find_covers, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual, extras,
                    group_data, group_options, group_more};
 }
 // The group a row belongs to, or the group a group's own row opens; -1: neither.
 constexpr int submenu(Item entry) {
     switch (entry) {
-    case Item::artwork: case Item::retry: case Item::merge: case Item::identify: return 0;
-    case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: case Item::saves: case Item::shortcuts: case Item::folder: case Item::manual: case Item::plugin: return 1;
+    case Item::artwork: case Item::crop_cover: case Item::find_covers: case Item::retry: case Item::merge: case Item::identify: return 0;
+    case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: case Item::shortcuts: case Item::manual: case Item::plugin: return 1;
     case Item::forget_recent: case Item::hide: case Item::steam_private: case Item::exclude: return 2;
     default: return -1;
     }
@@ -126,9 +126,9 @@ constexpr bool offered(Item entry, Rows options) {
     if (options.launch && (entry == Item::retry || entry == Item::shortcuts || (entry == Item::identify && options.identified))) return false;
     if (options.detail_options || options.full) return (entry == Item::aurelia && options.aurelia) || (entry == Item::identify && options.identify) ||
         (entry == Item::steam_account && options.steam_account) ||
-        (entry == Item::plugin && options.plugins > 0) || entry == Item::artwork || (entry == Item::retry && options.detail_options && options.metadata) ||
+        (entry == Item::plugin && options.plugins > 0) || entry == Item::artwork || ((entry == Item::crop_cover || entry == Item::find_covers) && options.metadata && !options.app) || (entry == Item::retry && options.detail_options && options.metadata) ||
         (entry == Item::launch && options.launch) ||
-        (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) || (entry == Item::saves && options.detail_options && options.saves) ||
+        (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) || (entry == Item::saves && options.saves) ||
         (entry == Item::merge && options.merge) || (entry == Item::folder && options.folder) ||
         (entry == Item::hide && options.hide) || (entry == Item::steam_private && options.steam_private) || (entry == Item::exclude && options.exclude) || (entry == Item::uninstall && options.uninstall) ||
         (entry == Item::remove && options.remove);
@@ -191,7 +191,7 @@ constexpr int group(Item entry) {
     switch (entry) {
     case Item::group_data: case Item::group_options: case Item::group_more: return 6;
     case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: return 1;
-    case Item::artwork: case Item::merge: case Item::identify: case Item::retry: return 2;
+    case Item::crop_cover: case Item::find_covers: case Item::artwork: case Item::merge: case Item::identify: case Item::retry: return 2;
     case Item::folder: case Item::shortcuts: case Item::saves: case Item::manual: case Item::plugin: return 3;
     case Item::hide: case Item::steam_private: case Item::exclude: case Item::uninstall: case Item::remove: return 4;
     case Item::studio_earlier: case Item::studio_later: case Item::studio_hide: return 5;
@@ -223,7 +223,7 @@ inline float width(const GameCard& card) { return card.width(); }
 // XMB tiles, Flix rows and list rows sit near the top edge or are small, so the menu opens
 // beside the card instead of above it (on its left when the right side has no room).
 inline float width(const GameCard& card, bool beside) {
-    return beside ? std::clamp(card.size * 2.0f, 320.0f, 360.0f) : std::max(width(card), 320.0f);
+    return beside ? std::clamp(card.size * 2.0f, 320.0f, 360.0f) : std::clamp(width(card), 320.0f, 380.0f);
 }
 inline float left(const GameCard& card, bool beside, float view_width = 1e9f) {
     if (!beside) return std::clamp(left(card), 8.0f, std::max(8.0f, view_width - width(card, false) - 8.0f));

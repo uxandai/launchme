@@ -144,6 +144,11 @@ std::string settingsText(const AppSettings& settings) {
            << "multimc_path=" << text_encoding::utf8Lenient(settings.multimc_path.wstring()) << '\n'
            << "openbnet_enabled=" << settings.openbnet_enabled << '\n'
            << "openbnet_folder=" << text_encoding::utf8Lenient(settings.openbnet_folder.wstring()) << '\n'
+           << "gog_install_folder=" << text_encoding::utf8Lenient(settings.gog_install_folder.wstring()) << '\n'
+           << "epic_install_folder=" << text_encoding::utf8Lenient(settings.epic_install_folder.wstring()) << '\n'
+           << "amazon_install_folder=" << text_encoding::utf8Lenient(settings.amazon_install_folder.wstring()) << '\n'
+           << "xbox_install_folder=" << text_encoding::utf8Lenient(settings.xbox_install_folder.wstring()) << '\n'
+           << "itch_install_folder=" << text_encoding::utf8Lenient(settings.itch_install_folder.wstring()) << '\n'
            << "music_file=" << text_encoding::utf8Lenient(settings.music_file) << '\n'
            << "boot_file=" << text_encoding::utf8Lenient(settings.boot_file) << '\n'
            << "ui_sound_pack=" << text_encoding::utf8Lenient(settings.ui_sound_pack) << '\n'
@@ -228,6 +233,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "panel_icons_left=" << settings.panel_icons_left << '\n';
     output << "settings_icons_top=" << settings.settings_icons_top << '\n';
     output << "box_scans=" << settings.box_scans << '\n';
+    output << "hint_colors=" << settings.hint_colors << '\n';
     output << "hints_clean=" << settings.hints_clean << '\n';
     output << "strips_slanted=" << settings.strips_slanted << '\n';
     {
@@ -417,7 +423,6 @@ std::string settingsText(const AppSettings& settings) {
     output << "show_battery=" << settings.show_battery << '\n';
     output << "show_wifi=" << settings.show_wifi << '\n';
     output << "home_top=" << (settings.home_top == AppSettings::HomeTop::tabs ? "tabs" : settings.home_top == AppSettings::HomeTop::hidden ? "hidden" : "categories") << '\n';
-    output << "settings_basic=" << settings.settings_basic << '\n';
     output << "home_inside=" << settings.home_inside << '\n';
     output << "phone=" << settings.phone << '\n';
     output << "phone_remote=" << settings.phone_remote << '\n';

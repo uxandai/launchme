@@ -1,5 +1,6 @@
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "brand_icons.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -98,10 +99,8 @@ void Renderer::drawPlaceGlyph(file_browser::Icon icon, float cx, float cy, D2D1_
         line(cx - 3, cy + 4, cx + 4, cy, ink, 1.6f);
         break;
     case Icon::steam:
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 10, 10), solid_.Get(), 1.8f);
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 3, cy - 2), 3.5f, 3.5f), solid_.Get(), 1.6f);
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 4, cy + 4), 2.2f, 2.2f), solid_.Get());
-        line(cx - 4, cy + 4, cx + 1, cy, ink, 1.6f);
+        if (!desktopBrand(brand_icons::sourceKey(GameSource::steam), cx, cy, 22, ink))
+            drawFileGlyph(file_browser::Kind::folder, cx, cy, ink);
         break;
     case Icon::folder: drawFileGlyph(file_browser::Kind::folder, cx, cy, ink); break;
     }

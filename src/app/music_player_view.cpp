@@ -1,3 +1,4 @@
+#include "../ui/snitch_layout.hpp"
 // Soundtrack artwork, visible catalog rows and shared playback controls.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
@@ -344,7 +345,8 @@ void Launcher::musicFillPopup(music_ui::PopupView& out) const {
     if (!out.open) return;
     const auto view = renderer_.viewport();
     const bool glass = overlayGlass() && !desktop_mode_;
-    out.anchor_x = quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask(), glass);
+    out.anchor_x = snitchActive() ? snitch_layout::dockX(view.width, quick_selected_, quick_menu::store_slots, settings_.screenshots_bar, quickBarMask()) :
+        quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask(), glass);
     out.bottom_y = device_popup::bottom(view.height, quick_progress_, false, glass);
     out.row = music_.popup_row;
     out.button = music_.popup_button;

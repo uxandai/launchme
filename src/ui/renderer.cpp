@@ -222,6 +222,8 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         } else if (context.launch_animation_seconds >= 0) {
             drawBackground();
             drawLaunchAnimation();
+        } else if (context.theme_studio && context.theme_studio->current() == theme_ui::Tab::audio) {
+            // The opaque audio panel has no live home preview.
         } else if (context.desktop) { drawDesktop(); captureDesktopBackdrop(); }
         else if (context.desktop_sheet && context.screen == ScreenMode::settings) drawDesktopSettings();
         else if (context.desktop_sheet && context.screen == ScreenMode::details) drawDesktopDetails();
@@ -339,16 +341,19 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             if (cache_editor && !reuse_editor && SUCCEEDED(foreground_result)) captureEditorScene();
             keepScene();
             if (theme_scene) {
-                // Dostosuj wygląd: the bar belongs to the home in the preview, not over the studio; on the Nakładka
-                // tab the Guide overlay stands there instead.
+                // Dostosuj wygląd: the bar and side panel belong to the home in the preview, not over the studio;
+                // on the Nakładka options the Guide overlay stands there instead.
                 if (context.theme_overlay > 0.003f) drawThemeOverlayPreview();
-                else if (!context.snitch) drawQuickPanel();
+                else {
+                    if (!context.snitch) drawQuickPanel();
+                    if (context.friends_progress > 0.003f) drawFriends();
+                }
                 const auto scene = endThemeScene(); if (FAILED(scene)) foreground_result = scene;
             }
             drawContextMenu();
             if (!context.snitch && !theme_scene && !context.desktop && !context.desktop_sheet) { drawQuickPanel(); drawDevicePopup(); drawMusicPopup(); } // snitch's permanent dock belongs below overlays.
             drawCategoryMenu();
-            drawFriends();
+            if (!theme_scene) drawFriends();
             drawRecomp(); // Recompy's game screen and installer.
             if (context_->emulator_setup) drawInstallCard(*context_->emulator_setup, {viewport_.width, viewport_.height, 0.26f}, modalEntrance(0x5EC2u, 0.2f), install_motion_, nullptr);
             drawGogInstall();

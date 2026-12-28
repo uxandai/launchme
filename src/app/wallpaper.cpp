@@ -110,7 +110,8 @@ void Launcher::tickWallpaper(bool& needs_paint) {
                            (!wallpaper_preview_.empty() || settingsOpen() || !renderer_.wallpaperVisible());
         player.setPaused(still);
         if (still) return;
-        const auto limit = preview && !profiles_.sign_in.open ? 640u : wallpaper_video_width; // "Kto gra?" fills the screen with it.
+        const auto limit = preview && !profiles_.sign_in.open ? 640u :
+            !preview && (artworkOpen() || glanceOpen()) ? 960u : wallpaper_video_width; // "Kto gra?" fills the screen with it.
         uint32_t width = 0, height = 0;
         if (player.device()) {
             const auto slot = preview ? Renderer::VideoSlot::preview : Renderer::VideoSlot::wallpaper;

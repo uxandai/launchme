@@ -18,12 +18,16 @@ struct View {
     std::vector<Person> people;
     std::wstring title, message, clock;
     int selected = 0, hover = -1;
+    int length = 0;
+    bool manual = true;
     bool pin = false;    // The chosen person's PIN is being typed.
     int typed = 0, key = 0, hover_key = -1;
     bool tv = false;     // The whole screen.
     bool opaque = false; // At the start: nothing of the last person's launcher shows through.
     float alpha = 1, pick = 0; // pick: 0 the row of people … 1 the PIN pad.
     float time = 0;
+    int pressed_key = -1;
+    float key_flash = 0;
     float ring_x = 0, ring_y = 0;
     bool ring_valid = false;
     std::vector<float> person_focus;
@@ -39,7 +43,7 @@ struct View {
 struct Layout {
     float width = 0, height = 0;
     int people = 1, selected = 0;
-    bool tv = false, pin = false;
+    bool tv = false, pin = false, manual = true;
 
     float disc() const { return tv ? 168.0f : 96.0f; }
     float pitch() const { return disc() + (tv ? 64.0f : 36.0f); }
@@ -90,11 +94,11 @@ struct Layout {
         return -1;
     }
     int hitKey(float x, float y) const {
-        for (int i = 0; i < key_count; ++i) if (key(i).contains(x, y)) return i;
+        for (int i = 0; i < (manual ? key_count : key_accept); ++i) if (key(i).contains(x, y)) return i;
         return -1;
     }
 };
 inline Layout layoutOf(float width, float height, const View& view) {
-    return {width, height, std::max(1, static_cast<int>(view.people.size())), view.selected, view.tv, view.pin};
+    return {width, height, std::max(1, static_cast<int>(view.people.size())), view.selected, view.tv, view.pin, view.manual};
 }
 } // namespace sign_in

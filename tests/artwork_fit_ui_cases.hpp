@@ -159,7 +159,8 @@ int LauncherUiTest::artworkFit(HWND window) {
     app.settings_state_.selected[static_cast<size_t>(app.settings_state_.category)] = row(Id::artwork_fit); app.ensureSettingVisible();
     for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
     if (!capture(L"artwork-settings-fit.png")) return 25025;
-    app.themeStudio(true); app.themeSetTab(static_cast<int>(theme_ui::Tab::wallpaper));
+    app.themeStudio(true); app.theme_.advanced[static_cast<int>(theme_ui::Tab::backdrop)] = true;
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::backdrop));
     const auto option = std::find_if(app.theme_.options.begin(), app.theme_.options.end(), [](const auto& one) { return one.id == Id::artwork_fit; });
     if (option == app.theme_.options.end() || option->cards.size() != 3) return 25026;
     app.theme_.row = static_cast<int>(option - app.theme_.options.begin());

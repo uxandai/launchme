@@ -17,6 +17,8 @@
     void onMetadata(std::unique_ptr<MetadataMessage> message);
     void rebuildUninstalledSteamGames(const std::unordered_map<uint32_t, std::wstring>& cached_names = {});
     void onStore(std::unique_ptr<StoreMessage> message);
+    void loadWorkshopWallpapers();
+    void subscribeWallpaper(const GridAsset& asset);
     void onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message);
     void onPcLibrary(std::unique_ptr<PcLibraryMessage> message);
     // A store's installation data changed (registry/manifests, startPcWatcher): one rescan.
@@ -229,11 +231,6 @@
     // tiles or Flix pills (none on Metro and XMB, where they are tiles of the layout).
     home_widgets::Placement homeWidgets() const;
     home_widgets::Spots homeWidgetSpots() const;
-    // Settings: Podstawowe / Zaawansowane (src/app/settings_mode.cpp). reveal: everything for this visit.
-    bool settings_reveal_ = false, settings_indexing_ = false;
-    bool settingsModeShown() const;
-    void settingsMode(bool basic);
-    void settingsKeepBasic();
     // "Pasek u góry" (src/app/main_tabs.cpp): the launcher's own tabs, the category beside them, the page behind Więcej.
     int main_tab_focus_ = main_tabs::no_focus, main_more_ = 0, screen_slide_dir_ = 0;
     bool homeTopFits() const;
@@ -324,7 +321,9 @@
     void themeSyncExample();
     void themeClearWallpaper();
     void themeApplyExample();
+    std::vector<theme_ui::Option> themeOptions(theme_ui::Tab tab, bool adv, bool desktop);
     void themeBuildOptions();
+    void themeLoadAudio();
     void themeEnsureVisible();
     void themeSetTab(int tab);
     void themeChooseCard(int option, int card);
@@ -615,6 +614,7 @@
     void signInChoose();
     void signInEnter(const std::string& id);
     void signInDigit(int digit);
+    int signInLength() const;
     void signInTry();
     void signInBack();
     void signInKey(WPARAM key, bool repeated);
@@ -753,6 +753,8 @@
     bool searching() const { return screen_ == ScreenMode::search || screen_ == ScreenMode::store || libraryTyping() || pluginPageTyping() || companionTyping(); }
     bool libraryTyping() const { return screen_ == ScreenMode::library && library_controls_.typing(); }
     bool pluginPageTyping() const { return screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && !friends_open_ && plugin_page_.typing(); }
+    bool pluginPageCanSearch() const { return screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && !friends_open_ && !plugin_page_.dialog && !plugin_page_.typing() && plugin_page_.hasSearch(); }
+    void openPluginPageSearch();
     // Library screen: a typed character opens its search field (so A/D do not navigate there
     // and Space does not pick a game).
     bool libraryScreen() const { return screen_ == ScreenMode::library; }

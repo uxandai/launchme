@@ -100,19 +100,9 @@ inline std::wstring shortPath(const std::filesystem::path& path) {
     if (path.empty()) return {};
     std::wstring text = path.lexically_normal().wstring();
     while (text.size() > 3 && (text.back() == L'\\' || text.back() == L'/')) text.pop_back();
-    if (text.size() <= 34) return text;
+    if (text.size() <= 42) return text;
     const wchar_t sep = std::filesystem::path::preferred_separator;
-    // C:\Users\<name>\... -> ~\...
-    if (text.size() > 10 && text[1] == L':' && text[2] == L'\\' &&
-        (text[3] == L'U' || text[3] == L'u') && (text[4] == L's' || text[4] == L'S') &&
-        (text[5] == L'e' || text[5] == L'E') && (text[6] == L'r' || text[6] == L'R') &&
-        (text[7] == L's' || text[7] == L'S') && text[8] == L'\\') {
-        if (const auto next = text.find(L'\\', 9); next != std::wstring::npos) {
-            text = L"~" + text.substr(next);
-            if (text.size() <= 38) return text;
-        }
-    }
-    // Keep root + … + last two segments.
+    // Keep root + … + last two segments (e.g. C:\…\Games\Monument Valley on Windows).
     std::vector<std::wstring> parts;
     size_t pos = 0;
     while (pos <= text.size()) {

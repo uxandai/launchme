@@ -20,6 +20,7 @@ bool video(ArtworkProvider provider);
 GridPage browse(ArtworkProvider provider, const std::wstring& query, int page, const ArtworkHttp& get = httpGet);
 // Wallpaper Engine (Video) in these Steam library folders (steamLibraryFolders): items of type "video"
 // only (scenes and web pages need Wallpaper Engine), none rated Mature, by title, 24 a page.
+std::filesystem::path workshopVideo(uint64_t id, const std::vector<std::filesystem::path>& libraries);
 GridPage wallpaperEngine(const std::wstring& query, int page, const std::vector<std::filesystem::path>& libraries);
 std::vector<uint8_t> thumbnail(const GridAsset& asset, const ArtworkHttp& get = httpGet);
 // The chosen wallpaper downloaded into `folder`: the stored file, or empty with `error` set.

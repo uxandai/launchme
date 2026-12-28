@@ -173,7 +173,13 @@ std::vector<std::wstring> arguments(const Request& r) {
     case C::branches: add({L"branches", app}); break;
     case C::set_branch: if (r.text.empty() || r.text.size() > 128) return {}; add({L"set-branch", app, L"--", r.text}); break;
     case C::move: if (!r.folder.is_absolute()) return {}; add({L"move", app, r.folder.wstring()}); break;
-    case C::workshop_browse: add({L"workshop", L"browse", app}); break;
+    case C::workshop_browse:
+        add({L"workshop", L"browse", app});
+        if (r.app == 431960 && !r.workshop_cursor.empty()) {
+            add({L"--tag", L"Video", L"--tag", L"Everyone", L"--count", L"24", L"--cursor=" + r.workshop_cursor});
+            if (!r.text.empty()) add({L"--search=" + r.text});
+        }
+        break;
     case C::workshop_status: add({L"workshop", L"status", app}); break;
     case C::workshop_install: if (!r.id) return {}; add({L"workshop", L"install", id}); break;
     case C::workshop_subscribe: if (!r.id) return {}; add({L"workshop", L"subscribe", id, L"--install"}); break;

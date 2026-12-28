@@ -76,7 +76,7 @@ void Launcher::rebuildXmb(bool keep_top, bool preserve_background) {
         std::vector<Game> collections, stores, consoles, hidden;
         // Glance and Towarzyszka (while on) right after the recent games, before "Wszystkie gry".
         std::vector<Game> widgets;
-        if (settings_.glance) { Game tile; tile.kind = GameKind::glance; tile.name = L"Glance"; widgets.push_back(std::move(tile)); }
+        if (!settings_.handheld_mode && settings_.glance) { Game tile; tile.kind = GameKind::glance; tile.name = L"Glance"; widgets.push_back(std::move(tile)); }
         if (settings_.companion) {
             Game tile;
             tile.kind = GameKind::companion;

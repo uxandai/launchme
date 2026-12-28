@@ -229,7 +229,12 @@ void Launcher::tickGameMusic() {
     // Losing focus, minimizing, launching a game, emulation intros, overlays, screensaver, or a
     // video playing WITH sound pause game music in place and keep Launchme's theme quiet so
     // returning resumes cleanly. Muted videos/trailers let game music keep playing underneath!
-    const bool silenced = IsIconic(hwnd_) || overlay_backend_.foreground() != hwnd_ ||
+    const auto foreground = overlay_backend_.foreground();
+    bool in_app = foreground == hwnd_;
+#ifdef _WIN32
+    if (!in_app && foreground) in_app = GetAncestor(foreground, GA_ROOTOWNER) == hwnd_;
+#endif
+    const bool silenced = IsIconic(hwnd_) || !in_app ||
                           pending_launch_ || launchAnimationActive() || emulationIntroActive() ||
                           screensaverActive() || gameOverlayOpen() || videoHasAudibleSound();
     if (silenced) {

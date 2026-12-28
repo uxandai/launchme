@@ -10,7 +10,7 @@
 #include "../src/ui/power_menu.hpp"
 
 int LauncherUiTest::uiRefresh(HWND window) {
-    Launcher app;
+    Launcher app; app.settings_.panel_combined = false;
     app.settings_.launch_animation = false;
     app.settings_.glance = app.settings_.companion = false; // Their icons: checked with both on below.
     app.hwnd_ = window; app.execute_ = fakeExecute;
@@ -76,6 +76,7 @@ int LauncherUiTest::uiRefresh(HWND window) {
     if (app.entrance_lead_) return 7707;
 
     // The default home's facts under the logo: shown only with the option, only for games.
+    app.settings_.shelves_hero_facts = false;
     if (app.heroFactsShown()) return 7710;
     app.settings_.shelves_hero_facts = true;
     if (!app.heroFactsShown()) return 7711;

@@ -25,6 +25,7 @@ enum class Picture {
     steam_controller, steam_deck, logitech, generic,
     steam_controller2, // 2026 / Triton: separate from the first generation; keep cache IDs stable.
     eightbitdo_zero2, // Yellow Zero 2; append new families to preserve downloaded image IDs.
+    rog_ally, rog_ally_x,
     count
 };
 struct ReportTiming {

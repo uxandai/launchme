@@ -324,6 +324,10 @@ void Launcher::back(bool escape) {
             desktopSettingsSearchClear(true);
             return;
         }
+        if (!settings_state_.editing && settings_search_return_ && settings_search_return_->destination == settingsPage()) {
+            if (const auto platform = settings_state_.platform()) cancelPlatformSignIn(*platform);
+            if (restoreSettingsSearch()) return;
+        }
         if (const auto platform = settings_state_.platform()) {
             // A sign-in in progress ends with its page; while editing, Back ends the edit first.
             const bool editing = settings_state_.editing;
@@ -457,8 +461,10 @@ void Launcher::onCharacter(wchar_t character) {
     if (friendChatOpen() && topDialog() == Modal::none) { friendChatCharacter(character); return; } // The drawer's conversation.
     if (musicPlayerOpen() && topDialog() == Modal::none && musicCharacter(character)) return;
     if (desktopActive() && desktopCharacter(character)) return; // Type-to-search in the desktop window.
-    // A store page: any letter typed anywhere on it goes into its search field.
+    // A plugin page outside the tabbed Stores screen (and without Q/E navigation): typing opens its search field.
+    // Inside Stores, F / Ctrl+F, pad X, or clicking the search button focuses search so Q/E tab switching never gets hijacked.
     if (screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && !friends_open_ && !plugin_page_.dialog && !plugin_page_.typing() &&
+        !storeTabsShown() && !settings_.qe_categories &&
         !plugin_page_.rows.empty() && plugin_page_.rows.front().input && character > L' ' && character != 127) {
         plugin_page_.search_open = true;
         plugin_page_.focus = 0;

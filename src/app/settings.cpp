@@ -43,12 +43,12 @@ void Launcher::openSettings() {
     color_editor_ = {};
     settings_page_exits_ = false;
     plugin_catalogue_.settings_return = false;
-    settings_reveal_ = false;
     platforms_all_ = false; // Biblioteka: "Więcej platform" starts closed.
     settings_state_.closeAll();
     settings_search_query_.clear();
     desktop_settings_search_focus_ = false;
     desktop_settings_search_caret_ = 0;
+    settings_search_return_.reset();
     settings_hits_.clear();
     settings_state_.options = settings_state_.editing = settings_state_.back_focused = false;
     settings_motion_.valid = false;
@@ -115,6 +115,7 @@ bool Launcher::revealSetting(Id id, const std::string& key) {
     settings_search_query_.clear();
     desktop_settings_search_focus_ = false;
     desktop_settings_search_caret_ = 0;
+    settings_search_return_.reset();
     settings_hits_.clear(); settings_motion_.valid = false;
     buildSettingsRows();
     if (focus()) return true;
@@ -170,24 +171,13 @@ void Launcher::settingsMove(int amount) {
             else settingsTopStep(0, amount);
             return;
         }
-        const bool back = settings_state_.backFocused() || settings_state_.pageBackFocused(), mode = settings_state_.modeFocused();
-        if (settings_state_.modeFocused()) { // The switch beside the heading: Down to the rows, Up to the main tabs.
-            if (amount < 0) {
-                if (mainTabsReady()) { settings_state_.mode_focused = false; mainTabFocus(mainTabIndex()); audio_.navigate(); return; }
-                navigationBoundary(); return;
-            }
-            settings_state_.enter(static_cast<int>(settings_rows_.size()));
-        } else if (amount < 0 && !settings_state_.options && !settings_state_.backFocused() && !settings_state_.pageBackFocused() &&
+        const bool back = settings_state_.backFocused() || settings_state_.pageBackFocused();
+        if (amount < 0 && !settings_state_.options && !settings_state_.backFocused() && !settings_state_.pageBackFocused() &&
                    settings_ui::nextCategory(settings_state_.category, -1) == settings_state_.category && mainTabsReady()) {
             // Up from the first category goes straight to the top tab bar in one press (Esc/B leaves Settings).
             mainTabFocus(mainTabIndex()); audio_.navigate(); return;
-        } else if (amount < 0 && settings_state_.options && row == 0 && settingsModeShown()) {
-            settings_state_.options = false;
-            settings_state_.mode_focused = true;
-            audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
-        } else
-        settings_state_.move(amount, static_cast<int>(settings_rows_.size()));
-        if (previous == settings_state_.category && row == settings_state_.row() && !mode && back == (settings_state_.backFocused() || settings_state_.pageBackFocused())) {
+        } else settings_state_.move(amount, static_cast<int>(settings_rows_.size()));
+        if (previous == settings_state_.category && row == settings_state_.row() && back == (settings_state_.backFocused() || settings_state_.pageBackFocused())) {
             if (amount < 0 && mainTabsReady()) { settings_state_.back_focused = false; mainTabFocus(mainTabIndex()); audio_.navigate(); return; }
             navigationBoundary(); return;
         }
@@ -360,12 +350,6 @@ void Launcher::settingsAdjust(int amount) {
         settings_secret_cancel_ = cancel; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (settings_state_.modeFocused()) { // Left on Podstawowe goes on to the categories.
-        if (amount < 0 && settings_.settings_basic) { settings_state_.mode_focused = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
-        settingsMode(amount < 0);
-        settings_state_.options = false; settings_state_.mode_focused = true;
-        return;
-    }
     const bool in_rows = settings_state_.options;
     if (settings_state_.icons_top && !in_rows) { settingsTopStep(amount, 0); return; }
     if (!settings_state_.options) {
@@ -449,19 +433,13 @@ void Launcher::settingsTopStep(int horizontal, int vertical) {
     auto& state = settings_state_;
     if (vertical < 0) { // Up: a page's Back, the tiles, Back out of Settings.
         if (state.pageBackFocused()) state.page_back_focused = false;
-        else if (!state.back_focused && !state.mode_focused) state.back_focused = true;
+        else if (!state.back_focused) state.back_focused = true;
         else { navigationBoundary(); return; }
     } else if (vertical > 0) {
-        if (state.back_focused || state.mode_focused) state.back_focused = state.mode_focused = false;
+        if (state.back_focused) state.back_focused = false;
         else if (state.subpage() && !state.page_back_focused) state.page_back_focused = true;
         else state.enter(static_cast<int>(settings_rows_.size()));
-    } else if (state.mode_focused) {
-        if (horizontal < 0 && settings_.settings_basic) { state.mode_focused = false; state.back_focused = true; }
-        else { settingsMode(horizontal < 0); state.options = false; state.mode_focused = true; return; }
-    } else if (state.back_focused) {
-        if (horizontal < 0 || !settingsModeShown()) { navigationBoundary(); return; }
-        state.back_focused = false; state.mode_focused = true;
-    } else if (state.page_back_focused) { navigationBoundary(); return; }
+    } else if (state.back_focused || state.page_back_focused) { navigationBoundary(); return; }
     else { settingsTopCategory(horizontal); return; }
     audio_.navigate(); settingsPreviewFocus(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -470,6 +448,7 @@ void Launcher::settingsTopCategory(int amount) {
     const int next = nextCategory(settings_state_.category, amount < 0 ? -1 : 1);
     if (next == settings_state_.category) { navigationBoundary(); return; }
     const bool rows = settings_state_.options;
+    settings_search_return_.reset();
     settings_state_.selectCategory(next);
     buildSettingsRows();
     if (rows) settings_state_.enter(static_cast<int>(settings_rows_.size()));
@@ -490,7 +469,6 @@ void Launcher::settingsActivate() {
     // The key/text dialog: Save, or Cancel (Left) as Esc does.
     if (editingSecret() && settings_secret_browse_) { browseCompanionImport(); return; }
     if (editingSecret() && settings_secret_cancel_) { back(); return; }
-    if (settings_state_.modeFocused()) { settingsMode(!settings_.settings_basic); settings_state_.options = false; settings_state_.mode_focused = true; return; }
     if (settings_state_.backFocused() || settings_state_.pageBackFocused()) { back(); return; }
     if (!settings_state_.options) {
         settings_state_.enter(static_cast<int>(settings_rows_.size()));
@@ -866,7 +844,8 @@ void Launcher::settingsActivate() {
 void Launcher::pickMusicFile() {
     settings_state_.editing = false;
     const auto apply = [this](const std::filesystem::path& picked) {
-        if (!settingsOpen() || picked.empty()) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        const bool studio = theme_.resume && theme_.current() == theme_ui::Tab::audio;
+        if ((!settingsOpen() && !studio) || picked.empty()) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
         settings_.music_path = picked;
         settings_.music_file.clear();
         requestMusic();
@@ -949,7 +928,6 @@ void Launcher::settingsClick(float x, float y) {
         else if (!layout.picker(count).contains(x, y)) back();
         return;
     }
-    if (settingsModeShown() && layout.modeSwitch().contains(x, y)) { settingsMode(x < (layout.modeSwitch().left + layout.modeSwitch().right) * 0.5f); return; }
     if (settings_state_.subpage() && layout.pageBack().contains(x, y)) { back(); return; }
     if (layout.backButton().contains(x, y)) {
         settings_state_.options = settings_state_.editing = false;

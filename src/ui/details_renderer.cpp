@@ -49,8 +49,8 @@ void Renderer::drawDetails() {
     {
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
         Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> across, down;
-        const D2D1_GRADIENT_STOP left_stops[] = {{0.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.88f)}, {0.45f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.62f)},
-                                                 {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.22f)}};
+        const D2D1_GRADIENT_STOP left_stops[] = {{0.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.78f)}, {0.42f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.42f)},
+                                                 {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.08f)}};
         if (SUCCEEDED(createStops(left_stops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(width, 0)),
                                                          stops.Get(), across.GetAddressOf()))) {
@@ -58,21 +58,19 @@ void Renderer::drawDetails() {
             target_->FillRectangle(D2D1::RectF(0, 0, width, height), across.Get());
         }
         stops.Reset();
-        const D2D1_GRADIENT_STOP bottom_stops[] = {{0.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0)}, {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.9f)}};
-        if (SUCCEEDED(createStops(bottom_stops, 2, stops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, height * 0.4f), D2D1::Point2F(0, height)),
+        const D2D1_GRADIENT_STOP bottom_stops[] = {{0.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0)}, {0.55f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.62f)},
+                                                   {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.94f)}};
+        if (SUCCEEDED(createStops(bottom_stops, 3, stops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, height * 0.45f), D2D1::Point2F(0, height)),
                                                          stops.Get(), down.GetAddressOf()))) {
             down->SetOpacity(artworkShade());
-            target_->FillRectangle(D2D1::RectF(0, height * 0.4f, width, height), down.Get());
+            target_->FillRectangle(D2D1::RectF(0, height * 0.45f, width, height), down.Get());
         }
     }
     const auto* media = context_->details_media ? &*context_->details_media : nullptr;
-    // Scrolled down to the strips: the picture blurred and a little darker behind them (as PSfive's details).
+    // Scrolled down to the cards or strips: dim the picture without a full-screen blur.
     if (media && media->scroll > 0.5f) {
-        const float deep = std::min(1.0f, media->scroll / 400.0f);
-        ComPtr<ID2D1RectangleGeometry> all;
-        if (SUCCEEDED(factory_->CreateRectangleGeometry(D2D1::RectF(0, 0, width, height), all.GetAddressOf())) && frostCapture(all.Get(), 18))
-            frostDraw(all.Get(), deep);
+        const float deep = std::min(1.0f, media->scroll / 280.0f);
         brush(D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.35f * deep));
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     }
@@ -199,6 +197,10 @@ void Renderer::drawDetails() {
     for (const auto& item : row) {
         const auto r = box(item.rect);
         drawButtonGlass(r, 1, true, false, item.kind != details_layout::Kind::primary || context_->primary_enabled);
+        if (item.kind == details_layout::Kind::primary && context_->primary_enabled) {
+            brush(uiAccent(.32f));
+            target_->FillRoundedRectangle(corners::rect(r, 26, 26), solid_.Get());
+        }
         btnHover(item.action, r);
     }
     if (actions.mod_tip) {
@@ -214,6 +216,13 @@ void Renderer::drawDetails() {
         auto r = box(focus->rect);
         if (context_->details_glide) { const auto& g = *context_->details_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
         drawButtonFocus(r);
+        if (context_->press_seconds >= 0 && context_->press_seconds < .16f &&
+            (focus->kind != details_layout::Kind::primary || context_->primary_enabled)) {
+            const float pulse = 1 - context_->press_seconds / .16f;
+            brush(uiAccent(.38f * pulse * pulse));
+            target_->FillRoundedRectangle(corners::rect(r, 26, 26), solid_.Get());
+            ui_animating_ = true;
+        }
     }
     {
         if (actions.mod_tip) {
@@ -328,11 +337,20 @@ void Renderer::drawDetails() {
     }
     };
 
-    // Cards: frosted panels with matching icons, smooth hover highlight and unified gliding focus outline.
+    // Cards: frosted panels peeking softly from the bottom edge until scrolled up into view.
     auto* stroke = roundStroke();
-    const auto card = [&](settings_ui::Rect r, const std::wstring& heading, int icon_kind, float hover) {
-        const auto rr = corners::rect(box(r), 20, 20);
-        glassFill(glassPanel(rr, 18), D2D1::ColorF(0.05f + 0.03f * hover, 0.055f + 0.035f * hover, 0.07f + 0.04f * hover, 0.66f + 0.08f * hover));
+    const float peek_rest = std::clamp(1.0f - (media ? media->scroll : 0.0f) / 110.0f, 0.0f, 1.0f);
+    // Fade as the cards leave the viewport. Capture the glass before layering the content.
+    const float t_cards = std::clamp((layout.cardsBottom() - 48.0f) / layout.cardHeight(), 0.0f, 1.0f);
+    const float cards_alpha = t_cards * t_cards * (3.0f - 2.0f * t_cards);
+    const bool cards_shown = cards_alpha > 0.001f;
+    const auto card = [&](settings_ui::Rect r, const std::wstring& heading, int icon_kind, float hover, float reveal = 1.0f) {
+        const float opacity = cards_alpha * reveal;
+        const auto rr = corners::rect(box(r), 18, 18);
+        const float rest_dim = 1.0f - 0.16f * peek_rest;
+        glassFill(glassPanel(rr, 18), D2D1::ColorF(0.05f + 0.03f * hover, 0.055f + 0.035f * hover, 0.07f + 0.04f * hover, (0.68f + 0.08f * hover) * rest_dim), opacity);
+        if (opacity < 0.999f)
+            target_->PushLayer(D2D1::LayerParameters(box(r), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), opacity), nullptr);
         if (hover > 0.003f) {
             brush(gray(1, 0.06f * hover));
             target_->FillRoundedRectangle(rr, solid_.Get());
@@ -353,8 +371,9 @@ void Renderer::drawDetails() {
         if (cover_accent_) return D2D1::ColorF(((cover_accent_ >> 16) & 255) / 255.0f, ((cover_accent_ >> 8) & 255) / 255.0f, (cover_accent_ & 255) / 255.0f);
         return D2D1::ColorF(0.94f, 0.96f, 0.97f);
     };
-    // Scrolled to the strips, the cards have left the screen (only their bottom edge would stay).
-    const bool cards_shown = layout.cardsBottom() > 70;
+    const auto endCard = [&](float reveal = 1.0f) {
+        if (cards_alpha * reveal < 0.999f) target_->PopLayer();
+    };
     // Description.
     if (cards_shown && actions.description >= 0) {
         const auto r = layout.description(actions);
@@ -366,6 +385,7 @@ void Renderer::drawDetails() {
         const int lines = std::max(1, static_cast<int>((r.bottom - r.top - 56 - 20) / std::max(1.0f, metrics.line)));
         if (context_->details_loading) drawSkeleton(D2D1::RectF(r.left + 24, r.top + 52, r.right - 24, r.bottom - 20), std::min(lines, 5), metrics.line);
         else paragraph(description, r.left + 24, r.top + 52, r.right - r.left - 48, details_body_font_.Get(), D2D1::ColorF(0.80f, 0.82f, 0.85f), lines);
+        endCard();
     }
     // Facts table: optional PCGamingWiki / Anti-Cheat chips at the top, then label/value rows; opens metadata modal.
     if (cards_shown && actions.facts >= 0) {
@@ -395,6 +415,7 @@ void Renderer::drawDetails() {
             textLine(rows[i].second, r.left + 24 + label_width + 12, y, r.right - r.left - 60 - label_width,
                      settings_body_font_.Get(), gray(0.95f));
         }
+        endCard();
     }
     // Czas gry: the play time, when last played and the details plugin's comparison (HowLongToBeat)
     // in one card; opens the unified frosted-glass Czas gry modal.
@@ -408,27 +429,37 @@ void Renderer::drawDetails() {
         else if (game.store_playtime_minutes) playtime = formatPlaytime(game.store_playtime_minutes);
         drawPlaytimeBody(r, playtime, context_->detail_last_played, context_->detail_comparison ? &*context_->detail_comparison : nullptr,
                          context_->detail_playtime_seconds, 1.0f);
+        endCard();
     }
     // Achievements: placed last so async loading never shifts Opis / Informacje / Czas gry, with a fast fade-in.
-    const bool has_achievements = cards_shown && actions.achievements >= 0 && info && info->achievements_total > 0;
+    const bool has_achievements = actions.achievements >= 0 && info && info->achievements_total > 0;
     const float ach_alpha = smoothHover(0x62500000ull ^ ghash, has_achievements);
-    if (has_achievements && ach_alpha > 0.005f) {
+    if (cards_shown && has_achievements && ach_alpha > 0.005f) {
         const auto r = layout.progressCard(actions, false);
         details_achievements_ = r;
-        const bool fading = ach_alpha < 0.995f;
-        if (fading) target_->PushLayer(D2D1::LayerParameters(box(r), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ach_alpha), nullptr);
-        card(r, tr(L"Osiągnięcia"), 0, cardHover(0x6200u, actions.achievements));
+        card(r, tr(L"Osiągnięcia"), 0, cardHover(0x6200u, actions.achievements), ach_alpha);
         drawAchievementRing(r, info->achievements_unlocked, info->achievements_total, 1.0f);
-        if (fading) target_->PopLayer();
+        endCard(ach_alpha);
     }
     // Gliding focus outline drawn once above all 4 cards so it never clips behind neighbours or jumps padding.
     if (cards_shown && focus && focus->card()) {
         auto h = box(focus->rect);
         if (context_->details_glide) { const auto& g = *context_->details_glide; h = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
         const float rad = std::clamp(context_->details_focus_radius, 0.0f, std::min(h.right - h.left, h.bottom - h.top) * 0.5f);
-        drawGlassCardFocus(h, rad, cardFocusTint(), 1.0f);
+        drawGlassCardFocus(h, rad, cardFocusTint(), cards_alpha);
     }
     if (actions.media()) drawDetailsMedia(layout, actions, context_->detail_action);
+    // Soft bottom vignette over the peeking edge of the cards while resting at scroll == 0.
+    if (peek_rest > 0.01f && cards_shown) {
+        ComPtr<ID2D1GradientStopCollection> stops;
+        ComPtr<ID2D1LinearGradientBrush> fade;
+        const D2D1_GRADIENT_STOP edge[] = {{0.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.0f)},
+                                           {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.88f * peek_rest)}};
+        if (SUCCEEDED(createStops(edge, 2, stops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, height - 62.0f), D2D1::Point2F(0, height)),
+                                                         stops.Get(), fade.GetAddressOf())))
+            target_->FillRectangle(D2D1::RectF(0, height - 62.0f, width, height), fade.Get());
+    }
     controls();
     if (media && media->viewer) drawShotViewer(media->shot, media->shots);
     if (context_->detail_modal) drawPsfiveCardModal(game.name, *context_->detail_modal);

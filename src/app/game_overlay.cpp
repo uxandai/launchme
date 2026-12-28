@@ -576,7 +576,7 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
             drawerPageDrag(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - panelContents());
             return 0;
         }
-        if (dashboard_press_source_ == 3) {
+        if (dashboard_press_source_ == 3 || dashboardShown()) {
             const auto view = drawerViewport();
             dashboardPointerMove(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale, static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale);
         }

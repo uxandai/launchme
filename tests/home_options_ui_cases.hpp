@@ -3,7 +3,7 @@
 // and Metro tabs, Ulubione switched off (no shelf, desktop section, star or details button), and the
 // Steam rows' switches. Nothing reaches the network. Captures: home-options-*.png.
 int LauncherUiTest::homeOptions(HWND window) {
-    Launcher app;
+    Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.quick_bar_fold = false; app.settings_.panel_combined = false;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     if (!app.renderer_.initialize(window)) return 7900;
     app.settings_.launch_animation = false; app.settings_.tour_done = true;

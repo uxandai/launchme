@@ -135,27 +135,47 @@ void Launcher::signInEnter(const std::string& id) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+int Launcher::signInLength() const {
+    const auto& s = profiles_.sign_in;
+    const auto& people = profiles_.store.people;
+    if (!s.pin) return 0;
+    if (!s.approved) return static_cast<size_t>(s.selected) < people.size() ? people[s.selected].pin.length : 0;
+    int length = 0;
+    for (const auto& person : people) if (person.administrator() && person.pin.set()) {
+        if (!person.pin.length || (length && length != person.pin.length)) return 0;
+        length = person.pin.length;
+    }
+    return length;
+}
+
 void Launcher::signInDigit(int digit) {
     auto& s = profiles_.sign_in;
     if (!s.pin || s.leaving || static_cast<int>(s.typed.size()) >= sign_in::longest_pin) return;
+    s.pressed_key = digit ? digit - 1 : sign_in::key_zero;
+    s.key_flash = 1.0f;
     s.typed += static_cast<char>('0' + digit);
     if (!s.approved) s.message.clear();
     audio_.navigate();
-    // Auto-submit as soon as 4 digits are entered (no extra Enter needed).
-    if (s.typed.size() == 4) { signInTry(); return; }
+    if (static_cast<int>(s.typed.size()) == signInLength() || s.typed.size() == sign_in::longest_pin) { signInTry(); return; }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::signInTry() {
     auto& s = profiles_.sign_in;
     if (!s.pin || s.leaving) return;
-    if (s.typed.size() < 4) { navigationBoundary(); return; }
+    if (s.typed.size() < 4 || (signInLength() && static_cast<int>(s.typed.size()) != signInLength())) { navigationBoundary(); return; }
+    if (!signInLength() && s.typed.size() < sign_in::longest_pin) {
+        s.pressed_key = sign_in::key_accept;
+        s.key_flash = 1.0f;
+    }
     auto& store = profiles_.store;
     const auto now = static_cast<int64_t>(unix_time::now());
     const std::string id = s.approved ? std::string{} : store.people[static_cast<size_t>(s.selected)].id;
     const auto result = s.approved ? profiles::tryAdministrator(store, s.typed, now)
                                    : profiles::tryPin(store, store.people[static_cast<size_t>(s.selected)].pin, s.typed, now);
     const int digits = static_cast<int>(s.typed.size());
+    if (result == profiles::Try::right && !s.approved)
+        store.people[s.selected].pin.length = digits;
     s.typed.clear();
     if (!profiles_.damaged) saveProfiles(); // The count of wrong tries outlives a restart.
     if (result == profiles::Try::right) {
@@ -178,7 +198,12 @@ void Launcher::signInTry() {
 void Launcher::signInBack() {
     auto& s = profiles_.sign_in;
     if (s.leaving) return;
-    if (!s.typed.empty()) { s.typed.pop_back(); audio_.navigate(); }
+    if (!s.typed.empty()) {
+        s.pressed_key = sign_in::key_erase;
+        s.key_flash = 1.0f;
+        s.typed.pop_back();
+        audio_.navigate();
+    }
     else if (s.approved) { closeSignIn(); audio_.back(); }
     else if (s.pin && profiles_.store.people.size() > 1) { s.pin = false; s.message.clear(); audio_.back(); }
     else if (!s.start) { closeSignIn(); audio_.back(); }
@@ -204,16 +229,17 @@ void Launcher::signInKey(WPARAM key, bool repeated) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (key >= '0' && key <= '9') { signInDigit(static_cast<int>(key - '0')); return; }
-    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9) { signInDigit(static_cast<int>(key - VK_NUMPAD0)); return; }
+    if (key >= '0' && key <= '9') { if (!repeated) signInDigit(static_cast<int>(key - '0')); return; }
+    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9) { if (!repeated) signInDigit(static_cast<int>(key - VK_NUMPAD0)); return; }
     if (key == VK_BACK) { signInBack(); return; }
-    if (key == VK_RETURN && !repeated) { signInTry(); return; } // The keyboard's: the PIN is typed. A pad presses keys (signInPadKey).
+    if (key == VK_RETURN && !repeated) { if (!signInLength()) signInTry(); return; } // The keyboard's: the PIN is typed. A pad presses keys (signInPadKey).
     const int row = s.key / 3, column = s.key % 3;
     int next = s.key;
     if (key == VK_LEFT && column > 0) --next;
     else if (key == VK_RIGHT && column < 2) ++next;
     else if (key == VK_UP && row > 0) next -= 3;
     else if (key == VK_DOWN && row < 3) next += 3;
+    if (next == sign_in::key_accept && signInLength()) next = row == 2 ? sign_in::key_zero : s.key;
     if (next != s.key) { s.key = next; audio_.navigate(); } else if (!repeated) navigationBoundary();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -252,6 +278,11 @@ void Launcher::signInHover(float x, float y) {
 
 void Launcher::tickSignIn(float dt, bool& needs_paint) {
     auto& s = profiles_.sign_in;
+    if (s.key_flash > 0) {
+        s.key_flash = std::max(0.0f, s.key_flash - dt / 0.16f);
+        if (!s.key_flash) s.pressed_key = -1;
+        needs_paint = true;
+    }
     const float target = s.open ? 1.0f : 0.0f;
     if (std::abs(target - s.alpha) > 0.003f) { s.alpha += (target - s.alpha) * ease(dt, 12.0f); needs_paint = true; }
     else s.alpha = target;
@@ -327,7 +358,11 @@ sign_in::View Launcher::signInView() const {
     view.selected = std::clamp(s.selected, 0, static_cast<int>(view.people.size()) - 1);
     view.hover = s.hover;
     view.pin = s.pin;
+    view.length = signInLength();
+    view.manual = !view.length;
     view.typed = static_cast<int>(s.typed.size());
+    view.pressed_key = s.pressed_key;
+    view.key_flash = s.key_flash;
     view.key = s.key; view.hover_key = s.hover_key;
     view.tv = !desktop_mode_;
     view.opaque = s.start || s.leaving;
@@ -336,7 +371,7 @@ sign_in::View Launcher::signInView() const {
     view.person_focus = s.person_focus;
     if (s.typed.empty()) { view.wrong = s.wrong; view.wrong_dots = s.wrong_dots; }
     view.refused = !s.message.empty() && s.message == s.refused;
-    view.still = !settings_.screen_transitions;
+    view.still = !settings_.screen_transitions || settings_.less_motion;
     if (s.backdrop >= 0 && s.backdrop < static_cast<int>(s.backdrops.size())) {
         view.backdrop = s.backdrop_mix;
         view.video = s.backdrops[static_cast<size_t>(s.backdrop)].video;

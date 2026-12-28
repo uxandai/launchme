@@ -29,6 +29,8 @@ int LauncherUiTest::wallpaperEngine(HWND window) {
     }
     if (wchar_t real[4096]{}; GetEnvironmentVariableW(L"LAUNCHME_UI_WALLPAPER_ENGINE_LIBRARY", real, 4096)) library = real;
 
+    if (wallpaper_sources::workshopVideo(1, {library}) != workshop / L"1" / L"clip.mp4" ||
+        !wallpaper_sources::workshopVideo(3, {library}).empty()) return 27008;
     app.openWallpaperBrowser();
     if (!app.artworkOpen() || !app.artwork_state_.wallpaper) return 4401;
     app.showArtworkCategory(1);

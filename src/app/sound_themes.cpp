@@ -54,6 +54,14 @@ void Launcher::loadSoundThemes() {
     const auto post = uiPost();
     if (!work_.start([post, page = themes.next, get = sound_themes_get_] {
         auto found = audioloader::load(page, get);
+        // Keep the API page size and offer up to 100 sets per batch.
+        if (found.available && found.next) {
+            auto more = audioloader::load(found.next, get);
+            if (more.available) {
+                for (auto& theme : more.themes) found.themes.push_back(std::move(theme));
+                found.next = more.next;
+            }
+        }
         post([found = std::move(found)](Launcher& app) mutable {
             auto& themes = app.sound_themes_;
             themes.loading = false; themes.failed = !found.available;
@@ -100,12 +108,33 @@ bool Launcher::soundThemeActivate(const Row& row) {
     }
     themes.installing = theme.id;
     const auto post = uiPost();
-    if (!work_.start([post, theme, folder, sounds, get = sound_themes_get_] {
+    const int initial = settings_.ui_sound;
+    const auto previous = settings_.ui_sound_pack;
+    if (!work_.start([post, theme, folder, sounds, initial, previous, get = sound_themes_get_] {
         const auto error = audioloader::install(theme, sounds, get);
-        post([error, theme, folder](Launcher& app) {
+        post([error, theme, folder, initial, previous](Launcher& app) {
             app.sound_themes_.installing.clear();
-            if (error == audioloader::Error::none) app.useSoundPack(folder);
-            else app.showNotification(NotificationKind::error, theme.name, explain(error));
+            if (error == audioloader::Error::none) {
+                const bool studio = app.theme_.open && app.theme_.current() == theme_ui::Tab::audio;
+                const bool browsing = app.settingsOpen() && app.settings_state_.at(Page::sound_themes);
+                if ((studio || browsing) && app.settings_.ui_sound == initial && app.settings_.ui_sound_pack == previous)
+                    app.useSoundPack(folder);
+                else app.showNotification(NotificationKind::download, theme.name, tr(L"Zainstalowano"));
+                if (studio) {
+                    const auto focus = app.theme_.options.empty() ? Id::ui_sound :
+                        app.theme_.options[static_cast<size_t>(app.theme_.row)].id;
+                    app.themeLoadAudio();
+                    app.themeBuildOptions();
+                    for (size_t i = 0; i < app.theme_.options.size(); ++i)
+                        if (app.theme_.options[i].id == focus) {
+                            app.theme_.row = static_cast<int>(i);
+                            app.theme_.card = app.theme_.options[i].current;
+                            break;
+                        }
+                    app.themeEnsureVisible();
+                    app.themeRefreshActive();
+                }
+            } else app.showNotification(NotificationKind::error, theme.name, explain(error));
             if (app.settingsOpen() && app.settings_state_.at(Page::sound_themes)) app.buildSettingsRows();
         });
     })) themes.installing.clear();

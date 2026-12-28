@@ -37,7 +37,7 @@ inline const wchar_t* label(Item item, bool desktop = false) {
     case Item::restart: return tr(L"Uruchom ponownie");
     case Item::shutdown: return tr(L"Wyłącz PC");
     case Item::settings: return tr(L"Ustawienia");
-    case Item::customize: return tr(L"Dostosuj wygląd");
+    case Item::customize: return tr(L"Interfejs");
     case Item::exit: return tr(L"Zamknij launcher");
     case Item::tv_mode: return desktop ? tr(L"Przejdź do trybu TV") : tr(L"Wyjdź z trybu TV");
     case Item::cancel: return tr(L"Anuluj");

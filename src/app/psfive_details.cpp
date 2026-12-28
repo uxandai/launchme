@@ -115,7 +115,7 @@ float Launcher::psfiveRaise() const {
 }
 
 void Launcher::psfiveOpenDetails() {
-    if (!psfiveButtons() || selected_ >= cards_.size()) { navigationBoundary(); return; }
+    if (!psfiveButtons() || selected_ >= cards_.size() || appEntry(cards_[selected_].game)) { navigationBoundary(); return; }
     psfive_shot_view_ = psfive_text_view_ = false;
     psfive_card_modal_ = 0;
     psfive_modal_scroll_ = 0;

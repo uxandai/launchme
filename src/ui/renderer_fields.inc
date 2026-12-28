@@ -462,6 +462,7 @@
     Microsoft::WRL::ComPtr<ID2D1Effect> video_blur_; // Fill behind 4:3 videos.
     std::chrono::steady_clock::time_point video_started_{};
     Microsoft::WRL::ComPtr<ID2D1Bitmap> cinematic_hero_, cinematic_previous_hero_;
+    CropFocus cinematic_focus_{}, cinematic_previous_focus_{};
     // Album's page colour, going over from one picture's to the next one's.
     ID2D1Bitmap* album_picture_ = nullptr; // Compared only.
     D2D1_COLOR_F album_from_{}, album_to_{}, album_tone_{};

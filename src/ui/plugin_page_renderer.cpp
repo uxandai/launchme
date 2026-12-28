@@ -386,14 +386,22 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
     const float back_size = drawer ? 36.0f : 48.0f;
     const bool framed = layout.framed();
 
-    // Two-band store header:
-    // Band 1: Back glass circle + Store Tabs strip (zero crowding!)
-    // Band 2: Big bold white Store Title on left + native icon toolbar on right!
+    // Unified single-band store header (matching Library):
+    // Back glass circle on left + Store Tabs strip + right-aligned segmented glass capsule (no redundant title!).
     if (framed) {
         const auto bar_ids = page.barButtons();
-        for (int id : bar_ids) {
-            const auto b = layout.topButton(page, id);
-            drawButtonGlass(D2D1::RectF(origin + b.left, b.top, origin + b.right, b.bottom), 1.0f, false);
+        const auto back_b = layout.topButton(page, plugin_ui::focus_back);
+        drawButtonGlass(D2D1::RectF(origin + back_b.left, back_b.top, origin + back_b.right, back_b.bottom), 1.0f, false);
+        const auto tb = layout.toolbarBox(page);
+        if (tb.right > tb.left) {
+            drawButtonGlass(D2D1::RectF(origin + tb.left, tb.top, origin + tb.right, tb.bottom), 1.0f, false);
+            bool first_seg = true;
+            for (int id : bar_ids) {
+                if (id == plugin_ui::focus_back) continue;
+                const auto b = layout.topButton(page, id);
+                if (!first_seg) line(origin + b.left, b.top + 11.0f, origin + b.left, b.bottom - 11.0f, palette::gray(1.0f, 0.11f), 1.0f);
+                first_seg = false;
+            }
         }
         const bool bar_focus = page.focus < 0 && !page.menu_open;
         if (bar_focus) {
@@ -414,26 +422,19 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
         }
 
         const auto inkFor = [&](int id) { return buttonInk(bar_focus && page.focus == id ? 1.0f : 0.0f, true, 1.0f); };
-        const auto back_b = layout.topButton(page, plugin_ui::focus_back);
         drawBackArrow(D2D1::RectF(origin + back_b.left, back_b.top, origin + back_b.right, back_b.bottom), inkFor(plugin_ui::focus_back), 6.5f);
 
-        if (page.subpage()) {
-            // Sub-page (e.g. Game detail in Recomp Store / EmuStore): Settings/Downloads-style header!
-            // Prominent Back circle directly beside the big white title, no Store Tabs clutter!
-            const float title_x = origin + back_b.right + 22.0f;
+        if (page.subpage() || context_->store_tabs.empty()) {
+            const float title_x = origin + back_b.right + 20.0f;
             const float title_w = std::max(120.0f, origin + layout.titleRight(page) - title_x);
-            textLine(page.title, title_x, (back_b.top + back_b.bottom) * 0.5f, title_w, settings_heading_font_.Get(), white);
-            if (!page.status.empty()) {
-                textLine(page.status, title_x, back_b.bottom + 20.0f, title_w, settings_body_font_.Get(), D2D1::ColorF(0.64f, 0.68f, 0.74f));
+            textLine(page.title, title_x, (back_b.top + back_b.bottom) * 0.5f, title_w,
+                     page.subpage() ? settings_heading_font_.Get() : category_font_.Get(), white);
+            if (page.subpage() && !page.status.empty()) {
+                textLine(page.status, title_x, back_b.bottom + 14.0f, title_w, settings_body_font_.Get(), D2D1::ColorF(0.64f, 0.68f, 0.74f));
             }
         } else {
-            if (!context_->store_tabs.empty()) {
-                drawCategoryStrip(context_->store_tabs, static_cast<float>(context_->store_tab), true, 1.0f, false, plugin_ui::Layout::tabs_drop, true);
-            }
-            // Band 2 left: Big bold white Store Title (like Pobierania / Ustawienia heading!)
-            const float title_cy = plugin_ui::Layout::header_top + plugin_ui::Layout::header_height * 0.5f;
-            const float title_w = std::max(120.0f, layout.titleRight(page) - layout.left);
-            textLine(page.title, origin + layout.left, title_cy, title_w, settings_heading_font_.Get(), white);
+            drawCategoryStrip(context_->store_tabs, static_cast<float>(context_->store_tab), true, 1.0f, false,
+                              plugin_ui::Layout::tabs_drop, true, layout.toolbarTaken(page));
         }
 
         // Band 2 right: Filters pill + native Search, Refresh, Settings glyphs
@@ -486,7 +487,7 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
 
     // Status line on dialogs/drawers or non-subpage lists without toolbar
     if (!page.status.empty() && !page.subpage() && (layout.dialog || drawer || (!page.hasFilters() && !page.hasSearch()))) {
-        const float sy = layout.dialog ? layout.panelTop() + 92.0f : drawer ? 82.0f : 154.0f;
+        const float sy = layout.dialog ? layout.panelTop() + 92.0f : drawer ? 82.0f : 86.0f;
         textLine(page.status, origin + layout.left, sy, width - 2 * layout.left, toast_sub_font_.Get(), D2D1::ColorF(0.68f, 0.72f, 0.76f));
     }
 

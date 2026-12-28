@@ -753,7 +753,9 @@ void catalog() {
     const auto translated = [](const c::Text& text) {
         if (std::wstring_view(text.polish) == text.english) return; // A technology's name.
         for (const auto language : {i18n::Language::pt_br, i18n::Language::es, i18n::Language::de, i18n::Language::fr})
-            check(i18n::translate(text.polish, language) != text.polish, "catalog translated: " + text_encoding::utf8Lenient(text.polish));
+            if (std::wstring_view(text.polish) == L"1,5×" || std::wstring_view(text.polish) == L"1,72×")
+                check(std::wstring_view(i18n::translate(text.polish, language)) == text.polish, "decimal comma in upscale factor");
+            else check(i18n::translate(text.polish, language) != text.polish, "catalog translated: " + text_encoding::utf8Lenient(text.polish));
     };
     for (const auto& option : c::options()) {
         translated(option.label);

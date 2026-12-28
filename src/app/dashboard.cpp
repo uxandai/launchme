@@ -260,6 +260,16 @@ void Launcher::dashboardPointerDown(float x, float y) {
 }
 
 void Launcher::dashboardPointerMove(float x, float y) {
+    if (!dashboard_press_source_ && dashboardShown() && !power_menu_ && !device_popup_ && !game_switcher_) {
+        const int hit = dashboardHit(panelContents(), x, y);
+        if (hit != board::no_hit && (hit != dashboard_tile_ || panel_.rail >= 0 || panel_.shortcut >= 0)) {
+            panel_.rail = panel_.shortcut = -1;
+            dashboard_tile_ = hit;
+            invalidateGameOverlay();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        return;
+    }
     if (dashboard_press_source_ != 3 || !dashboardEditing()) return;
     if (std::hypot(x - dashboard_pointer_x_, y - dashboard_pointer_y_) > 7) dashboard_grabbed_ = true;
     if (!dashboard_grabbed_) return;

@@ -384,8 +384,7 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
         return {K::dropdown};
     }
     if (L.close().contains(x, y)) return {K::close};
-    if (settings_state_.subpage() && (L.back().contains(x, y) || (settings_search_query_.empty() && L.pageBack().contains(x, y)))) return {K::back};
-    if (settingsModeShown() && L.modeSwitch().contains(x, y)) return {K::mode, x < (L.modeSwitch().left + L.modeSwitch().right) * 0.5f ? 0 : 1};
+    if ((settings_state_.subpage() || settings_search_return_) && (L.back().contains(x, y) || (settings_search_query_.empty() && L.pageBack().contains(x, y)))) return {K::back};
     if (settings_save_failed_ && L.saveStatus().contains(x, y)) return {K::save_status};
     if (!settings_save_failed_ && !settings_state_.at(settings_ui::Page::settings_search) && L.searchButton().contains(x, y)) {
         if (!settings_search_query_.empty() && L.searchClear().contains(x, y)) return {K::search_clear};
@@ -560,6 +559,7 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
     };
     switch (hit.kind) {
     case K::close:
+        settings_search_return_.reset();
         settings_search_query_.clear();
         desktop_settings_search_focus_ = false;
         desktop_settings_search_caret_ = 0;
@@ -569,12 +569,12 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
             back();
         }
         return;
-    case K::back: settings_state_.editing = false; back(); desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0; return;
-    case K::mode: settingsMode(hit.index == 0); desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0; return;
+    case K::back: settings_state_.editing = false; back(); return;
     case K::save_status: saveSettings(); return;
     case K::search: desktopSettingsSearchFocus(true); return;
     case K::search_clear: desktopSettingsSearchClear(false); return;
     case K::nav:
+        settings_search_return_.reset();
         settings_search_query_.clear();
         desktop_settings_search_focus_ = false;
         desktop_settings_search_caret_ = 0;
@@ -872,6 +872,7 @@ void Launcher::desktopSheetView(SheetView& view) const {
     view.dock = desktopSheetDock();
     if (screen_ == ScreenMode::settings) {
         view.settings_search_focus = desktop_settings_search_focus_;
+        view.settings_search_return = settings_search_return_.has_value();
         view.settings_search_query = settings_search_query_;
         view.settings_search_caret = desktop_settings_search_caret_;
     }

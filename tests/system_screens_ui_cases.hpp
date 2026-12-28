@@ -118,6 +118,7 @@ int LauncherUiTest::systemScreens(HWND window) {
 
     // ---- System ends with the walkthrough and its reset.
     open(settings_ui::Category::system);
+    app.openSettingsPage(settings_ui::Page::system_help);
     if (find(Id::start_reset) < 0 || find(Id::start_reset) + 1 != static_cast<int>(app.settings_rows_.size())) return 16109;
     select(find(Id::start_reset)); app.settingsMove(-1); app.settingsMove(1); settle(); // The move scrolls to it.
     if (!capture(L"system-reset.png")) return 16110;

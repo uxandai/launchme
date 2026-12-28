@@ -55,8 +55,13 @@ int LauncherUiTest::settingsDesign(HWND window) {
         app.settings_state_.selectCategory(static_cast<int>(category)); app.buildSettingsRows(); app.settingsPreviewFocus();
         app.settings_motion_.valid = false; // Capture the settled category, not an in-flight rail transition.
         if (app.settings_preview_.option != -1) return 1813;
-        // Every category is split into titled sections, its first row opening one.
-        if (app.settings_rows_.empty() || app.settings_rows_[0].section.empty()) return 1816;
+        // System opens with language and links to task pages. The other categories use titled sections.
+        if (app.settings_rows_.empty()) return 1816;
+        const auto& first = app.settings_rows_.front();
+        if (category == settings_ui::Category::system) {
+            if (first.id != settings_ui::Id::language || !first.section.empty() || app.settings_rows_.size() < 2 ||
+                app.settings_rows_[1].page != settings_ui::Page::system_updates) return 31816;
+        } else if (first.section.empty()) return 31820 + static_cast<int>(category);
         // Dźwięk and Kontrolery open with their tiles: the two sources, the pads and "Sparuj kontroler".
         if (category == settings_ui::Category::audio && (app.settings_rows_[0].control != settings_ui::Control::sources ||
             app.settings_rows_[0].tiles.size() != 2)) return 1817;

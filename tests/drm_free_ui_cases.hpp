@@ -46,16 +46,18 @@ int LauncherUiTest::drmFree(HWND window) {
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const Row& r) { return r.id == id; });
         return row == app.settings_rows_.end() ? nullptr : &*row;
     };
-    if (app.settings_rows_.size() < 4 || app.settings_rows_[0].source != GameSource::steam || app.settings_rows_[1].id != Id::pc_platform ||
-        app.settings_rows_[1].source != GameSource::drmfree || app.settings_rows_[1].title != L"Katalog DRM-free" || app.settings_rows_[1].checked ||
-        std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), optionsTile) ||
-        // The stores that are on, then the others in "Więcej platform".
-        app.settings_rows_[2].source != GameSource::app || // The programs beside the games (apps_ui_cases.hpp).
-        !(app.settings_rows_[3].id == Id::platforms_more || (app.settings_rows_[3].id == Id::pc_platform && app.settings_rows_[3].checked))) return 2101;
+    if (!rowOf(Id::platforms_more) || std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), optionsTile)) return 2101;
+    app.platforms_all_ = true;
+    app.buildSettingsRows();
+    const auto drm = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const Row& row) {
+        return row.id == Id::pc_platform && row.source == GameSource::drmfree;
+    });
+    if (drm == app.settings_rows_.end() || drm->checked || drm->title != L"Katalog DRM-free") return 2101;
+    const auto drmIndex = static_cast<int>(drm - app.settings_rows_.begin());
     if (!capture(L"drm-free-overview.png")) return 2102;
     const auto view = app.renderer_.viewport();
     const auto layout = Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);
-    const auto cog = layout.pluginCog(1, 0, app.settings_rows_[1]);
+    const auto cog = layout.pluginCog(drmIndex, 0, *drm);
     app.settingsClick((cog.left + cog.right) * 0.5f, (cog.top + cog.bottom) * 0.5f);
     // Its page: Dodaj grę (elsewhere than on Windows also from an installer), the scan and its background switch, the
     // folders' tile and the games added by hand.

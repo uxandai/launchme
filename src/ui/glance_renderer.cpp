@@ -221,13 +221,14 @@ void Renderer::drawGlanceShortcut() {
     const auto shape = tileShape(rect, widgetShape());
     squircle_corner_ = previous_corner; corner_reference_ = previous_reference;
     if (!shape) return;
-    const Glass glass{shape, glass_level_ > 0.01f && frostCapture(shape.Get(),glassBlur(24))};
+    // PSfive already captures the scene for its action pills. Avoid a second GPU copy for the shortcut.
+    const Glass glass{shape, !context_->psfive && glass_level_ > 0.01f && frostCapture(shape.Get(),glassBlur(24))};
 #ifdef LAUNCHME_UI_TEST
     glance_frosted_for_test = glass.frosted;
 #endif
     // A light smoked pane: the wallpaper stays visible through the blur. One tint only,
     // instead of the old opaque navy fill plus a second coloured coat over it.
-    glassFill(glass,D2D1::ColorF(0.04f,0.05f,0.07f,glass_level_ > 0.01f ? 0.30f : 0.94f),alpha);
+    glassFill(glass,D2D1::ColorF(0.04f,0.05f,0.07f,glass.frosted ? 0.30f : context_->psfive && glass_level_ > 0.01f ? 0.67f : 0.94f),alpha);
     brush(gray(1,(0.035f + hover*0.075f)*alpha)); target_->FillGeometry(shape.Get(),solid_.Get());
     brush(gray(1,(0.13f+hover*0.42f)*alpha)); target_->DrawGeometry(shape.Get(),solid_.Get(),1.0f);
     const float cx = r.right-47, cy = (r.top+r.bottom)*0.5f;
@@ -238,7 +239,12 @@ void Renderer::drawGlanceShortcut() {
 }
 
 void Renderer::drawGlance() {
-    drawBackground(); drawFrostedBackdrop(0.70f);
+    drawBackground();
+    if (wallpaper_video_) {
+        // Keep scrolling independent of the video: no full-screen capture and blur on every frame.
+        brush(gray(0.025f, 0.76f));
+        target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    } else drawFrostedBackdrop(0.70f);
     if (!context_->glance) return;
     beginScreenForeground(); // Animate the hub's UI over the stationary glass wallpaper.
     const auto& state = *context_->glance;
