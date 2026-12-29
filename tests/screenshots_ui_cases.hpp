@@ -14,6 +14,9 @@ int LauncherUiTest::screenshots(HWND window) {
 
     Launcher app; app.settings_.home_top = AppSettings::HomeTop::categories; app.settings_.panel_combined = false; app.settings_.quick_bar_fold = false;
     app.hwnd_ = window;
+    static std::vector<std::wstring> opened; // Never the real Steam.
+    opened.clear();
+    app.execute_ = [](HWND, const GameAction& action) -> INT_PTR { opened.push_back(action.target); return 33; };
     app.boundary_feedback_ = [] {};
     if (!app.renderer_.initialize(window)) return 8800;
 
@@ -268,7 +271,7 @@ int LauncherUiTest::screenshots(HWND window) {
         if (!waitUntil(idle) || ui.steam != Steam::added || to_steam.size() != 2) return 28240;
         if (!capturePng(L"screenshots-tv-steam.png")) return 28241;
         app.screenshotsAccept();
-        if (to_steam.size() != 2 || app.screenshots_.steam_adding.size()) return 28242;
+        if (to_steam.size() != 2 || app.screenshots_.steam_adding.size() || opened != std::vector<std::wstring>{L"steam://open/screenshots/" + std::to_wstring(ui.steam_app)}) return 28242;
         app.notifications_.clear();
         app.screenshotsKey(VK_NEXT); // The next picture is offered anew, the focus stays on the button.
         if (ui.viewer_focus != 3 || ui.steam != Steam::offered) return 28243;
