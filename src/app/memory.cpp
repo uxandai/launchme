@@ -29,7 +29,7 @@ bool Launcher::launcherHidden() const {
     if (IsIconic(hwnd_) || in_tray_) return true;
     if (!anyActiveSession() || gameOverlayOpen()) return false;
     const HWND front = foreground_window_ ? foreground_window_() : GetForegroundWindow();
-    if (!front || front == hwnd_ || (browser_ && browser_->owns(front))) return false;
+    if (!front || front == hwnd_ || (browser_ && browser_->owns(front)) || webOwns(front)) return false;
     const HMONITOR monitor = MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
     if (MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) != monitor) return false;
     MONITORINFO info{sizeof(info)};
@@ -157,6 +157,7 @@ void Launcher::releaseFarHeroes() {
     for (const size_t i : used_cards_) {
         if (i < capsules || i >= cards_.size()) continue;
         if (i + 1 >= selected_ && i <= selected_ + 1) continue;
+        if (stripsActive() && i + 3 >= selected_ && i <= selected_ + 7) continue; // The strips on the screen.
         if (launchAnimationActive() && gameKey(cards_[i].game) == launch_artwork_key_) continue;
         renderer_.releaseHero(i);
     }

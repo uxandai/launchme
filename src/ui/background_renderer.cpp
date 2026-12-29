@@ -21,7 +21,7 @@ using namespace render_detail;
 
 // One centred cover-fit for every still wallpaper. The slow Details zoom is
 // continuous across navigation; layouts never lift or drift the picture.
-void Renderer::drawWallpaper(ID2D1Bitmap* image, float opacity, float offset, CropFocus focus, float zoom, int upscale_slot) {
+void Renderer::drawWallpaper(ID2D1Bitmap* image, float opacity, float offset, CropFocus focus, float zoom, bool sharpen) {
     if (!image || opacity <= 0.001f) return;
     const auto pixels = image->GetSize();
     const float scale = std::max(viewport_.width / pixels.width, viewport_.height / pixels.height) *
@@ -31,7 +31,7 @@ void Renderer::drawWallpaper(ID2D1Bitmap* image, float opacity, float offset, Cr
     const float x = std::clamp(viewport_.width * 0.5f - focus.x * width, viewport_.width - width, 0.0f) + offset;
     const float y = std::clamp(viewport_.height * 0.5f - focus.y * height, viewport_.height - height, 0.0f);
     const auto dest = D2D1::RectF(x, y, x + width, y + height);
-    if (upscale_slot >= 0) drawUpscaledBitmap(image, dest, opacity, upscale_slot);
+    if (sharpen) drawUpscaledBitmap(image, dest, opacity);
     else target_->DrawBitmap(image, dest, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 }
 
@@ -91,9 +91,9 @@ bool Renderer::pushArtworkFade(const ArtworkPlace& place) {
 }
 
 // Two pictures of different shapes cross-fading are added together, which a layer with a mask would not do: for that
-// moment the edge fades in thin bands, ending on the screen's own pixels so that no seams show. The sharpening shader
-// draws the solid part only, once: run for every band, it brought a large library down to a few frames a second.
-void Renderer::drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, float opacity, int upscale_slot) {
+// moment the edge fades in thin bands, ending on the screen's own pixels so that no seams show. The bands
+// take the picture as it is, not its sharper copy.
+void Renderer::drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, float opacity) {
     const auto band = [&](float from, float to, const auto& paint) {
         const auto clip = place.below ? D2D1::RectF(0, from, viewport_.width, to) : D2D1::RectF(from, 0, to, viewport_.height);
         target_->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
@@ -106,7 +106,7 @@ void Renderer::drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, f
     const auto snapped = [&](float at) { return (std::round(at * dots + origin) - origin) / dots; };
     constexpr int bands = 40;
     const float edge = snapped(place.edge), solid = snapped(place.solid);
-    band(place.below ? 0 : solid, place.below ? solid : viewport_.width, [&] { drawUpscaledBitmap(image, place.dest, opacity, upscale_slot); });
+    band(place.below ? 0 : solid, place.below ? solid : viewport_.width, [&] { drawUpscaledBitmap(image, place.dest, opacity); });
     float from = solid;
     for (int i = 0; i < bands; ++i) {
         const float to = snapped(std::lerp(solid, edge, static_cast<float>(i + 1) / bands));
@@ -117,11 +117,11 @@ void Renderer::drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, f
     }
 }
 
-void Renderer::drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom, int upscale_slot) {
+void Renderer::drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom) {
     const auto place = opacity > 0.001f ? wholeArtwork(image, zoom, focus) : std::nullopt;
-    if (!place) { drawWallpaper(image, opacity, 0, focus, zoom, upscale_slot); return; }
-    if (!pushArtworkFade(*place)) { drawArtworkBands(image, *place, opacity, std::max(0, upscale_slot)); return; }
-    drawUpscaledBitmap(image, place->dest, opacity, std::max(0, upscale_slot));
+    if (!place) { drawWallpaper(image, opacity, 0, focus, zoom); return; }
+    if (!pushArtworkFade(*place)) { drawArtworkBands(image, *place, opacity); return; }
+    drawUpscaledBitmap(image, place->dest, opacity);
     target_->PopLayer();
 }
 
@@ -146,8 +146,8 @@ void Renderer::drawWallpapers(const Wallpaper& under, const Wallpaper& over) {
     ComPtr<ID2D1DeviceContext> context;
     if (lower && upper) target_.As(&context);
     if (!context) {
-        if (lower) drawArtwork(under.image, under.opacity, under.focus, under.zoom, 1);
-        if (upper) drawArtwork(over.image, over.opacity, over.focus, over.zoom, 0);
+        if (lower) drawArtwork(under.image, under.opacity, under.focus, under.zoom);
+        if (upper) drawArtwork(over.image, over.opacity, over.focus, over.zoom);
         return;
     }
     // In a layer of their own, added together: (1 - f)·A + f·B, then laid over the screen once. Pictures of one
@@ -156,13 +156,13 @@ void Renderer::drawWallpapers(const Wallpaper& under, const Wallpaper& over) {
     const bool shared = from && to && from->below == to->below && std::abs(from->edge - to->edge) < 1 && pushArtworkFade(*to);
     if (!shared) target_->PushLayer(D2D1::LayerParameters(), nullptr);
     context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
-    const auto draw = [&](const Wallpaper& one, const std::optional<ArtworkPlace>& place, int slot) {
-        if (!place) drawWallpaper(one.image, one.opacity, 0, one.focus, one.zoom, slot);
-        else if (shared) drawUpscaledBitmap(one.image, place->dest, one.opacity, slot);
-        else drawArtworkBands(one.image, *place, one.opacity, slot);
+    const auto draw = [&](const Wallpaper& one, const std::optional<ArtworkPlace>& place) {
+        if (!place) drawWallpaper(one.image, one.opacity, 0, one.focus, one.zoom);
+        else if (shared) drawUpscaledBitmap(one.image, place->dest, one.opacity);
+        else drawArtworkBands(one.image, *place, one.opacity);
     };
-    draw(under, from, 1);
-    draw(over, to, 0);
+    draw(under, from);
+    draw(over, to);
     context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
     target_->PopLayer();
 }
@@ -329,7 +329,7 @@ void Renderer::drawBackground() {
     float art = 0; // How much video shows: the dot grid lies over video only, pictures stay clean.
     if (context_->hide_game_background) {
         // Discard the previous cross-fade so it cannot resurface when the next screen shows artwork.
-        hero_shown_ = {}; hero_leaving_ = {}; hero_mix_ = 1; hero_waiting_ = false;
+        hero_shown_ = {}; hero_leaving_ = {}; hero_mix_ = 1; hero_waiting_ = false; sharpened_ = {};
         drawWallpaperBackdrop(1.0f);
     } else if (cards_ && !cards_->empty() && context_->library_mode == library_view::View::cinematic) {
         // Hold the last settled image during fast navigation; then cross-fade over 350 ms.

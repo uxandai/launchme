@@ -28,7 +28,7 @@ constexpr std::string_view computer_keys[] = {
 // Each person's own: how Launchme looks and sounds, what stands on its screens, the assistant.
 constexpr std::string_view personal_keys[] = {
     "accent_color", "achievement_aurelia", "achievement_cards", "achievement_epic", "achievement_gog", "achievement_local", "achievement_place", "achievement_retro", "achievement_sound", "achievement_trophies", "achievement_xbox",
-    "add_game_tile", "album_slanted", "artwork_clarity", "artwork_fit", "artwork_full", "artwork_zoom", "backdrop_fade", "background_grid", "background_grid_style", "blade_shape", "blades_achievements", "blades_art", "blades_assistant", "blades_categories", "blades_downloads", "blades_gallery", "blades_glance", "blades_library", "blades_longest", "blades_music", "blades_phone", "blades_shots", "blades_stores", "box_scans", "button_color", "button_idle", "collection_order", "companion",
+    "add_game_tile", "album_slanted", "artwork_clarity", "artwork_fit", "artwork_full", "artwork_zoom", "backdrop_fade", "background_grid", "background_grid_style", "blade_shape", "blades_achievements", "blades_art", "blades_assistant", "blades_categories", "blades_downloads", "blades_gallery", "blades_glance", "blades_library", "blades_longest", "blades_music", "blades_phone", "blades_shots", "blades_stores", "box_scans", "browser_search", "button_color", "button_idle", "collection_order", "companion",
     "companion_brief", "companion_city", "companion_claude_model", "companion_debug", "companion_feed_folder", "companion_gamification", "companion_guests",
     "companion_import_folder", "companion_look", "companion_memory", "companion_model", "companion_model_in_game", "companion_model_info", "companion_notes",
     "companion_ollama_model", "companion_photo_folder", "companion_photos", "companion_provider", "companion_reply_length", "companion_semantic_memory",
@@ -39,7 +39,7 @@ constexpr std::string_view personal_keys[] = {
     "desktop_glass", "desktop_gray_uninstalled", "desktop_installed", "desktop_narrow", "desktop_pane", "desktop_pane_description_folded",
     "desktop_pane_info_folded", "desktop_platform_badges", "desktop_poster", "desktop_poster_glow", "desktop_scheme", "desktop_section",
     "desktop_sidebar_music", "desktop_sidebar_platforms", "desktop_sidebar_store", "desktop_sidebar_studios", "desktop_sort", "desktop_square",
-    "desktop_theme", "desktop_view", "details_media", "details_window", "device_menu", "drawer_fade_fraction", "drawer_opacity", "drmfree_background",
+    "desktop_theme", "desktop_view", "details_media", "details_window", "device_menu", "discord_web", "discord_web_start", "drawer_fade_fraction", "drawer_opacity", "drmfree_background",
     "emulation_launch_intro", "exit_animation", "exit_color", "exit_style", "flix_category_all", "flix_category_tabs", "flix_rail", "flix_size", "flix_top_icons",
     "focus_gap", "focus_spring", "font_family", "fps_badges", "fps_frametime", "fps_frametime_spike", "fps_graph", "friends_bar", "gacha_pin",
     "game_action", "game_fps", "game_fps_low", "game_music", "game_music_normalize", "game_music_volume", "game_videos", "glance", "glance_tile", "glass", "glass_color", "glass_color_level", "glass_sweep",
@@ -59,7 +59,7 @@ constexpr std::string_view personal_keys[] = {
     "tile_entrance", "tile_logos", "tile_shape", "toast_sound", "trailer_sound", "trailer_volume", "translate_descriptions", "translate_language",
     "tv_scheme", "tv_square", "tv_text", "two_pads_category", "two_pads_library", "ui_accent_color", "ui_muted", "ui_sound", "ui_sound_jingles", "ui_sound_keys", "ui_sound_launch", "ui_sound_menus", "ui_sound_moves", "ui_sound_pack",
     "ui_volume", "video_delay", "video_volume", "wallpaper", "wallpaper_artwork", "wallpaper_file", "wallpaper_id", "wallpaper_menus", "wallpaper_snitch",
-    "wallpaper_tiles", "widget_layout", "xmb_compact", "xmb_favorites_icon", "xmb_hide_meta", "xmb_icons_only", "xmb_landscape", "xmb_lower",
+    "wallpaper_tiles", "web_page", "web_pages_own", "widget_layout", "xmb_compact", "xmb_favorites_icon", "xmb_hide_meta", "xmb_icons_only", "xmb_landscape", "xmb_lower",
     "xmb_platform_badge", "xmb_posters", "xmb_recent_icon", "xmb_size", "xmb_text", "xmb_title_glow",
 };
 static_assert(std::is_sorted(std::begin(computer_keys), std::end(computer_keys)));

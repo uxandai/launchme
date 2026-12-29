@@ -146,6 +146,8 @@ set(LAUNCHME_CORE_SOURCES
     src/net/companion_feed_social.cpp
     src/net/companion_lines.cpp
     src/net/companion_links.cpp
+    src/net/discord_page.cpp
+    src/net/web_address.cpp
     src/net/companion_memory.cpp
     src/net/companion_mind.cpp
     src/net/companion_mind_appraisal.cpp
@@ -517,6 +519,7 @@ if(BUILD_TESTING)
     target_include_directories(scheme_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/linux/win32")
     launchme_executable(ink_bounds_tests TEST logo_ink_bounds SOURCES tests/ink_bounds_tests.cpp)
     launchme_executable(media_relief_tests TEST media_relief SOURCES tests/media_relief_tests.cpp)
+    launchme_executable(box3d_tests TEST carton_wear_shape SOURCES tests/box3d_tests.cpp src/ui/box3d_model.cpp)
     launchme_executable(shortcuts_tests TEST steam_nonsteam_shortcuts SOURCES tests/shortcuts_tests.cpp src/platform/game_shortcuts.cpp)
     launchme_executable(category_menu_tests TEST long_collection_menu SOURCES tests/category_menu_tests.cpp)
     launchme_executable(search_tests TEST live_library_search SOURCES tests/search_tests.cpp)
@@ -604,6 +607,7 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/companion_semantic_install.cmake")
     set_tests_properties(companion_semantic_installed_package PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
     launchme_executable(companion_links_tests TEST companion_bounded_link_previews SOURCES tests/companion_links_tests.cpp)
+    launchme_executable(discord_page_tests TEST discord_page_and_web_addresses SOURCES tests/discord_page_tests.cpp)
     launchme_executable(companion_feelings_tests TEST companion_named_feelings SOURCES tests/companion_feelings_tests.cpp)
     launchme_executable(companion_reply_style_tests TEST companion_reply_length_and_history SOURCES tests/companion_reply_style_tests.cpp)
     launchme_executable(ollama_tests TEST ollama_and_streams SOURCES tests/ollama_tests.cpp)

@@ -64,6 +64,7 @@ static const wchar_t* drawerPageTitle(drawer_page::Page page) {
     case Page::controllers: return tr(L"Kontrolery");
     case Page::music: return tr(L"Muzyka");
     case Page::screenshots: return tr(L"Zrzuty ekranu");
+    case Page::discord: return L"Discord";
     default: return tr(L"Sieć");
     }
 }

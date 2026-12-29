@@ -1,4 +1,5 @@
 #pragma once
+#include "../net/web_address.hpp"
 #include "../model/widget_layout.hpp"
 #include "../model/companion_reply_style.hpp"
 
@@ -43,6 +44,12 @@ struct AppSettings {
     bool desktop_sidebar_store = true, desktop_sidebar_platforms = true, desktop_sidebar_studios = true, desktop_sidebar_music = true;
     // Widżety → Discord: the client its tile opens (Vesktop, Legcord…); empty: Discord's own (stable, PTB, Canary).
     std::filesystem::path discord_program;
+    // Integracje i AI (src/app/web_panel.cpp): Discord's web client inside Launchme, started with it; the full-screen
+    // browser's search engine (web_address::engines) and the pages on its start page, once they differ from the suggested.
+    bool discord_web = false, discord_web_start = false;
+    std::string browser_search = "google";
+    bool web_pages_own = false;
+    std::vector<web_address::Bookmark> web_pages;
     // The selected poster: an outline in the cover's colour (Kolor akcentu okładek) and its art's glow behind it.
     bool desktop_poster_glow = true;
     bool desktop_glass = true; // Frosted glass panels, corner glows and specular rims in the desktop window.

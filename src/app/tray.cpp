@@ -157,7 +157,7 @@ void Launcher::pollTray() {
     });
     if (playing == launched_here_.end()) return;
     const HWND front = foreground_window_ ? foreground_window_() : GetForegroundWindow();
-    if (front == hwnd_ || (browser_ && front && browser_->owns(front))) return;
+    if (front == hwnd_ || (browser_ && front && browser_->owns(front)) || webOwns(front)) return;
     std::wstring name;
     {
         std::lock_guard lock(game_activity_jobs_->mutex);

@@ -222,6 +222,7 @@ void Launcher::settingsToggle(const Row& row) {
     if (row.id == Id::keep_achievements) { showKeptAchievements(!settings_.keep_achievements); settingsChanged(); audio_.context(); return; }
     if (row.id == Id::notifications_dnd) { settings_.notifications_dnd = !settings_.notifications_dnd; notification_center_.dnd = settings_.notifications_dnd; settingsChanged(); audio_.context(); return; }
     if (tileSettingsActivate(row)) return;
+    if (webSetting(row)) return; // Discord and the browser (web_panel.cpp).
     if (settingsExtraToggle(row)) return; // 0.4.9's switches (settings_extras.cpp).
     if ((row.id == Id::home_section || row.id == Id::library_tab) && !row.key.empty()) {
         // A row's page (Ekran główny i kolekcje): on the home screen, a tab of Wszystkie gry (home_rows.cpp).

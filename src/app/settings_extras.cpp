@@ -239,7 +239,9 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         return true;
     }
     if (row.id == Id::wallpaper_upscale) {
-        navigationBoundary();
+        settings_.wallpaper_upscale = !settings_.wallpaper_upscale;
+        renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
+        settingsChanged(); audio_.context();
         return true;
     }
     if (row.id == Id::boot_video_random || row.id == Id::emulation_launch_intro || row.id == Id::boot_logo || row.id == Id::launch_status) {
@@ -351,6 +353,7 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         settingsChanged();
         return true;
     }
+    if (row.id == Id::web_search) return webSetting(row);
     if (row.id == Id::download_limit) {
         settings_.download_limit = download_limits[static_cast<size_t>(std::clamp(settings_state_.choice, 0, static_cast<int>(download_limits.size()) - 1))];
         applyDownloadLimit(); // Downloads already running, too.

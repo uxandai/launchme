@@ -1,0 +1,431 @@
+// The full-screen browser and Discord (experimental) inside Launchme: Ustawienia → Integracje i AI. Both are pages of the
+// web in windows of their own (src/ui/web_window.hpp), on the home and over a game. Discord is its official web client: it
+// goes on hidden once it is left, so a call lasts behind a game, and the side panel shows what its page shows and presses
+// its own buttons (src/net/discord_page.hpp). Windows only.
+#include "launcher.hpp"
+#include "launcher_internal.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+using drawer_page::Id;
+using drawer_page::Kind;
+using drawer_page::Page;
+using drawer_page::Row;
+using SettingId = settings_ui::Id;
+using settings_ui::Control;
+
+namespace {
+constexpr uint64_t rests_after_ms = 10 * 60 * 1000; // Hidden, without a call and not kept: its memory is given back.
+constexpr uint64_t starts_after_ms = 8000;
+constexpr size_t chats_shown = 8, friends_shown = 12, pages_kept = 24;
+
+const wchar_t* presence(discord_page::Status status) {
+    switch (status) {
+    case discord_page::Status::idle: return tr(L"Zaraz wraca");
+    case discord_page::Status::busy: return tr(L"Nie przeszkadzać");
+    case discord_page::Status::offline: return tr(L"Niedostępny");
+    default: return tr(L"Dostępny");
+    }
+}
+}
+
+bool Launcher::webOffered() const {
+#ifdef _WIN32
+    return profileAllows(profiles::Action::browse_web);
+#else
+    return false;
+#endif
+}
+bool Launcher::discordInside() const { return settings_.discord_web && webOffered(); }
+
+bool Launcher::webOwns([[maybe_unused]] HWND window) const {
+#ifdef _WIN32
+    for (const auto* one : {web_.discord.get(), web_.browser.get()}) if (one && one->shown() && one->owns(window)) return true;
+#endif
+    return false;
+}
+
+std::vector<web_address::Bookmark> Launcher::webPages() const { return settings_.web_pages_own ? settings_.web_pages : web_address::suggested(); }
+
+#ifdef _WIN32
+WebWindow::Options Launcher::webOptions(WebWindow::Kind kind) {
+    WebWindow::Options options;
+    options.kind = kind;
+    options.light = renderer_.light();
+    options.windowed = desktop_mode_ && !gameOverlayOpen();
+    const auto accent = desktop_mode_ ? settings_.desktop_accent_rgb : settings_.ui_accent_rgb;
+    options.accent = options.light && (accent & 0xffffff) == 0xeeeeee ? 0x17181b : accent;
+    options.left = [this] { webLeft(); };
+    options.external = [this](const std::wstring& url, bool system) {
+        if (!system && !desktop_mode_ && discordShown()) { openWebBrowser(url); return; }
+        if (execute_(hwnd_, GameAction{url, {}, {}, ActionKind::open_client}) <= 32)
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć strony"), url);
+    };
+    if (kind == WebWindow::Kind::discord) {
+        options.page = [this](const std::string& json) { discordRead(json); };
+        options.notice = [this](const std::wstring& title, const std::wstring& body) {
+            showNotification(NotificationKind::launch, title, body, 0, {NoticeTarget::Action::history});
+        };
+        return options;
+    }
+    options.engine = settings_.browser_search;
+    options.start = [this, accent = options.accent, light = options.light] { return web_address::startPage(webPages(), web_address::engine(settings_.browser_search), accent, light); };
+    options.kept = [this](const std::wstring& url) {
+        const auto pages = webPages();
+        return std::any_of(pages.begin(), pages.end(), [&](const auto& page) { return page.url == url; });
+    };
+    options.keep = [this](const std::wstring& url, const std::wstring& title) { webKeep(url, title); };
+    return options;
+}
+
+// Its links open in Launchme's browser in Tryb TV, where there is a pad and no other window.
+bool Launcher::discordShown() const { return web_.discord && web_.discord->shown(); }
+
+void Launcher::webFront(WebWindow& window) {
+    noteUserInput(); cancelEnterHold(); cancelTabHold();
+    if (overlay_target_) {
+        web_.game = overlay_target_;
+        overlay_pause_.reset(); // Held in front, the game would not let the focus go.
+        overlay_backend_.focus(window.handle());
+        closeGameOverlay(false);
+    }
+    overlay_backend_.focus(window.handle());
+}
+#endif
+
+void Launcher::webKeep(const std::wstring& url, const std::wstring& title) {
+    auto pages = webPages();
+    const auto found = std::find_if(pages.begin(), pages.end(), [&](const auto& page) { return page.url == url; });
+    if (found != pages.end()) pages.erase(found);
+    else {
+        if (pages.size() >= pages_kept) pages.erase(pages.begin());
+        auto name = title.empty() ? web_address::site(url) : title.substr(0, 80);
+        std::replace_if(name.begin(), name.end(), [](wchar_t c) { return c < L' '; }, L' ');
+        pages.push_back({url, std::move(name)});
+    }
+    settings_.web_pages = std::move(pages);
+    settings_.web_pages_own = true;
+    settings_dirty_ = true; settings_save_failed_ = false; settings_edited_ = std::chrono::steady_clock::now();
+}
+
+void Launcher::openWebBrowser([[maybe_unused]] const std::wstring& url) {
+#ifdef _WIN32
+    if (!profileMay(profiles::Action::browse_web)) return;
+    if (browse_) { browse_(url); return; }
+#ifdef LAUNCHME_UI_TEST
+    if (web_.test_page.empty()) return;
+#endif
+    if (!web_.browser) web_.browser = std::make_unique<WebWindow>();
+    auto& window = *web_.browser;
+#ifdef LAUNCHME_UI_TEST
+    window.testPage(web_.test_page);
+#endif
+    if (!window.open(hwnd_, url, profileDirectory() / L"web", webOptions(WebWindow::Kind::browser))) {
+        showNotification(NotificationKind::error, tr(L"Nie można otworzyć przeglądarki."), L"WebView2");
+        return;
+    }
+    webFront(window);
+#endif
+}
+
+// `hidden`: its page works, no window yet.
+void Launcher::openWebDiscord([[maybe_unused]] bool hidden) {
+#ifdef _WIN32
+    if (!discordInside()) return;
+#ifdef LAUNCHME_UI_TEST
+    if (web_.test_page.empty()) return;
+#endif
+    if (!web_.discord) web_.discord = std::make_unique<WebWindow>();
+    auto& window = *web_.discord;
+    web_.quiet_at = GetTickCount64();
+    if (hidden && window.isOpen()) return;
+#ifdef LAUNCHME_UI_TEST
+    window.testPage(web_.test_page);
+#endif
+    if (!window.isOpen()) web_.page = {};
+    if (!window.open(hwnd_, discord_page::home, profileDirectory() / L"discord-web", webOptions(WebWindow::Kind::discord), hidden)) {
+        if (!hidden) showNotification(NotificationKind::error, tr(L"Nie można otworzyć Discorda"), L"WebView2");
+        return;
+    }
+    if (!hidden) webFront(window);
+#endif
+}
+
+void Launcher::webLeft() {
+    web_.left_at = GetTickCount64();
+    web_.quiet_at = web_.left_at;
+    noteUserInput();
+#ifdef _WIN32
+    if (discordShown()) { overlay_backend_.focus(web_.discord->handle()); return; } // A link of a conversation: back to it.
+#endif
+    const auto game = std::exchange(web_.game, std::nullopt);
+    if (game && overlay_backend_.valid(*game)) { overlay_backend_.focus(game->window); return; }
+    if (!closing_ && hwnd_ && !in_tray_) bringToFront();
+    if (drawerPageOpen() && drawer_page_.page == Page::discord) drawerPageBuild();
+    if (settingsOpen()) buildSettingsRows();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::webClose() {
+#ifdef _WIN32
+    web_.discord.reset();
+    web_.browser.reset();
+#endif
+    web_.page = {};
+    web_.game.reset();
+}
+
+// The pad belongs to the window in front; true: it took it.
+bool Launcher::webPad([[maybe_unused]] const PadReading& state, [[maybe_unused]] uint64_t now) {
+#ifdef _WIN32
+    const HWND front = overlay_backend_.foreground();
+    for (auto* one : {web_.discord.get(), web_.browser.get()}) {
+        if (!one || !one->shown() || !one->owns(front)) continue;
+        if (state.buttons || std::max({std::abs(static_cast<int>(state.x)), std::abs(static_cast<int>(state.y)), std::abs(static_cast<int>(state.rx)), std::abs(static_cast<int>(state.ry))}) > 6000)
+            last_input_ = std::chrono::steady_clock::now(); // The pads are read at the full rate while the pointer moves.
+        one->pad(state, now);
+        return true;
+    }
+#endif
+    return false;
+}
+
+void Launcher::tickWeb() {
+#ifdef _WIN32
+    if (!runtime_started_) return;
+    const auto now = GetTickCount64();
+    if (!discordInside()) {
+        if (web_.discord) { web_.discord.reset(); web_.page = {}; }
+        return;
+    }
+    if (!web_.start_at) web_.start_at = now + starts_after_ms;
+    if (settings_.discord_web_start && !web_.discord && now >= web_.start_at) openWebDiscord(true);
+    if (!web_.discord || !web_.discord->isOpen()) return;
+    const bool looked = web_.discord->shown() || (drawerPageOpen() && drawer_page_.page == Page::discord);
+    const bool busy = web_.page.voice || web_.page.caller;
+    if (looked || busy) web_.quiet_at = now;
+    web_.discord->sampleEvery(looked || busy ? 1000 : 3000);
+    if (!settings_.discord_web_start && now - web_.quiet_at > rests_after_ms) { web_.discord.reset(); web_.page = {}; }
+#endif
+}
+
+void Launcher::discordRead(const std::string& json) {
+    auto next = discord_page::parse(json);
+    if (!next) return;
+    const bool rings = next->caller && next->caller != web_.page.caller;
+    if (!next->friends) next->friends = std::move(web_.page.friends); // Its list is only on the page of friends.
+    web_.page = std::move(*next);
+#ifdef _WIN32
+    if (rings && !(web_.discord && web_.discord->shown()))
+        showNotification(NotificationKind::launch, tr(L"Dzwoni: ") + *web_.page.caller, tr(L"Odbierzesz w panelu, w sekcji Discord."), 0, {NoticeTarget::Action::history});
+#endif
+    if (friends_open_) {
+        if (drawerPageOpen() && drawer_page_.page == Page::discord) drawerPageBuild();
+        panelRepaint();
+    }
+}
+
+// One line for its widget: the call, else what waits to be read.
+std::wstring Launcher::discordLine() const {
+    const auto& page = web_.page;
+    if (page.caller) return tr(L"Dzwoni: ") + *page.caller;
+    if (page.voice) return page.voice->channel.empty() ? std::wstring(tr(L"W rozmowie")) : page.voice->channel;
+    if (page.unread > 0) return tr(L"Nieprzeczytane: ") + std::to_wstring(page.unread);
+    return tr(L"Otwórz");
+}
+
+// ---- The panel's section -------------------------------------------------------------------------------------
+
+void Launcher::discordRows(std::vector<Row>& rows) {
+    const auto add = [&](Id id, Kind kind, std::wstring title, std::wstring line = {}) -> Row& {
+        Row row; row.id = id; row.kind = kind; row.title = std::move(title); row.text = std::move(line);
+        rows.push_back(std::move(row));
+        return rows.back();
+    };
+    const auto heading = [&](const wchar_t* words) { auto& row = add(Id::note, Kind::note, {}, words); row.compact = row.apart = true; };
+    const auto tools = [&](std::initializer_list<std::tuple<Id, wchar_t, const wchar_t*>> buttons) {
+        auto& row = add(Id::tools, Kind::tools, {});
+        for (const auto& [id, icon, words] : buttons) { row.actions.push_back(id); row.icons.push_back(icon); row.options.emplace_back(words); }
+        row.chosen = std::clamp(panel_.tool, 0, static_cast<int>(row.actions.size()) - 1);
+    };
+    const auto& page = web_.page;
+#ifdef _WIN32
+    const auto status = web_.discord ? web_.discord->status() : WebWindow::Status::closed;
+    if (status == WebWindow::Status::missing_runtime || status == WebWindow::Status::failed) {
+        add(Id::note, Kind::note, {}, tr(L"Discord się nie uruchomił. Otwórz go, aby zobaczyć, czego brakuje.")).lines = 2;
+        add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")).icon = 0xE8A7;
+        return;
+    }
+#endif
+    if (page.page == discord_page::Page::login) {
+        add(Id::note, Kind::note, {}, tr(L"Zaloguj się raz w oknie Discorda: kodem QR z telefonu albo hasłem. Launchme nie odczytuje hasła.")).lines = 3;
+        add(Id::discord_open, Kind::action, tr(L"Zaloguj się")).icon = 0xE77B;
+        return;
+    }
+    if (page.page == discord_page::Page::asking) {
+        add(Id::note, Kind::note, {}, tr(L"Discord czeka na odpowiedź w swoim oknie.")).lines = 2;
+        add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")).icon = 0xE8A7;
+        return;
+    }
+    if (page.page == discord_page::Page::loading) {
+        add(Id::note, Kind::note, {}, tr(L"Łączenie z Discordem…"));
+        add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")).icon = 0xE8A7;
+        return;
+    }
+    if (page.caller) {
+        auto& row = add(Id::note, Kind::note, {}, tr(L"Dzwoni: ") + *page.caller);
+        row.compact = true;
+        tools({{Id::discord_answer, 0xE717, tr(L"Odbierz")}, {Id::discord_decline, 0xE711, tr(L"Odrzuć")}});
+    }
+    if (page.voice) {
+        auto& row = add(Id::note, Kind::note, {}, page.voice->channel.empty() ? std::wstring(tr(L"W rozmowie")) : tr(L"W rozmowie: ") + page.voice->channel);
+        row.compact = true; row.apart = page.caller.has_value();
+        tools({{Id::discord_microphone, page.muted ? wchar_t{0xF781} : wchar_t{0xE720}, page.muted ? tr(L"Włącz mikrofon") : tr(L"Wycisz")},
+               {Id::discord_sound, page.deafened ? wchar_t{0xE74F} : wchar_t{0xE7F6}, page.deafened ? tr(L"Włącz dźwięk") : tr(L"Bez dźwięku")},
+               {Id::discord_leave, 0xE711, tr(L"Rozłącz")}});
+    }
+    add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")).icon = 0xE8A7;
+    rows.back().apart = page.caller || page.voice;
+    if (!page.chats.empty()) {
+        heading(tr(L"Rozmowy"));
+        for (size_t i = 0; i < std::min(page.chats.size(), chats_shown); ++i) {
+            const auto& chat = page.chats[i];
+            auto& row = add(Id::discord_chat, Kind::action, chat.name, chat.unread > 0 ? tr(L"Nieprzeczytane: ") + std::to_wstring(chat.unread) : std::wstring{});
+            row.icon = 0xE8BD; row.key = text_encoding::wide(chat.id);
+        }
+    }
+    if (page.friends && !page.friends->empty()) {
+        heading(tr(L"Znajomi na Discordzie"));
+        for (size_t i = 0; i < std::min(page.friends->size(), friends_shown); ++i) {
+            const auto& person = (*page.friends)[i];
+            auto& row = add(Id::discord_friend, Kind::action, person.name, person.activity.empty() ? std::wstring(presence(person.status)) : person.activity);
+            row.icon = 0xE77B; row.key = text_encoding::wide(person.id);
+        }
+    }
+}
+
+bool Launcher::discordAccept(const Row& row) {
+    using discord_page::Press;
+    const auto press = [&](Press what) {
+#ifdef _WIN32
+        if (web_.discord) web_.discord->run(discord_page::press(what), [this, alive = alive_](std::string done) {
+            if (alive->load() && done != "true") navigationBoundary(); // Its page has no such button now.
+        });
+#else
+        (void)what;
+#endif
+        // Shown at once; the next reading of the page confirms it.
+        if (what == Press::microphone) web_.page.muted = !web_.page.muted;
+        else if (what == Press::sound) web_.page.deafened = !web_.page.deafened;
+        else { web_.page.caller.reset(); if (what == Press::leave) web_.page.voice.reset(); }
+        audio_.context(); drawerPageRepaint();
+        return true;
+    };
+    const auto open = [&](const std::wstring& script) {
+#ifdef _WIN32
+        if (web_.discord && !script.empty()) web_.discord->run(script);
+#else
+        (void)script;
+#endif
+        audio_.context();
+        openWebDiscord();
+        return true;
+    };
+    switch (row.id) {
+    case Id::discord_open: return open({});
+    case Id::discord_chat: return open(discord_page::openChat(text_encoding::utf8(row.key)));
+    case Id::discord_friend: return open(discord_page::openPerson(text_encoding::utf8(row.key)));
+    case Id::discord_microphone: return press(Press::microphone);
+    case Id::discord_sound: return press(Press::sound);
+    case Id::discord_leave: return press(Press::leave);
+    case Id::discord_answer: return press(Press::answer);
+    case Id::discord_decline: return press(Press::decline);
+    default: return false;
+    }
+}
+
+// ---- Settings ------------------------------------------------------------------------------------------------
+
+bool Launcher::browserTile() const {
+    return std::any_of(settings_.widget_layout.begin(), settings_.widget_layout.end(), [](const auto& p) { return p.id == "browser" && !p.hidden; });
+}
+
+void Launcher::discordSettingsRows(const std::function<void(settings_ui::Row)>& add) {
+    if (webOffered()) {
+        settings_ui::Row on{SettingId::discord_web, Control::toggle, tr(L"Discord w Launchme"),
+             tr(L"Oficjalny Discord w wersji przeglądarkowej: rozmowy głosowe i wiadomości z panelu, także w trakcie gry. Bez udostępniania ekranu."), {}, settings_.discord_web};
+        on.badge = tr(L"Eksperymentalne"); on.lines = 3;
+        add(std::move(on));
+        if (settings_.discord_web) {
+            add({SettingId::discord_web_open, Control::action, tr(L"Okno Discorda"),
+                 web_.page.page == discord_page::Page::app ? tr(L"Po wyjściu z okna rozmowa trwa dalej.") : tr(L"Zaloguj się kodem QR z telefonu albo hasłem. Launchme nie odczytuje hasła."), tr(L"Otwórz")});
+            add({SettingId::discord_web_start, Control::toggle, tr(L"Uruchamiaj razem z Launchme"),
+                 tr(L"Powiadomienia i połączenia od razu. Zajmuje kilkaset MB pamięci."), {}, settings_.discord_web_start});
+        }
+    }
+    // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).
+    settings_ui::Row program{SettingId::discord_program, Control::action, tr(L"Discord w Widżetach"),
+         settings_.discord_program.empty() ? std::wstring(tr(L"Domyślny Discord lub inny klient (np. Vesktop, Legcord)."))
+                                           : tr(L"Kafel otwiera: ") + settings_.discord_program.wstring(),
+         settings_.discord_program.empty() ? tr(L"Wybierz program") : tr(L"Zmień")};
+    if (discordInside()) program.description = tr(L"Kafel otwiera teraz Discorda w Launchme. Osobny program wróci po wyłączeniu integracji.");
+    if (webOffered()) program.section = tr(L"Osobny program");
+    add(std::move(program));
+    if (!settings_.discord_program.empty())
+        add({SettingId::discord_program_reset, Control::action, tr(L"Discord w Widżetach: zwykły Discord"),
+             tr(L"Kafel znów otwiera Discorda, PTB lub Canary."), tr(L"Przywróć")});
+}
+
+void Launcher::browserSettingsRows(const std::function<void(settings_ui::Row)>& add) {
+    add({SettingId::web_open, Control::action, tr(L"Otwórz przeglądarkę"),
+         tr(L"Na cały ekran, z padem: lewa gałka rusza wskaźnikiem, prawa przewija, X otwiera klawiaturę."), tr(L"Otwórz")});
+    settings_ui::Row search{SettingId::web_search, Control::choice, tr(L"Wyszukiwarka"), tr(L"Dla słów wpisanych w pasku adresu.")};
+    for (size_t i = 0; i < web_address::engines.size(); ++i) {
+        search.choices.push_back({web_address::engines[i].name});
+        if (settings_.browser_search == web_address::engines[i].id) search.choice = static_cast<int>(i);
+    }
+    search.value = search.choices[static_cast<size_t>(search.choice)].label;
+    add(std::move(search));
+    add({SettingId::web_tile, Control::toggle, tr(L"Kafel w Widżetach"), tr(L"Przeglądarka w prawym panelu, także nad grą."), {}, browserTile()});
+    if (settings_.web_pages_own)
+        add({SettingId::web_pages_reset, Control::action, tr(L"Strony na start"), tr(L"Przywraca polecane strony i usuwa Twoje zakładki."), tr(L"Przywróć")});
+}
+
+bool Launcher::webSetting(const settings_ui::Row& row) {
+    switch (row.id) {
+    case SettingId::discord_web:
+        settings_.discord_web = !settings_.discord_web;
+        if (!settings_.discord_web && drawer_page_.page == Page::discord) closeDrawerPage();
+        break;
+    case SettingId::discord_web_start: settings_.discord_web_start = !settings_.discord_web_start; break;
+    case SettingId::discord_web_open: openWebDiscord(); return true;
+    case SettingId::web_open: openWebBrowser(); return true;
+    case SettingId::web_tile: {
+        auto& saved = settings_.widget_layout;
+        const bool on = !browserTile();
+        const auto found = std::find_if(saved.begin(), saved.end(), [](const auto& p) { return p.id == "browser"; });
+        if (found != saved.end()) found->hidden = !on;
+        else {
+            // After the tiles that stand first by themselves: an icon before them would leave a hole.
+            for (const char* id : {"steam", "discord", "perf", "battery"})
+                if (std::none_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == id; })) saved.push_back({id, widgets::Size::square});
+            saved.push_back({"browser", widgets::Size::icon, !on});
+        }
+        break;
+    }
+    case SettingId::web_search:
+        settings_.browser_search = web_address::engines[static_cast<size_t>(std::clamp(settings_state_.choice, 0, static_cast<int>(web_address::engines.size()) - 1))].id;
+        settings_state_.editing = false;
+        settingsChanged();
+        return true;
+    case SettingId::web_pages_reset:
+        settings_.web_pages.clear(); settings_.web_pages_own = false;
+        settings_state_.selected[settings_state_.category] = std::max(0, settings_state_.row() - 1); // Its row is gone.
+        break;
+    default: return false;
+    }
+    settingsChanged();
+    audio_.context();
+    return true;
+}

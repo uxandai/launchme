@@ -98,7 +98,7 @@ void Renderer::drawLaunchAnimation() {
         target_->SetTransform(D2D1::Matrix3x2F::Scale(bg_scale, bg_scale, D2D1::Point2F(cx, height * 0.5f)) *
                               D2D1::Matrix3x2F::Translation(drift_x, 0.0f) * base);
         if (hero) drawArtwork(hero->bitmap.Get(), alpha * 0.92f, hero->focus);
-        else if (art) drawWallpaper(blurredArt(*art), alpha * 0.78f, 0, {}, 1, -1);
+        else if (art) drawWallpaper(blurredArt(*art), alpha * 0.78f, 0, {}, 1, false);
         target_->SetTransform(base);
     }
 

@@ -254,8 +254,6 @@ void Launcher::tileSettingsRows(const std::function<void(Row)>& add) {
         }
         section = tr(L"Emulacja");
         for (const auto& tile : console_tiles_) entry(tileKey(tile), tile.name);
-        section = tr(L"Kolekcje");
-        for (const auto& c : settings_collections_) if (!(srmCollectionsHidden() && srmCollection(c))) entry("collection:" + c.id, c.name);
         return;
     }
     const auto id = collectionId(key), scope = tileScope(key);
@@ -287,6 +285,18 @@ void Launcher::tileSettingsRows(const std::function<void(Row)>& add) {
     }
 }
 
+// Ekran główny i kolekcje → a collection: the places its own page adds to the home row and the tab.
+void Launcher::collectionPlaceRows(const std::string& id, const std::function<void(Row)>& add) {
+    const auto key = "collection:" + id, scope = tileScope(key);
+    const auto toggle = [&](Place place, const wchar_t* name, bool on) {
+        Row row{Id::tile_place, Control::toggle, name, {}, {}, on};
+        row.choice = place; row.key = key; row.plugin_setting = std::to_string(place);
+        add(std::move(row));
+    };
+    toggle(band, tr(L"Kafel nad grami w siatce"), !settings_.hidden_band.contains(scope));
+    toggle(sidebar, tr(L"Pasek boczny na pulpicie"), !settings_.hidden_sidebar.contains(scope));
+}
+
 bool Launcher::tileSettingsActivate(const Row& row) {
     if (row.id == Id::tile_member) {
         const auto key = settings_state_.top()->key;
@@ -313,7 +323,7 @@ bool Launcher::tileSettingsActivate(const Row& row) {
     update(sidebar, settings_.hidden_sidebar, scope);
     settingsChanged(true);
     if (!show) showNotification(NotificationKind::launch, tr(L"Ukryto") + std::wstring(L" · ") + tileTitle(key),
-        tr(L"Ustawienia → Biblioteka → Widoczność platform i kolekcji"));
+        id.empty() ? tr(L"Ustawienia → Biblioteka → Widoczność platform") : tr(L"Ustawienia → Biblioteka → Ekran główny i kolekcje"));
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
     return true;

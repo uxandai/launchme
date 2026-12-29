@@ -215,6 +215,11 @@ set(LAUNCHME_APP_SOURCES
     src/ui/brand_icons.cpp
     src/ui/phosphor_icons.cpp
     src/ui/browser_window.cpp
+    src/ui/web_window.cpp
+    src/ui/web_window_paint.cpp
+    src/app/web_panel.cpp
+    src/net/discord_page.cpp
+    src/net/web_address.cpp
     src/ui/glance_renderer.cpp
     src/ui/screenshots_renderer.cpp
     src/ui/profile_renderer.cpp

@@ -31,6 +31,7 @@ Page pageOf(Section section) {
     case Section::audio: return Page::audio;
     case Section::network: return Page::network;
     case Section::controllers: return Page::controllers;
+    case Section::discord: return Page::discord;
     default: return Page::none;
     }
 }
@@ -63,6 +64,7 @@ std::vector<side_panel::Item> Launcher::panelItems() const {
     items.push_back({Section::audio, tr(L"Dźwięk"), 0xE767});
     if (networkWidgetOffered()) items.push_back({Section::network, tr(L"Sieć"), 0xE701});
     if (profileAllows(profiles::Action::friends)) items.push_back({Section::friends, tr(L"Znajomi"), 0xE716});
+    if (discordInside()) items.push_back({Section::discord, L"Discord", 0xE8BD, web_.page.unread, "app:discord"});
     if (profileAllows(profiles::Action::settings)) items.push_back({Section::settings, tr(L"Ustawienia"), 0xE713});
     items.push_back({Section::leave, tr(L"Zasilanie"), 0xE7E8});
     return items;
@@ -79,6 +81,7 @@ Section Launcher::panelSection() const {
     case Page::audio: return Section::audio;
     case Page::network: return Section::network;
     case Page::controllers: return Section::controllers;
+    case Page::discord: return Section::discord;
     default: return Section::widgets;
     }
 }
@@ -88,6 +91,16 @@ int Launcher::panelIndex(const std::vector<side_panel::Item>& items) const {
     const auto open = panelSection();
     for (size_t i = 0; i < items.size(); ++i) if (items[i].section == open) return static_cast<int>(i);
     return 0;
+}
+
+// Opened over a game: on the list of games when others wait beside it, else on the game's own icon, from where Up and Down
+// go through the sections.
+void Launcher::panelStart() {
+    panelShow(Section::game);
+    const bool list = panelSection() == Section::game && !panel_.games.empty();
+    panel_.recent = list ? 0 : -1;
+    panel_.rail = -1;
+    if (!list) panel_.rail = panelIndex(panelItems());
 }
 
 void Launcher::panelRepaint() { invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); }
@@ -369,7 +382,7 @@ void Launcher::panelGames() {
     panelAchievements();
     std::stable_partition(panel_.games.begin(), panel_.games.end(), [&](const Game& game) { return gameKey(game) == key; });
     std::erase_if(panel_.frames, [&](const auto& frame) { return !game_sessions_.contains(frame.first); });
-    panel_.recent_at = 0;
+    panel_.recent_at = panel_.recent_speed = 0;
     next_game_memory_ = 0;
     measureGames(panel_.games);
     for (const auto& game : panel_.games) {
@@ -566,6 +579,7 @@ void Launcher::panelRows(std::vector<Row>& rows) {
         break;
     }
     case Page::game: case Page::achievements: panelGameRows(rows); return;
+    case Page::discord: discordRows(rows); return;
     case Page::screenshots: {
         if (overlay_target_) add(Id::capture, Kind::action, tr(L"Zrób zrzut ekranu")).icon = 0xE722;
         if (overlay_target_ && clipReady()) add(Id::clip, Kind::action, clips_.saving ? tr(L"Zapisywanie…") : tr(L"Zapisz ostatnie 30 sekund")).icon = 0xE7C8;
@@ -709,6 +723,7 @@ bool Launcher::panelPageAccept(const Row& row) {
         Row one; one.id = row.actions[static_cast<size_t>(row.chosen)];
         return panelPageAccept(one);
     }
+    if (discordAccept(row)) return true;
     const auto key = panelGameKey();
     switch (row.id) {
     case Id::player:
@@ -858,11 +873,11 @@ bool Launcher::tickPanel(float dt) {
     if (drawer_page_.page == Page::music && music_.active) moved = true;
     if (drawer_page_.page == Page::screenshots) panelShots();
     if (panelSection() == Section::game) {
-        const float target = panel_.recent >= 0 ? static_cast<float>(panel_.recent) : panel_.recent_at < 0.5f ? 0.0f : std::round(panel_.recent_at);
-        const float before = panel_.recent_at;
-        panel_.recent_at += (target - before) * ui_motion::share(dt, 14.0f);
-        if (std::abs(panel_.recent_at - target) < 0.002f) panel_.recent_at = target;
-        if (panel_.recent_at != before) moved = true;
+        const float target = panel_.recent >= 0 ? static_cast<float>(panel_.recent) : std::max(0.0f, std::round(panel_.recent_at));
+        const auto tuning = settings_.focus_spring ? spring::bounce : spring::glide;
+        Spring at{panel_.recent_at, panel_.recent_speed};
+        if (at.settled(target, 0.002f)) at.snap(target); else { at.step(target, dt, tuning.omega, tuning.zeta); moved = true; }
+        panel_.recent_at = at.value; panel_.recent_speed = at.velocity;
     }
     return moved;
 }
@@ -874,6 +889,7 @@ void Launcher::panelContext(ViewContext& context) {
     view.current = panelIndex(view.items);
     view.rail_focus = panel_.rail >= 0;
     view.rail_left = true;
+    if (rail_glide_.valid) { const auto& box = rail_glide_.box; view.glide = side_panel::Rect{box.left.value, box.top.value, box.right.value, box.bottom.value}; }
     view.section_fade = panel_.section_fade;
     if (panelSection() == Section::widgets && !plugin_drawer_active_ && !dashboardEditing()) {
         view.shortcuts = panelShortcuts();
@@ -890,7 +906,8 @@ void Launcher::panelContext(ViewContext& context) {
             app.current = overlay_target_ && overlay_target_->key == key;
             app.frozen = session != game_sessions_.end() && session->second.frozen();
             app.status = app.frozen ? tr(L"Wstrzymana") : app.current ? tr(L"Teraz grasz") : tr(L"Działa w tle");
-            app.status += gameMemoryText(key);
+            app.memory = gameMemoryText(key);
+            if (app.memory.starts_with(L" · ")) app.memory.erase(0, 3);
             const auto* art = art_.find(key);
             if (const auto frame = panel_.frames.find(key); frame != panel_.frames.end()) app.frame = frame->second;
             else if (art) app.frame = art->hero ? art->hero : art->landscape;

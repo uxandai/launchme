@@ -20,7 +20,7 @@ void Renderer::drawFeaturedPicture(const settings_ui::Row& item, D2D1_RECT_F r, 
     }
     ComPtr<ID2D1RoundedRectangleGeometry> shape;
     if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(r, 12, 12), shape.GetAddressOf()))) return;
-    const float w = r.right - r.left, h = r.bottom - r.top;
+    const float h = r.bottom - r.top;
     target_->PushLayer(D2D1::LayerParameters(r, shape.Get()), nullptr);
     brush(gray(0, 0.30f));
     target_->FillRectangle(r, solid_.Get());
@@ -32,14 +32,19 @@ void Renderer::drawFeaturedPicture(const settings_ui::Row& item, D2D1_RECT_F r, 
         drawCompanionCardGlow(r, look, 1);
         if (item.checked) {
             const avatar::Pose pose = view && at < view->previews.size() ? view->previews[at] : avatar::Pose{};
-            drawCompanionFigure(look, pose, (r.left + r.right) * 0.5f, r.bottom + h * 0.10f, h * 1.12f, 1, view && at < view->preview_costumes.size() ? view->preview_costumes[at] : 0);
+            drawCompanionFigure(look, pose, (r.left + r.right) * 0.5f, r.bottom + h * 0.04f, h * 0.86f, 1, view && at < view->preview_costumes.size() ? view->preview_costumes[at] : 0);
         } else desktopGlyph(0xE8F2, (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, h * 0.34f, gray(1, 0.72f));
     } else {
-        const OwnColours own(*this); // The phone stands on a picture's colours.
-        sceneColours();
-        sceneShade(r, sceneTone(0.34f), sceneTone(0.08f), true);
-        const float width = h * 0.52f;
-        drawPhonePicture(r.left + (w - width) * 0.5f, r.top + h * 0.12f, width, -6);
+        // A pictogram: the phone's outline, its speaker and the bar at its foot.
+        const float tall = h * 0.62f, wide = tall * 0.54f, cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f, round = wide * 0.2f;
+        const auto phone = D2D1::RoundedRect(D2D1::RectF(cx - wide * 0.5f, cy - tall * 0.5f, cx + wide * 0.5f, cy + tall * 0.5f), round, round);
+        brush(uiAccent(0.16f));
+        target_->FillRoundedRectangle(phone, solid_.Get());
+        brush(gray(0.95f));
+        target_->DrawRoundedRectangle(phone, solid_.Get(), std::max(2.0f, h * 0.026f));
+        const auto bar = [&](float y, float half) { const float thick = std::max(1.2f, h * 0.012f); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - half, y - thick, cx + half, y + thick), thick, thick), solid_.Get()); };
+        bar(cy - tall * 0.39f, wide * 0.10f);
+        bar(cy + tall * 0.39f, wide * 0.17f);
     }
     target_->PopLayer();
 }

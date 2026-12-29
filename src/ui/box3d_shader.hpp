@@ -27,7 +27,7 @@ constexpr sampler tile_(filter::linear, mip_filter::linear, address::repeat, max
 #define INLINE static
 )";
 inline constexpr char body[] = R"(
-struct Box { float4 m0, m1, m2, m3; float4 projection, camera, plastic, look, room; };
+struct Box { float4 m0, m1, m2, m3; float4 projection, camera, plastic, look, wear, room; };
 
 INLINE float3 linear3(float3 c) { return c * c * (0.70 * c + 0.30); }
 INLINE float3 shown3(float3 c) {
@@ -183,6 +183,14 @@ INLINE float4 shadeMedium(float3 world, float3 local_normal, float2 uv, float pa
     return float4(shown3(colour), 1.0);
 }
 
+// Uneven values between 0 and 1, the same for the same place: where a carton is worn must be there from its first frame.
+INLINE float speck(float2 p) { return frac_(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+INLINE float uneven(float2 p) {
+    float2 i = floor(p), f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(speck(i), speck(i + float2(1, 0)), f.x), lerp(speck(i + float2(0, 1)), speck(i + float2(1, 1)), f.x), f.y);
+}
+
 INLINE float4 shade(float3 world, float3 local_normal, float2 uv, float part, Box c, TEXTURE front, TEXTURE back, TEXTURE spine, TEXTURE film) {
     if (c.look.x > 2.5) return shadeMedium(world, local_normal, uv, part, c, front, back, spine, film);
     float make = c.look.x, border = c.look.y, millimetre = c.look.w;
@@ -250,9 +258,31 @@ INLINE float4 shade(float3 world, float3 local_normal, float2 uv, float part, Bo
         // Varnished paper: soft reflections, a fine grain, white fibres where the edges are worn.
         float2 e = is_front || is_back ? min(uv, 1.0 - uv) * float2(1.0 / tall, 1.0) / millimetre : float2(min(uv.x, 1.0 - uv.x) * 40.0, min(uv.y, 1.0 - uv.y) / millimetre);
         float near = min(e.x, e.y), grain = PICK_TILE(film, place * 2.3).z;
+        float pixel = max(fwidth(e.x), fwidth(e.y)), old = c.wear.y;
         float reach = max(0.55, fwidth(near) * 1.5); // Never thinner than a pixel: it would come out dashed.
         float worn = (1.0 - smoothstep(0.0, reach, near)) * (0.10 + 0.30 * smoothstep(0.50, 0.62, PICK_TILE(film, place * 0.7).x)) * (0.55 / reach);
-        base = lerp(base, float3(0.62, 0.59, 0.54), saturate(worn));
+        if (old > 0.0) {
+            // Millimetres on this face, its own part of the noise; the paper goes from the edges in stretches, from the
+            // corners always, and most where one is crushed.
+            float2 on = (is_front || is_back ? uv * float2(1.0 / tall, 1.0) / millimetre : float2(uv.x * 40.0, uv.y / millimetre)) + c.wear.x * 3.7 + part * 61.0;
+            float right_ = is_back ? 1.0 - uv.x : is_spine ? 0.0 : is_side ? 1.0 : uv.x;
+            float back_ = is_front ? 0.0 : is_back ? 1.0 : is_side ? 1.0 - uv.x : is_spine ? uv.x : uv.y;
+            float foot = is_lid ? step(0.0, local_normal.y) : uv.y;
+            float corner = step(0.5, right_) + 2.0 * step(0.5, foot) + 4.0 * step(0.5, back_);
+            float crushed = max(1.0 - step(0.5, abs(corner - c.wear.z)), 1.0 - step(0.5, abs(corner - c.wear.w)));
+            float stretch = uneven(on / 17.0), fray = uneven(on * 1.3) * 0.6 + uneven(on * 3.1) * 0.4;
+            float far_ = length(e), soft = max(0.22, pixel);
+            float wide = old * (0.22 + 2.1 * smoothstep(0.52, 0.92, stretch)) * (0.35 + 1.3 * fray);
+            float rubbed = 1.0 - smoothstep(wide - soft * 0.5, wide + soft * 0.5, near);
+            float round_ = old * lerp(1.6 + 2.4 * uneven(on / 9.0 + 7.0), 6.5, crushed) * (0.45 + 1.1 * fray);
+            rubbed = max(rubbed, 1.0 - smoothstep(round_ - soft, round_ + soft, far_));
+            // Where the crushed corner folded: a broken line round it, and scuffs behind it.
+            float fold = abs(far_ - (8.5 + 3.5 * uneven(on / 5.0)));
+            float line_ = crushed * old * (1.0 - smoothstep(0.10, 0.10 + soft, fold)) * smoothstep(0.35, 0.60, uneven(on / 3.0 + 31.0)) * min(1.0, 0.45 / soft);
+            float scuff = old * smoothstep(0.80, 0.92, uneven(on * float2(0.9, 0.35))) * (1.0 - smoothstep(0.0, 7.0, near)) * 0.35;
+            worn = saturate(max(max(worn, rubbed * 0.92), max(line_ * 0.7, scuff)));
+        }
+        base = lerp(base, float3(0.62, 0.59, 0.54) * (1.0 - 0.18 * old * uneven(e * 2.3 + 5.0)), saturate(worn));
         colour = base * lit * (0.965 + 0.05 * grain);
         float3 m = normalize(n - t * slope.x - b * slope.y);
         float mirror = 0.045 + 0.50 * pow(1.0 - saturate(dot(m, v)), 5.0);

@@ -194,20 +194,21 @@ private:
                     IDWriteTextFormat* title_font, D2D1_COLOR_F title_ink, IDWriteTextFormat* body_font,
                     D2D1_COLOR_F body_ink, int max_lines = 2, bool top_aligned = false, float gap = text_group_gap);
     void drawBackground();
-    void drawWallpaper(ID2D1Bitmap* image, float opacity, float offset = 0, CropFocus focus = {}, float zoom = 1, int upscale_slot = 0);
+    void drawWallpaper(ID2D1Bitmap* image, float opacity, float offset = 0, CropFocus focus = {}, float zoom = 1, bool sharpen = true);
     // Cały obraz tła gry: the whole picture at the top (a wide one) or at the right (a narrow one), its free edge
     // fading from `solid` to `edge`. Nothing: the picture is cropped (off, it fills the screen as it is, or no landscape picture).
     struct ArtworkPlace { D2D1_RECT_F dest{}; bool below = true; float solid = 0, edge = 0; };
     std::optional<ArtworkPlace> wholeArtwork(ID2D1Bitmap* image, float zoom, CropFocus focus = {}) const;
     static float artworkFall(float t) { return 1.0f - t * t * (3.0f - 2.0f * t); }
     bool pushArtworkFade(const ArtworkPlace& place); // A layer that fades that edge; PopLayer ends it.
-    void drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, float opacity, int upscale_slot);
-    void drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom = 1, int upscale_slot = 0); // A game's background, whole or filling the screen, as set.
+    void drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, float opacity);
+    void drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom = 1); // A game's background, whole or filling the screen, as set.
     float artworkOpacity(float usual) const; // A game background's opacity at the chosen clarity…
     float artworkShade() const;              // …and the strength of the shades over it (1: as made).
-    void drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, float opacity, int slot_index = 0);
-    bool drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, const D2D1_RECT_F& box, float radius,
-                           ID2D1Geometry* clip, float opacity);
+    void drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, float opacity);
+#ifdef _WIN32
+    ID2D1Bitmap* sharpenedPicture(ID2D1Bitmap* image, float width, float height);
+#endif
     void upscaleRelease();
     // The light interface over a dark picture: as much of the page's white as brings it up to `floor`, so that the
     // dark words on it stay readable. `brightness` is the picture's, `opacity` how much of it shows.

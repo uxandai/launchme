@@ -766,8 +766,10 @@ int LauncherUiTest::gameOverlay(HWND window) {
         };
         using drawer_page::Id;
         if (app.panelSection() != side_panel::Section::game || !app.panel_.games.empty()) return 28121; // One game: no card of it.
+        if (app.panel_.rail < 0 || app.panel_.recent >= 0) return 28122; // On the game's icon: Up and Down go through the sections.
+        app.overlayKey(VK_RIGHT);
         const auto* first = app.drawer_page_.focused();
-        if (!first || first->id != Id::tools || first->actions != std::vector<Id>{Id::capture, Id::clip, Id::suspend, Id::close} || first->chosen != 0) return 28122;
+        if (app.panel_.rail >= 0 || !first || first->id != Id::tools || first->actions != std::vector<Id>{Id::capture, Id::clip, Id::suspend, Id::close} || first->chosen != 0) return 28122;
         if (rowOf(Id::resume) >= 0 || rowOf(Id::close) >= 0 || rowOf(Id::volume) < 0 || rowOf(Id::achievements) < 0) return 28123;
         if (!capture(L"game-guide-panel.png")) return 28124;
         {

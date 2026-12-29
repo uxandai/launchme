@@ -100,7 +100,7 @@ public:
     void setBackgroundGrid(float level, AppSettings::GridStyle style = AppSettings::GridStyle::dots) {
         background_grid_ = std::clamp(level, 0.0f, 1.0f); background_grid_style_ = style;
     }
-    void setWallpaperUpscale(bool enabled) { wallpaper_upscale_ = enabled; }
+    void setWallpaperUpscale(bool enabled) { wallpaper_upscale_ = enabled; if (!enabled) sharpened_ = {}; }
     // Tła gier: the whole picture instead of a cropped one, and how clear it is (AppSettings::artwork_clarity).
     // `zoom`: AppSettings::artwork_zoom, percent.
     void setArtworkFit(AppSettings::ArtworkFit fit, float clarity, AppSettings::BackdropFade fade = AppSettings::BackdropFade::bottom, int zoom = 100) {
@@ -578,7 +578,8 @@ public:
     D2D1_COLOR_F platformTileFillForTest(const Game& game) const { return platformTileFill(game, 1); }
     HRESULT draw_result_for_test = S_OK;
     int intros_for_test = 0; // Frames with nothing drawn but the start's logo or video.
-    unsigned sharpened_for_test = 0; // Backgrounds sent through the sharpening shader, added up.
+    double sharpenCostForTest(unsigned width, unsigned height, unsigned to_width, unsigned to_height); // Milliseconds a pass, the GPU's work awaited.
+    unsigned sharpened_for_test = 0; // Passes of the sharpening shader, added up.
     float psfiveClockAdvanceForTest(const std::wstring& value) { return psfive_clock_font_ ? textAdvance(value, psfive_clock_font_.Get()) : 0; }
 #endif
 

@@ -28,6 +28,7 @@ workers and comes back as posted messages.
 | `src/library/` | Libraries and stores on disk (Steam, GOG, Epic via Heroic/Legendary, Battle.net, EA, Ubisoft, DRM-free folders, MultiMC/Prism, Lutris), collections, view options, the game index, launch options, Ludusavi. |
 | `src/store/` | Store backends that talk to services or helpers: GOG and Epic APIs and installers, GOG's Galaxy service for games through comet (`gog_comet.*`), EA/Battle.net imports, Amazon (Nile), Xbox, Aurelia. |
 | `src/net/` | HTTP (`http.hpp` with a WinHTTP and a curl transport), JSON, Glance, ProtonDB, web search, and the AI companion (`companion*.cpp`: prompts, replies, transport, memory, mind, social model). |
+| `src/ui/web_window*.cpp`, `src/net/discord_page.*`, `src/app/web_panel.cpp` | The full-screen browser and Discord (WebView2, Windows only). Discord: a script reads what its page shows and presses its own buttons; no token, no private API. |
 | `src/artwork/` | The cover cache, SteamGridDB, store art, image codecs and compaction. |
 | `src/platform/` | Operating-system services: settings (`user_config.*`), processes and launching, audio, devices, power, updates, files, Proton/Wine (`wine_runner.*`); `*_windows.cpp` / `*_linux.cpp` pairs where they differ. |
 | `src/model/` | Plain data: `Game`, launch options and their catalog, controllers, notifications. |

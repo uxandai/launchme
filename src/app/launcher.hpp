@@ -163,6 +163,7 @@
 #include "fullscreen_state.hpp"
 #include "lossless_state.hpp"
 #include "tray_menu.hpp"
+#include "web_panel_state.hpp"
 
 #include <Windows.h>
 #include <shellapi.h> // HDROP: files dropped on the desktop window.

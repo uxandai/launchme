@@ -130,6 +130,7 @@ Launcher::~Launcher() {
     if (hwnd_) diagnostics::log("info", "Exit");
     stopEmulationIntro();
     browser_.reset(); // Close WebView/its callbacks before any Launcher state is destroyed.
+    webClose();
     { std::lock_guard lock(store_gateway_->mutex); store_gateway_->gog = nullptr; store_gateway_->epic = nullptr; } // The plugin worker may outlive us.
     glance_cancel_->store(true);
     companion_.cancel->store(true);
@@ -299,7 +300,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
-    renderer_.setWallpaperUpscale(false); // Temporarily disabled: heavy GPU load.
+    renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
     renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity, settings_.backdrop_fade, settings_.artwork_zoom);
     setBackgrounds4k(settings_.backgrounds_4k);
     noteScreen();
@@ -649,6 +650,7 @@ void Launcher::tick() {
     pollPhone();
     tickDeviceStatus();
     tickEnergy();
+    tickWeb();
     tickRefreshAsked();
     pollGlancePrefetch();
     pollPluginDownloads();

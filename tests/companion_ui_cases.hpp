@@ -1702,12 +1702,12 @@ int LauncherUiTest::companionChat(HWND window) {
         const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& r) { return r.id == id; });
         return found == app.settings_rows_.end() ? -1 : static_cast<int>(found - app.settings_rows_.begin());
     };
-    // Nothing of hers in System; Asystent opens with her tile, the phone's and Glance; her rows are on her page.
+    // Nothing of hers in System; Integracje i AI opens with her tile, the phone's, Discord, Moonlight, the browser and Glance; her rows are on her page.
     if (row(settings_ui::Id::glance) >= 0 ||
         row(settings_ui::Id::companion) >= 0 || row(settings_ui::Id::companion_look) >= 0) return 7039;
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion));
     app.buildSettingsRows();
-    if (row(settings_ui::Id::glance) != 2 || app.settings_rows_[0].page != settings_ui::Page::companion || app.settings_rows_[0].featured != settings_ui::Featured::companion ||
+    if (row(settings_ui::Id::glance) != (app.webOffered() ? 5 : 4) || app.settings_rows_[0].page != settings_ui::Page::companion || app.settings_rows_[0].featured != settings_ui::Featured::companion ||
         app.settings_rows_[1].page != settings_ui::Page::phone || app.settings_rows_[1].featured != settings_ui::Featured::phone ||
         row(settings_ui::Id::companion) >= 0 || row(settings_ui::Id::windowed) >= 0) return 7039;
     app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));

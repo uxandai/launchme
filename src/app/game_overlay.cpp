@@ -335,6 +335,7 @@ void Launcher::dismissGameOverlay() {
 
 void Launcher::toggleGameOverlay([[maybe_unused]] bool widgets_first) {
     if (!settings_.guide_overlay || !settings_.guide_menu) return;
+    if (webOwns(overlay_backend_.foreground()) || GetTickCount64() - web_.left_at < 400) return; // Guide left that window.
     if (gameOverlayOpen()) { overlayKey(VK_HOME); return; }
     if (overlay_backend_.foreground() == hwnd_) { openGuideMenu(); return; }
 #ifndef _WIN32
@@ -366,7 +367,7 @@ void Launcher::openOverlayDrawer() {
     dashboard_scroll_ = 0;
     if (const auto layout = dashboardLayout(); !layout.items.empty()) dashboard_tile_ = layout.items.front().source;
     if (runtime_started_) { loadFriends(); startDashboardPoll(); }
-    if (panelCombined()) panelShow(side_panel::Section::game);
+    if (panelCombined()) panelStart();
     audio_.drawer();
 }
 

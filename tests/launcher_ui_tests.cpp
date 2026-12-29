@@ -1484,6 +1484,18 @@ int LauncherUiTest::run(HWND window) {
             app.paint();
             if (app.renderer_.hasEditorScene()) return 21983;
         }
+        {   // So it is under the other pages that open over a home, and it is live again once they are gone.
+            app.renderer_.scene_cache_for_test_ = true;
+            app.gogInstallKey(VK_ESCAPE, false); app.paint(); app.paint();
+            if (app.renderer_.hasEditorScene()) return 21984;
+            const auto kept = [&] { app.paint(); app.paint(); return app.renderer_.hasEditorScene(); };
+            auto& browser = app.file_browser_;
+            const bool was = browser.open;
+            browser.open = true; if (!kept()) return 21985;
+            browser.open = was; if (kept()) return 21986;
+            app.renderer_.scene_cache_for_test_ = false;
+            app.openGogInstall(owned); app.pollGogInstall(); app.paint();
+        }
         app.gogInstallKey(VK_ESCAPE, false);
         const auto download = std::find_if(app.cards_.begin(), app.cards_.end(), [](const GameCard& card) { return card.game.source_id == "77"; });
         if (download == app.cards_.end() || download->game.installation.percent() != 50 || download->game.installed ||
@@ -2244,7 +2256,7 @@ int LauncherUiTest::language(HWND window) {
         !has_page(settings_ui::Page::system_help, L"Help and about") ||
         std::wstring(tr(settings_ui::categories[0].title)) != L"Interface" ||
         std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::media)].title)) != L"Media & data" ||
-        std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::companion)].title)) != L"Assistant" ||
+        std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::companion)].title)) != L"Integrations & AI" ||
         std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::system)].title)) != L"System and storage") return 504;
     if (!capture(L"settings-english-system.png")) return 505;
     app.settingsActivate(); // Language picker: "System", "Polski", "English".
@@ -2428,6 +2440,9 @@ int LauncherUiTest::language(HWND window) {
 #include "music_player_ui_cases.hpp"
 #include "game_music_ui_cases.hpp"
 #include "downloads_dashboard_ui_cases.hpp"
+#ifdef _WIN32
+#include "web_ui_cases.hpp"
+#endif
 
 #ifdef _WIN32 // Elsewhere tests/launcher_screens.cpp is the program.
 #include "ui_case_table.hpp"

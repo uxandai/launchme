@@ -449,6 +449,11 @@ void Launcher::controllerInput(const PadReading& state) {
         pad_guide_.swallow(false);
         pad_start_.swallow(false);
     }
+    if (webPad(state, now)) { // Launchme's browser or Discord in front: all of the pad is its own.
+        pad_guide_.swallow(buttons & pad_guide); pad_start_.swallow(buttons & XINPUT_GAMEPAD_START);
+        controllerNavigate(0); controller_direction_ = 0; controller_buttons_ = buttons;
+        return;
+    }
     if (browser_ && browser_->owns(overlay_backend_.foreground())) {
         // The owned browser is a separate foreground HWND. Its input must never navigate
         // or launch a game on the disabled Glance window beneath it.

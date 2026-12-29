@@ -83,6 +83,7 @@ struct DrawerDashboard {
     std::wstring time, date;
     sensors::Reading sensors;
     bool discord_running = false;
+    std::wstring discord_line; // Discord inside Launchme: its call or what is unread; empty: it is another program.
     friends_layout::dashboard::Layout layout;
     float scroll = 0, edit_seconds = 0;
     bool editing = false, grabbed = false;
@@ -824,13 +825,14 @@ struct ViewContext {
         std::vector<side_panel::Item> items;
         int current = 0;
         bool rail_focus = false, rail_left = false;
+        std::optional<side_panel::Rect> glide; // The mark of the open section on its way, from the rail's left edge.
         std::vector<places::Tile> shortcuts;
         int shortcut_focus = -1;
         float section_fade = 1.0f;
     };
     std::optional<SidePanel> side_panel;
     bool panel_away = false;    // The focus is on the rail, a shortcut or a card: nothing in the contents shows it.
-    struct RecentApp { std::wstring name, status; ImageBytes frame, cover; bool current = false, frozen = false; };
+    struct RecentApp { std::wstring name, status; ImageBytes frame, cover; bool current = false, frozen = false; std::wstring memory; };
     std::vector<RecentApp> recent_apps;
     float recent_app = 0;       // The chosen card, fractional while it glides.
     float recent_fade = 1.0f;   // Smooth fade in/out when switching between Gra and other sections.

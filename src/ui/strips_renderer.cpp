@@ -38,7 +38,8 @@ void Renderer::drawStrips() {
     beginScreenForeground();
 }
 
-// One strip: a game's poster (its background once it is wide) or a platform's colour with its logo; the name at the foot.
+// One strip: a game's background (its poster where there is none) or a platform's colour with its logo; the name at the
+// foot. It is one picture at one size, narrow or wide: a strip that opens only uncovers more of it.
 void Renderer::drawStrip(const GameCard& card, size_t index) {
     const strips_layout::Layout layout{viewport_.width, viewport_.height, context_->strips_slanted};
     const float h = viewport_.height, w = card.width(), x = card.x, tilt = layout.tilt(), alpha = card.opacity;
@@ -58,6 +59,10 @@ void Renderer::drawStrip(const GameCard& card, size_t index) {
     const float narrow = layout.narrow(), wide = layout.wide(cards_->size());
     const float open = std::clamp((w - narrow) / std::max(1.0f, wide - narrow), 0.0f, 1.0f);
     const auto frame = D2D1::RectF(x - tilt * 0.5f, 0, x + w + tilt * 0.5f, h);
+    const float centre = x + w * 0.5f, across = wide + tilt;
+    const auto whole = D2D1::RectF(centre - across * 0.5f, 0, centre + across * 0.5f, h); // The picture's place, as on the wide strip.
+    const bool still_game = sessionOf(game) == SessionState::frozen;
+    const float bright = 0.82f + 0.18f * open;
     const auto imageOf = [&](CoverSlots& images) -> Cover* { return index < images.size() && images[index].bitmap ? &images[index] : nullptr; };
     Cover* hero = imageOf(heroes_);
     Cover* poster = imageOf(posters_);
@@ -72,16 +77,15 @@ void Renderer::drawStrip(const GameCard& card, size_t index) {
     target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.Get()), nullptr);
     brush(faded(tone, alpha));
     target_->FillRectangle(frame, solid_.Get());
-    const float shown = hero ? reveal(*hero) * (logo_tile ? 1.0f : open) : 0.0f;
+    const float shown = hero ? reveal(*hero) : 0.0f;
     float foot = h;
     if (!logo_tile) if (Cover* still = poster ? poster : cover; still && shown < 0.999f)
-        fillImage(*still, frame, 0, alpha * reveal(*still) * (focused ? 1.0f : 0.82f), sessionOf(game) == SessionState::frozen);
+        fillImage(*still, whole, 0, alpha * reveal(*still) * bright, still_game);
     if (hero && shown > 0.001f) {
         const auto pixels = hero->bitmap->GetSize();
-        const float whole = pixels.width > 0 ? (frame.right - frame.left) * pixels.height / pixels.width : h;
-        foot = std::clamp(whole, h * 0.74f, h);
+        foot = std::clamp(pixels.width > 0 ? across * pixels.height / pixels.width : h, h * 0.74f, h);
         if (foot < h) { brush(faded(tone, alpha * shown)); target_->FillRectangle(frame, solid_.Get()); }
-        fillImage(*hero, D2D1::RectF(frame.left, 0, frame.right, foot), 0, alpha * shown * (logo_tile ? 0.45f + 0.35f * open : 1.0f));
+        fillImage(*hero, D2D1::RectF(whole.left, 0, whole.right, foot), 0, alpha * shown * (logo_tile ? 0.45f + 0.35f * open : bright), still_game);
     }
     // Every picture goes down into its own colour, where the words are.
     ComPtr<ID2D1GradientStopCollection> stops;

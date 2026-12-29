@@ -16,7 +16,8 @@ board::Layout Launcher::dashboardLayout() const {
                                  // The side panel has the game's own section.
                                  !panelCombined() && !panelGameKey().empty() ? "game" : "",
                                  overlay_target_ && profileAllows(profiles::Action::screenshots) ? "capture" : "",
-                                 overlay_target_ && clipReady() ? "clip" : ""};
+                                 overlay_target_ && clipReady() ? "clip" : "",
+                                 webOffered() ? "browser" : ""};
     for (const auto& w : plugin_widgets_) ids.push_back(w.plugin + "/" + w.item.id);
     if (hud::measured(settings_)) ids.push_back("");
     auto saved = settings_.widget_layout;
@@ -31,6 +32,11 @@ board::Layout Launcher::dashboardLayout() const {
             if ((id == "downloads" || id == "controllers" || id == "audio") && std::none_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == id; })) {
                 if (editing) saved.push_back({id, widgets::Size::icon, true}); else id.clear();
             }
+    // The browser: a widget only for who placed it (here, or in Ustawienia → Integracje i AI).
+    for (auto& id : ids)
+        if (id == "browser" && std::none_of(saved.begin(), saved.end(), [](const auto& p) { return p.id == "browser"; })) {
+            if (editing) saved.push_back({id, widgets::Size::icon, true}); else id.clear();
+        }
     const auto placedAlready = [&](std::string_view id) { return std::any_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == id; }); };
     // Zasilanie stands beside Wydajność, where a tile's room is free, until the widgets are arranged by hand.
     if (powerWidgetOffered() && !placedAlready("battery") && !placedAlready("perf"))
@@ -202,7 +208,7 @@ void Launcher::dashboardEdit(bool editing) {
         }
         for (const auto& item : layout.items)
             if (std::none_of(settings_.widget_layout.begin(), settings_.widget_layout.end(), [&](const auto& p) { return p.id == item.id; }))
-                settings_.widget_layout.push_back({item.id, item.size});
+                settings_.widget_layout.push_back({item.id, item.size, item.hidden});
     } else {
         // A widget left in Nieaktywne: the focus goes back to the first shown one.
         const auto layout = dashboardLayout();

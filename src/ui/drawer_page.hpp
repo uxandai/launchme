@@ -14,7 +14,7 @@
 
 namespace drawer_page {
 using friends_layout::Rect;
-enum class Page { none, power, network, game, screenshots, audio, controllers, music, achievements };
+enum class Page { none, power, network, game, screenshots, audio, controllers, music, achievements, discord };
 // battery: the charge, large; choice: several beside each other, one chosen; slider: a number; toggle; action: opens
 // something; note: a sentence under the rows.
 // game: a game's cover, name and how long it has been played; readouts: numbers side by side; pictures: two
@@ -22,7 +22,7 @@ enum class Page { none, power, network, game, screenshots, audio, controllers, m
 // each acting at once; progress: value of maximum as a bar; achievement: its name, what it takes and how many have it;
 // pad: a controller with its photo and what can be done with it; player: what plays, under its cover.
 enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick, player, tools, progress, achievement, pad };
-enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip, player, music_volume, soundtrack, tools, achievements, achievement, manual, fullscreen_fix, fullscreen_restore, scaling, lossless_frames, lossless_type, lossless_more, lossless_mode, lossless_amount, lossless_flow, lossless_light, lossless_sync, lossless_latency, counter, fps_own, pad_options, pad_link };
+enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip, player, music_volume, soundtrack, tools, achievements, achievement, manual, fullscreen_fix, fullscreen_restore, scaling, lossless_frames, lossless_type, lossless_more, lossless_mode, lossless_amount, lossless_flow, lossless_light, lossless_sync, lossless_latency, counter, fps_own, pad_options, pad_link, discord_open, discord_chat, discord_friend, discord_microphone, discord_sound, discord_leave, discord_answer, discord_decline };
 struct Row {
     Id id = Id::note;
     Kind kind = Kind::note;

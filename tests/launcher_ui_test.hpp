@@ -209,6 +209,7 @@ public:
     static int psfive(HWND window);
     static int snitch(HWND window);
     static int newViews(HWND window); // new_views_ui_cases.hpp
+    static int webIntegrations(HWND window); // web_ui_cases.hpp (Windows)
     static int bladesHome(HWND window); // blades_ui_cases.hpp
     static int interfacePack(HWND window); // interface_ui_cases.hpp
     static int interfaceDrafts(HWND window); // interface_drafts_ui_cases.hpp

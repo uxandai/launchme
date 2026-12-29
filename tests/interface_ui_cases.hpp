@@ -305,8 +305,10 @@ int LauncherUiTest::interfacePack(HWND window) {
     const Game first = app.cards_[0].game, second = app.cards_[1].game;
     app.game_sessions_.try_emplace(gameKey(first), now).first->second.observe(GameActivity::running, now);
     app.game_sessions_.try_emplace(gameKey(second), now - 60000).first->second.observe(GameActivity::running, now - 60000);
-    app.toggleFriendsDrawer(); app.panelShow(Section::game); settle();
-    if (app.panelSection() != Section::game || app.panel_.games.size() != 2) return 29051;
+    app.toggleFriendsDrawer(); app.panelStart(); settle(); // As it opens over a game: on the list of the games.
+    if (app.panelSection() != Section::game || app.panel_.games.size() != 2 || app.panel_.recent != 0 || app.panel_.rail >= 0) return 29051;
+    app.navigate(1, true); app.navigate(1, true); // Over the rail to the section's own rows.
+    if (app.panel_.recent >= 0 || app.panel_.rail >= 0) return 29051;
     if (!capture(L"panel-game.png")) return 29052;
     app.navigate(-1, true); app.navigate(-1, true); // The rail, then the cards beyond it.
     if (app.panel_.recent < 0) return 29053;

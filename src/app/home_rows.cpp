@@ -312,6 +312,7 @@ void Launcher::homeRowSettingsRows(const std::string& id, const std::function<vo
         tab.key = id;
         add(std::move(tab));
     }
+    if (homeRowCollection(id)) collectionPlaceRows(id, add); // tile_options.cpp
     if (id != "recent") {
         // Its place among the rows: picked up on the list and moved there (also hold A, Shift+↑↓ or LB/RB).
         const auto position = static_cast<size_t>(entry - entries.begin()) + 1;

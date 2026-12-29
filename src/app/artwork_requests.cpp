@@ -161,7 +161,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
         if (desktop && cover->kind == CoverMessage::Kind::cover && i != selected_ && renderer_.hasPoster(i)) continue;
         if (gameKey(cards_[i].game) != cover->key) continue;
         if (libraryListPlus() && (i != selected_ || cover->kind == CoverMessage::Kind::logo)) continue;
-        if (i != selected_ && cover->kind != CoverMessage::Kind::cover) continue;
+        if (i != selected_ && cover->kind != CoverMessage::Kind::cover && !(stripsActive() && cover->kind == CoverMessage::Kind::hero)) continue;
         if (cover->kind == CoverMessage::Kind::cover) {
             cards_[i].cover_opacity = 0;
             if (logoTile(cards_[i].game)) renderer_.setPlatformCover(i, asset.cover);
@@ -173,7 +173,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
             // Forced: a console/store tile's stand-in (its logo) gives way to a game's background.
             renderer_.setHero(i, asset.hero, asset.hero_tone, true, asset.hero_focus);
             if (cropOpen() && crop_state_.background && !crop_state_.loading) renderer_.setHeroFocus(i, crop_state_.focus); // Being edited.
-            detail_ = 0;
+            if (i == selected_) detail_ = 0;
         }
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
@@ -466,6 +466,15 @@ void Launcher::bindLibraryPoster(size_t index, bool replace) {
     } else if (replace || !renderer_.hasPoster(index)) requestArt(game, CoverMessage::Kind::poster);
 }
 
+// Strips: the narrow ones show the background they open into, never another picture.
+void Launcher::bindStripHero(size_t index) {
+    if (!stripsActive() || index >= cards_.size()) return;
+    const auto& game = cards_[index].game;
+    if (!isGame(game) || logoTile(game)) return;
+    if (const auto* art = art_.find(gameKey(game)); art && art->hero) renderer_.setHero(index, art->hero, art->hero_tone, false, art->hero_focus);
+    else requestArt(game, CoverMessage::Kind::hero);
+}
+
 // A library held through fast: the requests still queued for the screens already passed go (a card seen again asks
 // again). Also keeps which way the grid goes, and whether it goes fast, for the look-ahead.
 void Launcher::dropPassedArt(size_t first, size_t end) {
@@ -543,6 +552,7 @@ void Launcher::requestVisibleArt() {
         for (const size_t i : used_cards_)
             if ((i < keep_first || i >= keep_end) && i != selected_) {
                 renderer_.releaseCover(i); renderer_.releasePoster(i);
+                if (stripsActive()) renderer_.releaseHero(i);
                 if (libraryPreview()) renderer_.releasePreview(i);
             }
     };
@@ -623,7 +633,7 @@ void Launcher::requestVisibleArt() {
         release(first > near_by ? first - near_by : 0, end + near_by);
     } else if (category_ == 0) {
         const bool posters = shelfPosters() || stripsActive() || showcaseActive() || bladesActive();
-        for (size_t i = 0; i < cards_.size(); ++i) { cover(i); if (posters) bindLibraryPoster(i); }
+        for (size_t i = 0; i < cards_.size(); ++i) { cover(i); if (posters) bindLibraryPoster(i); bindStripHero(i); }
     } else {
         const bool posters = shelfPosters() || stripsActive() || showcaseActive() || bladesActive();
         const size_t first = selected_ > 0 ? selected_ - 1 : 0;
@@ -635,6 +645,7 @@ void Launcher::requestVisibleArt() {
         for (size_t i = first; i < end; ++i) {
             cover(i);
             if (posters) bindLibraryPoster(i);
+            bindStripHero(i);
         }
         const size_t behind = settings_.low_memory ? 8 : 24, ahead = settings_.low_memory ? 16 : 40;
         release(selected_ > behind ? selected_ - behind : 0, selected_ + ahead); // A long collection shelf.

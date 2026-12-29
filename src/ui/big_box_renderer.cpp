@@ -743,6 +743,8 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
         pose.light = 0.14f * std::sin(elapsed_ * 0.35f);
         pose.floor = 0.28f;
         for (const char c : gameKey(card.game)) pose.seed = pose.seed * 31 + static_cast<uint8_t>(c);
+        // A real scan has its own rubbed edges: only a little is added to them.
+        if (pose.make == box3d::Make::carton) pose.wear = case_front_key_ == gameKey(card.game) && case_front_.bitmap ? 0.45f : 0.85f;
         const auto size = box3d::frame(pose);
         ID2D1Bitmap* picture = nullptr;
 #ifdef _WIN32

@@ -195,9 +195,6 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         }
         cards_ = &cards;
         ++frame_seq_;
-#ifdef _WIN32
-        cover_upscale_used_ = 0;
-#endif
         ui_animating_ = false;
         if (hover_anims_.size() > 768) std::erase_if(hover_anims_, [&](const auto& one) { return one.second.last_frame + 2 < frame_seq_; }); // Places left behind.
         wallpaper_drawn_ = false; // Set again by whatever draws the wallpaper this frame.

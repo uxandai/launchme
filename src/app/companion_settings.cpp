@@ -33,6 +33,12 @@ std::wstring utcLabel(int minutes) {
     if (value % 60) out += L":" + std::to_wstring(value % 60);
     return out;
 }
+// Saki stands on the category's tile, whoever is chosen inside.
+int tileLook(companion::Look chosen) {
+    const auto& all = companion::characters();
+    for (size_t i = 0; i < all.size(); ++i) if (companion::lookKey(static_cast<companion::Look>(i)) == "saki") return static_cast<int>(i);
+    return static_cast<int>(chosen);
+}
 }
 
 // Asystent's big tile: her portrait and name; without her files, their download.
@@ -43,9 +49,9 @@ settings_ui::Row Launcher::companionTile() const {
     row.page = Page::companion;
     row.key = std::to_string(static_cast<int>(Page::companion));
     row.featured = Featured::companion;
-    row.choice = static_cast<int>(companionLook());
+    row.choice = tileLook(companionLook());
     row.checked = ready; // Her pictures are here.
-    if (ready) row.badge = companion::name(companionLook()) + (settings_.companion ? std::wstring{} : L"  ·  " + std::wstring(tr(L"Wyłączony")));
+    if (ready) row.badge = settings_.companion ? companion::name(companionLook()) : std::wstring(tr(L"Wyłączony"));
     return row;
 }
 

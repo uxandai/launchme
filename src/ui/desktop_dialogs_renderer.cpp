@@ -767,7 +767,7 @@ void Renderer::drawDesktopCustomEditor() {
             const float start = content_left + 36;
             if (header || mod.recommended) {
                 desktopFill({content_left, y + 2, fields_right, y + 52}, 10, mod.recommended ? D2D1_COLOR_F{featured.r, featured.g, featured.b, .085f} : gray(1, .04f));
-                const auto icon = mod.recommended ? 0xE734 : ui.mod_group == mod.group ? 0xE70D : 0xE76C;
+                const auto icon = mod.recommended ? 0xE734 : ui.modOpen(mod.group) ? 0xE70D : 0xE76C;
                 desktopGlyph(static_cast<wchar_t>(icon), content_left + 18, y + 27, 14, mod.recommended ? featured : palette::text());
             }
             const float text_w = (mod.methods ? method.left : (mod.removable ? remove.left : action.left) - (mod.method.empty() ? 0.f : 146.f)) - 12 - start;

@@ -1113,6 +1113,7 @@ void Launcher::paint(bool overlay) {
     context.dashboard.edit_seconds = static_cast<float>(GetTickCount64() - dashboard_edit_at_) / 1000;
     context.dashboard.sensors = sensors_;
     context.dashboard.discord_running = discord_running_;
+    if (discordInside()) context.dashboard.discord_line = discordLine();
     if (friends_progress_ > 0.003f || friends_open_ || theme_panel_preview) {
         const auto local = local_time_();
         context.dashboard.time = drawer_clock::time(local, i18n::localeName());

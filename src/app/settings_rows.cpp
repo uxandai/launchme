@@ -64,7 +64,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::custom_games: return tr(L"Gry dodane ręcznie");
     case Page::hidden_studios: return tr(L"Ukryci wydawcy i developerzy");
     case Page::excluded_games: return tr(L"Wykluczone gry");
-    case Page::tile_visibility: return tr(L"Widoczność platform i kolekcji");
+    case Page::tile_visibility: return tr(L"Widoczność platform");
     case Page::tile_places: return tileTitle(frame->key);
     case Page::tile_members: return tr(L"Logo z gry");
     case Page::home_rows: return tr(L"Ekran główny i kolekcje");
@@ -98,7 +98,9 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::phone: return tr(L"Telefon");
     case Page::companion: return tr(L"Asystent AI");
     case Page::achievements: return tr(L"Osiągnięcia");
-    case Page::sunshine: return L"Sunshine / Apollo";
+    case Page::sunshine: return L"Moonlight";
+    case Page::discord: return L"Discord";
+    case Page::browser: return tr(L"Przeglądarka");
     case Page::romm: return tr(L"Serwer RomM");
     case Page::service_keys: return tr(L"Klucze usług");
     case Page::sounds: return tr(L"Dźwięki interfejsu");
@@ -406,8 +408,8 @@ void Launcher::buildSettingsRows() {
                     tr(L"Rzędy ekranu głównego, zakładki Wszystkich gier i kolekcje."),
                     tr(L"Na ekranie: ") + std::to_wstring(shown));
         }
-        pageRow(Page::tile_visibility, tr(L"Widoczność platform i kolekcji"),
-                tr(L"Ekran główny TV, zakładki, kafle kolekcji i pasek boczny na pulpicie."), {});
+        pageRow(Page::tile_visibility, tr(L"Widoczność platform"),
+                tr(L"Gdzie widać platformy PC i konsole: ekran główny TV, zakładki i pasek boczny na pulpicie."), {});
         {
             std::wstring summary = settings_.show_uninstalled ? tr(L"Wszystkie gry") : tr(L"Tylko zainstalowane");
             if (!library_state_.excluded_games.empty()) summary += L" · " + (tr(L"Wykluczone: ") + std::to_wstring(library_state_.excluded_games.size()));
@@ -620,6 +622,8 @@ void Launcher::buildSettingsRows() {
         add({Id::backgrounds_4k, Control::toggle, tr(L"Tła gier w 4K"),
             tr(L"Ze Steama i SteamGridDB."),
             {}, settings_.backgrounds_4k});
+        add({Id::wallpaper_upscale, Control::toggle, tr(L"Wyostrzanie teł poniżej 4K"),
+            tr(L"Tryb TV. Mniejsze tła powiększa AMD FSR 1, raz na obraz."), {}, settings_.wallpaper_upscale});
         add({Id::box_scans, Control::toggle, tr(L"Skany pudełek"),
             tr(L"Prawdziwy przód, tył i grzbiet gier w Gablocie i w widokach z pudełkiem 3D. Pobiera listę (3 MB), a potem skany oglądanych gier."), {}, settings_.box_scans});
         {
@@ -1019,14 +1023,6 @@ void Launcher::buildSettingsRows() {
                      tr(L"Styl paska i panelu z podglądem na żywo."), tr(L"Dostosuj")});
             }
 #endif
-            // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).
-            add({Id::discord_program, Control::action, tr(L"Discord w Widżetach"),
-                 settings_.discord_program.empty() ? std::wstring(tr(L"Domyślny Discord lub inny klient (np. Vesktop, Legcord)."))
-                                                   : tr(L"Kafel otwiera: ") + settings_.discord_program.wstring(),
-                 settings_.discord_program.empty() ? tr(L"Wybierz program") : tr(L"Zmień")});
-            if (!settings_.discord_program.empty())
-                add({Id::discord_program_reset, Control::action, tr(L"Discord w Widżetach: zwykły Discord"),
-                     tr(L"Kafel znów otwiera Discorda, PTB lub Canary."), tr(L"Przywróć")});
             break;
         }
         if (settings_state_.at(Page::quick_resume)) {
@@ -1117,12 +1113,10 @@ void Launcher::buildSettingsRows() {
             tr(L"Widżety, menu i ustawienia nad grą w oknie lub bez ramek."),
             {}, settings_.guide_overlay});
 #endif
-        pageRow(Page::overlay, tr(L"Opcje nakładki"),
 #ifdef _WIN32
-                tr(L"Skróty, wygląd i kafel Discorda."),
-                settings_.guide_overlay ? std::wstring(tr(overlay_pads[std::clamp(static_cast<size_t>(settings_.overlay_pad), size_t{0}, overlay_pads.size() - 1)])) : std::wstring{});
-#else
-                tr(L"Kafel Discorda."), {});
+        if (settings_.guide_overlay) // Nothing on it without the overlay.
+            pageRow(Page::overlay, tr(L"Opcje nakładki"), tr(L"Skróty i wygląd."),
+                    std::wstring(tr(overlay_pads[std::clamp(static_cast<size_t>(settings_.overlay_pad), size_t{0}, overlay_pads.size() - 1)])));
 #endif
         section(tr(L"Podczas gry"));
         pageRow(Page::quick_resume, tr(L"Szybkie wznawianie"), tr(L"Wstrzymaj grę i wróć do niej później."),
@@ -1148,13 +1142,53 @@ void Launcher::buildSettingsRows() {
         break;
     case settings_ui::Category::companion:
         if (settings_state_.at(Page::phone)) { phoneSettingsRows(); break; }
+        if (settings_state_.at(Page::discord)) { discordSettingsRows(add); break; } // web_panel.cpp
+        if (settings_state_.at(Page::browser)) { browserSettingsRows(add); break; }
+        if (settings_state_.at(Page::sunshine)) {
+            add({Id::sunshine_enabled, Control::toggle, tr(L"Integracja Sunshine / Apollo"),
+                sunshine_syncing_ ? std::wstring(tr(L"Synchronizacja z hostem…"))
+                                  : (!sunshine_status_.empty() ? sunshine_status_
+                                                               : std::wstring(tr(L"Dodaje Launchme do Sunshine, Apollo, Vibepollo lub innego forka. Gry dodasz we Właściwościach gry."))),
+                {}, settings_.sunshine_enabled});
+            add({Id::sunshine_url, Control::text, tr(L"Adres Sunshine / Apollo"),
+                tr(L"Np. https://127.0.0.1:47990."),
+                settings_.sunshine_url.empty() ? std::wstring(L"https://127.0.0.1:47990") : settings_.sunshine_url});
+            add({Id::sunshine_user, Control::text, tr(L"Użytkownik Sunshine / Apollo"),
+                tr(L"Nazwa konta w panelu webowym Sunshine lub Apollo."),
+                settings_.sunshine_user.empty() ? std::wstring(tr(L"Brak")) : settings_.sunshine_user});
+            add({Id::sunshine_password, Control::secret, tr(L"Hasło Sunshine / Apollo"),
+                tr(L"Zapisywane w postaci zaszyfrowanej."),
+                userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt").empty() ? std::wstring(tr(L"Brak")) : std::wstring(tr(L"Zapisane"))});
+            break;
+        }
         if (!settings_state_.subpage()) { // Two big tiles with pages of their own, then what comes to the player by itself.
             companionAssetsCheck();
             add(companionTile());
             if (profileAllows(profiles::Action::phone)) add(phoneTile());
+            const auto appRow = [&](Page page, const char* app, std::wstring title, std::wstring description, std::wstring value) -> Row {
+                Row row{Id::page, Control::page, std::move(title), std::move(description), std::move(value)};
+                row.page = page; row.key = std::to_string(static_cast<int>(page)); row.app = app;
+                return row;
+            };
+            {
+                auto row = appRow(Page::discord, "discord", L"Discord", webOffered() ? tr(L"Rozmowy głosowe i wiadomości z panelu, także w trakcie gry.") : tr(L"Program, który otwiera kafel Discorda."),
+                                  !webOffered() ? std::wstring{} : settings_.discord_web ? tr(L"Włączony") : tr(L"Wyłączony"));
+                if (webOffered()) row.badge = tr(L"Eksperymentalne");
+                row.section = tr(L"Integracje");
+                add(std::move(row));
+            }
+            add(appRow(Page::sunshine, "moonlight", L"Moonlight", tr(L"Granie na innym urządzeniu. Działa z Sunshine, Apollo, Vibepollo i innymi forkami."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone")));
+            if (webOffered()) {
+                auto row = appRow(Page::browser, "", tr(L"Przeglądarka"), tr(L"Strony na cały ekran, sterowane padem."), {});
+                row.icon = 0xE774;
+                add(std::move(row));
+            }
             add({Id::glance, Control::toggle, L"Glance",
                 settings_.handheld_mode ? tr(L"Nowości i premiery. W trybie handhelda otwierasz przyciskiem R2/RT albo klawiszem G.")
                                         : tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
+            add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
+                tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
+                {}, settings_.store_hub});
             break;
         }
         companionOllamaLook(); // Its models and memory, when that page is open.
@@ -1191,23 +1225,6 @@ void Launcher::buildSettingsRows() {
                 tr(L"Miękkie cienie i mocniej rozmyte szkło. Bardziej obciąża GPU."),
                 {}, settings_.hq_effects});
 #endif
-            break;
-        }
-        if (settings_state_.at(Page::sunshine)) {
-            add({Id::sunshine_enabled, Control::toggle, tr(L"Integracja Sunshine / Apollo"),
-                sunshine_syncing_ ? std::wstring(tr(L"Synchronizacja z hostem…"))
-                                  : (!sunshine_status_.empty() ? sunshine_status_
-                                                               : std::wstring(tr(L"Dodaje Launchme do Sunshine/Apollo. Pojedyncze gry dodasz we Właściwościach gry."))),
-                {}, settings_.sunshine_enabled});
-            add({Id::sunshine_url, Control::text, tr(L"Adres Sunshine / Apollo"),
-                tr(L"Np. https://127.0.0.1:47990."),
-                settings_.sunshine_url.empty() ? std::wstring(L"https://127.0.0.1:47990") : settings_.sunshine_url});
-            add({Id::sunshine_user, Control::text, tr(L"Użytkownik Sunshine / Apollo"),
-                tr(L"Nazwa konta w panelu webowym Sunshine lub Apollo."),
-                settings_.sunshine_user.empty() ? std::wstring(tr(L"Brak")) : settings_.sunshine_user});
-            add({Id::sunshine_password, Control::secret, tr(L"Hasło Sunshine / Apollo"),
-                tr(L"Zapisywane w postaci zaszyfrowanej."),
-                userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt").empty() ? std::wstring(tr(L"Brak")) : std::wstring(tr(L"Zapisane"))});
             break;
         }
         if (settings_state_.at(Page::system_updates)) {
@@ -1279,10 +1296,6 @@ void Launcher::buildSettingsRows() {
                  tr(L"Powiadomienia z tej sesji."), value});
         }
         pageRow(Page::performance, tr(L"Wydajność"), tr(L"Pamięć i efekty."), {});
-        add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
-            tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
-            {}, settings_.store_hub});
-        pageRow(Page::sunshine, L"Sunshine / Apollo", tr(L"Granie na innym urządzeniu przez Moonlight."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone"));
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
                 tr(L"Ustawienia, biblioteka i grafiki; także import z Playnite."),
                 transfer_.restart_ready ? std::wstring(tr(L"Import gotowy")) : std::wstring{});

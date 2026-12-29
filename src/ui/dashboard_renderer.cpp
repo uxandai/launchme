@@ -275,7 +275,11 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         break;
     case dashboard::Tile::discord:
         title = L"Discord";
-        value = board.discord_running ? tr(L"Uruchomiony") : tr(L"Otwórz");
+        value = !board.discord_line.empty() ? board.discord_line : std::wstring(board.discord_running ? tr(L"Uruchomiony") : tr(L"Otwórz"));
+        break;
+    case dashboard::Tile::browser:
+        title = tr(L"Przeglądarka");
+        value = tr(L"Otwórz");
         break;
     case dashboard::Tile::gpu: {
         const bool cpu = static_cast<dashboard::Tile>(index) == dashboard::Tile::cpu;
@@ -562,6 +566,7 @@ void Renderer::drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink) 
     case dashboard::Tile::game: desktopGlyph(0xE768, x + 15, y + 15, 28, ink); break;
     case dashboard::Tile::capture: desktopGlyph(0xE722, x + 15, y + 15, 28, ink); break;
     case dashboard::Tile::clip: desktopGlyph(0xE7C8, x + 15, y + 15, 28, ink); break;
+    case dashboard::Tile::browser: desktopGlyph(0xE774, x + 15, y + 15, 28, ink); break;
     case dashboard::Tile::steam:
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x + 11, y + 10), 5, 5), solid_.Get(), stroke);
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x + 22.5f, y + 8.5f), 4, 4), solid_.Get(), stroke);

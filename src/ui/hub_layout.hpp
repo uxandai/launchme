@@ -92,7 +92,7 @@ struct Layout {
     places::Grid grid() const {
         if (kind == Kind::board) return {{left, top, width - right, bottom() - 10}, board_columns, board_rows, gap};
         const float inset = std::min(28.0f, room() * 0.02f), under = top + rowHeight() + 52;
-        return {{left + inset, under, width - right - inset, bottom() - 10}, placeColumns(), place_rows, 20};
+        return {{left + inset, under, width - right - inset, bottom() - 10}, placeColumns(), place_rows, 20, true};
     }
 
     // ---- The grids ----

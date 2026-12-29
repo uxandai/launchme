@@ -333,8 +333,8 @@ int LauncherUiTest::storeHub(HWND window) {
             if (app.settings_.show_launchers || app.findCategory("launchers")) return 12397;
             app.saveSettings(); app.showCategory(0);
         }
-        // Settings → System turns both tabs off: the Stores are the plugins' alone again.
-        app.openSettings(); app.settings_state_.category = static_cast<int>(settings_ui::Category::system); app.buildSettingsRows();
+        // Integracje i AI turns both tabs off: the Stores are the plugins' alone again.
+        app.openSettings(); app.settings_state_.category = static_cast<int>(settings_ui::Category::companion); app.buildSettingsRows();
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::store_hub; });
         if (row == app.settings_rows_.end() || !row->checked) return 12334;
         app.settings_state_.options = true; app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(row - app.settings_rows_.begin());

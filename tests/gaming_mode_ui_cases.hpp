@@ -36,11 +36,24 @@ int LauncherUiTest::gamingMode(HWND window) {
         }
         app.buildSettingsRows();
         if (!shot(L"root")) return 35204;
+        const auto leads = [&] { return std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& one) { return one.page == Page::overlay; }); };
+        const bool overlay = std::exchange(app.settings_.guide_overlay, false);
+        open({});
+        if (leads()) return 35208; // The overlay's options only with the overlay.
+        app.settings_.guide_overlay = true;
+        open({});
+#ifdef _WIN32
+        if (!leads()) return 35209;
+#endif
         for (const auto& [page, name] : {std::pair{Page::controllers, L"controllers"}, {Page::overlay, L"overlay"}, {Page::while_playing, L"while-playing"}, {Page::quick_resume, L"quick-resume"}}) {
+#ifndef _WIN32
+            if (page == Page::overlay) continue; // Windows only.
+#endif
             open(page);
             if (app.settings_rows_.empty() || !app.settings_state_.at(page)) return 35205;
             if (!shot(name)) return 35206;
         }
+        app.settings_.guide_overlay = overlay;
         open({});
         const bool home = app.settings_.guide_home;
         app.settingsToggle(*row(Id::guide_home));

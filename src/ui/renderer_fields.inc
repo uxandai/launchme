@@ -166,18 +166,15 @@
     float artwork_zoom_ = 1;
     AppSettings::BackdropFade backdrop_fade_mode_ = AppSettings{}.backdrop_fade;
     float artwork_clarity_ = AppSettings{}.artwork_clarity;
-    bool cover_upscale_off_ = false; // Screens whose images are not cover art (Zrzuty ekranu) draw them plainly.
+    // Backgrounds made sharper for their place on the screen (upscale_renderer.cpp): the one shown and the one leaving.
+    struct Sharpened { Microsoft::WRL::ComPtr<ID2D1Bitmap> source, bitmap; D2D1_SIZE_U size{}; uint64_t used = 0; };
+    std::array<Sharpened, 2> sharpened_{};
+    uint64_t sharpened_used_ = 0;
 #ifdef _WIN32
-    struct UpscaleSlot {
-        Microsoft::WRL::ComPtr<ID2D1Effect> effect;
-        upscale_filter::Constants* constants = nullptr;
-        upscale_filter::Constants sent{};
-        UINT32 generation = 0;
-        ID2D1Bitmap* source = nullptr;
-    };
-    std::array<UpscaleSlot, 34> upscale_slots_{}; // 0..1: background crossfade, 2..33: upscaled covers/posters (one slot per draw in a frame).
+    Microsoft::WRL::ComPtr<ID2D1Effect> upscale_effect_;
+    upscale_filter::Constants* upscale_constants_ = nullptr;
+    UINT32 upscale_generation_ = 0;
     ID2D1Factory* upscale_registered_ = nullptr;
-    int cover_upscale_used_ = 0;
 #endif
     AppSettings::GridStyle background_grid_style_ = AppSettings{}.background_grid_style;
     // Focus outline of covers and tiles: the pulse phase (steady at its middle without pulsing),

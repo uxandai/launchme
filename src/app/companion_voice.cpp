@@ -42,7 +42,7 @@ std::wstring Launcher::companionVoiceProblem() const {
     const auto& voice = companion_.voice;
     switch (voice.problem) {
     case Problem::none: return {};
-    case Problem::no_key: return tr(L"brak klucza API (Ustawienia → Asystent)");
+    case Problem::no_key: return tr(L"brak klucza API (Ustawienia → Integracje i AI)");
     case Problem::key_refused: return tr(L"klucz API odrzucony - sprawdź go w Ustawieniach");
     case Problem::permission: return tr(L"klucz bez uprawnienia Text to Speech");
     case Problem::quota: return tr(L"wyczerpany limit znaków w tym miesiącu");

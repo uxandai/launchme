@@ -158,11 +158,13 @@ inline Place placeOf(const std::vector<Section>& sections, int index) {
     return at;
 }
 // One mod's row on the Mody tab, as the launcher describes it.
-enum class ModGroup { none, graphics, scaling, emulator };
+enum class ModGroup { none, recommended, graphics, scaling, emulator };
 struct ModRow {
-    ModGroup group = ModGroup::none;
+    std::string id;                    // Which one it is, wherever its row stands ("mod:reshade", "group:2").
+    ModGroup group = ModGroup::none;   // A group's header: opens and closes it.
+    ModGroup section = ModGroup::none; // A mod's group, also while it stands under "Aktywne".
     int install_index = -1;
-    bool recommended = false, next_page = false;
+    bool recommended = false;
     bool fetch_patches = false; // The emulator's list of patches, not on this computer yet.
     int profile_index = -1;
     std::wstring url;
@@ -360,7 +362,9 @@ struct State {
     // The Mody tab: offered (a Windows game with a folder), its rows, the focused one, where they go.
     bool mods_offered = false;
     std::vector<ModRow> mod_rows;
-    ModGroup mod_group = ModGroup::graphics;
+    unsigned mod_open = 0; // The groups opened, a bit for each.
+    bool modOpen(ModGroup group) const { return (mod_open >> static_cast<unsigned>(group)) & 1u; }
+    void openMods(ModGroup group, bool open) { const auto bit = 1u << static_cast<unsigned>(group); mod_open = open ? mod_open | bit : mod_open & ~bit; }
     int mod_row = 0;
     std::wstring mod_folder;  // The program's folder ("" while unknown).
     std::wstring mod_target;  // "Emulator: PCSX2" for an emulated game; empty for a game.
@@ -1209,8 +1213,15 @@ struct Layout {
     settings_ui::Rect modsOpenButton() const { return control(card(0), button_width + gap, button_width + 20); } // A game's; an emulator's folder only opens.
     settings_ui::Rect modRow(int row) const { return flowRect(row); }
     settings_ui::Rect modAction(int row) const { return control(modRow(row), 0, button_width); }
-    settings_ui::Rect modRemove(int row) const { return control(modRow(row), button_width + gap, remove_width); }
-    settings_ui::Rect modMethod(int row) const { return control(modRow(row), remove_width + button_width + 2 * gap, method_width); }
+    settings_ui::Rect modRemove(int row) const { // At the row's end where there is nothing to install.
+        return control(modRow(row), static_cast<size_t>(row) < mod_actions.size() && !mod_actions[static_cast<size_t>(row)] ? 0.0f : button_width + gap, remove_width);
+    }
+    settings_ui::Rect modMethod(int row) const { // As far as the buttons the row has.
+        const auto at = static_cast<size_t>(row);
+        const bool acts = at >= mod_actions.size() || mod_actions[at], removes = at >= removable.size() || removable[at];
+        const float after = (acts ? button_width + gap : 0.0f) + (removes ? remove_width + gap : 0.0f), most = remove_width + button_width + 2 * gap + method_width;
+        return control(modRow(row), after, acts ? most - after : method_width);
+    }
     settings_ui::Rect modName(int row) const { const auto r = modRow(row); return {r.left + 24, r.top, modMethod(row).left - gap, r.bottom}; }
     int modAt(float x, float y) const {
         if (!mods || !flowView().contains(x, y)) return -1;

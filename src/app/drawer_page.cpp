@@ -259,6 +259,7 @@ void Launcher::openDrawerPage(Page page, bool silent) {
     if (dashboard_editing_) dashboardEdit(false);
     drawer_page_ = {page, {}, -1, 0};
     drawer_page_asked_ = Id::note;
+    if (page == Page::discord) { panel_.tool = 0; openWebDiscord(true); }
     drawerPageBuild();
     drawer_page_.reset();
     drawer_glide_.valid = false;

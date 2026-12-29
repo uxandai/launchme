@@ -89,8 +89,8 @@ namespace dashboard {
 // index for older code but is never offered. media: the system's media session (SMTC / MPRIS).
 // battery (Zasilanie) and network (Sieć): offered when the computer has them (Launcher::powerWidgetOffered).
 // game (the one in play, at the top while there is one) capture (a screenshot of it) and clip (its last 30 seconds, while they are recorded): Launcher::dashboardLayout.
-enum class Tile { steam, discord, cpu, gpu, profile, media, downloads, controllers, audio, battery, network, game, capture, clip };
-constexpr int tile_count = 14;
+enum class Tile { steam, discord, cpu, gpu, profile, media, downloads, controllers, audio, battery, network, game, capture, clip, browser };
+constexpr int tile_count = 15;
 constexpr int columns = 2;
 constexpr float margin = 24.0f, gap = 14.0f;
 constexpr float grid_top = 172.0f;
@@ -208,7 +208,7 @@ struct Layout {
     // A widget added after the layout was saved: the long ones as tiles, the small readings as icons.
     static widgets::Size defaultSize(const std::string& id) {
         if (id == "media" || id == "game") return widgets::Size::wide;
-        if (id == "downloads" || id == "controllers" || id == "audio" || id == "battery" || id == "network" || id == "capture" || id == "clip") return widgets::Size::icon;
+        if (id == "downloads" || id == "controllers" || id == "audio" || id == "battery" || id == "network" || id == "capture" || id == "clip" || id == "browser") return widgets::Size::icon;
         return widgets::Size::square;
     }
     std::vector<int> toolbarOrder() const {

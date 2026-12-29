@@ -37,6 +37,7 @@ constexpr Mark marks[] = {
     {"telegram", L"Telegram", telegram, 0x1f88bd},
     {"whatsapp", L"WhatsApp", whatsapp, 0x0b7a3b},
     {"signal", L"Signal", signal_app, 0x3b45fd},
+    {"moonlight", L"Moonlight", moonlight, 0x3a3f8f},
     {"teamspeak", L"TeamSpeak", teamspeak, 0x2b3a67},
 };
 

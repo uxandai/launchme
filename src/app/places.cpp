@@ -38,7 +38,7 @@ bool Launcher::refreshPlaces(bool now) {
     }
     if (settings_.blades_stores && storeTabCount() > 0 && profileAllows(profiles::Action::stores)) {
         const auto free = std::max(store_hub_.feed.free_now.size(), giveaways_.offers.size());
-        add(Id::stores, tr(L"Sklepy"), free ? std::wstring(tr(L"Darmowe gry: ")) + std::to_wstring(free) : std::wstring(tr(L"Gry, promocje, pluginy")), glyph::shop);
+        add(Id::stores, tr(L"Sklepy"), free ? std::wstring(tr(L"Darmowe gry: ")) + std::to_wstring(free) : std::wstring(tr(L"Gry i promocje")), glyph::shop);
     }
     if (settings_.blades_downloads && profileAllows(profiles::Action::install)) {
         std::vector<downloads_ui::Row> rows;
@@ -62,11 +62,10 @@ bool Launcher::refreshPlaces(bool now) {
         add(Id::glance, L"Glance", note.empty() ? std::wstring(tr(L"Newsy i premiery")) : note, 0xE787);
     }
     if (settings_.blades_assistant && settings_.companion) add(Id::assistant, companion::name(companionLook()), tr(L"Zapytaj ją o grę"), 0xE8F2);
-    const auto taken = [&] { int cells = 0; for (const auto& tile : tiles) cells += tile.columns; return cells; };
-    const int room = hubLayout().placeColumns() * hub_layout::Layout::place_rows;
-    if (taken() > room) for (auto& tile : tiles) if (tile.id == Id::screenshots) tile.columns = 1;
-    if (settings_.blades_music && taken() < room) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
-    places::fillRows(tiles, hubLayout().placeColumns(), hub_layout::Layout::place_rows);
+    const auto fits = [&] { return places::rowsOf(tiles, hubLayout().placeColumns()) <= hub_layout::Layout::place_rows; };
+    if (!fits()) for (auto& tile : tiles) if (tile.id == Id::screenshots) tile.columns = 1;
+    if (settings_.blades_music) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
+    if (settings_.blades_music && !fits()) tiles.pop_back(); // Every tile keeps its width: fewer of them stand in the middle.
     return setPlaces(std::move(tiles));
 }
 

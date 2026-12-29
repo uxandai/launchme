@@ -18,7 +18,8 @@ V3 unit(V3 a) { const float l = std::sqrt(dot(a, a)); return l > 0 ? a * (1 / l)
 float mm(const Pose& pose) { return pose.height / (pose.make == Make::medium ? media_relief::measure(pose.thing).h : pose.make == Make::carton ? 240.0f : pose.make == Make::jewel ? 125.0f : 190.0f); }
 
 // One point of the outline: which way it faces, its corner, and whether it lies on the spine's side (0) or has a rim (1).
-struct Edge { float cx, cy, dx, dy, rim; };
+// (ox, oy): how far along a straight edge from the corner, where the grid is finer (a carton).
+struct Edge { float cx, cy, dx, dy, rim, ox = 0, oy = 0; };
 struct Ring { float inset_rim, z_rim, inset_spine, z_spine; };
 // A medium: its face raised as the relief says, cut along its outline on a fine grid, a wall round it and a plain back.
 std::vector<Vertex> mediumShape(const Pose& pose) {
@@ -134,7 +135,23 @@ Surface surface(media_relief::Shape shape, int side) {
 }
 
 bool sameShape(const Pose& a, const Pose& b) {
-    return a.width == b.width && a.height == b.height && a.depth == b.depth && a.corner == b.corner && a.border == b.border && a.make == b.make && a.thing == b.thing;
+    return a.width == b.width && a.height == b.height && a.depth == b.depth && a.corner == b.corner && a.border == b.border && a.make == b.make && a.thing == b.thing &&
+           (a.make != Make::carton || (a.seed == b.seed && a.wear == b.wear));
+}
+
+std::vector<Dent> dents(const Pose& pose) {
+    std::vector<Dent> out;
+    if (pose.make != Make::carton || pose.wear <= 0) return out;
+    std::mt19937 random(pose.seed * 2654435761u + 91);
+    const auto any = [&](float from, float to) { return from + (to - from) * static_cast<float>(random() >> 8) / 16777216.0f; };
+    const int count = any(0, 1) < 0.45f ? 2 : 1;
+    for (int i = 0; i < count; ++i) {
+        Dent dent;
+        dent.corner = static_cast<int>(random() >> 30) + (any(0, 1) < 0.25f ? 4 : 0); // Mostly at the front.
+        dent.depth = any(1.2f, 3.0f) * (0.4f + 0.6f * pose.wear); dent.reach = any(8.0f, 14.0f);
+        if (out.empty() || out.front().corner != dent.corner) out.push_back(dent);
+    }
+    return out;
 }
 
 std::vector<Vertex> shape(const Pose& pose) {
@@ -148,9 +165,15 @@ std::vector<Vertex> shape(const Pose& pose) {
     const float corner = std::clamp(carton ? unit_mm * 0.8f : pose.corner, bevel * 1.2f, std::min(hw, hh) * 0.3f);
 
     constexpr int arc = 10;
+    const bool worn = carton && pose.wear > 0;
+    constexpr std::array<float, 6> finer{1.5f, 3.5f, 6.0f, 9.0f, 12.0f, 16.0f}; // Millimetres from a worn carton's corners and edges.
     std::vector<Edge> outline;
     const float sx[4]{1, -1, -1, 1}, sy[4]{-1, -1, 1, 1};
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k < 4; ++k) {
+        if (worn) for (size_t f = finer.size(); f-- > 0;) { // Along the edge that comes to this corner.
+            const float dx = k == 0 ? 1.0f : k == 2 ? -1.0f : 0.0f, dy = k == 1 ? -1.0f : k == 3 ? 1.0f : 0.0f;
+            outline.push_back({sx[k], sy[k], dx, dy, dx < 0 ? 0.0f : 1.0f, -dy * finer[f] * unit_mm, dx * finer[f] * unit_mm});
+        }
         for (int s = 0; s <= arc; ++s) {
             const float a = -(static_cast<float>(k) + static_cast<float>(s) / arc) * half_pi;
             const float dx = std::cos(a), dy = std::sin(a);
@@ -158,6 +181,11 @@ std::vector<Vertex> shape(const Pose& pose) {
             const float t = std::clamp((side - 0.35f) / 0.6f, 0.0f, 1.0f);
             outline.push_back({sx[k], sy[k], dx, dy, 1 - t * t * (3 - 2 * t)});
         }
+        if (worn) for (const float f : finer) { // And along the one that leaves it.
+            const float dx = k == 1 ? -1.0f : k == 3 ? 1.0f : 0.0f, dy = k == 0 ? -1.0f : k == 2 ? 1.0f : 0.0f;
+            outline.push_back({sx[k], sy[k], dx, dy, dx < 0 ? 0.0f : 1.0f, dy * f * unit_mm, -dx * f * unit_mm});
+        }
+    }
     // From the middle of the thickness to the print: the seam, the wall, the edge, the rim, the step down to the print.
     std::vector<Ring> rings;
     if (keep) {
@@ -167,6 +195,8 @@ std::vector<Vertex> shape(const Pose& pose) {
         rings.push_back({unit_mm * 0.08f, gap, 0, gap});
         rings.push_back({0, gap * 1.35f, 0, gap * 1.35f});
     } else rings.push_back({0, 0, 0, 0});
+    if (worn) for (size_t f = finer.size(); f-- > 0;)
+        if (const float z = hd - finer[f] * unit_mm; z > unit_mm && z < hd - std::max(bevel, round) - unit_mm * 0.2f) rings.push_back({0, z, 0, z});
     constexpr int turn = 7, down = 4;
     for (int j = 0; j <= turn; ++j) {
         const float a = static_cast<float>(j) / turn * half_pi, b = static_cast<float>(j) / (turn + (keep ? down + 1 : 0)) * half_pi;
@@ -178,11 +208,26 @@ std::vector<Vertex> shape(const Pose& pose) {
             const float s = t * t * (3 - 2 * t);
             rings.push_back({std::max(rim - unit_mm * 0.5f, bevel) + unit_mm * 0.5f * t, hd - step * s, round * (1 - std::cos(b)), hd - step - round + round * std::sin(b)});
         }
+    if (worn) for (const float f : finer) if (f * unit_mm > bevel) rings.push_back({f * unit_mm, hd, f * unit_mm, hd});
     const size_t count = outline.size(), levels = rings.size();
+    // A crushed corner: pushed in towards the box's middle, uneven as paper folds.
+    const auto crushed = dents(pose);
+    const auto dented = [&](V3 p) {
+        for (const auto& dent : crushed) {
+            const V3 at{dent.corner & 1 ? hw : -hw, dent.corner & 2 ? hh : -hh, dent.corner & 4 ? hd : -hd};
+            const V3 from = (p - at) * (1 / unit_mm);
+            const float far_ = std::sqrt(dot(from, from));
+            if (far_ >= dent.reach) continue;
+            const float near_ = 1 - far_ / dent.reach, fold = 0.82f + 0.18f * std::sin(from.x * 1.1f + from.y * 0.7f + from.z * 1.6f + static_cast<float>(pose.seed % 7));
+            const V3 in{at.x > 0 ? -0.62f : 0.62f, at.y > 0 ? -0.62f : 0.62f, at.z > 0 ? -0.48f : 0.48f};
+            p = p + in * (dent.depth * unit_mm * near_ * near_ * fold);
+        }
+        return p;
+    };
     const auto at = [&](const Edge& e, const Ring& ring, float sign) {
         const float inset = std::lerp(ring.inset_spine, ring.inset_rim, e.rim), z = std::lerp(ring.z_spine, ring.z_rim, e.rim);
         const float least = std::min(corner * 0.25f, bevel), radius = std::max(corner - inset, least), shift = std::max(0.0f, inset + least - corner);
-        return V3{e.cx * (hw - corner - shift) + e.dx * radius, e.cy * (hh - corner - shift) + e.dy * radius, sign * z};
+        return V3{e.cx * (hw - corner - shift) + e.dx * radius + e.ox, e.cy * (hh - corner - shift) + e.dy * radius + e.oy, sign * z};
     };
 
     std::vector<Vertex> out;
@@ -194,11 +239,14 @@ std::vector<Vertex> shape(const Pose& pose) {
         if (part == part_lid) return {(p.x + hw) / pose.width, (p.z + hd) / pose.depth};
         return {(p.x + hw) / pose.width, v};
     };
-    const auto put = [&](V3 p, V3 n, float part) { const auto t = uv(p, part); out.push_back({p.x, p.y, p.z, n.x, n.y, n.z, t[0], t[1], part}); };
+    // The print is bent with the cardboard: its place is the one before.
+    const auto put = [&](V3 p, V3 before, V3 n, float part) { const auto t = uv(before, part); out.push_back({p.x, p.y, p.z, n.x, n.y, n.z, t[0], t[1], part}); };
 
     for (const float sign : {-1.0f, 1.0f}) { // Its front half, its back half.
         std::vector<V3> points(count * levels), normals(count * levels);
         for (size_t j = 0; j < levels; ++j) for (size_t i = 0; i < count; ++i) points[j * count + i] = at(outline[i], rings[j], sign);
+        const auto before = points;
+        if (!crushed.empty()) for (auto& p : points) p = dented(p);
         const auto each = [&](const auto& use) {
             for (size_t j = 0; j + 1 < levels; ++j)
                 for (size_t i = 0; i < count; ++i) {
@@ -221,18 +269,18 @@ std::vector<Vertex> shape(const Pose& pose) {
             const auto& e = outline[i]; const auto& f = outline[(i + 1) % count];
             const float dx = e.dx + f.dx, dy = e.dy + f.dy;
             const bool spine = keep ? e.rim + f.rim < 1.0f : dx < 0 && std::abs(dx) > std::abs(dy);
-            const bool edge = std::abs(points[a].z) + std::abs(points[c].z) > 2 * (hd - step - round * 0.45f);
+            const bool edge = std::abs(before[a].z) + std::abs(before[c].z) > 2 * (hd - step - round * 0.45f);
             float part = part_plastic;
             if (spine) part = edge ? flat : part_spine;
-            else if (carton) part = std::abs(points[c].z) > hd - bevel * 0.5f ? flat : dx > 0 && std::abs(dx) > std::abs(dy) ? part_side : part_lid;
+            else if (carton) part = std::abs(before[c].z) > hd - bevel * 0.5f ? flat : dx > 0 && std::abs(dx) > std::abs(dy) ? part_side : part_lid;
             (void)j;
-            for (const size_t k : {a, b, c}) put(points[k], normals[k], part);
+            for (const size_t k : {a, b, c}) put(points[k], before[k], normals[k], part);
         });
         const V3 middle{0, 0, points[last].z};
         for (size_t i = 0; i < count; ++i) {
-            put(middle, {0, 0, sign}, flat);
-            put(points[last + i], {0, 0, sign}, flat);
-            put(points[last + (i + 1) % count], {0, 0, sign}, flat);
+            put(middle, middle, {0, 0, sign}, flat);
+            put(points[last + i], before[last + i], {0, 0, sign}, flat);
+            put(points[last + (i + 1) % count], before[last + (i + 1) % count], {0, 0, sign}, flat);
         }
     }
     return out;
@@ -358,6 +406,9 @@ Constants constants(const Pose& pose, const Frame& frame, bool mirrored) {
         if (thing == Shape::umd) c.plastic[3] = 2; // Its disc shows through a window, and bare at the back.
         c.look[2] = thing == Shape::n64 ? 25.0f : thing == Shape::snes ? 31.0f : thing == Shape::nes ? 36.0f : thing == Shape::famicom ? 30.0f : thing == Shape::aes ? 60.0f : thing == Shape::atari ? 12.0f : 32.0f;
     }
+    const auto crushed = dents(pose);
+    c.wear[0] = static_cast<float>(pose.seed % 509); c.wear[1] = pose.make == Make::carton ? pose.wear : 0;
+    c.wear[2] = !crushed.empty() ? static_cast<float>(crushed[0].corner) : -1; c.wear[3] = crushed.size() > 1 ? static_cast<float>(crushed[1].corner) : -1;
     c.floor[0] = mirrored ? 1.0f : 0.0f; c.floor[1] = lowest(pose) * scale; c.floor[2] = pose.height * 0.26f; c.floor[3] = pose.floor;
     return c;
 }

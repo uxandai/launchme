@@ -345,8 +345,8 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
         app.back();
     }
     {
-        // Tryb gry → Opcje nakładki: the client the Widżety's Discord tile opens.
-        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::overlay);
+        // Integracje i AI → Discord: the client the Widżety's Discord tile opens.
+        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::discord);
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::discord_program; });
         if (row == app.settings_rows_.end() || std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::discord_program_reset; })) return 28423;
         app.settings_state_.options = true;
@@ -356,7 +356,7 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
         app.back();
         // Chosen: its path, and the way back to Discord's own client.
         app.settings_.discord_program = std::filesystem::temp_directory_path() / L"Vesktop" / L"Vesktop.exe";
-        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::gaming)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::overlay);
+        app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::companion)); app.buildSettingsRows(); app.openSettingsPage(settings_ui::Page::discord);
         const auto reset = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::discord_program_reset; });
         if (reset == app.settings_rows_.end()) return 28425;
         app.settings_state_.options = true;

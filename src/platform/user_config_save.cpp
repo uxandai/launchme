@@ -401,6 +401,9 @@ std::string settingsText(const AppSettings& settings) {
            << "\ncrt_glow=" << settings.crt_glow << "\ncrt_phosphor=" << settings.crt_phosphor << '\n';
     output << "input_hints=" << settings.input_hints << '\n';
     output << "glance=" << settings.glance << '\n';
+    output << "discord_web=" << settings.discord_web << '\n' << "discord_web_start=" << settings.discord_web_start << '\n'
+           << "browser_search=" << settings.browser_search << '\n' << "web_pages_own=" << settings.web_pages_own << '\n';
+    for (const auto& page : settings.web_pages) output << "web_page=" << text_encoding::utf8Lenient(page.url) << ' ' << text_encoding::utf8Lenient(page.name) << '\n';
     output << "store_hub=" << settings.store_hub << '\n';
     output << "compat_auto_update=" << settings.compat_auto_update << '\n';
     output << "show_launchers=" << settings.show_launchers << '\n';

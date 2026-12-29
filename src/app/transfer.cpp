@@ -166,22 +166,6 @@ std::vector<Row> Launcher::transferSettingsRows() const {
         return rows;
     }
 
-    section = tr(L"Eksport");
-    bool sealed = false;
-    for (const auto part : profile_transfer::parts) {
-        std::wstring description = tr(partDescription(part));
-        if (const auto size = t.sizes.find(part); size != t.sizes.end()) description += L" · " + amount(size->second.files, size->second.bytes);
-        Row row{Id::transfer_part, Control::toggle, tr(partTitle(part)), std::move(description), {}, t.export_parts.contains(part)};
-        row.key = profile_transfer::slug(part);
-        sealed |= profile_transfer::needsPassword(part) && t.export_parts.contains(part);
-        add(std::move(row));
-    }
-    if (sealed) add({Id::transfer_password, Control::secret, tr(L"Hasło kopii"),
-                     tr(L"Szyfruje klucze, sesje i dane pluginów. Bez niego kopii nie da się wczytać - zapisz je."),
-                     t.password.empty() ? tr(L"Ustaw hasło") : tr(L"Hasło ustawione")});
-    Row save{Id::transfer_export, Control::action, tr(L"Eksportuj"), tr(L"Jeden plik launchme_backup_RRRR-MM-DD--GG-MM.zip w wybranym folderze."), tr(L"Zapisz…")};
-    save.locked = busy || t.export_parts.empty() || (sealed && t.password.empty());
-    add(std::move(save));
     section = tr(L"Import");
     add({Id::transfer_import, Control::action, tr(L"Wczytaj kopię"),
          tr(L"Kopia z dowolnego komputera i systemu. Wybierzesz, co wczytać."), tr(L"Wybierz plik…")});
@@ -203,6 +187,22 @@ std::vector<Row> Launcher::transferSettingsRows() const {
         foreign.locked = fresh.empty();
         add(std::move(foreign));
     }
+    section = tr(L"Eksport");
+    bool sealed = false;
+    for (const auto part : profile_transfer::parts) {
+        std::wstring description = tr(partDescription(part));
+        if (const auto size = t.sizes.find(part); size != t.sizes.end()) description += L" · " + amount(size->second.files, size->second.bytes);
+        Row row{Id::transfer_part, Control::toggle, tr(partTitle(part)), std::move(description), {}, t.export_parts.contains(part)};
+        row.key = profile_transfer::slug(part);
+        sealed |= profile_transfer::needsPassword(part) && t.export_parts.contains(part);
+        add(std::move(row));
+    }
+    if (sealed) add({Id::transfer_password, Control::secret, tr(L"Hasło kopii"),
+                     tr(L"Szyfruje klucze, sesje i dane pluginów. Bez niego kopii nie da się wczytać - zapisz je."),
+                     t.password.empty() ? tr(L"Ustaw hasło") : tr(L"Hasło ustawione")});
+    Row save{Id::transfer_export, Control::action, tr(L"Eksportuj"), tr(L"Jeden plik launchme_backup_RRRR-MM-DD--GG-MM.zip w wybranym folderze."), tr(L"Zapisz…")};
+    save.locked = busy || t.export_parts.empty() || (sealed && t.password.empty());
+    add(std::move(save));
     return rows;
 }
 

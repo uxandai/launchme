@@ -55,6 +55,7 @@ private:
     int panelIndex(const std::vector<side_panel::Item>& items) const;
     void panelRepaint();
     void panelShow(side_panel::Section section);
+    void panelStart();
     void panelRail(int index, bool act);
     std::vector<places::Tile> panelShortcuts() const;
     float dashboardHeight() const;

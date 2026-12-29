@@ -492,7 +492,12 @@ void Launcher::dashboardActivate(int tile) {
         audio_.drawer();
         InvalidateRect(hwnd_, nullptr, FALSE);
         break;
-    case dashboard::Tile::discord: openDiscord(); break;
+    case dashboard::Tile::discord:
+        if (!discordInside()) openDiscord();
+        else if (panelCombined()) { panelShow(side_panel::Section::discord); audio_.context(); }
+        else openDrawerPage(drawer_page::Page::discord);
+        break;
+    case dashboard::Tile::browser: openWebBrowser(); break;
     case dashboard::Tile::cpu: openHudMenu(); break;
     case dashboard::Tile::gpu: openHudMenu(); break;
     case dashboard::Tile::media:
@@ -526,7 +531,7 @@ void Launcher::dashboardActivate(int tile) {
 }
 
 // Focus a visible Discord window, otherwise start the client (Update.exe or discord://), or the one
-// chosen in Ustawienia → System → Discord w Widżetach. Launch/focus only: no Discord API or RPC.
+// chosen in Ustawienia → Integracje i AI → Discord. Launch/focus only: no Discord API or RPC.
 void Launcher::openDiscord() {
     const auto program = settings_.discord_program;
     if (discord_.focus && discord_.focus(program)) { closeFriends(); return; }

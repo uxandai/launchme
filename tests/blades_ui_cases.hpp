@@ -53,35 +53,41 @@ int LauncherUiTest::bladesHome(HWND window) {
     app.buildShelves(); app.showCategory(0);
     settle();
 
-    // The first blade: recent games over two full rows of places; the collections are one blade of tiles.
+    // The first blade: recent games over two rows of places, each tile as wide as it is made and the rows in the middle; the collections are one blade of tiles.
     if (!app.bladesActive() || app.places_.empty() || app.placesFocused()) return 28001;
-    int cells = 0; for (const auto& tile : app.places_) cells += tile.columns;
-    if (cells != app.hubLayout().placeColumns() * hub_layout::Layout::place_rows || app.places_.front().id != Id::library) return 28002;
+    const auto centred = [&] {
+        const auto grid = app.hubLayout().grid();
+        const auto cells = grid.cells(app.places_);
+        if (places::rowsOf(app.places_, grid.columns) > hub_layout::Layout::place_rows) return false;
+        const float unit = (grid.area.right - grid.area.left + grid.gap) / static_cast<float>(grid.columns);
+        for (size_t from = 0; from < cells.size();) {
+            size_t to = from;
+            for (; to < cells.size() && cells[to].top == cells[from].top; ++to)
+                if (std::abs(cells[to].right - cells[to].left - unit * static_cast<float>(app.places_[to].columns) + grid.gap) > 1) return false;
+            if (std::abs((cells[from].left - grid.area.left) - (grid.area.right - cells[to - 1].right)) > 1) return false;
+            from = to;
+        }
+        return std::all_of(app.places_.begin(), app.places_.end(), [](const auto& tile) { return tile.columns == (tile.id == Id::library ? 2 : 1) || tile.id == Id::screenshots; });
+    };
+    if (!centred() || app.places_.front().id != Id::library) return 28002;
     // The home is in the middle: the collections at its left, the friends, the player and the settings at its right.
     const auto around = app.blades();
     if (app.bladeIndex() != 1 || around.size() != 5 || around[0].key != "collections" || around[2].page != places::Page::friends || around[4].page != places::Page::settings) return 28030;
     if (std::none_of(app.categories_.begin(), app.categories_.end(), [](const auto& one) { return one.id == "collections" && one.games.size() == 2; }) || !app.findCategory("rpg")) return 28003;
     if (!capture(L"blades-home.png")) return 28004;
 
-    // Fewer tiles, chosen in the layout's options: what is left still fills the page; none at all leaves the games alone.
+    // Fewer tiles, chosen in the layout's options: what is left keeps its size, in the middle; none at all leaves the games alone.
     {
         const auto kept = app.settings_;
-        const auto filled = [&] {
-            app.refreshPlaces(true);
-            const auto cells = app.hubLayout().grid().cells(app.places_);
-            const float right = app.hubLayout().grid().area.right;
-            for (size_t i = 0; i < cells.size(); ++i)
-                if (cells[i].right > right + 1 || ((i + 1 == cells.size() || cells[i + 1].top > cells[i].top + 1) && cells[i].right < right - 1)) return false;
-            return true;
-        };
+        const auto stands = [&] { app.refreshPlaces(true); return centred(); };
         app.settings_.blades_library = app.settings_.blades_music = false;
-        if (!filled() || std::any_of(app.places_.begin(), app.places_.end(), [](const auto& tile) { return tile.id == Id::library || tile.id == Id::music; })) return 28043;
+        if (!stands() || std::any_of(app.places_.begin(), app.places_.end(), [](const auto& tile) { return tile.id == Id::library || tile.id == Id::music; })) return 28043;
         if (!capture(L"blades-fewer-tiles.png")) return 28044;
-        for (auto field : {&AppSettings::blades_stores, &AppSettings::blades_downloads, &AppSettings::blades_glance}) { app.settings_.*field = false; if (!filled()) return 28045; }
+        for (auto field : {&AppSettings::blades_stores, &AppSettings::blades_downloads, &AppSettings::blades_glance}) { app.settings_.*field = false; if (!stands()) return 28045; }
         app.settings_.blades_shots = false;
-        if (!filled() || !app.places_.empty()) return 28046;
+        if (!stands() || !app.places_.empty()) return 28046;
         app.settings_ = kept;
-        if (!filled() || app.places_.front().id != Id::library) return 28047;
+        if (!stands() || app.places_.front().id != Id::library) return 28047;
     }
     // Right goes through the games; Down takes the focus off the game to a tile, and back.
     app.navigate(1, true); app.navigate(1, true);
@@ -91,10 +97,12 @@ int LauncherUiTest::bladesHome(HWND window) {
     if (!capture(L"blades-place.png")) return 28007;
     app.back(); settle();
     if (app.placesFocused() || app.selected_ != 2 || app.cards_[app.selected_].emphasis < 0.9f || app.category_ != 0) return 28008;
-    app.changeCategory(1); app.changeCategory(1);
+    app.changeCategory(1);
+    const int upper = app.place_focus_;
+    app.changeCategory(1);
     const int lower = app.place_focus_;
-    app.changeCategory(-1);
-    if (!app.placesFocused() || app.place_focus_ == lower) return 28009;
+    if (!app.placesFocused()) return 28009;
+    if (lower != upper) { app.changeCategory(-1); if (!app.placesFocused() || app.place_focus_ == lower) return 28009; } // Two rows of tiles.
     app.changeCategory(-1);
     if (app.placesFocused()) return 28010;
 

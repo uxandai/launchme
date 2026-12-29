@@ -121,7 +121,7 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
         if (hit.kind == K::action) {
             const auto item = static_cast<Item>(hit.index);
             if (custom_game_ui::modItem(item) && hit.sub >= 0 && hit.sub < ui.modCount()) {
-                if (hit.sub != ui.mod_row) mods_.remove_row = mods_.anticheat_row = -1;
+                if (hit.sub != ui.mod_row) modsPanelAskNothing();
                 ui.mod_row = hit.sub;
             }
             if (item == Item::extra_row && hit.sub >= 0 && hit.sub < ui.extraCount()) ui.extra_row = hit.sub;

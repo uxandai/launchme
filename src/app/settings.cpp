@@ -206,7 +206,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
     renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
-    renderer_.setWallpaperUpscale(false); // Temporarily disabled: heavy GPU load.
+    renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
     renderer_.setArtworkFit(settings_.artwork_fit, settings_.artwork_clarity, settings_.backdrop_fade, settings_.artwork_zoom);
     setBackgrounds4k(settings_.backgrounds_4k);
     noteScreen();
@@ -560,6 +560,7 @@ void Launcher::settingsActivate() {
     }
     if (row.id == Id::default_grid_options) { openSettingsPage(Page::default_grid, row.key); return; }
     if (row.id == Id::default_view_reset) { resetLibraryViews(row.key); return; }
+    if (row.control == Control::action && webSetting(row)) return; // Discord and the browser (web_panel.cpp).
     if (settingsExtraActivate(row)) return; // The wallpaper picker, Bez tapety (settings_extras.cpp).
     if (row.id == Id::platforms_more) {
         platforms_all_ = !platforms_all_;

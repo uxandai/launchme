@@ -18,20 +18,20 @@ void Renderer::drawPanelRail(float x, float alpha) {
     const side_panel::Rail rail{panel.items, x, viewport_.height};
     { const OwnColours own(*this, !flipped()); brush(flipped() ? gray(0, 0.05f * alpha) : gray(1, 0.045f * alpha)); target_->FillRectangle(D2D1::RectF(x, 0, x + side_panel::rail_width, viewport_.height), solid_.Get()); }
     if (ComPtr<ID2D1RectangleGeometry> pane; glass_colour_ && SUCCEEDED(factory_->CreateRectangleGeometry(D2D1::RectF(x, 0, x + side_panel::rail_width, viewport_.height), pane.GetAddressOf()))) glassColour(pane.Get(), alpha);
+    if (panel.current >= 0 && panel.current < static_cast<int>(panel.items.size())) {
+        auto r = rail.item(panel.current);
+        if (panel.glide) r = {x + panel.glide->left, panel.glide->top, x + panel.glide->right, panel.glide->bottom};
+        brush(panel.rail_focus ? uiAccent(alpha) : gray(1, 0.17f * alpha));
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 15, 15), solid_.Get());
+    }
     for (int i = 0; i < static_cast<int>(panel.items.size()); ++i) {
         const auto& item = panel.items[static_cast<size_t>(i)];
         const auto r = rail.item(i);
         const bool current = i == panel.current;
         const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
         auto ink = gray(0.72f, alpha);
-        if (current) {
-            const auto accent = uiAccent();
-            const auto shape = corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 15, 15);
-            brush(panel.rail_focus ? uiAccent(alpha) : gray(1, 0.17f * alpha));
-            target_->FillRoundedRectangle(shape, solid_.Get());
-            ink = panel.rail_focus ? inkOn(accent, alpha) : gray(0.98f, alpha);
-        }
-        desktopGlyph(item.icon, cx, cy, 25, ink);
+        if (current) ink = panel.rail_focus ? inkOn(uiAccent(), alpha) : gray(0.98f, alpha);
+        if (!item.mark || !desktopBrand(item.mark, cx, cy, 27, ink)) desktopGlyph(item.icon, cx, cy, 25, ink);
         if (item.badge > 0) {
             brush(uiAccent(alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 8.5f, 8.5f), solid_.Get());
             textLine(std::to_wstring(std::min(item.badge, 9)), r.right - 17, r.top + 8, 18, friend_section_font_.Get(), inkOn(uiAccent(), alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -74,7 +74,9 @@ void Renderer::drawRecentApps(float room, float alpha) {
         const auto frame = D2D1::RectF(r.left, r.top, r.right, r.bottom);
         const auto shape = corners::rect(frame, 20, 20);
         const float lit = 0.05f + 0.05f * near_by; // Solid: a row further on has only its picture and words dimmer.
-        brush(D2D1::ColorF(lit, lit * 1.1f, lit * 1.28f, alpha)); target_->FillRoundedRectangle(shape, solid_.Get());
+        const auto state = app.frozen ? palette::gold() : app.current ? palette::good() : D2D1::ColorF(0.62f, 0.66f, 0.72f);
+        const auto tinted = [&](float base, float ink) { return base + (ink - base) * (app.current ? 0.10f : app.frozen ? 0.04f : 0.0f); };
+        brush(D2D1::ColorF(tinted(lit, state.r), tinted(lit * 1.1f, state.g), tinted(lit * 1.28f, state.b), alpha)); target_->FillRoundedRectangle(shape, solid_.Get());
         if (const float held = focused ? context_->recent_app_hold : 0; held > 0.02f) { // Held: the row fills up, then asks.
             target_->PushAxisAlignedClip(D2D1::RectF(frame.left, frame.top, frame.left + (frame.right - frame.left) * std::min(1.0f, held), frame.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             brush(palette::dangerStrong(0.26f * alpha)); target_->FillRoundedRectangle(shape, solid_.Get());
@@ -94,14 +96,22 @@ void Renderer::drawRecentApps(float room, float alpha) {
         const auto mark = D2D1::RectF(picture.right + 24, cy - 30, picture.right + 84, cy + 30);
         if (auto* image = placeImage(covers_at + static_cast<size_t>(i), app.cover)) fillImage(*image, mark, corners::square ? 0.0f : 11.0f, shown * reveal(*image));
         if (asked) textGroup(tr(L"Zamknąć grę?"), tr(L"Niezapisane postępy przepadną."), mark.right + 18, cy, r.right - mark.right - 40, friend_name_font_.Get(), palette::danger(shown), friend_status_font_.Get(), gray(0.8f, shown), 1);
-        else textGroup(app.name, app.status, mark.right + 18, cy, r.right - mark.right - 40, friend_name_font_.Get(), gray(0.98f, shown), friend_status_font_.Get(),
-                       app.current ? uiAccent(shown) : gray(0.72f, shown), 1);
+        else {
+            const float from = mark.right + 18, room_for = r.right - mark.right - 40;
+            textLine(app.name, from, cy - 18, room_for, friend_name_font_.Get(), gray(0.98f, shown));
+            // What it does now, in its own colour: green the one being played, gold a suspended one.
+            const float chip = draw(ui::Chip{.text = app.status, .left = from, .y = cy + 20, .tone = app.frozen ? ui::Tone::gold : app.current ? ui::Tone::good : ui::Tone::neutral,
+                                             .solid = app.current || app.frozen, .alpha = shown, .height = 28, .max_width = room_for, .icon = app.frozen ? wchar_t{0xE769} : app.current ? wchar_t{0xE768} : wchar_t{0}});
+            if (room_for > chip + 90) textLine(app.memory, from + chip + 14, cy + 20, room_for - chip - 14, friend_status_font_.Get(), gray(0.72f, shown));
+        }
+        if (ComPtr<ID2D1RoundedRectangleGeometry> rim; !focused && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, rim.GetAddressOf()))) glassRim(rim.Get(), 0.6f * alpha);
+    }
+    if (context_->recent_app_focus) { // The focus goes between the rows on its spring, past the end and back too.
+        const auto first = layout.card(0, chosen);
+        const float out = focusOutset(3.2f), y = first.top + drift + context_->recent_app * (side_panel::Recent::row_height + side_panel::Recent::gap);
         ComPtr<ID2D1RoundedRectangleGeometry> rim;
-        if (focused) {
-            const float out = focusOutset(3.2f);
-            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(frame.left - out, frame.top - out, frame.right + out, frame.bottom + out), 20 + out, 20 + out), rim.GetAddressOf())))
-                drawCoverOutline(rim.Get(), asked ? palette::dangerStrong(1) : uiAccent(), alpha, false);
-        } else if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, rim.GetAddressOf()))) glassRim(rim.Get(), 0.6f * alpha);
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(first.left - out, y - out, first.right + out, y + side_panel::Recent::row_height + out), 20 + out, 20 + out), rim.GetAddressOf())))
+            drawCoverOutline(rim.Get(), context_->recent_app_asked ? palette::dangerStrong(1) : uiAccent(), alpha, false);
     }
     target_->PopAxisAlignedClip();
 }

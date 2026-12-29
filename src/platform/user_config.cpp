@@ -343,6 +343,9 @@ constexpr FlagSetting flag_settings[] = {
     {"screen_bend", &AppSettings::screen_bend},
     {"input_hints", &AppSettings::input_hints},
     {"glance", &AppSettings::glance},
+    {"discord_web", &AppSettings::discord_web},
+    {"discord_web_start", &AppSettings::discord_web_start},
+    {"web_pages_own", &AppSettings::web_pages_own},
     {"companion", &AppSettings::companion},
     {"companion_guests", &AppSettings::companion_guests},
     {"companion_gamification", &AppSettings::companion_gamification},
@@ -1279,6 +1282,13 @@ AppSettings parseAppSettings(std::string_view text) {
         else if (key == "discord_program") {
             const auto decoded = text_encoding::wide(value);
             if (std::filesystem::path(decoded).is_absolute()) settings.discord_program = decoded;
+        }
+        else if (key == "browser_search") settings.browser_search = web_address::engine(value).id;
+        else if (key == "web_page") { // "address name"
+            const auto space = value.find(' ');
+            const auto address = value.substr(0, space);
+            if (settings.web_pages.size() < 24 && address.size() < 2048 && (address.starts_with("https://") || address.starts_with("http://")))
+                settings.web_pages.push_back({text_encoding::wideLenient(address), space == value.npos ? std::wstring{} : text_encoding::wideLenient(value.substr(space + 1))});
         }
         else if (key == "gacha_pin") {
             const std::filesystem::path path(text_encoding::wide(value));

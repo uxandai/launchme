@@ -36,6 +36,7 @@ struct Grid {
     Rect area;
     int columns = 6, rows = 2;
     float gap = 14;
+    bool centred = false; // Rows that are not full stand in the middle.
     float cellWidth() const { return (area.right - area.left - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns); }
     float cellHeight() const { return (area.bottom - area.top - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows); }
     std::vector<Rect> cells(const std::vector<Tile>& tiles) const {
@@ -48,9 +49,24 @@ struct Grid {
             result.push_back({left, top, left + cellWidth() * static_cast<float>(span) + gap * static_cast<float>(span - 1), top + cellHeight()});
             column += span;
         }
+        if (centred) for (size_t from = 0; from < result.size();) {
+            size_t to = from;
+            while (to < result.size() && result[to].top == result[from].top) ++to;
+            const float aside = (area.right - result[to - 1].right) * 0.5f;
+            for (; from < to; ++from) { result[from].left += aside; result[from].right += aside; }
+        }
         return result;
     }
 };
+inline int rowsOf(const std::vector<Tile>& tiles, int columns) {
+    int column = 0, row = 0;
+    for (const auto& tile : tiles) {
+        const int span = std::clamp(tile.columns, 1, columns);
+        if (column + span > columns) { column = 0; ++row; }
+        column += span;
+    }
+    return tiles.empty() ? 0 : row + 1;
+}
 // Makes tiles wider until every row they take is full, the narrow ones at the end first. Few of them
 // (the player hid the others) still take all the rows, so nothing of the page is left empty.
 inline void fillRows(std::vector<Tile>& tiles, int columns, int rows) {

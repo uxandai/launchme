@@ -98,46 +98,56 @@ bool SwapChainTarget::createComposition(ID2D1Factory* factory, HWND window, UINT
         FAILED(adapter->GetParent(IID_PPV_ARGS(dxgi_factory.GetAddressOf()))) ||
         FAILED(factory1->CreateDevice(dxgi.Get(), device2d_.GetAddressOf())) ||
         FAILED(device2d_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, context_.GetAddressOf()))) { reset(); return false; }
-    DXGI_SWAP_CHAIN_DESC1 description{};
-    description.Width = std::max(1u, width);
-    description.Height = std::max(1u, height);
-    description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    description.SampleDesc = {1, 0};
-    description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    description.BufferCount = 3; // Whole frames in turn (present), without waiting for a buffer.
-    description.Scaling = DXGI_SCALING_STRETCH;
-    description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    description.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
-    if (FAILED(dxgi_factory->CreateSwapChainForComposition(device3d_.Get(), &description, nullptr, swap_chain_.GetAddressOf()))) {
-        description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
-        if (FAILED(dxgi_factory->CreateSwapChainForComposition(device3d_.Get(), &description, nullptr, swap_chain_.GetAddressOf()))) {
-            reset();
-            return false;
-        }
-    }
-    ComPtr<IDCompositionEffectGroup> effect;
+    context_->SetDpi(96, 96);
+    composition_ = true;
     if (FAILED(create_dcomp(dxgi.Get(), IID_PPV_ARGS(dcomp_device_.GetAddressOf()))) ||
         FAILED(dcomp_device_->CreateTargetForHwnd(window, TRUE, dcomp_target_.GetAddressOf())) ||
         FAILED(dcomp_device_->CreateVisual(dcomp_visual_.GetAddressOf())) ||
-        FAILED(dcomp_visual_->SetContent(swap_chain_.Get())) ||
-        // Not quite 1 (it still rounds to a full 255): a picture with an effect is always composed. Without one Windows may
-        // put it on a plane of its own over a full-screen game, where for a moment it loses what is solid in it.
-        FAILED(dcomp_device_->CreateEffectGroup(effect.GetAddressOf())) || FAILED(effect->SetOpacity(0.999f)) ||
-        FAILED(dcomp_visual_->SetEffect(effect.Get())) ||
         FAILED(dcomp_target_->SetRoot(dcomp_visual_.Get())) ||
-        FAILED(dcomp_device_->Commit())) { reset(); return false; }
-    composition_ = true;
-    context_->SetDpi(96, 96);
-    if (!bindBackBuffer()) { reset(); return false; }
+        !createCanvas(std::max(1u, width), std::max(1u, height))) { reset(); return false; }
     return true;
+}
+
+// The composed overlay's picture: drawn into a texture of our own, then handed whole to a DirectComposition surface. No
+// swap chain: Windows or the driver may take one over a full-screen game out of the composition, and its alpha was lost
+// there for moments (the panel's colours added to the game's instead of covering it). A surface is always composed.
+bool SwapChainTarget::createCanvas(UINT width, UINT height) {
+    D3D11_TEXTURE2D_DESC description{};
+    description.Width = width;
+    description.Height = height;
+    description.MipLevels = description.ArraySize = 1;
+    description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    description.SampleDesc = {1, 0};
+    description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ComPtr<IDXGISurface> surface;
+    const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                                                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+    if (FAILED(device3d_->CreateTexture2D(&description, nullptr, canvas_.ReleaseAndGetAddressOf())) || FAILED(canvas_.As(&surface)) ||
+        FAILED(context_->CreateBitmapFromDxgiSurface(surface.Get(), &properties, back_buffer_.ReleaseAndGetAddressOf())) ||
+        FAILED(dcomp_device_->CreateSurface(width, height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, dcomp_surface_.ReleaseAndGetAddressOf())) ||
+        FAILED(dcomp_visual_->SetContent(dcomp_surface_.Get()))) return false; // Shown with its first frame (presentCanvas commits both).
+    context_->SetTarget(back_buffer_.Get());
+    return true;
+}
+
+HRESULT SwapChainTarget::presentCanvas() {
+    if (!canvas_ || !dcomp_surface_) return E_POINTER;
+    ComPtr<ID3D11Texture2D> into;
+    POINT at{};
+    HRESULT done = dcomp_surface_->BeginDraw(nullptr, IID_PPV_ARGS(into.GetAddressOf()), &at);
+    if (FAILED(done)) return done;
+    immediate_->CopySubresourceRegion(into.Get(), 0, static_cast<UINT>(at.x), static_cast<UINT>(at.y), 0, canvas_.Get(), 0, nullptr);
+    into.Reset();
+    done = dcomp_surface_->EndDraw();
+    if (SUCCEEDED(done)) done = dcomp_device_->Commit();
+    return SUCCEEDED(done) ? device3d_->GetDeviceRemovedReason() : done;
 }
 
 bool SwapChainTarget::bindBackBuffer() {
     ComPtr<IDXGISurface> surface;
     // The swap chain's buffers are no shader input: drawn into and copied from, never drawn.
-    const auto alpha = composition_ ? D2D1_ALPHA_MODE_PREMULTIPLIED : D2D1_ALPHA_MODE_IGNORE;
     const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                                                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, alpha), 96, 96);
+                                                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
     if (FAILED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(surface.GetAddressOf()))) ||
         FAILED(context_->CreateBitmapFromDxgiSurface(surface.Get(), &properties, back_buffer_.ReleaseAndGetAddressOf()))) return false;
     context_->SetTarget(back_buffer_.Get());
@@ -147,6 +157,8 @@ bool SwapChainTarget::bindBackBuffer() {
 void SwapChainTarget::reset() {
     if (context_) context_->SetTarget(nullptr);
     back_buffer_.Reset();
+    canvas_.Reset();
+    dcomp_surface_.Reset();
     dcomp_visual_.Reset();
     dcomp_target_.Reset();
     dcomp_device_.Reset();
@@ -167,7 +179,7 @@ void SwapChainTarget::reset() {
 }
 
 bool SwapChainTarget::resize(UINT width, UINT height) {
-    if (!swap_chain_ || !context_) return false;
+    if (!context_ || (!swap_chain_ && !composition_)) return false;
     // ResizeBuffers needs every reference to the old buffers gone, the device context's too.
     context_->SetTarget(nullptr);
     back_buffer_.Reset();
@@ -177,8 +189,8 @@ bool SwapChainTarget::resize(UINT width, UINT height) {
 #endif
     immediate_->OMSetRenderTargets(0, nullptr, nullptr);
     immediate_->Flush();
+    if (composition_) return createCanvas(std::max(1u, width), std::max(1u, height));
     if (FAILED(swap_chain_->ResizeBuffers(0, std::max(1u, width), std::max(1u, height), DXGI_FORMAT_UNKNOWN, flags_))) return false;
-    if (dcomp_device_) dcomp_device_->Commit();
     return bindBackBuffer();
 }
 
@@ -188,29 +200,25 @@ void SwapChainTarget::waitForFrame(DWORD timeout_ms) {
 }
 
 HRESULT SwapChainTarget::present(bool immediate) {
-    if (!swap_chain_) return E_POINTER;
+    if (composition_) {
 #ifdef LAUNCHME_UI_TEST
-    if (composition_ && device3d_ && immediate_) {
-        ComPtr<ID3D11Texture2D> back;
-        if (SUCCEEDED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(back.GetAddressOf())))) {
+        if (canvas_) {
             D3D11_TEXTURE2D_DESC desc{};
-            back->GetDesc(&desc);
+            canvas_->GetDesc(&desc);
             if (!test_readback_ || test_w_ != desc.Width || test_h_ != desc.Height) {
-                test_readback_.Reset();
-                D3D11_TEXTURE2D_DESC stage = desc;
-                stage.Usage = D3D11_USAGE_STAGING;
-                stage.BindFlags = 0;
-                stage.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-                stage.MiscFlags = 0;
-                if (SUCCEEDED(device3d_->CreateTexture2D(&stage, nullptr, test_readback_.GetAddressOf()))) {
-                    test_w_ = desc.Width; test_h_ = desc.Height;
-                }
+                desc.Usage = D3D11_USAGE_STAGING;
+                desc.BindFlags = 0;
+                desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                test_w_ = desc.Width; test_h_ = desc.Height;
+                if (FAILED(device3d_->CreateTexture2D(&desc, nullptr, test_readback_.ReleaseAndGetAddressOf()))) test_w_ = test_h_ = 0;
             }
-            if (test_readback_) immediate_->CopyResource(test_readback_.Get(), back.Get());
+            if (test_readback_) immediate_->CopyResource(test_readback_.Get(), canvas_.Get());
         }
-    }
 #endif
-    const HRESULT shown = swap_chain_->Present(immediate && !composition_ ? 0 : 1, !composition_ && immediate && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+        return presentCanvas();
+    }
+    if (!swap_chain_) return E_POINTER;
+    const HRESULT shown = swap_chain_->Present(immediate ? 0 : 1, immediate && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
     // Occluded (minimized, a locked screen) and the like are no failures: the next frame tries again.
     return shown == DXGI_ERROR_DEVICE_REMOVED || shown == DXGI_ERROR_DEVICE_RESET || shown == DXGI_ERROR_DEVICE_HUNG ? shown : S_OK;
 }

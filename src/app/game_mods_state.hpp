@@ -32,13 +32,14 @@ struct GameModsState {
 
     // The panel's game and its choices per mod (game_mods::all_mods order).
     std::string key;
-    size_t profile_page = 0;
     std::wstring confirmed_warning;
     std::array<std::string, game_mods::mod_count> methods;
-    int anticheat_row = -1; // The row awaiting confirmation of an overlap or anti-cheat warning.
+    // Rows by ModRow::id: they move as groups open and mods come and go.
+    std::string confirm_row; // The one awaiting confirmation of an overlap or anti-cheat warning.
     bool anticheat_confirmed = false;
-    int remove_row = -1;    // The row whose "Usuń" was pressed once: the next press removes.
+    std::string remove_row;  // The one whose "Usuń" was pressed once: the next press removes.
     bool emulator = false;  // The panel's target is an emulator: ReShade alone, its folder fixed.
+    bool rows_scanned = false; // The rows shown came from a scan: they stay while the folder is read again.
     bool adopted = false;   // The installed mods' methods were taken over from the first scan.
     // The newest versions, looked up once: empty while unknown.
     std::array<std::wstring, game_mods::mod_count> newest;

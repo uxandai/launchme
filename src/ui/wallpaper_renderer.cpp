@@ -111,7 +111,7 @@ bool Renderer::drawWallpaperBackdrop(float opacity) {
         const auto source = D2D1::RectF(0, 0, w, h);
         target_->DrawBitmap(bitmap, dest, std::clamp(opacity, 0.0f, 1.0f), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
     } else {
-        drawUpscaledBitmap(bitmap, dest, std::clamp(opacity, 0.0f, 1.0f), 0);
+        drawUpscaledBitmap(bitmap, dest, std::clamp(opacity, 0.0f, 1.0f));
     }
     lightVeil(wallpaper_video_ ? wallpaper_video_brightness_ : wallpaper_.brightness, opacity, 0.80f);
     wallpaper_drawn_ = true;

@@ -280,7 +280,7 @@ void Renderer::drawGlance() {
         const auto tab = layout.tab(i);
         const float ink_focus = tab_focus*std::clamp(1-std::abs(selected_tab.left-tab.left)/(tab.right-tab.left),0.0f,1.0f);
         textLine(glance_ui::title(i),tab.left+8,(tab.top+tab.bottom)*0.5f,tab.right-tab.left-16,
-            settings_body_font_.Get(),buttonInk(ink_focus),DWRITE_TEXT_ALIGNMENT_CENTER);
+            friend_status_font_.Get(),buttonInk(ink_focus),DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     if (!state.chip_widths.empty() && state.chip_widths.size() == state.feed.chips.size()) {
         target_->PushAxisAlignedClip(D2D1::RectF(layout.left-4,170,viewport_.width-layout.left+4,224),D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);

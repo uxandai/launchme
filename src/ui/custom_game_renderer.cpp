@@ -10,11 +10,15 @@
 // then doesn't redraw the library (including the PSfive glass and the game's 3D box) each frame.
 bool Renderer::editorSceneReady(const ViewContext& context) {
 #ifdef _WIN32
-    // The other layers that cover the page and move for long (a download's disc, a film, a list being filled): the
-    // page is drawn live until its own pictures have faded in, then once for all of them.
+    // The other layers that cover the page and move for long (a download's disc, a film, a list being filled, a page of
+    // its own over a home full of motion): the page is drawn live until its own pictures have faded in, then once.
     const int layer = context.trailer_fullscreen ? 1 : context.recap && context.recap->open ? 2 : context.identify ? 3 :
                       context.bulk_covers && context.bulk_covers->open ? 4 : context.gog_install && context.gog_install->open ? 5 :
-                      context.emulator_setup ? 6 : context.recomp && context.recomp->open ? 7 : 0;
+                      context.emulator_setup ? 6 : context.recomp && context.recomp->open ? 7 :
+                      context.aurelia && context.aurelia->open ? 8 : context.library_manager && context.library_manager->open ? 9 :
+                      context.dualsense_setup && context.dualsense_setup->open ? 10 : context.companion && context.companion->picker ? 11 :
+                      context.profile && context.profile->open && !context.desktop && !context.desktop_sheet ? 12 : // In the window it is docked beside a live page.
+                      context.file_browser && context.file_browser->open ? 13 : 0;
     const auto now = std::chrono::steady_clock::now();
     const bool editor = context.custom_editor && context.custom_editor->open && context.custom_editor->flags;
     if (layer != scene_layer_) { scene_layer_ = layer; scene_from_ = now; if (!editor) editor_scene_.Reset(); }
@@ -606,15 +610,15 @@ void Renderer::drawCustomGameEditor() {
                 const auto color = mod.recommended ? D2D1_COLOR_F{featured.r, featured.g, featured.b, .085f} : gray(1, .055f);
                 brush(color);
                 target_->FillRoundedRectangle(corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 14, 14), solid_.Get());
-                const auto icon = mod.recommended ? 0xE734 : ui.mod_group == mod.group ? 0xE70D : 0xE76C;
+                const auto icon = mod.recommended ? 0xE734 : ui.modOpen(mod.group) ? 0xE70D : 0xE76C;
                 desktopGlyph(static_cast<wchar_t>(icon), name.left + 8, middle(name), 17, mod.recommended ? featured : gray(.88f));
                 name.left += 34;
                 if (!mod.recommended) name.right = layout.modAction(row).left - 16;
-            } else if (ui.mod_group != custom_game_ui::ModGroup::none) name.left += 34;
+            } else name.left += 34;
             if (mod.profile_index >= 0) name.right = layout.modMethod(row).right - 162;
-            textGroup(mod.name, mod.status, name.left, middle(name), name.right - name.left, title_font,
-                      mod.recommended ? featured : mod.installed ? gray(0.96f) : gray(mod.available ? 0.88f : 0.48f), body,
-                      mod.installed ? detected : gray(mod.available ? 0.56f : 0.40f), 1);
+            textLine(mod.name, name.left, middle(name) - 11, name.right - name.left, title_font,
+                     mod.recommended ? featured : mod.installed ? gray(0.96f) : gray(mod.available ? 0.88f : 0.48f));
+            textLine(mod.status, name.left, middle(name) + 14, name.right - name.left, body, mod.installed ? detected : gray(mod.available ? 0.56f : 0.40f));
             const auto method = layout.modMethod(row);
             if (mod.profile_index >= 0) {
                 const auto badge = D2D1::RectF(method.right - 150, middle(method) - 16, method.right - 10, middle(method) + 16);

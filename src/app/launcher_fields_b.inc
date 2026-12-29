@@ -142,7 +142,7 @@
     // with the last frame of each, the newest screenshots, and the device service's list for its pages.
     struct Panel {
         int rail = -1, recent = -1, shortcut = -1, shot = 0;
-        float recent_at = 0;
+        float recent_at = 0, recent_speed = 0; // A spring, as the other lists' focus.
         float recent_fade = 0;
         float section_fade = 1.0f;
         std::vector<Game> games;
@@ -260,6 +260,8 @@
     bool gameModsSettingsActivate(const settings_ui::Row& row);
     std::string preferredModMethod(game_mods::Mod mod) const;
     void modsPanelOpen(const Game& game);     // openLaunchEditor: offers the tab when the game has a folder.
+    void modsPanelAskNothing();               // No row waits for a second press.
+    void modsPanelRows(const GameModsState::Scanned* scanned);
     void modsPanelRefresh(bool scan);         // The rows from the last scan (and a new scan when asked).
     std::vector<game_mods::Mod> modsPanelMods() const; // The rows' mods, in order.
     std::vector<std::wstring> modsPanelMethodLabels(int* chosen) const; // The focused row's methods, for its list.
@@ -403,7 +405,7 @@
     float wallpaper_zoom_ = 1.0f;
     bool settingsPicking() const;
     struct BoxGlide { SpringBox box; int key = -1; bool valid = false; };
-    BoxGlide device_glide_, drawer_glide_, library_row_glide_, library_action_glide_; // Drawer: x relative to the drawer's left edge.
+    BoxGlide device_glide_, drawer_glide_, rail_glide_, library_row_glide_, library_action_glide_; // Drawer: x relative to the drawer's left edge.
     BoxGlide psfive_action_glide_; // PSfive: the focus frame between "Graj" and "…".
     BoxGlide details_glide_, artwork_glide_; // Szczegóły: the focus between Back, the buttons and the cards; Zmień grafikę: its rail.
     BoxGlide library_bar_glide_, manager_glide_; // Library top bar; the Kolekcje / Wersje dialog.
@@ -671,6 +673,33 @@
     void commitTileMove();
     void tileSettingsRows(const std::function<void(settings_ui::Row)>& add);
     bool tileSettingsActivate(const settings_ui::Row& row);
+    void collectionPlaceRows(const std::string& id, const std::function<void(settings_ui::Row)>& add);
+    // The browser and Discord inside Launchme (web_panel.cpp).
+    launcher_state::WebPanel web_;
+    bool webOffered() const;
+    bool discordInside() const; // Turned on, for this profile.
+    bool webOwns(HWND window) const;
+    std::vector<web_address::Bookmark> webPages() const;
+#ifdef _WIN32
+    WebWindow::Options webOptions(WebWindow::Kind kind);
+    bool discordShown() const;
+    void webFront(WebWindow& window);
+#endif
+    void webKeep(const std::wstring& url, const std::wstring& title);
+    void openWebBrowser(const std::wstring& url = {});
+    void openWebDiscord(bool hidden = false);
+    void webLeft();
+    void webClose();
+    bool webPad(const PadReading& state, uint64_t now);
+    void tickWeb();
+    void discordRead(const std::string& json);
+    std::wstring discordLine() const;
+    void discordRows(std::vector<drawer_page::Row>& rows);
+    bool discordAccept(const drawer_page::Row& row);
+    bool browserTile() const;
+    void discordSettingsRows(const std::function<void(settings_ui::Row)>& add);
+    void browserSettingsRows(const std::function<void(settings_ui::Row)>& add);
+    bool webSetting(const settings_ui::Row& row);
     void openTileSettings(const std::string& key, settings_ui::Page page);
     Game tileArtworkGame(const std::string& key) const;
     void bindTileArtwork(ViewContext& context);

@@ -678,7 +678,7 @@ void Renderer::drawThemeStudio() {
             const bool hovered = state.hover.kind == theme_ui::Hit::tab && state.hover.index == i && i != state.tab;
             if (hovered) fill({r.left + 2, r.top, r.right - 2, r.bottom}, gray(1, 0.1f), 20);
             const float away = std::clamp(std::abs(static_cast<float>(i) - state.tab_pos), 0.0f, 1.0f);
-            labelLine(tr(theme_ui::tab_names[i]), r.left + 7, middle(r), r.right - r.left - 14, settings_body_font_.Get(),
+            labelLine(tr(theme_ui::tab_names[i]), r.left + 7, middle(r), r.right - r.left - 14, friend_status_font_.Get(), // Semi-bold, as the other tabs.
                      gray(std::lerp(0.08f, 0.72f, away)), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         const float cy = middle(first);

@@ -44,6 +44,7 @@
     void restoreMemory();
     // Low memory: background pictures only around the focused card (Flix's first row keeps its capsules').
     void releaseFarHeroes();
+    void bindStripHero(size_t index);
     bool memory_released_ = false;
     uint64_t memory_hidden_since_ = 0;
     // A game in front for a while, whatever the low memory mode (memory.cpp): background priority,

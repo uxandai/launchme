@@ -34,6 +34,7 @@ void Launcher::desktopPickEntry(const desktop_ui::Entry& entry, bool double_clic
         }
         return;
     case EntryKind::friends: desktopOpenFriends(); return;
+    case EntryKind::discord: openWebDiscord(); return;
     case EntryKind::profile:
         if (profile_.open) return;
         if (desktopSheet()) desktopLeavePage();

@@ -19,6 +19,9 @@ const Case cases[] = {
     {"psfive", LauncherUiTest::psfive},
     {"snitch", LauncherUiTest::snitch},
     {"new-views", LauncherUiTest::newViews},
+#ifdef _WIN32
+    {"web", LauncherUiTest::webIntegrations},
+#endif
     {"blades", LauncherUiTest::bladesHome},
     {"interface", LauncherUiTest::interfacePack},
     {"interface-drafts", LauncherUiTest::interfaceDrafts},

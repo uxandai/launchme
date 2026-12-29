@@ -91,7 +91,7 @@ void Launcher::customEditorSpot(Item item, int sub) {
     if (custom_game_ui::tabItem(item)) { customEditorFocus(item); return; }
     const bool other = custom_game_ui::Layout::subOf(ui, item) != sub;
     const bool mod = custom_game_ui::modItem(item);
-    if (mod && other) mods_.remove_row = mods_.anticheat_row = -1;
+    if (mod && other) modsPanelAskNothing();
     if (item == Item::option && sub == ui.limitRow() && (other || ui.focus != item)) ui.ring = custom_game_ui::ringOf(ui.options[static_cast<size_t>(sub)].limit); // Onto the chosen circle.
     if (item == Item::option || item == Item::option_more) ui.option = sub;
     else if (item == Item::extra_row) ui.extra_row = sub;
@@ -482,7 +482,7 @@ void Launcher::customEditorClick(float x, float y) {
         const auto layout = custom_game_ui::Layout::of(custom_editor_, view.width, view.height);
         const int row = layout.modAt(x, y);
         if (row < 0) return;
-        if (row != custom_editor_.mod_row) mods_.remove_row = mods_.anticheat_row = -1;
+        if (row != custom_editor_.mod_row) modsPanelAskNothing();
         custom_editor_.mod_row = row;
         customEditorFocus(*hit);
         customEditorAccept();

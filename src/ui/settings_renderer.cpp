@@ -306,7 +306,7 @@ void Renderer::drawSettings() {
         // row without the focus its detail line; the rest ends with an ellipsis.
         const bool dense = item.dense && !selected;
         const int description_lines = layout.compact || dense ? 1 : !item.tags.empty() ? (item.lines > 2 ? item.lines - 1 : 1) : std::max(2, item.lines);
-        const float badge_room = (item.badge.empty() || item.badge_danger) ? 0.0f : Layout::badge_space;
+        const float badge_room = (item.badge.empty() || item.badge_danger) ? 0.0f : Layout::badge_space + Layout::badgeExtra(item);
         textGroup(item.title, dense ? item.detail : item.description, text_left, y - (!item.tags.empty() ? 12.0f : item.progress >= 0 ? 7.0f : 0.0f),
                   controls_left - (stepped_size ? 72 : 24) - badge_room - text_left, category_font_.Get(),
                   item.locked ? gray(0.93f, 0.36f) : gray(item.faded ? 0.56f : 0.93f), body,

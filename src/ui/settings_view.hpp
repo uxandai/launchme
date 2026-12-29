@@ -55,8 +55,10 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                   desktop_platform_badges, desktop_gray_uninstalled,
                   // Interfejs → Panel boczny (the desktop window): Sklep, Platformy, Wydawcy i developerzy shown.
                   sidebar_store, sidebar_platforms, sidebar_studios,
-                  // System → Funkcje: the program the Widżety's Discord tile opens, and back to Discord's own.
-                  discord_program, discord_program_reset,
+                  // Integracje i AI → Discord: its web client in Launchme (web_panel.cpp); the program the Widżety's tile opens.
+                  discord_web, discord_web_start, discord_web_open, discord_program, discord_program_reset,
+                  // Integracje i AI → Przeglądarka: open, the search engine, its widget, the start page's pages.
+                  web_open, web_search, web_tile, web_pages_reset,
                   // Interfejs → Okno desktopowe: the window's glass style, colours; the selected poster's outline and glow.
                   desktop_glass, desktop_theme, desktop_poster_glow, desktop_accent, desktop_button,
                   // Towarzyszka: the Tavily key for her web search (szukaj_w_sieci).
@@ -83,7 +85,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, mist_summary, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, blades_shape, blades_art,
                    blades_library, blades_stores, blades_downloads, blades_shots, blades_glance, blades_assistant, blades_music, blades_achievements, blades_longest, blades_gallery, blades_phone,
                    strips_slanted, showcase_ground, showcase_letters, showcase_colour, showcase_order, showcase_across, showcase_timeline, showcase_consoles, showcase_pack, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
-                   // System → Funkcje: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
+                   // Integracje i AI: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
                    store_hub,
                    // Towarzyszka → Gdzie mieszkają: one city for all of them, and the chosen one's own.
                    companion_city, companion_city_own,
@@ -227,7 +229,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    achievement_gog, achievement_epic, achievement_xbox, achievement_retro, achievement_trophies, keep_achievements,
                    // Emulacja: BIOS verifier rescan.
                    emulation_bios_rescan,
-                   // System → Streaming: Sunshine / Apollo integration (src/net/sunshine.hpp).
+                   // Integracje i AI → Moonlight: Sunshine / Apollo integration (src/net/sunshine.hpp).
                    sunshine_enabled, sunshine_url, sunshine_user, sunshine_password,
                    // Media i dane → PCGamingWiki: technical facts lookup and badges toggle.
                    pcgw_enabled, pcgw_badges, protondb_enabled,
@@ -292,6 +294,7 @@ enum class Page {
     profile, profile_collections, profile_time,
     // What is set once, behind one row: Media i dane → Opcje muzyki z gier, Dźwięk → Odtwarzacz soundtracków,
     // System → Wydajność and Sunshine / Apollo.
+    discord, browser, // Integracje i AI (web_panel.cpp).
     game_music, soundtracks, performance, sunshine,
     // Media i dane → Zrzuty ekranu: save folder, format, shortcuts and TV visibility.
     screenshots,
@@ -370,7 +373,7 @@ inline constexpr auto categories = std::to_array<CategoryInfo>({
     {trKey(L"Media i dane"), trKey(L"Okładki, filmy w tle i klucze usług.")},
     {trKey(L"Dźwięk"), trKey(L"Urządzenia audio, głośność, muzyka i dźwięki.")},
     {trKey(L"Pluginy"), trKey(L"Rozszerzenia launchera i ich ustawienia.")},
-    {trKey(L"Asystent"), trKey(L"Postać, model AI, głos, zdjęcia i Launchfeed.")},
+    {trKey(L"Integracje i AI"), trKey(L"Asystent, telefon, Discord, Moonlight, przeglądarka i sklepy.")},
     {trKey(L"Profile"), trKey(L"Kto korzysta z Launchme, logowanie i zasady dziecka.")},
     {trKey(L"System i pamięć"), trKey(L"Dyski, aktualizacje, język, kopia i wydajność.")}
 });
@@ -837,6 +840,7 @@ struct Layout {
         const float y = middle(r), right = controlsLeft(control) - (control == Control::toggle ? 12.0f : 16.0f);
         return {right - 132, y - 17, right, y + 17};
     }
+    static float badgeExtra(const Row& item) { return item.badge.size() > 13 ? 28.0f : 0.0f; } // "Eksperymentalne"
     Rect badge(int index, float scroll, const Row& item) const {
         if (item.badge_danger) {
             const auto r = row(index, scroll);
@@ -844,7 +848,9 @@ struct Layout {
             const float w = isIconBadge(item) ? bin_width : confirm_width;
             return {right - w, y - 22.0f, right, y + 22.0f};
         }
-        return badge(index, scroll, item.control);
+        auto one = badge(index, scroll, item.control);
+        one.left -= badgeExtra(item);
+        return one;
     }
     static constexpr float badge_space = 148; // What a badge takes from the row's text.
     static constexpr float heading_cap_top = 90, described_top = 186, rail_top = 156;

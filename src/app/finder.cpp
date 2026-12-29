@@ -91,7 +91,7 @@ std::vector<QuickItem> Launcher::finderItems(const std::wstring& typed, bool ali
     using places::Id;
     const struct { Id id; const wchar_t* title; const wchar_t* text; wchar_t icon; bool open; } own[] = {
         {Id::library, L"Wszystkie gry", L"Cała biblioteka", glyph::library, true},
-        {Id::stores, L"Sklepy", L"Gry, promocje, pluginy", glyph::shop, storeTabCount() > 0 && profileAllows(profiles::Action::stores)},
+        {Id::stores, L"Sklepy", L"Gry i promocje", glyph::shop, storeTabCount() > 0 && profileAllows(profiles::Action::stores)},
         {Id::downloads, L"Pobierania", L"Co się pobiera i instaluje", glyph::download, profileAllows(profiles::Action::install)},
         {Id::screenshots, L"Zrzuty ekranu", L"Zdjęcia z gier", glyph::picture, profileAllows(profiles::Action::screenshots)},
         {Id::glance, L"Glance", L"Newsy i premiery", glyph::info, settings_.glance},

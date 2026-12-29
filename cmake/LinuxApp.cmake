@@ -38,7 +38,7 @@ target_link_libraries(launchme_window PUBLIC launchme_gfx "${SDL3_LIBRARY}")
 # counterparts listed after them.
 set(LAUNCHME_UI_SOURCES ${LAUNCHME_APP_SOURCES})
 list(FILTER LAUNCHME_UI_SOURCES INCLUDE REGEX "^src/(app|ui)/")
-set(LAUNCHME_UI_WINDOWS_ONLY src/ui/browser_window.cpp src/ui/overlay_window.cpp)
+set(LAUNCHME_UI_WINDOWS_ONLY src/ui/browser_window.cpp src/ui/web_window.cpp src/ui/web_window_paint.cpp src/ui/overlay_window.cpp)
 list(REMOVE_ITEM LAUNCHME_UI_SOURCES ${LAUNCHME_UI_WINDOWS_ONLY})
 list(APPEND LAUNCHME_UI_SOURCES src/ui/browser_window_linux.cpp src/ui/overlay_window_linux.cpp)
 # Shared sources the app needs that the core does not build yet.

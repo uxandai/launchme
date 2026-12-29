@@ -175,6 +175,11 @@ void Launcher::buildDesktopSidebar() {
     {
         const auto online = static_cast<size_t>(std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const auto& person) { return person.status > 0; }));
         add(EntryKind::friends, Group::library, "friends", tr(L"Znajomi"), online, glyph::people).counted = online > 0;
+        if (discordInside()) { // Integracje i AI: in a window of its own (web_panel.cpp).
+            const auto unread = static_cast<size_t>(std::max(0, web_.page.unread));
+            auto& entry = add(EntryKind::discord, Group::library, "discord", L"Discord", unread, glyph::people);
+            entry.brand = "app:discord"; entry.counted = unread > 0;
+        }
         add(EntryKind::profile, Group::library, "profile", tr(L"Profil"), 0, glyph::profile).counted = false;
         // Pobierania (with how many move now), Soundtracki, Zrzuty ekranu, Ustawienia and Sklep: pages in the library's place.
         const auto moving = static_cast<size_t>(std::count_if(desktop_download_rows_.begin(), desktop_download_rows_.end(), [](const auto& row) { return row.moving; }));
@@ -354,7 +359,7 @@ std::vector<Game> Launcher::desktopSource() const {
     std::vector<Game> games;
     switch (kind) {
     case EntryKind::all: case EntryKind::music: case EntryKind::friends: case EntryKind::profile: case EntryKind::downloads: case EntryKind::screenshots: case EntryKind::settings: case EntryKind::store:
-    case EntryKind::glance:
+    case EntryKind::glance: case EntryKind::discord:
     case EntryKind::game: return grouped_library_;
     case EntryKind::favorites: return desktopFavoriteGames();
     case EntryKind::hidden:

@@ -768,9 +768,13 @@ int LauncherUiTest::customGames(HWND window) {
             editor.mod_rows.push_back(std::move(line));
         };
         editor.mod_rows.clear(); editor.mod_row = 0;
-        row(tr(L"Grafika i HDR"), 0xE771, L"ReShade", tr(L"Filtry obrazu i dodatki do gry."), std::wstring(tr(L"Najnowsza wersja")) + L" · 6.8.0", L"DirectX 11 / 12", L"", true, true, true);
+        row(tr(L"Aktywne"), 0xE771, L"ReShade", tr(L"Filtry obrazu i dodatki do gry."), std::wstring(tr(L"Najnowsza wersja")) + L" · 6.8.0", L"DirectX 11 / 12", L"", true, true, true);
         row(L"", 0xE8B9, L"RenoDX", tr(L"Prawdziwy HDR. Działa przez ReShade."), tr(L"Zainstalowany"), L"", tr(L"Aktualizuj"), true, false, false);
-        row(tr(L"Skalowanie i generowanie klatek"), 0xE740, L"OptiScaler", tr(L"Zamienia DLSS, FSR i XeSS między sobą."), L"", L"dxgi.dll", tr(L"Zainstaluj"), false, false, true);
+        ui::ModRow closed; closed.group = ui::ModGroup::graphics; closed.heading = tr(L"Dostępne"); closed.name = std::wstring(tr(L"Grafika i HDR")) + L"  ·  1"; closed.status = L"RenoDX"; closed.action = tr(L"Rozwiń");
+        editor.mod_rows.push_back(closed);
+        closed.group = ui::ModGroup::scaling; closed.heading.clear(); closed.name = std::wstring(tr(L"Skalowanie i generowanie klatek")) + L"  ·  4"; closed.status = L"OptiScaler, DLSS, DLSS 5, ANR FG"; closed.action = tr(L"Zwiń");
+        editor.mod_rows.push_back(closed); editor.openMods(ui::ModGroup::scaling, true);
+        row(L"", 0xE740, L"OptiScaler", tr(L"Zamienia DLSS, FSR i XeSS między sobą."), L"", L"dxgi.dll", tr(L"Zainstaluj"), false, false, true);
         row(L"", 0xE896, L"DLSS", tr(L"Nowsze pliki DLSS zamiast plików gry."), std::wstring(tr(L"Pliki gry")) + L" 310.1", L"", tr(L"Aktualizuj"), false, false, false);
         row(L"", 0xE945, L"DLSS 5", tr(L"Obraz poprawiany przez sieć neuronową."), L"", L"", tr(L"Zainstaluj"), false, false, false);
         row(L"", 0xEC4A, L"ANR FG", tr(L"Generowanie klatek w grach 64-bitowych."), L"", L"", tr(L"Zainstaluj"), false, false, false);
@@ -779,7 +783,7 @@ int LauncherUiTest::customGames(HWND window) {
         app.desktop_mode_ = editor.desktop = false;
         if (!window_shots) return 6769;
         if (!capture(proton ? L"mods-tv-anticheat.png" : L"mods-tv.png")) return 6770;
-        editor.mod_row = 5; app.customEditorReveal();
+        editor.mod_row = 7; app.customEditorReveal();
         if (!capture(proton ? L"mods-tv-end-anticheat.png" : L"mods-tv-end.png")) return 6771;
         app.closeCustomEditor();
         launch_options_store::setGameOptions(key, {});

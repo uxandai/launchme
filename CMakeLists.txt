@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.4.9 LANGUAGES C CXX)
+project(launchme VERSION 1.5.0 LANGUAGES C CXX)
 # Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
 set(LAUNCHME_PRERELEASE "")
 set(LAUNCHME_VERSION "${PROJECT_VERSION}")
@@ -96,7 +96,7 @@ function(launchme_executable name)
 endfunction()
 
 include(cmake/Sources.cmake)
-set(LAUNCHME_APP_LIBS d2d1 dxguid dwrite windowscodecs winhttp shell32 ole32 xaudio2 dwmapi xinput advapi32
+set(LAUNCHME_APP_LIBS comctl32 d2d1 dxguid dwrite windowscodecs winhttp shell32 ole32 xaudio2 dwmapi xinput advapi32
     mfplat mfreadwrite mfuuid crypt32 windowsapp hid propsys bcrypt powrprof pdh bthprops cfgmgr32 xmllite shlwapi
     launchme_webview2 version oleaut32 normaliz dxgi d3d11 d3dcompiler)
 
@@ -295,6 +295,9 @@ install(FILES res/fonts/controllercons-LICENSE.txt DESTINATION plugin-packages/l
 launchme_executable(download_art_probe SOURCES tools/download_art_probe.cpp)
 launchme_executable(disc_art_probe SOURCES tools/disc_art_probe.cpp)
 launchme_executable(game_overlay_probe SOURCES tools/game_overlay_probe.cpp LIBS d3d11 dxgi)
+launchme_executable(web_window_probe
+    SOURCES tools/web_window_probe.cpp src/ui/web_window.cpp src/ui/web_window_paint.cpp src/ui/browser_window.cpp
+    DEFINES LAUNCHME_UI_TEST)
 launchme_executable(drm_free_probe SOURCES tools/drm_free_probe.cpp)
 launchme_executable(ratings_probe
     SOURCES tools/ratings_probe.cpp src/library/game_ratings.cpp src/library/rawg.cpp src/artwork/identified_artwork.cpp
@@ -373,6 +376,7 @@ if(BUILD_TESTING)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/companion_semantic_install.cmake")
     set_tests_properties(companion_semantic_installed_package PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
     launchme_executable(companion_links_tests TEST companion_bounded_link_previews SOURCES tests/companion_links_tests.cpp)
+    launchme_executable(discord_page_tests TEST discord_page_and_web_addresses SOURCES tests/discord_page_tests.cpp)
     launchme_executable(companion_feed_tests TEST companion_feed_publication_and_archive SOURCES tests/companion_feed_tests.cpp)
     launchme_executable(wifi_tests TEST wifi_strength SOURCES tests/wifi_tests.cpp)
     launchme_executable(power_plan_tests TEST power_plan_and_drawer_page SOURCES tests/power_plan_tests.cpp)
@@ -627,6 +631,14 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     set_tests_properties(side_panel_pads_music_and_widgets PROPERTIES TIMEOUT 120)
     add_test(NAME interface_refresh_layouts_and_controls COMMAND launcher_ui_tests --ui-refresh)
     set_tests_properties(interface_refresh_layouts_and_controls PROPERTIES TIMEOUT 90)
+    add_test(NAME discord_and_browser_windows COMMAND launcher_ui_tests --web)
+    set_tests_properties(discord_and_browser_windows PROPERTIES TIMEOUT 180)
+    add_test(NAME home_new_views COMMAND launcher_ui_tests --new-views)
+    set_tests_properties(home_new_views PROPERTIES TIMEOUT 180)
+    add_test(NAME home_blades COMMAND launcher_ui_tests --blades)
+    set_tests_properties(home_blades PROPERTIES TIMEOUT 180)
+    add_test(NAME library_large_scroll COMMAND launcher_ui_tests --library-perf)
+    set_tests_properties(library_large_scroll PROPERTIES TIMEOUT 180)
     add_test(NAME desktop_mode_library_and_dialogs COMMAND launcher_ui_tests --desktop)
     set_tests_properties(desktop_mode_library_and_dialogs PROPERTIES TIMEOUT 90)
     launchme_executable(settings_navigation_tests TEST settings_navigation_and_artwork_viewport
@@ -717,6 +729,8 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
         SOURCES tests/ink_bounds_tests.cpp)
     launchme_executable(media_relief_tests TEST media_relief
         SOURCES tests/media_relief_tests.cpp)
+    launchme_executable(box3d_tests TEST carton_wear_shape
+        SOURCES tests/box3d_tests.cpp src/ui/box3d_model.cpp)
     launchme_executable(brand_icons_tests TEST brand_marks_and_launchme_logo
         SOURCES tests/brand_icons_tests.cpp src/ui/brand_icons.cpp LIBS d2d1)
     launchme_executable(shortcuts_tests TEST steam_nonsteam_shortcuts

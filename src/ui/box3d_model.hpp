@@ -11,7 +11,7 @@ namespace box3d {
 enum class Make : uint8_t {
     keep,   // Plastic with a raised rim and a seam, the print behind a loose clear film that runs round the spine.
     jewel,  // A CD case: the print under a thick, flat, clear lid.
-    carton, // Printed cardboard, varnished, worn a little at its edges.
+    carton, // Printed cardboard, varnished, its edges rubbed white and a corner or two crushed (Pose::wear).
     medium, // What the game came on: a cartridge, a card, a diskette (media_relief.hpp). Its faces: the print, its relief, its materials.
 };
 struct Pose {
@@ -27,7 +27,8 @@ struct Pose {
     float light = 0;       // A slow drift of the lamps (radians).
     float floor = 0;       // The mirror image in the floor (0 none).
     Make make = Make::keep;
-    uint32_t seed = 0;     // The game's own creases.
+    uint32_t seed = 0;     // The game's own creases, and where its carton is worn.
+    float wear = 0;        // Of a carton: how much (0 new, 1 a long life on a shelf).
     media_relief::Shape thing = media_relief::Shape::n64; // Of a medium.
     bool operator==(const Pose&) const = default;
 };
@@ -43,7 +44,10 @@ inline constexpr float relief_lean = 1.7f;
 float thickness(media_relief::Shape shape);
 struct Surface { int width = 0, height = 0; std::vector<uint8_t> relief, material; };
 Surface surface(media_relief::Shape shape, int side);
-// Only its size and make matter to the shape: the same for every angle.
+// A carton's crushed corners: which of the eight (1 its right, 2 its foot, 4 its back), how deep and how far round, millimetres.
+struct Dent { int corner = 0; float depth = 0, reach = 0; };
+std::vector<Dent> dents(const Pose& pose);
+// Only its size and make matter to the shape (a carton's wear too): the same for every angle.
 bool sameShape(const Pose& a, const Pose& b);
 
 // The film: how it leans (red across, green down, 0.5 flat, full scale film_lean), the grain of paper and dust (blue).
@@ -57,6 +61,7 @@ struct Constants {
     float camera[4];     // x: eye; y: the lamps' drift; z: the picture's shift down, in clip space; w: height / width.
     float plastic[4];    // w: clear.
     float look[4];       // x: make; y: border (of the width); z: the film's play; w: a millimetre, of the height.
+    float wear[4];       // x: a carton's own number; y: how worn; z, w: its crushed corners (Dent::corner, -1 none).
     float floor[4];      // x: 1 the mirror image; y: where the floor is; z: how far it fades; w: its strength.
 };
 // The frame round the case: its size and how far above the frame's middle the case stands.

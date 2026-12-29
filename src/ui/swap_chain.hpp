@@ -8,7 +8,7 @@
 //   way, so input reaches the screen with the next refresh.
 // - The device is the renderer's own: its caches can be trimmed (behind a game), Direct2D's
 //   texture cache bounded, and video frames decoded straight into textures on it.
-// The layered Guide overlay and UI-test captures keep their own targets; Linux has none of this
+// The Guide overlay is composed instead (createComposition) and UI-test captures keep their own targets; Linux has none of this
 // (src/linux implements ID2D1HwndRenderTarget on Impeller).
 #ifdef _WIN32
 #include <d2d1_1.h>
@@ -28,7 +28,8 @@ public:
     // its back buffer at 96 DPI (one DIP a pixel, as the renderer's HWND target). `tearing`: allow
     // DXGI_PRESENT_ALLOW_TEARING where the system supports it (the uncapped benchmark only).
     bool create(ID2D1Factory* factory, HWND window, UINT width, UINT height, bool tearing);
-    // Hardware-accelerated per-pixel alpha overlay via DirectComposition (WS_EX_NOREDIRECTIONBITMAP).
+    // Hardware-accelerated per-pixel alpha overlay via DirectComposition (WS_EX_NOREDIRECTIONBITMAP): a surface of it,
+    // not a swap chain (createCanvas).
     static bool compositionSupported();
     bool createComposition(ID2D1Factory* factory, HWND window, UINT width, UINT height);
     void reset();
@@ -58,6 +59,8 @@ public:
 
 private:
     bool bindBackBuffer();
+    bool createCanvas(UINT width, UINT height);
+    HRESULT presentCanvas();
     Microsoft::WRL::ComPtr<ID3D11Device> device3d_;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> immediate_;
     Microsoft::WRL::ComPtr<ID2D1Device> device2d_;
@@ -67,6 +70,8 @@ private:
     Microsoft::WRL::ComPtr<IDCompositionDevice> dcomp_device_;
     Microsoft::WRL::ComPtr<IDCompositionTarget> dcomp_target_;
     Microsoft::WRL::ComPtr<IDCompositionVisual> dcomp_visual_;
+    Microsoft::WRL::ComPtr<IDCompositionSurface> dcomp_surface_;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> canvas_;
 #ifdef LAUNCHME_UI_TEST
     mutable Microsoft::WRL::ComPtr<ID3D11Texture2D> test_readback_;
     UINT test_w_ = 0, test_h_ = 0;

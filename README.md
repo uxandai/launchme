@@ -59,6 +59,7 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 - **Dark or light, rounded or square**, a CRT filter and 17 colour themes for the desktop window.
 - **Over the game**: one page for the game (screenshot, clip, pause, volume, achievements left, frame limit), widgets or a side panel, your controllers, temperatures, music, friends, power and Wi-Fi.
 - **DualSense over Bluetooth as if on a cable**: triggers, haptics, speaker and microphone ([bridge](docs/dualsense.md)).
+- **Discord and a browser inside** (Windows): calls, conversations and friends from Discord's official web version in the side panel (experimental, off by default), and a full-screen browser driven by the controller.
 - **Even frames**: a frame limiter, for all games or one, and a performance overlay from a plain FPS number to temperatures, load and a frame-time graph. With Lossless Scaling installed, its frame generation and scaling are switched in the side panel, without its window.
 - **Quick resume**: suspend a game, play another and come back, also after closing the launcher. Suspended games can be moved out of RAM.
 - **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)), and as a game's second screen when a mod
@@ -109,9 +110,9 @@ Nothing is needed to start; paste keys in **Settings → Media & data → Servic
 | [IGDB](https://api-docs.igdb.com) | a free Twitch app's Client ID and Client Secret ([dev.twitch.tv/console](https://dev.twitch.tv/console)) | games' descriptions, dates and covers on every console |
 | [DeepL](https://www.deepl.com/pro-api) | API Free | translated game descriptions |
 
-The AI companion needs a model: a free [Gemini key](https://aistudio.google.com/apikey) (**Settings → Assistant**),
+The AI companion needs a model: a free [Gemini key](https://aistudio.google.com/apikey) (**Settings → Integrations & AI**),
 or Claude, Grok or a local Ollama, whose models launchme picks for your graphics card and moves out of the way of a game ([docs/LOCAL_MODEL.md](docs/LOCAL_MODEL.md)). Her pictures and her memory model (about 90 MB) are not in the download:
-**Settings → Assistant → Download required files** fetches them from GitHub, and offers updates. All keys are stored encrypted for your Windows user (DPAPI; AES-GCM on Linux).
+**Settings → Integrations & AI → Download required files** fetches them from GitHub, and offers updates. All keys are stored encrypted for your Windows user (DPAPI; AES-GCM on Linux).
 A key can also come from an environment variable (e.g. `STEAMGRIDDB_API_KEY`), or from a one-line text file
 such as `%LOCALAPPDATA%\Launchme\steamgriddb_api_key.txt`, which launchme encrypts in place the first time it reads it.
 

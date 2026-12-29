@@ -45,7 +45,7 @@ void Renderer::resetCovers(size_t count, bool preserve_background) {
         }
     } else if (!preserve_background) {
         kept_hero_ = {};
-        hero_shown_ = {}; hero_leaving_ = {}; hero_mix_ = 1; hero_detail_seen_ = 0;
+        hero_shown_ = {}; hero_leaving_ = {}; sharpened_ = {}; hero_mix_ = 1; hero_detail_seen_ = 0;
         cinematic_hero_.Reset(); cinematic_previous_hero_.Reset();
     }
     covers_.clear(); covers_.resize(count);
@@ -57,7 +57,7 @@ void Renderer::resetCovers(size_t count, bool preserve_background) {
 }
 
 void Renderer::remapCovers(const std::vector<size_t>& from, bool preserve_background) {
-    if (!preserve_background) { hero_shown_ = {}; hero_leaving_ = {}; kept_hero_ = {}; hero_mix_ = 1; hero_detail_seen_ = 0; }
+    if (!preserve_background) { hero_shown_ = {}; hero_leaving_ = {}; sharpened_ = {}; kept_hero_ = {}; hero_mix_ = 1; hero_detail_seen_ = 0; }
     const auto remap = [&](auto& list) {
         list.remap(from);
     };

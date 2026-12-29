@@ -123,7 +123,12 @@ void Launcher::animateMenuFocus(float dt, bool& needs_paint) {
             const float top = rowTop(friends_.friends, friends_cursor_, friendTabs()) - friends_scroll_glide_.value;
             glideBox(drawer_glide_, true, 1, 18, top + row_padding, drawer_width - 17, top + row_height - row_padding);
         }
-    } else { drawer_glide_.valid = false; friends_scroll_valid_ = false; }
+        if (panelCombined()) { // The side panel's rail: the mark of the open section.
+            const auto items = panelItems();
+            const auto r = side_panel::Rail{items, 0, drawerViewport().height}.item(panelIndex(items));
+            glideBox(rail_glide_, true, static_cast<int>(items.size()), r.left, r.top, r.right, r.bottom);
+        } else rail_glide_.valid = false;
+    } else { drawer_glide_.valid = rail_glide_.valid = false; friends_scroll_valid_ = false; }
 }
 
 void Launcher::animateFocus(float dt, float target_x, float target_y, float target_w, float target_h, bool& needs_paint) {

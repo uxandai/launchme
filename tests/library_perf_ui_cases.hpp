@@ -75,8 +75,9 @@ int LauncherUiTest::libraryPerf(HWND window) {
         }
         return 0;
     }
-    // Two backgrounds cross-fading go through the sharpening shader once each, whatever their shapes: once for every
-    // strip of a fading edge (0.9.24) brought this view down to a few frames a second.
+    // A background goes through the sharpening shader once, whatever its shape, however long it is shown or cross-fades:
+    // once a frame, and once for every strip of a fading edge (0.9.24), brought this view down to a few frames a second.
+    app.renderer_.setWallpaperUpscale(true);
     app.library_controls_.options.view = library_view::View::overview; app.applyLibraryOptions();
     if (!app.libraryOverview()) return 31004;
     if (only < 0) for (const bool alike : {true, false}) {
@@ -102,12 +103,12 @@ int LauncherUiTest::libraryPerf(HWND window) {
         app.focusCard(at + 1);
         wchar_t folder[4096]{};
         const auto length = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
-        unsigned most = 0;
+        app.renderer_.sharpened_for_test = 0;
         for (int i = 0; i < 80; ++i) {
-            app.tick(); app.renderer_.sharpened_for_test = 0; app.paint();
-            most = std::max(most, app.renderer_.sharpened_for_test);
+            app.tick(); app.paint();
             Sleep(10);
         }
+        const unsigned passes = app.renderer_.sharpened_for_test;
         if (length && length < 4096) { // Both pictures half-way, then the new one alone.
             const auto name = std::filesystem::path(folder) / (alike ? L"cross-fade-alike" : L"cross-fade-other");
             const auto rest = [&] { for (int i = 0; i < 30; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); app.paint(); Sleep(15); } };
@@ -119,8 +120,15 @@ int LauncherUiTest::libraryPerf(HWND window) {
             app.renderer_.captureForTest(name.wstring() + L"-after.png", rest);
         }
         const bool real = GetEnvironmentVariableW(L"LAUNCHME_UI_ART_LIBRARY", nullptr, 0) > 0; // Full-size pictures need no sharpening here.
-        if (most != 2 && !real) { std::cout << "backgrounds sharpened in one frame: " << most << "\n"; return 31002; }
+        if (passes != 1 && !real) { std::cout << "sharpening passes for the new background: " << passes << "\n"; return 31002; }
     }
+    if (only < 0) {
+        app.paint(); // The captures let the target go.
+        const double fhd = app.renderer_.sharpenCostForTest(1920, 1080, 3840, 2160), wide = app.renderer_.sharpenCostForTest(1920, 620, 3840, 1240);
+        std::cout << "perf sharpen: 1920x1080 to 4K " << fhd << " ms, 1920x620 to 3840x1240 " << wide << " ms a picture\n";
+        if (fhd < 0) return 31005;
+    }
+    app.renderer_.setWallpaperUpscale(false);
     // LAUNCHME_PERF_ROMS: a ROM folder of that many games on top: what they take in memory, on the shelves and in the library.
     if (const int roms = std::clamp(number(L"LAUNCHME_PERF_ROMS", 0), 0, 200000)) {
         const auto heap = [] {

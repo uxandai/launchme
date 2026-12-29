@@ -168,6 +168,8 @@ void Launcher::launch() {
         if (open && tip.plugin.empty()) {
             openLaunchEditor(active);
             if (!custom_editor_.open || !custom_editor_.mods_offered) return;
+            custom_editor_.openMods(custom_game_ui::ModGroup::recommended, true);
+            modsPanelRefresh(false);
             customEditorTab(custom_game_ui::Tab::mods);
         }
         library_state_.dismissed_mod_tips.insert(key);

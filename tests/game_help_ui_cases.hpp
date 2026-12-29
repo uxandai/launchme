@@ -57,7 +57,7 @@ int LauncherUiTest::gameHelp([[maybe_unused]] HWND window) {
         for (size_t i = 0; i < app.drawer_page_.rows.size(); ++i) if (app.drawer_page_.rows[i].id == id) return static_cast<int>(i);
         return -1;
     };
-    const auto press = [&](Id id) { app.drawer_page_.focus = rowOf(id); app.overlayKey(VK_RETURN); };
+    const auto press = [&](Id id) { app.panel_.rail = app.panel_.recent = -1; app.drawer_page_.focus = rowOf(id); app.overlayKey(VK_RETURN); };
 
     // ---- Over the game: its page says it, and repairs it only after a second press ----
     look(Answer::no);
