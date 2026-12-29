@@ -141,7 +141,7 @@ void Launcher::fileBrowserPlaces() {
         const auto common = steam / L"steamapps" / L"common";
         if (file_listing::isFolder(common)) ui.places.push_back({L"Steam", common, Icon::steam});
     }
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const int capacity = Layout{view.width, view.height}.placeCapacity();
     if (static_cast<int>(ui.places.size()) > capacity) {
         // Steam (games) outranks Videos and Music when the screen is short.
@@ -237,7 +237,7 @@ void Launcher::fileBrowserSelect(int index) {
     auto& ui = file_browser_;
     if (ui.entries.empty()) { ui.selected = 0; return; }
     ui.selected = std::clamp(index, 0, static_cast<int>(ui.entries.size()) - 1);
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const Layout layout{view.width, view.height, ui.request.images};
     ui.scroll = layout.ensureVisible(ui.selected, static_cast<int>(ui.entries.size()), ui.scroll);
     fileBrowserPreview();
@@ -434,7 +434,7 @@ void Launcher::fileBrowserKey(WPARAM key, bool repeated) {
     case VK_RIGHT: fileBrowserHorizontal(1); return;
     case VK_PRIOR: case VK_NEXT: {
         if (ui.focus != Focus::list) { ui.focus = Focus::list; }
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         const int page = std::max(1, Layout{view.width, view.height, ui.request.images}.visibleRows() - 1);
         const int before = ui.selected;
         fileBrowserSelect(ui.selected + (key == VK_PRIOR ? -page : page));
@@ -473,7 +473,7 @@ void Launcher::fileBrowserKey(WPARAM key, bool repeated) {
 void Launcher::fileBrowserWheel(int amount) {
     auto& ui = file_browser_;
     if (!ui.open || !amount) return;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const Layout layout{view.width, view.height, ui.request.images};
     ui.scroll = std::clamp(ui.scroll + amount * Layout::row_step * 3, 0.0f, layout.maxScroll(static_cast<int>(ui.entries.size())));
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -482,7 +482,7 @@ void Launcher::fileBrowserWheel(int amount) {
 void Launcher::fileBrowserClick(float x, float y, bool double_click) {
     auto& ui = file_browser_;
     if (!ui.open) return;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const Layout layout{view.width, view.height, ui.request.images};
     if (layout.back().contains(x, y)) { if (!double_click) closeFileBrowser(); return; }
     const auto buttons = ui.buttons();
@@ -510,7 +510,7 @@ void Launcher::fileBrowserClick(float x, float y, bool double_click) {
 
 void Launcher::fileBrowserHover(float x, float y) {
     auto& ui = file_browser_;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const Layout layout{view.width, view.height, ui.request.images};
     const int row = layout.hitRow(x, y, static_cast<int>(ui.entries.size()), ui.scroll);
     const int button = layout.hitButton(x, y, static_cast<int>(ui.buttons().size()));
@@ -561,7 +561,7 @@ void Launcher::fileBrowserThumbnails() {
     constexpr size_t at_once = 6;
     auto& ui = file_browser_;
     if (file_browser_thumbs_busy_ || file_browser_thumbs_.size() != ui.entries.size()) return;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const Layout layout{view.width, view.height, true};
     const int first = std::max(0, static_cast<int>(ui.scroll / Layout::row_step)), last = std::min(static_cast<int>(ui.entries.size()), first + layout.visibleRows() + 2);
     renderer_.keepFileThumbnails(static_cast<size_t>(std::max(0, first - 40)), static_cast<size_t>(last + 40), file_browser_thumbs_); // A long folder's far ones are let go.

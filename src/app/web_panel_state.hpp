@@ -8,9 +8,11 @@
 #endif
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace launcher_state {
 struct WebPanel {
@@ -18,6 +20,7 @@ struct WebPanel {
     std::unique_ptr<WebWindow> discord, browser;
 #endif
     discord_page::State page;       // What Discord shows, as last read.
+    std::map<std::wstring, std::shared_ptr<const std::vector<uint8_t>>> pictures; // Of its section's rows, by address; null: asked for, or there is none.
     bool docked = false;            // Discord's page is the desktop window's page now, in the library's place.
     uint64_t quiet_at = 0;          // Discord: when it was last seen or in a call; it ends some time after that.
     uint64_t left_at = 0;           // A window was just left: the same press of Guide does not open something else.

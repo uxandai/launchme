@@ -161,10 +161,18 @@ int Launcher::showcaseDate(const Game& game) const {
     return found == showcase_dates_.end() ? 0 : found->second;
 }
 
+bool Launcher::showcaseByDate() const {
+    return settings_.home_layout == AppSettings::HomeLayout::showcase && settings_.showcase_order != AppSettings::ShowcaseOrder::usual;
+}
+
+std::wstring Launcher::firstRowTitle() const {
+    return showcaseByDate() && !categories_.empty() && categories_.front().id == "recent" ? categories_.front().title : std::wstring(tr(L"Ostatnie"));
+}
+
 // Undated ones after the others, either way round.
 void Launcher::showcaseSort(std::vector<Game>& games) const {
     using Order = AppSettings::ShowcaseOrder;
-    if (settings_.home_layout != AppSettings::HomeLayout::showcase || settings_.showcase_order == Order::usual) return;
+    if (!showcaseByDate()) return;
     std::vector<size_t> places;
     std::vector<std::pair<int, size_t>> dated;
     for (size_t i = 0; i < games.size(); ++i)
@@ -181,5 +189,8 @@ void Launcher::showcaseSort(std::vector<Game>& games) const {
 void Launcher::showcaseOrderRows(bool learn) {
     if (settings_.home_layout != AppSettings::HomeLayout::showcase) return;
     if (learn && game_index_) showcase_dates_ = game_index_->read([](const game_index::Index& index) { return index.releases(); });
-    for (auto& category : categories_) showcaseSort(category.games);
+    for (auto& category : categories_) {
+        showcaseSort(category.games);
+        if (category.id == "recent" && showcaseByDate()) category.title = tr(L"Według daty premiery"); // No longer the last played first.
+    }
 }

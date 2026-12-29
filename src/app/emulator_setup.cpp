@@ -64,7 +64,7 @@ const wchar_t* firmwarePage(bool vita) {
 }
 }
 
-recomps_ui::Layout Launcher::emuSetupLayout() const { const auto view = renderer_.viewport(); return {view.width, view.height, 0.26f}; }
+recomps_ui::Layout Launcher::emuSetupLayout() const { const auto view = dialogViewport(); return {view.width, view.height, 0.26f}; }
 
 // An emulator that is here: found by itself, or installed by Launchme.
 const emulators::Found* Launcher::emuSetupFound(std::wstring_view id) const {

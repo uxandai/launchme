@@ -1,4 +1,5 @@
 #pragma once
+#include "../net/discord_page.hpp"
 #include "../net/web_address.hpp"
 #include "../model/widget_layout.hpp"
 #include "../model/companion_reply_style.hpp"
@@ -48,6 +49,8 @@ struct AppSettings {
     // browser's search engine (web_address::engines) and the pages on its start page, once they differ from the suggested.
     bool discord_web = false, discord_web_start = false;
     bool discord_presence = false; // The game being played on the player's Discord profile (src/net/discord_presence.hpp).
+    static constexpr size_t discord_channels_kept = 3;
+    std::vector<discord_page::Channel> discord_channels; // Opened last, for the panel's section; forgotten on signing out.
     std::string browser_search = "google";
     bool web_pages_own = false;
     std::vector<web_address::Bookmark> web_pages;

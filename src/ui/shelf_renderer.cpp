@@ -69,7 +69,7 @@ ID2D1Bitmap* Renderer::desaturatedArt(Cover& image) {
 // a band in the platform's colour with the platform's logo (or name) along it, white. Spine-shaped
 // (its thickness by its height); mapped onto the spine face in perspective. Cached by its content.
 ID2D1Bitmap* Renderer::shelfSpine(const std::wstring& name, const std::wstring& platform, std::optional<D2D1_COLOR_F> band,
-                                  std::optional<D2D1_COLOR_F> ink_colour, std::optional<D2D1_COLOR_F> band_ink) {
+                                  std::optional<D2D1_COLOR_F> ink_colour, std::optional<D2D1_COLOR_F> band_ink, D2D1_SIZE_U pixels, float narrow) {
     if (name.empty() || !dwrite_) return nullptr;
     const auto found_logo = band && !platform.empty() ? platform_badges_.find(platform) : platform_badges_.end();
     Cover* logo = found_logo != platform_badges_.end() && found_logo->second.bitmap ? &found_logo->second : nullptr;
@@ -79,14 +79,14 @@ ID2D1Bitmap* Renderer::shelfSpine(const std::wstring& name, const std::wstring& 
     };
     const auto head_ink = band_ink.value_or(gray(0.97f));
     const std::wstring key = name + L'\x1f' + (band ? platform + L'\x1f' + rgb(*band) + L'\x1f' + rgb(head_ink) : std::wstring{}) + (logo ? L"\x1f" L"logo" : L"") +
-                             L'\x1f' + rgb(title_ink);
+                             L'\x1f' + rgb(title_ink) + L'\x1f' + std::to_wstring(pixels.width) + L'x' + std::to_wstring(pixels.height);
     if (const auto found = shelf_spines_.find(key); found != shelf_spines_.end()) return found->second.Get();
     if (shelf_spines_.size() >= 96) shelf_spines_.clear();
-    constexpr UINT32 length = 768;
-    const auto thickness = std::max<UINT32>(16, static_cast<UINT32>(std::lround(length * shelf_layout::depth * shelf_layout::aspect)));
+    const UINT32 length = pixels.height ? pixels.height : 768;
+    const auto thickness = pixels.width ? pixels.width : std::max<UINT32>(16, static_cast<UINT32>(std::lround(length * shelf_layout::depth * shelf_layout::aspect)));
     const float thick = static_cast<float>(thickness);
     const float band_length = band ? thick * 2.6f : 0.0f; // From the top: the platform's band.
-    const float largest = thick * 0.58f, room = (length - band_length) * 0.9f;
+    const float largest = thick * (narrow < 1 ? 0.66f : 0.58f), room = (length - band_length) * 0.9f / narrow; // Measured before the letters are narrowed.
     const auto layoutOf = [&](const std::wstring& value, float size, float space, ComPtr<IDWriteTextLayout>& layout) {
         ComPtr<IDWriteTextFormat> format;
         if (!font(format, size, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER)) return false;
@@ -111,7 +111,7 @@ ID2D1Bitmap* Renderer::shelfSpine(const std::wstring& name, const std::wstring& 
     // Turned a quarter: it reads from the top down. Mirrored too: the spine face runs from the case's
     // front towards its back, which on screen is right to left.
     const auto along = [&](float middle) {
-        return D2D1::Matrix3x2F::Rotation(90, {thick * 0.5f, middle}) * D2D1::Matrix3x2F::Scale(-1, 1, {thick * 0.5f, middle});
+        return D2D1::Matrix3x2F::Scale(narrow, 1, {thick * 0.5f, middle}) * D2D1::Matrix3x2F::Rotation(90, {thick * 0.5f, middle}) * D2D1::Matrix3x2F::Scale(-1, 1, {thick * 0.5f, middle});
     };
     if (band) {
         ink->SetColor(*band);
@@ -121,19 +121,19 @@ ID2D1Bitmap* Renderer::shelfSpine(const std::wstring& name, const std::wstring& 
         surface->SetTransform(along(middle));
         if (logo) {
             // Its monochrome logo's alpha as white ink, fitted in the band (aliased: the mask keeps its own edges).
-            const auto pixels = logo->bitmap->GetPixelSize();
-            const auto source = logo->has_ink_bounds ? logo->ink_bounds : D2D1::RectF(0, 0, static_cast<float>(pixels.width), static_cast<float>(pixels.height));
+            const auto drawn = logo->bitmap->GetPixelSize();
+            const auto source = logo->has_ink_bounds ? logo->ink_bounds : D2D1::RectF(0, 0, static_cast<float>(drawn.width), static_cast<float>(drawn.height));
             const float ink_w = source.right - source.left, ink_h = source.bottom - source.top;
             if (ink_w >= 1 && ink_h >= 1) {
-                const float factor = std::min(band_length * 0.72f / ink_w, thick * 0.56f / ink_h);
+                const float factor = std::min(band_length * 0.72f / narrow / ink_w, thick * 0.56f / ink_h);
                 const float w = ink_w * factor, h = ink_h * factor, cx = thick * 0.5f;
                 const auto destination = D2D1::RectF(cx - w * 0.5f, middle - h * 0.5f, cx + w * 0.5f, middle + h * 0.5f);
                 surface->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
                 surface->FillOpacityMask(logo->bitmap.Get(), ink.Get(), D2D1_OPACITY_MASK_CONTENT_GRAPHICS, &destination, &source);
                 surface->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             }
-        } else if (ComPtr<IDWriteTextLayout> label; !platform.empty() && layoutOf(platform, thick * 0.42f, band_length * 0.86f, label)) {
-            surface->DrawTextLayout({thick * 0.5f - band_length * 0.43f, middle - thick * 0.5f}, label.Get(), ink.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        } else if (ComPtr<IDWriteTextLayout> label; !platform.empty() && layoutOf(platform, thick * 0.42f, band_length * 0.86f / narrow, label)) {
+            surface->DrawTextLayout({thick * 0.5f - band_length * 0.43f / narrow, middle - thick * 0.5f}, label.Get(), ink.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
         ink->SetColor(title_ink);
     }

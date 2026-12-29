@@ -62,7 +62,10 @@ int LauncherUiTest::showcaseOptions(HWND window) {
     if (line.empty() || !rows(line.c_str()) || name(0) != L"Portal 2" || name(1) != L"Terraria" || app.cards_.size() != 7 || name(6) != L"Zapomniana gra") return 34001;
     app.settings_.showcase_order = Order::newest;
     if (!rows(line.c_str()) || name(0) != L"Baldur's Gate 3" || name(6) != L"Zapomniana gra") return 34002;
-    if (!rows("recent") || name(0) != L"Baldur's Gate 3") return 34056; // Ostatnio grane too.
+    if (!rows("recent") || name(0) != L"Baldur's Gate 3") return 34056; // Ostatnio grane too, and then it is not called that.
+    if (app.categories_[app.category_].title != tr(L"Według daty premiery") || app.category_titles_.front() != tr(L"Według daty premiery")) return 34067;
+    app.settings_.showcase_order = Order::usual;
+    if (!rows("recent") || app.categories_[app.category_].title != tr(L"Ostatnio grane") || app.category_titles_.front() != tr(L"Ostatnie")) return 34068;
     app.settings_.showcase_order = Order::oldest;
 
     // Across: Left and Right change the game, Down goes to "…".
@@ -112,9 +115,13 @@ int LauncherUiTest::showcaseOptions(HWND window) {
             if (!app.tickBigBox(0.05f) || !box.waiting || box.seen != 0 || box.yaw != yaw) return 34060;
             app.case_scans_done_ = box.key; // Nobody scanned it.
             app.tickBigBox(0.05f);
-            if (box.waiting || box.seen <= 0 || box.seen >= 1) return 34061;
+            if (box.waiting || box.seen <= 0 || box.seen >= 1 || box.medium != 0) return 34061;
+            app.detail_ = 0.5f; app.tickBigBox(0.3f);
+            if (box.seen != 1 || box.medium != 0) return 34062; // The box shows through still: nothing behind it yet.
+            app.detail_ = 1; app.tickBigBox(0.05f);
+            if (box.medium <= 0 || box.medium >= 1) return 34069;
             app.tickBigBox(0.3f);
-            if (box.seen != 1) return 34062;
+            if (box.medium != 1) return 34070;
             box.shown = 0; box.waiting = true; box.seen = 0; app.case_scans_done_.clear();
             for (int i = 0; i < 20 && box.waiting; ++i) app.tickBigBox(0.05f);
             if (box.waiting || box.shown > big_box::scan_wait + 0.06f) return 34063;

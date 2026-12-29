@@ -129,7 +129,7 @@ int LauncherUiTest::giveaways(HWND window) {
     if (app.giveaways_.claim.id != "lamp") return 31616;
     app.closeGlance();
     // The Stores mark the owned one as owned, the other with nothing.
-    app.openStores(); app.switchStoreTab(1);
+    app.openStores(); app.openStoreTab(store_hub::promos_tab);
     if (!pump([&] { return app.store_hub_.feed_loaded; })) return 31617;
     const auto row = [&](const wchar_t* title) { return std::find_if(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [&](const auto& one) { return one.title == title; }); };
     if (row(L"Latarnia: Sunset Edition") == app.plugin_page_.rows.end() || !row(L"Latarnia: Sunset Edition")->corner.empty() ||

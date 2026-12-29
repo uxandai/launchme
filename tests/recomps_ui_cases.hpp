@@ -73,9 +73,10 @@ int LauncherUiTest::recompsTab(HWND window) {
     auto& r = app.recomps_;
     const auto pictures = [&] { return r.picture_pending.empty() && std::all_of(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [&](const auto& row) { return !row.tile || row.image.empty() || row.top > app.plugin_page_.scroll + 400 || r.pictures.contains(row.image); }); };
     const auto button = [&](Act act) { return std::any_of(r.ui.buttons.begin(), r.ui.buttons.end(), [&](const auto& one) { return one.act == act && one.enabled; }); };
-    const auto tab = [&] { app.openStoreTab(2); return app.plugin_page_.plugin == store_hub::recomps_id; };
+    const auto tab = [&] { app.openStoreTab(store_hub::recomps_tab); return app.plugin_page_.plugin == store_hub::recomps_id; };
 
     app.recompState().games.clear(); app.recompState().root = root / "installed";
+    app.store_tab_ = store_hub::launchers_tab; // Promocje would ask the shops.
     app.openStores();
     if (!tab()) return 13101;
     if (!pumpFor([&] { return r.catalog && !r.loading && pictures(); })) return 13102;
@@ -136,6 +137,23 @@ int LauncherUiTest::recompsTab(HWND window) {
     if (!tab() || !pumpFor([&] { return !r.loading && pictures(); }) || !capture(L"recomps-tab-desktop.png")) return 13116;
     app.openRecomp("mist");
     if (!pumpFor([&] { return r.picture_pending.empty(); }) || !capture(L"recomps-game-desktop.png")) return 13117;
+    {   // The pointer finds each button where it is drawn: over a desktop page the dialogs have a smaller canvas (0.86 of the window's).
+        const auto desk = app.renderer_.desktopViewport();
+        const float compact = 0.86f, scale = desk.scale * compact;
+        const recomps_ui::Layout drawn{desk.width / compact, desk.height / compact, 0.40f, r.ui.wide};
+        if (r.ui.buttons.size() < 2) return 13127;
+        for (int i = 0; i < static_cast<int>(r.ui.buttons.size()); ++i) {
+            const auto place = drawn.button(r.ui, i);
+            const float x = (place.left + place.right) * 0.5f * scale, y = (place.top + 6) * scale;
+            app.mouseMove(x, y);
+            if (r.ui.hover != i || !app.hoverButton(x, y)) return 13128;
+        }
+        if (!capture(L"recomps-hover-desktop.png")) return 13129;
+        const auto back = drawn.back(r.ui);
+        app.click((back.left + back.right) * 0.5f * scale, (back.top + back.bottom) * 0.5f * scale, false);
+        if (app.recompOpen()) return 13130;
+        app.openRecomp("mist");
+    }
     app.recompAct(Act::install, 0);
     if (r.ui.stage != Stage::files || !capture(L"recomps-files-desktop.png")) return 13118;
     app.closeRecomp(); app.back(); app.desktop_mode_ = false;

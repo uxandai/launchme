@@ -111,7 +111,7 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
         if (count > 1) { askEpicExtras(); syncGogExtras(); } // The other system's build has its own.
     } else if (key == VK_UP || key == VK_DOWN || key == VK_LEFT || key == VK_RIGHT || key == VK_TAB) {
         // Among the card's rows and buttons, by where they are; Tab goes on along the buttons.
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         const auto to = [&](int dx, int dy) { return install_card::move(gog_install_ui_, view.width, view.height, dx, dy); };
         int row = to(key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : 0, key == VK_UP ? -1 : key == VK_DOWN || key == VK_TAB ? 1 : 0);
         if (key == VK_TAB && row == gog_install_ui_.row) row = to(1, 0);

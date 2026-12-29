@@ -39,7 +39,7 @@ constexpr std::string_view personal_keys[] = {
     "desktop_glass", "desktop_gray_uninstalled", "desktop_installed", "desktop_narrow", "desktop_pane", "desktop_pane_description_folded",
     "desktop_pane_info_folded", "desktop_platform_badges", "desktop_poster", "desktop_poster_glow", "desktop_scheme", "desktop_section",
     "desktop_sidebar_music", "desktop_sidebar_platforms", "desktop_sidebar_store", "desktop_sidebar_studios", "desktop_sort", "desktop_square",
-    "desktop_theme", "desktop_view", "details_media", "details_window", "device_menu", "discord_presence", "discord_web", "discord_web_start", "drawer_fade_fraction", "drawer_opacity", "drmfree_background",
+    "desktop_theme", "desktop_view", "details_media", "details_window", "device_menu", "discord_channel", "discord_presence", "discord_web", "discord_web_start", "drawer_fade_fraction", "drawer_opacity", "drmfree_background",
     "emulation_launch_intro", "exit_animation", "exit_color", "exit_style", "flix_category_all", "flix_category_tabs", "flix_rail", "flix_size", "flix_top_icons",
     "focus_gap", "focus_spring", "font_family", "fps_badges", "fps_frametime", "fps_frametime_spike", "fps_graph", "friends_bar", "gacha_pin",
     "game_action", "game_fps", "game_fps_low", "game_music", "game_music_normalize", "game_music_volume", "game_videos", "glance", "glance_tile", "glass", "glass_color", "glass_color_level", "glass_sweep",

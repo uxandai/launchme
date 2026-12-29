@@ -33,6 +33,7 @@ std::optional<media_relief::Tint> readMedium(std::vector<uint8_t>& medium, const
 }
 // One edition's scans before ScreenScraper's two, which may be another's; those only when they are on disk (else `open`).
 CaseArt readCase(const CaseAsk& ask, const std::filesystem::path& root) {
+    if (box_scans::none(ask.game, root)) return {}; // Nor ScreenScraper's.
     box_scans::Scans box;
     if (ask.real) box = box_scans::scans(ask.game, root);
     else if (ask.kept) box = box_scans::cached(ask.game, root);
@@ -151,7 +152,7 @@ void Launcher::fetchGameBoxScan(const Game& game, bool report_note) {
         const auto root = userConfigDirectory();
         auto box = box_scans::scans(game, root);
         if (!alive->load()) return;
-        if (box.back.empty() && emulated(game) && !hasDisplayPlatform(game)) {
+        if (box.back.empty() && emulated(game) && !hasDisplayPlatform(game) && !box_scans::none(game, root)) {
             box.back = case_extras::back(game, root);
             if (!alive->load()) return;
             if (box.spine.empty()) box.spine = case_extras::side(game, root);
@@ -332,7 +333,7 @@ void Launcher::manualKey(WPARAM key, bool repeated) {
 }
 
 void Launcher::manualClick(float x, float) {
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     manualTurn(x < view.width * 0.5f ? -1 : 1);
 }
 

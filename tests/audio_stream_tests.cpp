@@ -3,6 +3,7 @@
 #include "../src/platform/audio_stream.hpp"
 #include "../src/platform/wav.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -11,7 +12,34 @@
 #include <numbers>
 #include <vector>
 
+#ifdef _WIN32
+#include <Windows.h>
+#include <audiopolicy.h>
+#include <endpointvolume.h>
+#include <mmdeviceapi.h>
+#include <wrl/client.h>
+#endif
+
 namespace {
+
+#ifdef _WIN32
+// The loudest this program has been on the default output within `ms`; -1 when it has no sound there at all.
+float loudest(DWORD ms) {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IMMDeviceEnumerator> devices; ComPtr<IMMDevice> device; ComPtr<IAudioSessionManager2> manager; ComPtr<IAudioSessionEnumerator> sessions;
+    int count = 0;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices))) || FAILED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &device)) ||
+        FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(manager.GetAddressOf()))) ||
+        FAILED(manager->GetSessionEnumerator(&sessions)) || FAILED(sessions->GetCount(&count))) return -1;
+    float most = -1;
+    for (int i = 0; i < count; ++i) {
+        ComPtr<IAudioSessionControl> session; ComPtr<IAudioSessionControl2> owner; ComPtr<IAudioMeterInformation> meter; DWORD process = 0;
+        if (FAILED(sessions->GetSession(i, &session)) || FAILED(session.As(&owner)) || FAILED(owner->GetProcessId(&process)) || process != GetCurrentProcessId() || FAILED(session.As(&meter))) continue;
+        for (const auto end = GetTickCount64() + ms; GetTickCount64() < end; Sleep(5)) { float peak = 0; if (SUCCEEDED(meter->GetPeakValue(&peak))) most = std::max(most, peak); }
+    }
+    return most;
+}
+#endif
 
 std::vector<uint8_t> buildWavBytes(uint32_t rate, uint16_t channels, double seconds, double freq = 440.0) {
     const uint32_t frames = static_cast<uint32_t>(rate * seconds);
@@ -37,6 +65,8 @@ std::vector<uint8_t> buildWavBytes(uint32_t rate, uint16_t channels, double seco
 int main() {
 #ifndef _WIN32
     setenv("SDL_AUDIO_DRIVER", "dummy", 1);
+#else
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 #endif
     const auto tmp = std::filesystem::temp_directory_path() / "launchme_audio_stream_test.wav";
     const auto wav = buildWavBytes(48000, 2, 2.0, 440.0);
@@ -98,6 +128,11 @@ int main() {
         if (!audio.soundtrackActive() || !audio.soundtrackHoldsFloor()) { std::cerr << "soundtrack not active\n"; return 11; }
         if (!audio.pushSoundtrackChunk(after_seek.pcm, 0.0, false)) { std::cerr << "push failed\n"; return 12; }
         for (int i = 0; i < 6; ++i) audio.update(0.05f);
+#ifdef _WIN32
+        const float heard = loudest(300); // Tests make no sound (tests/silence.cpp).
+        std::cout << "loudest while playing: " << heard << '\n';
+        if (heard > 0) { std::cerr << "a test can be heard\n"; return 16; }
+#endif
         audio.setSoundtrackUserPaused(true);
         if (!audio.soundtrackHoldsFloor() || audio.soundtrackPlaying()) { std::cerr << "pause state wrong\n"; return 13; }
         audio.setSoundtrackUserPaused(false);

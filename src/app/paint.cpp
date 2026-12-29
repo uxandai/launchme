@@ -244,8 +244,8 @@ void Launcher::paint(bool overlay) {
         if (library_tab_glide_.valid) context.library_tab_glide = library_tab_glide_.value.value;
     }
     if (storeTabsShown()) {
-        static constexpr const wchar_t* hub[]{trKey(L"Launchery"), trKey(L"Promocje"), trKey(L"Recompy")};
-        for (int i = 0; i < storeHubTabs(); ++i) context.store_tabs.push_back({i < static_cast<int>(std::size(hub)) ? std::wstring(tr(hub[i])) : i == store_hub::plugins_tab ? std::wstring(tr(L"Pluginy")) : std::wstring(i < store_hub::tab_count ? L"Switch" : L"RomM"), 0, {}, true}); // Switch: macOS only.
+        for (int i = 0; i < storeHubTabs(); ++i) context.store_tabs.push_back({std::wstring(i == store_hub::promos_tab ? tr(L"Promocje") : i == store_hub::recomps_tab ? tr(L"Recompy") : i == store_hub::plugins_tab ? tr(L"Pluginy") :
+                                          i == store_hub::launchers_tab ? tr(L"Launchery") : i == store_hub::romm_tab ? L"RomM" : L"Switch"), 0, {}, true});
         for (const auto& entry : plugin_menu_) context.store_tabs.push_back({entry.item.title.localized(), 0, {}, true});
         context.store_tab = storeTabIndex();
         context.strip_hints = settings_.input_hints; context.hint_device = hintDevice(); // The LB/RB caps beside the strip, as in the library.

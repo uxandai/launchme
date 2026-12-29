@@ -17,6 +17,8 @@ inline constexpr std::array<const wchar_t*, 3> wallpaper_names{trKey(L"Zdjęcia"
 // The startup video picker (Interfejs → Start → Wideo startowe): SteamDeckRepo + local collection.
 inline constexpr std::array<const wchar_t*, 4> boot_video_names{trKey(L"Popularne"), trKey(L"Na czasie"),
                                                                 trKey(L"Krótkie"), trKey(L"Pobrane")};
+// Skan's first tile: no scan for this game (the drawn box instead).
+inline constexpr uint32_t no_scan_id = 0x6fffffffu;
 inline const wchar_t* providerName(ArtworkProvider provider) { return artwork_sources::name(provider); }
 inline int category(ArtworkKind kind) {
     for (int i = 0; i < static_cast<int>(kinds.size()); ++i) if (kinds[i] == kind) return i;
@@ -80,6 +82,8 @@ struct State {
                            names[static_cast<size_t>(std::clamp(index, 0, static_cast<int>(names.size()) - 1))];
     }
     ArtworkKind kind() const { return !tile_key.empty() ? tile_kind : picker() ? ArtworkKind::hero : kinds[static_cast<size_t>(std::clamp(category, 0, static_cast<int>(kinds.size()) - 1))]; }
+    // The first scan rather than the tile before it that takes them off, unless they are off.
+    void selectScan() { if (!picker() && kind() == ArtworkKind::scan && !selected && assets.size() > 1 && applied_id != no_scan_id) selected = 1; }
     bool recentWallpapers() const { return wallpaper && category == 2; }
     bool videoWallpapers() const { return (wallpaper && category != 0) || boot_video; } // Tiles that can play.
     // The types the player has set an artwork for (a filled dot on the list and on the "Z dysku" board, else an empty one).

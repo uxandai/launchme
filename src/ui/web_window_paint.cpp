@@ -2,6 +2,8 @@
 #include "web_window.hpp"
 #ifdef _WIN32
 #include "web_window_state.hpp"
+#include "brand_icons.hpp"
+#include "../library/app_marks.hpp"
 #include "../i18n/i18n.hpp"
 
 #include <cmath>
@@ -17,7 +19,7 @@ D2D1_COLOR_F rgb(uint32_t value, float alpha = 1) { return D2D1::ColorF(value, a
 }
 
 D2D1_RECT_F WebWindow::State::place(Button button) const {
-    const float w = width(), y = 10, side = 44, gap = 8, wide = discord() ? 128.0f : side;
+    const float w = width(), y = 10, side = 44, gap = 8, wide = !discord() ? side : by_pad ? 140.0f : 256.0f; // With what hides it.
     if (button == Button::leave) return {w - 16 - wide, y, w - 16, y + side};
     if (discord()) return {w - 16 - wide - gap - side, y, w - 16 - wide - gap, y + side}; // Reload.
     if (button <= Button::home) { const float x = 16 + static_cast<float>(button) * (side + gap); return {x, y, x + side, y + side}; }
@@ -61,9 +63,10 @@ bool WebWindow::State::prepare() {
         words = format(L"Segoe UI", 17, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
         strong = format(L"Segoe UI", 18, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
         small_words = format(L"Segoe UI", 14, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
+        key_words = format(L"Segoe UI", 14, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
         icons = format(fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets", 18, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    if (!words || !strong || !small_words || !icons) return false;
+    if (!words || !strong || !small_words || !key_words || !icons) return false;
     if (!target) {
         const auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
         if (FAILED(factory->CreateDCRenderTarget(&properties, target.GetAddressOf())) || FAILED(target->CreateSolidColorBrush(rgb(0), solid.ReleaseAndGetAddressOf()))) return false;
@@ -92,7 +95,15 @@ void WebWindow::State::drawBar() {
         const bool more = loading || !message.empty();
         const float right = place(Button::reload).left - 16;
         fill({16, 14, 52, 50}, 11, rgb(0x5865f2));
-        text(L"\xE8BD", {16, 14, 52, 50}, icons.Get(), rgb(0xffffff));
+        if (const auto* known = app_marks::find("discord"); !mark && known) brand_icons::build(factory.Get(), {"app:discord", known->path}, mark.ReleaseAndGetAddressOf());
+        if (mark) { // 24 units, in the middle of the square.
+            constexpr float size = 23;
+            D2D1_MATRIX_3X2_F base; target->GetTransform(&base);
+            target->SetTransform(D2D1::Matrix3x2F::Scale(size / 24, size / 24) * D2D1::Matrix3x2F::Translation(34 - size / 2, 32 - size / 2) * *D2D1::Matrix3x2F::ReinterpretBaseType(&base));
+            solid->SetColor(rgb(0xffffff));
+            target->FillGeometry(mark.Get(), solid.Get());
+            target->SetTransform(base);
+        }
         text(L"Discord", {66, more ? 8.0f : 10.0f, right, more ? 34.0f : 54.0f}, words.Get(), rgb(c.ink));
         if (more) text(message.empty() ? std::wstring(tr(L"Wczytywanie…")) : message, {66, 33, right, 56}, small_words.Get(), rgb(c.soft));
     }
@@ -119,7 +130,19 @@ void WebWindow::State::drawBar() {
             continue;
         }
         fill(r, 22, rgb(lit && able ? c.line : c.card));
-        if (button == Button::leave && discord()) { text(tr(L"Ukryj"), r, strong.Get(), rgb(c.ink)); continue; }
+        if (button == Button::leave && discord()) { // The key that does it, then the word; held Esc fills it.
+            if (const float part = held(); part > 0) {
+                target->PushAxisAlignedClip({r.left, r.top, r.left + (r.right - r.left) * part, r.bottom}, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                fill(r, 22, rgb(options.accent, 0.55f));
+                target->PopAxisAlignedClip();
+            }
+            const D2D1_RECT_F cap{r.left + 9, r.top + 9, r.left + (by_pad ? 35.0f : 51.0f), r.bottom - 9};
+            fill(cap, by_pad ? 13.0f : 7.0f, rgb(c.soft, 0.22f));
+            frame(cap, by_pad ? 13.0f : 7.0f, rgb(c.soft, 0.55f), 1);
+            text(by_pad ? L"B" : L"Esc", cap, key_words.Get(), rgb(c.ink));
+            text(by_pad ? tr(L"Ukryj") : tr(L"Przytrzymaj: ukryj"), {cap.right + 4, r.top, r.right - 8, r.bottom}, strong.Get(), rgb(c.ink));
+            continue;
+        }
         const wchar_t* icon = button == Button::back ? L"\xE72B" : button == Button::forward ? L"\xE72A" : button == Button::reload ? L"\xE72C" : button == Button::home ? L"\xE80F" :
                               button == Button::star ? (kept ? L"\xE735" : L"\xE734") : button == Button::outside ? L"\xE8A7" : L"\xE711";
         text(icon, r, icons.Get(), button == Button::star && kept ? accent : rgb(able ? c.ink : c.soft, able ? 1.0f : 0.45f));

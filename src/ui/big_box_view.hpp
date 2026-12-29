@@ -56,6 +56,7 @@ struct State {
     bool asked = false;               // Its back and spine have been asked for.
     bool waiting = false;             // Not drawn yet: its scan may be a moment away.
     float seen = 1;                   // 0..1 as it comes in after that.
+    float medium = 1;                 // 0..1: its disc or cartridge, once the box hides what is behind it.
     bool dragging = false, moved = false;
     float drag_x = 0, drag_y = 0, drag_yaw = 0, drag_pitch = 0;
     float shownYaw() const { return yaw + lean_x * 0.24f; }
@@ -63,6 +64,7 @@ struct State {
 };
 
 constexpr float scan_wait = 0.7f, scan_fade = 0.22f; // The longest it waits for its scan, and how fast it then comes, in seconds.
+constexpr float solid = 0.92f, medium_fade = 0.25f; // How far in the box is when its medium starts to come, and how fast that does.
 
 inline float listRight(float width) { return std::clamp(width * 0.27f, 340.0f, 470.0f); }
 struct Layout {

@@ -255,7 +255,7 @@ void Launcher::tourKey(WPARAM key, bool repeated) {
 
 void Launcher::tourClick(float x, float y) {
     if (!tour_.open) return;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout)), tourPanel()};
     if (stepOf(tour_.step) == Step::layout) {
         if (const int tile = layout.hitTile(x, y); tile >= 0) { tourLayout(tile, false); InvalidateRect(hwnd_, nullptr, FALSE); return; }
@@ -272,7 +272,7 @@ void Launcher::tourClick(float x, float y) {
 
 void Launcher::tourHover(float x, float y) {
     if (!tour_.open) return;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout)), tourPanel()};
     const int button = layout.hitButton(x, y, tour_.step > 0);
     const auto step = stepOf(tour_.step);

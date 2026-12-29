@@ -359,7 +359,7 @@ void Renderer::drawDrawerPage(float x) {
         case Kind::action: {
             if (row.icon) { // An icon before the words: what acts at once.
                 const auto ink = row.danger ? palette::danger() : gray(focused ? 0.98f : 0.88f);
-                desktopGlyph(row.icon, left + 11, mid, 21, ink);
+                if (row.key != L"app:discord" || !desktopBrand("app:discord", left + 11, mid, 23, ink)) desktopGlyph(row.icon, left + 11, mid, 21, ink);
                 if (row.text.empty()) textLine(row.title, left + 38, mid, right - left - 40, menu_font_.Get(), ink);
                 else textGroup(row.title, row.text, left + 38, mid, right - left - 40, menu_font_.Get(), ink, toast_sub_font_.Get(), gray(0.62f), 1);
                 break;
@@ -367,6 +367,27 @@ void Renderer::drawDrawerPage(float x) {
             textLine(row.title, left, mid, right - left - 24, friend_status_font_.Get(), gray(focused ? 0.97f : 0.86f));
             line(right - 7, mid - 6, right - 1, mid, gray(0.8f), 2);
             line(right - 1, mid, right - 7, mid + 6, gray(0.8f), 2);
+            break;
+        }
+        case Kind::person: { // As a friend's row (drawFriendsList).
+            const auto box = D2D1::RectF(r.left + 10, r.top + 9, r.left + 62, r.top + 61);
+            Cover* image = row.images.empty() ? nullptr : placeImage(340 + static_cast<size_t>(i), row.images.front());
+            if (image && image->bitmap) fillImage(*image, box, corners::square ? 0.0f : 9.0f, reveal(*image));
+            else {
+                brush(gray(1, 0.1f)); target_->FillRoundedRectangle(corners::rect(box, 9, 9), solid_.Get());
+                const auto letter = row.title.starts_with(L'#') && row.title.size() > 1 ? row.title[1] : row.title.empty() ? L' ' : row.title.front();
+                textLine(std::wstring(1, static_cast<wchar_t>(towupper(letter))), box.left, mid, 52, friend_name_font_.Get(), gray(0.62f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            float room = r.right - 14 - (r.left + 77);
+            if (row.value > 0) { // How much waits there.
+                const auto number = row.value > 99 ? std::wstring(L"99+") : std::to_wstring(row.value);
+                const float w = std::max(26.0f, textAdvance(number, toast_sub_font_.Get()) + 16);
+                brush(uiAccent()); target_->FillRoundedRectangle(pill(D2D1::RectF(r.right - 16 - w, mid - 13, r.right - 16, mid + 13)), solid_.Get());
+                textLine(number, r.right - 16 - w, mid, w, toast_sub_font_.Get(), inkOn(uiAccent()), DWRITE_TEXT_ALIGNMENT_CENTER);
+                room -= w + 12;
+            }
+            if (row.text.empty()) textLine(row.title, r.left + 77, mid, room, friend_name_font_.Get(), gray(0.95f));
+            else textGroup(row.title, row.text, r.left + 77, mid, room, friend_name_font_.Get(), gray(0.95f), friend_status_font_.Get(), gray(row.value > 0 ? 0.79f : 0.62f), 1);
             break;
         }
         case Kind::note: case Kind::readouts: case Kind::pictures: case Kind::tools: break;

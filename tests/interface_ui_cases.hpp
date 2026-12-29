@@ -237,6 +237,28 @@ int LauncherUiTest::interfacePack(HWND window) {
                               item.section == Section::friends ? L"panel-friends.png" : item.section == Section::power ? L"panel-power.png" : item.section == Section::network ? L"panel-network.png" : nullptr;
         if (name && !capture(name)) return 29045;
     }
+    {   // Znajomi: cards as in the other sections, and no Back: nothing where it was, nothing to land on.
+        const auto steam = [&](std::vector<FriendInfo> people) {
+            auto message = std::make_unique<FriendsMessage>();
+            message->generation = app.friends_generation_; message->result.friends = std::move(people);
+            app.onFriends(std::move(message));
+        };
+        std::vector<FriendInfo> people{{76561198000000001ULL, L"Ala", L"Hades II", L"", 1}, {76561198000000002ULL, L"Kuba", L"", L"", 1}, {76561198000000003ULL, L"Ola", L"", L"", 0}};
+        people[0].app_id = 1145350; people[0].lobby = 109775240912345678ULL;
+        app.panelShow(Section::friends); app.panel_.rail = -1; settle();
+        steam(people); app.friends_back_ = false; app.friends_cursor_ = 0; settle();
+        if (app.friends_.friends.size() != 3 || !capture(L"panel-friends-list.png")) return 29112;
+        if (!app.drawer_glide_.valid || std::abs(app.drawer_glide_.box.left.value - drawer_page::margin) > 0.5f) return 29113;
+        if (app.friendsListHit(0, 42, 56, true)) return 29114;
+        app.friendsListClick(0, 42, 56, true);
+        if (!app.friends_open_ || app.panelSection() != Section::friends) return 29115;
+        app.friendsMove(-1);
+        if (app.friends_back_ || app.friends_cursor_ != 0) return 29116;
+        steam({}); settle();
+        if (!app.friends_.friends.empty() || app.drawer_glide_.valid) return 29117;
+        app.friendsAccept();
+        if (!app.friends_open_ || app.panelSection() != Section::friends) return 29118;
+    }
     {   // Kontrolery: a card for each pad, its photo, and its buttons; disconnecting is asked first.
         using drawer_page::Id;
         const auto kept = app.connected_pads_;
@@ -257,13 +279,30 @@ int LauncherUiTest::interfacePack(HWND window) {
         if (app.drawer_page_.rows[0].danger) return 29093; // Moved away: not asked any more.
         app.connected_pads_.push_back(pad(L"b", L"Xbox Wireless Controller", devices::Picture::xbox, 35, L""));
         app.panelShow(Section::controllers); app.panel_.rail = -1; settle();
-        if (cards() != 2 || !app.drawer_page_.rows[1].actions.empty() || !capture(L"panel-pads-two.png")) return 29094;
+        if (cards() != 2 || app.drawer_page_.rows[1].actions != std::vector{Id::pad_options} || !capture(L"panel-pads-two.png")) return 29094;
         app.connected_pads_.push_back(pad(L"c", L"Nintendo Switch Pro Controller", devices::Picture::switch_pro, std::nullopt, L"cc"));
         app.connected_pads_.push_back(pad(L"d", L"DUALSHOCK 4 Wireless Controller", devices::Picture::dualshock4, 10, L"dd"));
         app.connected_pads_[3].connected = false;
         app.panelShow(Section::controllers); app.panel_.rail = -1; settle();
         if (cards() != 4 || !app.drawer_page_.rows[3].compact || app.drawer_page_.rows[3].options.back() != L"Połącz" || !capture(L"panel-pads-four.png")) return 29095;
         if (drawer_page::Layout{app.drawer_page_, 0, 900}.maxScroll() > 0) return 29096;
+        // A click on a card, beside its buttons: a connected pad's options; one that is away keeps the panel.
+        const auto press = [&](int row) {
+            const auto card = drawer_page::Layout{app.drawer_page_, 0, app.drawerViewport().height}.row(row);
+            app.drawerPageClick(card.left + 40, card.top + 24);
+        };
+        press(3);
+        if (!app.friends_open_ || app.settingsOpen()) return 29097;
+        press(1); settle();
+        if (app.friends_open_ || !app.settingsOpen() || !app.settings_state_.at(settings_ui::Page::controllers) || !capture(L"panel-pads-options.png")) return 29098;
+        app.back(); settle();
+        if (app.settingsOpen()) return 29099; // Back where it was asked for.
+        app.toggleFriendsDrawer(); app.panelShow(Section::controllers); app.panel_.rail = -1; settle();
+        press(0);
+        if (!app.dualsense_.setup.open) return 29110;
+        app.dualsense_.setup = {};
+        app.toggleFriendsDrawer(); settle();
+        if (!app.friends_open_) return 29111;
         app.connected_pads_ = kept;
     }
     {   // Muzyka: a large cover, the bar and the buttons; no list of tracks.

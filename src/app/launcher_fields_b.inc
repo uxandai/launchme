@@ -703,6 +703,7 @@
     void discordRings(const std::wstring& caller); // Its toast, and a card over the game in play.
     std::wstring discordLine() const;
     void discordRows(std::vector<drawer_page::Row>& rows);
+    void discordPictures(std::vector<drawer_page::Row>& rows, const std::vector<std::wstring>& addresses);
     bool discordAccept(const drawer_page::Row& row);
     bool browserTile() const;
     void discordSettingsRows(const std::function<void(settings_ui::Row)>& add);

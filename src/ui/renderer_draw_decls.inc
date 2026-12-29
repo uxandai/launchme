@@ -692,8 +692,9 @@ private:
     void drawArtGlow(Cover& image, D2D1_RECT_F rect, float alpha);
     ID2D1Bitmap* desaturatedArt(Cover& image); // Cover::desaturated (Saturation effect), else the WIC grey copy.
     // Półka: a spine's print (the name; with a band, the platform's colour and logo at its top), cached.
+    // `pixels`: the spine's own size, 0: a shelf's; `narrow`: letters narrower along it, for one seen from the side.
     ID2D1Bitmap* shelfSpine(const std::wstring& name, const std::wstring& platform, std::optional<D2D1_COLOR_F> band,
-                            std::optional<D2D1_COLOR_F> ink = std::nullopt, std::optional<D2D1_COLOR_F> band_ink = std::nullopt);
+                            std::optional<D2D1_COLOR_F> ink = std::nullopt, std::optional<D2D1_COLOR_F> band_ink = std::nullopt, D2D1_SIZE_U pixels = {0, 0}, float narrow = 1);
     // One game package's front (src/ui/package_renderer.cpp, package_look.hpp): Półka's shelf and Big
     // Box both draw it, so a box looks the same in both. Points are face fractions
     // (s across, t down); the caller maps them (perspective, mirror image) and prints pictures onto parts.

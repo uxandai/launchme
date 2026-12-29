@@ -149,10 +149,16 @@ int LauncherUiTest::storeHub(HWND window) {
             for (uint32_t i = 0; i < 4; ++i) library->games.push_back(Game{12300 + i, L"Gra " + std::to_wstring(i + 1)});
             app.onLibrary(std::move(library)); app.showCategory(0);
         }
-        // On by default; the Stores entry opens Launchery at once, with no plugin installed, under the two tabs.
+        // On by default; the Stores entry opens Promocje, the first tab, at once, with no plugin installed; Launchery is the last.
         if (!app.settings_.store_hub || !loadAppSettings().store_hub || app.storeTabCount() != app.storeHubTabs() || app.storeHubTabs() < 3) return 12301;
         app.openStores();
-        if (app.screen_ != ScreenMode::plugin_page || !app.storeTabsShown() || !app.storeHubPage() || app.storeTabIndex() != 0 || !app.plugin_page_.tiled ||
+        if (app.storeTabIndex() != 0 || app.plugin_page_.plugin != store_hub::promos_id) return 12415;
+        for (const auto* owner : {store_hub::recomps_id, store_hub::plugins_id, store_hub::launchers_id}) {
+            static int last = 0;
+            if (const int tab = app.storeTabOf(owner); tab <= last) return 12416; else last = tab;
+        }
+        app.openStoreTab(store_hub::launchers_tab);
+        if (app.screen_ != ScreenMode::plugin_page || !app.storeTabsShown() || !app.storeHubPage() || app.storeTabIndex() != store_hub::launchers_tab || !app.plugin_page_.tiled ||
             app.plugin_page_.title != tr(L"Launchery") || app.plugin_page_.columns < 2) return 12302;
         ViewContext context; app.inputHints(context);
         if (!pumpFor(app, [&] { return app.store_hub_.machine_known && !app.store_hub_.detecting && pictures(app); })) return 12303;
@@ -229,9 +235,9 @@ int LauncherUiTest::storeHub(HWND window) {
         if (!app.plugin_page_.dialog || command(app, "install") >= 0 || !pick(app, "esde", "page")) return 12357;
         if (dispatched != std::vector<std::wstring>{L"https://es-de.org/#Download"} || !app.store_hub_.jobs.empty()) return 12320;
 
-        // Promocje: RB; the feed arrives, tiles by section; a tile opens its store page.
-        app.switchStoreTab(1);
-        if (app.storeTabIndex() != 1 || app.plugin_page_.plugin != store_hub::promos_id || !app.plugin_page_.tiled) return 12321;
+        // Promocje: the feed arrives, tiles by section; a tile opens its store page.
+        app.openStoreTab(store_hub::promos_tab);
+        if (app.storeTabIndex() != store_hub::promos_tab || app.plugin_page_.plugin != store_hub::promos_id || !app.plugin_page_.tiled) return 12321;
         if (!pumpFor(app, [&] { return app.store_hub_.feed_loaded && pictures(app); })) return 12322;
         const auto& feed = app.store_hub_.feed;
         if (feed.free_now.size() != 3 || feed.free_soon.size() != 1 || feed.deals.size() != 4 || app.store_hub_.offers.size() != 8) return 12323;
@@ -246,7 +252,7 @@ int LauncherUiTest::storeHub(HWND window) {
         if (dispatched != std::vector<std::wstring>{L"https://store.epicgames.com/pl/p/latarnia"}) return 12326;
         const auto deal = std::find_if(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [](const auto& row) { return row.title == L"Gwiezdny Kurier"; });
         if (deal == app.plugin_page_.rows.end() || deal->badge != L"-75%" || deal->price != L"25,00 zł" || deal->was != L"100,00 zł") return 12327;
-        // A click on a tile is the same; LB returns to Launchery, which is as it was left.
+        // A click on a tile is the same; Launchery is as it was left.
         const auto view = app.renderer_.viewport();
         const plugin_ui::Layout layout{view.width, view.height};
         // Down the sections to the discounts: the page scrolls them into view.
@@ -267,8 +273,8 @@ int LauncherUiTest::storeHub(HWND window) {
         app.store_hub_.query_at = 1; app.pollStoreHub();
         if (app.store_hub_.offers.size() != 1 || app.store_hub_.offers[0].title != L"Gwiezdny Kurier" || app.plugin_page_.focus != 0) return 12414;
         app.back();
-        app.switchStoreTab(-1);
-        if (app.storeTabIndex() != 0 || app.plugin_page_.plugin != store_hub::launchers_id || app.plugin_page_.rows[rowOf(app, "epic")].badge != tr(L"Zainstalowany")) return 12329;
+        app.openStoreTab(store_hub::launchers_tab);
+        if (app.storeTabIndex() != store_hub::launchers_tab || app.plugin_page_.plugin != store_hub::launchers_id || app.plugin_page_.rows[rowOf(app, "epic")].badge != tr(L"Zainstalowany")) return 12329;
         app.back();
         if (app.screen_ == ScreenMode::plugin_page) return 12330;
 
@@ -351,6 +357,7 @@ int LauncherUiTest::storeHub(HWND window) {
         Launcher app;
         prepare(app, {false, false, true, true});
         if (!app.renderer_.initialize(window)) return 12350;
+        app.store_tab_ = store_hub::launchers_tab;
         app.openStores();
         if (!pumpFor(app, [&] { return app.store_hub_.machine_known && !app.store_hub_.detecting; })) return 12351;
         if (rowOf(app, "lutris") < 0 || rowOf(app, "steam") < 0 || rowOf(app, "gog") < 0) return 12352;
@@ -440,11 +447,12 @@ int LauncherUiTest::storeHubLive(HWND window) {
         for (int i = 0; i < 20; ++i) { app.paint(); Sleep(20); } // Pictures decode off the UI thread.
         return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
     };
+    app.store_tab_ = store_hub::launchers_tab;
     app.openStores();
     if (!pumpFor([&] { return app.store_hub_.machine_known && !app.store_hub_.detecting && pictures(); })) return 12384;
     std::wcout << L"launcher pictures failed: " << app.recomps_.picture_failed.size() << L'\n';
     if (!capture(L"stores-launchers-live.png")) return 12385;
-    app.switchStoreTab(1);
+    app.openStoreTab(store_hub::promos_tab);
     if (!pumpFor([&] { return app.store_hub_.feed_loaded && pictures(); })) return 12386;
     const auto& feed = app.store_hub_.feed;
     std::wcout << L"free now " << feed.free_now.size() << L", free soon " << feed.free_soon.size() << L", deals " << feed.deals.size()

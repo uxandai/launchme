@@ -276,7 +276,7 @@ void Launcher::compatProvision(const Game& game) {
     }
     // The engine here is Soju's, a program of its own: the store opens where it installs.
     showNotification(NotificationKind::error, game.name, tr(L"To gra Windows: najpierw zainstaluj Soju w Sklepie → Launchery."));
-    if (!desktop_mode_ && settings_.store_hub) { store_tab_ = 0; openStores(); }
+    if (!desktop_mode_ && settings_.store_hub) { store_tab_ = store_hub::launchers_tab; openStores(); }
     return;
 #endif
     const auto key = gameKey(game);

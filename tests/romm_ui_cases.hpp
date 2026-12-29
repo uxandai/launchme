@@ -116,6 +116,7 @@ int LauncherUiTest::rommTab(HWND window) {
         if (r.server.address != L"http://nas:8080" || r.server.token != "rmm_test") return 13208;
     }
 
+    app.store_tab_ = store_hub::launchers_tab; // Promocje would ask the shops.
     app.openStores();
     if (app.storeHubTabs() != store_hub::tab_count + 1) return 13209;
     app.openStoreTab(store_hub::tab_count);

@@ -387,7 +387,7 @@ void Launcher::recompsCommand(const std::string& command, const std::wstring* qu
     recomps_.query_at = 0;
     const int focus = plugin_page_.focus;
     plugin_page_.scroll = 0; desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
-    openStoreHub(nx ? 3 : 2, true);
+    openStoreHub(nx ? store_hub::switch_tab : store_hub::recomps_tab, true);
     if (focus < 0) plugin_page_.focus = focus; // The filter button keeps it.
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -777,7 +777,7 @@ void Launcher::composeRecomp() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-recomps_ui::Layout Launcher::recompLayout() const { const auto view = renderer_.viewport(); return {view.width, view.height, 0.40f, recomps_.ui.wide}; }
+recomps_ui::Layout Launcher::recompLayout() const { const auto view = dialogViewport(); return {view.width, view.height, 0.40f, recomps_.ui.wide}; }
 
 void Launcher::recompStage(Stage stage) {
     auto& ui = recomps_.ui;

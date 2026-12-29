@@ -231,7 +231,8 @@ void Renderer::drawArtworkBrowser() {
         const float hv = smoothHover(0x7100u + static_cast<uint32_t>(i), context_->artwork_hover_cell == static_cast<int>(i) && !selected);
         fill(r, shade(0.06f + 0.035f * hv));
         if (selected) focus_cell = r;
-        const bool live = state.videoWallpapers() && context_->artwork_motion_index == i && drawArtworkPreview(asset.id, box(r));
+        if (asset.id == artwork_ui::no_scan_id) desktopGlyph(0xE733, (r.left + r.right) * 0.5f, center(r), 44, shade(selected ? 0.9f : 0.55f));
+        const bool live = asset.id == artwork_ui::no_scan_id || state.videoWallpapers() && context_->artwork_motion_index == i && drawArtworkPreview(asset.id, box(r));
         if (!live && i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap) {
             const auto& image = artwork_thumbnails_[i];
             const auto size = image.bitmap->GetPixelSize();

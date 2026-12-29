@@ -2,6 +2,7 @@
 #include <malloc/malloc.h>
 #endif
 #include "launcher_ui_test.hpp"
+#include "../src/platform/test_silence.hpp"
 #include "../src/net/download_limit.hpp"
 #include "../src/platform/file_io.hpp"
 #include "../src/ui/glassy_layout.hpp"
@@ -2448,6 +2449,9 @@ int LauncherUiTest::language(HWND window) {
 #include "ui_case_table.hpp"
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    if (!test_silence::on) return 1; // Never aloud on the PC of whoever runs them.
+#endif
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     // The checks below compare Polish labels; never depend on this machine's display language.
     i18n::setLanguage(i18n::Language::pl);

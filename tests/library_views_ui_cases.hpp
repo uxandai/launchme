@@ -1050,6 +1050,46 @@ int LauncherUiTest::libraryViews(HWND window) {
             std::filesystem::last_write_time(box_scans::listFile(fresh), std::chrono::file_clock::now() - std::chrono::hours(24 * 40), touched);
             if (touched || !box_scans::prepare(fresh, get) || asked != 2 || std::filesystem::exists(staged)) return 2947;
         }
+        {   // Taken off for one game: nothing of it shows, whatever was kept, until another is chosen; then only that one's parts.
+            const auto root = userConfigDirectory() / L"box-scans-none";
+            const std::vector<uint8_t> picture = image_codec::encodePng({image_codec::Format::png, 2, 2, std::vector<uint8_t>(16, 255)});
+            const auto nothing = [](const std::wstring&, const std::wstring&, size_t) { return HttpResponse{}; };
+            Game wrong{4551, L"Wrong box"}, other{4552, L"Other"};
+            if (!box_scans::saveCustom(wrong, {picture, picture, picture, {}}, root) || box_scans::none(wrong, root) || !box_scans::cached(wrong, root).any()) return 2951;
+            if (!box_scans::saveNone(wrong, root) || !box_scans::none(wrong, root) || box_scans::cached(wrong, root).any() || box_scans::scans(wrong, root, nothing).any() || box_scans::none(other, root)) return 2952;
+            if (!box_scans::saveCustom(wrong, {picture, {}, {}, {}}, root) || box_scans::none(wrong, root)) return 2953;
+            if (const auto now = box_scans::cached(wrong, root); now.front.empty() || !now.back.empty() || !now.spine.empty()) return 2954;
+            if (!box_scans::saveCustom(wrong, {{}, picture, {}, {}}, root) || box_scans::cached(wrong, root).front.empty()) return 2955; // A part from the disk: beside the others.
+            if (!box_scans::saveCustom(wrong, {{}, picture, {}, {}}, root, true) || !box_scans::cached(wrong, root).front.empty()) return 2956;
+            // Its tile: first, but not the one a hurried press lands on; its place says the game uses none.
+            app.cards_[3].game = kept;
+            app.openArtworkBrowser(kept, ArtworkKind::scan);
+            auto& picker = app.artwork_state_;
+            const auto send = [&](ArtworkBrowserMessage::Type type, uint32_t id, const std::function<void(ArtworkBrowserMessage&)>& fill) {
+                auto message = std::make_unique<ArtworkBrowserMessage>();
+                message->type = type; message->kind = ArtworkKind::scan; message->asset_id = id; message->generation = app.artwork_jobs_->generation.load();
+                fill(*message);
+                app.onArtworkBrowser(std::move(message));
+            };
+            send(ArtworkBrowserMessage::Type::list, 0, [](auto& message) {
+                message.page.provider = ArtworkProvider::local;
+                GridAsset none, front; none.id = artwork_ui::no_scan_id; none.author = tr(L"Bez skanu"); front.id = 0x60000001u; front.author = L"Skan";
+                message.page.assets = {none, front};
+            });
+            if (picker.assets.size() != 2 || picker.selected != 1 || picker.requested.contains(artwork_ui::no_scan_id)) return 2957;
+            picker.gallery = true; picker.selected = 0;
+            app.artworkAccept();
+            if (!picker.applying) return 2958;
+            if (!box_scans::saveNone(kept, userConfigDirectory())) return 2959; // As the worker does.
+            send(ArtworkBrowserMessage::Type::apply, artwork_ui::no_scan_id, [](auto&) {});
+            if (picker.applying || picker.applied_id != artwork_ui::no_scan_id || picker.status != tr(L"Ta gra nie używa skanu.") || picker.custom[6]) return 2960;
+            steps(1.0f);
+            if (!capture(L"artwork-scan-none.png")) return 2961;
+            app.desktop_mode_ = true; app.paint(); if (!capture(L"artwork-scan-none-desktop.png")) return 2962;
+            app.desktop_mode_ = false;
+            app.closeArtworkBrowser(); steps(0.5f);
+            if (app.artworkOpen()) return 2963;
+        }
         // An older machine's game is known by its file or its folder; a cartridge's scan gives its sticker and its shell's colour.
         if (game_case::retroKind(L"roms/any/Pitfall.a26").shape != media_relief::Shape::atari || game_case::retroKind(L"roms/ZX Spectrum/x/Jetpac.zip").shape != media_relief::Shape::cassette ||
             game_case::retroKind(L"roms/other/x.zip").shape != game_case::Kind{}.shape) return 2941;

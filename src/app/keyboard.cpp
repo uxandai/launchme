@@ -194,7 +194,7 @@ std::wstring Launcher::keyboardPreview() const {
 
 bool Launcher::keyboardClick(float x, float y) {
     if (!keyboard_.open) return false;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const osk::Layout layout{view.width, view.height};
     const auto [row, index] = layout.hit(keyboard_, x, y);
     if (row >= 0) {

@@ -15,6 +15,7 @@
 namespace web_window {
 constexpr wchar_t start_page[] = L"https://launchme.invalid/start";
 constexpr float bar_height = 64, hints_height = 38;
+constexpr uint64_t hold_ms = 600; // Esc held this long hides Discord; a short one is Discord's.
 enum class Button { back, forward, reload, home, address, star, outside, leave, count };
 struct Look { uint32_t ground, card, line, ink, soft; };
 constexpr Look dark_look{0x111318, 0x1f232b, 0x31363f, 0xf2f3f5, 0xa6aebb}, light_look{0xf4f4f5, 0xffffff, 0xd9dade, 0x17181b, 0x5b616b};
@@ -34,6 +35,7 @@ struct WebWindow::State : std::enable_shared_from_this<WebWindow::State> {
     bool loading = true, can_back = false, can_forward = false, whole = false; // whole: a film over all of it.
     bool leaving = false, by_pad = false, mouse_down = false, typing_address = false;
     unsigned sample_ms = 0;
+    uint64_t held_at = 0;    // Since when Esc is held.
     int hover = -1;
     osk::State keys;
     WORD buttons = 0;
@@ -43,7 +45,8 @@ struct WebWindow::State : std::enable_shared_from_this<WebWindow::State> {
     Microsoft::WRL::ComPtr<IDWriteFactory> writing;
     Microsoft::WRL::ComPtr<ID2D1DCRenderTarget> target;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> solid;
-    Microsoft::WRL::ComPtr<IDWriteTextFormat> words, strong, small_words, icons;
+    Microsoft::WRL::ComPtr<ID2D1Geometry> mark; // Discord's.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> words, strong, small_words, key_words, icons;
     HFONT field_font = nullptr;
     HBRUSH field_ground = nullptr;
 #ifdef LAUNCHME_UI_TEST
@@ -93,6 +96,8 @@ struct WebWindow::State : std::enable_shared_from_this<WebWindow::State> {
     void leave();
     void act(Button button);
     bool shortcut(UINT key);
+    float held() const { return held_at ? std::min(1.0f, static_cast<float>(GetTickCount64() - held_at) / static_cast<float>(web_window::hold_ms)) : 0.0f; }
+    void holdEscape(bool down);
     void mouse(DWORD flags, DWORD data = 0);
     void movePointer();
     void releaseMouse();

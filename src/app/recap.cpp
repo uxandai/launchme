@@ -403,7 +403,7 @@ void Launcher::recapKey(WPARAM key, bool repeated) {
 
 // `x`, `y` in the window's own viewport, not in a docked page's.
 void Launcher::recapClick(float x, float y) {
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const recap_ui::Layout layout{view.width, view.height};
     if (layout.close().contains(x, y)) { closeRecap(); return; }
     if (layout.sides()) {

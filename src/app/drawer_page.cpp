@@ -478,7 +478,7 @@ void Launcher::drawerPageClick(float x, float y) {
         panelRepaint();
         return;
     }
-    if (row.kind == Kind::pad) { // Only its buttons act: the card is large.
+    if (row.kind == Kind::pad) { // Its buttons, and the rest of a connected one's card: its options.
         const int count = static_cast<int>(row.actions.size());
         for (int i = 0; i < count; ++i)
             if (drawer_page::Layout::padAction(layout.row(hit), i, count, row.compact).contains(x, y)) {
@@ -486,6 +486,10 @@ void Launcher::drawerPageClick(float x, float y) {
                 panel_.pad_action = i; drawerPageBuild(); drawerPageAccept();
                 return;
             }
+        if (count && row.on && row.actions.front() == Id::pad_options) {
+            drawer_page_asked_ = Id::note; panel_.pad_action = 0; drawerPageBuild(); drawerPageAccept();
+            return;
+        }
         drawerPageRepaint();
         return;
     }

@@ -12,28 +12,33 @@ void readings() {
     using namespace discord_page;
     check(!parse("") && !parse("null") && !parse("[]") && !parse("{}") && !parse("{\"page\":"), "not an answer");
     const auto login = parse(R"({"page":"login","unread":0})");
-    check(login && login->page == Page::login && !login->voice && !login->friends, "signed out");
+    check(login && login->page == Page::login && !login->voice && !login->here, "signed out");
     check(parse(R"({"page":"something new"})")->page == Page::loading, "an unknown page");
     check(parse(R"({"page":"asking"})")->page == Page::asking, "a question over the page");
     const auto app = parse(R"JSON({"page":"app","unread":3,"muted":true,"deafened":false,"voice":{"channel":"General / Our server"},"caller":"Ola",
-        "friends":[{"id":"100000000000000001","name":"Ola","activity":"Hades II","avatar":"https://cdn.discordapp.com/avatars/100000000000000001/a.webp","status":"busy"},
-                   {"id":"100000000000000002","name":"Kim","activity":"","avatar":"https://elsewhere.example/a.png","status":"idle"},
-                   {"id":"7","name":"No id"},{"id":"100000000000000003","name":""}],
-        "chats":[{"id":"200000000000000001","name":"Raid night","avatar":"","unread":2},{"id":"\"];alert(1)","name":"bad","unread":1}]})JSON");
+        "here":{"server":"300000000000000001","id":"400000000000000001","name":"general","place":"Our server","icon":"https://cdn.discordapp.com/icons/300000000000000001/i.webp?size=96"},
+        "chats":[{"id":"200000000000000001","name":"Raid night","avatar":"https://cdn.discordapp.com/avatars/100000000000000001/a.webp","line":"Hades II","unread":2},
+                 {"id":"200000000000000002","name":"Kim","avatar":"https://elsewhere.example/a.png"},{"id":"\"];alert(1)","name":"bad","unread":1}]})JSON");
     check(app && app->page == Page::app && app->unread == 3 && app->muted && !app->deafened, "the account's switches");
     check(app && app->voice && app->voice->channel == L"General / Our server" && app->caller == L"Ola", "the call");
-    check(app && app->friends && app->friends->size() == 2 && (*app->friends)[0].status == Status::busy && (*app->friends)[0].activity == L"Hades II" && !(*app->friends)[0].avatar.empty(), "a friend");
-    check(app && app->friends && app->friends->size() == 2 && (*app->friends)[1].avatar.empty() && (*app->friends)[1].status == Status::idle, "a picture from elsewhere is not taken");
-    check(app && app->chats.size() == 1 && app->chats[0].unread == 2, "a conversation");
-    check(!parse(R"({"page":"app"})")->friends && parse(R"({"page":"app","friends":[]})")->friends, "no list is not an empty list");
+    check(app && app->here && *app->here == Channel{"300000000000000001", "400000000000000001", L"general", L"Our server", L"https://cdn.discordapp.com/icons/300000000000000001/i.webp?size=96"}, "a server's channel");
+    for (const auto& [text, name] : {std::pair{"_kim Tag serwera: ABC", L"_kim"}, {"_kimServer Tag: ABC", L"_kim"}, {"Kim Tag du serveur\u00a0: ABC", L"Kim"}, {"Tag serwera: ABC", L"Tag serwera: ABC"}, {"Server tag fans", L"Server tag fans"}}) {
+        const auto tagged = parse(std::string(R"({"page":"app","chats":[{"id":"200000000000000001","name":")") + text + "\"}]}");
+        check(tagged && tagged->chats.size() == 1 && tagged->chats[0].name == name, "a name without the server's tag");
+    }
+    check(!parse(R"({"page":"app","here":{"server":"3","id":"400000000000000001","name":"general"}})")->here && !parse(R"({"page":"app","here":{"server":"300000000000000001","id":"400000000000000001","name":""}})")->here, "a channel without a name or an id");
+    check(app && app->chats.size() == 2 && app->chats[0].unread == 2 && app->chats[0].line == L"Hades II" && !app->chats[0].avatar.empty(), "a conversation");
+    check(app && app->chats.size() == 2 && app->chats[1].avatar.empty(), "a picture from elsewhere is not taken");
+    check(thumbnail(L"https://cdn.discordapp.com/icons/3/i.webp?size=96") == L"https://cdn.discordapp.com/icons/3/i.png?size=128" && thumbnail(L"https://elsewhere.example/a.png").empty() &&
+          thumbnail(L"https://cdn.discordapp.com/embed/avatars/1.png") == L"https://cdn.discordapp.com/embed/avatars/1.png?size=128", "a picture's address");
     check(parse(R"({"page":"app","unread":-5})")->unread == 0 && parse(R"({"page":"app","unread":99999999})")->unread == 9999, "a count in its bounds");
 }
 
 void scripts() {
     using namespace discord_page;
-    check(openChat("abc").empty() && openChat("1\"),alert(1)//").empty() && openPerson("").empty(), "only an id gets into a script");
+    check(openChat("abc").empty() && openChat("1\"),alert(1)//").empty() && openChannel("300000000000000001", "x").empty() && openChannel("", "400000000000000001").empty(), "only an id gets into a script");
     check(openChat("200000000000000001").ends_with(L"(\"chat\",\"200000000000000001\",false)"), "opening a conversation");
-    check(openPerson("200000000000000001", true).ends_with(L"(\"person\",\"200000000000000001\",true)"), "calling a friend");
+    check(openChannel("300000000000000001", "400000000000000001").ends_with(L"(\"channel\",\"300000000000000001/400000000000000001\",false)"), "opening a channel");
     check(press(Press::leave).ends_with(L"(\"leave\",\"\",false)") && read().ends_with(L"(\"read\",\"\",false)"), "the buttons");
     // What must never be there: the account's token and the client's own code.
     for (const auto* word : {L"localStorage", L"token", L"webpack", L"fetch(", L"XMLHttpRequest", L"indexedDB", L"cookie"}) check(read().find(word) == std::wstring::npos, "only the page itself is read");

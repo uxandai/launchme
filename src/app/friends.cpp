@@ -364,6 +364,7 @@ void Launcher::friendsAccept() {
     }
     if (drawerPageOpen()) { drawerPageAccept(); return; }
     if (friends_list_ && friends_tabs_focus_) friendsMove(1);
+    else if (friends_list_ && panelCombined() && friends_.friends.empty()) navigationBoundary(); // No Back there.
     else if (friends_list_ && (friends_back_ || friends_.friends.empty())) friendsBack(); // Enter/A on Back: the tiles again.
     else if (friends_list_) friendsChat();
     else dashboardActivate(dashboard_tile_);

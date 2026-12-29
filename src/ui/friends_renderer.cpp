@@ -314,12 +314,16 @@ void Renderer::drawFriendsList(float x) {
     const float width = friends_layout::drawer_width, height = viewport_.height;
     // Back button: same shape as the grid screens' one; B/Esc do the same.
     const bool page = context_->friends_docked;
+    // A section of the side panel: titled and laid out in cards as its other sections, without a Back.
+    const bool panel = !page && context_->side_panel;
+    const float side = panel ? 24.0f : 18.0f, picture_left = panel ? 34.0f : 30.0f;
     const auto back = friends_layout::listBack(x, page);
     // Focus: one frame gliding between Back and the rows (ViewContext::drawer_glide, drawer-relative x).
     const auto& glide = context_->drawer_glide;
     // The desktop window's page: its rows as the window's glass cards (fill, light at the rim), not Tryb TV's pills.
     const bool glass_rows = page && desktop_style_;
     const auto rowPlate = [&](D2D1_RECT_F r, float alpha) {
+        if (panel) { brush(gray(1, 0.1f)); target_->FillRoundedRectangle(corners::rect(r, 18, 18), solid_.Get()); return; }
         if (glass_rows) {
             const settings_ui::Rect card{r.left, r.top, r.right, r.bottom};
             desktopFill(card, 14, gray(1, alpha * 0.5f));
@@ -339,6 +343,8 @@ void Renderer::drawFriendsList(float x) {
     if (page) { // The docked Profil's Back and title.
         pageBack(D2D1::RectF(back.left, back.top, back.right, back.bottom), back_focus ? 1.0f : 0.0f, false);
         pageTitle(tr(L"Znajomi"), D2D1::RectF(back.left, back.top, back.right, back.bottom), width - (back.right - x) - 40);
+    } else if (panel) {
+        textLine(tr(L"Znajomi"), x + side, (back.top + back.bottom) * 0.5f, width - 2 * side, sidebar_font_.Get(), gray(0.96f));
     } else {
         const auto back_r = D2D1::RectF(back.left, back.top, back.right, back.bottom);
         drawBackArrow(back_r, drawButton(back_r, back_focus ? 1.0f : 0.0f, 1, false), 6.0f);
@@ -359,6 +365,21 @@ void Renderer::drawFriendsList(float x) {
         }
     }
     const float header = friends_layout::listTop(tabs);
+    const auto card = [&](float top) { // One friend's, as drawDrawerPage's.
+        const auto shape = corners::rect(D2D1::RectF(x + side, top + 5, x + width - side, top + friends_layout::row_height - 5), 18, 18);
+        brush(flipped() ? cardFill() : gray(1, 0.065f)); target_->FillRoundedRectangle(shape, solid_.Get());
+        brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
+    };
+    if (context_->friends_loading && panel) {
+        for (float top = header - 5; top + friends_layout::row_height < std::min(height - 16, header + 6 * friends_layout::row_height); top += friends_layout::row_height) {
+            card(top);
+            const float ax = x + picture_left, tx = x + 101, tw = width - 150;
+            drawSkeletonRect(D2D1::RectF(ax, top + 14, ax + 52, top + 66), 9, 1);
+            drawSkeletonRect(D2D1::RectF(tx, top + 24, tx + tw * 0.6f, top + 37), 6, 1);
+            drawSkeletonRect(D2D1::RectF(tx, top + 46, tx + tw * 0.36f, top + 56), 5, 0.85f);
+        }
+        return;
+    }
     if (context_->friends_loading) {
         // Loading: six avatar + two-line skeleton rows with sweeping shimmer.
         for (int i = 0; i < 6; ++i) {
@@ -393,16 +414,17 @@ void Renderer::drawFriendsList(float x) {
         const size_t count = static_cast<size_t>(std::count_if(people.begin(), people.end(), matches));
         if (!count) continue;
         if (y >= header - 9 && y <= height)
-            text(std::wstring(tr(headings[group])) + L"  " + std::to_wstring(count), x + 30, y + 13, width - 55, 33,
-                 friend_section_font_.Get(), color(0.78f, 0.78f, 0.78f));
+            text(std::wstring(tr(headings[group])) + L"  " + std::to_wstring(count), x + (panel ? side + 2 : 30), y + (panel ? 15 : 13), width - 55, 33,
+                 panel ? friend_status_font_.Get() : friend_section_font_.Get(), panel ? gray(0.68f) : color(0.78f, 0.78f, 0.78f));
         y += friends_layout::section_height;
         for (size_t index = 0; index < people.size(); ++index) {
             const auto& person = people[index];
             if (!matches(person)) continue;
             if (y + friends_layout::row_height >= header && y < height - 8) {
+                if (panel) card(y);
                 if (!glide && !context_->friends_back && !context_->friends_tabs_focus && index == context_->friends_cursor)
-                    rowPlate(D2D1::RectF(x + 18, y + 5, x + width - 17, y + friends_layout::row_height - 5), 0.13f);
-                const float ax = x + 30, ay = y + 14;
+                    rowPlate(D2D1::RectF(x + side, y + 5, x + width - (panel ? side : 17), y + friends_layout::row_height - 5), 0.13f);
+                const float ax = x + picture_left, ay = y + 14;
                 friendPicture(person.id, person.name, person.network, D2D1::RectF(ax, ay, ax + 52, ay + 52));
                 // Dołącz: the way into a game Steam says can be joined.
                 const bool join = !friend_networks::joinAddress(person).empty();
@@ -420,7 +442,7 @@ void Renderer::drawFriendsList(float x) {
                 // The mark on the picture says which network it is; one that gives no status is named instead.
                 const auto status = together && person.status < 0 ? friend_networks::name(person.network) : friend_networks::statusText(person);
                 textGroup(person.name, status,
-                          x + 101, ay + 26, width - 122 - (join ? 104 : 0), friend_name_font_.Get(), color(0.95f, 0.95f, 0.95f),
+                          x + 101, ay + 26, width - (panel ? 140 : 122) - (join ? 100 : 0), friend_name_font_.Get(), color(0.95f, 0.95f, 0.95f),
                           friend_status_font_.Get(), color(shade, shade, shade), 1);
             }
             y += friends_layout::row_height;

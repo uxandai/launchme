@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.5.1 LANGUAGES C CXX)
+project(launchme VERSION 1.5.2 LANGUAGES C CXX)
 # Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
 set(LAUNCHME_PRERELEASE "")
 set(LAUNCHME_VERSION "${PROJECT_VERSION}")
@@ -83,6 +83,9 @@ function(launchme_executable name)
     endif()
     set(sources ${ARG_SOURCES})
     list(REMOVE_ITEM sources ${LAUNCHME_CORE_SOURCES})
+    if(ARG_TEST)
+        list(APPEND sources tests/silence.cpp) # Tests make no sound.
+    endif()
     add_executable(${name} ${kind} ${sources})
     launchme_target_defaults(${name})
     target_compile_definitions(${name} PRIVATE ${ARG_DEFINES})
@@ -296,7 +299,7 @@ launchme_executable(download_art_probe SOURCES tools/download_art_probe.cpp)
 launchme_executable(disc_art_probe SOURCES tools/disc_art_probe.cpp)
 launchme_executable(game_overlay_probe SOURCES tools/game_overlay_probe.cpp LIBS d3d11 dxgi)
 launchme_executable(web_window_probe
-    SOURCES tools/web_window_probe.cpp src/ui/web_window.cpp src/ui/web_window_paint.cpp src/ui/browser_window.cpp
+    SOURCES tools/web_window_probe.cpp src/ui/web_window.cpp src/ui/web_window_paint.cpp src/ui/browser_window.cpp src/ui/brand_icons.cpp src/library/app_marks.cpp
     DEFINES LAUNCHME_UI_TEST)
 launchme_executable(drm_free_probe SOURCES tools/drm_free_probe.cpp)
 launchme_executable(ratings_probe

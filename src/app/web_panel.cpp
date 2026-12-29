@@ -4,6 +4,7 @@
 // its own buttons (src/net/discord_page.hpp). Windows only.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
+#include "../net/http.hpp"
 #include "../platform/unix_time.hpp"
 
 #include <algorithm>
@@ -19,16 +20,8 @@ using settings_ui::Control;
 namespace {
 constexpr uint64_t rests_after_ms = 10 * 60 * 1000; // Hidden, without a call and not kept: its memory is given back.
 constexpr uint64_t starts_after_ms = 8000;
-constexpr size_t chats_shown = 8, friends_shown = 12, pages_kept = 24;
+constexpr size_t chats_shown = 10, pages_kept = 24;
 
-const wchar_t* presence(discord_page::Status status) {
-    switch (status) {
-    case discord_page::Status::idle: return tr(L"Zaraz wraca");
-    case discord_page::Status::busy: return tr(L"Nie przeszkadzać");
-    case discord_page::Status::offline: return tr(L"Niedostępny");
-    default: return tr(L"Dostępny");
-    }
-}
 }
 
 bool Launcher::webOffered() const {
@@ -302,7 +295,20 @@ void Launcher::discordRead(const std::string& json) {
     auto next = discord_page::parse(json);
     if (!next) return;
     const bool rings = next->caller && next->caller != web_.page.caller;
-    if (!next->friends) next->friends = std::move(web_.page.friends); // Its list is only on the page of friends.
+    if (next->page == discord_page::Page::login && !settings_.discord_channels.empty()) { settings_.discord_channels.clear(); settingsChanged(); } // Signed out: nobody's channels.
+    if (next->page == discord_page::Page::app && next->chats.empty()) { // A server's page stands in their place: the last ones stay.
+        next->chats = std::move(web_.page.chats);
+        if (!next->unread) for (auto& chat : next->chats) chat.unread = 0;
+    }
+    if (next->here) {
+        auto& last = settings_.discord_channels;
+        if (last.empty() || last.front() != *next->here) {
+            std::erase_if(last, [&](const auto& one) { return one.id == next->here->id; });
+            last.insert(last.begin(), *next->here);
+            if (last.size() > AppSettings::discord_channels_kept) last.resize(AppSettings::discord_channels_kept);
+            settingsChanged();
+        }
+    }
     web_.page = std::move(*next);
 #ifdef _WIN32
     if (rings && !(web_.discord && web_.discord->shown())) discordRings(*web_.page.caller);
@@ -359,6 +365,40 @@ std::wstring Launcher::discordLine() const {
 
 // ---- The panel's section -------------------------------------------------------------------------------------
 
+// A row's picture: what is known of it now; the others are asked for together, once each.
+void Launcher::discordPictures(std::vector<Row>& rows, const std::vector<std::wstring>& addresses) {
+    auto& known = web_.pictures;
+    std::vector<std::wstring> asked;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].kind != Kind::person || addresses[i].empty()) continue;
+        if (const auto found = known.find(addresses[i]); found == known.end()) { if (std::find(asked.begin(), asked.end(), addresses[i]) == asked.end()) asked.push_back(addresses[i]); }
+        else if (found->second) rows[i].images = {found->second};
+    }
+#ifdef LAUNCHME_UI_TEST
+    if (!fetch_discord_picture_) return;
+#endif
+    if (asked.empty()) return;
+    if (known.size() > 96) std::erase_if(known, [&](const auto& one) { return std::find(addresses.begin(), addresses.end(), one.first) == addresses.end(); });
+    for (const auto& address : asked) known[address] = nullptr;
+    work_.start([alive = alive_, hwnd = hwnd_, asked = std::move(asked), fetch = fetch_discord_picture_] {
+        std::map<std::wstring, std::shared_ptr<const std::vector<uint8_t>>> found;
+        for (const auto& address : asked) {
+            if (!alive->load()) return;
+            std::vector<uint8_t> bytes;
+            if (fetch) bytes = fetch(address);
+            else if (auto reply = httpGet(address, {}, 1024 * 1024); reply.status == 200) bytes.assign(reply.body.begin(), reply.body.end());
+            if (!bytes.empty()) found[address] = std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
+        }
+        if (found.empty()) return;
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [found = std::move(found)](Launcher& app) {
+            for (const auto& [address, bytes] : found) app.web_.pictures[address] = bytes;
+            if (app.drawerPageOpen() && app.drawer_page_.page == Page::discord) { app.drawerPageBuild(); app.panelRepaint(); }
+        };
+        if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    });
+}
+
 void Launcher::discordRows(std::vector<Row>& rows) {
     const auto add = [&](Id id, Kind kind, std::wstring title, std::wstring line = {}) -> Row& {
         Row row; row.id = id; row.kind = kind; row.title = std::move(title); row.text = std::move(line);
@@ -371,12 +411,13 @@ void Launcher::discordRows(std::vector<Row>& rows) {
         for (const auto& [id, icon, words] : buttons) { row.actions.push_back(id); row.icons.push_back(icon); row.options.emplace_back(words); }
         row.chosen = std::clamp(panel_.tool, 0, static_cast<int>(row.actions.size()) - 1);
     };
+    const auto opener = [&] { auto& row = add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")); row.icon = 0xE8BD; row.key = L"app:discord"; };
     const auto& page = web_.page;
 #ifdef _WIN32
     const auto status = web_.discord ? web_.discord->status() : WebWindow::Status::closed;
     if (status == WebWindow::Status::missing_runtime || status == WebWindow::Status::failed) {
         add(Id::note, Kind::note, {}, tr(L"Discord się nie uruchomił. Otwórz go, aby zobaczyć, czego brakuje.")).lines = 2;
-        add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")).icon = 0xE8A7;
+        opener();
         return;
     }
 #endif
@@ -387,12 +428,12 @@ void Launcher::discordRows(std::vector<Row>& rows) {
     }
     if (page.page == discord_page::Page::asking) {
         add(Id::note, Kind::note, {}, tr(L"Discord czeka na odpowiedź w swoim oknie.")).lines = 2;
-        add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")).icon = 0xE8A7;
+        opener();
         return;
     }
     if (page.page == discord_page::Page::loading) {
         add(Id::note, Kind::note, {}, tr(L"Łączenie z Discordem…"));
-        add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")).icon = 0xE8A7;
+        opener();
         return;
     }
     if (page.caller) {
@@ -407,24 +448,29 @@ void Launcher::discordRows(std::vector<Row>& rows) {
                {Id::discord_sound, page.deafened ? wchar_t{0xE74F} : wchar_t{0xE7F6}, page.deafened ? tr(L"Włącz dźwięk") : tr(L"Bez dźwięku")},
                {Id::discord_leave, 0xE711, tr(L"Rozłącz")}});
     }
-    add(Id::discord_open, Kind::action, tr(L"Otwórz Discorda")).icon = 0xE8A7;
+    opener();
     rows.back().apart = page.caller || page.voice;
+    std::vector<std::wstring> addresses(rows.size());
+    const auto person = [&](Id id, const std::wstring& name, std::wstring line, std::string key, const std::wstring& picture) -> Row& {
+        addresses.resize(rows.size());
+        addresses.push_back(discord_page::thumbnail(picture));
+        auto& row = add(id, Kind::person, name, std::move(line));
+        row.key = text_encoding::wide(key);
+        return row;
+    };
+    if (!settings_.discord_channels.empty()) {
+        heading(tr(L"Ostatnie kanały"));
+        for (const auto& one : settings_.discord_channels) person(Id::discord_channel, L"#" + one.name, one.place, one.server + '/' + one.id, one.icon);
+    }
     if (!page.chats.empty()) {
         heading(tr(L"Rozmowy"));
         for (size_t i = 0; i < std::min(page.chats.size(), chats_shown); ++i) {
             const auto& chat = page.chats[i];
-            auto& row = add(Id::discord_chat, Kind::action, chat.name, chat.unread > 0 ? tr(L"Nieprzeczytane: ") + std::to_wstring(chat.unread) : std::wstring{});
-            row.icon = 0xE8BD; row.key = text_encoding::wide(chat.id);
+            person(Id::discord_chat, chat.name, chat.unread > 0 ? tr(L"Nieprzeczytane: ") + std::to_wstring(chat.unread) : chat.line, chat.id, chat.avatar).value = chat.unread;
         }
     }
-    if (page.friends && !page.friends->empty()) {
-        heading(tr(L"Znajomi na Discordzie"));
-        for (size_t i = 0; i < std::min(page.friends->size(), friends_shown); ++i) {
-            const auto& person = (*page.friends)[i];
-            auto& row = add(Id::discord_friend, Kind::action, person.name, person.activity.empty() ? std::wstring(presence(person.status)) : person.activity);
-            row.icon = 0xE77B; row.key = text_encoding::wide(person.id);
-        }
-    }
+    addresses.resize(rows.size());
+    discordPictures(rows, addresses);
 }
 
 bool Launcher::discordAccept(const Row& row) {
@@ -457,7 +503,11 @@ bool Launcher::discordAccept(const Row& row) {
     switch (row.id) {
     case Id::discord_open: return open({});
     case Id::discord_chat: return open(discord_page::openChat(text_encoding::utf8(row.key)));
-    case Id::discord_friend: return open(discord_page::openPerson(text_encoding::utf8(row.key)));
+    case Id::discord_channel: {
+        const auto both = text_encoding::utf8(row.key);
+        const auto cut = both.find('/');
+        return open(cut == both.npos ? std::wstring{} : discord_page::openChannel(both.substr(0, cut), both.substr(cut + 1)));
+    }
     case Id::discord_microphone: return press(Press::microphone);
     case Id::discord_sound: return press(Press::sound);
     case Id::discord_leave: return press(Press::leave);

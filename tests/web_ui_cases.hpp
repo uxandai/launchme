@@ -104,18 +104,53 @@ int LauncherUiTest::webIntegrations(HWND window) {
     app.discordRead(R"({"page":"asking"})"); settle();
     if (!has(Id::discord_open) || app.drawer_page_.rows.size() != 2) return 47031;
     app.discordRead(R"({"page":"app","unread":3,"muted":false,"deafened":false,"voice":{"channel":"Wieczorne granie"},"chats":[
-        {"id":"200000000000000001","name":"Ola","unread":2},{"id":"200000000000000002","name":"Raid w sobotę","unread":0},{"id":"200000000000000003","name":"Kim","unread":1}],
-        "friends":[{"id":"100000000000000001","name":"Ola","activity":"Hades II","status":"online"},{"id":"100000000000000002","name":"Kim","activity":"","status":"idle"},{"id":"100000000000000003","name":"Max","activity":"","status":"busy"}]})");
+        {"id":"200000000000000001","name":"Ola","avatar":"https://cdn.discordapp.com/avatars/1/a.webp?size=32","unread":2},{"id":"200000000000000002","name":"Raid w sobotę","line":"5 członków"},{"id":"200000000000000003","name":"Kim","unread":120},
+        {"id":"200000000000000004","name":"Max","line":"Hades II"},{"id":"200000000000000005","name":"Iga"},{"id":"200000000000000006","name":"Jan"},{"id":"200000000000000007","name":"Ewa"},{"id":"200000000000000008","name":"Leo"},
+        {"id":"200000000000000009","name":"Tom"},{"id":"200000000000000010","name":"Ada"},{"id":"200000000000000011","name":"Za dużo"}]})");
     settle();
     const auto tools = [&] { return std::find_if(app.drawer_page_.rows.begin(), app.drawer_page_.rows.end(), [](const auto& r) { return r.id == Id::tools; }); };
-    if (tools() == app.drawer_page_.rows.end() || tools()->actions != std::vector{Id::discord_microphone, Id::discord_sound, Id::discord_leave} || !has(Id::discord_chat) || !has(Id::discord_friend)) return 47023;
+    if (tools() == app.drawer_page_.rows.end() || tools()->actions != std::vector{Id::discord_microphone, Id::discord_sound, Id::discord_leave} || !has(Id::discord_chat) || has(Id::discord_channel)) return 47023;
+    const auto count = [&](Id id) { return std::count_if(app.drawer_page_.rows.begin(), app.drawer_page_.rows.end(), [&](const auto& r) { return r.id == id; }); };
+    if (count(Id::discord_chat) != 10) return 47080;
+    // The channels opened last: three, the newest first, each once; a server's page has no conversations, which stay.
+    for (const auto* one : {"1", "2", "3", "4", "3"})
+        app.discordRead(std::string(R"({"page":"app","unread":0,"voice":{"channel":"Wieczorne granie"},"chats":[],"here":{"server":"300000000000000001","id":"40000000000000000)") + one + R"(","name":"kanał-)" + one +
+                        R"(","place":"Ekipa","icon":"https://cdn.discordapp.com/icons/3/i.webp"}})");
+    settle();
+    const auto& channels = app.settings_.discord_channels;
+    if (channels.size() != 3 || channels[0].name != L"kanał-3" || channels[1].name != L"kanał-4" || channels[2].name != L"kanał-2" || count(Id::discord_channel) != 3 || count(Id::discord_chat) != 10) return 47081;
+    if (std::any_of(app.web_.page.chats.begin(), app.web_.page.chats.end(), [](const auto& chat) { return chat.unread != 0; })) return 47082; // Read there meanwhile.
+    app.web_.page.chats[0].unread = 2; app.web_.page.chats[2].unread = 120;
+    {
+        std::vector<uint8_t> pixels(96 * 96 * 4, 255);
+        for (size_t i = 0; i < pixels.size(); i += 4) { pixels[i] = static_cast<uint8_t>(i / 4 % 96 * 2); pixels[i + 1] = static_cast<uint8_t>(i / 384 * 2); }
+        const auto picture = image_codec::encodePng({image_codec::Format::png, 96, 96, std::move(pixels)});
+        std::atomic_int asked = 0;
+        app.fetch_discord_picture_ = [&](const std::wstring& url) { ++asked; return url.starts_with(L"https://cdn.discordapp.com/") && url.ends_with(L".png?size=128") ? picture : std::vector<uint8_t>{}; };
+        app.drawerPageBuild();
+        const auto pictured = [&] { return std::count_if(app.drawer_page_.rows.begin(), app.drawer_page_.rows.end(), [](const auto& r) { return r.kind == drawer_page::Kind::person && !r.images.empty(); }); };
+        for (const auto end = GetTickCount64() + 10000; pictured() != 4 && GetTickCount64() < end; Sleep(5)) {
+            MSG message{};
+            while (PeekMessageW(&message, window, remote_message, remote_message, PM_REMOVE)) app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(message.lParam)));
+        }
+        if (pictured() != 4 || asked != 2) return 47083; // Three of one server and Ola's.
+        app.drawerPageBuild();
+        if (asked != 2) return 47084;
+        app.fetch_discord_picture_ = {};
+    }
     app.panel_.rail = -1; settle();
     if (!capture(L"panel-discord.png")) return 47024;
     app.discordAccept([] { drawer_page::Row r; r.id = Id::discord_microphone; return r; }());
     if (!app.web_.page.muted) return 47025;
-    app.discordRead(R"({"page":"app","unread":0,"caller":"Ola","chats":[]})"); settle(); // Its list of friends is remembered.
-    if (tools() == app.drawer_page_.rows.end() || tools()->actions != std::vector{Id::discord_answer, Id::discord_decline} || !has(Id::discord_friend)) return 47026;
+    app.discordRead(R"({"page":"app","unread":0,"caller":"Ola","chats":[]})"); settle(); // Its conversations are remembered.
+    if (tools() == app.drawer_page_.rows.end() || tools()->actions != std::vector{Id::discord_answer, Id::discord_decline} || !has(Id::discord_chat)) return 47026;
     if (!capture(L"panel-discord-call.png")) return 47027;
+    {
+        const auto kept = app.web_.page;
+        app.discordRead(R"({"page":"login","unread":0})");
+        if (!app.settings_.discord_channels.empty() || has(Id::discord_channel) || has(Id::discord_chat)) return 47085; // Signed out: nobody's.
+        app.web_.page = kept;
+    }
     app.discordRead("nonsense");
     if (!app.web_.page.caller) return 47028;
     app.panelShow(Section::widgets); settle();
@@ -152,7 +187,7 @@ int LauncherUiTest::webIntegrations(HWND window) {
             return false;
         };
         app.web_.page = {};
-        app.web_.test_page = LR"HTML(<!doctype html><title>(4) Discord</title><div class="panels_x">
+        app.web_.test_page = LR"HTML(<!doctype html><title>(4) Discord | #general | Our server</title><a href="/channels/300000000000000001/400000000000000001">#</a><div class="panels_x">
             <div class="connection_x"><a href="/channels/1/2">Raid</a><button aria-label="Disconnect" onclick="this.closest('.connection_x').remove()">x</button></div>
             <button role="switch" aria-checked="false" aria-label="Mute" onclick="this.setAttribute('aria-checked', 'true')">m</button>
             <button role="switch" aria-checked="false" aria-label="Deafen">d</button></div>
@@ -168,10 +203,39 @@ int LauncherUiTest::webIntegrations(HWND window) {
         if (!wait([&] { return app.web_.page.muted; })) return 47043; // Read back from the page.
         press(Id::discord_leave);
         if (!wait([&] { return !app.web_.page.voice; })) return 47044;
+        {   // A channel: its page, read back from its address and title.
+            drawer_page::Row to; to.id = Id::discord_channel; to.key = L"300000000000000001/400000000000000001";
+            app.discordAccept(to);
+            if (!wait([&] { return !app.settings_.discord_channels.empty(); })) return 47086;
+            const auto& one = app.settings_.discord_channels.front();
+            if (one.id != "400000000000000001" || one.name != L"general" || one.place != L"Our server") return 47087;
+            app.web_.discord->leave();
+        }
         // Shown, then left: hidden, its page goes on.
         app.openWebDiscord();
         if (!app.web_.discord->shown() || !app.webOwns(app.web_.discord->handle())) return 47045;
         if (captures && !app.web_.discord->captureForTest(std::filesystem::path(folder) / L"web-discord.png")) return 47046;
+        {   // Esc held hides it once it is let go; a short press does not.
+            const HWND page_window = app.web_.discord->handle();
+            const auto escape = [&](unsigned ms) {
+                SendMessageW(page_window, WM_KEYDOWN, VK_ESCAPE, 1);
+                const auto end = GetTickCount64() + ms;
+                wait([&] { return GetTickCount64() >= end; });
+            };
+            const auto up = [&] { SendMessageW(page_window, WM_KEYUP, VK_ESCAPE, 0xC0000001); const auto end = GetTickCount64() + 60; wait([&] { return GetTickCount64() >= end; }); };
+            escape(200);
+            if (captures && !app.web_.discord->captureForTest(std::filesystem::path(folder) / L"web-discord-hold.png")) return 47088;
+            up();
+            if (!app.web_.discord->shown()) return 47089;
+            escape(800);
+            if (!app.web_.discord->shown()) return 47090; // Not under the finger.
+            up();
+            if (app.web_.discord->shown()) return 47091;
+            app.openWebDiscord();
+            PadReading held{}; uint64_t at = GetTickCount64();
+            app.web_.discord->pad(held, at += 20); held.buttons = XINPUT_GAMEPAD_DPAD_DOWN; app.web_.discord->pad(held, at += 20);
+            if (captures && !app.web_.discord->captureForTest(std::filesystem::path(folder) / L"web-discord-pad.png")) return 47092;
+        }
         app.web_.discord->leave();
         if (app.web_.discord->shown() || !app.web_.discord->isOpen() || app.webOwns(app.web_.discord->handle())) return 47047;
         {

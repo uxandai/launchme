@@ -38,10 +38,10 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         }
         desktopEmbedMap(mouse_x, mouse_y);
     }
-    const auto view = renderer_.viewport();
-    const float x = mouse_x / view.scale, y = mouse_y / view.scale; // Logical coordinates.
     const auto modal = topModal();
-    if (const int button = renderer_.noticeHit(x, y); button >= 0 && !notifications_.empty() && (modal == Modal::none || notifications_.front().discord == Notification::Discord::call)) { if (!double_click) noticePress(button); return; }
+    const auto dialogs = dialogViewport(), view = modal != Modal::none || keyboard_.open ? dialogs : renderer_.viewport();
+    const float x = mouse_x / view.scale, y = mouse_y / view.scale; // Logical coordinates.
+    if (const int button = renderer_.noticeHit(mouse_x / dialogs.scale, mouse_y / dialogs.scale); button >= 0 && !notifications_.empty() && (modal == Modal::none || notifications_.front().discord == Notification::Discord::call)) { if (!double_click) noticePress(button); return; }
     // On-screen keyboard keys; a click elsewhere goes to the layer beneath (and may close its field).
     if (keyboard_.open && modal != Modal::exit_prompt && modal != Modal::power_menu && keyboardClick(x, y)) return;
     // Desktop bottom Now Playing bar sits above the sidebar, library grid and docked pages.
@@ -362,9 +362,9 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
 bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (windowStripHit(mouse_x, mouse_y) >= 0) return true;
     desktopEmbedMap(mouse_x, mouse_y); // Urządzenia, kadrowanie, plugin pages in a desktop sheet.
-    const auto view = renderer_.viewport();
-    const float x = mouse_x / view.scale, y = mouse_y / view.scale;
     const auto modal = topModal();
+    const auto view = modal != Modal::none || keyboard_.open ? dialogViewport() : renderer_.viewport();
+    const float x = mouse_x / view.scale, y = mouse_y / view.scale;
     if (keyboard_.open && modal != Modal::exit_prompt && modal != Modal::power_menu) {
         const osk::Layout layout{view.width, view.height};
         if (layout.panel().contains(x, y)) return layout.hit(keyboard_, x, y)[0] >= 0;
@@ -645,43 +645,43 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     }
     if (topModal() == Modal::aurelia) {
         if (desktop_mode_ && desktopModalMove(mouse_x, mouse_y)) return; // Drawn as a desktop dialog.
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         const int hit = aurelia_ui::layoutFor(aurelia_ui_, view.width, view.height).hit(aurelia_ui_, mouse_x / view.scale, mouse_y / view.scale);
         if (aurelia_ui_.hover != hit) { aurelia_ui_.hover = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
     if (topModal() == Modal::theme_studio) {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         if (theme_.dragging) themeStudioDrag(mouse_x / view.scale, mouse_y / view.scale);
         else themeStudioHover(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
     if (topModal() == Modal::emulator_setup) {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         emuSetupPointer(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
     if (topModal() == Modal::recomp) {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         recompPointer(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
     if (topModal() == Modal::gog_install) {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         const int row = install_card::hit(gog_install_ui_, view.width, view.height, mouse_x / view.scale, mouse_y / view.scale);
         if (gog_install_ui_.hover != row) { gog_install_ui_.hover = row; InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
     companionPointer(mouse_x, mouse_y);
     if (topModal() == Modal::companion_picker) {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         const int hit = companion_ui::PickerLayout{view.width, view.height}.hit(companion_.picker, mouse_x / view.scale, mouse_y / view.scale);
         if (companion_.picker.hover != hit) { companion_.picker.hover = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
     if (topModal() == Modal::game_manual) return;
     if (topModal() == Modal::notifications) {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         notificationsHover(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
@@ -692,7 +692,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         return;
     }
     if (topModal() == Modal::metadata) {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         metadataPointer(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
@@ -853,9 +853,9 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
             achievements_.hover_back = false; achievements_.hover_filter = -1; achievements_.hover_row = -1;
         }
     }
-    if (profiles_.sign_in.open && !exit_prompt_ && !power_menu_) { const auto view = renderer_.viewport(); signInHover(mouse_x / view.scale, mouse_y / view.scale); return; }
-    if (tour_.open && !exit_prompt_) { const auto view = renderer_.viewport(); tourHover(mouse_x / view.scale, mouse_y / view.scale); return; }
-    if (fileBrowserOpen()) { const auto view = renderer_.viewport(); fileBrowserHover(mouse_x / view.scale, mouse_y / view.scale); return; }
+    if (profiles_.sign_in.open && !exit_prompt_ && !power_menu_) { const auto view = dialogViewport(); signInHover(mouse_x / view.scale, mouse_y / view.scale); return; }
+    if (tour_.open && !exit_prompt_) { const auto view = dialogViewport(); tourHover(mouse_x / view.scale, mouse_y / view.scale); return; }
+    if (fileBrowserOpen()) { const auto view = dialogViewport(); fileBrowserHover(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (color_editor_.open) { if (color_editor_.dragging) colorEditorDrag(mouse_x / renderer_.viewport().scale); return; }
     if (friendChatOpen()) { // The conversation's Back, field and Send under the pointer.
         const auto frame = friendsFrame();

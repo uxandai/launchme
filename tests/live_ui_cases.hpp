@@ -47,12 +47,12 @@ int LauncherUiTest::liveStores(HWND window) {
         app.desktop_mode_ = desktop;
         if (desktop) app.buildDesktopSidebar();
         app.openStores();
-        app.openStoreTab(0);
+        app.openStoreTab(store_hub::launchers_tab);
         if (!capture(L"live-launchers" + face)) return 13301;
-        app.openStoreTab(1);
+        app.openStoreTab(store_hub::promos_tab);
         pumpFor(25, [&] { return std::count_if(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [](const auto& row) { return row.tile; }) > 8; });
         if (!capture(L"live-deals" + face)) return 13302;
-        app.openStoreTab(2);
+        app.openStoreTab(store_hub::recomps_tab);
         if (!pumpFor(30, [&] { return r.catalog && !r.loading; }) || r.catalog->apps.size() < 100) return 13303;
         if (!capture(L"live-recomps" + face)) return 13304;
         // The most downloaded port that installs by itself, and one that asks for the player's own disc.
@@ -84,7 +84,7 @@ int LauncherUiTest::liveStores(HWND window) {
         pumpFor(5, [&] { return !r.job; });
         app.closeRecomp();
 #ifdef __APPLE__
-        app.openStoreTab(3);
+        app.openStoreTab(store_hub::switch_tab);
         pumpFor(30, [&] { return std::count_if(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [](const auto& row) { return row.tile; }) > 8; });
         if (!capture(L"live-switch" + face)) return 13308;
 #endif

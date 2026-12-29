@@ -407,6 +407,10 @@ std::string settingsText(const AppSettings& settings) {
     output << "discord_web=" << settings.discord_web << '\n' << "discord_web_start=" << settings.discord_web_start << '\n'
            << "discord_presence=" << settings.discord_presence << '\n'
            << "browser_search=" << settings.browser_search << '\n' << "web_pages_own=" << settings.web_pages_own << '\n';
+    for (const auto& one : settings.discord_channels) { // "server channel icon|name|place": a name loses its own bars.
+        const auto plain = [](std::wstring text) { std::replace(text.begin(), text.end(), L'|', L'/'); return text_encoding::utf8Lenient(text); };
+        output << "discord_channel=" << one.server << ' ' << one.id << ' ' << text_encoding::utf8Lenient(one.icon) << '|' << plain(one.name) << '|' << plain(one.place) << '\n';
+    }
     for (const auto& page : settings.web_pages) output << "web_page=" << text_encoding::utf8Lenient(page.url) << ' ' << text_encoding::utf8Lenient(page.name) << '\n';
     output << "store_hub=" << settings.store_hub << '\n';
     output << "compat_auto_update=" << settings.compat_auto_update << '\n';

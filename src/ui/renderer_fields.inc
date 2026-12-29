@@ -761,7 +761,6 @@
     // The desktop window (ViewContext::desktop_window): Tryb TV's dialogs and screens drawn with
     // solid panels, outlined buttons and plain dimming instead of glass and pills.
     bool desktop_style_ = false;
-    Viewport desktopModalViewport() const; // Tryb TV's dialogs over desktop pages: a compact canvas.
     float desktop_sheet_height_ = 0;
     // The pane's background picture and the one it replaces, cross-faded.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_hero_, desktop_hero_previous_;

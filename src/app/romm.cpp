@@ -335,7 +335,7 @@ void Launcher::rommCommand(const std::string& command, const std::wstring* query
     const int focus = plugin_page_.focus;
     const bool from_tile = focus >= 0 && focus < static_cast<int>(plugin_page_.rows.size()) && plugin_page_.rows[static_cast<size_t>(focus)].tile;
     plugin_page_.scroll = 0; desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
-    openStoreHub(store_hub::tab_count, true);
+    openStoreHub(store_hub::romm_tab, true);
     if (focus < 0) plugin_page_.focus = focus; // The filter button keeps it.
     else if (from_tile) { plugin_page_.focus = plugin_page_.firstTile(); selected_ = static_cast<size_t>(std::max(0, plugin_page_.focus)); }
     InvalidateRect(hwnd_, nullptr, FALSE);

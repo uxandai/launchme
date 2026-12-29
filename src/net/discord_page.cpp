@@ -1,12 +1,13 @@
 #include "discord_page.hpp"
 #include "json.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/unicode_text.hpp"
 
 #include <algorithm>
 
 namespace discord_page {
 namespace {
-constexpr size_t most_people = 200, most_chats = 12;
+constexpr size_t most_chats = 12;
 
 // One function: (operation, argument). Buttons are found by their accessible names in the languages of Launchme, then by
 // their place. Nothing is kept on the page between two calls.
@@ -15,8 +16,15 @@ constexpr const wchar_t script[] = LR"JS((op, arg, call) => {
   const all = (selector, root) => [...(root || document).querySelectorAll(selector)];
   const clean = text => (text || "").replace(/\s+/g, " ").trim().slice(0, 140);
   const label = el => clean(el.getAttribute("aria-label"));
+  // A person's name alone: what stands after it in the same element (their server's tag, read out to a screen reader) is another's text.
+  const person = el => {
+    const walk = el ? document.createTreeWalker(el, NodeFilter.SHOW_TEXT) : null;
+    while (walk && walk.nextNode())
+      if (clean(walk.currentNode.data)) return clean([...walk.currentNode.parentNode.childNodes].filter(one => one.nodeType === 3).map(one => one.data).join(""));
+    return "";
+  };
   const usable = el => !el.matches(":disabled,[aria-disabled=true]");
-  const picture = el => { const src = el && el.querySelector("img[src*='/avatars/']"); return src ? src.src.slice(0, 400) : ""; };
+  const picture = el => { const src = el && el.querySelector("img[src*='/avatars/'],img[src*='/channel-icons/'],img[src*='/icons/']"); return src ? src.src.slice(0, 400) : ""; };
   const names = {
     leave: /^(disconnect|leave (voice|call)|rozłącz|zakończ połączenie|trennen|verbindung trennen|anruf (beenden|verlassen)|se déconnecter|déconnecter|raccrocher|desconectar|desconectarse|salir de la llamada|sair da chamada)/i,
     answer: /^(join (call|video call)|answer|accept|dołącz do (połączenia|rozmowy)|odbierz|anruf (annehmen|beitreten)|annehmen|rejoindre l.appel|accepter|unirse a la llamada|aceptar|entrar na chamada|atender|aceitar)/i,
@@ -39,8 +47,7 @@ constexpr const wchar_t script[] = LR"JS((op, arg, call) => {
     if (found && bar) { found.click(); return; }
     if (tries > 0) setTimeout(() => startCall(tries - 1), 250);
   };
-  const people = () => all("[data-list-item-id^='people'],[class*='peopleListItem']").filter((el, at, list) => list.indexOf(el) === at && !list.some(other => other !== el && other.contains(el)));
-  const personId = el => (/(\d{16,20})\s*$/.exec(el.getAttribute("data-list-item-id") || "") || /\/avatars\/(\d{16,20})\//.exec(picture(el)) || [])[1] || "";
+  const serverItem = id => document.querySelector("[data-list-item-id='guildsnav___" + id + "']");
   switch (op) {
   case "microphone": return click(switches[0]);
   case "sound": return click(switches[1]);
@@ -53,10 +60,19 @@ constexpr const wchar_t script[] = LR"JS((op, arg, call) => {
     if (call) startCall(20);
     return true;
   }
-  case "person": {
-    const row = people().find(el => personId(el) === arg);
-    if (!click(row)) return false;
-    if (call) startCall(20);
+  case "channel": {
+    const path = "/channels/" + arg, server = arg.split("/")[0];
+    const there = () => document.querySelector("a[href='" + path + "']");
+    if (location.pathname === path || click(there())) return true;
+    // Its server first, then the channel in it; one in a closed folder or category by its address, without loading the page anew.
+    click(serverItem(server));
+    const wait = tries => {
+      if (location.pathname === path || click(there())) return;
+      if (tries > 0) { setTimeout(() => wait(tries - 1), 100); return; }
+      history.pushState({}, "", path);
+      dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+    };
+    wait(20);
     return true;
   }
   }
@@ -69,18 +85,15 @@ constexpr const wchar_t script[] = LR"JS((op, arg, call) => {
     const place = connection.querySelector("a[href^='/channels/']");
     state.voice = { channel: clean(place && place.textContent) };
   }
-  if (ring) state.caller = clean((ring.querySelector("[class*='title'],[class*='username'],h1,h2,h3") || {}).textContent) || "Discord";
-  const rows = people();
-  // The friends' own page only: other tabs of it list the pending or everyone.
-  if (rows.length && /^\/channels\/@me\/?$/.test(location.pathname)) state.friends = rows.slice(0, 200).map(el => {
-    const name = el.querySelector("[class*='username']:not([class*='discriminator']),[class*='name_']");
-    const doing = el.querySelector("[class*='activityText'],[class*='activity_']");
-    const avatar = el.querySelector("[class*='avatar'][aria-label]");
-    const mark = (el.querySelector("[mask*='status']") || { getAttribute: () => "" }).getAttribute("mask") || "";
-    const fill = ((el.querySelector("svg rect[fill]") || { getAttribute: () => "" }).getAttribute("fill") || "").toLowerCase();
-    const status = /offline|invisible/.test(mark) ? "offline" : /idle/.test(mark) || /f0b232|ca9654|ca9653/.test(fill) ? "idle" : /dnd/.test(mark) || /f23f4|d83a4/.test(fill) ? "busy" : "online";
-    return { id: personId(el), name: clean(name ? name.textContent : avatar ? label(avatar).split(",")[0] : ""), activity: clean(doing && doing.textContent), avatar: picture(el), status };
-  });
+  if (ring) state.caller = person(ring.querySelector("[class*='title'],[class*='username'],h1,h2,h3")) || "Discord";
+  const open = /^\/channels\/(\d{16,20})\/(\d{16,20})/.exec(location.pathname);
+  if (open) { // A server's channel: its name from the list beside it, else from the title "Discord | #general | Server".
+    const parts = document.title.split(" | "), item = serverItem(open[1]);
+    const link = document.querySelector("a[href='/channels/" + open[1] + "/" + open[2] + "']");
+    const name = link && link.querySelector("[class*='name_']");
+    state.here = { server: open[1], id: open[2], name: clean(name ? name.textContent : parts.length > 2 ? parts[1].replace(/^#/, "") : ""),
+      place: clean(parts.length > 2 ? parts[parts.length - 1] : item ? label(item) : ""), icon: picture(item && (item.closest("[class*='listItem']") || item)) };
+  }
   const seen = new Set();
   state.chats = [];
   for (const link of all("a[href^='/channels/@me/']")) {
@@ -89,7 +102,7 @@ constexpr const wchar_t script[] = LR"JS((op, arg, call) => {
     seen.add(id);
     const name = link.querySelector("[class*='name_'],[class*='overflow_']");
     const badge = (link.closest("li") || link).querySelector("[class*='numberBadge']");
-    state.chats.push({ id, name: clean(name ? name.textContent : label(link)), avatar: picture(link), unread: Number((/\d+/.exec(badge ? badge.textContent : "") || [])[0] || 0) });
+    state.chats.push({ id, name: person(name) || label(link), avatar: picture(link), line: clean((link.querySelector("[class*='subText'],[class*='activityText']") || {}).textContent), unread: Number((/\d+/.exec(badge ? badge.textContent : "") || [])[0] || 0) });
     if (state.chats.length >= 12) break;
   }
   return state;
@@ -109,12 +122,32 @@ std::wstring words(const json::Value& value, const char* key, size_t most = 140)
 }
 bool flag(const json::Value& value, const char* key) { const auto* found = value.get(key); return found && found->type == json::Value::Type::boolean && found->flag; }
 int count(const json::Value& value, const char* key) { const auto* found = value.get(key); return found ? std::clamp(found->intOr(), 0, 9999) : 0; }
-std::wstring avatar(const json::Value& value) { auto url = words(value, "avatar", 400); return picture(url) ? url : std::wstring{}; }
+// "Kim Server Tag: ABC", as a link's accessible name has it: only "Kim".
+std::wstring withoutTag(std::wstring name) {
+    static constexpr std::wstring_view tags[]{L"tag serwera", L"server tag", L"server-tag", L"servertag", L"tag de serveur", L"tag du serveur", L"etiqueta de servidor", L"etiqueta del servidor", L"tag de servidor", L"tag do servidor"};
+    const auto lower = unicode_text::lower(name);
+    if (lower.size() != name.size()) return name;
+    for (const auto tag : tags) {
+        const auto at = lower.rfind(tag);
+        if (at == lower.npos || !at) continue;
+        const auto after = lower.find_first_not_of(L" \u00a0\u202f", at + tag.size());
+        if (after == lower.npos || lower[after] != L':') continue;
+        const auto end = name.find_last_not_of(L" \u00a0,(", at - 1);
+        if (end != name.npos) name.resize(end + 1);
+        break;
+    }
+    return name;
+}
+std::wstring avatar(const json::Value& value, const char* key) { auto url = words(value, key, 400); return picture(url) ? url : std::wstring{}; }
 }
 
-bool snowflake(std::string_view id) { return id.size() >= 16 && id.size() <= 20 && std::all_of(id.begin(), id.end(), [](char c) { return c >= '0' && c <= '9'; }); }
 bool own(std::wstring_view url) { return url == L"https://discord.com" || url.starts_with(L"https://discord.com/"); }
-bool picture(std::wstring_view url) { return url.starts_with(L"https://cdn.discordapp.com/") && url.find_first_of(L"\r\n\t \"") == url.npos; }
+std::wstring thumbnail(std::wstring_view url) {
+    if (!picture(url)) return {};
+    std::wstring plain(url.substr(0, url.find_first_of(L"?#")));
+    if (const auto dot = plain.rfind(L'.'); dot != plain.npos && dot > plain.rfind(L'/')) plain.resize(dot);
+    return plain + L".png?size=128";
+}
 
 std::wstring read() { return run(L"read"); }
 std::wstring press(Press what) {
@@ -127,7 +160,9 @@ std::wstring press(Press what) {
     }
 }
 std::wstring openChat(std::string_view channel, bool call) { return snowflake(channel) ? run(L"chat", text_encoding::wide(std::string(channel)), call) : std::wstring{}; }
-std::wstring openPerson(std::string_view user, bool call) { return snowflake(user) ? run(L"person", text_encoding::wide(std::string(user)), call) : std::wstring{}; }
+std::wstring openChannel(std::string_view server, std::string_view channel) {
+    return snowflake(server) && snowflake(channel) ? run(L"channel", text_encoding::wide(std::string(server) + '/' + std::string(channel))) : std::wstring{};
+}
 
 std::optional<State> parse(std::string_view source) {
     const auto answer = json::parse(source);
@@ -139,22 +174,16 @@ std::optional<State> parse(std::string_view source) {
     if (state.page != Page::app) return state;
     state.muted = flag(*answer, "muted"); state.deafened = flag(*answer, "deafened");
     if (const auto* voice = answer->get("voice"); voice && voice->type == json::Value::Type::object) state.voice = Voice{words(*voice, "channel")};
-    if (auto caller = words(*answer, "caller"); !caller.empty()) state.caller = std::move(caller);
-    if (const auto* friends = answer->get("friends"); friends && friends->type == json::Value::Type::array) {
-        state.friends.emplace();
-        for (const auto& one : friends->elements) {
-            if (state.friends->size() >= most_people) break;
-            Person person{one.get("id") ? one.get("id")->stringOr() : std::string{}, words(one, "name"), words(one, "activity"), avatar(one)};
-            if (!snowflake(person.id) || person.name.empty()) continue;
-            const auto status = one.get("status") ? one.get("status")->stringOr() : std::string{};
-            person.status = status == "offline" ? Status::offline : status == "idle" ? Status::idle : status == "busy" ? Status::busy : Status::online;
-            state.friends->push_back(std::move(person));
-        }
+    if (auto caller = withoutTag(words(*answer, "caller")); !caller.empty()) state.caller = std::move(caller);
+    if (const auto* here = answer->get("here"); here && here->type == json::Value::Type::object) {
+        Channel channel{here->get("server") ? here->get("server")->stringOr() : std::string{}, here->get("id") ? here->get("id")->stringOr() : std::string{},
+                        words(*here, "name"), words(*here, "place"), avatar(*here, "icon")};
+        if (snowflake(channel.server) && snowflake(channel.id) && !channel.name.empty()) state.here = std::move(channel);
     }
     if (const auto* chats = answer->get("chats"); chats && chats->type == json::Value::Type::array)
         for (const auto& one : chats->elements) {
             if (state.chats.size() >= most_chats) break;
-            Chat chat{one.get("id") ? one.get("id")->stringOr() : std::string{}, words(one, "name"), avatar(one), count(one, "unread")};
+            Chat chat{one.get("id") ? one.get("id")->stringOr() : std::string{}, withoutTag(words(one, "name")), avatar(one, "avatar"), words(one, "line"), count(one, "unread")};
             if (snowflake(chat.id) && !chat.name.empty()) state.chats.push_back(std::move(chat));
         }
     return state;

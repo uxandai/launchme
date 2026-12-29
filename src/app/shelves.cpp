@@ -585,7 +585,7 @@ void Launcher::buildShelves() {
         }
     category_ = std::min(category_, categories_.size() - 1);
     for (size_t i = 0; i < categories_.size(); ++i)
-        category_titles_.push_back(i ? categories_[i].title : tr(L"Ostatnie"));
+        category_titles_.push_back(i ? categories_[i].title : firstRowTitle());
     storageSyncLibrary();
     buildSettingsRows();
     syncGameIndex();

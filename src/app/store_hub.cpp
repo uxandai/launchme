@@ -1,4 +1,4 @@
-// The Stores' first two built-in tabs (Recompy: recomps.cpp; Pluginy: plugin_catalogue.cpp), before the store plugins' own (Settings → System → Funkcje):
+// Two of the Stores' built-in tabs, Promocje the first and Launchery the last (Recompy: recomps.cpp; Pluginy: plugin_catalogue.cpp), before the store plugins' own (Settings → System → Funkcje):
 //   Launchery  the store clients, streaming apps and front ends of src/store/launchers.hpp as tiles, the
 //              installed ones first, chips above to narrow them; a tile opens its card, which installs
 //              one (winget or the vendor's signed installer; on Linux a question first: the native
@@ -99,12 +99,12 @@ bool Launcher::storeHubPage() const { return screen_ == ScreenMode::plugin_page 
 
 // The tab an owner's page belongs to; -1 for an owner without one.
 int Launcher::storeTabOf(const std::string& owner) const {
-    if (storeHubTabs() && owner == store_hub::launchers_id) return 0;
-    if (storeHubTabs() && owner == store_hub::promos_id) return 1;
-    if (storeHubTabs() && owner == store_hub::recomps_id) return 2;
-    if (storeHubTabs() && store_hub::plugins_tab > 3 && owner == store_hub::switch_id) return 3;
+    if (storeHubTabs() && owner == store_hub::launchers_id) return store_hub::launchers_tab;
+    if (storeHubTabs() && owner == store_hub::promos_id) return store_hub::promos_tab;
+    if (storeHubTabs() && owner == store_hub::recomps_id) return store_hub::recomps_tab;
+    if (storeHubTabs() && store_hub::switch_tab >= 0 && owner == store_hub::switch_id) return store_hub::switch_tab;
     if (storeHubTabs() && owner == store_hub::plugins_id) return store_hub::plugins_tab;
-    if (storeHubTabs() > store_hub::tab_count && owner == store_hub::romm_id) return store_hub::tab_count;
+    if (storeHubTabs() > store_hub::tab_count && owner == store_hub::romm_id) return store_hub::romm_tab;
     const auto found = std::find_if(plugin_menu_.begin(), plugin_menu_.end(), [&](const auto& entry) { return entry.plugin == owner; });
     return found == plugin_menu_.end() ? -1 : storeHubTabs() + static_cast<int>(found - plugin_menu_.begin());
 }
@@ -200,7 +200,7 @@ void Launcher::launchersCommand(const std::string& command) {
     store_hub_.view = command == "view-installed" ? View::installed : command == "view-available" ? View::available : command == "view-emulation" ? View::emulation :
                       command == "view-streaming" ? View::streaming : View::all;
     plugin_page_.scroll = 0; desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
-    openStoreHub(0, true);
+    openStoreHub(store_hub::launchers_tab, true);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -395,7 +395,7 @@ void Launcher::promosCommand(const std::string& command, const std::wstring* que
     const int focus = plugin_page_.focus;
     const bool from_tile = focus >= 0 && focus < static_cast<int>(plugin_page_.rows.size()) && plugin_page_.rows[static_cast<size_t>(focus)].tile;
     plugin_page_.scroll = 0; desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
-    openStoreHub(1, true);
+    openStoreHub(store_hub::promos_tab, true);
     if (focus < 0) plugin_page_.focus = focus; // The filter button keeps it.
     else if (from_tile) { plugin_page_.focus = plugin_page_.firstTile(); selected_ = static_cast<size_t>(std::max(0, plugin_page_.focus)); }
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -410,13 +410,12 @@ void Launcher::storeHubTyped() {
     else recompsTyped();
 }
 
-// Shows a built-in tab (0 Launchery, 1 Promocje, 2 Recompy, macOS: 3 Switch, then Pluginy; the last one RomM). refreshed: the same tab again with new facts; its
-// focus and scroll stay.
+// Shows a built-in tab (store_hub_state.hpp). refreshed: the same tab again with new facts; its focus and scroll stay.
 void Launcher::openStoreHub(int tab, bool refreshed) {
     if (!profileMay(profiles::Action::stores)) return;
     if (!storeHubTabs()) return;
     tab = std::clamp(tab, 0, storeHubTabs() - 1);
-    if (tab == 0) {
+    if (tab == store_hub::launchers_tab) {
         if (!refreshed) storeHubDetect();
         // A launcher just installed changes its section: the focus goes with it.
         const auto held = refreshed && plugin_page_.focus >= 0 && plugin_page_.focus < static_cast<int>(plugin_page_.rows.size()) ? plugin_page_.rows[static_cast<size_t>(plugin_page_.focus)].id : std::string{};
@@ -426,16 +425,16 @@ void Launcher::openStoreHub(int tab, bool refreshed) {
             plugin_page_.focus = row != plugin_page_.rows.end() ? static_cast<int>(row - plugin_page_.rows.begin()) : plugin_page_.firstTile(); // Not offered here after all.
             selected_ = static_cast<size_t>(std::max(0, plugin_page_.focus));
         }
-    } else if (tab == store_hub::tab_count) {
+    } else if (tab == store_hub::romm_tab) {
         if (!refreshed) rommLoad(false);
         showPluginPage(store_hub::romm_id, rommPage(), false, refreshed);
     } else if (tab == store_hub::plugins_tab) {
         if (!refreshed) plugin_catalogue_.from_settings = false;
         showPluginShop(refreshed);
-    } else if (tab == 3) {
+    } else if (tab == store_hub::switch_tab) {
         if (!refreshed) switchLoad(false);
         showPluginPage(store_hub::switch_id, switchPage(), false, refreshed);
-    } else if (tab == 2) {
+    } else if (tab == store_hub::recomps_tab) {
         if (!refreshed) recompsLoad(false);
         showPluginPage(store_hub::recomps_id, recompsPage(), false, refreshed);
     } else {
@@ -696,7 +695,7 @@ void Launcher::storeHubChoice(const std::string& choice) {
     const auto* entry = launchers::find(id);
     if (choice == "uninstall") { openLauncherCard(id, true); return; } // One more question.
     if (choice == "back") { openLauncherCard(id); return; }
-    openStoreHub(0); // Every other answer closes the card onto the tab.
+    openStoreHub(store_hub::launchers_tab); // Every other answer closes the card onto the tab.
     if (!entry || choice == "cancel" || hub.jobs.contains(id)) return;
     if (choice == "page") { openGlanceBrowser(std::wstring(entry->page)); return; }
     const auto found = hub.found.find(id);

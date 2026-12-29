@@ -99,7 +99,7 @@ bool Launcher::compatSettingsActivate(const Row& row) {
         compatInstallGame();
         return true;
     case Id::launch_protondb: openProtonDb(compat_.game); return true;
-    case Id::compat_engine: openStores(); openStoreTab(0); return true; // Launchery: Soju's own installer.
+    case Id::compat_engine: openStores(); openStoreTab(store_hub::launchers_tab); return true; // Launchery: Soju's own installer.
     case Id::compat_command: // A command for Terminal: what needs the owner's password or consent is never run from here.
         if (row.locked) { navigationBoundary(); return true; }
         if (clipboard::copyText(hwnd_, wide(row.key))) showNotification(NotificationKind::launch, tr(L"Skopiowano polecenie"), tr(L"Wklej je w Terminalu: ") + wide(row.key));

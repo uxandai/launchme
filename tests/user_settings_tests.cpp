@@ -46,6 +46,17 @@ int main() {
         if (!saveAppSettings(loadAppSettings(file), file) || !std::filesystem::exists(folder / L"settings.unreadable.ini")) return 303;
         std::filesystem::remove_all(folder, error);
     }
+    {   // Discord's channels opened last: a bar in a name does not break the line, a wrong line is left out.
+        AppSettings saved;
+        saved.discord_channels = {{"300000000000000001", "400000000000000001", L"og\u00f3lny", L"Ekipa | gry", L"https://cdn.discordapp.com/icons/3/i.webp?size=96"}, {"300000000000000002", "400000000000000002", L"raid", L"", L""}};
+        const auto file = std::filesystem::temp_directory_path() / L"launchme-discord-channels-test.ini";
+        if (!saveAppSettings(saved, file)) return 310;
+        auto expected = saved.discord_channels; expected[0].place = L"Ekipa / gry";
+        if (loadAppSettings(file).discord_channels != expected) return 311;
+        std::error_code error; std::filesystem::remove(file, error);
+        if (!parseAppSettings("discord_channel=1 2 |a|b\ndiscord_channel=300000000000000001\ndiscord_channel=300000000000000001 400000000000000001 ||b\n").discord_channels.empty()) return 312;
+        if (parseAppSettings("discord_channel=300000000000000001 400000000000000001 https://elsewhere.example/a.png|a|b\n").discord_channels.at(0).icon != L"") return 313;
+    }
     if (AppSettings{}.ui_sound || AppSettings{}.toast_sound || AppSettings{}.boot_sound ||
         parseAppSettings("ui_sound=3\n").ui_sound || parseAppSettings("toast_sound=-1\n").toast_sound ||
         parseAppSettings("boot_sound=2\n").boot_sound || parseAppSettings("boot_sound=1junk\n").boot_sound ||

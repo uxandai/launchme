@@ -1287,6 +1287,15 @@ AppSettings parseAppSettings(std::string_view text) {
             if (std::filesystem::path(decoded).is_absolute()) settings.discord_program = decoded;
         }
         else if (key == "browser_search") settings.browser_search = web_address::engine(value).id;
+        else if (key == "discord_channel") { // "server channel icon|name|place"
+            const auto first = value.find(' '), second = first == value.npos ? first : value.find(' ', first + 1), bar = value.find('|'), last = value.rfind('|');
+            if (second != value.npos && bar != value.npos && last > bar && bar > second && settings.discord_channels.size() < AppSettings::discord_channels_kept) {
+                discord_page::Channel one{std::string(value.substr(0, first)), std::string(value.substr(first + 1, second - first - 1)), text_encoding::wideLenient(value.substr(bar + 1, last - bar - 1)),
+                                          text_encoding::wideLenient(value.substr(last + 1)), text_encoding::wideLenient(value.substr(second + 1, bar - second - 1))};
+                if (!discord_page::picture(one.icon)) one.icon.clear();
+                if (discord_page::snowflake(one.server) && discord_page::snowflake(one.id) && !one.name.empty()) settings.discord_channels.push_back(std::move(one));
+            }
+        }
         else if (key == "web_page") { // "address name"
             const auto space = value.find(' ');
             const auto address = value.substr(0, space);

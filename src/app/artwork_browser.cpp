@@ -193,6 +193,7 @@ void Launcher::initializeArtworkBrowser() {
                 else { result->asset_id = 0x60000001u; result->bytes = std::move(bytes); }
             } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::list) {
                 const auto root = userConfigDirectory();
+                const bool off = box_scans::none(job.game, root);
                 auto box = box_scans::lookup(job.game, root);
                 if (!box.any()) box = box_scans::cached(job.game, root);
                 const auto dir = cache.parent_path() / L"artwork" / L"thumbnails" / L"scan";
@@ -211,14 +212,23 @@ void Launcher::initializeArtworkBrowser() {
                     asset.author = std::wstring(tr(label)) + L" (" + plat + L")";
                     result->page.assets.push_back(std::move(asset));
                 };
+                {
+                    GridAsset nothing;
+                    nothing.id = artwork_ui::no_scan_id;
+                    nothing.author = tr(L"Bez skanu");
+                    result->page.assets.push_back(std::move(nothing));
+                    if (off) result->applied_id = artwork_ui::no_scan_id;
+                }
                 pushPart(box.front, 1, L"Skan · Przód");
                 pushPart(box.back, 2, L"Skan · Tył");
                 pushPart(box.spine, 3, L"Skan · Grzbiet");
                 pushPart(box.medium, 4, L"Skan · Nośnik");
-                if (result->page.assets.empty())
+                if (result->page.assets.size() == 1 && !off)
                     result->page.error = std::wstring(tr(L"Brak skanu dla platformy")) + L": " + plat;
             } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::thumbnail) {
                 result->bytes = cachedImage(std::filesystem::path(job.asset.thumbnail));
+            } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::apply && job.asset.id == artwork_ui::no_scan_id) {
+                if (!box_scans::saveNone(job.game, userConfigDirectory())) result->error = tr(L"Nie można zapisać grafiki w cache.");
             } else if (job.kind == ArtworkKind::scan && job.type == ArtworkBrowserMessage::Type::apply) {
                 const auto root = userConfigDirectory();
                 auto wanted = job.game; // Another title typed (an older edition's box): its scans, for this game.
@@ -226,7 +236,7 @@ void Launcher::initializeArtworkBrowser() {
                 auto box = box_scans::lookup(wanted, root);
                 if (!box.any()) box = box_scans::cached(job.game, root);
                 if (!box.any()) result->error = tr(L"Nie można pobrać wybranej grafiki.");
-                else if (!box_scans::saveCustom(job.game, box, root)) result->error = tr(L"Nie można zapisać grafiki w cache.");
+                else if (!box_scans::saveCustom(job.game, box, root, true)) result->error = tr(L"Nie można zapisać grafiki w cache.");
                 else result->bytes = !box.front.empty() ? std::move(box.front) : !box.back.empty() ? std::move(box.back) :
                                      !box.spine.empty() ? std::move(box.spine) : std::move(box.medium);
             } else if (job.type == ArtworkBrowserMessage::Type::local) {
@@ -687,8 +697,11 @@ void Launcher::loadArtworkPage() {
         state.loading = false;
         state.assets = page.assets; state.provider = page.provider; state.more = page.more; state.status = page.status; state.last_page = page.last_page;
         if (page.provider == ArtworkProvider::steamgriddb) state.source = page.source;
-        state.applied_id = state.boot_video ? settings_.boot_video_id : state.wallpaper ? settings_.wallpaper_id : selectedArtworkId(state.game, state.kind(), coverCacheDirectory()); // A pick made since.
+        state.applied_id = state.boot_video ? settings_.boot_video_id : state.wallpaper ? settings_.wallpaper_id :
+                           state.kind() == ArtworkKind::scan ? (box_scans::none(state.game, userConfigDirectory()) ? artwork_ui::no_scan_id : 0) :
+                           selectedArtworkId(state.game, state.kind(), coverCacheDirectory()); // A pick made since.
         if (!state.tile_key.empty() && !state.custom[0]) state.applied_id = 0;
+        state.selectScan();
         renderer_.resetArtworkThumbnails(state.assets.size());
         requestArtworkThumbnails(); // From memory, else those that had not arrived yet.
         InvalidateRect(hwnd_, nullptr, FALSE);
@@ -797,7 +810,7 @@ void Launcher::requestArtworkThumbnails() {
         for (size_t i = 0; i < state.assets.size(); ++i) {
             const size_t index = i == 0 ? std::min(state.selected, state.assets.size() - 1) : (i <= state.selected ? i - 1 : i);
             const auto& asset = state.assets[index];
-            if (asset.current || !state.requested.insert(asset.id).second) continue;
+            if (asset.current || asset.id == artwork_ui::no_scan_id || !state.requested.insert(asset.id).second) continue;
             ArtworkBrowserJob job{ArtworkBrowserMessage::Type::thumbnail, artwork_jobs_->generation.load(), state.game,
                                   state.kind(), state.page, state.category, state.source, asset};
             job.provider = state.provider;
@@ -816,7 +829,7 @@ void Launcher::requestArtworkThumbnails() {
         std::lock_guard lock(artwork_jobs_->mutex);
         const auto request = [&](size_t index) {
             const auto& asset = state.assets[index];
-            if (asset.current || !state.requested.insert(asset.id).second) return; // The art in use came with it.
+            if (asset.current || asset.id == artwork_ui::no_scan_id || !state.requested.insert(asset.id).second) return; // The art in use came with it.
             if (kept != artwork_pages_.end()) { // Seen before: from memory.
                 const auto& seen = *kept->second.thumbnails;
                 if (const auto moving = seen.animations.find(asset.id); moving != seen.animations.end()) { renderer_.setArtworkThumbnailAnimation(index, moving->second); return; }
@@ -949,6 +962,7 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
             if (asked != artwork_page_key_) artwork_pages_[asked] = page; // The same thumbnails (shared).
             artwork_pages_[artwork_page_key_] = std::move(page);
         }
+        state.selectScan();
         renderer_.resetArtworkThumbnails(state.assets.size());
         if (in_use) {
             state.requested.insert(state.assets.front().id);
@@ -984,11 +998,12 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
         state.status = message->error;
         const auto kind = local ? message->kind : state.kind();
         if (kind == ArtworkKind::scan) {
-            if (state.status.empty() && message->bytes.empty()) state.status = tr(L"Nie można zastosować grafiki.");
+            const bool off = !local && message->asset_id == artwork_ui::no_scan_id;
+            if (state.status.empty() && message->bytes.empty() && !off) state.status = tr(L"Nie można zastosować grafiki.");
             if (state.status.empty()) {
                 state.applied_id = message->asset_id;
                 refreshArtworkSet();
-                state.status = local ? tr(L"Zastosowano grafikę z dysku.") : tr(L"Zastosowano skan pudełka.");
+                state.status = local ? tr(L"Zastosowano grafikę z dysku.") : off ? tr(L"Ta gra nie używa skanu.") : tr(L"Zastosowano skan pudełka.");
                 const auto key = gameKey(state.game);
                 if (case_extras_key_ == key) case_extras_key_.clear();
                 fetchGameBoxScan(state.game, false);

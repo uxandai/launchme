@@ -21,8 +21,9 @@ enum class Page { none, power, network, game, screenshots, audio, controllers, m
 // screenshots; pick: one of several things below each other, a check at the chosen one; tools: buttons side by side,
 // each acting at once; progress: value of maximum as a bar; achievement: its name, what it takes and how many have it;
 // pad: a controller with its photo and what can be done with it; player: what plays, under its cover.
-enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick, player, tools, progress, achievement, pad };
-enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip, player, music_volume, soundtrack, tools, achievements, achievement, manual, fullscreen_fix, fullscreen_restore, scaling, lossless_frames, lossless_type, lossless_more, lossless_mode, lossless_amount, lossless_flow, lossless_light, lossless_sync, lossless_latency, counter, fps_own, pad_options, pad_link, discord_open, discord_chat, discord_friend, discord_microphone, discord_sound, discord_leave, discord_answer, discord_decline };
+// person: someone or some place with a picture, as a row of the friends; value: how much waits there.
+enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick, player, tools, progress, achievement, pad, person };
+enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more, suspend, capture, clip, player, music_volume, soundtrack, tools, achievements, achievement, manual, fullscreen_fix, fullscreen_restore, scaling, lossless_frames, lossless_type, lossless_more, lossless_mode, lossless_amount, lossless_flow, lossless_light, lossless_sync, lossless_latency, counter, fps_own, pad_options, pad_link, discord_open, discord_chat, discord_channel, discord_microphone, discord_sound, discord_leave, discord_answer, discord_decline };
 struct Row {
     Id id = Id::note;
     Kind kind = Kind::note;
@@ -64,6 +65,7 @@ inline float height(const Row& row) {
     case Kind::progress: return 92;
     case Kind::achievement: return row.text.empty() ? 58.0f : 88.0f;
     case Kind::pictures: return 118;
+    case Kind::person: return friends_layout::row_height - 2 * friends_layout::row_padding;
     case Kind::pick: return row.text.empty() ? 58.0f : 70.0f;
     case Kind::note: return row.compact ? 28.0f : std::max(66.0f, 12.0f + 21.0f * static_cast<float>(row.lines));
     default: return 66;

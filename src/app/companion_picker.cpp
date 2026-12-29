@@ -53,7 +53,7 @@ void Launcher::companionPickerKey(WPARAM key, bool repeated) {
     auto& picker = companion_.picker;
     if (!picker.open || picker.choices.empty()) return;
     using L = companion_ui::PickerLayout;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const L layout{view.width, view.height};
     if (key == VK_ESCAPE || key == VK_BACK) { companionPicker(false); return; }
     if (key == VK_RETURN || key == VK_SPACE) {
@@ -83,7 +83,7 @@ void Launcher::companionPickerKey(WPARAM key, bool repeated) {
 
 void Launcher::companionPickerClick(float x, float y) {
     auto& picker = companion_.picker;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const companion_ui::PickerLayout layout{view.width, view.height};
     const int hit = layout.hit(picker, x, y);
     if (hit >= 0) companionChoose(picker.choices[static_cast<size_t>(hit)]);

@@ -630,7 +630,7 @@ void Launcher::panelRows(std::vector<Row>& rows) {
             if (const auto* pad = panelPad(row.id)) {
                 card.player = pad->connected ? pad->player_index : 0; card.light = pad->led_color;
                 if (pad->connected && pad->battery) { card.value = *pad->battery; card.level = pad->charging; }
-                if (pad->connected && devices::dualSenseFamily(pad->picture)) { card.actions.push_back(Id::pad_options); card.options.emplace_back(tr(L"Opcje")); }
+                if (pad->connected) { card.actions.push_back(Id::pad_options); card.options.emplace_back(tr(L"Opcje")); }
             }
             if (!row.target.empty()) {
                 card.danger = drawer_page_asked_ == Id::pad_link && panel_.asked_pad == row.id;
@@ -812,7 +812,16 @@ bool Launcher::panelPageAccept(const Row& row) {
             const auto pad = *found;
             const auto target = overlay_target_; // Over a game: in the launcher, and the game again after it.
             if (gameOverlayOpen()) overlayDashboard(); else closeFriends();
-            openDualSenseOptions(pad);
+            if (devices::dualSenseFamily(pad.picture)) openDualSenseOptions(pad); // Its own: the light, tests, the adapter.
+            else { // Any other: the page of all of them, with the tester.
+                openSettings();
+                SettingsHit hit;
+                hit.category = static_cast<int>(settings_ui::Category::gaming);
+                hit.path.push_back(settings_ui::Page::controllers);
+                hit.id = settings_ui::Id::pad_monitor;
+                settingsJumpTo(std::move(hit));
+                settings_page_exits_ = true; // Back: where this was asked for.
+            }
             if (target) overlay_return_ = target;
             return true;
         }

@@ -424,6 +424,7 @@ public:
     void paint(const std::vector<GameCard>& cards, size_t selected, bool scanning,
                float elapsed, float detail, const ViewContext& context);
     Viewport viewport() const { return viewport_; }
+    Viewport desktopModalViewport() const; // Tryb TV's dialogs over desktop pages: a compact canvas.
     int noticeHit(float x, float y) const { // The toast's button there; -1 none.
         for (size_t i = 0; i < notification_buttons_.size(); ++i)
             if (const auto& r = notification_buttons_[i]; x >= r.left && x < r.right && y >= r.top && y < r.bottom) return static_cast<int>(i);

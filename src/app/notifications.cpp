@@ -247,7 +247,7 @@ void Launcher::notificationsKey(WPARAM key, bool repeated) {
 
 // The drawer as drawn: in the desktop window below its top bar, on its compact canvas.
 notifications_ui::Layout Launcher::notificationsLayout() const {
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const bool desktop = desktop_mode_ && (desktopActive() || desktopSheet());
     const float top = desktop ? desktop_ui::title_h * desktopScale() / view.scale : 0.0f;
     return notifications_ui::Layout::of(view.width, view.height, notification_center_.items.size(), 1.0f, top, desktop);
@@ -260,7 +260,7 @@ void Launcher::notificationsClick(float x, float y) {
         closeNotificationCenter();
         // The window's own buttons above it still work.
         if (desktop_mode_ && y < layout.panel.top) {
-            const float scale = renderer_.viewport().scale / desktopScale();
+            const float scale = dialogViewport().scale / desktopScale();
             const auto hit = desktopHit(x * scale, y * scale);
             if (hit.target == desktop_ui::Target::minimize || hit.target == desktop_ui::Target::maximize || hit.target == desktop_ui::Target::close)
                 desktopActivate(hit);

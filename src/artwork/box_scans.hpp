@@ -37,7 +37,11 @@ Scans lookup(const Game& game, const std::filesystem::path& config_root, const G
 // Already-downloaded scans on disk only (never touches the network).
 Scans cached(const Game& game, const std::filesystem::path& config_root);
 // Saves user-picked or custom-matched box scans for this game and its active/overridden platform.
-bool saveCustom(const Game& game, const Scans& box, const std::filesystem::path& config_root);
+// `whole`: in place of all that was saved before, else only the parts given.
+bool saveCustom(const Game& game, const Scans& box, const std::filesystem::path& config_root, bool whole = false);
+// The player wants none for this game (and platform): scans() and cached() are empty until another is saved.
+bool saveNone(const Game& game, const std::filesystem::path& config_root);
+bool none(const Game& game, const std::filesystem::path& config_root);
 // A whole wrap (back, spine, front in one picture) cut into three PNGs; `spine_share`: the spine's part of its width.
 Scans cut(const std::vector<uint8_t>& wrap, float spine_share);
 }

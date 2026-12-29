@@ -705,7 +705,8 @@ void Renderer::drawDesktopArtwork() {
             const SheetHit hit{Kind::tile, -1, static_cast<int>(i)};
             const bool selected = state->gallery && state->selected == i, applied = (asset.id || asset.current) && asset.id == state->applied_id;
             desktopFill(r, 8, kind == ArtworkKind::logo ? rgb(0.16f, 0.17f, 0.2f) : rgb(0.11f, 0.12f, 0.14f));
-            const bool live = state->videoWallpapers() && context_->artwork_motion_index == i && drawArtworkPreview(asset.id, box(r));
+            if (asset.id == artwork_ui::no_scan_id) desktopGlyph(0xE733, (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, 34, gray(selected ? 0.9f : 0.55f));
+            const bool live = asset.id == artwork_ui::no_scan_id || state->videoWallpapers() && context_->artwork_motion_index == i && drawArtworkPreview(asset.id, box(r));
             if (!live && i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap) {
                 ComPtr<ID2D1RoundedRectangleGeometry> clip;
                 factory_->CreateRoundedRectangleGeometry(corners::rect(box(r), 8, 8), clip.GetAddressOf());

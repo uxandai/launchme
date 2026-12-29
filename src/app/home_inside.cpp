@@ -101,7 +101,7 @@ void Launcher::homeInsideShow(size_t category, size_t tile) {
     categories_[category].selected = tile;
     if (!flixActive() && !metroActive()) category_ = category;
     category_titles_.clear();
-    for (size_t i = 0; i < categories_.size(); ++i) category_titles_.push_back(i ? categories_[i].title : tr(L"Ostatnie"));
+    for (size_t i = 0; i < categories_.size(); ++i) category_titles_.push_back(i ? categories_[i].title : firstRowTitle());
     rebuildCards(true);
     if (flixActive()) {
         for (size_t row = 0; row < flix_rows_.size(); ++row) if (flix_rows_[row].category == category) { flixFocus(row, tile); break; }

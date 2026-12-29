@@ -454,7 +454,7 @@ bool Launcher::pluginPageBack() {
         openPluginShop(); audio_.navigate(); // A plugin's own page, opened from the shop.
         return true;
     }
-    if (shown && storeHubPage() && plugin_page_.dialog) { openStoreHub(0); audio_.navigate(); return true; }
+    if (shown && storeHubPage() && plugin_page_.dialog) { openStoreHub(store_hub::launchers_tab); audio_.navigate(); return true; }
     if (!shown || plugin_page_.back_command.empty()) return false;
     dropPluginCommand();
     closeKeyboard();

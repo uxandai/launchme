@@ -274,7 +274,7 @@ void Launcher::openDetails(const Game& game) {
     if (launcherTile(game)) { // A launcher's details are its card in the Stores: open, uninstall, the download page.
         if (!storeHubTabs()) return;
         const auto id = game.source_id.substr(9); // The game may be a card's, and the Stores replace the cards.
-        store_tab_ = 0; openStores(); openLauncherCard(id);
+        store_tab_ = store_hub::launchers_tab; openStores(); openLauncherCard(id);
         return;
     }
     if (appEntry(game)) { const Game app = game; launchGame(app); return; } // Nothing to read about it: it opens.

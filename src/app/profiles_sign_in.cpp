@@ -253,7 +253,7 @@ void Launcher::signInKey(WPARAM key, bool repeated) {
     const auto toPower = [&] { s.on_power = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); };
     if (key == VK_F11) { if (!repeated && !desktop_mode_) toggleFullscreen(); return; }
     if (key == VK_ESCAPE || (key == VK_BACK && !s.pin)) { if (!repeated) { s.typed.clear(); signInBack(); } return; }
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     if (!s.pin) {
         const int count = static_cast<int>(profiles_.store.people.size());
         const int columns = sign_in::layoutOf(view.width, view.height, signInView()).columns();
@@ -291,7 +291,7 @@ void Launcher::signInPadKey(int key) {
 
 void Launcher::signInClick(float x, float y) {
     auto& s = profiles_.sign_in;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const auto layout = sign_in::layoutOf(view.width, view.height, signInView());
     if (layout.offers_power && layout.power().contains(x, y)) { openPowerMenu(); return; }
     s.on_power = false;
@@ -305,7 +305,7 @@ void Launcher::signInClick(float x, float y) {
 }
 
 int Launcher::signInHit(float x, float y) const {
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const auto layout = sign_in::layoutOf(view.width, view.height, signInView());
     if (layout.offers_power && layout.power().contains(x, y)) return sign_in::power_hit;
     return profiles_.sign_in.pin ? layout.hitKey(x, y) : layout.hitPerson(x, y);
@@ -335,7 +335,7 @@ void Launcher::tickSignIn(float dt, bool& needs_paint) {
     const int count = static_cast<int>(s.backdrops.size());
     const int people_count = static_cast<int>(profiles_.store.people.size());
     if (s.open && people_count > 0) {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         const auto layout = sign_in::layoutOf(view.width, view.height, signInView());
         const bool animate = settings_.screen_transitions && !settings_.less_motion;
         if (static_cast<int>(s.person_focus.size()) != people_count) {

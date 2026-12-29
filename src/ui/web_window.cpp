@@ -25,7 +25,7 @@ using namespace web_window;
 
 namespace {
 constexpr UINT leave_message = WM_APP + 91, address_message = WM_APP + 92;
-constexpr UINT_PTR sample_timer = 1, field_timer = 2;
+constexpr UINT_PTR sample_timer = 1, field_timer = 2, hold_timer = 3;
 constexpr wchar_t runtime_page[] = L"https://developer.microsoft.com/microsoft-edge/webview2/consumer/";
 std::wstring take(LPWSTR value) { std::wstring result = value ? value : L""; CoTaskMemFree(value); return result; }
 }
@@ -144,6 +144,11 @@ void WebWindow::State::configure() {
     controller->add_AcceleratorKeyPressed(Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>([alive](auto*, ICoreWebView2AcceleratorKeyPressedEventArgs* args) -> HRESULT {
         const auto s = alive(); if (!s) return S_OK;
         COREWEBVIEW2_KEY_EVENT_KIND kind{}; UINT key = 0; args->get_KeyEventKind(&kind); args->get_VirtualKey(&key);
+        if (key == VK_ESCAPE && s->discord() && !s->docked() && !s->whole && kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN) { // Its first press is Discord's, the repeats are not.
+            COREWEBVIEW2_PHYSICAL_KEY_STATUS state{}; args->get_PhysicalKeyStatus(&state);
+            if (state.WasKeyDown) args->put_Handled(TRUE); else s->holdEscape(true);
+            return S_OK;
+        }
         if ((kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) && s->shortcut(key)) args->put_Handled(TRUE);
         return S_OK;
     }).Get(), &token);
@@ -355,6 +360,8 @@ void WebWindow::State::leave() {
     leaving = true;
     releaseMouse();
     keys.open = typing_address = false;
+    held_at = 0;
+    KillTimer(window, hold_timer);
     const auto left = options.left;
     if (discord()) {
         hide();
@@ -393,6 +400,21 @@ bool WebWindow::State::shortcut(UINT key) {
     if (control && key == 'D') { act(Button::star); return true; }
     if (alt && (key == VK_LEFT || key == VK_RIGHT)) { act(key == VK_LEFT ? Button::back : Button::forward); return true; }
     return false;
+}
+
+// Let go once the button is full: the game or the launcher under it gets no Esc of this press.
+void WebWindow::State::holdEscape(bool down) {
+    if (down) {
+        if (held_at) return;
+        held_at = GetTickCount64();
+        SetTimer(window, hold_timer, 16, nullptr);
+        return;
+    }
+    const bool full = held() >= 1;
+    held_at = 0;
+    KillTimer(window, hold_timer);
+    repaint();
+    if (full) PostMessageW(window, leave_message, 0, 0);
 }
 
 // ---- The pad --------------------------------------------------------------------------------------------------
@@ -544,6 +566,12 @@ LRESULT CALLBACK WebWindow::State::proc(HWND window, UINT message, WPARAM wp, LP
     }
     case WM_TIMER:
         if (wp == sample_timer) s->sample();
+        else if (wp == hold_timer) {
+#ifndef LAUNCHME_UI_TEST
+            if (!(GetAsyncKeyState(VK_ESCAPE) & 0x8000) || GetForegroundWindow() != window) s->holdEscape(false);
+#endif
+            s->repaint();
+        }
         else if (wp == field_timer) { KillTimer(window, field_timer); s->askField(); }
         return 0;
     case WM_MOUSEMOVE: {
@@ -562,7 +590,10 @@ LRESULT CALLBACK WebWindow::State::proc(HWND window, UINT message, WPARAM wp, LP
         if (const int over = s->hit(x, y); over >= 0) s->act(static_cast<Button>(over));
         return 0;
     }
-    case WM_KEYDOWN: case WM_SYSKEYDOWN: if (s->shortcut(static_cast<UINT>(wp))) return 0; break;
+    case WM_KEYUP: if (wp == VK_ESCAPE && s->held_at) { s->holdEscape(false); return 0; } break;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN:
+        if (wp == VK_ESCAPE && s->discord() && !s->docked() && !s->whole) { if (!(lp & (1LL << 30))) s->holdEscape(true); return 0; } // The page has no focus yet.
+        if (s->shortcut(static_cast<UINT>(wp))) return 0; break;
     case leave_message: case WM_CLOSE: s->leave(); return 0;
     case address_message: if (wp == 0) s->address(true); else if (wp == 1) s->go(); else s->address(false); return 0;
     case WM_DESTROY: s->release(); s->window = nullptr; s->field = nullptr; s->status = Status::closed; return 0;

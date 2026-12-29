@@ -134,7 +134,7 @@ void Launcher::friendsSelectTab(int tab) {
 }
 
 void Launcher::friendsListClick(float left, float x, float y, bool back) {
-    if (back && friends_layout::listBack(left).contains(x, y)) { friendsBack(); return; }
+    if (back && !panelCombined() && friends_layout::listBack(left).contains(x, y)) { friendsBack(); return; }
     if (friendTabs())
         if (const int tab = friends_layout::tabHit(left, static_cast<int>(friend_networks_.size()) + 1, x, y); tab >= 0) { friendsSelectTab(tab); return; }
     if (y < friends_layout::listTop(friendTabs())) return; // Rows scrolled under the header are hidden.
@@ -148,7 +148,7 @@ void Launcher::friendsListClick(float left, float x, float y, bool back) {
 }
 
 bool Launcher::friendsListHit(float left, float x, float y, bool back) const {
-    if (back && friends_layout::listBack(left).contains(x, y)) return true;
+    if (back && !panelCombined() && friends_layout::listBack(left).contains(x, y)) return true;
     if (friendTabs() && friends_layout::tabHit(left, static_cast<int>(friend_networks_.size()) + 1, x, y) >= 0) return true;
     return y >= friends_layout::listTop(friendTabs()) && x < left + friends_layout::drawer_width &&
            friends_layout::hit(friends_.friends, y + static_cast<float>(friends_scroll_), friendTabs()).has_value();

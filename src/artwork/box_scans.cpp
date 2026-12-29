@@ -198,11 +198,25 @@ Scans cut(const std::vector<uint8_t>& wrap, float spine_share) {
     return {part(image->width - side, side), part(0, side), part(side, image->width - 2 * side)};
 }
 
-bool saveCustom(const Game& game, const Scans& box, const std::filesystem::path& config_root) {
+bool none(const Game& game, const std::filesystem::path& config_root) {
+    return !gameKey(game).empty() && file_io::isFile(customFolder(game, config_root) / L"none");
+}
+
+bool saveNone(const Game& game, const std::filesystem::path& config_root) {
+    if (gameKey(game).empty()) return false;
+    const auto dir = customFolder(game, config_root);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    return atomic_file::write(dir / L"none", "1");
+}
+
+bool saveCustom(const Game& game, const Scans& box, const std::filesystem::path& config_root, bool whole) {
     if (gameKey(game).empty() || !box.any()) return false;
     const auto dir = customFolder(game, config_root);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
+    if (whole || none(game, config_root)) // Another edition's back does not stay behind a new front.
+        for (const auto* name : {L"front.img", L"back.img", L"spine.img", L"medium.img"}) std::filesystem::remove(dir / name, ec);
     bool ok = false;
     const auto save = [&](const wchar_t* name, const std::vector<uint8_t>& bytes) {
         if (bytes.empty()) return;
@@ -212,6 +226,7 @@ bool saveCustom(const Game& game, const Scans& box, const std::filesystem::path&
     save(L"back.img", box.back);
     save(L"spine.img", box.spine);
     save(L"medium.img", box.medium);
+    if (ok) std::filesystem::remove(dir / L"none", ec);
     return ok;
 }
 
@@ -229,6 +244,7 @@ static Scans wrapParts(const artwork_sources::Wrap& wrap) {
 }
 
 Scans cached(const Game& game, const std::filesystem::path& config_root) {
+    if (none(game, config_root)) return {};
     if (auto custom = readCustom(game, config_root); custom.any()) return custom;
     Scans out;
     if (const auto names = find(game, config_root)) {
@@ -274,6 +290,7 @@ Scans lookup(const Game& game, const std::filesystem::path& config_root, const G
 }
 
 Scans scans(const Game& game, const std::filesystem::path& config_root, const Get& get) {
+    if (none(game, config_root)) return {};
     if (auto custom = readCustom(game, config_root); custom.any()) return custom;
     return lookup(game, config_root, get);
 }

@@ -874,7 +874,7 @@ void Launcher::openDownloadSource(const Game& game, const downloads_ui::Row& row
     }
     audio_.context();
     if (game.source_id.starts_with("recomp:")) { openRecomp(game.source_id.substr(7)); return; }
-    if (romm_ui::idOf(game.source_id)) { openStores(); openStoreTab(store_hub::tab_count); return; }
+    if (romm_ui::idOf(game.source_id)) { openStores(); openStoreTab(store_hub::romm_tab); return; }
     if (unqueueInstall(game)) return; // A queued game leaves the queue.
     switch (game.source) {
     case GameSource::steam:

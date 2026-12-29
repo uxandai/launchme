@@ -679,10 +679,12 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
         const auto head = look.spine_head_always ? std::optional<D2D1_COLOR_F>(look.spine_head) :
                           !console.empty() ? std::optional<D2D1_COLOR_F>(render_detail::platformColor(console)) :
                                              std::nullopt;
-        if (auto* label = shelfSpine(game.name, platform, head, look.spine_ink, look.head_ink)) {
-            const auto size = label->GetSize();
-            target_->DrawBitmap(label, D2D1::RectF(0, 0, w, h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1::RectF(0, 0, size.width, size.height));
-        }
+        // Printed at this edge's own size. A box rests with its spine turned well away: letters of their true width would
+        // look drawn out from top to bottom there, so they are narrowed about as much as the turn narrows the edge.
+        const auto edge = D2D1::SizeU(static_cast<UINT32>(w), static_cast<UINT32>(h));
+        const float narrow = std::clamp(0.4f * w / std::max(1.0f, h * depth_of_height), 0.3f, 1.0f); // `w` has a least size.
+        if (auto* label = shelfSpine(game.name, platform, head, look.spine_ink, look.head_ink, edge, narrow))
+            target_->DrawBitmap(label, D2D1::RectF(0, 0, w, h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1::RectF(0, 0, w, h));
     });
     }
     if (mix >= 1.f) { faces.old_front.Reset(); faces.old_back.Reset(); faces.old_spine.Reset(); }
@@ -932,7 +934,9 @@ void Renderer::drawFocusedBox(const GameCard& card, float fade, bool medium, con
         target_->FillRectangle(D2D1::RectF(cx - reach * 1.25f, middle - reach, cx + reach * 1.25f, middle + reach), shelf_glow_.Get());
     }
     const bool behind = game_case::bareDisc(kind);
-    if (medium && behind) drawBoxMedium(card, shape.kind, front, state, fade, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
+    const float beside = fade * smoothFade(state.medium);
+    medium &= beside > 0.001f;
+    if (medium && behind) drawBoxMedium(card, shape.kind, front, state, beside, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
     drawBoxInRound(card, shape, front, state.shownYaw(), state.shownPitch(), fade);
-    if (medium && !behind) drawBoxMedium(card, kind, front, state, fade, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
+    if (medium && !behind) drawBoxMedium(card, kind, front, state, beside, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
 }

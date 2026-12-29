@@ -72,7 +72,7 @@ void Launcher::themeBuildOptions() {
             if (before.id == o.id && before.kind == o.kind) { o.on_shown = before.on_shown; o.level_shown = before.level_shown; break; }
     }
     {
-        const auto view = renderer_.viewport();
+        const auto view = dialogViewport();
         const theme_ui::Layout layout{view.width, view.height};
         for (auto& o : options) {
             o.strip_shown = layout.stripTarget(o);
@@ -90,7 +90,7 @@ void Launcher::themeBuildOptions() {
 
 void Launcher::themeEnsureVisible() {
     auto& state = theme_;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const theme_ui::Layout layout{view.width, view.height};
     if (state.current() == theme_ui::Tab::looks) { // The focused row of Wyglądy.
         const float top = layout.lookTop(state.item, state.builtins), bottom = top + (state.item < theme_ui::State::first_saved ? layout.row_h : layout.look_h) + layout.bottom_pad, room = layout.list().bottom - layout.list().top;
@@ -563,7 +563,7 @@ void Launcher::themeStudioWheel(float amount) {
     auto& state = theme_;
     if (!state.open) return;
     themeTouch();
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const theme_ui::Layout layout{view.width, view.height};
     state.scroll = std::clamp(state.scroll + amount, 0.0f, layout.scrollLimit(state));
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -573,7 +573,7 @@ void Launcher::themeStudioWheel(float amount) {
 void Launcher::themeStudioClick(float x, float y) {
     auto& state = theme_;
     themeTouch();
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const theme_ui::Layout layout{view.width, view.height};
     const auto hit = layout.hit(state, x, y);
     state.pressed = hit;
@@ -621,7 +621,7 @@ void Launcher::themeStudioDrag(float x, float y) {
     auto& state = theme_;
     if (!state.open || !state.dragging) return;
     themeTouch();
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const theme_ui::Layout layout{view.width, view.height};
     if (state.row < 0 || state.row >= static_cast<int>(state.options.size())) return;
     const auto track = layout.track(layout.option(state.options, state.row, state.scroll));
@@ -635,7 +635,7 @@ void Launcher::themeStudioHover(float x, float y) {
     auto& state = theme_;
     if (!state.open) return;
     themeTouch();
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const theme_ui::Layout layout{view.width, view.height};
     const auto hit = layout.hit(state, x, y);
     if (hit == state.hover) return;
@@ -645,7 +645,7 @@ void Launcher::themeStudioHover(float x, float y) {
 
 bool Launcher::themeStudioHot(float x, float y) const {
     if (!theme_.open) return false;
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const theme_ui::Layout layout{view.width, view.height};
     const auto hit = layout.hit(theme_, x, y);
     return hit.kind != theme_ui::Hit::none && hit.kind != theme_ui::Hit::option && hit.kind != theme_ui::Hit::name_field;
@@ -693,7 +693,7 @@ bool Launcher::themeAnimate(float dt) {
     glide(state.panel_shown, panel || (overlay && settings_.panel_combined) ? 1.0f : 0.0f, ui_motion::reduced ? 1.0f : k * 0.8f);
     glide(state.tab_pos, static_cast<float>(state.tab), k);
     glide(state.shown_scroll, state.scroll, k);
-    const auto view = renderer_.viewport();
+    const auto view = dialogViewport();
     const theme_ui::Layout layout{view.width, view.height};
     for (auto& o : state.options) {
         if (layout.strip(o)) glide(o.strip_shown, layout.stripTarget(o), k);

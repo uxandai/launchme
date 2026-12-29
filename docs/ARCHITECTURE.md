@@ -163,6 +163,8 @@ Before writing a small helper, use the shared one:
 - `cmake/Sources.cmake` lists the launcher's sources once. `CMakeLists.txt` builds `launchme_core`
   (everything outside `src/app` and `src/ui`), `launchme` and `launcher_ui_tests` (the same app
   sources compiled with `LAUNCHME_UI_TEST`) and every test executable.
+  The core is compiled once, without that define: what it must do differently in a test is a run-time
+  switch, such as `test_silence::on`, with which every test program plays nothing aloud.
 - Linux: `cmake/Linux.cmake` lists the core sources ported so far (a new `src/net`, `src/library` or
   `src/platform` file goes there too), `cmake/LinuxApp.cmake` builds the app on `src/linux`, and
   `cmake/linux/*.cmake` add the Wine, store and browser parts.

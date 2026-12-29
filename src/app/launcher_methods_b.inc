@@ -1379,6 +1379,8 @@ private:
     void showcaseContext(ViewContext& context) const;
     int showcaseDate(const Game& game) const;            // yyyymmdd; 0: not known.
     void showcaseSort(std::vector<Game>& games) const;   // By it; the home's own tiles stay in their places.
+    bool showcaseByDate() const;
+    std::wstring firstRowTitle() const;                                 // "Ostatnie" in the lists of rows; by date, as the row itself.
     void showcaseOrderRows(bool learn = true);                          // Every row, once they are built.
     // Its consoles in 3D: src/app/console_pack.cpp.
     bool consolePackPresent() const;

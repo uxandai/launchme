@@ -135,6 +135,7 @@
     std::shared_ptr<std::atomic_bool> alive_ = std::make_shared<std::atomic_bool>(true);
     std::shared_ptr<std::atomic_uint32_t> friends_token_ = std::make_shared<std::atomic_uint32_t>(0);
     std::function<std::vector<uint8_t>(const FriendInfo&)> fetch_friend_avatar_; // Tests: no network.
+    std::function<std::vector<uint8_t>(const std::wstring&)> fetch_discord_picture_; // Tests: without it none is asked for.
     std::function<std::string(uint64_t)> fetch_friend_profile_; // Tests: a profile's ?xml=1 page without the network.
     // The public profiles' presence read for Aurelia's silent roster, kept two minutes: opening the friends
     // again asks Steam only for the friends not read lately (the workers share it, hence the lock).

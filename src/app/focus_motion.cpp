@@ -114,14 +114,15 @@ void Launcher::animateMenuFocus(float dt, bool& needs_paint) {
         } else if (friends_tabs_focus_ && friendTabs()) {
             const auto t = friends_layout::tab(0, friendTab(), static_cast<int>(friend_networks_.size()) + 1);
             glideBox(drawer_glide_, true, 1, t.left + 3, t.top + 3, t.right - 3, t.bottom - 3);
-        } else if (friendsDocked() && (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size())) {
-            drawer_glide_.valid = false; // The desktop page has no Back to land on.
+        } else if ((friendsDocked() || panelCombined()) && (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size())) {
+            drawer_glide_.valid = false; // The desktop page and the side panel have no Back to land on.
         } else if (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size()) {
             const auto back = listBack(0, friendsDocked());
             glideBox(drawer_glide_, true, 1, back.left, back.top, back.right, back.bottom);
         } else {
             const float top = rowTop(friends_.friends, friends_cursor_, friendTabs()) - friends_scroll_glide_.value;
-            glideBox(drawer_glide_, true, 1, 18, top + row_padding, drawer_width - 17, top + row_height - row_padding);
+            const float side = panelCombined() ? drawer_page::margin : 18;
+            glideBox(drawer_glide_, true, 1, side, top + row_padding, drawer_width - (panelCombined() ? side : 17), top + row_height - row_padding);
         }
         if (panelCombined()) { // The side panel's rail: the mark of the open section.
             const auto items = panelItems();

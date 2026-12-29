@@ -98,9 +98,10 @@ int LauncherUiTest::switchTab(HWND window) {
 
     // The tab: its list, the pictures that come after it, and the player's own folder.
     app.recompState().games.clear(); app.recompState().root = root / "installed"; app.recompState().switch_folder = root / "gry";
+    app.store_tab_ = store_hub::launchers_tab; // Promocje would ask the shops.
     app.openStores();
-    if (app.storeTabCount() != store_hub::tab_count || app.storeTabOf(store_hub::switch_id) != 3) return 13001; // With the plugins' tab last.
-    app.switchStoreTab(3);
+    if (app.storeTabCount() != store_hub::tab_count || app.storeTabOf(store_hub::switch_id) != store_hub::switch_tab) return 13001;
+    app.openStoreTab(store_hub::switch_tab);
     if (app.plugin_page_.plugin != store_hub::switch_id || !app.plugin_page_.tiled) return 13002;
     auto& nx = app.recomps_.nx;
     if (!pumpFor([&] { return nx.catalog && !nx.loading && !nx.art_loading && nx.scanned && pictures(); })) return 13003;
@@ -150,7 +151,7 @@ int LauncherUiTest::switchTab(HWND window) {
     // The same in the desktop window.
     app.back();
     app.desktop_mode_ = true; app.buildDesktopSidebar();
-    app.openStores(); app.switchStoreTab(3);
+    app.openStores(); app.openStoreTab(store_hub::switch_tab);
     if (!pumpFor([&] { return !nx.loading && pictures(); }) || !capture(L"stores-switch-desktop.png")) return 13023;
     app.openRecomp(id);
     if (!pumpFor([&] { return app.recomps_.picture_pending.empty(); }) || !capture(L"stores-switch-game-desktop.png")) return 13024;

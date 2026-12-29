@@ -678,6 +678,8 @@ private:
     uint64_t next_hud_at_ = 0;
     std::wstring hud_signature_;
     int dashboardTileCount() const;
+    // What the dialogs, the on-screen keyboard and the toasts are drawn on, for their hit tests: over a desktop page a canvas of their own.
+    Viewport dialogViewport() const { return desktop_mode_ && (desktopActive() || desktopSheet()) ? renderer_.desktopModalViewport() : renderer_.viewport(); }
     Viewport drawerViewport() const { return gameOverlayOpen() && game_overlay_ ? game_overlay_->renderer().viewport() : renderer_.viewport(); }
     void invalidateGameOverlay() { if (gameOverlayOpen() && game_overlay_) game_overlay_->invalidate(); }
     std::unique_ptr<OverlayWindow> game_overlay_;

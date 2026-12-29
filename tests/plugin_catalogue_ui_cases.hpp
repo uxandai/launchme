@@ -88,7 +88,7 @@ int LauncherUiTest::pluginCatalogue(HWND window) {
         R"(","thumbnail":"thumbnail.jpg","name":"HowLongToBeat","description":"Czas głównej fabuły i porównanie z Twoim czasem gry w Szczegółach oraz widżecie aktywnej gry."})");
     shipped.zip = "howlongtobeat.zip"; shipped.thumbnail = "howlongtobeat.jpg"; // What store_hub_image_ above is asked for.
     app.plugins_.shipped = {shipped};
-    app.openStores(); app.openStoreTab(store_hub::plugins_tab);
+    app.store_tab_ = store_hub::plugins_tab; app.openStores();
     if (!pumpFor([&] { return app.plugin_catalogue_.read; }) || !shop() || !app.storeTabsShown() || app.storeTabIndex() != store_hub::plugins_tab) return 23004;
     if (tile("test.translations") < 0 || tile("launchme.howlongtobeat") < 0 || tile("test.other") < tile("test.newer") || app.plugin_page_.rows[static_cast<size_t>(tile("test.newer"))].badge != tr(L"Wymaga nowszego Launchme")) return 23005;
     pumpFor([&] { return app.recomps_.picture_pending.empty(); });
