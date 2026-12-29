@@ -5,7 +5,7 @@
 
 OverlayWindow::~OverlayWindow() = default;
 LRESULT CALLBACK OverlayWindow::proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) { return DefWindowProcW(window, message, wparam, lparam); }
-bool OverlayWindow::create(bool, Dispatch) { return false; }
+bool OverlayWindow::create(bool, Dispatch, bool) { return false; }
 bool OverlayWindow::show(const RECT&, bool, const Activate&) { return false; }
 void OverlayWindow::hide() {}
 void OverlayWindow::appearance(const AppSettings&) {}

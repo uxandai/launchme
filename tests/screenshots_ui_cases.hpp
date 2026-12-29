@@ -235,7 +235,10 @@ int LauncherUiTest::screenshots(HWND window) {
     app.screenshotsAccept();
     if (app.screenshots_.ui.visible.size() != 2) return 8815;
 
-    // 5. Open lightbox viewer: test pad/keyboard focus on Otwórz folder (0), Usuń (1), Zamknij (2).
+    // 5. Open lightbox viewer: test pad/keyboard focus on Otwórz folder (0), Usuń (1), Zamknij (2). Steam is a stand-in.
+    std::vector<steam_screenshot::Request> to_steam;
+    std::atomic<int> steam_answer = static_cast<int>(steam_screenshot::Result::no_steam);
+    app.screenshots_.steam_fn = [&](const steam_screenshot::Request& request) { to_steam.push_back(request); return static_cast<steam_screenshot::Result>(steam_answer.load()); };
     app.screenshotsAccept();
     if (!app.screenshots_.ui.viewer_open || app.screenshots_.ui.viewer_focus != -1) return 8816;
     app.screenshotsKey(VK_UP);
@@ -248,6 +251,32 @@ int LauncherUiTest::screenshots(HWND window) {
     if (app.screenshots_.ui.viewer_focus != 1) return 8841; // Back on Usuń
     pump(60);
     if (!capturePng(L"screenshots-tv-lightbox.png")) return 8817;
+    { // Dodaj do Steam, left of the folder: refused at first, then taken; after that it shows Steam's own.
+        using Steam = screenshots_ui::State::Steam;
+        auto& ui = app.screenshots_.ui;
+        const auto* shown = ui.entryAt(ui.viewer_index);
+        app.screenshotsKey(VK_LEFT); app.screenshotsKey(VK_LEFT);
+        if (ui.viewer_focus != 3 || !shown || ui.steam_app != shown->app_id || ui.steam != Steam::offered) return 28237;
+        const auto idle = [&] { return app.screenshots_.steam_adding.empty(); };
+        app.screenshotsAccept();
+        if (ui.steam != Steam::adding) return 28238;
+        app.screenshotsAccept(); // Only once at a time.
+        if (!waitUntil(idle) || ui.steam != Steam::offered || to_steam.size() != 1 || to_steam[0].app != ui.steam_app || to_steam[0].width != 1280 ||
+            to_steam[0].file != shown->path || app.notifications_.empty() || app.notifications_.back().kind != NotificationKind::error) return 28239;
+        steam_answer = 0;
+        app.screenshotsAccept();
+        if (!waitUntil(idle) || ui.steam != Steam::added || to_steam.size() != 2) return 28240;
+        if (!capturePng(L"screenshots-tv-steam.png")) return 28241;
+        app.screenshotsAccept();
+        if (to_steam.size() != 2 || app.screenshots_.steam_adding.size()) return 28242;
+        app.notifications_.clear();
+        app.screenshotsKey(VK_NEXT); // The next picture is offered anew, the focus stays on the button.
+        if (ui.viewer_focus != 3 || ui.steam != Steam::offered) return 28243;
+        app.screenshotsKey(VK_PRIOR);
+        if (ui.steam != Steam::added) return 28244;
+        app.screenshotsKey(VK_RIGHT); app.screenshotsKey(VK_RIGHT);
+        if (ui.viewer_focus != 1) return 28245;
+    }
 
     // 6. Activate focused Usuń button -> animated delete confirmation modal (stacked pills).
     app.screenshots_.remove_fn = [&](const screenshots::Entry& entry, const std::filesystem::path& folder) {
@@ -372,6 +401,15 @@ int LauncherUiTest::screenshots(HWND window) {
     if (!app.screenshots_.ui.viewer_open) return 8854;
     app.screenshotsKey(VK_UP);
     if (app.screenshots_.ui.viewer_focus != 0 || !capturePng(L"screenshots-desktop-viewer.png")) return 8855;
+    if (app.screenshots_.ui.steam_app) return 28246; // The launcher's own picture is no game's.
+    app.screenshotsKey(VK_NEXT);
+    app.screenshotsKey(VK_LEFT);
+    if (app.screenshots_.ui.viewer_focus != 3 || !capturePng(L"screenshots-desktop-steam.png")) return 28247;
+    app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::action, -16});
+    if (app.screenshots_.steam_adding.empty() && app.screenshots_.ui.steam != screenshots_ui::State::Steam::added) return 28248;
+    if (!waitUntil([&] { return app.screenshots_.steam_adding.empty(); })) return 28249;
+    app.screenshotsKey(VK_PRIOR); // Back on the launcher's own: the focus goes to the folder.
+    if (app.screenshots_.ui.viewer_focus != 0) return 28250;
     app.screenshotsKey(VK_RIGHT);
     app.screenshotsAccept();
     if (!app.screenshots_.ui.confirm_delete || !capturePng(L"screenshots-desktop-delete.png")) return 8856;

@@ -3,6 +3,7 @@
 #include "../ui/screenshots_view.hpp"
 #include "../platform/clip_recorder.hpp"
 #include "../platform/screen_capture.hpp"
+#include "../platform/steam_screenshot_add.hpp"
 #include "../platform/video_player.hpp"
 
 #include <atomic>
@@ -43,6 +44,9 @@ struct ScreenshotsState {
     // Injectable backends for unit/UI tests (empty = real OS backends).
     std::function<screen_capture::Result(const screen_capture::Request&)> capture_fn;
     std::function<bool(const screenshots::Entry&, const std::filesystem::path&)> remove_fn;
+    std::function<steam_screenshot::Result(const steam_screenshot::Request&)> steam_fn;
+    std::unordered_set<std::string> steam_added; // Entry ids given to Steam since the start.
+    std::string steam_adding;                    // The one on its way.
     std::function<std::filesystem::path()> minecraft_fn = screenshots::minecraftFolder;
 };
 

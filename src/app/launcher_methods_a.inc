@@ -796,6 +796,9 @@ private:
     void screenshotsArtLost();
     void syncScreenshotGroupCovers();
     void requestScreenshotFull();
+    void screenshotSteamState();
+    void screenshotToSteam(); // "Dodaj do Steam", then "Pokaż w Steamie".
+    void screenshotsStep(int step);
     bool tickScreenshotClip(); // True while it plays.
     void stopScreenshotClip();
     bool screenshotClipToggle(); // Plays on, or holds the picture.

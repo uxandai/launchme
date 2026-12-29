@@ -1,5 +1,6 @@
 #include "../src/library/screenshots.hpp"
 #include "../src/library/steam_accounts.hpp"
+#include "../src/platform/steam_screenshot_add.hpp"
 #include "../src/platform/user_config.hpp"
 #include "../src/store/steam_screenshots.hpp"
 
@@ -233,6 +234,24 @@ int main() {
         loaded.screenshot_custom_pad != 0x0600 || !loaded.screenshot_custom_pad_lt) {
         std::cerr << "checkpoint 22\n";
         return 22;
+    }
+
+    { // What the helper that hands a picture to Steam is told, and the picture's size from its header. Steam is never asked here.
+        const auto file = std::filesystem::temp_directory_path() / L"Zażółć 1.PNG";
+        const steam_screenshot::Request asked{1245620, 3840, 2160, file};
+        const auto line = steam_screenshot::arguments(asked);
+        const auto back = steam_screenshot::parse(line);
+        if (back.app != asked.app || back.width != asked.width || back.height != asked.height || back.file != file) { std::cerr << "checkpoint 23\n"; return 23; }
+        auto bad = [&](size_t at, const wchar_t* value) { auto other = line; other[at] = value; return steam_screenshot::parse(other).file.empty(); };
+        if (!bad(0, L"--other") || !bad(1, L"0") || !bad(1, L"4294967295") || !bad(1, L"12x") || !bad(2, L"0") || !bad(4, L"shot.png") ||
+            !steam_screenshot::parse({}).file.empty() || steam_screenshot::accepts(L"clip.mp4") || steam_screenshot::accepts(L"shot.webp")) {
+            std::cerr << "checkpoint 24\n"; return 24;
+        }
+        const std::vector<uint8_t> png{0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0x0f, 0, 0, 0, 0x08, 0x70};
+        const std::vector<uint8_t> jpeg{0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc0, 0, 17, 8, 0x04, 0x38, 0x07, 0x80, 3};
+        const auto size = [](const std::vector<uint8_t>& bytes) { return steam_screenshot::pictureSize(bytes); };
+        if (size(png) != std::pair{3840u, 2160u} || size(jpeg) != std::pair{1920u, 1080u} || size({}) != std::pair{0u, 0u} ||
+            size({0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0}) != std::pair{0u, 0u}) { std::cerr << "checkpoint 25\n"; return 25; }
     }
 
     std::cout << "Screenshot gallery scanner, VDF parser, sorting, deletion and settings tests passed\n";

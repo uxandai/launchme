@@ -19,6 +19,10 @@ std::wstring sourceName(const screenshots::Entry& entry) {
     using screenshots::Source;
     return entry.source == Source::steam ? L"Steam" : entry.source == Source::folder ? std::wstring(tr(L"Folder")) : L"Launchme";
 }
+std::wstring steamLabel(const screenshots_ui::State& state) {
+    using Steam = screenshots_ui::State::Steam;
+    return state.steam == Steam::added ? tr(L"Pokaż w Steamie") : state.steam == Steam::adding ? tr(L"Dodawanie…") : tr(L"Dodaj do Steam");
+}
 } // namespace
 
 void Renderer::setScreenshotThumbnail(size_t index, ImageBytes pixels) {
@@ -558,6 +562,13 @@ void Renderer::drawScreenshots() {
             }
 
             // Top-right action bar: Otwórz folder, Usuń, Zamknij (✕) — native drawButton pills with pad/keyboard focus!
+            if (state->steam_app) {
+                const auto steam_btn = layout.viewerSteam();
+                const bool focused = !state->confirm_delete && state->viewer_focus == 3;
+                const auto ink = drawButton(box(steam_btn), focused ? 1.0f : 0.0f, va, false, state->hover_viewer == 5);
+                textLine(steamLabel(*state), steam_btn.left + 12, (steam_btn.top + steam_btn.bottom) * 0.5f,
+                         steam_btn.right - steam_btn.left - 24, button_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
             {
                 const auto folder_btn = layout.viewerFolder();
                 const bool focused = !state->confirm_delete && state->viewer_focus == 0;
@@ -980,10 +991,18 @@ void Renderer::drawDesktopScreenshots() {
             const float fld_w = std::max(114.0f, textAdvance(tr(L"Folder"), desktop_button_font_.Get()) + 66);
             const Rect del_b{p.right - 16 - del_w, bar.top + 16, p.right - 16, bar.top + 48};
             const Rect fld_b{del_b.left - 10 - fld_w, bar.top + 16, del_b.left - 10, bar.top + 48};
-            const float words = fld_b.left - 20 - (p.left + 20);
+            const auto steam = steamLabel(*state);
+            const float stm_w = textAdvance(steam, desktop_button_font_.Get()) + 40;
+            const Rect stm_b{fld_b.left - 10 - stm_w, bar.top + 16, fld_b.left - 10, bar.top + 48};
+            const float words = (state->steam_app ? stm_b.left : fld_b.left) - 20 - (p.left + 20);
             textLine(entry->game_name, p.left + 20, bar.top + 22, words, desktop_strong_font_.Get(), palette::text(vt));
             textLine(meta, p.left + 20, bar.top + 44, words, desktop_small_font_.Get(), palette::muted(vt));
 
+            if (state->steam_app) {
+                desktopButton(stm_b, 1, hover({Kind::action, -16}), view.pressed == SheetHit{Kind::action, -16}, state->steam != screenshots_ui::State::Steam::adding, 0, steam);
+                if (state->viewer_focus == 3) desktopFocusRing(stm_b, 8);
+                if (state->viewer_open) desktopHot({Kind::action, -16}, stm_b);
+            }
             desktopButton(fld_b, 1, hover({Kind::action, -14}), view.pressed == SheetHit{Kind::action, -14}, true, glyph::folder, tr(L"Folder"));
             if (state->viewer_focus == 0) desktopFocusRing(fld_b, 8);
             if (state->viewer_open) desktopHot({Kind::action, -14}, fld_b);

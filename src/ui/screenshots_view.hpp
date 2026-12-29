@@ -43,7 +43,9 @@ struct State {
     // Fullscreen lightbox viewer.
     bool viewer_open = false;
     int viewer_index = 0;
-    int viewer_focus = -1;     // -1 = image browsing (Left/Right), 0 = Otwórz folder, 1 = Usuń, 2 = Zamknij.
+    int viewer_focus = -1;     // -1 = image browsing (Left/Right), 0 = Otwórz folder, 1 = Usuń, 2 = Zamknij, 3 = Dodaj do Steam (left of them).
+    uint32_t steam_app = 0;    // The Steam game of the picture in the viewer, when it can be added to Steam's; else 0.
+    enum class Steam { offered, adding, added } steam = Steam::offered;
     float viewer_progress = 0; // 0..1 animated open/close.
 
     // Delete confirmation dialog (stacked pill modal matching drawExitPrompt).
@@ -57,7 +59,7 @@ struct State {
     int hover_tile = -1;
     int hover_action = -100; // -2 = back, 0 = filter button, -10 - n = the n-th of pictures or clips.
     int hover_dropdown = -1;
-    int hover_viewer = -1;   // 0 = folder, 1 = delete, 2 = close, 3 = prev, 4 = next.
+    int hover_viewer = -1;   // 0 = folder, 1 = delete, 2 = close, 3 = prev, 4 = next, 5 = Steam.
     int hover_confirm = -1;  // 0 = Usuń, 1 = Anuluj.
 
     const screenshots::Entry* entryAt(int visible_index) const {
@@ -66,6 +68,13 @@ struct State {
         return idx < all.size() ? &all[idx] : nullptr;
     }
     const screenshots::Entry* selected() const { return entryAt(viewer_open ? viewer_index : focus); }
+
+    // The viewer's buttons from the left: Steam's (when offered), Folder, Usuń, Zamknij.
+    int viewerNeighbour(int step) const {
+        const int first = steam_app ? -1 : 0, at = viewer_focus == 3 ? -1 : viewer_focus;
+        const int next = std::clamp(at + step, first, 2);
+        return next < 0 ? 3 : next;
+    }
 
     int dropdownCount() const { return 1 + static_cast<int>(groups.size()); }
 
@@ -277,6 +286,8 @@ struct Layout {
     Rect viewerClose() const { return {width - margin - 44, 30, width - margin, 74}; }
     Rect viewerDelete() const { return {width - margin - 44 - 12 - 118, 30, width - margin - 44 - 12, 74}; }
     Rect viewerFolder() const { return {width - margin - 44 - 12 - 118 - 12 - 178, 30, width - margin - 44 - 12 - 118 - 12, 74}; }
+
+    Rect viewerSteam() const { const auto folder = viewerFolder(); return {folder.left - 12 - 200, folder.top, folder.left - 12, folder.bottom}; }
 
     // Delete confirmation modal matching exit_prompt::Layout (stacked 56px pills inside 22px glass panel).
     static constexpr float confirm_button_h = 56.0f;

@@ -648,6 +648,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/lossless_profiles.cpp
     src/platform/lossless_engine.cpp
     src/platform/lossless_host.cpp
+    src/platform/steam_screenshot_add.cpp
     src/platform/overlay_keys.cpp
     src/platform/layered_surface.cpp
     src/platform/process_freeze.cpp

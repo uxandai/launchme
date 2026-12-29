@@ -189,6 +189,7 @@ set(LAUNCHME_CORE_SOURCES
     src/platform/lossless_profiles.cpp
     src/platform/lossless_engine.cpp
     src/platform/lossless_host.cpp
+    src/platform/steam_screenshot_add.cpp
     src/platform/overlay_keys.cpp
     src/platform/game_hud.cpp
     src/platform/protected_file.cpp

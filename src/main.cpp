@@ -8,6 +8,7 @@
 #include "platform/app_identity.hpp"
 #include "platform/profile_transfer.hpp"
 #include "platform/lossless_host.hpp"
+#include "platform/steam_screenshot_add.hpp"
 #include "platform/profiles.hpp"
 #include "platform/unix_time.hpp"
 #include "platform/text_encoding.hpp"
@@ -688,6 +689,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
         }
         // The process Lossless Scaling's library runs in: nothing of the launcher is there.
         if (argument_count == 2 && std::wstring_view(arguments[1]) == lossless_scaling::host_argument) { LocalFree(arguments); return lossless_scaling::runHost(); }
+        // The one that hands Steam a screenshot as the game's.
+        if (argument_count > 1 && std::wstring_view(arguments[1]) == steam_screenshot::host_argument) {
+            const std::vector<std::wstring> asked(arguments + 1, arguments + argument_count);
+            LocalFree(arguments);
+            return steam_screenshot::runHost(asked);
+        }
         for (int i = 1; i < argument_count; ++i) {
             if (std::wstring_view(arguments[i]).starts_with(L"--jump=")) jump = arguments[i] + 7;
             else if (std::wstring_view(arguments[i]).starts_with(L"--after-update=")) updated_from = static_cast<DWORD>(_wtoi(arguments[i] + 15));

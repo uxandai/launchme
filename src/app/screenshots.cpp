@@ -638,6 +638,7 @@ void Launcher::requestScreenshotFull() {
     if (!screenshotsOpen() || !screenshots_.ui.viewer_open) return;
     const auto* entry = screenshots_.ui.entryAt(screenshots_.ui.viewer_index);
     if (!entry) return;
+    screenshotSteamState();
     if (screenshots_.full_loaded_id == entry->id) return;
     screenshots_.full_loaded_id = entry->id;
     renderer_.clearScreenshotFull();
@@ -790,6 +791,65 @@ void Launcher::deleteSelectedScreenshot() {
         });
     });
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// Whether the picture in the viewer can go to Steam's own, and whether it went.
+void Launcher::screenshotSteamState() {
+    auto& ui = screenshots_.ui;
+    using Steam = screenshots_ui::State::Steam;
+    ui.steam_app = 0;
+    ui.steam = Steam::offered;
+    const auto* entry = ui.viewer_open ? ui.entryAt(ui.viewer_index) : nullptr;
+    if (entry && !entry->video && entry->source != screenshots::Source::steam && !entry->game_key.empty() && steam_screenshot::accepts(entry->path) &&
+        (screenshots_.steam_fn || steam_screenshot::supported())) {
+        const auto game = shotGame(entry->game_key);
+        if (game.source == GameSource::steam && game.app_id && game.app_id < 0x80000000u) ui.steam_app = game.app_id;
+        if (screenshots_.steam_added.contains(entry->id)) ui.steam = Steam::added;
+        else if (screenshots_.steam_adding == entry->id) ui.steam = Steam::adding;
+    }
+    if (!ui.steam_app && ui.viewer_focus == 3) ui.viewer_focus = 0;
+}
+
+void Launcher::screenshotToSteam() {
+    using Result = steam_screenshot::Result;
+    auto& shots = screenshots_;
+    const auto* entry = shots.ui.viewer_open ? shots.ui.entryAt(shots.ui.viewer_index) : nullptr;
+    if (!entry || !shots.ui.steam_app || !shots.steam_adding.empty()) return;
+    if (shots.ui.steam == screenshots_ui::State::Steam::added) { // There it is shared, with its own choice of who sees it.
+        execute_(hwnd_, {L"steam://open/screenshots/" + std::to_wstring(shots.ui.steam_app), {}, {}, ActionKind::open_client});
+        return;
+    }
+    shots.steam_adding = entry->id;
+    steam_screenshot::Request request{shots.ui.steam_app, entry->width, entry->height, entry->path};
+    const bool started = runOnWorker([request, add = shots.steam_fn ? shots.steam_fn : steam_screenshot::add] { return add(request); },
+        [id = entry->id, name = entry->game_name](Launcher& app, std::optional<Result> result) {
+            app.screenshots_.steam_adding.clear();
+            const auto got = result.value_or(Result::failed);
+            if (got == Result::added) {
+                app.screenshots_.steam_added.insert(id);
+                app.audio_.context();
+                app.showNotification(NotificationKind::launch, tr(L"Dodano do Steam"), tr(L"Wyślesz go ze Steama: Widok → Zrzuty ekranu."));
+            } else {
+                app.showNotification(NotificationKind::error, tr(L"Nie udało się dodać zrzutu do Steam"),
+                    got == Result::no_steam ? std::wstring(tr(L"Uruchom Steam. Jeśli działa jako administrator, Launchme też musi.")) :
+                    got == Result::not_owned ? std::wstring(tr(L"Zalogowane konto Steam nie ma tej gry.")) :
+                    got == Result::refused ? std::wstring(tr(L"Steam nie przyjął tego pliku.")) : name);
+            }
+            app.screenshotSteamState();
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+    if (!started) shots.steam_adding.clear();
+    screenshotSteamState();
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// The viewer's picture before or after, whichever button has the focus.
+void Launcher::screenshotsStep(int step) {
+    auto& ui = screenshots_.ui;
+    const int focus = std::exchange(ui.viewer_focus, -1);
+    screenshotsMove(step, 0);
+    ui.viewer_focus = focus == 3 && !ui.steam_app ? 0 : focus;
 }
 
 void Launcher::openScreenshotFolder() {
@@ -956,7 +1016,7 @@ void Launcher::screenshotsMove(int dx, int dy) {
             return;
         }
         if (ui.viewer_focus >= 0 && dx != 0) {
-            const int next = std::clamp(ui.viewer_focus + (dx < 0 ? -1 : 1), 0, 2);
+            const int next = ui.viewerNeighbour(dx < 0 ? -1 : 1);
             if (next == ui.viewer_focus) { navigationBoundary(); return; }
             ui.viewer_focus = next;
             audio_.navigate();
@@ -1042,6 +1102,7 @@ void Launcher::screenshotsAccept() {
     if (ui.viewer_open) {
         if (ui.viewer_focus == 0) { openScreenshotFolder(); return; }
         if (ui.viewer_focus == 1) { screenshotsOpenConfirm(); return; }
+        if (ui.viewer_focus == 3) { screenshotToSteam(); return; }
         if (ui.viewer_focus == 2) {
             ui.viewer_open = false;
             ui.viewer_focus = -1;
@@ -1125,10 +1186,7 @@ bool Launcher::screenshotsKey(WPARAM key) {
     const bool shoulder_next = key == VK_NEXT || (settings_.qe_categories && key == 'E');
     if (shoulder_prev || shoulder_next) {
         if (ui.viewer_open && !ui.confirm_delete && !ui.visible.empty()) {
-            const int prev_focus = ui.viewer_focus;
-            ui.viewer_focus = -1;
-            screenshotsMove(shoulder_prev ? -1 : 1, 0);
-            ui.viewer_focus = prev_focus;
+            screenshotsStep(shoulder_prev ? -1 : 1);
         } else if (!ui.confirm_delete && ui.dropdownCount() > 1) {
             const int cur = ui.activeFilterIndex();
             const int total = ui.dropdownCount();
@@ -1157,21 +1215,16 @@ void Launcher::screenshotsClick(float x, float y) {
     if (ui.viewer_open) {
         if (layout.viewerClose().contains(x, y)) { screenshotsBack(); return; }
         if (layout.viewerPrev().contains(x, y)) {
-            const int prev = ui.viewer_focus;
-            ui.viewer_focus = -1;
-            screenshotsMove(-1, 0);
-            ui.viewer_focus = prev;
+            screenshotsStep(-1);
             return;
         }
         if (layout.viewerNext().contains(x, y)) {
-            const int prev = ui.viewer_focus;
-            ui.viewer_focus = -1;
-            screenshotsMove(1, 0);
-            ui.viewer_focus = prev;
+            screenshotsStep(1);
             return;
         }
         if (layout.viewerDelete().contains(x, y)) { screenshotsOpenConfirm(); return; }
         if (layout.viewerFolder().contains(x, y)) { openScreenshotFolder(); return; }
+        if (ui.steam_app && layout.viewerSteam().contains(x, y)) { screenshotToSteam(); return; }
         if (y > layout.viewerClose().bottom && y < layout.height - 92) screenshotClipToggle(); // The picture itself.
         return;
     }
@@ -1221,6 +1274,7 @@ void Launcher::screenshotsHover(float x, float y) {
         else if (layout.viewerClose().contains(x, y)) ui.hover_viewer = 2;
         else if (layout.viewerPrev().contains(x, y)) ui.hover_viewer = 3;
         else if (layout.viewerNext().contains(x, y)) ui.hover_viewer = 4;
+        else if (ui.steam_app && layout.viewerSteam().contains(x, y)) ui.hover_viewer = 5;
     } else if (ui.dropdown_open) {
         const int row = layout.hitDropdown(x, y, ui.dropdownCount(), ui.dropdown_scroll);
         if (row >= 0) { ui.hover_dropdown = row; ui.dropdown_focus = row; }
@@ -1263,22 +1317,17 @@ void Launcher::desktopScreenshotsHit(const desktop_ui::SheetHit& hit) {
         case -2: openScreenshotFolder(); return;
         case -3: refreshScreenshots(); return;
         case -10: {
-            const int prev = ui.viewer_focus;
-            ui.viewer_focus = -1;
-            screenshotsMove(-1, 0);
-            ui.viewer_focus = prev;
+            screenshotsStep(-1);
             return;
         }
         case -11: {
-            const int prev = ui.viewer_focus;
-            ui.viewer_focus = -1;
-            screenshotsMove(1, 0);
-            ui.viewer_focus = prev;
+            screenshotsStep(1);
             return;
         }
         case -12: screenshotsBack(); return;
         case -13: screenshotsOpenConfirm(); return;
         case -14: openScreenshotFolder(); return;
+        case -16: screenshotToSteam(); return;
         case -20: deleteSelectedScreenshot(); return;
         case -21: ui.confirm_delete = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
         case -30: screenshotsOpenDropdown(false); return;
