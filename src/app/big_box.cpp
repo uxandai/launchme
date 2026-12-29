@@ -52,16 +52,11 @@ bool Launcher::tickBigBox(float dt) {
         // With its scan at once, rather than its poster first and the scan over it.
         box.waiting = isGame(game) && case_scans_done_ != key && boxScansWanted(game);
         if (box.waiting) box.seen = 0;
-        box.medium = 0;
     }
     box.shown += dt;
     if (box.waiting && (box.shown >= big_box::scan_wait || (case_scans_done_ == box.key && !renderer_.caseScansDecoding(box.key)))) box.waiting = false;
     const float seen = box.seen;
-    const float medium = box.medium;
     if (!box.waiting && box.seen < 1) box.seen = settings_.screen_transitions ? std::min(1.0f, box.seen + dt / big_box::scan_fade) : 1.0f;
-    // Its medium after it: two half-seen pictures would show through one another.
-    if (box.waiting || box.seen < 1 || detail_ < big_box::solid) box.medium = 0;
-    else box.medium = settings_.screen_transitions ? std::min(1.0f, box.medium + dt / big_box::medium_fade) : 1.0f;
     requestConsoleModel();
     if (!box.asked && isGame(game) && (box.shown > 0.075f || caseArtReady(game))) { box.asked = true; requestCaseExtras(game); }
     const bool reachable = bigBoxReachable();
@@ -93,7 +88,7 @@ bool Launcher::tickBigBox(float dt) {
     box.lean_x = big_box::settle(box.lean_x, to_x, dt, 7); box.lean_y = big_box::settle(box.lean_y, to_y, dt, 7);
     if (std::abs(box.lean_x - to_x) < 0.002f) box.lean_x = to_x;
     if (std::abs(box.lean_y - to_y) < 0.002f) box.lean_y = to_y;
-    return box.waiting || box.seen != seen || box.medium != medium || box.yaw != before.yaw || box.pitch != before.pitch || box.lean_x != before.lean_x || box.lean_y != before.lean_y;
+    return box.waiting || box.seen != seen || box.yaw != before.yaw || box.pitch != before.pitch || box.lean_x != before.lean_x || box.lean_y != before.lean_y;
 }
 
 void Launcher::bigBoxStick(int16_t x, int16_t y) {

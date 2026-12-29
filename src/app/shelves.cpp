@@ -860,6 +860,7 @@ std::vector<Game> Launcher::homeSpecialTiles() const {
     } else if (!settings_.handheld_mode && settings_.glance && settings_.glance_tile && !desktop_mode_) {
         tile(GameKind::glance, L"Glance");
     }
+    if (settings_.stores_tile && !desktop_mode_ && storesTile()) tile(GameKind::stores, tr(L"Sklepy"));
     if (settings_.add_game_tile && !desktop_mode_) tile(GameKind::add, tr(L"Dodaj grę"));
     if (settings_.screenshots_tile && !desktop_mode_ && !public_library_.empty()) tile(GameKind::screenshots, tr(L"Zrzuty ekranu"));
     if (settings_.music_tile && !desktop_mode_ && !public_library_.empty()) tile(GameKind::music, tr(L"Muzyka"));

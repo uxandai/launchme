@@ -401,7 +401,7 @@
     float wallpaper_video_brightness_ = 0.35f; // Follows the frames; one kept on the GPU is taken as dark.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> boot_video_;
     uint32_t exit_color_ = 0x57D1F0;
-    struct WallpaperPlaces { bool snitch = true, menus = true, artwork = true, tiles = true; } wallpaper_places_;
+    struct WallpaperPlaces { bool menus = true, artwork = true, tiles = true; } wallpaper_places_;
     bool wallpaper_drawn_ = false;
     // Gablota: its fonts (thin, heavy), the names laid out, its grain, the page's colour on its way, and what stands where.
     Microsoft::WRL::ComPtr<IDWriteTextFormat> showcase_fonts_[2];
@@ -704,6 +704,7 @@
     std::vector<settings_ui::Rect> psfive_tab_rects_; // As drawn last; one per PSfive tab.
     Microsoft::WRL::ComPtr<ID2D1Layer> category_rail_layer_;
     Microsoft::WRL::ComPtr<IDWriteFactory> dwrite_;
+    std::array<Microsoft::WRL::ComPtr<IDWriteTextFormat>, 7> hud_fonts_; // The counter's, by AppSettings::hud_font; made when first drawn.
     std::array<Microsoft::WRL::ComPtr<IDWriteTextFormat>, 4> font_samples_; // Dostosuj wygląd: each font in its own face.
     Microsoft::WRL::ComPtr<IDWriteFontCollection1> sst_fonts_;
     Microsoft::WRL::ComPtr<IDWriteFontCollection1> lexend_fonts_; // The Lexend files beside the program.

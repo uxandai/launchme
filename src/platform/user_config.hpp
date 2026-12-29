@@ -25,6 +25,7 @@ inline constexpr std::array<std::string_view, 4> exit_style_names{"trail", "smea
 inline constexpr std::array<std::string_view, 6> launch_centre_names{"logo", "poster", "square", "medium", "name", "none"}; // AppSettings::LaunchCentre.
 inline constexpr std::array<std::string_view, 4> achievement_sounds{"set", "bells", "classic", "none"}; // AppSettings::AchievementSound.
 inline constexpr std::array<std::string_view, 5> hud_level_names{"off", "fps", "compact", "full", "custom"}; // AppSettings::HudLevel.
+inline constexpr std::array<std::string_view, 7> hud_font_names{"interface", "SST", "Segoe UI", "Lexend", "Arial", "Consolas", "Bahnschrift"}; // AppSettings::hud_font; the first: the interface's own.
 inline constexpr std::array<std::string_view, 4> hud_corner_names{"top_left", "top_right", "bottom_left", "bottom_right"}; // AppSettings::HudCorner.
 inline constexpr std::array<std::string_view, 6> achievement_places{"bottom_right", "bottom", "bottom_left", "top_right", "top", "top_left"}; // AppSettings::AchievementPlace.
 
@@ -547,8 +548,10 @@ struct AppSettings {
     int fps_limit_mode = 0;           // 0: smooth (frames wait for their slot); 1: adaptive (low latency, as even).
     bool fps_badges = true;           // LIMIT / SMOOTH chips on the pinned widgets while the limiter works.
     bool hud_enabled = true;          // Master switch of the widget on the game's screen: off, nothing is shown there.
-    int hud_layout = 0;               // The widget on the game's screen: 0 a list, 1 a strip (one line).
+    int hud_layout = 0;               // The widget on the game's screen: 0 a list, 1 a strip (one line), 2 a strip across the edge of the screen.
     bool hud_label_colors = false;    // Coloured FPS / CPU / GPU / RAM / VRAM labels instead of grey.
+    bool hud_cpu_load = false, hud_gpu_load = false; // How busy they are (%), with or without their temperatures.
+    int hud_font = 0;                 // hud_font_names.
     int hud_size = 100;               // Percent: 50..150.
     int cpu_temp_source = 0;          // 0: MSI Afterburner when it runs, else Windows; 1: Windows only.
     std::map<std::string, int> fps_game_limits; // gameKey -> limit; 0: no limit for that game. Absent: the global one. // Widgets kept on the game's screen: "fps", "cpu", "gpu" (Guide over games).
@@ -661,7 +664,7 @@ struct AppSettings {
     std::vector<RecentWallpaper> recent_wallpapers;
     // Where it shows: snitch's backdrop, Settings and the menu screens, Zmień grafikę, and home tiles
     // without a picture of their own (XMB categories, Wszystkie, Glance...).
-    bool wallpaper_snitch = true, wallpaper_menus = true, wallpaper_artwork = true, wallpaper_tiles = true;
+    bool wallpaper_menus = true, wallpaper_artwork = true, wallpaper_tiles = true;
     bool hide_home_game_background = false;
     bool hide_details_game_background = false;
     // Interfejs → Tło i szkło: spatial upscaler for non-4K backgrounds and wallpapers in Tryb TV
@@ -709,6 +712,7 @@ struct AppSettings {
     enum class HomeTiles { layout, first, last };
     HomeTiles home_tiles = HomeTiles::layout;
     bool add_game_tile = false; // A "+" tile opening Dodaj grę.
+    bool stores_tile = false;   // A tile opening Sklepy (the bottom bar may be off).
     // PSfive: Down from Graj / … scrolls to the game's details, screenshots and similar games.
     bool psfive_details = true;
     // PSfive: a sentence or two about the focused game between its logo and Graj / … (as on the PS5).

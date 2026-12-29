@@ -255,6 +255,11 @@ int LauncherUiTest::gameOverlay(HWND window) {
     app.overlayKey(VK_RETURN);
     if (!app.gameOverlayOpen() || !app.powerMenuOpen() || !app.hud_menu_ || app.settings_.hud_pins.size() != 0) return 1810;
     using HudAction = Launcher::HudAction;
+#ifdef _WIN32
+    constexpr size_t hud_rows = 19; // The loads and the font are Launchme's own counter's.
+#else
+    constexpr size_t hud_rows = 16;
+#endif
     const auto hudRow = [&](HudAction action, const char* key = "") {
         for (size_t i = 0; i < app.hud_menu_rows_.size(); ++i)
             if (app.hud_menu_rows_[i].action == action && app.hud_menu_rows_[i].key == key) return static_cast<int>(i);
@@ -266,7 +271,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
         app.power_menu_ = row; app.overlayKey(VK_RETURN);
         return true;
     };
-    if (app.hud_menu_rows_.size() != 15 || hudRow(HudAction::level) != 0 || hudRow(HudAction::master) != 1 || hudRow(HudAction::pin, "fps") != 2 ||
+    if (app.hud_menu_rows_.size() != hud_rows || hudRow(HudAction::level) != 0 || hudRow(HudAction::master) != 1 || hudRow(HudAction::pin, "fps") != 2 ||
         app.hud_menu_rows_.back().action != HudAction::close || !app.hud_menu_rows_.back().gap) return 9860;
     if (!capture(L"game-guide-hud-options.png")) return 1811;
     if (!hudPick(HudAction::pin, "fps") || !hudPick(HudAction::pin, "cpu")) return 9861; // The dialog stays open.
@@ -310,7 +315,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (!hudPick(HudAction::master) || app.settings_.hud_enabled || app.hud_menu_rows_.size() != 4 ||
         app.settings_.hud_pins != std::vector<std::string>{"fps", "cpu"} || *app.power_menu_ != 1) return 9876;
     if (!capture(L"game-guide-hud-options-off.png")) return 9877;
-    if (!hudPick(HudAction::master) || !app.settings_.hud_enabled || app.hud_menu_rows_.size() != 15) return 9878;
+    if (!hudPick(HudAction::master) || !app.settings_.hud_enabled || app.hud_menu_rows_.size() != hud_rows) return 9878;
     app.settings_.hud_pins.clear(); app.settings_.hud_layout = 0; app.settings_.hud_label_colors = false; app.settings_.fps_graph = false;
     if (!hudPick(HudAction::close)) return 9879;
     if (!app.gameOverlayOpen() || app.powerMenuOpen() || app.hud_menu_) return 9868;

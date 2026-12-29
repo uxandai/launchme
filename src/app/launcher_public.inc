@@ -850,6 +850,7 @@
     // Stores: every "menu" plugin shares one dock entry / desktop tool. Its page carries a tab strip (as the
     // library's) that switches between the plugins; with none it is a page saying so.
     void openStores();
+    bool storesTile() const { return storeTabCount() > 0 && profileAllows(profiles::Action::stores); } // There are stores to open.
     void openSearch();
     bool storeTabsShown() const;
     int storeTabIndex() const;

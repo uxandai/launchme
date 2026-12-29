@@ -478,9 +478,14 @@ bool takeForegroundWindow(HWND window) {
     const auto attempt = [window] {
         const HWND front = GetForegroundWindow();
         if (front == window) return true;
-        const DWORD self = GetCurrentThreadId();
+        const DWORD self = GetCurrentThreadId(); // Never tied to a window that has stopped answering, a dying game's say: this one would stop with it.
         const DWORD other = front ? GetWindowThreadProcessId(front, nullptr) : 0;
-        const bool attached = other && other != self && AttachThreadInput(self, other, TRUE);
+#ifdef _WIN32
+        const bool stuck = front && IsHungAppWindow(front);
+#else
+        constexpr bool stuck = false;
+#endif
+        const bool attached = other && other != self && !stuck && AttachThreadInput(self, other, TRUE);
         SetForegroundWindow(window);
         BringWindowToTop(window);
         if (attached) AttachThreadInput(self, other, FALSE);

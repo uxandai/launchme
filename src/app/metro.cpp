@@ -118,6 +118,12 @@ void Launcher::rebuildMetro(bool preserve_background) {
             tile.name = L"Glance";
             middle.emplace_back(std::move(tile), Role::glance);
         }
+        if (settings_.stores_tile && storesTile()) {
+            Game tile;
+            tile.kind = GameKind::stores;
+            tile.name = tr(L"Sklepy");
+            middle.emplace_back(std::move(tile), Role::stores);
+        }
         // Dodaj grę's "+" while it is on. Up to four share the two cells as halves.
         if (settings_.add_game_tile) {
             Game tile;
@@ -407,6 +413,7 @@ bool Launcher::metroActivate() {
     case Role::glance: openGlance(); return true;
     case Role::companion: openCompanion(); return true;
     case Role::add: openCustomEditor({}); return true;
+    case Role::stores: openStores(); return true;
     case Role::screenshots: openScreenshots(); return true;
     default: return false;
     }

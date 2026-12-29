@@ -410,6 +410,7 @@
     std::vector<uint8_t> video_frame_;
     const Game* videoCandidate() const;
     bool hideGameBackground() const;
+    AppSettings::ShowcaseGround showcaseGround() const; // Behind the box: as chosen, but never a game background the player hides.
     bool trailerByTitle(const Game& game) const;        // Another store's PC game: the Steam trailer of its title.
     bool nintendoSwitchTrailer(const Game& game) const; // Switch / Switch 2: nintendo.com first, before ScreenScraper and Steam.
     void requestVideoLookup(const Game& game, const std::string& key, bool force_audio);

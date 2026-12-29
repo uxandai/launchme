@@ -670,6 +670,7 @@ private:
     void toggleHudPin(const std::string& id);
     void hudContext(ViewContext& context) const;
     void setHudLevel(AppSettings::HudLevel level);
+    void setHudLayout(int layout);
     LRESULT hudMessage(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
     std::unique_ptr<OverlayWindow> hud_window_;
     bool hud_visible_ = false, hud_polling_ = false;
@@ -1040,7 +1041,7 @@ private:
     void powerMenuAccept();
     void powerMenuClick(float x, float y);
     // The widget on the game's screen: its options in the power menu's layer (src/app/hud_menu.cpp).
-    enum class HudAction { level, master, pin, fps_low, frametime, frametime_spike, graph, layout, colors, size, limiter, limit, mode, close, suspend_game, close_game };
+    enum class HudAction { level, master, pin, fps_low, frametime, frametime_spike, graph, load, layout, colors, font, background, size, limiter, limit, mode, close, suspend_game, close_game };
     enum class MenuKind { hud, game_close }; // What the layer shows: the widget options, or the close menu of the game behind Guide.
     struct HudMenuRow { HudAction action; std::wstring label; wchar_t icon; bool gap; std::string key; int toggle = -1; std::wstring value; bool danger = false; }; // toggle: -1 none, 0 off, 1 on; value: shown with arrows.
     static constexpr int hud_menu_window = 8; // Rows shown at once; more scroll.

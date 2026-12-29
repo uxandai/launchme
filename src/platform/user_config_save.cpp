@@ -279,7 +279,6 @@ std::string settingsText(const AppSettings& settings) {
     for (const auto& used : settings.recent_wallpapers) // "kind id title|path": a path has no bar, a title loses its own.
         output << "wallpaper_recent=" << (used.video ? "video " : "picture ") << used.id << ' ' << text_encoding::utf8Lenient(used.title) << '|'
                << text_encoding::utf8Lenient(used.file.wstring()) << '\n';
-    output << "wallpaper_snitch=" << settings.wallpaper_snitch << '\n';
     output << "wallpaper_menus=" << settings.wallpaper_menus << '\n';
     output << "wallpaper_artwork=" << settings.wallpaper_artwork << '\n';
     output << "wallpaper_tiles=" << settings.wallpaper_tiles << '\n';
@@ -308,6 +307,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "home_tiles=" << (settings.home_tiles == AppSettings::HomeTiles::first ? "first" :
                                 settings.home_tiles == AppSettings::HomeTiles::last ? "last" : "layout") << '\n';
     output << "add_game_tile=" << settings.add_game_tile << '\n';
+    output << "stores_tile=" << settings.stores_tile << '\n';
     output << "psfive_details=" << settings.psfive_details << '\n';
     output << "psfive_summary=" << settings.psfive_summary << '\n';
     output << "details_media=" << settings.details_media << '\n';
@@ -639,6 +639,9 @@ std::string settingsText(const AppSettings& settings) {
            << "hud_enabled=" << settings.hud_enabled << '\n'
            << "hud_layout=" << settings.hud_layout << '\n'
            << "hud_label_colors=" << settings.hud_label_colors << '\n'
+           << "hud_cpu_load=" << settings.hud_cpu_load << '\n'
+           << "hud_gpu_load=" << settings.hud_gpu_load << '\n'
+           << "hud_font=" << hud_font_names[static_cast<size_t>(settings.hud_font)] << '\n'
            << "hud_size=" << settings.hud_size << '\n'
            << "hud_level=" << hud_level_names[static_cast<size_t>(settings.hud_level)] << '\n'
            << "hud_corner=" << hud_corner_names[static_cast<size_t>(settings.hud_corner)] << '\n'

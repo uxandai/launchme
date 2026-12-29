@@ -201,7 +201,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         const float label_y = cy + min_side * 0.15f + 22.0f + typeMetrics(button_font_.Get()).baseline - typeMetrics(button_font_.Get()).cap * 0.5f;
         labelLine(game.name, x + 12, label_y, tile_w - 24, button_font_.Get(), gray(0.9f, transparency));
     } else if (game.kind == GameKind::back || game.kind == GameKind::glance || game.kind == GameKind::companion ||
-               game.kind == GameKind::add || game.kind == GameKind::screenshots || game.kind == GameKind::music ||
+               game.kind == GameKind::add || game.kind == GameKind::screenshots || game.kind == GameKind::music || game.kind == GameKind::stores ||
                game.kind == GameKind::settings) {
         // Utility tiles on Mist/Flix/grid rows: draw the glyph directly on the outer tile without a nested inner plate,
         // aligned to the same icon center and caption baseline as Wszystkie gry.
@@ -216,6 +216,8 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
             drawGlanceGlyph(cx, cy, side * 0.36f, ink);
         } else if (game.kind == GameKind::screenshots) {
             drawScreenshotGlyph(cx, cy, side * 0.42f, ink);
+        } else if (game.kind == GameKind::stores) {
+            desktopGlyph(desktop_ui::glyph::shop, cx, cy, side * 0.42f, ink);
         } else if (game.kind == GameKind::add) {
             brush(ink);
             target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), side * 0.2f, side * 0.2f), solid_.Get(), stroke);

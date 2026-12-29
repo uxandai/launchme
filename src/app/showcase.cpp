@@ -92,7 +92,7 @@ bool Launcher::showcaseClick(float x, float y, bool double_click) {
 void Launcher::showcaseContext(ViewContext& context) const {
     if (!showcaseActive() || cards_.empty() || selected_ >= cards_.size()) return;
     context.showcase = true;
-    context.showcase_ground = settings_.showcase_ground;
+    context.showcase_ground = showcaseGround();
     context.showcase_thin = settings_.showcase_letters == AppSettings::ShowcaseLetters::thin;
     context.showcase_colour = settings_.showcase_colour;
     context.showcase_across = settings_.showcase_across;
@@ -191,6 +191,6 @@ void Launcher::showcaseOrderRows(bool learn) {
     if (learn && game_index_) showcase_dates_ = game_index_->read([](const game_index::Index& index) { return index.releases(); });
     for (auto& category : categories_) {
         showcaseSort(category.games);
-        if (category.id == "recent" && showcaseByDate()) category.title = tr(L"Według daty premiery"); // No longer the last played first.
+        if (category.id == "recent" && showcaseByDate()) category.title = tr(L"Ostatnie wg premiery"); // No longer the last played first.
     }
 }

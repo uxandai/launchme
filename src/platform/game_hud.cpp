@@ -80,8 +80,9 @@ Variables mango(const Look& look, const std::filesystem::path& folder) {
     if (pinned(look, "ram")) add(L"ram");
     if (pinned(look, "vram")) add(L"vram");
     if (look.strip) add(L"horizontal");
+    if (look.docked) { add(L"horizontal_stretch"); add(L"hud_no_margin"); }
     static constexpr const wchar_t* corners[]{L"top-left", L"top-right", L"bottom-left", L"bottom-right"}; // AppSettings::HudCorner.
-    add(L"position=" + std::wstring(corners[static_cast<size_t>(look.corner)])); add(L"round_corners=8");
+    add(L"position=" + std::wstring(corners[static_cast<size_t>(look.corner)])); add(look.docked ? L"round_corners=0" : L"round_corners=8");
     // The default 62 % is MangoHud's 0.45, as it always was here; up to 1 above it, down to 0 below.
     const int ground = std::clamp(look.background, 0, 100), alpha = ground <= 62 ? ground * 45 / 62 : 45 + (ground - 62) * 55 / 38;
     wchar_t number[16]{};

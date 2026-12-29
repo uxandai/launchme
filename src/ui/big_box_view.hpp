@@ -56,7 +56,7 @@ struct State {
     bool asked = false;               // Its back and spine have been asked for.
     bool waiting = false;             // Not drawn yet: its scan may be a moment away.
     float seen = 1;                   // 0..1 as it comes in after that.
-    float medium = 1;                 // 0..1: its disc or cartridge, once the box hides what is behind it.
+    int year = 0;                     // The game came out then (0 unknown): an old carton is worn more.
     bool dragging = false, moved = false;
     float drag_x = 0, drag_y = 0, drag_yaw = 0, drag_pitch = 0;
     float shownYaw() const { return yaw + lean_x * 0.24f; }
@@ -64,7 +64,13 @@ struct State {
 };
 
 constexpr float scan_wait = 0.7f, scan_fade = 0.22f; // The longest it waits for its scan, and how fast it then comes, in seconds.
-constexpr float solid = 0.92f, medium_fade = 0.25f; // How far in the box is when its medium starts to come, and how fast that does.
+// How worn a carton is: a game of 1988 or older the most, one of this year hardly at all.
+inline float wear(int year, int now) {
+    constexpr int oldest = 1988;
+    constexpr float most = 1.0f, least = 0.04f, unknown = 0.5f;
+    if (year <= 0) return unknown;
+    return std::lerp(least, most, std::clamp(static_cast<float>(now - year) / static_cast<float>(std::max(1, now - oldest)), 0.0f, 1.0f));
+}
 
 inline float listRight(float width) { return std::clamp(width * 0.27f, 340.0f, 470.0f); }
 struct Layout {

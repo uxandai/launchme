@@ -15,6 +15,7 @@
 #include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
 #include "../ui/desktop_sheet.hpp"
+#include "../ui/glance_view.hpp"
 
 #include <shlobj.h>
 
@@ -188,14 +189,30 @@ void Launcher::recompsLoad(bool refresh) {
             // The second list is a bonus: without it the catalogue is whole.
             if (loaded.catalog) if (auto more = recomp::loadCatalog(folder, static_cast<int64_t>(unix_time::now()), refresh ? recomp::manual_refresh_seconds : recomp::refresh_seconds, fetch, {recomp::list_url, L"more-list", recomp::parseList}); more.catalog)
                 recomp::merge(*loaded.catalog, std::move(*more.catalog));
-            return std::pair(loaded.catalog ? std::make_shared<const recomp::Catalog>(std::move(*loaded.catalog)) : nullptr, loaded.failed);
+            const auto now = static_cast<uint64_t>(unix_time::now()), age = static_cast<uint64_t>(std::max<int64_t>(0, loaded.age));
+            const uint64_t checked = loaded.failed && !loaded.age ? 0 : now - std::min(now, age);
+            return std::tuple(loaded.catalog ? std::make_shared<const recomp::Catalog>(std::move(*loaded.catalog)) : nullptr, loaded.failed, checked);
         }, [](Launcher& app, auto result) {
             auto& r = app.recomps_;
             r.loading = false;
-            r.failed = !result || result->second;
+            r.failed = !result || std::get<1>(*result);
+            if (result) r.checked_at = std::get<2>(*result);
             r.loaded_at = GetTickCount64();
             const bool first = !r.catalog;
-            if (result && result->first) r.catalog = std::move(result->first);
+            if (result && std::get<0>(*result)) {
+                auto fresh = std::move(std::get<0>(*result));
+                if (r.manual && !r.failed && r.catalog) { // Asked for by the player: what came of it.
+                    size_t added = 0;
+                    std::wstring names;
+                    for (const auto& one : fresh->apps) {
+                        if (r.catalog->find(one.id) || (!recomp::systemFor(one, recomp::hostSystem()) && !recomp::listedFor(one, recomp::hostSystem()))) continue;
+                        if (++added <= 3) names += (names.empty() ? L"" : L", ") + (one.title() == one.name || one.name.empty() ? one.title() : one.title() + L" (" + one.name + L")");
+                    }
+                    if (added > 3) names += L"…";
+                    app.showNotification(NotificationKind::download, added ? std::wstring(tr(L"Nowe recompy: ")) + std::to_wstring(added) : std::wstring(tr(L"Lista recompów jest aktualna")), names);
+                }
+                r.catalog = std::move(fresh);
+            }
             r.picture_failed.clear();
             if (r.failed && r.manual && r.catalog) app.showNotification(NotificationKind::error, tr(L"Recompy"), tr(L"Nie udało się odświeżyć katalogu. Pokazuję ostatnią kopię."));
             r.manual = false;
@@ -294,6 +311,13 @@ plugin_ui::Page Launcher::recompsPage() {
             more.command = "recomp-credit-more";
             page.rows.push_back(std::move(more));
         }
+    }
+    { // Within reach while browsing and searching; the button in the bar and F5 do the same.
+        const auto now = static_cast<uint64_t>(unix_time::now());
+        plugin_ui::Row update{r.loading ? tr(L"Aktualizuję listę…") : tr(L"Aktualizuj listę"),
+                              r.checked_at ? std::wstring(tr(L"Ostatnio sprawdzona: ")) + glance_ui::ago(r.checked_at, now) : std::wstring{}, {}, {}};
+        update.id = update.command = "recomp-refresh";
+        page.rows.push_back(std::move(update));
     }
     page.rows.push_back(heading(narrowed ? tr(L"Wyniki") : tr(L"Cały katalog"), size_text::grouped(entries.size())));
     for (const auto& entry : entries) page.rows.push_back(tile(catalog.apps[entry.app], entry.versions.size()));
@@ -411,6 +435,7 @@ void Launcher::recompsAccept(const plugin_ui::Row& row) {
     if (row.command == "switch-credit") { openGlanceBrowser(nxnative::list_page); return; }
     if (row.command == "recomp-credit") { openGlanceBrowser(recomp::catalog_page); return; }
     if (row.command == "recomp-credit-more") { openGlanceBrowser(recomp::list_page); return; }
+    if (row.command == "recomp-refresh") { audio_.context(); recompsCommand("refresh", nullptr); return; }
     if (row.command == "recomp-update-all") { recompUpdateAll(); return; }
     if (row.tile) openRecomp(row.id);
 }

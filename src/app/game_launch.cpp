@@ -207,6 +207,7 @@ void Launcher::launch() {
     if (active.kind == GameKind::companion) { openCompanion(); return; }
     // Kafle Wszystkie, Glance…: Dodaj grę as a tile of the first row.
     if (active.kind == GameKind::add) { openCustomEditor({}); return; }
+    if (active.kind == GameKind::stores) { openStores(); return; }
     if (active.kind == GameKind::screenshots) { openScreenshots(); return; }
     if (active.kind == GameKind::music) { openMusicPlayer(); return; }
     // XMB collection/console tiles open their column below instead of a separate screen.

@@ -745,8 +745,12 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
         pose.light = 0.14f * std::sin(elapsed_ * 0.35f);
         pose.floor = 0.28f;
         for (const char c : gameKey(card.game)) pose.seed = pose.seed * 31 + static_cast<uint8_t>(c);
-        // A real scan has its own rubbed edges: only a little is added to them.
-        if (pose.make == box3d::Make::carton) pose.wear = case_front_key_ == gameKey(card.game) && case_front_.bitmap ? 0.45f : 0.85f;
+        // Worn with the game's age. A real scan has its own rubbed edges: less is added to them.
+        if (pose.make == box3d::Make::carton) {
+            const auto today = std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
+            const int year = context_->big_box && context_->big_box->key == gameKey(card.game) ? context_->big_box->year : 0;
+            pose.wear = big_box::wear(year, static_cast<int>(today.year())) * (case_front_key_ == gameKey(card.game) && case_front_.bitmap ? 0.7f : 1.0f);
+        }
         const auto size = box3d::frame(pose);
         ID2D1Bitmap* picture = nullptr;
 #ifdef _WIN32
@@ -934,9 +938,7 @@ void Renderer::drawFocusedBox(const GameCard& card, float fade, bool medium, con
         target_->FillRectangle(D2D1::RectF(cx - reach * 1.25f, middle - reach, cx + reach * 1.25f, middle + reach), shelf_glow_.Get());
     }
     const bool behind = game_case::bareDisc(kind);
-    const float beside = fade * smoothFade(state.medium);
-    medium &= beside > 0.001f;
-    if (medium && behind) drawBoxMedium(card, shape.kind, front, state, beside, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
+    if (medium && behind) drawBoxMedium(card, shape.kind, front, state, fade, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
     drawBoxInRound(card, shape, front, state.shownYaw(), state.shownPitch(), fade);
-    if (medium && !behind) drawBoxMedium(card, kind, front, state, beside, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
+    if (medium && !behind) drawBoxMedium(card, kind, front, state, fade, showcase ? showcase->mediumRight() : 0, showcase ? showcase->share() : 1);
 }

@@ -328,6 +328,8 @@ private:
     void drawTileAvatars(float right, float center_y);
     // Frame times (ms, oldest first) as a line in a box; the scale steps 16.7 / 33.3 / 66.7 / 100 ms, spikes past 33 ms in red.
     D2D1_SIZE_F hudPanel(const ViewContext& context, std::optional<D2D1_POINT_2F> at);
+    void hudGround(D2D1_RECT_F r, float solid, float radius);
+    IDWriteTextFormat* hudFont(int index); // AppSettings::hud_font.
     void drawHudPreview(D2D1_RECT_F r, bool tv);
     void drawFrameGraph(float x, float y, float width, float height, const std::vector<float>& frame_ms);
     void drawCategoryMenu();

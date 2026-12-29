@@ -15,6 +15,7 @@ struct Recomps {
     std::shared_ptr<const recomp::Catalog> catalog;
     bool loading = false, failed = false, manual = false;
     uint64_t loaded_at = 0;            // GetTickCount64 of the last answer.
+    uint64_t checked_at = 0;           // Unix time the list at hand was last asked for; 0 unknown.
     recomp::Filter filter;
     uint64_t query_at = 0;             // The typed text is applied when it rests until this time.
     recomp::State installed;

@@ -64,8 +64,8 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
-    if (row.id == Id::wallpaper_snitch || row.id == Id::wallpaper_menus || row.id == Id::wallpaper_artwork || row.id == Id::wallpaper_tiles) {
-        auto& flag = row.id == Id::wallpaper_snitch ? settings_.wallpaper_snitch : row.id == Id::wallpaper_menus ? settings_.wallpaper_menus :
+    if (row.id == Id::wallpaper_menus || row.id == Id::wallpaper_artwork || row.id == Id::wallpaper_tiles) {
+        auto& flag = row.id == Id::wallpaper_menus ? settings_.wallpaper_menus :
                      row.id == Id::wallpaper_artwork ? settings_.wallpaper_artwork : settings_.wallpaper_tiles;
         flag = !flag;
         settingsChanged(); audio_.context(); // Visual only: the renderer reads the places.
@@ -73,6 +73,13 @@ bool Launcher::settingsExtraToggle(const Row& row) {
     }
     if (row.id == Id::hud_pin) { // Shown or hidden on the game's screen (src/app/game_overlay.cpp).
         toggleHudPin(row.key);
+        settingsChanged(); audio_.context();
+        return true;
+    }
+    if (row.id == Id::hud_load) { // How busy the processor or the graphics card is.
+        auto& flag = row.key == "cpu" ? settings_.hud_cpu_load : settings_.hud_gpu_load;
+        flag = !flag;
+        next_hud_at_ = 0;
         settingsChanged(); audio_.context();
         return true;
     }
@@ -88,6 +95,11 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         flag = !flag;
         next_hud_at_ = 0;
         settingsChanged(); audio_.context(); // The limiter's rows appear and go; the monitor follows the switch.
+        return true;
+    }
+    if (row.id == Id::stores_tile) {
+        settings_.stores_tile = !settings_.stores_tile;
+        settingsChanged(true); audio_.context();
         return true;
     }
     if (row.id == Id::add_game_tile) {
@@ -293,7 +305,10 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         return true;
     }
     if (row.id == Id::showcase_ground || row.id == Id::showcase_letters || row.id == Id::showcase_colour || row.id == Id::showcase_order || row.id == Id::showcase_across) {
-        if (row.id == Id::showcase_ground) settings_.showcase_ground = static_cast<AppSettings::ShowcaseGround>(std::clamp(settings_state_.choice, 0, 5));
+        if (row.id == Id::showcase_ground) {
+            settings_.showcase_ground = static_cast<AppSettings::ShowcaseGround>(std::clamp(settings_state_.choice, 0, 5));
+            if (settings_.showcase_ground == AppSettings::ShowcaseGround::game) settings_.hide_home_game_background = false; // Asked for: shown again.
+        }
         else if (row.id == Id::showcase_colour) settings_.showcase_colour = static_cast<AppSettings::ShowcaseColour>(std::clamp(settings_state_.choice, 0, 5));
         else if (row.id == Id::showcase_order) settings_.showcase_order = static_cast<AppSettings::ShowcaseOrder>(std::clamp(settings_state_.choice, 0, 2));
         else if (row.id == Id::showcase_across) settings_.showcase_across = settings_state_.choice == 1;
@@ -335,20 +350,21 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         settingsChanged(true); // The shelves again: their studios with it.
         return true;
     }
-    if (row.id == Id::hud_level || row.id == Id::hud_corner || row.id == Id::hud_text_color) { // Licznik wydajności (settings_rows_hud.cpp).
+    if (row.id == Id::hud_level || row.id == Id::hud_corner || row.id == Id::hud_text_color || row.id == Id::hud_font || row.id == Id::hud_layout) { // Licznik wydajności (settings_rows_hud.cpp).
         const int choice = settings_state_.choice;
         settings_state_.editing = false;
         next_hud_at_ = 0;
         if (row.id == Id::hud_level) { setHudLevel(static_cast<AppSettings::HudLevel>(std::clamp(choice, 0, static_cast<int>(hud_levels.size()) - 1))); return true; }
         if (row.id == Id::hud_corner) settings_.hud_corner = static_cast<AppSettings::HudCorner>(std::clamp(choice, 0, static_cast<int>(hud_corners.size()) - 1));
+        else if (row.id == Id::hud_font) settings_.hud_font = std::clamp(choice, 0, static_cast<int>(hud_fonts.size()) - 1);
+        else if (row.id == Id::hud_layout) setHudLayout(choice);
         else settings_.hud_text_rgb = row.choices[static_cast<size_t>(std::clamp(choice, 0, static_cast<int>(row.choices.size()) - 1))].color;
         settingsChanged();
         return true;
     }
-    if (row.id == Id::hud_layout || row.id == Id::cpu_temp_source) {
-        auto& value = row.id == Id::hud_layout ? settings_.hud_layout : settings_.cpu_temp_source;
-        value = std::clamp(settings_state_.choice, 0, 1);
-        if (row.id == Id::cpu_temp_source) afterburner_cpu_->store(value == 0);
+    if (row.id == Id::cpu_temp_source) {
+        settings_.cpu_temp_source = std::clamp(settings_state_.choice, 0, 1);
+        afterburner_cpu_->store(settings_.cpu_temp_source == 0);
         settings_state_.editing = false;
         settingsChanged();
         return true;

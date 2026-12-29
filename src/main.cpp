@@ -4,6 +4,7 @@
 #include "app/message_dispatch.hpp"
 #include "platform/diagnostics.hpp"
 #include "platform/frame_clock.hpp"
+#include "platform/hang_watch.hpp"
 #include "platform/app_identity.hpp"
 #include "platform/profile_transfer.hpp"
 #include "platform/lossless_host.hpp"
@@ -793,6 +794,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     if (auto* app = reinterpret_cast<Launcher*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)); app && !jump.empty()) app->jumpCommand(jump);
     MSG message{};
     FrameClock frame_clock;
+    const hang_watch::Watch hang_watcher(hwnd);
     bool running = true;
     while (running) {
         for (int batch = 0; batch < 64 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++batch) {

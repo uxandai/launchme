@@ -303,7 +303,7 @@ public:
     bool signInImageReady() const { return sign_in_picture_.bitmap || wallpaper_preview_video_; }
     void setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t height, bool preview = false);
     void clearWallpaperVideo(bool preview = false);
-    void setWallpaperPlaces(bool snitch, bool menus, bool artwork, bool tiles);
+    void setWallpaperPlaces(bool menus, bool artwork, bool tiles);
     bool wallpaperVisible() const { return wallpaper_drawn_; }
     bool hasWallpaperVideo() const { return wallpaper_video_ != nullptr; }
     bool hasWallpaper() const;

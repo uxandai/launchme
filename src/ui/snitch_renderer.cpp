@@ -14,7 +14,7 @@ void Renderer::drawSnitch() {
     brush(gray(0.175f));
     target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     // Tapeta in place of the plain grey, darkened enough for the white icons and the title.
-    if (wallpaper_places_.snitch && drawWallpaperBackdrop(1.0f)) {
+    if (drawWallpaperBackdrop(1.0f)) {
         brush(gray(0.05f, 0.42f));
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     }

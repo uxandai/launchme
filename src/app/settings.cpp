@@ -220,7 +220,7 @@ void Launcher::settingsChanged(bool shelves) {
     applyCrt();
     renderer_.setConsoleColors(settings_.console_colors);
     renderer_.setMetroLight(settings_.metro_light);
-    renderer_.setWallpaperPlaces(settings_.wallpaper_snitch, settings_.wallpaper_menus, settings_.wallpaper_artwork, settings_.wallpaper_tiles);
+    renderer_.setWallpaperPlaces(settings_.wallpaper_menus, settings_.wallpaper_artwork, settings_.wallpaper_tiles);
     configureGameOverlay();
     audio_.setMusicLevel(settings_.music_volume);
     audio_.suppressMusic(settings_.game_music);

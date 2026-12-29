@@ -161,10 +161,10 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    // Media i dane → Źródła grafik: one source on or off (Row::key its slug); TheGamesDB's key.
                    artwork_source, thegamesdb_key, igdb_client, igdb_secret, deepl_key,
                    // Interfejs → Tapeta: the picker, back to none, and where it shows.
-                   wallpaper_pick, wallpaper_clear, wallpaper_snitch, wallpaper_menus, wallpaper_artwork, wallpaper_tiles,
+                   wallpaper_pick, wallpaper_clear, wallpaper_menus, wallpaper_artwork, wallpaper_tiles,
                    hide_home_game_background, hide_details_game_background,
                    // Interfejs → Tryb TV: the special tiles in the first row; the "+" tile (Dodaj grę).
-                   home_tiles, add_game_tile,
+                   home_tiles, add_game_tile, stores_tile,
                    // Opcje układu: PSfive's details under the row; Metro's light theme. Okna: the game menu as a dialog.
                    psfive_details, psfive_summary, metro_light, snitch_colour_icons,
                    glassy_dim, glassy_tint, glassy_large_tiles, glassy_title, glassy_list_meta, glassy_visualizer, glassy_video, glassy_clock,
@@ -191,7 +191,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    tv_scheme, desktop_scheme,
                    tv_corners, desktop_corners, // Rounded or square (AppSettings::tv_square / desktop_square).
                    // Biblioteka → Uruchamianie: FPS widget's one-time ETW permission (src/platform/etw_access.cpp).
-                   fps_access, fps_graph, fps_frametime, fps_frametime_spike, fps_limiter, fps_limit, fps_limit_precise, fps_limit_mode, fps_badges, hud_enabled, hud_layout, hud_label_colors, hud_size, hud_level, hud_text_color, hud_background, hud_corner, cpu_temp_source, hud_pin, fps_game_limit, fps_limiter_status,
+                   fps_access, fps_graph, fps_frametime, fps_frametime_spike, fps_limiter, fps_limit, fps_limit_precise, fps_limit_mode, fps_badges, hud_enabled, hud_layout, hud_label_colors, hud_load, hud_font, hud_size, hud_level, hud_text_color, hud_background, hud_corner, cpu_temp_source, hud_pin, fps_game_limit, fps_limiter_status,
                    // Sterowanie → Przycisk Guide: Guide in a game opens on the widgets.
                    // Search in Settings (src/app/settings_search.cpp): the field, and a found setting (Row::key its place in the index).
                    settings_search, settings_hit,
@@ -416,6 +416,11 @@ inline constexpr std::array<const wchar_t*, 9> exit_color_names{
 // Indexed like AppSettings::HudLevel and HudCorner; the counter's words: AppSettings::hud_white first, 0 the interface accent.
 inline constexpr std::array<const wchar_t*, 5> hud_levels{trKey(L"Wyłączony"), trKey(L"Tylko FPS"), trKey(L"Kompaktowy"), trKey(L"Pełny"), trKey(L"Własny")};
 inline constexpr std::array<const wchar_t*, 4> hud_corners{trKey(L"Lewy górny róg"), trKey(L"Prawy górny róg"), trKey(L"Lewy dolny róg"), trKey(L"Prawy dolny róg")};
+// Indexed like AppSettings::hud_layout; the short names stand in the counter's own dialog.
+inline constexpr std::array<const wchar_t*, 3> hud_layouts{trKey(L"Lista (pionowo)"), trKey(L"Pasek (w jednej linii)"), trKey(L"Pasek przyklejony do krawędzi")};
+inline constexpr std::array<const wchar_t*, 3> hud_layouts_short{trKey(L"Lista"), trKey(L"Pasek"), trKey(L"Przyklejony pasek")};
+// Indexed like hud_font_names; the first is translated, the others are names.
+inline constexpr std::array<const wchar_t*, 7> hud_fonts{trKey(L"Jak w interfejsie"), L"SST", L"Segoe UI", L"Lexend", L"Arial", L"Consolas", L"Bahnschrift"};
 inline constexpr std::array<uint32_t, 7> hud_text_colors{0xF7F7F7, 0, 0x7CF29A, 0x57D1F0, 0xF5C542, 0xFF8A2A, 0xFF7AB0};
 inline constexpr std::array<const wchar_t*, 7> hud_text_color_names{
     trKey(L"Biały (domyślny)"), trKey(L"Jak akcent interfejsu"), trKey(L"Zielony"), trKey(L"Cyjan"), trKey(L"Złoty"), trKey(L"Pomarańczowy"), trKey(L"Różowy")};

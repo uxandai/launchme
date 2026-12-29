@@ -84,6 +84,13 @@ int LauncherUiTest::themeStudio(HWND window) {
         if (!app.hideGameBackground()) return 15732;
         app.psfive_details_ = -1;
         if (app.hideGameBackground()) return 15733;
+        app.settings_.home_layout = AppSettings::HomeLayout::showcase; // "Tło gry" gives way to the player's own wallpaper there too.
+        app.settings_.showcase_ground = AppSettings::ShowcaseGround::game;
+        if (!app.showcaseActive() || app.hideGameBackground() || app.showcaseGround() != AppSettings::ShowcaseGround::game) return 15737;
+        app.settings_.hide_home_game_background = true;
+        if (!app.hideGameBackground() || app.showcaseGround() != AppSettings::ShowcaseGround::wallpaper || !frame(L"wallpaper-showcase.png", 0xff3775bc)) return 15738;
+        app.settings_.hide_home_game_background = false;
+        app.settings_.showcase_ground = AppSettings::ShowcaseGround::colour;
         app.settings_.home_layout = AppSettings::HomeLayout::shelves;
         app.settings_.hide_details_game_background = false;
         app.renderer_.clearWallpaperVideo();
@@ -319,7 +326,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     {
         const auto view = app.renderer_.viewport();
         const theme_ui::Layout tabs{view.width, view.height};
-        for (const auto id : {Id::hide_home_game_background, Id::wallpaper_tiles, Id::glass}) {
+        for (const auto id : {Id::wallpaper_pick, Id::wallpaper_tiles, Id::glass}) {
             const int i = find(id);
             if (i < 0 || app.theme_.options[i].section.empty()) return 15734;
             app.theme_.row = i; app.themeEnsureVisible();

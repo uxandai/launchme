@@ -299,10 +299,11 @@ struct ViewContext {
     ImageBytes theme_overlay_picture; // The game behind it.
     bool fps_widget = false, fps_low = false, fps_graph = false;
     bool fps_frametime = false, fps_frametime_spike = false;
-    int hud_layout = 0;               // 0: a list, 1: a strip.
+    int hud_layout = 0;               // 0: a list, 1: a strip, 2: a strip across the edge of the screen.
+    int hud_font = 0;                 // AppSettings::hud_font.
     bool hud_label_colors = false;
     float hud_scale = 1.0f;           // AppSettings::hud_size / 100.
-    bool hud_shown = false, hud_loads = false, hud_gaps = true; // hud::Look.
+    bool hud_shown = false, hud_cpu_load = false, hud_gpu_load = false, hud_gaps = true; // hud::Look.
     AppSettings::HudCorner hud_corner = AppSettings::HudCorner::top_left;
     uint32_t hud_text_rgb = AppSettings::hud_white; // 0: the interface accent.
     float hud_background = 0.62f;

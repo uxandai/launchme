@@ -86,16 +86,15 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::psfive_summary: return trKey(L"Zdanie lub dwa o grze między jej logo a przyciskami Graj / …, jak na PS5.");
     case Id::home_tiles: return trKey(L"Kafle na początku albo końcu pierwszego rzędu. Jak w układzie: pływające skróty.");
     case Id::add_game_tile: return trKey(L"W pierwszym rzędzie; dodaje grę spoza sklepów.");
-    case Id::screenshots_tile: case Id::music_tile: return trKey(L"W pierwszym rzędzie trybu TV.");
+    case Id::stores_tile: case Id::screenshots_tile: case Id::music_tile: return trKey(L"W pierwszym rzędzie trybu TV.");
     case Id::glance_tile: return trKey(L"W pierwszym rzędzie trybu TV zamiast pływającego skrótu.");
     case Id::home_inside: return trKey(L"Kolekcja, konsola lub sklep pokaże gry w tym samym rzędzie, z kaflem powrotu, zamiast w bibliotece.");
     case Id::tv_scheme: return trKey(L"Ciemne, jasne albo takie jak w systemie.");
     case Id::ui_accent: return trKey(L"Przełączniki, suwaki, zaznaczenia i powiadomienia.");
     case Id::button_color: return trKey(L"Wypełnienie zaznaczonego przycisku. Kolor napisu dobiera się sam.");
     case Id::button_idle: return trKey(L"Tło przycisków bez zaznaczenia.");
-    case Id::wallpaper_pick: return trKey(L"Widać ją tam, gdzie gra nie ma tła. Obraz lub wideo, także z Steam Workshop.");
+    case Id::wallpaper_pick: return trKey(L"Widać ją tam, gdzie gra nie ma tła, a z opcją poniżej zawsze. Obraz lub wideo, także ze Steam Workshop.");
     case Id::wallpaper_tiles: return trKey(L"Ekran główny: kategorie XMB, Wszystkie, Glance, Asystent i gry bez tła.");
-    case Id::wallpaper_snitch: return trKey(L"Zamiast jednolitego szarego tła, lekko przyciemniona.");
     case Id::wallpaper_menus: return trKey(L"Pod rozmytym szkłem Ustawień, Pobierania, Urządzeń, Glance i czatu.");
     case Id::wallpaper_artwork: return trKey(L"Przyciemniona za galerią zamiast czarnego tła.");
     case Id::theme_backdrop_preset: return trKey(L"Grafika gry w tle: jasna, wygaszona do koloru albo sama tapeta.");
@@ -107,8 +106,8 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::artwork_zoom: return trKey(L"Gdy obraz nie wypełnia ekranu, powiększa go i przycina równo z obu stron.");
     case Id::wallpaper_upscale: return trKey(L"Tryb TV. Mniejsze tła powiększa AMD FSR 1, raz na obraz.");
     case Id::artwork_clarity: return trKey(L"Na ekranie głównym i w szczegółach gry. Wyżej: jaśniejszy obraz i lżejsze cienie.");
-    case Id::hide_home_game_background: return trKey(L"Tapeta zostaje na miejscu grafiki i zwiastuna.");
-    case Id::hide_details_game_background: return trKey(L"Szczegóły gry na Twojej tapecie zamiast na grafice i zwiastunie.");
+    case Id::hide_home_game_background: return trKey(L"We wszystkich układach, zamiast grafiki i wideo gry.");
+    case Id::hide_details_game_background: return trKey(L"Zamiast grafiki i wideo gry.");
     case Id::theme_glass_preset: return trKey(L"Panele, menu i szuflady: pełne albo z rozmytym tłem.");
     case Id::glass: return trKey(L"Rozmycie pod oknami, menu, szufladami i Ustawieniami. 0%: pełne panele.");
     case Id::glass_colour: return trKey(L"Lekki kolor na oknach, menu i szufladach.");
@@ -272,7 +271,7 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
             if (consolePackPresent()) toggle(Id::showcase_consoles, L"Konsole 3D", s.showcase_consoles);
             else action(Id::showcase_pack, L"Konsole 3D", consolePackCaption());
             toggle(Id::box_scans, L"Skany pudełek", s.box_scans);
-            cards(Id::showcase_ground, Look::showcase, L"Tło", static_cast<int>(s.showcase_ground), names(showcase_grounds, showcase_grounds.size()));
+            cards(Id::showcase_ground, Look::showcase, L"Tło", static_cast<int>(showcaseGround()), names(showcase_grounds, showcase_grounds.size()));
             if (s.showcase_ground == AppSettings::ShowcaseGround::solid) {
                 std::vector<theme_ui::Card> list;
                 for (size_t i = 0; i < showcase_colours.size(); ++i)
@@ -340,6 +339,7 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
                       {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
                 options.back().section = tr(L"Dodatkowe kafle");
                 toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
+                toggle(Id::stores_tile, L"Kafel „Sklepy”", s.stores_tile);
                 toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
                 if (s.glance && !s.handheld_mode) toggle(Id::glance_tile, L"Kafel „Glance”", s.glance_tile);
                 toggle(Id::music_tile, L"Kafel „Muzyka”", s.music_tile);
@@ -363,6 +363,9 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
             action(Id::wallpaper_pick, L"Tapeta", wallpaperLabel());
             options.back().section = tr(L"Tło i szkło");
             options.back().trash = s.wallpaper != AppSettings::WallpaperKind::none;
+            // Beside the picker: a wallpaper chosen there stays behind the games' own pictures until one of these is on.
+            toggle(Id::hide_home_game_background, L"Moja tapeta na ekranie głównym i w bibliotece", s.hide_home_game_background);
+            toggle(Id::hide_details_game_background, L"Moja tapeta w szczegółach gry", s.hide_details_game_background);
             const int bg_preset = (s.hide_home_game_background && s.hide_details_game_background) ? 2 : s.artwork_clarity >= 0.62f ? 0 : 1;
             cards(Id::theme_backdrop_preset, Look::backdrop_style, L"Styl tła gry", bg_preset, {{tr(L"Pełne tło")}, {tr(L"Wygaszone")}, {tr(L"Tylko tapeta")}});
             if (s.hide_home_game_background != s.hide_details_game_background ||
@@ -388,16 +391,13 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
             options.back().section = tr(L"Kolory szczegółowe");
             cards(Id::button_idle, Look::idle, L"Pozostałe przyciski", static_cast<int>(s.button_idle), {{tr(idleName(0))}, {tr(idleName(1))}, {tr(idleName(2))}});
             if (!desktop) {
-                toggle(Id::hide_home_game_background, L"Ukrywaj tło gry na ekranie głównym i w bibliotece", s.hide_home_game_background);
-                options.back().section = tr(L"Tła gier");
-                toggle(Id::hide_details_game_background, L"Ukrywaj tło gry w szczegółach gry", s.hide_details_game_background);
                 if (!s.hide_home_game_background || !s.hide_details_game_background) {
                     slider(Id::artwork_clarity, L"Wyrazistość tła gry", s.artwork_clarity, percent(s.artwork_clarity));
+                    options.back().section = tr(L"Tła gier");
                 }
                 if (s.wallpaper != AppSettings::WallpaperKind::none) {
                     toggle(Id::wallpaper_tiles, L"Pod kategoriami i kaflami bez grafiki", s.wallpaper_tiles);
                     options.back().section = tr(L"Gdzie wyświetlać tapetę");
-                    toggle(Id::wallpaper_snitch, L"Na ekranie Snitch", s.wallpaper_snitch);
                     toggle(Id::wallpaper_menus, L"W Ustawieniach i menu", s.wallpaper_menus);
                     toggle(Id::wallpaper_artwork, L"W „Zmień grafikę”", s.wallpaper_artwork);
                 }
@@ -617,7 +617,6 @@ void Launcher::themeResetTab() {
         s.wallpaper_file.clear();
         s.wallpaper_id = defaults.wallpaper_id;
         s.wallpaper_tiles = defaults.wallpaper_tiles;
-        s.wallpaper_snitch = defaults.wallpaper_snitch;
         s.wallpaper_menus = defaults.wallpaper_menus;
         s.wallpaper_artwork = defaults.wallpaper_artwork;
         s.hide_home_game_background = defaults.hide_home_game_background;

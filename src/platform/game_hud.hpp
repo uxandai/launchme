@@ -21,7 +21,7 @@ struct Look {
     bool measure = false;     // Widget FPS: the reading (its tile, the Guide overlay).
     bool shown = false;       // Widget w grze.
     std::vector<std::string> pins; // fps, cpu, gpu, ram, vram.
-    bool frametime = false, graph = false, strip = false, colours = false;
+    bool frametime = false, graph = false, strip = false, docked = false, colours = false; // docked: the strip across the whole edge.
     int size = 100;           // Percent, 50..150.
     AppSettings::HudCorner corner = AppSettings::HudCorner::top_left;
     int background = 62;      // Percent (AppSettings::hud_background).

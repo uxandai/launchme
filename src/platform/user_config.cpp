@@ -215,7 +215,6 @@ constexpr FlagSetting flag_settings[] = {
     {"psfive_hide_meta", &AppSettings::psfive_hide_meta},
     {"shelves_hero_facts", &AppSettings::shelves_hero_facts},
     {"shelves_logo_center", &AppSettings::shelves_logo_center},
-    {"wallpaper_snitch", &AppSettings::wallpaper_snitch},
     {"wallpaper_menus", &AppSettings::wallpaper_menus},
     {"wallpaper_artwork", &AppSettings::wallpaper_artwork},
     {"wallpaper_tiles", &AppSettings::wallpaper_tiles},
@@ -228,6 +227,7 @@ constexpr FlagSetting flag_settings[] = {
     {"emulation_launch_intro", &AppSettings::emulation_launch_intro},
     {"exit_animation", &AppSettings::exit_animation}, {"launch_status", &AppSettings::launch_status},
     {"add_game_tile", &AppSettings::add_game_tile},
+    {"stores_tile", &AppSettings::stores_tile},
     {"screenshots_steam", &AppSettings::screenshots_steam},
     {"screenshots_tile", &AppSettings::screenshots_tile},
     {"glance_tile", &AppSettings::glance_tile},
@@ -279,6 +279,8 @@ constexpr FlagSetting flag_settings[] = {
     {"start_hidden", &AppSettings::start_hidden},
     {"hud_enabled", &AppSettings::hud_enabled},
     {"hud_label_colors", &AppSettings::hud_label_colors},
+    {"hud_cpu_load", &AppSettings::hud_cpu_load},
+    {"hud_gpu_load", &AppSettings::hud_gpu_load},
     {"fps_graph", &AppSettings::fps_graph},
     {"fps_frametime", &AppSettings::fps_frametime},
     {"fps_frametime_spike", &AppSettings::fps_frametime_spike},
@@ -849,7 +851,7 @@ AppSettings parseAppSettings(std::string_view text) {
             }
             continue;
         }
-        if (key == "hud_layout") { if (value == "0" || value == "1") settings.hud_layout = value[0] - '0'; continue; }
+        if (key == "hud_layout") { if (value == "0" || value == "1" || value == "2") settings.hud_layout = value[0] - '0'; continue; }
         if (key == "cpu_temp_source") { if (value == "0" || value == "1") settings.cpu_temp_source = value[0] - '0'; continue; }
         if (key == "ui_volume") {
             if (!value.empty() && value.size() <= 3 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
@@ -869,6 +871,10 @@ AppSettings parseAppSettings(std::string_view text) {
             for (size_t i = 0; i < hud_level_names.size(); ++i)
                 if (value == hud_level_names[i]) { settings.hud_level = static_cast<AppSettings::HudLevel>(i); hud_level_known = true; }
             if (value == "graph") { settings.hud_level = AppSettings::HudLevel::full; hud_level_known = true; } // Until 1.4.8: the full one has the graph too.
+            continue;
+        }
+        if (key == "hud_font") {
+            for (size_t i = 0; i < hud_font_names.size(); ++i) if (value == hud_font_names[i]) settings.hud_font = static_cast<int>(i);
             continue;
         }
         if (key == "hud_corner") {

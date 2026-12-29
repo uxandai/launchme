@@ -79,6 +79,10 @@ void Launcher::buildHudMenu() {
             if (std::string_view(pin.id) == "fps" && !settings_.game_fps) continue; // Its measuring is off.
             const bool shown = std::find(settings_.hud_pins.begin(), settings_.hud_pins.end(), pin.id) != settings_.hud_pins.end();
             add(HudAction::pin, tr(pin.name), pin.icon, false, pin.id, shown);
+#ifdef _WIN32
+            if (const std::string_view id = pin.id; id == "cpu" || id == "gpu")
+                add(HudAction::load, id == "cpu" ? tr(L"Użycie CPU (%)") : tr(L"Użycie GPU (%)"), 0xE9D9, false, pin.id, id == "cpu" ? settings_.hud_cpu_load : settings_.hud_gpu_load);
+#endif
         }
         if (settings_.game_fps) {
             add(HudAction::fps_low, tr(L"1% low"), 0xE9D9, false, {}, settings_.game_fps_low);
@@ -87,11 +91,16 @@ void Launcher::buildHudMenu() {
                 add(HudAction::frametime_spike, tr(L"Skoki czasu klatki (max ms)"), 0xE9D2, false, {}, settings_.fps_frametime_spike);
             add(HudAction::graph, tr(L"Wykres klatek"), 0xE9D2, false, {}, settings_.fps_graph);
         }
-        add(HudAction::layout, tr(L"Układ"), 0xE8A9, false, {}, -1, settings_.hud_layout == 1 ? tr(L"Pasek") : tr(L"Lista"));
+        add(HudAction::layout, tr(L"Układ"), 0xE8A9, false, {}, -1, tr(settings_ui::hud_layouts_short[static_cast<size_t>(std::clamp(settings_.hud_layout, 0, 2))]));
         add(HudAction::colors, tr(L"Kolorowe etykiety"), 0xE790, false, {}, settings_.hud_label_colors);
     }
-    if (hud::look(settings_).shown)
+    if (hud::look(settings_).shown) {
+#ifdef _WIN32
+        add(HudAction::font, tr(L"Czcionka licznika"), 0xE8D2, false, {}, -1, tr(settings_ui::hud_fonts[static_cast<size_t>(settings_.hud_font)]));
+#endif
+        add(HudAction::background, tr(L"Tło licznika"), 0xE7F4, false, {}, -1, std::to_wstring(settings_.hud_background) + L"%");
         add(HudAction::size, tr(L"Rozmiar wskaźników"), 0xE8E9, false, {}, -1, std::to_wstring(std::clamp(settings_.hud_size, 50, 150)) + L"%");
+    }
 #ifndef __APPLE__
 #ifdef _WIN32
     const auto* limiter = tr(L"Limiter klatek (biblioteka ładowana do gry)");
@@ -188,9 +197,22 @@ void Launcher::hudMenuApply(int direction) {
     case HudAction::graph: changed = flip(settings_.fps_graph); break;
     case HudAction::colors: changed = flip(settings_.hud_label_colors); break;
     case HudAction::limiter: changed = flip(settings_.fps_limiter); break;
+    case HudAction::load: changed = flip(item.key == "cpu" ? settings_.hud_cpu_load : settings_.hud_gpu_load); break;
     case HudAction::layout: {
-        const int next = direction == 0 ? 1 - settings_.hud_layout : direction > 0 ? 1 : 0;
-        changed = next != settings_.hud_layout; settings_.hud_layout = next; break;
+        const int next = direction == 0 ? (settings_.hud_layout + 1) % 3 : std::clamp(settings_.hud_layout + direction, 0, 2);
+        changed = next != settings_.hud_layout;
+        if (changed) setHudLayout(next);
+        break;
+    }
+    case HudAction::font: {
+        const int count = static_cast<int>(settings_ui::hud_fonts.size());
+        const int next = direction == 0 ? (settings_.hud_font + 1) % count : std::clamp(settings_.hud_font + direction, 0, count - 1);
+        changed = next != settings_.hud_font; settings_.hud_font = next; break;
+    }
+    case HudAction::background: { // From a value of one's own to the tens on its sides.
+        const int current = settings_.hud_background;
+        const int next = direction == 0 ? (current >= 100 ? 0 : (current / 10 + 1) * 10) : direction > 0 ? std::min(100, (current / 10 + 1) * 10) : std::max(0, (current + 9) / 10 * 10 - 10);
+        changed = next != current; settings_.hud_background = next; break;
     }
     case HudAction::mode: {
         const int next = direction == 0 ? 1 - settings_.fps_limit_mode : direction > 0 ? 1 : 0;

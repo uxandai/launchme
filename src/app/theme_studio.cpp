@@ -403,10 +403,10 @@ int Launcher::themeWantedExample() const {
     const auto& state = theme_;
     if (state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return 0;
     const auto id = state.options[static_cast<size_t>(state.row)].id;
-    if (id == Id::wallpaper_pick || id == Id::wallpaper_tiles || id == Id::wallpaper_snitch ||
+    if (id == Id::wallpaper_pick || id == Id::wallpaper_tiles ||
         id == Id::wallpaper_menus || id == Id::wallpaper_artwork) return 4; // Custom wallpaper shows behind a tile without art.
     if (id == Id::shelves_category_all || id == Id::flix_category_all) return 1;
-    if (id == Id::home_tiles || id == Id::add_game_tile || id == Id::screenshots_tile || id == Id::glance_tile || id == Id::music_tile) return 3;
+    if (id == Id::home_tiles || id == Id::add_game_tile || id == Id::stores_tile || id == Id::screenshots_tile || id == Id::glance_tile || id == Id::music_tile) return 3;
     return (id == Id::font || id == Id::tv_text) ? 2 : 0;
 }
 

@@ -200,6 +200,7 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
         desktopGlyph(0xE8D6, cx, cy, size * 0.36f, context_->music_playing ? uiAccent(transparency) : ink);
         return;
     }
+    if (card.game.kind == GameKind::stores) { desktopGlyph(desktop_ui::glyph::shop, cx, cy, size * 0.42f, ink); return; }
     if (card.game.kind == GameKind::add) {
         // Dodaj grę: a plus in a ring.
         brush(ink);

@@ -1258,7 +1258,18 @@ void Launcher::paint(bool overlay) {
         const auto* own = art_.find(gameKey(gog_install_ui_.game));
         renderer_.setInstallArt(gameKey(gog_install_ui_.game), !art ? nullptr : art->cover ? art->cover : art->poster, own ? own->disc : nullptr);
     }
-    if (boxShown()) context.big_box = &big_box_;
+    if (boxShown()) {
+        if (selected_ < cards_.size() && isGame(cards_[selected_].game)) {
+            const auto& game = cards_[selected_].game;
+            big_box_.year = showcaseDate(game) / 10000;
+            if (!big_box_.year) {
+                const auto* info = preview_.find(game);
+                if (!info) info = localDetails(game);
+                if (const auto year = info ? gameReleaseYear(info->release_date) : std::wstring{}; !year.empty()) big_box_.year = std::stoi(year);
+            }
+        }
+        context.big_box = &big_box_;
+    }
     if (manual_.open || manual_.alpha > 0.003f) { context.manual = &manual_; context.hint_device = hintDevice(); }
     if (recap_.alpha > 0.003f) context.recap = &recap_;
     if (profile_.open || profile_.alpha > 0.003f) { context.profile = &profile_; context.hint_device = hintDevice(); }

@@ -91,8 +91,8 @@ void Renderer::drawBootVideo(float alpha, bool fill, std::array<float, 3> backdr
                         D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
 }
 
-void Renderer::setWallpaperPlaces(bool snitch, bool menus, bool artwork, bool tiles) {
-    wallpaper_places_ = {snitch, menus, artwork, tiles};
+void Renderer::setWallpaperPlaces(bool menus, bool artwork, bool tiles) {
+    wallpaper_places_ = {menus, artwork, tiles};
 }
 
 bool Renderer::hasWallpaper() const { return wallpaper_video_ || wallpaper_.bitmap || (wallpaper_.pixels && wallpaper_.decoding); }

@@ -141,7 +141,7 @@ bool sameShape(const Pose& a, const Pose& b) {
 
 std::vector<Dent> dents(const Pose& pose) {
     std::vector<Dent> out;
-    if (pose.make != Make::carton || pose.wear <= 0) return out;
+    if (pose.make != Make::carton || pose.wear < 0.2f) return out; // A nearly new one has its corners whole.
     std::mt19937 random(pose.seed * 2654435761u + 91);
     const auto any = [&](float from, float to) { return from + (to - from) * static_cast<float>(random() >> 8) / 16777216.0f; };
     const int count = any(0, 1) < 0.45f ? 2 : 1;

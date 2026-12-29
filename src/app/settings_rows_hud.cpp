@@ -7,7 +7,8 @@
 #include <algorithm>
 
 using namespace settings_ui;
-static_assert(hud_text_colors.front() == AppSettings::hud_white && hud_levels.size() == hud_level_names.size() && hud_corners.size() == hud_corner_names.size());
+static_assert(hud_text_colors.front() == AppSettings::hud_white && hud_levels.size() == hud_level_names.size() && hud_corners.size() == hud_corner_names.size() &&
+              hud_fonts.size() == hud_font_names.size());
 
 void Launcher::hudSettingsRows() {
     std::wstring next_section;
@@ -44,6 +45,9 @@ void Launcher::hudSettingsRows() {
         colour.value = colour.choices[static_cast<size_t>(colour.choice)].label;
         add(std::move(colour));
     }
+#ifdef _WIN32 // Elsewhere the counter is another program's, with a font of its own.
+    choiceRow(Id::hud_font, tr(L"Czcionka licznika"), tr(L"Consolas i Bahnschrift mają cyfry równej szerokości."), hud_fonts, settings_.hud_font);
+#endif
     add({Id::hud_background, Control::slider, tr(L"Tło licznika"), tr(L"Przy 0% zostają same liczby."),
          std::to_wstring(settings_.hud_background) + L"%", false, settings_.hud_background / 100.0f});
     choiceRow(Id::hud_corner, tr(L"Miejsce na ekranie"), tr(L"Róg ekranu gry, w którym stoi licznik."), hud_corners, static_cast<int>(settings_.hud_corner));
@@ -127,11 +131,20 @@ void Launcher::hudSettingsRows() {
         row.key = pin.id;
         row.checked = std::find(settings_.hud_pins.begin(), settings_.hud_pins.end(), pin.id) != settings_.hud_pins.end();
         add(std::move(row));
+#ifdef _WIN32
+        if (const std::string_view id = pin.id; id == "cpu" || id == "gpu") {
+            const bool cpu = id == "cpu";
+            Row load{Id::hud_load, Control::toggle, cpu ? tr(L"Użycie CPU (%)") : tr(L"Użycie GPU (%)"),
+                     cpu ? tr(L"Obciążenie całego procesora, obok temperatury albo samo.") : tr(L"Obciążenie karty graficznej, obok temperatury albo samo."), {},
+                     cpu ? settings_.hud_cpu_load : settings_.hud_gpu_load};
+            load.key = pin.id;
+            add(std::move(load));
+        }
+#endif
     }
-    static constexpr std::array<const wchar_t*, 2> layouts{trKey(L"Lista (pionowo)"), trKey(L"Pasek (w jednej linii)")};
     choiceRow(Id::hud_layout, tr(L"Układ wskaźników"),
-              tr(L"Pionowa lista w rogu lub kompaktowy pasek w jednej linii."),
-              layouts, settings_.hud_layout);
+              tr(L"Lista albo pasek w rogu, albo pasek na całą szerokość ekranu."),
+              hud_layouts, settings_.hud_layout);
     add({Id::hud_label_colors, Control::toggle, tr(L"Kolorowe etykiety"),
         tr(L"Osobne kolory etykiet FPS, CPU, GPU, RAM i VRAM."), {}, settings_.hud_label_colors});
 }

@@ -208,9 +208,10 @@ void Launcher::hudContext(ViewContext& context) const {
     auto look = hud::look(settings_);
     context.fps_widget = look.measure; context.fps_low = look.low; context.fps_graph = look.graph;
     context.fps_frametime = look.frametime; context.fps_frametime_spike = look.spike;
-    context.hud_shown = look.shown; context.hud_loads = look.loads; context.hud_gaps = look.gaps;
+    context.hud_shown = look.shown; context.hud_cpu_load = look.cpu_load; context.hud_gpu_load = look.gpu_load; context.hud_gaps = look.gaps;
     context.hud_pins = std::move(look.pins);
-    context.hud_layout = look.strip;
+    context.hud_layout = look.docked ? 2 : look.strip ? 1 : 0;
+    context.hud_font = settings_.hud_font;
     context.hud_label_colors = look.colours;
     context.hud_scale = settings_.hud_size / 100.0f;
     context.hud_corner = settings_.hud_corner;
@@ -228,6 +229,16 @@ void Launcher::setHudLevel(AppSettings::HudLevel level) {
     }
     next_hud_at_ = 0;
     settingsChanged();
+}
+
+// Across the edge it stands at the top, unless it is moved down afterwards.
+void Launcher::setHudLayout(int layout) {
+    using Corner = AppSettings::HudCorner;
+    layout = std::clamp(layout, 0, static_cast<int>(settings_ui::hud_layouts.size()) - 1);
+    if (layout == 2 && settings_.hud_layout != 2)
+        settings_.hud_corner = settings_.hud_corner == Corner::bottom_right || settings_.hud_corner == Corner::top_right ? Corner::top_right : Corner::top_left;
+    settings_.hud_layout = layout;
+    next_hud_at_ = 0;
 }
 
 // "LIMIT 60" and the mode, while the limiter really works in the game in front.
@@ -248,7 +259,7 @@ void Launcher::updateHud() {
     const auto target = under ? overlay_target_ : overlay_snapshot_.target;
     const auto fps = overlayFps();
     const auto look = hud::look(settings_);
-    const bool want = runtime_started_ && guideOverlayOn() && look.shown && (!look.pins.empty() || !hudBadges().empty()) && target &&
+    const bool want = runtime_started_ && guideOverlayOn() && look.shown && (!look.pins.empty() || look.loads || !hudBadges().empty()) && target &&
         (under || overlay_backend_.foreground() == target->window);
     if (!want) {
         if (hud_window_ && hud_visible_) hud_window_->hide();
@@ -278,9 +289,9 @@ void Launcher::updateHud() {
         std::to_wstring(static_cast<int>(fps.frametime_max_ms * 10 + 0.5)) + L',' +
         std::to_wstring(sensors_.cpu.value_or(-1)) + L',' + std::to_wstring(sensors_.gpu.value_or(-1)) + L',' +
         std::to_wstring(sensors_.ram_used.value_or(-1) / 64) + L',' + std::to_wstring(sensors_.vram_used.value_or(-1) / 64);
-    if (look.loads) signature += L',' + std::to_wstring(sensors_.cpu_load.value_or(-1)) + L',' + std::to_wstring(sensors_.gpu_load.value_or(-1));
+    if (look.loads) signature += L',' + std::to_wstring(sensors_.cpu_load.value_or(-1)) + L',' + std::to_wstring(sensors_.gpu_load.value_or(-1)) + std::to_wstring(look.cpu_load) + std::to_wstring(look.gpu_load);
     for (const auto& badge : hudBadges()) signature += L',' + badge;
-    signature += L';' + std::to_wstring(static_cast<int>(settings_.hud_level)) + std::to_wstring(look.strip) + std::to_wstring(look.colours) +
+    signature += L';' + std::to_wstring(static_cast<int>(settings_.hud_level)) + std::to_wstring(look.strip) + std::to_wstring(look.docked) + std::to_wstring(settings_.hud_font) + std::to_wstring(look.colours) +
         std::to_wstring(look.frametime) + std::to_wstring(look.spike) + std::to_wstring(look.low) + L',' + std::to_wstring(settings_.hud_size) + L',' +
         std::to_wstring(static_cast<int>(settings_.hud_corner)) + L',' + std::to_wstring(settings_.hud_background) + L',' +
         std::to_wstring(settings_.hud_text_rgb ? settings_.hud_text_rgb : settings_.ui_accent_rgb);
@@ -746,7 +757,7 @@ game_hud::Look Launcher::gameHudLook(const Game& game, const CompatLaunch* compa
     if (!own.measure) std::erase(look.pins, "fps");
     look.shown = own.shown && !look.pins.empty();
     look.frametime = own.frametime; look.graph = own.graph;
-    look.strip = own.strip; look.colours = own.colours; look.size = settings_.hud_size;
+    look.strip = own.strip; look.docked = own.docked; look.colours = own.colours; look.size = settings_.hud_size;
     look.corner = settings_.hud_corner; look.background = settings_.hud_background;
     if (settings_.hud_text_rgb != AppSettings::hud_white) look.text_rgb = settings_.hud_text_rgb ? settings_.hud_text_rgb : settings_.ui_accent_rgb;
 #ifndef __APPLE__
