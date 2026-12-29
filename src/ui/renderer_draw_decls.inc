@@ -269,7 +269,7 @@ private:
                    ID2D1GeometryRealization* realized = nullptr);
     // A poster in a poster's frame: one of nearly its shape fills it (a sliver cut, no bands at the sides);
     // another shape (a square cover standing in) shows whole over a dimmed fill of itself.
-    void fillPoster(Cover& image, D2D1_RECT_F box, float radius, float opacity, bool gray, ID2D1Geometry* clip);
+    void fillPoster(Cover& image, D2D1_RECT_F box, float radius, float opacity, bool gray, ID2D1Geometry* clip, ID2D1GeometryRealization* realized = nullptr);
     void drawExitPrompt();
     void beginScreenForeground(); // Wallpaper/shading stay on the window; animate only the UI above them.
     HRESULT endScreenForeground();
@@ -537,6 +537,7 @@ private:
     void drawControllerPicture(devices::Picture picture, D2D1_RECT_F box);
     // The whole scene drawn so far, blurred (glass) and dimmed: the backdrop of full-screen panels.
     void drawFrostedBackdrop(float dim);
+    bool drawFrostedScene(); // The background and that backdrop at full strength, together: much cheaper. false: neither was drawn.
     // Bottom-right button hints (src/ui/hints_renderer.cpp).
     void drawHints();
     // Podsumowanie (recap_renderer.cpp): the page, and its upright film at a moment laid over any rectangle.
@@ -875,6 +876,8 @@ private:
     // may dim the screen: its panel still shows the clear scene, blurred. False without Direct2D
     // 1.1 effects, on the layered Guide overlay (nothing behind it to blur) or when the copy fails.
     bool frostCapture(ID2D1Geometry* shape, float blur);
+    bool frostTargets(UINT sw, UINT sh);
+    bool frostBake(UINT sw, UINT sh, float small_sigma);
     void frostDraw(ID2D1Geometry* shape, float opacity = 1);
     // The scene under a side drawer, frosted at `opacity`; false without glass.
     void drawDrawerGround(float x, float width, float progress);

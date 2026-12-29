@@ -70,12 +70,22 @@ struct GameWindow {
     HWND window = nullptr;
     GameProcess process{};
     std::string key;
+    bool guarded = false; // Its process may not be looked into (anti-cheat, administrator): never held, limited or adopted.
     bool operator==(const GameWindow&) const = default;
 };
 // Worker-only: match the foreground process against the same ownership rules as
 // game discovery. Never treats a store client or the launcher as a game.
 // Linux: always empty (windows belong to the display server, which is the UI's).
 std::optional<GameWindow> findWindowGame(HWND window, const std::vector<Game>& candidates);
+// The game Launchme started last and which still runs.
+struct StartedGame {
+    Game game;
+    uint64_t since = 0; // GetTickCount64().
+};
+// Worker-only: a window findWindowGame does not know, taken for the game just started. By the program's name alone when
+// its process may not be opened, an emulator for a ROM's game, else a full-screen window of a program started after it.
+// `why`: what stood in front, when it is not taken. Linux: always empty.
+std::optional<GameWindow> findStartedGameWindow(HWND window, const StartedGame& started, std::wstring* why = nullptr);
 // A program or script the launcher started (ShellExecuteEx's process): a job object that holds
 // it and, by inheritance, every process it starts. Null when Windows refuses the assignment.
 // Linux: the program was started as a session leader; the job is its session (the same ID),

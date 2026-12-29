@@ -385,6 +385,7 @@ constexpr FlagSetting flag_settings[] = {
     {"quick_resume", &AppSettings::quick_resume},
     {"suspended_to_disk", &AppSettings::suspended_to_disk}, {"guide_home", &AppSettings::guide_home},
     {"overlay_pauses_game", &AppSettings::overlay_pauses_game},
+    {"overlay_compat", &AppSettings::overlay_compat},
     {"phone_remote", &AppSettings::phone_remote},
     {"phone_keyboard", &AppSettings::phone_keyboard},
     {"phone_games", &AppSettings::phone_games},

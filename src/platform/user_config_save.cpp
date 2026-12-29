@@ -90,6 +90,7 @@ std::string settingsText(const AppSettings& settings) {
            << "suspended_ram_gb=" << settings.suspended_ram_gb << '\n'
            << "guide_home=" << settings.guide_home << '\n'
            << "overlay_pauses_game=" << settings.overlay_pauses_game << '\n'
+           << "overlay_compat=" << settings.overlay_compat << '\n'
            << "guide_overlay=" << settings.guide_overlay << '\n'
            << "overlay_key=" << (settings.overlay_key == AppSettings::OverlayKey::ctrl_tab ? "ctrl_tab" :
                                  settings.overlay_key == AppSettings::OverlayKey::shift_f1 ? "shift_f1" :

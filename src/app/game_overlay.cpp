@@ -311,7 +311,7 @@ void Launcher::updateHud() {
 }
 
 void Launcher::tickGameOverlay(uint64_t now) {
-    if (!gameOverlayOpen() || now <= overlay_tick_at_) return;
+    if (!gameOverlayOpen() || now <= overlay_tick_at_ || overlayRefused()) return;
     overlayKeepGame(now);
     const float seconds = static_cast<float>(now - overlay_tick_at_) / 1000;
     overlay_tick_at_ = now;
@@ -382,12 +382,28 @@ void Launcher::openOverlayDrawer() {
     audio_.drawer();
 }
 
+// Windows takes no frame of the composed window: nothing of the overlay would be seen. Opened again in a plain one.
+bool Launcher::overlayRefused() {
+    if (overlay_layered_ || !overlay_target_ || !game_overlay_ || !game_overlay_->renderer().compositionFailed()) return false;
+    const auto target = *overlay_target_;
+    diagnostics::log("warning", L"Overlay: Windows did not draw the composed window, a plain one is used");
+    overlay_layered_ = true;
+    closeGameOverlay(false);
+    openGameOverlay(target);
+    return true;
+}
+
 bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
     if (!settings_.guide_overlay || !settings_.guide_menu || !overlay_backend_.valid(target)) return false;
     cancelGameFocus();
+    // In a plain layered window when chosen, or once the composed one failed here.
+    const bool composed = !settings_.overlay_compat && !overlay_layered_;
+    if (game_overlay_ && game_overlay_->composed() && !composed) game_overlay_.reset();
+    else if (game_overlay_ && !game_overlay_->composed() && composed && overlay_was_compat_) game_overlay_.reset();
+    overlay_was_compat_ = !composed;
     if (!game_overlay_) {
         auto overlay = std::make_unique<OverlayWindow>();
-        if (!overlay->create(false, [this](HWND w, UINT m, WPARAM p, LPARAM l) { return overlayMessage(w, m, p, l); })) return false;
+        if (!overlay->create(false, [this](HWND w, UINT m, WPARAM p, LPARAM l) { return overlayMessage(w, m, p, l); }, composed)) return false;
         game_overlay_ = std::move(overlay);
         game_overlay_->appearance(settings_);
     }
@@ -418,11 +434,13 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
         shown = overlay_backend_.show(*game_overlay_, rect);
     }
     if (!shown) { closeGameOverlay(false); return false; }
+    if (overlayRefused()) return gameOverlayOpen();
+    diagnostics::log("info", (game_overlay_->composed() ? L"Overlay open, composed: " : L"Overlay open, a plain window: ") + libraryGameName(target.key));
     if (overlay_quiet_) diagnostics::log("info", L"Overlay without the focus: " + libraryGameName(target.key));
     pauseUnderOverlay(target);
     // A window may be recognized before the periodic running-game scan. Adopt it
     // through the existing session path so Home immediately offers "Wróć".
-    if (!game_sessions_.contains(target.key)) {
+    if (!target.guarded && !game_sessions_.contains(target.key)) {
         std::optional<Game> game;
         for (const auto* games : {&public_library_, &private_category_.games}) {
             const auto found = std::find_if(games->begin(), games->end(), [&](const Game& value) { return gameKey(value) == target.key; });
@@ -795,7 +813,7 @@ std::wstring Launcher::libraryGameName(const std::string& game_key) const {
 void Launcher::updateLimiter() {
     const auto& target = overlay_snapshot_.target;
 #ifndef LAUNCHME_UI_TEST // The tests' windows have invented process IDs: nothing may be loaded into a real process.
-    if (target) {
+    if (target && !target->guarded) {
         const int limit = gameFpsLimit(target->key);
         // Where its anti-cheat may be, for the time the library goes in.
         const auto root = limit && limiter_.state(target->process.pid) == frame_limiter::State::off ? gameFolder(libraryGame(target->key)) : std::filesystem::path{};
@@ -830,12 +848,28 @@ std::wstring Launcher::limiterStatus() const {
     }
 }
 
+// The latest game started here that is not suspended: for a window nobody else can put a name to.
+void Launcher::tellStartedGame() {
+    const std::pair<const std::string, GameSession>* latest = nullptr;
+    for (const auto& entry : game_sessions_)
+        if (!entry.second.frozen() && (!latest || entry.second.startedAt() > latest->second.startedAt())) latest = &entry;
+    const auto key = latest ? latest->first : std::string{};
+    if (key == overlay_started_key_) return;
+    overlay_started_key_ = key;
+    if (!latest) { overlay_monitor_.started({}); return; }
+    overlay_monitor_.started(StartedGame{libraryGame(key), latest->second.startedAt()});
+}
+
 void Launcher::pollGameOverlay() {
     const auto now = GetTickCount64();
     if (now < next_overlay_poll_) return;
     next_overlay_poll_ = now + 250;
+    tellStartedGame();
     auto snapshot = overlay_backend_.read ? overlay_backend_.read() : overlay_monitor_.snapshot();
     if (snapshot.revision != overlay_snapshot_.revision) {
+        if (!snapshot.stranger.empty() && snapshot.stranger != overlay_snapshot_.stranger) diagnostics::log("info", L"Overlay: not taken for the game just started: " + snapshot.stranger);
+        if (snapshot.target && snapshot.target->guarded && (!overlay_snapshot_.target || overlay_snapshot_.target->key != snapshot.target->key))
+            diagnostics::log("info", L"Overlay: a game known by its start alone: " + libraryGameName(snapshot.target->key));
         overlay_snapshot_ = std::move(snapshot);
         if (!lossless_.session.generates()) overlay_snapshot_.fps.shown = 0;
         else if (overlay_snapshot_.fps.shown > 0) { lossless_.frames = overlay_snapshot_.fps.shown; lossless_.frames_at = now; }

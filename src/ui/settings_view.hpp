@@ -43,7 +43,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                   companion_ollama, companion_offer, companion_unload, companion_model_in_game, companion_brief, // Her own Ollama server.
                   companion_photos, companion_photo_folder, companion_guests, companion_gamification,
                   // Tryb gry → Uruchamianie: Tryb TV or the desktop window first, as two pictures; Guide as the way back from other programs.
-                  launch_tv_mode, guide_home, game_bar_guide, overlay_pauses_game,
+                  launch_tv_mode, guide_home, game_bar_guide, overlay_pauses_game, overlay_compat,
                   // Tryb gry → Szybkie wznawianie (src/app/suspended_games.cpp).
                   suspended_on_exit, suspended_to_disk, suspended_ram_gb, page_file, handheld_mode, details_media,
                   // Biblioteka → Widoczność: copies of one game (stores, emulated) as one tile.

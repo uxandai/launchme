@@ -16,7 +16,7 @@ constexpr std::string_view computer_keys[] = {
     "emulation_roms", "emulation_roms_extra", "emulation_source", "epic_account", "epic_free_games", "epic_install_folder", "file_browser_folder", "fps_game_limit", "fps_limit", "fps_limit_mode",
     "fps_limit_precise", "fps_limiter", "fullscreen_layer", "fullscreen_told", "gacha_folder", "gacha_hoyo", "gacha_kuro", "game_music_space_mb", "gog_comet", "gog_galaxy_service",
     "gog_install_folder", "gog_overlay", "guide_home", "guide_menu", "guide_open_widgets", "guide_overlay", "handheld_detected", "handheld_mode", "hide_while_playing", "hq_effects",
-    "identify_in_background", "itch_install_folder", "launch_tv_mode", "low_memory", "low_memory_bc1", "multimc_path", "openbnet_enabled", "openbnet_folder", "overlay_keeps_focus", "overlay_key",
+    "identify_in_background", "itch_install_folder", "launch_tv_mode", "low_memory", "low_memory_bc1", "multimc_path", "openbnet_enabled", "openbnet_folder", "overlay_compat", "overlay_keeps_focus", "overlay_key",
     "overlay_pad", "overlay_pauses_game", "pad_cursor", "pc_platforms", "pc_sources_detected", "pcgw_enabled", "plugin_launch", "protondb", "quick_resume", "reshade_key",
     "save_backup_after_game", "save_backup_before_game", "save_backup_game", "save_backup_keep", "save_backup_limit_gb", "screenshot_custom_mods", "screenshot_custom_pad",
     "screenshot_custom_pad_lt", "screenshot_custom_vk", "screenshot_key", "screenshot_pad", "screenshots_extra", "screenshots_folder", "screenshots_jpeg",

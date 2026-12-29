@@ -7,7 +7,8 @@ public:
     using Dispatch = std::function<LRESULT(HWND, UINT, WPARAM, LPARAM)>;
     using Activate = std::function<BOOL(HWND)>;
     ~OverlayWindow();
-    bool create(bool passive, Dispatch dispatch);
+    bool create(bool passive, Dispatch dispatch, bool composed = true); // composed: on the graphics card, where Windows can.
+    bool composed() const { return composed_; }
     bool show(const RECT& rect, bool activate, const Activate& focus = SetForegroundWindow);
     void hide();
     // The game under it keeps the focus (it would minimize itself without): shown, and clicked, without taking it.
@@ -20,7 +21,7 @@ public:
 private:
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     HWND window_ = nullptr;
-    bool passive_ = false, quiet_ = false;
+    bool passive_ = false, quiet_ = false, composed_ = false;
     Dispatch dispatch_;
     Renderer renderer_;
 };

@@ -1017,6 +1017,8 @@ void Launcher::buildSettingsRows() {
                           overlay_pads, static_cast<int>(settings_.overlay_pad));
                 add({Id::overlay_pauses_game, Control::toggle, tr(L"Zatrzymuj grę pod nakładką"),
                      tr(L"Także grę bez własnej pauzy. Pomija gry z anti-cheatem, a sieciowe mogą się rozłączyć."), {}, settings_.overlay_pauses_game});
+                add({Id::overlay_compat, Control::toggle, tr(L"Zgodny tryb nakładki"),
+                     tr(L"Włącz, gdy nakładka otwiera się nad grą, ale jej nie widać. Rysuje się wtedy wolniej."), {}, settings_.overlay_compat});
                 add({Id::overlay_studio, Control::action, tr(L"Wygląd nakładki"),
                      tr(L"Styl paska i panelu z podglądem na żywo."), tr(L"Dostosuj")});
             }

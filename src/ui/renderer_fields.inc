@@ -57,6 +57,7 @@
 
     HWND hwnd_ = nullptr;
     bool layered_ = false, composition_ = false;
+    int composition_refused_ = 0; // Frames of the composed overlay in a row that Windows did not take.
     bool low_memory_ = false, block_compress_ = false; // setLowMemory.
     bool bc1_supported_ = false; // The target samples BC1 bitmaps (ID2D1DeviceContext, Windows 8.1+).
     bool bc3_supported_ = false; // BC3 too (logos with transparency); not on Linux.
@@ -613,6 +614,11 @@
     std::unordered_map<uint64_t, D2D1_POINT_2F> finder_from_;
     std::chrono::steady_clock::time_point finder_moved_at_{};
     uint64_t finder_frame_ = 0;
+    // The focus outline on its own springs, and how far each cover has grown under it.
+    SpringBox finder_ring_;
+    bool finder_ring_valid_ = false;
+    float finder_ring_scroll_ = 0, finder_ring_at_ = 0;
+    std::unordered_map<uint64_t, Spring> finder_lifts_;
     // The game's properties: the lit tab on its way, the page coming in from the same side.
     struct TabSlide { int tab = -1, count = 0; float left = 0, right = 0, from_left = 0, from_right = 0, way = 0; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
     TabSlide tab_slide_;

@@ -99,6 +99,23 @@ int LauncherUiTest::microMotion(HWND window) {
     if (!moment(L"micro-search.png", 0.05f, [&] { app.onCharacter(L'e'); app.updateSearch(); }) || app.finder_.rows.size() >= found || !on_way.rows) return 31010;
     app.renderer_.motion_at_for_test = 0.3f; app.paint();
     if (app.renderer_.leavingRowsForTest()) return 31011;
+    // The outline springs to the next result instead of jumping; the covers take the tiles' shape.
+    app.search_query_ = L"e"; app.updateSearch(); settle();
+    for (const auto shape : {AppSettings::TileShape::rounded, AppSettings::TileShape::square}) {
+        app.settings_.search_look = shape == AppSettings::TileShape::square ? AppSettings::SearchLook::covers : AppSettings::SearchLook::list;
+        app.renderer_.setTileShape(shape); app.updateSearch(); settle(); app.paint();
+        if (app.finder_.rows.size() < 2) return 31040;
+        app.finderFocus(0, false); for (int i = 0; i < 400; ++i) app.paint();
+        const auto from = app.renderer_.finderRingForTest();
+        app.finderFocus(1, false); app.paint();
+        const auto layout = app.finderLayout();
+        const auto a = layout.row(0, 0), b = layout.row(1, 0);
+        const auto now = app.renderer_.finderRingForTest();
+        const float way = b.left - a.left + b.top - a.top, gone = now.left - from.left + now.top - from.top;
+        if (gone <= 0 || gone >= way * 0.9f) return 31041;
+        if (!moment(shape == AppSettings::TileShape::square ? L"micro-search-ring-covers.png" : L"micro-search-ring-list.png", -1, [&] { for (int i = 0; i < 60; ++i) app.paint(); })) return 31042;
+    }
+    app.settings_.search_look = AppSettings::SearchLook::list; app.renderer_.setTileShape(app.settings_.tile_shape);
     app.showCategory(0); settle();
 
     // The game's properties: the lit tab between two, the page coming from the same side.

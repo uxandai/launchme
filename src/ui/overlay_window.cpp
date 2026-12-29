@@ -14,13 +14,14 @@ LRESULT CALLBACK OverlayWindow::proc(HWND window, UINT message, WPARAM wparam, L
     if (self && self->dispatch_) return self->dispatch_(window, message, wparam, lparam);
     return DefWindowProcW(window, message, wparam, lparam);
 }
-bool OverlayWindow::create(bool passive, Dispatch dispatch) {
+bool OverlayWindow::create(bool passive, Dispatch dispatch, bool composed) {
     if (window_) return true;
     passive_ = passive; dispatch_ = std::move(dispatch);
     WNDCLASSW type{}; type.lpfnWndProc = proc; type.hInstance = GetModuleHandleW(nullptr);
     type.hCursor = LoadCursorW(nullptr, IDC_ARROW); type.lpszClassName = L"LaunchmeGameOverlay";
     if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
-    const bool use_comp = !passive && SwapChainTarget::compositionSupported();
+    const bool use_comp = composed && !passive && SwapChainTarget::compositionSupported();
+    composed_ = use_comp;
     const DWORD ex = (use_comp ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED) | WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
         (passive ? WS_EX_NOACTIVATE | WS_EX_TRANSPARENT : 0);
     window_ = CreateWindowExW(ex, type.lpszClassName, L"Launchme Guide",

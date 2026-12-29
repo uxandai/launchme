@@ -45,8 +45,7 @@ void Renderer::drawFinder() {
     const auto& state = *context_->finder;
     const finder::Layout layout{viewport_.width, viewport_.height, state.covers, state.aspect};
     target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
-    drawBackground();
-    drawFrostedBackdrop(1);
+    if (!drawFrostedScene()) { drawBackground(); drawFrostedBackdrop(1); }
     beginScreenForeground();
     // The field over the whole width: what is typed there is the page's title.
     const auto back = box(layout.back());
@@ -109,13 +108,24 @@ void Renderer::drawFinder() {
         return at < covers_.size() && covers_[at].bitmap ? &covers_[at] : nullptr;
     };
     // A square is cropped to what the art's focus says, as the tiles are; a poster or a wide tile is kept whole.
-    const auto fillCard = [&](Cover& image, D2D1_RECT_F art, float radius, float opacity) {
-        if (std::abs((art.right - art.left) / std::max(1.0f, art.bottom - art.top) - 1) < 0.02f) fillImage(image, art, radius, opacity);
-        else fillPoster(image, art, radius, opacity, false, nullptr);
+    // Its corners are the tiles' (Kształt kafli): a shape tessellated once for `size`, `art` being where that stands now.
+    const auto fillCard = [&](Cover& image, D2D1_RECT_F art, float opacity, D2D1_SIZE_F size, bool whole = true) {
+        const auto* shape = posterShape(size.width, size.height);
+        if (!shape) return;
+        D2D1_MATRIX_3X2_F base{};
+        target_->GetTransform(&base);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale((art.right - art.left) / size.width, (art.bottom - art.top) / size.height) * D2D1::Matrix3x2F::Translation(art.left, art.top) * base);
+        const auto local = D2D1::RectF(0, 0, size.width, size.height);
+        if (!whole || std::abs(size.width / size.height - 1) < 0.02f) fillImage(image, local, 0, opacity, false, shape->geometry.Get(), false, shape->fill.Get());
+        else fillPoster(image, local, 0, opacity, false, shape->geometry.Get(), shape->fill.Get());
+        target_->SetTransform(base);
     };
-    const float reach = 26;
-    const float outside = layout.grid() ? 14.0f : 6.0f; // The focused cover and its outline reach past the column.
-    beginEdgeFade(D2D1::RectF(finder::Layout::margin - outside, layout.listTop() - (state.scroll > 1 ? 8.0f : 34.0f), layout.listRight() + outside, layout.listBottom()), reach);
+    const auto sizeOf = [](const D2D1_RECT_F& r) { return D2D1::SizeF(r.right - r.left, r.bottom - r.top); };
+    // The focused cover, its outline and the glow reach past the column. A mask over the whole screen is dear: only for a
+    // list longer than the screen.
+    constexpr float outside = 30, over = 26;
+    const auto stage = D2D1::RectF(finder::Layout::margin - outside, layout.listTop() - over, layout.listRight() + outside, layout.listBottom() + over);
+    const bool faded = (state.scroll > 0.5f || layout.maxScroll(static_cast<int>(state.rows.size())) > 0.5f) && beginEdgeFade(stage, 18);
     // Another letter: what is still found glides to its new place, what is new fades in, the rest fades where it stood.
     std::vector<uint64_t> keys;
     if (moves()) {
@@ -125,7 +135,12 @@ void Renderer::drawFinder() {
             keys.push_back(key + 0x5851F42D4C957F2Dull * twins[key]++);
         }
     }
-    if (!moves() || finder_frame_ + 2 < frame_seq_) { finder_from_.clear(); finder_gone_.clear(); finder_moved_at_ = {}; }
+    const bool arrived = finder_frame_ + 2 < frame_seq_, relisted = arrived || keys != finder_keys_;
+    if (arrived || finder_lifts_.size() > 400) finder_lifts_.clear();
+    const float ring_dt = std::clamp(elapsed_ - finder_ring_at_, 0.001f, 0.05f);
+    finder_ring_at_ = elapsed_;
+    const auto tuning = context_->focus_spring ? spring::bounce : spring::glide;
+    if (!moves() || arrived) { finder_from_.clear(); finder_gone_.clear(); finder_moved_at_ = {}; }
     else if (keys != finder_keys_) {
         finder_from_.clear(); finder_gone_.clear();
         for (auto& seen : finder_seen_) {
@@ -168,16 +183,23 @@ void Renderer::drawFinder() {
         const bool focused = i == state.focus && state.action < 0, held = i == state.focus && state.action >= 0;
         std::optional<Moved> way;
         place(i, r, way);
-        const float lift = focused ? 7.0f : 0.0f, radius = corners::square ? 0.0f : 14.0f;
+        const uint64_t lift_key = static_cast<size_t>(i) < finder_keys_.size() ? finder_keys_[static_cast<size_t>(i)] : static_cast<uint64_t>(i);
+        auto& grown = finder_lifts_[lift_key];
+        const float wanted = focused ? 7.0f : 0.0f;
+        if (arrived || !moves()) grown.snap(wanted); else grown.step(wanted, ring_dt, tuning.omega, tuning.zeta);
+        if (!grown.settled(wanted, 0.05f)) ui_animating_ = true;
+        const float lift = grown.value;
         auto art = box(layout.art(i, state.scroll, state.aspect, state.aspect));
-        art = D2D1::RectF(art.left - lift, art.top - lift, art.right + lift, art.bottom + lift);
+        const auto size = sizeOf(art);
+        const float rise = lift - focusInset(3.2f) * std::clamp(lift / 7.0f, 0.0f, 1.0f); // "Grafika do środka": the picture gives way to the outline.
+        art = D2D1::RectF(art.left - rise, art.top - rise, art.right + rise, art.bottom + rise);
         auto* const image = cardPicture(row.card);
         keep(art, 0, image, true, true);
-        if (image) fillCard(*image, art, radius, reveal(*image));
-        else draw(ui::IconTile{.r = {art.left, art.top, art.right, art.bottom}, .icon = desktop_ui::glyph::game, .radius = 14});
-        if (focused || held) {
-            brush(uiAccent(focused ? 1.0f : 0.55f));
-            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(art.left - 4, art.top - 4, art.right + 4, art.bottom + 4), radius + 4, radius + 4), solid_.Get(), 3.0f);
+        if (image) fillCard(*image, art, reveal(*image), size);
+        else if (const auto shape = tileShape(art, tile_shape_)) {
+            brush(gray(1, 0.055f)); target_->FillGeometry(shape.Get(), solid_.Get());
+            brush(gray(1, 0.11f)); target_->DrawGeometry(shape.Get(), solid_.Get(), 1);
+            desktopGlyph(desktop_ui::glyph::game, (art.left + art.right) * 0.5f, (art.top + art.bottom) * 0.5f, std::min(art.right - art.left, art.bottom - art.top) * 0.34f, gray(0.88f, 0.9f));
         }
         if (!row.kind.empty()) { // Why it was found: over the picture's foot.
             const float w = std::min(art.right - art.left - 16, std::ceil(textAdvance(row.kind, toast_sub_font_.Get())) + 22), y = art.bottom - 24;
@@ -193,8 +215,9 @@ void Renderer::drawFinder() {
         if (flipped() && (focused || held)) { brush(gray(1, focused ? 0.13f : 0.06f)); target_->FillRoundedRectangle(corners::rect(box(r), 18, 18), solid_.Get()); }
         const float mid = (r.top + r.bottom) * 0.5f;
         const bool game = row.card >= 0 || (row.picture && !row.round);
-        if (image && from_card) fillCard(*image, art, corners::square ? 0.0f : 8.0f, reveal(*image));
-        else if (image) fillImage(*image, art, corners::square ? 0.0f : row.round ? (art.bottom - art.top) * 0.5f : 8.0f, reveal(*image));
+        if (image && from_card) fillCard(*image, art, reveal(*image), sizeOf(art));
+        else if (image && row.round) fillImage(*image, art, corners::square ? 0.0f : (art.bottom - art.top) * 0.5f, reveal(*image));
+        else if (image) fillCard(*image, art, reveal(*image), sizeOf(art), false);
         else if (row.person) friendPicture(row.person, row.title, FriendNetwork::steam, D2D1::RectF(art.left + 6, art.top + 6, art.right - 6, art.bottom - 6), 1);
         else if (row.icon) draw(ui::IconTile{.r = {art.left + (game ? 0.0f : 4.0f), art.top + 4, art.right - (game ? 0.0f : 4.0f), art.bottom - 4}, .icon = row.icon, .radius = 14});
         float right = r.right - 20;
@@ -209,7 +232,7 @@ void Renderer::drawFinder() {
         const Moved going(*this, D2D1::IdentityMatrix(), 1 - gone);
         auto* const image = seen.picture.bitmap ? &seen.picture : nullptr;
         if (!seen.cover) drawRow(seen.row, seen.at, seen.art, seen.column, image, seen.from_card, false, false);
-        else if (image) fillCard(*image, seen.art, corners::square ? 0.0f : 14.0f, 1);
+        else if (image) fillCard(*image, seen.art, 1, sizeOf(seen.art));
     }
     for (int i = 0; i < std::min(state.covers, static_cast<int>(state.rows.size())); ++i) if (i != state.focus) drawCover(i);
     if (layout.cover(state.focus) && state.focus < static_cast<int>(state.rows.size())) drawCover(state.focus);
@@ -230,7 +253,30 @@ void Renderer::drawFinder() {
         keep(art, column, image, false, from_card);
         drawRow(row, r, art, column, image, from_card, focused, held);
     }
-    endEdgeFade();
+    if (faded) endEdgeFade();
+    // The outline over them all, outside the mask, with the tiles' glow: it springs from one to the next and goes with the list as it scrolls.
+    target_->PushAxisAlignedClip(stage, D2D1_ANTIALIAS_MODE_ALIASED);
+    if (state.focus >= 0 && state.focus < static_cast<int>(state.rows.size())) {
+        const bool cover = layout.cover(state.focus);
+        const float out = cover ? 7.0f + focusOutset(3.2f) : 1.0f;
+        const auto at = cover ? layout.art(state.focus, state.scroll, state.aspect, state.aspect) : layout.row(state.focus, state.scroll);
+        const settings_ui::Rect goal{at.left - out, at.top - out, at.right + out, at.bottom + out};
+        if (arrived || !finder_ring_valid_ || !moves()) finder_ring_.snap(goal.left, goal.top, goal.right, goal.bottom);
+        else {
+            const float rolled = relisted ? 0.0f : finder_ring_scroll_ - state.scroll;
+            finder_ring_.top.value += rolled; finder_ring_.bottom.value += rolled;
+            finder_ring_.step(goal.left, goal.top, goal.right, goal.bottom, ring_dt, tuning);
+            if (!finder_ring_.settled(goal.left, goal.top, goal.right, goal.bottom)) ui_animating_ = true;
+        }
+        finder_ring_valid_ = true;
+        const auto ring = D2D1::RectF(finder_ring_.left.value, finder_ring_.top.value, finder_ring_.right.value, finder_ring_.bottom.value);
+        const float strength = state.action < 0 ? 1.0f : 0.5f;
+        if (cover) { if (const auto shape = tileShape(ring, tile_shape_)) drawCoverOutline(shape.Get(), uiAccent(), strength, true); }
+        else if (ComPtr<ID2D1RoundedRectangleGeometry> shape; ring.right > ring.left && ring.bottom > ring.top && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(ring, 19, 19), shape.GetAddressOf())))
+            drawCoverOutline(shape.Get(), uiAccent(), strength, false);
+    } else finder_ring_valid_ = false;
+    finder_ring_scroll_ = state.scroll;
+    target_->PopAxisAlignedClip();
     if (!layout.hasPreview()) return;
 
     // The focused thing: its picture, a line of facts, a few words and what can be done with it.
@@ -260,7 +306,7 @@ void Renderer::drawFinder() {
     } else {
         // Without a wide picture: its cover, a face or its icon in the middle of the same place.
         const float cx = (picture.left + picture.right) * 0.5f, cy = (picture.top + picture.bottom) * 0.5f + 6, h = (picture.bottom - picture.top) * 0.36f;
-        if (auto* cover = cardPicture(preview.card)) fillPoster(*cover, D2D1::RectF(cx - h * state.aspect, cy - h, cx + h * state.aspect, cy + h), corners::square ? 0.0f : 12.0f, reveal(*cover), false, nullptr);
+        if (auto* cover = cardPicture(preview.card)) fillCard(*cover, D2D1::RectF(cx - h * state.aspect, cy - h, cx + h * state.aspect, cy + h), reveal(*cover), D2D1::SizeF(2 * h * state.aspect, 2 * h));
         else if (preview.person) friendPicture(preview.person, preview.title, FriendNetwork::steam, D2D1::RectF(cx - 56, cy - 56, cx + 56, cy + 56), 1);
         else if (preview.icon || preview.card >= 0) draw(ui::IconTile{.r = {cx - 48, cy - 48, cx + 48, cy + 48}, .icon = preview.icon ? preview.icon : desktop_ui::glyph::game, .radius = 24});
     }

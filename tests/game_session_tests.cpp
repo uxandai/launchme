@@ -478,6 +478,14 @@ int emulatorWindowGame() {
     if (!title_window) return 97;
     const auto by_title = findWindowGame(title_window, candidates);
     if (!by_title || by_title->key != gameKey(mario)) return 98;
+    // The game just started from launchme: an emulator's window that names no known game is its own.
+    std::wstring why;
+    const auto by_start = findStartedGameWindow(title_window, {yoshi, GetTickCount64()}, &why);
+    if (!by_start || by_start->key != gameKey(yoshi) || by_start->guarded || by_start->window != title_window || !why.empty()) return 99;
+    // For a game without a ROM a program in a window proves nothing: refused, and the log is told which one it was.
+    Game other = yoshi;
+    other.rom.clear();
+    if (findStartedGameWindow(title_window, {other, GetTickCount64()}, &why) || why.find(L"cemu.exe") == std::wstring::npos) return 100;
     return 0;
 }
 #else

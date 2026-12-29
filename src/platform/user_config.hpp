@@ -513,6 +513,7 @@ struct AppSettings {
     bool guide_menu = true;
     bool guide_home = true; // Guide brings Launchme back from another program while no game runs.
     bool guide_overlay = false; // Experimental: Guide over a foreground game.
+    bool overlay_compat = false; // The overlay in a plain layered window, for a PC that shows nothing of the composed one (Windows).
     bool overlay_pauses_game = false; // The game stands still while the overlay is over it (src/platform/game_pause.hpp).
     bool guide_open_widgets = true; // The overlay's shortcut over a game (Guide, the pad pair or the keyboard chord) opens on the widgets.
     // The in-game overlay's shortcuts (Windows): the keyboard chord and the pad button or pair.

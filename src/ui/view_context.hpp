@@ -914,6 +914,7 @@ struct ViewContext {
     // (glow_direction ±1 left/right, ±2 up/down).
     struct FocusRing { float x = 0, y = 0, width = 0, height = 0, glow = 0; int glow_direction = 0; };
     std::optional<FocusRing> focus_ring;
+    bool focus_spring = true; // The setting itself, for the screens that keep a ring of their own (Szukaj).
     // Set while the screensaver runs: it covers everything (src/ui/screensaver_renderer.cpp).
     const screensaver::View* screensaver = nullptr;
     // Startup video / emulation console intro: 1 while playing, fading to 0 at its end (or 0 -> 1 during 3 s lead-in).

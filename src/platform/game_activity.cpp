@@ -742,6 +742,7 @@ bool sharesProcesses(const Game& a, const Game& b) {
 #ifndef _WIN32
 // The foreground window and its process are the display server's (X11, Wayland), so the UI's.
 std::optional<GameWindow> findWindowGame(HWND, const std::vector<Game>&) { return {}; }
+std::optional<GameWindow> findStartedGameWindow(HWND, const StartedGame&, std::wstring*) { return {}; }
 #else
 std::optional<GameWindow> findWindowGame(HWND window, const std::vector<Game>& candidates) {
     DWORD pid = 0;
@@ -785,6 +786,51 @@ std::optional<GameWindow> findWindowGame(HWND window, const std::vector<Game>& c
     }
     if (!best) return {};
     return GameWindow{window, {pid, (static_cast<uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime}, gameKey(*best)};
+}
+
+std::optional<GameWindow> findStartedGameWindow(HWND window, const StartedGame& started, std::wstring* why) {
+    DWORD pid = 0;
+    if (!window || !IsWindowVisible(window) || IsIconic(window) || !GetWindowThreadProcessId(window, &pid) || !pid || pid == GetCurrentProcessId()) return {};
+    // The name from the list of processes: nothing of the game is opened for it.
+    std::wstring name;
+    {
+        const Handle snapshot{CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)};
+        PROCESSENTRY32W entry{}; entry.dwSize = sizeof(entry);
+        if (snapshot.value == INVALID_HANDLE_VALUE || !Process32FirstW(snapshot.value, &entry)) return {};
+        do if (entry.th32ProcessID == pid) { name = lowerCopy(entry.szExeFile); break; } while (Process32NextW(snapshot.value, &entry));
+    }
+    if (name.empty() || helper(name) || bootstrapper(name)) return {};
+    // Programs often open next to a game, full screen too; the shell's own windows cover the screen.
+    for (const std::wstring_view other : {L"explorer.exe", L"applicationframehost.exe", L"searchhost.exe", L"startmenuexperiencehost.exe", L"shellexperiencehost.exe",
+         L"lockapp.exe", L"consent.exe", L"taskmgr.exe", L"textinputhost.exe", L"chrome.exe", L"msedge.exe", L"firefox.exe", L"opera.exe", L"brave.exe", L"vivaldi.exe",
+         L"discord.exe", L"obs64.exe", L"vlc.exe", L"mpc-hc64.exe", L"mpv.exe", L"spotify.exe", L"playnite.fullscreenapp.exe", L"playnite.desktopapp.exe", L"losslessscaling.exe"})
+        if (name == other) return {};
+    const Game& game = started.game;
+    const Handle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)};
+    const auto path = process.value ? imagePath(process.value) : std::nullopt;
+    FILETIME created{}, exited{}, kernel{}, user{};
+    const bool timed = process.value && GetProcessTimes(process.value, &created, &exited, &kernel, &user);
+    const uint64_t ticks = timed ? (static_cast<uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime : 0;
+    RECT area{};
+    MONITORINFO monitor{sizeof(monitor)};
+    const bool covers = GetWindowRect(window, &area) && GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor) &&
+        area.left <= monitor.rcMonitor.left + 2 && area.top <= monitor.rcMonitor.top + 2 && area.right >= monitor.rcMonitor.right - 2 && area.bottom >= monitor.rcMonitor.bottom - 2;
+    const GameWindow found{window, {pid, ticks}, gameKey(game), !path};
+    if (!path) {
+        bool named = !game.executable.empty() && name == lowerCopy(game.executable.filename().wstring());
+        if (!named && !covers && distinctiveGameExe(name))
+            if (const auto match = processMatch(game)) named = collectDistinctiveExes(match->directories).contains(name);
+        if (named || covers) return found;
+    } else if (!game.rom.empty()) {
+        if (emulatorStem(normalized(std::filesystem::path(*path).stem().wstring()))) return found;
+    } else if (covers && timed) {
+        FILETIME now{};
+        GetSystemTimeAsFileTime(&now);
+        const uint64_t clock = (static_cast<uint64_t>(now.dwHighDateTime) << 32) | now.dwLowDateTime, age = (GetTickCount64() - started.since) * 10000;
+        if (ticks + age >= clock) return found;
+    }
+    if (why) *why = name + (path ? L"" : L", closed to other programs") + (covers ? L", full screen" : L", in a window");
+    return {};
 }
 #endif
 

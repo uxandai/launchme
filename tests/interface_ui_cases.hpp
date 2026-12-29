@@ -166,6 +166,14 @@ int LauncherUiTest::interfacePack(HWND window) {
         const auto layout = app.finderLayout();
         const int columns = layout.columns();
         if (app.finder_.covers < columns + 1 || app.finder_.covers > 2 * columns || layout.row(0, 0).right > layout.row(1, 0).left || layout.row(columns - 1, 0).right > layout.listRight() + 1) return 29026;
+        { // Two rows whole on the screen, and a longer page of them still ends on a whole row.
+            auto many = layout; many.covers = 6 * columns;
+            const float end = many.reveal(4 * columns - 1, many.covers, 0);
+            if (many.row(2 * columns - 1, 0).bottom > many.listBottom() + 0.5f || many.row(4 * columns - 1, end).bottom > many.listBottom() + 0.5f || std::abs(std::remainder(end, many.coverStep())) > 0.5f) return 29037;
+            finder::Layout list{layout.width, layout.height};
+            const int whole = static_cast<int>(std::round((list.room() + finder::Layout::row_gap) / (list.rowHeight() + finder::Layout::row_gap)));
+            if (std::abs(list.row(whole - 1, 0).bottom - list.listBottom()) > 0.5f) return 29038;
+        }
         app.navigate(1, true);
         if (app.finder_.focus != 1 || app.finder_.action != -1) return 29027;
         app.navigate(-1, true); app.changeCategory(1);

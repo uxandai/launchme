@@ -5,6 +5,7 @@
 #include "settings_view.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -52,52 +53,57 @@ struct Layout {
     float width = 1600, height = 900;
     int covers = -1;     // As in State: the first rows stand as large covers, the others under them.
     float aspect = 1;    // Of those covers.
-    static constexpr float margin = 57, row_height = 84, row_gap = 8, foot = 84, cover_gap = 22, cover_title = 40;
+    static constexpr float margin = 57, row_gap = 12, foot = 84, cover_gap = 30, cover_title = 40, cover_foot = 24;
     bool grid() const { return covers >= 0; }
     bool hasPreview() const { return !grid() && width >= 1180; }
     float previewWidth() const { return std::clamp(width * 0.36f, 420.0f, 640.0f); }
-    // Fit more upright posters than square or wide covers.
-    int columns() const {
+    float room() const { return listBottom() - listTop(); }
+    // As tall as lets whole rows of them, titles too, stand on the screen: two of posters or squares, three of wide ones.
+    float widestCover() const {
         const float target = aspect < 0.9f ? 206.0f : aspect < 1.2f ? 256.0f : 344.0f;
-        return std::max(2, static_cast<int>((listRight() - margin + cover_gap) / (target + cover_gap) + 0.35f));
+        const float rows = std::max(1.0f, std::round((room() + cover_foot) / (target / aspect + cover_title + cover_foot)));
+        return std::max(90.0f, (room() + cover_foot) / rows - cover_title - cover_foot) * aspect;
     }
-    float coverWidth() const { const auto n = static_cast<float>(columns()); return (listRight() - margin - (n - 1) * cover_gap) / n; }
-    float coverStep() const { return coverWidth() / aspect + cover_title + 14; } // From row to row.
+    int columns() const { return std::max(2, static_cast<int>((listRight() - margin + cover_gap) / (widestCover() + cover_gap) + 0.35f)); }
+    float coverWidth() const { const auto n = static_cast<float>(columns()); return std::min(widestCover(), (listRight() - margin - (n - 1) * cover_gap) / n); }
+    float coverGap() const { const auto n = static_cast<float>(columns()); return (listRight() - margin - n * coverWidth()) / (n - 1); } // What is left goes between them.
+    // The list alone: whole rows down to its foot.
+    float rowHeight() const { return grid() ? 84.0f : (room() + row_gap) / std::max(1.0f, std::round((room() + row_gap) / (84 + row_gap))) - row_gap; }
+    float coverStep() const { return coverWidth() / aspect + cover_title + cover_foot; } // From row to row.
     int coverRows() const { return grid() ? (covers + columns() - 1) / columns() : 0; }
     float coversHeight() const { return covers > 0 ? static_cast<float>(coverRows()) * coverStep() + 10 : 0.0f; }
     bool cover(int index) const { return index >= 0 && index < covers; }
     Rect back() const { return {margin, 40, margin + 44, 84}; }
     Rect field() const { return {margin + 62, 34, width - margin, 90}; }
-    float listTop() const { return 168; }
+    float listTop() const { return 176; }
     float listBottom() const { return height - foot; }
     float listRight() const { return hasPreview() ? width - margin - previewWidth() - 32 : width - margin; }
     Rect row(int index, float scroll) const {
         if (cover(index)) {
-            const float w = coverWidth(), x = margin + static_cast<float>(index % columns()) * (w + cover_gap), top = listTop() + static_cast<float>(index / columns()) * coverStep() - scroll;
+            const float w = coverWidth(), x = margin + static_cast<float>(index % columns()) * (w + coverGap()), top = listTop() + static_cast<float>(index / columns()) * coverStep() - scroll;
             return {x, top, x + w, top + w / aspect + cover_title};
         }
-        const float y = listTop() + coversHeight() + static_cast<float>(index - std::max(0, covers)) * (row_height + row_gap) - scroll;
-        return {margin, y, listRight(), y + row_height};
+        const float y = listTop() + coversHeight() + static_cast<float>(index - std::max(0, covers)) * (rowHeight() + row_gap) - scroll;
+        return {margin, y, listRight(), y + rowHeight()};
     }
     // The picture at the row's left; the words start in one column whatever its shape.
     Rect art(int index, float scroll, float shape, float column) const { // In the middle of a column that wide.
         const auto r = row(index, scroll);
         if (cover(index)) return {r.left, r.top, r.right, r.bottom - cover_title};
-        const float side = row_height - 16;
+        const float side = rowHeight() - 16;
         const float left = r.left + 14 + side * (std::max(column, shape) - shape) * 0.5f;
         return {left, r.top + 8, left + side * shape, r.top + 8 + side};
     }
     float maxScroll(int count) const {
         const int rows = count - std::max(0, covers);
-        return std::max(0.0f, coversHeight() + (rows > 0 ? static_cast<float>(rows) * (row_height + row_gap) - row_gap : 0.0f) - (listBottom() - listTop()));
+        return std::max(0.0f, (rows > 0 ? coversHeight() + static_cast<float>(rows) * (rowHeight() + row_gap) - row_gap : static_cast<float>(coverRows()) * coverStep() - cover_foot) - room());
     }
     // The least scroll with this row whole on the screen.
     float reveal(int index, int count, float scroll) const {
         const auto r = row(index, 0);
-        const float room = listBottom() - listTop(), lift = cover(index) ? 14.0f : 0.0f; // The focused cover grows a little.
-        const float top = std::max(0.0f, r.top - listTop() - (index < columns() ? 0.0f : lift)), bottom = r.bottom - listTop();
+        const float top = std::max(0.0f, r.top - listTop()), bottom = r.bottom - listTop(); // The glow has its own room past both ends.
         if (top < scroll) scroll = top;
-        else if (bottom > scroll + room) scroll = bottom - room;
+        else if (bottom > scroll + room()) scroll = cover(index) ? std::ceil((bottom - room()) / coverStep() - 0.01f) * coverStep() : bottom - room(); // Covers: from a whole row.
         return std::clamp(scroll, 0.0f, maxScroll(count));
     }
     Rect preview() const { return {width - margin - previewWidth(), listTop(), width - margin, listBottom()}; }

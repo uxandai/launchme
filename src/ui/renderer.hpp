@@ -482,6 +482,11 @@ public:
         return {viewport_.width, viewport_.height, categories, left, first};
     }
     // Images are still decoding or fading in; the frame loop should keep painting.
+    // The composed overlay (OverlayWindow) could not be made, or its frames keep being refused: nothing of it is seen.
+    bool compositionFailed() const { return composition_ && composition_refused_ >= 3; }
+#ifdef LAUNCHME_UI_TEST
+    bool refuse_composition_for_test = false;
+#endif
     bool animating() const;
     // Text still on its way (a game's description or facts): faint bars, a soft light sweeping
     // them left to right while they wait (keeps animating() true while drawn).
@@ -510,6 +515,7 @@ public:
     float fade_at_for_test = -1;      // 0…1: a fade stands there.
     float motion_at_for_test = -1;    // Seconds: what moves by motionAge stands there.
     size_t leavingCardsForTest() const { return leaving_cards_.size(); }
+    D2D1_RECT_F finderRingForTest() const { return {finder_ring_.left.value, finder_ring_.top.value, finder_ring_.right.value, finder_ring_.bottom.value}; }
     size_t leavingRowsForTest() const { return finder_gone_.size(); }
     bool leavingLogoForTest() const { return hero_name_left_.alpha > 0; }
     bool frameFadingForTest() const { return fading_frame_ != nullptr; }
@@ -592,6 +598,7 @@ public:
     HRESULT draw_result_for_test = S_OK;
     int intros_for_test = 0; // Frames with nothing drawn but the start's logo or video.
     double sharpenCostForTest(unsigned width, unsigned height, unsigned to_width, unsigned to_height); // Milliseconds a pass, the GPU's work awaited.
+    void waitForGpuForTest(); // Until the graphics card has drawn everything sent to it.
     unsigned sharpened_for_test = 0; // Passes of the sharpening shader, added up.
     float psfiveClockAdvanceForTest(const std::wstring& value) { return psfive_clock_font_ ? textAdvance(value, psfive_clock_font_.Get()) : 0; }
 #endif

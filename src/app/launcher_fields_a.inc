@@ -290,6 +290,8 @@
         return [post = uiPost(), undo](std::exception_ptr) { post([undo](Launcher& app) mutable { undo(app); }); };
     }
     std::map<std::string, GameSession> game_sessions_;
+    bool overlay_layered_ = false, overlay_was_compat_ = false; // The composed overlay failed here; the last one made was a plain window.
+    std::string overlay_started_key_; // Of them, the one the overlay was told of (tellStartedGame).
     Awake awake_ = Awake::none; // What keepAwake (power.hpp) was last told.
     QuickResumeBackend quick_resume_;
     // RAM and VRAM of the games in both lists of Przełącz grę, by game key, read again every few seconds while one is shown.

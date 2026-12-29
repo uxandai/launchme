@@ -34,6 +34,16 @@ bool Renderer::paintOverlay(const ViewContext& context) {
         } else discardTarget();
     }
     EndPaint(hwnd_, &ps);
+#ifdef _WIN32
+#ifdef LAUNCHME_UI_TEST
+    if (composition_ && refuse_composition_for_test) painted = false;
+#endif
+    // A refused frame is drawn again on a new device; after a few in a row the launcher takes a plain window (compositionFailed).
+    if (composition_) {
+        composition_refused_ = painted ? 0 : composition_refused_ + 1;
+        if (!painted && !compositionFailed()) InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+#endif
     return painted;
 }
 

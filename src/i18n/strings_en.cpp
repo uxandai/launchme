@@ -6139,6 +6139,8 @@ constexpr Entry entries[] = {
     {L"Wyłącz to w Windows, aby przycisk Xbox otwierał tylko Launchme.", L"Turn it off in Windows so the Xbox button opens only Launchme."},
     {L"Podczas gry", L"In a game"},
     {L"Wstrzymaj grę i wróć do niej później.", L"Suspend a game and come back to it later."},
+    {L"Zgodny tryb nakładki", L"Compatible overlay mode"},
+    {L"Włącz, gdy nakładka otwiera się nad grą, ale jej nie widać. Rysuje się wtedy wolniej.", L"Turn on when the overlay opens over a game but cannot be seen. It is drawn more slowly then."},
     {L"Zatrzymuj grę pod nakładką", L"Hold the game under the overlay"},
     {L"Także grę bez własnej pauzy. Pomija gry z anti-cheatem, a sieciowe mogą się rozłączyć.", L"Even a game without a pause of its own. Skips games with an anti-cheat; online ones may disconnect."},
     {L"Wstrzymaj grę w jej menu i wróć później, także po zamknięciu Launchme lub hibernacji. Wyłączenie komputera kończy wstrzymane gry, a gry online mogą się rozłączyć.", L"Suspend a game from its menu and come back later, also after closing Launchme or hibernating. Shutting the computer down ends suspended games, and online games may disconnect."},

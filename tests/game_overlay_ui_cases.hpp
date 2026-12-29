@@ -921,6 +921,48 @@ int LauncherUiTest::gameOverlay(HWND window) {
     const int alpha = native.renderer().overlayAlphaForTest(32, 32);
     native.hide();
     if (!shown || !visible || !requested || !painted_before_activation || alpha < 30 || alpha > 60) return 1825;
+    // The compatible mode's plain layered window shows the same.
+    OverlayWindow plain;
+    if (!plain.create(false, [&](HWND w, UINT message, WPARAM p, LPARAM l) -> LRESULT {
+        if (message == WM_PAINT) { painted = plain.renderer().paintOverlay(ViewContext{}); return 0; }
+        return DefWindowProcW(w, message, p, l);
+    }, false) || plain.composed()) return 1901;
+    painted = false;
+    const bool plain_shown = plain.show({0, 0, 64, 64}, false);
+    const int plain_alpha = plain.renderer().overlayAlphaForTest(32, 32);
+    plain.hide();
+    if (!plain_shown || !painted || plain_alpha < 30 || plain_alpha > 60) return 1902;
+    // A composed window whose frames Windows keeps refusing says so after a few, and one taken frame clears it.
+    if (native.composed()) {
+        native.show({0, 0, 64, 64}, false);
+        native.renderer().refuse_composition_for_test = true;
+        for (int i = 0; i < 3; ++i) { native.invalidate(); UpdateWindow(native.handle()); }
+        const bool failed = native.renderer().compositionFailed();
+        native.renderer().refuse_composition_for_test = false;
+        native.invalidate(); UpdateWindow(native.handle());
+        const bool recovered = !native.renderer().compositionFailed();
+        native.hide();
+        if (!failed || !recovered) return 1903;
+    }
+    // The launcher then opens it again in a plain window by itself; the setting asks for that one from the start.
+    valid = true;
+    foreground = target.window;
+    app.settings_.guide_overlay = app.settings_.guide_menu = true;
+    if (!app.openGameOverlay(target)) return 1904;
+    if (app.game_overlay_->composed()) {
+        app.game_overlay_->renderer().refuse_composition_for_test = true;
+        for (int i = 0; i < 3; ++i) SendMessageW(app.game_overlay_->handle(), WM_PAINT, 0, 0);
+        app.tickGameOverlay(app.overlay_tick_at_ + 16);
+        if (!app.gameOverlayOpen() || app.game_overlay_->composed()) return 1905;
+        app.closeGameOverlay(false);
+        app.overlay_layered_ = false;
+        if (!app.openGameOverlay(target) || !app.game_overlay_->composed()) return 1906;
+        app.closeGameOverlay(false);
+        app.settings_.overlay_compat = true;
+        if (!app.openGameOverlay(target) || app.game_overlay_->composed()) return 1907;
+        app.settings_.overlay_compat = false;
+    }
+    app.closeGameOverlay(false);
     app.settings_dirty_ = false;
     return 0;
 }

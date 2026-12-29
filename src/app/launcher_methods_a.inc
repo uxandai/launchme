@@ -626,6 +626,7 @@ private:
     void updateGuideHotkey();
     void pollGameOverlay();
     bool openGameOverlay(const GameWindow& target, bool widgets_first = false);
+    bool overlayRefused(); // The composed window failed: the overlay is open in a plain one now.
     void openOverlayDrawer();
     void closeGameOverlay(bool return_to_game);
     void dismissGameOverlay();
@@ -656,6 +657,7 @@ private:
     LRESULT overlayMessage(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
     // Widgets kept on the game's screen (AppSettings::hud_pins): a click-through window over the game's monitor.
     void updateHud();
+    void tellStartedGame();
     // Ustawienia -> Limit klatek: the limit for the game in front, and what the limiter says about it.
     void updateLimiter();
     int gameFpsLimit(const std::string& game_key) const;

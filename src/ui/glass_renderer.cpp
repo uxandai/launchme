@@ -46,6 +46,64 @@ ID2D1GradientStopCollection* Renderer::gradientStops(const D2D1_GRADIENT_STOP* s
     return gradient_cache_.back().stops.Get();
 }
 
+#ifdef _WIN32
+// The small surfaces a blur is made on, at least sw × sh pixels, and their effects.
+bool Renderer::frostTargets(UINT sw, UINT sh) {
+    const auto pixels = target_->GetPixelSize();
+    const auto ensureRt = [&](ComPtr<ID2D1BitmapRenderTarget>& rt, UINT rw, UINT rh, bool& recreated) -> bool {
+        recreated = false;
+        if (rt) {
+            const auto cur = rt->GetPixelSize();
+            if (cur.width >= rw && cur.height >= rh) return true;
+        }
+        rt.Reset();
+        const UINT aw = std::min(pixels.width, ((rw + 127) / 128) * 128);
+        const UINT ah = std::min(pixels.height, ((rh + 127) / 128) * 128);
+        const auto sz = D2D1::SizeF(static_cast<float>(aw), static_cast<float>(ah));
+        if (FAILED(target_->CreateCompatibleRenderTarget(sz, D2D1::SizeU(aw, ah), rt.GetAddressOf()))) return false;
+        recreated = true;
+        return true;
+    };
+    bool down_new = false, baked_new = false;
+    if (!ensureRt(frost_down_rt_, sw, sh, down_new) || !ensureRt(frost_baked_rt_, sw, sh, baked_new)) return false;
+    if (baked_new || !frost_baked_ctx_) {
+        frost_baked_ctx_.Reset(); frost_crop_.Reset(); frost_baked_sat_.Reset(); frost_baked_blur_.Reset();
+        if (FAILED(frost_baked_rt_.As(&frost_baked_ctx_))) return false;
+    }
+    if (!frost_crop_ && FAILED(frost_baked_ctx_->CreateEffect(CLSID_D2D1Crop, frost_crop_.GetAddressOf()))) return false;
+    if (!frost_baked_blur_ && FAILED(frost_baked_ctx_->CreateEffect(CLSID_D2D1GaussianBlur, frost_baked_blur_.GetAddressOf()))) return false;
+    return true;
+}
+
+// What was drawn on frost_down_rt_ (its BeginDraw still open), blurred into frost_baked_rt_.
+bool Renderer::frostBake(UINT sw, UINT sh, float small_sigma) {
+    const auto small_rect = D2D1::RectF(0, 0, static_cast<float>(sw), static_cast<float>(sh));
+    ComPtr<ID2D1Bitmap> down_bmp;
+    if (FAILED(frost_down_rt_->EndDraw()) || FAILED(frost_down_rt_->GetBitmap(down_bmp.GetAddressOf()))) return false;
+    frost_crop_->SetInput(0, down_bmp.Get());
+    frost_crop_->SetValue(D2D1_CROP_PROP_RECT, small_rect);
+    if (hq_effects_ && (frost_baked_sat_ || SUCCEEDED(frost_baked_ctx_->CreateEffect(CLSID_D2D1Saturation, frost_baked_sat_.GetAddressOf())))) {
+        frost_baked_sat_->SetInputEffect(0, frost_crop_.Get());
+        frost_baked_sat_->SetValue(D2D1_SATURATION_PROP_SATURATION, 1.3f);
+        frost_baked_blur_->SetInputEffect(0, frost_baked_sat_.Get());
+    } else {
+        frost_baked_blur_->SetInputEffect(0, frost_crop_.Get());
+    }
+    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, small_sigma);
+    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION,
+                                small_sigma >= 4.0f ? D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED : D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED);
+    frost_baked_ctx_->BeginDraw();
+    frost_baked_ctx_->SetTransform(D2D1::Matrix3x2F::Identity());
+    frost_baked_ctx_->DrawImage(frost_baked_blur_.Get(), D2D1::Point2F(0, 0), small_rect,
+                                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_COPY);
+    if (FAILED(frost_baked_ctx_->EndDraw())) return false;
+    frost_baked_blur_->SetInput(0, nullptr);
+    frost_crop_->SetInput(0, nullptr);
+    return true;
+}
+#endif
+
 bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
     frost_ready_ = false;
     frost_native_ = false;
@@ -98,28 +156,7 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
     const float down = sigma >= 12.0f ? 0.25f : sigma >= 5.0f ? 0.5f : 1.0f;
     const UINT sw = std::max<UINT>(1, static_cast<UINT>(std::ceil(static_cast<float>(w) * down)));
     const UINT sh = std::max<UINT>(1, static_cast<UINT>(std::ceil(static_cast<float>(h) * down)));
-    const auto ensureRt = [&](ComPtr<ID2D1BitmapRenderTarget>& rt, UINT rw, UINT rh, bool& recreated) -> bool {
-        recreated = false;
-        if (rt) {
-            const auto cur = rt->GetPixelSize();
-            if (cur.width >= rw && cur.height >= rh) return true;
-        }
-        rt.Reset();
-        const UINT aw = std::min(pixels.width, ((rw + 127) / 128) * 128);
-        const UINT ah = std::min(pixels.height, ((rh + 127) / 128) * 128);
-        const auto sz = D2D1::SizeF(static_cast<float>(aw), static_cast<float>(ah));
-        if (FAILED(target_->CreateCompatibleRenderTarget(sz, D2D1::SizeU(aw, ah), rt.GetAddressOf()))) return false;
-        recreated = true;
-        return true;
-    };
-    bool down_new = false, baked_new = false;
-    if (!ensureRt(frost_down_rt_, sw, sh, down_new) || !ensureRt(frost_baked_rt_, sw, sh, baked_new)) return false;
-    if (baked_new || !frost_baked_ctx_) {
-        frost_baked_ctx_.Reset(); frost_crop_.Reset(); frost_baked_sat_.Reset(); frost_baked_blur_.Reset();
-        if (FAILED(frost_baked_rt_.As(&frost_baked_ctx_))) return false;
-    }
-    if (!frost_crop_ && FAILED(frost_baked_ctx_->CreateEffect(CLSID_D2D1Crop, frost_crop_.GetAddressOf()))) return false;
-    if (!frost_baked_blur_ && FAILED(frost_baked_ctx_->CreateEffect(CLSID_D2D1GaussianBlur, frost_baked_blur_.GetAddressOf()))) return false;
+    if (!frostTargets(sw, sh)) return false;
     const auto small_rect = D2D1::RectF(0, 0, static_cast<float>(sw), static_cast<float>(sh));
     const auto copy_rect = D2D1::RectF(0, 0, static_cast<float>(w), static_cast<float>(h));
     frost_down_rt_->BeginDraw();
@@ -129,29 +166,7 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
     if (main_target_) {
         frost_down_rt_->DrawBitmap(frost_foreground_.Get(), small_rect, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, copy_rect);
     }
-    ComPtr<ID2D1Bitmap> down_bmp;
-    if (FAILED(frost_down_rt_->EndDraw()) || FAILED(frost_down_rt_->GetBitmap(down_bmp.GetAddressOf()))) return false;
-    frost_crop_->SetInput(0, down_bmp.Get());
-    frost_crop_->SetValue(D2D1_CROP_PROP_RECT, small_rect);
-    if (hq_effects_ && (frost_baked_sat_ || SUCCEEDED(frost_baked_ctx_->CreateEffect(CLSID_D2D1Saturation, frost_baked_sat_.GetAddressOf())))) {
-        frost_baked_sat_->SetInputEffect(0, frost_crop_.Get());
-        frost_baked_sat_->SetValue(D2D1_SATURATION_PROP_SATURATION, 1.3f);
-        frost_baked_blur_->SetInputEffect(0, frost_baked_sat_.Get());
-    } else {
-        frost_baked_blur_->SetInputEffect(0, frost_crop_.Get());
-    }
-    const float small_sigma = sigma * down;
-    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, small_sigma);
-    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
-    frost_baked_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION,
-                                small_sigma >= 4.0f ? D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED : D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED);
-    frost_baked_ctx_->BeginDraw();
-    frost_baked_ctx_->SetTransform(D2D1::Matrix3x2F::Identity());
-    frost_baked_ctx_->DrawImage(frost_baked_blur_.Get(), D2D1::Point2F(0, 0), small_rect,
-                                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_COPY);
-    if (FAILED(frost_baked_ctx_->EndDraw())) return false;
-    frost_baked_blur_->SetInput(0, nullptr);
-    frost_crop_->SetInput(0, nullptr);
+    if (!frostBake(sw, sh, sigma * down)) return false;
     frost_dest_rect_ = D2D1::RectF(static_cast<float>(left), static_cast<float>(top), static_cast<float>(right), static_cast<float>(bottom));
     frost_src_rect_ = small_rect;
     frost_baked_ready_ = true;
@@ -406,6 +421,42 @@ bool Renderer::frostPane(D2D1_RECT_F pane, float opacity) {
             target_->FillRectangle(D2D1::RectF(pane.right - 1, pane.top, pane.right, pane.bottom), edge.Get());
     }
     return true;
+}
+
+// drawBackground and drawFrostedBackdrop(1) in one: nothing of the sharp scene is seen, so it is drawn at a quarter of the
+// size at once, a sixteenth of the pixels, and only blurred from there. false: nothing was drawn, the two are called.
+bool Renderer::drawFrostedScene() {
+#ifdef _WIN32
+    if (desktop_style_ || layered_ || main_target_ || !realizer_ || glass_level_ <= 0.01f) return false;
+    constexpr float down = 0.25f;
+    const auto pixels = target_->GetPixelSize();
+    const UINT sw = std::max<UINT>(1, static_cast<UINT>(std::ceil(static_cast<float>(pixels.width) * down)));
+    const UINT sh = std::max<UINT>(1, static_cast<UINT>(std::ceil(static_cast<float>(pixels.height) * down)));
+    if (!frostTargets(sw, sh)) return false;
+    const auto screen = target_;
+    const auto screen_realizer = realizer_;
+    const float scale = viewport_.scale;
+    target_ = frost_down_rt_;
+    realizer_.Reset();
+    target_.As(&realizer_);
+    viewport_.scale = scale * down;
+    target_->BeginDraw();
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
+    target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
+    drawBackground();
+    target_ = screen;
+    realizer_ = screen_realizer;
+    viewport_.scale = scale;
+    ComPtr<ID2D1Bitmap> baked;
+    if (!frostBake(sw, sh, glassBlur(34) * (hq_effects_ ? 1.15f : 1.0f) * scale * down) || FAILED(frost_baked_rt_->GetBitmap(baked.GetAddressOf()))) return false;
+    const D2D1_RECT_F whole = D2D1::RectF(0, 0, viewport_.width, viewport_.height);
+    target_->DrawBitmap(baked.Get(), whole, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1::RectF(0, 0, static_cast<float>(sw), static_cast<float>(sh)));
+    brush(D2D1::ColorF(0.018f, 0.020f, 0.026f, std::lerp(0.9f, 0.7f, glass_level_)));
+    target_->FillRectangle(whole, solid_.Get());
+    return true;
+#else
+    return false;
+#endif
 }
 
 void Renderer::drawFrostedBackdrop(float dim) {

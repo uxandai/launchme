@@ -94,6 +94,7 @@ struct GameOverlayMonitor::State {
     bool started = false, stop = false, enabled = false, fps = false;
     HWND retained = nullptr;
     uint32_t scaler = 0;
+    std::shared_ptr<const StartedGame> started_game;
     std::shared_ptr<const std::vector<Game>> candidates = std::make_shared<const std::vector<Game>>();
     Snapshot value;
 };
@@ -110,6 +111,10 @@ void GameOverlayMonitor::configure(bool enabled, bool fps, HWND retained) {
 void GameOverlayMonitor::candidates(std::vector<Game> games) {
     { std::lock_guard lock(state_->mutex); state_->candidates = std::make_shared<const std::vector<Game>>(std::move(games)); }
     state_->wake.notify_one();
+}
+void GameOverlayMonitor::started(std::optional<StartedGame> game) {
+    std::lock_guard lock(state_->mutex);
+    state_->started_game = game ? std::make_shared<const StartedGame>(std::move(*game)) : nullptr;
 }
 void GameOverlayMonitor::scaler(uint32_t pid) { std::lock_guard lock(state_->mutex); state_->scaler = pid; }
 GameOverlayMonitor::Snapshot GameOverlayMonitor::snapshot() const { std::lock_guard lock(state_->mutex); return state_->value; }
@@ -138,11 +143,12 @@ void GameOverlayMonitor::start(BackgroundWork& work) {
             HWND retained = nullptr;
             uint32_t scaler = 0;
             std::shared_ptr<const std::vector<Game>> games;
+            std::shared_ptr<const StartedGame> started_game;
             {
                 std::unique_lock lock(shared->mutex);
                 if (!shared->enabled && !capture) shared->wake.wait(lock, [&] { return shared->stop || shared->enabled; });
                 if (shared->stop) break;
-                enabled = shared->enabled; fps = shared->fps; retained = shared->retained; scaler = shared->scaler; games = shared->candidates;
+                enabled = shared->enabled; fps = shared->fps; retained = shared->retained; scaler = shared->scaler; games = shared->candidates; started_game = shared->started_game;
             }
             const auto foreground = GetForegroundWindow();
             DWORD foreground_pid = 0;
@@ -152,6 +158,13 @@ void GameOverlayMonitor::start(BackgroundWork& work) {
             if (!enabled) next.reset();
             else if (window != last_window || games != candidates || GetTickCount64() >= probe) {
                 next = findWindowGame(window, *games);
+                std::wstring why;
+                if (!next && started_game) next = findStartedGameWindow(window, *started_game, &why);
+                // Taken before, it stays the game's while it is in front: a session may end for want of a process to follow.
+                DWORD pid = 0;
+                if (!next && target && target->window == window && GetWindowThreadProcessId(window, &pid) && pid == target->process.pid) next = target;
+                std::lock_guard lock(shared->mutex);
+                if (!why.empty() && !next && shared->value.stranger != why) { shared->value.stranger = std::move(why); ++shared->value.revision; }
                 last_window = window; candidates = games; probe = GetTickCount64() + 1000;
             }
             if (next != target) { fullscreen.clear(); refused = false; }

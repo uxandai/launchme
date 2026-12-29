@@ -75,6 +75,30 @@ int LauncherUiTest::libraryPerf(HWND window) {
         }
         return 0;
     }
+    if (only == 201) { // Szukaj drawn: the focus going along what was found, in each look.
+        app.screen_motion_for_test_ = true;
+        const bool paced = number(L"LAUNCHME_PERF_PACED", 1) != 0;
+        app.renderer_.setHighQualityEffects(number(L"LAUNCHME_PERF_HQ", 1) != 0);
+        for (const auto look : {AppSettings::SearchLook::covers, AppSettings::SearchLook::list})
+            for (const auto art : {AppSettings::SearchArt::poster, AppSettings::SearchArt::square, AppSettings::SearchArt::landscape}) {
+                app.settings_.search_look = look; app.settings_.search_art = art;
+                app.openSearch(); app.search_query_ = L"s"; app.updateSearch(); pictures();
+                for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); app.paint(); }
+                Sleep(200); app.paint();
+                Cost draw;
+                for (int i = 0; i < frames * 4; ++i) {
+                    if (i % 12 == 0) app.finderFocus((app.finder_.focus + 1) % static_cast<int>(std::min<size_t>(8, app.finder_.rows.size())), false);
+                    app.last_frame_ = Clock::now() - std::chrono::microseconds(16600);
+                    app.tick();
+                    const auto next = Clock::now() + std::chrono::microseconds(16600);
+                    time(draw, [&] { app.paint(); app.renderer_.waitForGpuForTest(); });
+                    if (paced) std::this_thread::sleep_until(next); // The graphics card at its everyday clocks.
+                }
+                std::cout << "perf search " << (look == AppSettings::SearchLook::covers ? "covers " : "list ") << static_cast<int>(art) << ": " << std::fixed << std::setprecision(2) << draw.mean() << "/" << draw.worst << " ms a frame, " << app.finder_.covers << " covers\n" << std::flush;
+                app.back();
+            }
+        return 0;
+    }
     // A background goes through the sharpening shader once, whatever its shape, however long it is shown or cross-fades:
     // once a frame, and once for every strip of a fading edge (0.9.24), brought this view down to a few frames a second.
     app.renderer_.setWallpaperUpscale(true);

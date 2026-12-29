@@ -115,6 +115,7 @@ void GameOverlayMonitor::stop() {
     { std::lock_guard lock(state_->mutex); state_->stop = true; }
     state_->wake.notify_all();
 }
+void GameOverlayMonitor::started(std::optional<StartedGame>) {} // Games are known by their processes here, not by a window.
 void GameOverlayMonitor::scaler(uint32_t) {} // lsfg-vk works inside the game.
 void GameOverlayMonitor::configure(bool enabled, bool fps, HWND) {
     { std::lock_guard lock(state_->mutex); state_->enabled = enabled; state_->fps = fps; }

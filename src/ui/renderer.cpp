@@ -496,6 +496,8 @@ bool Renderer::captureForTest(const std::filesystem::path& file, const std::func
     if (before_capture) before_capture();
 #endif
     discardTarget();
+    // Drawn into a picture, not the window: no frame Windows refused (compositionFailed).
+    struct Uncounted { int& count; const int before; ~Uncounted() { count = before; } } uncounted{composition_refused_, composition_refused_};
     if (!ensureFactory()) return false;
     RECT bounds{};
     GetClientRect(hwnd_, &bounds);

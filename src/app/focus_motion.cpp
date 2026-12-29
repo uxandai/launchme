@@ -599,6 +599,7 @@ void Launcher::focusContext(ViewContext& context) const {
     if (drawer_glide_.valid && panel_.rail < 0 && panel_.recent < 0 && drawer_glide_.key == (friends_list_ ? 1 : 0)) context.drawer_glide = box(drawer_glide_.box);
     if (friends_list_ && friends_scroll_valid_) context.friends_scroll_glide = friends_scroll_glide_.value;
     context.friends_back = friends_list_ && friends_back_;
+    context.focus_spring = settings_.focus_spring;
     if (settings_.focus_spring && focus_ring_.valid) {
         const float width = std::max(1.0f, focus_ring_.width.value), height = std::max(1.0f, focus_ring_.height.value);
         context.focus_ring = ViewContext::FocusRing{focus_ring_.x.value - width * 0.5f, focus_ring_.y.value - height * 0.5f,

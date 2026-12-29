@@ -5975,6 +5975,8 @@ constexpr Entry entries[] = {
     {L"Wyłącz to w Windows, aby przycisk Xbox otwierał tylko Launchme.", L"Desactívalo en Windows para que el botón Xbox abra solo Launchme."},
     {L"Podczas gry", L"En el juego"},
     {L"Wstrzymaj grę i wróć do niej później.", L"Suspende un juego y vuelve más tarde."},
+    {L"Zgodny tryb nakładki", L"Modo compatible de la superposición"},
+    {L"Włącz, gdy nakładka otwiera się nad grą, ale jej nie widać. Rysuje się wtedy wolniej.", L"Actívalo si la superposición se abre sobre el juego pero no se ve. Entonces se dibuja más despacio."},
     {L"Zatrzymuj grę pod nakładką", L"Detener el juego bajo la superposición"},
     {L"Także grę bez własnej pauzy. Pomija gry z anti-cheatem, a sieciowe mogą się rozłączyć.", L"También juegos sin pausa propia. Omite los que tienen anti-cheat; los juegos en línea pueden desconectarse."},
     {L"Wstrzymaj grę w jej menu i wróć później, także po zamknięciu Launchme lub hibernacji. Wyłączenie komputera kończy wstrzymane gry, a gry online mogą się rozłączyć.", L"Suspende un juego desde su menú y vuelve más tarde, también tras cerrar Launchme o hibernar. Apagar el equipo cierra los juegos suspendidos y los juegos en línea pueden desconectarse."},

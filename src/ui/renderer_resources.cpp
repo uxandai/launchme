@@ -41,6 +41,7 @@ bool Renderer::createTarget() {
                 if (!createTargetResources()) { discardTarget(); return false; }
                 return true;
             }
+            composition_refused_ = 3;
             return false;
         }
 #endif

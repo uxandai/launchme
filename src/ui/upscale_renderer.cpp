@@ -121,6 +121,18 @@ void Renderer::drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, f
 }
 
 #ifdef LAUNCHME_UI_TEST
+void Renderer::waitForGpuForTest() {
+#ifdef _WIN32
+    ComPtr<ID3D11Query> done;
+    const D3D11_QUERY_DESC event{D3D11_QUERY_EVENT, 0};
+    if (!swap_ || FAILED(swap_.device3d()->CreateQuery(&event, done.GetAddressOf()))) return;
+    ComPtr<ID3D11DeviceContext> context;
+    swap_.device3d()->GetImmediateContext(context.GetAddressOf());
+    context->End(done.Get());
+    while (context->GetData(done.Get(), nullptr, 0, 0) == S_FALSE) YieldProcessor();
+#endif
+}
+
 double Renderer::sharpenCostForTest(unsigned width, unsigned height, unsigned to_width, unsigned to_height) {
 #ifdef _WIN32
     ComPtr<ID2D1DeviceContext> context;

@@ -141,7 +141,7 @@ int LauncherUiTest::screenshots(HWND window) {
     app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
     const int add_idx = findThemeOpt(settings_ui::Id::add_game_tile);
     const int tile_idx = findThemeOpt(settings_ui::Id::screenshots_tile);
-    if (add_idx < 0 || tile_idx != add_idx + 1 || findThemeOpt(settings_ui::Id::screenshots_bar) >= 0) return 15619;
+    if (add_idx < 0 || findThemeOpt(settings_ui::Id::stores_tile) != add_idx + 1 || tile_idx != add_idx + 2 || findThemeOpt(settings_ui::Id::screenshots_bar) >= 0) return 15619;
     if (app.theme_.options[static_cast<size_t>(tile_idx)].on) return 8831;
     // Flip Kafel „Zrzuty ekranu” on, capture TV home tile PNG, and verify activating the tile opens the gallery.
     app.themeToggle(tile_idx);

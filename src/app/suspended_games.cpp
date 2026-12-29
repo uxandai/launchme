@@ -165,6 +165,7 @@ bool Launcher::gamingSettingActivate(const Row& row) {
         settings_.suspended_to_disk = !settings_.suspended_to_disk;
         moveSuspendedToDisk();
     } else if (row.id == Id::overlay_pauses_game) settings_.overlay_pauses_game = !settings_.overlay_pauses_game;
+    else if (row.id == Id::overlay_compat) settings_.overlay_compat = !settings_.overlay_compat; // From its next opening on.
     else if (row.id == Id::guide_home) settings_.guide_home = !settings_.guide_home;
     else if (row.id == Id::page_file || row.id == Id::game_bar_guide) {
         const bool file = row.id == Id::page_file; // The page file: Performance Options, its Advanced tab.
@@ -188,6 +189,7 @@ bool Launcher::warnSuspendedLost(power_menu::Item item) {
 
 void Launcher::pauseUnderOverlay(const GameWindow& target) {
     overlay_pause_.reset();
+    if (target.guarded) return;
     // Left with the focus it would play on with every press meant for the overlay: held whatever the setting says.
     if ((!settings_.overlay_pauses_game && !overlay_quiet_) || !overlay_backend_.pause) return;
     overlay_pause_ = overlay_backend_.pause({target.process, target.window, hwnd_, userConfigDirectory() / L"overlay-pause.txt",
