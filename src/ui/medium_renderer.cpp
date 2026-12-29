@@ -48,8 +48,8 @@ Renderer::MediumImage* Renderer::mediumImage(Shape shape, media_relief::Tint tin
     if (!same) {
         if (medium_images_.size() >= most_images) medium_images_.erase(std::min_element(medium_images_.begin(), medium_images_.end(), [](const auto& a, const auto& b) { return a.used < b.used; }));
         MediumImage fresh{shape, side, colour};
-        if (FAILED(target_->CreateBitmap(size_px, medium_sheet_.body.data(), size_px.width * 4, properties, fresh.body.GetAddressOf())) ||
-            FAILED(target_->CreateBitmap(size_px, medium_sheet_.over.data(), size_px.width * 4, properties, fresh.over.GetAddressOf()))) return nullptr;
+        if (FAILED(gpu_bitmap::create(target_.Get(), size_px, medium_sheet_.body.data(), size_px.width * 4, properties, fresh.body.GetAddressOf())) ||
+            FAILED(gpu_bitmap::create(target_.Get(), size_px, medium_sheet_.over.data(), size_px.width * 4, properties, fresh.over.GetAddressOf()))) return nullptr;
         medium_images_.push_back(std::move(fresh));
         same = &medium_images_.back();
     } else {
@@ -81,8 +81,8 @@ bool Renderer::drawMediumInRound(Shape shape, D2D1_RECT_F r, media_relief::Tint 
 #endif
         const auto made = making.get();
         const auto pixels = D2D1::SizeU(static_cast<UINT32>(made.width), static_cast<UINT32>(made.height));
-        if (made.width < 1 || FAILED(target_->CreateBitmap(pixels, made.relief.data(), pixels.width * 4, properties, faces.relief.GetAddressOf())) ||
-            FAILED(target_->CreateBitmap(pixels, made.material.data(), pixels.width * 4, properties, faces.material.GetAddressOf()))) { faces = {}; return false; }
+        if (made.width < 1 || FAILED(gpu_bitmap::create(target_.Get(), pixels, made.relief.data(), pixels.width * 4, properties, faces.relief.GetAddressOf())) ||
+            FAILED(gpu_bitmap::create(target_.Get(), pixels, made.material.data(), pixels.width * 4, properties, faces.material.GetAddressOf()))) { faces = {}; return false; }
         faces.target = target_.Get(); faces.shape = shape;
     }
     if (faces.key != stand.key || !faces.print) {
@@ -108,7 +108,7 @@ bool Renderer::drawMediumInRound(Shape shape, D2D1_RECT_F r, media_relief::Tint 
         if (SUCCEEDED(target_.As(&context))) {
             const auto copy = [&](ID2D1Bitmap* from, ComPtr<ID2D1Bitmap1>& to) {
                 const auto own = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
-                if (FAILED(context->CreateBitmap(from->GetPixelSize(), nullptr, 0, &own, to.ReleaseAndGetAddressOf())) || FAILED(to->CopyFromBitmap(nullptr, from, nullptr))) to.Reset();
+                if (FAILED(gpu_bitmap::create(context.Get(), from->GetPixelSize(), nullptr, 0, own, to.ReleaseAndGetAddressOf())) || FAILED(to->CopyFromBitmap(nullptr, from, nullptr))) to.Reset();
             };
             copy(faces.print.Get(), faces.print1);
             if (!faces.relief1) copy(faces.relief.Get(), faces.relief1);
@@ -136,7 +136,7 @@ bool Renderer::drawMediumInRound(Shape shape, D2D1_RECT_F r, media_relief::Tint 
 #elif defined(__APPLE__)
     const auto pixels = D2D1::SizeU(static_cast<UINT32>(frame.width), static_cast<UINT32>(frame.height));
     if (medium_picture_ && (medium_picture_->GetPixelSize().width != pixels.width || medium_picture_->GetPixelSize().height != pixels.height)) medium_picture_.Reset();
-    if (!medium_picture_) target_->CreateBitmap(pixels, nullptr, 0, properties, medium_picture_.GetAddressOf());
+    if (!medium_picture_) gpu_bitmap::create(target_.Get(), pixels, nullptr, 0, properties, medium_picture_.GetAddressOf());
     if (medium_picture_ && LaunchmeDrawBox(pose, {faces.print.Get(), faces.relief.Get(), faces.material.Get()}, faces.version, medium_picture_.Get(), 1)) picture = medium_picture_.Get();
 #endif
     if (!picture) return false;

@@ -9,6 +9,7 @@
 #include "launcher_internal.hpp"
 #include "first_steps.hpp"
 #include "../ui/quick_menu.hpp"
+#include "../ui/side_panel.hpp"
 #include "../ui/tour_view.hpp"
 
 #include <algorithm>
@@ -26,10 +27,44 @@ Step stepOf(int step) { return static_cast<Step>(std::clamp(step, 0, tour::step_
 
 int Launcher::tourIcons() const { return quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()); }
 
+// The walkthrough shows this home: without the bar at the bottom (the tabs hold its items, or the side panel does) that
+// step has nothing to show; neither has the one about categories in a library without any.
+bool Launcher::tourOffers(int step) const {
+    switch (stepOf(step)) {
+    case Step::categories: return mainTabs() || snitchActive() || bladesActive() || scanning_ || categories_.size() > 1;
+    case Step::quick_bar: return !mainTabs() && (!panelCombined() || snitchActive());
+    default: return true;
+    }
+}
+
+int Launcher::tourStep(int from, int by) const {
+    for (int step = from + by; step >= 0 && step < tour::step_count; step += by) if (tourOffers(step)) return step;
+    return from;
+}
+
+settings_ui::Rect Launcher::tourTabs() const {
+    const float width = renderer_.viewport().width;
+    if (mainTabsShown()) {
+        const auto layout = mainTabsLayout();
+        const auto strip = layout.strip();
+        return {strip.left - main_tabs::Layout::cap, strip.top - 12, strip.right + layout.rightReserve(), strip.bottom + 12};
+    }
+    if (bladesActive()) { // The side with more of them.
+        const auto blade = bladeLayout();
+        return blade.before() > blade.after() ? settings_ui::Rect{-40, -40, blade.left() - 24, blade.height + 40} : settings_ui::Rect{width - blade.right() + 24, -40, width + 40, blade.height + 40};
+    }
+    if (homeTabsShown()) return {-40, library_tabs::top - 12, width + 40, library_tabs::top + library_tabs::height + 12};
+    return {};
+}
+
+// The panel the step shows, at the right: its card stands beside it.
+float Launcher::tourPanel() const { return stepOf(tour_.step) == Step::drawer ? side_panel::width(panelCombined()) : 0.0f; }
+
 // XMB keeps its top row, and the game menu beside it, at the top of the screen; so does PSfive.
 bool Launcher::tourCardAtBottom() const {
     const auto step = stepOf(tour_.step);
     if (step == Step::menu && menuDialog()) return false; // The large menu makes room for the card itself.
+    if (step == Step::categories && !bladesActive() && tourTabs().right > 0) return true; // They are where the card would be.
     return (xmbActive() && (step == Step::categories || step == Step::menu)) || (psfiveActive() && step == Step::menu);
 }
 
@@ -83,6 +118,7 @@ bool Launcher::tourOpenPanel() {
     switch (stepOf(tour_.step)) {
     case Step::categories:
         if (snitchActive()) return false;
+        if (tourTabs().right > 0) return false; // On the screen already.
         if (xmbActive()) return false; // The top row is the category list.
         if (metroActive()) { // The tabs are the category list.
             if (!metro_tabs_) metroFocusTabs(true);
@@ -132,7 +168,7 @@ void Launcher::tourNext() {
         return;
     }
     if (tour_.step == tour::step_count - 1) { tourFinish(); return; }
-    tourEnter(tour_.step + 1);
+    tourEnter(tourStep(tour_.step, 1));
 }
 
 void Launcher::tourPrevious() {
@@ -143,7 +179,7 @@ void Launcher::tourPrevious() {
         return;
     }
     if (tour_.step == 0) { navigationBoundary(); return; }
-    tourEnter(tour_.step - 1, true);
+    tourEnter(tourStep(tour_.step, -1), true);
 }
 
 void Launcher::tourPress(int button) {
@@ -220,7 +256,7 @@ void Launcher::tourKey(WPARAM key, bool repeated) {
 void Launcher::tourClick(float x, float y) {
     if (!tour_.open) return;
     const auto view = renderer_.viewport();
-    const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout))};
+    const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout)), tourPanel()};
     if (stepOf(tour_.step) == Step::layout) {
         if (const int tile = layout.hitTile(x, y); tile >= 0) { tourLayout(tile, false); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     }
@@ -237,7 +273,7 @@ void Launcher::tourClick(float x, float y) {
 void Launcher::tourHover(float x, float y) {
     if (!tour_.open) return;
     const auto view = renderer_.viewport();
-    const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout))};
+    const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout)), tourPanel()};
     const int button = layout.hitButton(x, y, tour_.step > 0);
     const auto step = stepOf(tour_.step);
     const int tile = step == Step::layout ? layout.hitTile(x, y) : step == Step::setup ? layout.hitStep(x, y, setupCount()) : -1;
@@ -271,8 +307,8 @@ void Launcher::tourView(TourView& view) const {
     using Target = TourView::Target;
     const auto step = stepOf(tour_.step);
     const auto now = GetTickCount64();
-    view.step = tour_.step;
-    view.steps = tour::step_count;
+    view.steps = 0;
+    for (int i = 0; i < tour::step_count; ++i) if (i == tour_.step || tourOffers(i)) { if (i == tour_.step) view.step = view.steps; ++view.steps; }
     view.alpha = tour_.alpha;
     view.fade = std::clamp(static_cast<float>(now - tour_.step_at) / (fade_seconds * 1000), 0.0f, 1.0f);
     view.card_bottom = tourCardAtBottom();
@@ -303,6 +339,19 @@ void Launcher::tourView(TourView& view) const {
             break;
         }
         what = tr(L"Ostatnio grane, platformy PC, emulacja i kolekcje Steam.");
+        if (const auto tabs = tourTabs(); tabs.right > 0) {
+            target = Target::area;
+            view.area = tabs;
+            how = tr(L"Zakładki u góry. LB/RB zmieniają stronę od razu.");
+            if (mainTabsShown()) {
+                view.title = tr(L"Zakładki");
+                what = tr(L"Biblioteka ma wszystkie gry i kategorie. Więcej to sklepy, pobierania, zrzuty ekranu i zasilanie.");
+            } else if (bladesActive()) {
+                how = tr(L"Karty po bokach ekranu. LB/RB przechodzi do następnej.");
+                what = tr(L"Każda karta to strona: gry, kolekcje, znajomi, profil i ustawienia.");
+            }
+            break;
+        }
         if (metroActive()) { how = tr(L"Zakładki u góry. LB/RB zmieniają stronę od razu."); break; }
         if (glassyActive()) { how = tr(L"Przełącz kategorie przez LB / RB albo kliknij nagłówek nad listą."); break; }
         if (categoryRailActive()) { target = Target::category_rail; how = tr(L"Lista po lewej stronie jest zawsze widoczna."); }
@@ -315,6 +364,11 @@ void Launcher::tourView(TourView& view) const {
         view.title = tr(L"Pulpit");
         how = tr(L"Klawisz Tab albo przycisk Start / Options.");
         what = tr(L"Zegar, znajomi, Discord, temperatury i widgety pluginów.");
+        if (panelCombined()) {
+            view.title = tr(L"Panel boczny");
+            what = tr(L"Widżety, znajomi, powiadomienia, pobierania i zasilanie. Sekcje wybierasz ikonami. W grze otworzy go przycisk Guide / PS.");
+        }
+        view.drawer = tourPanel();
         if (friends_open_ || friends_progress_ > 0.01f) target = Target::drawer;
         break;
     case Step::quick_bar: {

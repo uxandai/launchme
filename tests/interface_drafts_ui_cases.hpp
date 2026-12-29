@@ -67,8 +67,8 @@ int LauncherUiTest::interfaceDrafts(HWND window) {
     using places::Id;
     const auto tiles = [&] {
         std::vector<places::Tile> all;
-        const auto add = [&](Id id, std::wstring title, std::wstring text, Glyph icon, int columns = 1) -> places::Tile& {
-            places::Tile tile; tile.id = id; tile.title = std::move(title); tile.text = std::move(text); tile.icon = icon; tile.columns = columns;
+        const auto add = [&](Id id, std::wstring title, std::wstring text, Glyph icon, int = 1) -> places::Tile& {
+            places::Tile tile; tile.id = id; tile.title = std::move(title); tile.text = std::move(text); tile.icon = icon;
             all.push_back(std::move(tile)); return all.back();
         };
         add(Id::library, tr(L"Wszystkie gry"), L"248 gier", glyph::library, 2).pictures = {poster(292030), poster(1086940), poster(367520), poster(620)};

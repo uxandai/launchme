@@ -542,7 +542,7 @@ void Renderer::drawShotViewer(size_t shot, size_t shots) {
         const float spacing = 14.0f, start_x = (width - static_cast<float>(shown_dots - 1) * spacing) * 0.5f, dy = height - 66.0f;
         for (size_t i = 0; i < shown_dots; ++i) {
             const bool active = i == shot;
-            brush(active ? gray(0.97f, ease) : gray(1, 0.28f * ease));
+            brush(active ? uiAccent(ease) : gray(1, 0.28f * ease));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(start_x + static_cast<float>(i) * spacing, dy), active ? 4.0f : 2.8f, active ? 4.0f : 2.8f), solid_.Get());
         }
     }

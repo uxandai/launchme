@@ -74,7 +74,7 @@ void Renderer::drawScreenTransition(float progress, ID2D1Bitmap* ui_frame) {
         if (!frame) { // An opaque page: what it drew, over its ground. A screen with a wallpaper passes its foreground alone.
             if (pixels.width && pixels.height && (!screen_frame_ || screen_frame_->GetPixelSize().width != pixels.width || screen_frame_->GetPixelSize().height != pixels.height)) {
                 screen_frame_.Reset();
-                target_->CreateBitmap(pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), screen_frame_.GetAddressOf());
+                gpu_bitmap::create(target_.Get(), pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), screen_frame_.GetAddressOf());
             }
             if (screen_frame_ && SUCCEEDED(screen_frame_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr))) frame = screen_frame_.Get();
             if (!frame) {
@@ -88,9 +88,11 @@ void Renderer::drawScreenTransition(float progress, ID2D1Bitmap* ui_frame) {
         }
         const int slide_dir = context_ ? context_->screen_slide_dir : 0;
         const float dx = slide_dir ? static_cast<float>(slide_dir) * (1.0f - ease) * 44.0f * viewport_.scale : 0.0f;
-        const float used_zoom = slide_dir ? 1.0f : zoom;
+        const bool rise = context_ && context_->screen_rise && !slide_dir;
+        const float dy = rise ? inv * inv * inv * inv * 64.0f * viewport_.scale : 0.0f; // Quick at first, then it settles.
+        const float used_zoom = slide_dir || rise ? 1.0f : zoom;
         target_->SetTransform(D2D1::Matrix3x2F::Scale(used_zoom, used_zoom, D2D1::Point2F(size.width * 0.5f, size.height * 0.5f)) *
-                              D2D1::Matrix3x2F::Translation(dx, 0));
+                              D2D1::Matrix3x2F::Translation(dx, dy));
         target_->DrawBitmap(frame, D2D1::RectF(0, 0, size.width, size.height), ease, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
         return;
@@ -105,7 +107,7 @@ void Renderer::drawScreenTransition(float progress, ID2D1Bitmap* ui_frame) {
         screen_frame_->GetPixelSize().height != pixels.height)) {
         screen_frame_.Reset();
         const auto properties = D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96);
-        target_->CreateBitmap(pixels, properties, screen_frame_.GetAddressOf());
+        gpu_bitmap::create(target_.Get(), pixels, properties, screen_frame_.GetAddressOf());
     }
     const bool captured = ui_frame || (screen_frame_ && SUCCEEDED(screen_frame_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr)));
     if (!captured) {
@@ -244,7 +246,7 @@ void Renderer::drawExitTransition(float progress) {
         // Copy before EndDraw: an HWND target need not retain its presented frame.
         // All scene clips/layers have been popped by this point.
         const auto properties = D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96);
-        if (FAILED(target_->CreateBitmap(target_->GetPixelSize(), properties, exit_frame_.GetAddressOf())) ||
+        if (FAILED(gpu_bitmap::create(target_.Get(), target_->GetPixelSize(), properties, exit_frame_.GetAddressOf())) ||
             FAILED(exit_frame_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr))) exit_frame_.Reset();
     }
     const float opacity = 1 - ease(t / 0.90f);

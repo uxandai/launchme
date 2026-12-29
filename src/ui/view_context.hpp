@@ -112,7 +112,7 @@ struct DrawerDashboard {
 // First-run walkthrough (src/app/tour.cpp, src/ui/tour_renderer.cpp, geometry in tour_view.hpp).
 struct TourView {
     // The panel the step opened: the spotlight follows it as it slides in.
-    enum class Target { none, category_menu, category_rail, xmb_row, drawer, quick_bar, menu };
+    enum class Target { none, category_menu, category_rail, xmb_row, drawer, quick_bar, menu, area };
     int step = 0, steps = 1;
     float alpha = 1;    // The whole overlay, fading in and out.
     float fade = 1;     // Step content and spotlight after a step change, 0..1.
@@ -120,6 +120,8 @@ struct TourView {
     std::wstring title, tag, body;          // Card: tag is a small label after the title.
     std::wstring bubble_title, bubble_body; // Next to the spotlight.
     Target target = Target::none;
+    settings_ui::Rect area{}; // Target::area: tabs, or the blades at a side.
+    float drawer = 0;         // Target::drawer: how wide it is.
     bool card_bottom = false; // tour::Layout::bottom.
     int button = -1, hover_button = -1; // tour::Button with keyboard/pad focus (-1: the tiles have it) and under the mouse.
     bool back = false, last = false;    // Back is shown; the last step says "Gotowe".
@@ -293,6 +295,7 @@ struct ViewContext {
     bool quick_fps_focus = false; // The glass bar's FPS card has the focus (its options open on A).
     display_mode::Info overlay_display;
     float theme_overlay = 0;
+    bool theme_overlay_panel = false; // The side panel is the overlay ("Razem w panelu"), not the bar.
     ImageBytes theme_overlay_picture; // The game behind it.
     bool fps_widget = false, fps_low = false, fps_graph = false;
     bool fps_frametime = false, fps_frametime_spike = false;
@@ -315,6 +318,7 @@ struct ViewContext {
     ScreenMode screen = ScreenMode::shelves;
     float screen_transition = 1; // 1 = settled; 0..1 = the new screen fades in, rising from 98%.
     bool screen_bend = false;    // Optional classic curved edge bow during screen transitions.
+    bool screen_rise = false;    // A game's page: its contents come up from below as they fade in.
     int screen_slide_dir = 0;    // -1 / +1 when stepping between top-bar main tabs.
     // motion_renderer.cpp. fade_serial: another number, and the last frame fades out over this one (a closed window,
     // another screen or category); keep_frame: Windows keeps each frame for that. press_seconds: since the last press.

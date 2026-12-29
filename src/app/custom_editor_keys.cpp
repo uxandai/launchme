@@ -111,7 +111,8 @@ void Launcher::customEditorSpot(Item item, int sub) {
 // The column goes with the focus: its row is seen whole.
 void Launcher::customEditorReveal() {
     auto& ui = custom_editor_;
-    if (!desktop_mode_ && ui.lined()) {
+    if (ui.lined() || ui.extras()) {
+        if (desktop_mode_) { ui.flow_scroll = ui.desktopPageShowing(); return; }
         const auto view = renderer_.viewport();
         ui.flow_scroll = custom_game_ui::Layout::of(ui, view.width, view.height).pageShowing(ui);
         return;
@@ -125,7 +126,13 @@ void Launcher::customEditorReveal() {
 
 bool Launcher::customEditorScroll(float notches) {
     auto& ui = custom_editor_;
-    if (!desktop_mode_ && ui.lined()) {
+    if (desktop_mode_ && (ui.lined() || ui.extras())) {
+        if (ui.desktopPageOver() <= 0) return false;
+        ui.flow_scroll = std::clamp(ui.flow_scroll - notches * custom_game_ui::State::desktop_line, 0.0f, ui.desktopPageOver());
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    if (ui.lined() || ui.extras()) {
         const auto view = renderer_.viewport();
         const auto layout = custom_game_ui::Layout::of(ui, view.width, view.height);
         ui.flow_scroll = std::clamp(layout.flow_scroll - notches * layout.page_step, 0.0f, layout.flowOver());

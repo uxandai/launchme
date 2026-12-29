@@ -11,6 +11,13 @@ using library_manager_ui::Page;
 // ---- Keys ------------------------------------------------------------------------------------
 
 bool Launcher::desktopKey(WPARAM key, bool repeated) {
+    if (discordDocked() && topModal() == Modal::none && !desktop_menu_ && !desktop_downloads_open_ && !desktop_quick_.open) {
+        // The window's own shortcuts leave the page; the library under it takes no key.
+        const bool control = keyDown(VK_CONTROL) && !keyDown(VK_MENU);
+        if (key == VK_ESCAPE || key == VK_BACK) { if (!repeated) discordUndock(); return true; }
+        if (!control && key != VK_F11 && key != VK_F3) return true;
+        if (control && key != VK_CONTROL && key != 'J') discordUndock();
+    }
     if (desktopTextKey(key)) return true; // Selection, words and the clipboard in the focused field.
     // Inline header search in Desktop Settings (no separate search screen).
     if (desktop_mode_ && screen_ == ScreenMode::settings && topModal() == Modal::none && !friends_open_ && !keyboard_.open && !launchAnimationActive()) {

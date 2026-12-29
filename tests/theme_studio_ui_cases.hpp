@@ -202,6 +202,14 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.place_shot_ = shareImage(pngFixture(120, 320, 180)); // Over a game's picture.
         app.paint(); Sleep(300); app.paint(); Sleep(300);
         if (!capture(L"theme-studio-overlay.png")) return 15614;
+        if (app.theme_.panel_shown > 0.01f) return 15624;
+        // "Razem w panelu": the overlay is the side panel, and so is its preview.
+        const bool combined = std::exchange(app.settings_.panel_combined, true);
+        app.themeBuildOptions(); app.theme_.row = find(Id::guide_overlay);
+        for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
+        if (app.theme_.overlay_shown < 0.99f || app.theme_.panel_shown < 0.99f || app.theme_.bar_shown > 0.01f) return 15625;
+        if (!capture(L"theme-studio-overlay-panel.png")) return 15626;
+        app.settings_.panel_combined = combined; app.themeBuildOptions(); app.theme_.row = find(Id::guide_overlay);
         app.place_shot_.reset();
         app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);

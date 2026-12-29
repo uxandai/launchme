@@ -56,7 +56,7 @@ void Renderer::drawFlixRail() {
     if (glide) {
         const auto r = layout.item(0);
         const float cx = (r.left + r.right) * 0.5f, radius = (r.right - r.left) * 0.5f;
-        brush(gray(0.96f, alpha));
+        brush(focusFill(gray(0.96f, alpha)));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, centreAt(*glide)), radius + 2, radius + 2), solid_.Get());
     }
     for (size_t i = 0; i < items.size(); ++i) {
@@ -65,7 +65,7 @@ void Renderer::drawFlixRail() {
         const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f, radius = (r.right - r.left) * 0.5f;
         const float focus_amount = glide ? std::clamp(1.0f - std::abs(static_cast<float>(i) - *glide), 0.0f, 1.0f) : 0.0f;
         const float light = active == static_cast<int>(i) ? 0.98f : 0.86f;
-        const auto ink = gray(std::lerp(light, 0.06f, focus_amount), alpha);
+        const auto ink = focus_amount > 0.5f && accentColoured() ? inkOn(uiAccent(), alpha) : gray(std::lerp(light, 0.06f, focus_amount), alpha);
         if (item.kind == flix_rail::Kind::profile && context_->companion)
             drawCompanionFace(context_->companion->look, context_->companion->pose, cx, cy, radius - std::lerp(1.0f, 3.0f, focus_amount), alpha, context_->companion->costume);
         else desktopGlyph(item.glyph, cx, cy, 22, ink);

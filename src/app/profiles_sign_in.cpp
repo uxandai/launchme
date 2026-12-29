@@ -126,7 +126,7 @@ void Launcher::signInChoose() {
     audio_.context();
     // Coming back to the profile that is open asks for nothing, unless nobody has come in yet.
     if (person.pin.set() && (s.start || person.id != profiles_.current)) {
-        s.pin = true; s.typed.clear(); s.message.clear(); s.key = 0;
+        s.pin = true; s.typed.clear(); s.message.clear(); s.key = 0; s.on_power = false;
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
@@ -228,9 +228,29 @@ void Launcher::signInBack() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// Not in the window's small panel over a running launcher (its own menu has it), nor where an administrator is asked.
+bool Launcher::signInPower() const {
+    const auto& s = profiles_.sign_in;
+    return s.open && !s.leaving && !s.approved && (!desktop_mode_ || s.start);
+}
+
+void Launcher::signInPress() {
+    const auto& s = profiles_.sign_in;
+    if (s.on_power && signInPower()) openPowerMenu();
+    else if (s.pin) signInPadKey(s.key);
+    else signInChoose();
+}
+
 void Launcher::signInKey(WPARAM key, bool repeated) {
     auto& s = profiles_.sign_in;
     if (!s.open) return;
+    if (s.on_power && (key == VK_UP || key == VK_LEFT || key == VK_RIGHT || key == VK_DOWN)) {
+        if (key != VK_DOWN) { s.on_power = false; audio_.navigate(); } else if (!repeated) navigationBoundary();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (s.on_power && (key == VK_RETURN || key == VK_SPACE)) { if (!repeated) signInPress(); return; }
+    const auto toPower = [&] { s.on_power = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); };
     if (key == VK_F11) { if (!repeated && !desktop_mode_) toggleFullscreen(); return; }
     if (key == VK_ESCAPE || (key == VK_BACK && !s.pin)) { if (!repeated) { s.typed.clear(); signInBack(); } return; }
     const auto view = renderer_.viewport();
@@ -240,6 +260,7 @@ void Launcher::signInKey(WPARAM key, bool repeated) {
         const int amount = key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : key == VK_UP ? -columns : key == VK_DOWN ? columns : 0;
         if (amount) {
             const int next = s.selected + amount;
+            if (key == VK_DOWN && next >= count && signInPower()) { if (!repeated) toPower(); return; }
             if (next < 0 || next >= count) { if (!repeated) navigationBoundary(); }
             else { s.selected = next; audio_.navigate(); }
         } else if ((key == VK_RETURN || key == VK_SPACE) && !repeated) signInChoose();
@@ -257,6 +278,7 @@ void Launcher::signInKey(WPARAM key, bool repeated) {
     else if (key == VK_UP && row > 0) next -= 3;
     else if (key == VK_DOWN && row < 3) next += 3;
     if (next == sign_in::key_accept && signInLength()) next = row == 2 ? sign_in::key_zero : s.key;
+    if (key == VK_DOWN && next == s.key && signInPower()) { if (!repeated) toPower(); return; }
     if (next != s.key) { s.key = next; audio_.navigate(); } else if (!repeated) navigationBoundary();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -271,6 +293,8 @@ void Launcher::signInClick(float x, float y) {
     auto& s = profiles_.sign_in;
     const auto view = renderer_.viewport();
     const auto layout = sign_in::layoutOf(view.width, view.height, signInView());
+    if (layout.offers_power && layout.power().contains(x, y)) { openPowerMenu(); return; }
+    s.on_power = false;
     if (s.pin) {
         if (const int key = layout.hitKey(x, y); key >= 0) { s.key = key; signInPadKey(key); }
         else if (!s.start && !layout.panel().contains(x, y)) { s.typed.clear(); signInBack(); }
@@ -283,12 +307,16 @@ void Launcher::signInClick(float x, float y) {
 int Launcher::signInHit(float x, float y) const {
     const auto view = renderer_.viewport();
     const auto layout = sign_in::layoutOf(view.width, view.height, signInView());
+    if (layout.offers_power && layout.power().contains(x, y)) return sign_in::power_hit;
     return profiles_.sign_in.pin ? layout.hitKey(x, y) : layout.hitPerson(x, y);
 }
 
 void Launcher::signInHover(float x, float y) {
     auto& s = profiles_.sign_in;
-    const int hit = signInHit(x, y);
+    int hit = signInHit(x, y);
+    const bool power = hit == sign_in::power_hit;
+    if (power) hit = -1;
+    if (power != s.hover_power) { s.hover_power = power; InvalidateRect(hwnd_, nullptr, FALSE); }
     int& hover = s.pin ? s.hover_key : s.hover;
     if (hover != hit) { hover = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
 }
@@ -377,6 +405,7 @@ sign_in::View Launcher::signInView() const {
     view.pin = s.pin;
     view.length = signInLength();
     view.manual = !view.length;
+    view.power = signInPower(); view.power_focused = view.power && s.on_power; view.power_hover = s.hover_power;
     view.typed = static_cast<int>(s.typed.size());
     view.pressed_key = s.pressed_key;
     view.key_flash = s.key_flash;

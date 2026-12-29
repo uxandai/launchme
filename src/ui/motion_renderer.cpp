@@ -34,7 +34,7 @@ void Renderer::beginFrameFade() {
 #else
     fading_frame_.Reset();
     if (!pixels.width || !pixels.height ||
-        FAILED(target_->CreateBitmap(pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), fading_frame_.GetAddressOf()))) return;
+        FAILED(gpu_bitmap::create(target_.Get(), pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), fading_frame_.GetAddressOf()))) return;
     if (!LaunchmeLastFrame(target_.Get(), fading_frame_.Get())) fading_frame_.Reset();
 #endif
 }
@@ -66,7 +66,7 @@ void Renderer::keepFrame() {
     if (!context_->keep_frame || !pixels.width || !pixels.height) { last_frame_.Reset(); return; }
     if (!last_frame_ || last_frame_->GetPixelSize().width != pixels.width || last_frame_->GetPixelSize().height != pixels.height) {
         last_frame_.Reset();
-        if (FAILED(target_->CreateBitmap(pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), last_frame_.GetAddressOf()))) return;
+        if (FAILED(gpu_bitmap::create(target_.Get(), pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), last_frame_.GetAddressOf()))) return;
     }
     if (FAILED(last_frame_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr))) last_frame_.Reset();
 #endif

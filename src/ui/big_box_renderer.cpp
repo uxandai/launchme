@@ -695,7 +695,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
         const auto copy = [&](ID2D1Bitmap* from, ComPtr<ID2D1Bitmap1>& to) {
             const auto size = from->GetPixelSize();
             const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
-            if (FAILED(context->CreateBitmap(size, nullptr, 0, &properties, to.GetAddressOf())) || FAILED(to->CopyFromBitmap(nullptr, from, nullptr))) to.Reset();
+            if (FAILED(gpu_bitmap::create(context.Get(), size, nullptr, 0, properties, to.GetAddressOf())) || FAILED(to->CopyFromBitmap(nullptr, from, nullptr))) to.Reset();
         };
         if (front_dirty || !faces.front1) copy(faces.front.Get(), faces.front1);
         if (back_dirty || !faces.back1) copy(faces.back.Get(), faces.back1);
@@ -756,7 +756,7 @@ void Renderer::drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_
 #elif defined(__APPLE__)
         const auto pixels = D2D1::SizeU(static_cast<UINT32>(size.width), static_cast<UINT32>(size.height));
         if (box_picture_ && (box_picture_->GetPixelSize().width != pixels.width || box_picture_->GetPixelSize().height != pixels.height)) box_picture_.Reset();
-        if (!box_picture_) target_->CreateBitmap(pixels, nullptr, 0, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96), box_picture_.GetAddressOf());
+        if (!box_picture_) gpu_bitmap::create(target_.Get(), pixels, nullptr, 0, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96), box_picture_.GetAddressOf());
         if (box_picture_ && LaunchmeDrawBox(pose, {faces.front.Get(), faces.back.Get(), faces.spine.Get()}, faces.version, box_picture_.Get())) picture = box_picture_.Get();
 #endif
         if (picture) {

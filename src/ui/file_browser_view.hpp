@@ -49,7 +49,8 @@ struct Place {
     Icon icon = Icon::folder;
 };
 
-enum class Button { choose_folder, file_type, hidden, system_dialog };
+enum class Button { choose_folder, file_type, sort, hidden, system_dialog };
+enum class Sort { name, newest, largest }; // Of the files; the folders keep their names' order.
 enum class Focus { places, list, buttons, back };
 
 struct State {
@@ -63,6 +64,8 @@ struct State {
     int selected = 0, place = 0, button = 0;
     float scroll = 0;
     bool show_hidden = false, all_files = false;
+    Sort sort = Sort::name;
+    std::wstring preview_line; // Under the preview: size in pixels, on the disk, date.
     int hover = -1, hover_button = -1, hover_place = -1; // Under the mouse.
     bool hover_back = false;
     std::wstring typed; // Type-ahead prefix and when its last character came.
@@ -74,6 +77,7 @@ struct State {
         std::vector<Button> result;
         if (folderMode() || request.folder_option) result.push_back(Button::choose_folder);
         if (!folderMode() && request.all_files_option && !request.extensions.empty()) result.push_back(Button::file_type);
+        if (!folderMode()) result.push_back(Button::sort);
         result.push_back(Button::hidden);
         if (request.native) result.push_back(Button::system_dialog);
         return result;
@@ -121,7 +125,7 @@ struct Layout {
     float previewWidth() const { return std::clamp((base().contentRight() - base().contentLeft()) * 0.36f, 260.0f, 520.0f); }
     settings_ui::Rect previewBox() const {
         const float right = base().contentRight(), left = right - previewWidth();
-        return {left, listTop(), right, std::min(listBottom(), listTop() + previewWidth() * 1.25f)};
+        return {left, listTop(), right, std::min(listBottom() - 40, listTop() + previewWidth() * 1.25f)};
     }
     settings_ui::Rect row(int index, float scroll) const {
         const float y = listTop() + index * row_step - scroll;

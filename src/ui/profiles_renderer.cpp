@@ -53,6 +53,18 @@ void Renderer::drawSignIn() {
     if (view->tv && !view->clock.empty())
         textLine(view->clock, width - 260, 52, 200, menu_font_.Get(), gray(0.85f, alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
 
+    if (view->power) {
+        const auto r = layout.power();
+        const auto ink = drawButton(box(r), view->power_focused ? 1.0f : 0.0f, alpha, false, view->power_hover);
+        const float cy = (r.top + r.bottom) * 0.5f;
+        // The icon and its word in the middle of the button, whatever the language.
+        auto* const font = view->tv ? menu_font_.Get() : name_font;
+        const float icon = view->tv ? 18.0f : 14.0f, gap = view->tv ? 11.0f : 9.0f, room = r.right - r.left - 28;
+        const float words = std::min(textAdvance(tr(L"Zasilanie"), font), room - icon - gap), from = (r.left + r.right - icon - gap - words) * 0.5f;
+        desktopGlyph(L'\uE7E8', from + icon * 0.5f, cy, icon, ink);
+        textLine(tr(L"Zasilanie"), from + icon + gap, cy, words + 2, font, ink);
+    }
+
     const float middle = width * 0.5f;
     if (!view->pin) {
         centred(view->title, middle, layout.titleY(), width - 80, title_font, gray(0.97f, alpha));
@@ -73,7 +85,7 @@ void Renderer::drawSignIn() {
             if (!person.note.empty()) centred(person.note, cx, name_y + (view->tv ? 26.0f : 18.0f), layout.pitch() - 8, note_font, gray(0.55f, alpha));
         }
         // Smoothly gliding accent ring around the selected profile circle.
-        if (!view->people.empty()) {
+        if (!view->people.empty() && !view->power_focused) {
             const auto r = layout.person(std::clamp(view->selected, 0, static_cast<int>(view->people.size()) - 1));
             const float rx = view->ring_valid ? view->ring_x : (r.left + r.right) * 0.5f;
             const float ry = view->ring_valid ? view->ring_y : (r.top + r.bottom) * 0.5f;
@@ -115,7 +127,7 @@ void Renderer::drawSignIn() {
     }
     for (int i = 0; i < (view->manual ? sign_in::key_count : sign_in::key_accept); ++i) {
         const auto r = layout.key(i);
-        const bool chosen = i == view->key, over = i == view->hover_key;
+        const bool chosen = i == view->key && !view->power_focused, over = i == view->hover_key;
         const float flash = i == view->pressed_key ? view->key_flash : 0.0f;
         const float round = layout.keySize() * 0.5f;
         desktopFill(r, round, gray(1, (chosen ? 0.20f : over ? 0.14f : 0.08f) * alpha));
@@ -130,7 +142,7 @@ void Renderer::drawSignIn() {
         else centred(std::to_wstring(sign_in::digitOf(i)), cx, cy, layout.keySize(), view->tv ? category_font_.Get() : menu_font_.Get(), gray(0.97f, alpha));
     }
     // Smoothly gliding accent ring around the focused PIN key circle.
-    {
+    if (!view->power_focused) {
         const auto r = layout.key(std::clamp(view->key, 0, sign_in::key_count - 1));
         const float rx = view->ring_valid ? view->ring_x : (r.left + r.right) * 0.5f;
         const float ry = view->ring_valid ? view->ring_y : (r.top + r.bottom) * 0.5f;

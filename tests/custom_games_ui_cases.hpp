@@ -209,6 +209,16 @@ int LauncherUiTest::customGames(HWND window) {
         gameKey(app.cards_[0].game) != key || app.actionLabel(app.cards_[0].game) != L"Graj") return 619;
     settle();
     if (!capture(L"custom-games-library.png")) return 620;
+    {
+        // The same file once more: said so first, saved when it is meant.
+        app.openCustomEditor(std::string{});
+        editor.fields[ui::file_field] = exe.wstring(); editor.fields[ui::name_field] = L"Space Pirates 2";
+        app.customEditorSave();
+        if (!app.customEditorOpen() || editor.error.find(L"Space Pirates") == std::wstring::npos || app.custom_games_.size() != 1) return 6201;
+        if (!capture(L"custom-game-twice.png")) return 6202;
+        app.closeCustomEditor();
+        if (app.customEditorOpen()) return 6203;
+    }
     // Launch: ShellExecute gets the file, the options and the working directory.
     app.launch(); app.finishLaunch();
     if (custom_launches.size() != 1 || custom_launches[0].target != exe.wstring() || custom_launches[0].arguments != L"-windowed -skipintro" ||
@@ -628,7 +638,7 @@ int LauncherUiTest::customGames(HWND window) {
         app.desktop_mode_ = editor.desktop = false;
         if (!window) return 65325;
         if (!capture(L"properties-saves-tv.png")) return 65326;
-        const auto saves = [&] { const auto parts = editor.sections(); return std::count_if(parts.begin(), parts.end(), [](const auto& section) { return section.wide; }); }();
+        const auto saves = [&] { const auto parts = editor.sections(); return std::count_if(parts.begin(), parts.end(), [](const auto& section) { return std::wstring_view(section.title) == tr(L"Zapisy"); }); }();
         if (saves != 1 || editor.savesCount() < 2) return 65327;
         app.customEditorTab(ui::Tab::scripts);
         if (!capture(L"properties-advanced-tv.png")) return 65328;

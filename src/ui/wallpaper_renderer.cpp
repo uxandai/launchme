@@ -39,7 +39,7 @@ void Renderer::setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t h
         if (size.width == width && size.height == height) { bitmap->CopyFromMemory(nullptr, bgra, width * 4); return; }
     }
     bitmap.Reset();
-    target_->CreateBitmap(D2D1::SizeU(width, height), bgra, width * 4,
+    gpu_bitmap::create(target_.Get(), D2D1::SizeU(width, height), bgra, width * 4,
         D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), bitmap.GetAddressOf());
 }
 
@@ -61,7 +61,7 @@ void Renderer::setBootVideoFrame(const uint8_t* bgra, uint32_t width, uint32_t h
         if (size.width == width && size.height == height) { boot_video_->CopyFromMemory(nullptr, bgra, width * 4); return; }
     }
     boot_video_.Reset();
-    target_->CreateBitmap(D2D1::SizeU(width, height), bgra, width * 4,
+    gpu_bitmap::create(target_.Get(), D2D1::SizeU(width, height), bgra, width * 4,
         D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), boot_video_.GetAddressOf());
 }
 

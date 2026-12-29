@@ -25,9 +25,10 @@ bool videoItem(const json::Value& item) {
 }
 }
 
-void Launcher::loadWorkshopWallpapers() {
-    const auto generation = artwork_jobs_->generation.fetch_add(1) + 1;
-    {
+void Launcher::loadWorkshopWallpapers(int page_number) {
+    // A further page belongs to the gallery in view: its thumbnails go on.
+    const auto generation = page_number ? artwork_jobs_->generation.load() : artwork_jobs_->generation.fetch_add(1) + 1;
+    if (!page_number) {
         std::lock_guard lock(artwork_jobs_->mutex);
         artwork_jobs_->jobs.clear();
     }
@@ -35,14 +36,16 @@ void Launcher::loadWorkshopWallpapers() {
     aurelia::Request request{aurelia::Command::workshop_browse};
     request.app = wallpaper_engine;
     request.text = state.query;
-    request.workshop_cursor = state.page ? workshop_cursors_[cursorKey(state.query, state.page)] : L"*";
+    request.workshop_cursor = page_number ? workshop_cursors_[cursorKey(state.query, page_number)] : L"*";
     if (request.workshop_cursor.empty()) request.workshop_cursor = L"*";
-    aureliaRequest(request, [generation, cursor = request.workshop_cursor](Launcher& app, aurelia::Reply reply) {
+    aureliaRequest(request, [generation, page_number, cursor = request.workshop_cursor](Launcher& app, aurelia::Reply reply) {
         if (!app.artworkOpen() || generation != app.artwork_jobs_->generation.load()) return;
         const auto& current = app.artwork_state_;
         auto result = std::make_unique<ArtworkBrowserMessage>();
         result->generation = generation;
         result->wallpaper = true;
+        result->append = page_number > 0;
+        result->page_number = page_number;
         result->kind = current.kind();
         auto& page = result->page;
         page.provider = ArtworkProvider::workshop;
@@ -64,7 +67,7 @@ void Launcher::loadWorkshopWallpapers() {
             }
             const auto next = wideLenient(aurelia::text(reply.data, "next_cursor"));
             page.more = !items->elements.empty() && !next.empty() && next != cursor && next != L"*";
-            if (page.more) app.workshop_cursors_[cursorKey(current.query, current.page + 1)] = next;
+            if (page.more) app.workshop_cursors_[cursorKey(current.query, page_number + 1)] = next;
             if (page.assets.empty()) page.error = tr(L"Brak tapet dla tego hasła.");
         }
         app.onArtworkBrowser(std::move(result));

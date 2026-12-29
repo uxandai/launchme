@@ -59,7 +59,7 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 - **Dark or light, rounded or square**, a CRT filter and 17 colour themes for the desktop window.
 - **Over the game**: one page for the game (screenshot, clip, pause, volume, achievements left, frame limit), widgets or a side panel, your controllers, temperatures, music, friends, power and Wi-Fi.
 - **DualSense over Bluetooth as if on a cable**: triggers, haptics, speaker and microphone ([bridge](docs/dualsense.md)).
-- **Discord and a browser inside** (Windows): calls, conversations and friends from Discord's official web version in the side panel (experimental, off by default), and a full-screen browser driven by the controller.
+- **Discord and a browser inside** (Windows): calls, conversations and friends from Discord's official web version in the side panel, or beside the sidebar in the desktop window (experimental, off by default), incoming calls as a notification you can answer, and a full-screen browser driven by the controller.
 - **Even frames**: a frame limiter, for all games or one, and a performance overlay from a plain FPS number to temperatures, load and a frame-time graph. With Lossless Scaling installed, its frame generation and scaling are switched in the side panel, without its window.
 - **Quick resume**: suspend a game, play another and come back, also after closing the launcher. Suspended games can be moved out of RAM.
 - **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)), and as a game's second screen when a mod
@@ -85,6 +85,7 @@ More in the [changelog](changelog/) and in [docs](docs/); how the code is laid o
 | Open a game location in *Game properties → Launching* | Click the path or press Enter | A |
 | Reorder a TV tile after selecting *Move* | ← / →, Enter to save, Esc to cancel | Left / Right, A to save, B to cancel |
 | Search in Settings | Ctrl+F or F3 | X |
+| Answer / decline a Discord call | Ctrl+Enter / Ctrl+Del | L3 / R3 |
 | Use the reset or remove button of the focused Settings row | Delete | Y |
 | Showcase and Big Box: turn the box | F2 or drag it | Press the right stick |
 | Go back from the first option on a nested settings page | ↑ then Enter, or Esc | Up then A, or B |

@@ -44,7 +44,7 @@ void Renderer::bakeDiscLight(float lean_x, float lean_y) {
     const auto upload = [&](Microsoft::WRL::ComPtr<ID2D1Bitmap>& bitmap, Microsoft::WRL::ComPtr<ID2D1BitmapBrush>& paint, const std::vector<uint8_t>& pixels) {
         constexpr UINT32 side = disc_light_side;
         if (bitmap) { bitmap->CopyFromMemory(nullptr, pixels.data(), side * 4); return; }
-        if (SUCCEEDED(target_->CreateBitmap(D2D1::SizeU(side, side), pixels.data(), side * 4,
+        if (SUCCEEDED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(side, side), pixels.data(), side * 4,
                 D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), bitmap.GetAddressOf())))
             target_->CreateBitmapBrush(bitmap.Get(), D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR), paint.GetAddressOf());
     };

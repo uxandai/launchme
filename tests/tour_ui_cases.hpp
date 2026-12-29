@@ -153,5 +153,40 @@ int LauncherUiTest::tour(HWND window) {
     app.click((skip.left + skip.right) * 0.5f * view.scale, (skip.top + skip.bottom) * 0.5f * view.scale, false);
     if (app.tourOpen() || !app.settings_.tour_done) return 2442;
     app.setHomeLayout(0); app.rebuildCards();
+    // As Launchme comes: tabs at the top, the bar's items in them and in the side panel. No step about a bar, the light on
+    // the tabs and on the whole panel.
+    app.settings_.home_top = AppSettings::HomeTop::tabs; app.settings_.panel_combined = true; app.rebuildCards(); settle();
+    app.startTour(); settle();
+    {
+        TourView step; app.tourView(step);
+        if (step.steps != tour::step_count - 1 || step.step != 0) return 2447;
+        app.tourKey(VK_RETURN, false); settle();
+        step = {}; app.tourView(step);
+        const auto strip = app.mainTabsLayout().strip();
+        if (step.target != TourView::Target::area || !step.card_bottom || app.category_menu_open_ || step.area.left > strip.left || step.area.right < strip.right || step.area.top > strip.top || step.area.bottom < strip.bottom) return 2448;
+        if (!capture(L"tour-tabs.png")) return 2449;
+        app.tourKey(VK_RETURN, false); settle();
+        step = {}; app.tourView(step);
+        if (step.target != TourView::Target::drawer || step.drawer != side_panel::width(true) || step.step != 2) return 2450;
+        if (!capture(L"tour-panel.png")) return 2451;
+        app.tourKey(VK_RETURN, false);
+        step = {}; app.tourView(step);
+        if (app.tour_.step != static_cast<int>(tour::Step::menu) || step.step != 3 || app.quick_open_) return 2452;
+        app.tourKey(VK_ESCAPE, false);
+        if (app.tour_.step != static_cast<int>(tour::Step::drawer)) return 2453;
+        app.tourPress(tour::skip); settle();
+    }
+    // Blades: its cards at the sides.
+    app.settings_.home_top = AppSettings::HomeTop::categories;
+    app.setHomeLayout(static_cast<int>(AppSettings::HomeLayout::blades)); app.rebuildCards(); settle();
+    app.startTour(); app.tourKey(VK_RETURN, false); settle();
+    {
+        TourView step; app.tourView(step);
+        if (step.target != TourView::Target::area || step.area.bottom < view.height) return 2454;
+        if (!capture(L"tour-blades.png")) return 2455;
+    }
+    app.tourPress(tour::skip); settle();
+    app.settings_.panel_combined = false;
+    app.setHomeLayout(0); app.rebuildCards();
     return 0;
 }

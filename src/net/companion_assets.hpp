@@ -1,5 +1,5 @@
 #pragma once
-// The assistant's files that do not ship with the launcher (Ustawienia → Asystent → "Pobierz wymagane
+// The assistant's files that do not ship with the launcher (Ustawienia → Integracje i AI → "Pobierz wymagane
 // pliki"): her semantic memory (ONNX Runtime, the MiniLM model and its tokenizer) and her pictures, each a
 // ZIP on the uxandai/launchme release tagged `companion-assets`. That release's companion-assets.json lists
 // every pack with its file, size and SHA-256; a pack whose SHA-256 differs from the one installed is an

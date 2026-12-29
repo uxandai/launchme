@@ -39,7 +39,7 @@ void Renderer::captureDesktopBackdrop() {
     if (!pixels.width || !pixels.height) return;
     if (!desktop_backdrop_ || desktop_backdrop_->GetPixelSize().width != pixels.width || desktop_backdrop_->GetPixelSize().height != pixels.height) {
         desktop_backdrop_.Reset();
-        if (FAILED(target_->CreateBitmap(pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), desktop_backdrop_.GetAddressOf()))) return;
+        if (FAILED(gpu_bitmap::create(target_.Get(), pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), desktop_backdrop_.GetAddressOf()))) return;
     }
     desktop_backdrop_fresh_ = SUCCEEDED(desktop_backdrop_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr));
 }
@@ -432,7 +432,7 @@ void Renderer::drawDesktopSettings() {
             drawStorageCover(item.cover_slot, D2D1::RectF(text_left, cy - 22, text_left + 44, cy + 22), 8.0f);
             text_left += 58;
         } else if (item.icon) {
-            draw(ui::IconTile{.r = {text_left, cy - 19, text_left + 38, cy + 19}, .icon = item.icon, .radius = 10.0f});
+            draw(ui::IconTile{.r = {text_left, cy - 19, text_left + 38, cy + 19}, .icon = item.icon, .radius = 10.0f, .glance = item.id == settings_ui::Id::glance});
             text_left += 52;
         }
         // The text ends before the row's controls (and any leading non-danger badge).
@@ -762,7 +762,8 @@ void Renderer::drawDesktopSettings() {
     }
     draw(ui::Scrollbar{.x = p.right - 9, .top = top, .bottom = bottom, .offset = s, .range = L.maxScroll()});
     // The open list of a choice or sound source.
-    if (picking) {
+    if (picking && rows[static_cast<size_t>(state.row())].pictures()) drawPictureGrid(rows[static_cast<size_t>(state.row())], state.choice, 1);
+    else if (picking) {
         const auto& item = rows[static_cast<size_t>(state.row())];
         const auto& list = item.pickList(state.tile);
         const int count = static_cast<int>(list.size()), picked = item.picked(state.tile);

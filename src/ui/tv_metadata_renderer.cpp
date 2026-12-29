@@ -61,7 +61,7 @@ void Renderer::tvDialogFrame(settings_ui::Rect p, const std::wstring& heading, c
 
 void Renderer::tvFocusRing(settings_ui::Rect r, float radius, const std::optional<ViewContext::GlideBox>& glide) {
     if (glide) r = {glide->left, glide->top, glide->right, glide->bottom}; // Springing towards r.
-    brush(gray(0.96f));
+    brush(focusFill(gray(0.96f)));
     target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4), radius + 4, radius + 4), solid_.Get(), 2.5f);
 }
 

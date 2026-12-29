@@ -32,6 +32,9 @@ struct Notification {
     std::shared_ptr<const std::vector<uint8_t>> cover; // Cached cover, cropped square in the toast.
     std::string art_key;
     bool undo = false; // "Cofnij" beside the text (Launcher::undoLast); it stays longer.
+    // Discord (src/app/web_panel.cpp). call: "Przyjmij" and "Odrzuć", as long as it rings; message: "Otwórz".
+    enum class Discord { none, call, message } discord = Discord::none;
+    int buttons() const { return discord == Discord::call ? 2 : undo || discord == Discord::message ? 1 : 0; }
 };
 struct VolumeNotice { float level = 0; bool muted = false, input = false; float age = 0; };
 
@@ -45,7 +48,7 @@ inline float notificationLifetime(NotificationKind kind) {
     return kind == NotificationKind::error ? 6.0f : kind == NotificationKind::download ? 4.5f : 2.7f;
 }
 
-inline float notificationLifetime(const Notification& notice) { return notice.undo ? 7.0f : notificationLifetime(notice.kind); }
+inline float notificationLifetime(const Notification& notice) { return notice.discord == Notification::Discord::call ? 90.0f : notice.buttons() ? 7.0f : notificationLifetime(notice.kind); }
 
 inline float notificationOpacity(float age, float lifetime = 2.7f) {
     return notificationEase(age / 0.23f) * notificationEase((lifetime - age) / 0.42f);

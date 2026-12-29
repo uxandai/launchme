@@ -240,18 +240,18 @@ void Launcher::desktopLeavePage() {
 bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_click) {
     const bool settings = desktopPageDocked() && topModal() == Modal::none && !friends_open_ && !menu_open_ && !color_editor_.open;
     const bool profile = profileDocked() && profile_.open && topModal() == Modal::profile;
-    const bool friends = friendsDocked() && topModal() == Modal::none;
-    if (!settings && !profile && !friends) return false;
+    const bool friends = friendsDocked() && topModal() == Modal::none, discord = discordDocked() && topModal() == Modal::none && !desktop_menu_ && !desktop_downloads_open_;
+    if (!settings && !profile && !friends && !discord) return false;
     const float scale = desktopScale(), x = mouse_x / scale, y = mouse_y / scale;
     const auto L = desktopLayout();
     const auto hit = desktopHit(x, y);
     if (y < title_h) {
-        if ((profile || friends) && (hit.target == Target::minimize || hit.target == Target::maximize || hit.target == Target::close)) {
+        if ((profile || friends || discord) && (hit.target == Target::minimize || hit.target == Target::maximize || hit.target == Target::close)) {
             if (!double_click) desktopActivate(hit);
             return true;
         }
         if (hit.target != Target::tool && hit.target != Target::search && hit.target != Target::search_clear && hit.target != Target::search_scope && hit.target != Target::sidebar_toggle) return false;
-    } else if (x >= L.sidebarRight()) return false;
+    } else if (x >= L.sidebarRight()) return discord; // Under Discord's page: nothing of the library.
     if (hit.target == Target::none) return true; // The sidebar's empty space.
     if (desktopSearchesSettings() && hit.target == Target::search) { // The one field: here it looks through the settings.
         desktopSettingsSearchFocus(true);
@@ -277,6 +277,7 @@ bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_clic
     const bool prev_switching = std::exchange(desktop_switching_page_, true);
     if (settings) desktopLeavePage();
     else if (friends) closeFriends();
+    else if (discord) discordUndock();
     else closeProfile();
     if (!desktopActive()) { desktop_switching_page_ = prev_switching; return true; }
     desktop_hover_ = {};
@@ -289,8 +290,8 @@ bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_clic
 bool Launcher::desktopChromeMove(float mouse_x, float mouse_y) {
     const bool settings = desktopPageDocked() && topModal() == Modal::none && !friends_open_;
     const bool profile = profileDocked() && profile_.open && topModal() == Modal::profile;
-    const bool friends = friendsDocked() && topModal() == Modal::none;
-    if (!settings && !profile && !friends) return false;
+    const bool friends = friendsDocked() && topModal() == Modal::none, discord = discordDocked() && topModal() == Modal::none && !desktop_menu_ && !desktop_downloads_open_;
+    if (!settings && !profile && !friends && !discord) return false;
     const float scale = desktopScale(), x = mouse_x / scale, y = mouse_y / scale;
     const bool chrome = y < title_h || x < desktopLayout().sidebarRight();
     const auto hit = chrome ? desktopHit(x, y) : desktop_ui::Hit{};

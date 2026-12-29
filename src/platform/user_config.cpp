@@ -345,6 +345,7 @@ constexpr FlagSetting flag_settings[] = {
     {"glance", &AppSettings::glance},
     {"discord_web", &AppSettings::discord_web},
     {"discord_web_start", &AppSettings::discord_web_start},
+    {"discord_presence", &AppSettings::discord_presence},
     {"web_pages_own", &AppSettings::web_pages_own},
     {"companion", &AppSettings::companion},
     {"companion_guests", &AppSettings::companion_guests},
@@ -502,7 +503,9 @@ bool parseLookSetting(AppSettings& settings, std::string_view key, std::string_v
         }
         return true;
     }
-    if (key == "button_color") {
+    // Written as button_color up to 1.5.0, always: white was only the default there, now the accent is (a chosen white stays from here on).
+    if (key == "button_color" && (value == "#F5F5F5" || value == "#f5f5f5")) return true;
+    if (key == "button_fill" || key == "button_color") {
         // "accent": the interface accent; otherwise #RRGGBB (pure black is kept as #010101, 0 means accent).
         if (value == "accent") settings.button_rgb = 0;
         else if (value.size() == 7 && value.front() == '#') {
@@ -1289,6 +1292,17 @@ AppSettings parseAppSettings(std::string_view text) {
             const auto address = value.substr(0, space);
             if (settings.web_pages.size() < 24 && address.size() < 2048 && (address.starts_with("https://") || address.starts_with("http://")))
                 settings.web_pages.push_back({text_encoding::wideLenient(address), space == value.npos ? std::wstring{} : text_encoding::wideLenient(value.substr(space + 1))});
+        }
+        else if (key == "wallpaper_recent") { // "kind id title|path"
+            const auto first = value.find(' '), second = first == value.npos ? first : value.find(' ', first + 1), bar = value.rfind('|');
+            AppSettings::RecentWallpaper used;
+            if (second != value.npos && bar != value.npos && bar >= second && settings.recent_wallpapers.size() < AppSettings::recent_wallpapers_kept) {
+                used.video = value.substr(0, first) == "video";
+                std::from_chars(value.data() + first + 1, value.data() + second, used.id);
+                if (bar > second) used.title = text_encoding::wideLenient(value.substr(second + 1, bar - second - 1));
+                used.file = std::filesystem::path(text_encoding::wideLenient(value.substr(bar + 1)));
+                if (used.file.is_absolute()) settings.recent_wallpapers.push_back(std::move(used));
+            }
         }
         else if (key == "gacha_pin") {
             const std::filesystem::path path(text_encoding::wide(value));

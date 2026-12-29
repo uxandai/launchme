@@ -29,7 +29,7 @@ D2D1_RECT_F WebWindow::State::place(Button button) const {
 
 int WebWindow::State::hit(int px, int py) const {
     const float x = static_cast<float>(px) / scale(), y = static_cast<float>(py) / scale();
-    if (whole) return -1;
+    if (barRoom() <= 0) return -1;
     for (int i = 0; i < static_cast<int>(Button::count); ++i) {
         if (!offered(static_cast<Button>(i))) continue;
         const auto r = place(static_cast<Button>(i));
@@ -162,7 +162,7 @@ void WebWindow::State::draw() {
     target->SetTransform(D2D1::Matrix3x2F::Scale(scale(), scale()));
     target->Clear(rgb(whole ? 0 : c.ground));
     if (!whole) {
-        drawBar();
+        if (!docked()) drawBar();
         if (keys.open) drawKeys();
         else if (by_pad)
             text(discord() ? tr(L"Gałka: wskaźnik    A: kliknij    X: klawiatura    Y: mikrofon    B: ukryj, rozmowa trwa dalej")

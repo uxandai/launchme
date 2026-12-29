@@ -47,7 +47,7 @@ void Renderer::stepArtworkAnimations(size_t focus) {
         if (!animation.bitmap) {
             animation.brush.Reset();
             animation.shown = SIZE_MAX;
-            if (FAILED(target_->CreateBitmap(D2D1::SizeU(frames.width, frames.height), frames.pixels[index].data(), frames.width * 4,
+            if (FAILED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(frames.width, frames.height), frames.pixels[index].data(), frames.width * 4,
                                              frame_properties, animation.bitmap.GetAddressOf()))) { animation = {}; continue; }
             target_->CreateBitmapBrush(animation.bitmap.Get(), animation.brush.GetAddressOf());
             if (animation.brush) animation.brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
@@ -79,7 +79,7 @@ bool Renderer::setAnimatedArtFrame(size_t index, const ImageBytes& still, const 
             if (!artHolding(*slots, index, still)) continue;
             auto* slot = &(*slots)[index];
             ArtFrame frame{slots, index, still, slot->bitmap, slot->brush};
-            if (FAILED(target_->CreateBitmap(D2D1::SizeU(width, height), pixels, width * 4, frame_properties, frame.frame.GetAddressOf())) ||
+            if (FAILED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(width, height), pixels, width * 4, frame_properties, frame.frame.GetAddressOf())) ||
                 FAILED(target_->CreateBitmapBrush(frame.frame.Get(), frame.brush.GetAddressOf()))) continue;
             frame.brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
             slot->bitmap = frame.frame;
@@ -93,7 +93,7 @@ bool Renderer::setAnimatedArtFrame(size_t index, const ImageBytes& still, const 
             // Another size (the player opened again for a larger slot): a new bitmap in its place.
             Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
             Microsoft::WRL::ComPtr<ID2D1BitmapBrush> brush;
-            if (FAILED(target_->CreateBitmap(D2D1::SizeU(width, height), pixels, width * 4, frame_properties, bitmap.GetAddressOf())) ||
+            if (FAILED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(width, height), pixels, width * 4, frame_properties, bitmap.GetAddressOf())) ||
                 FAILED(target_->CreateBitmapBrush(bitmap.Get(), brush.GetAddressOf()))) continue;
             brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
             found->frame = bitmap; found->brush = brush;

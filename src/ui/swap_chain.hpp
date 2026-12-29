@@ -55,6 +55,7 @@ public:
     // Behind a game: Direct2D's cached textures and the driver's temporary allocations go back.
     void trim();
     // Direct2D's cache of intermediate textures (effects, layers, glyph atlases) is purged past this.
+    void trimPool(); // The driver gives back the textures it keeps for reuse (tens of ms: only while nothing moves).
     void limitTextureMemory(UINT64 bytes);
 
 private:

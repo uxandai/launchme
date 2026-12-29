@@ -59,6 +59,10 @@ std::optional<Profile> person(const json::Value& value) {
     if (!validId(out.id) || out.name.empty()) return std::nullopt;
     if (out.name.size() > 40) out.name.resize(40);
     out.avatar = textOf(value, "avatar");
+    // Pictures of 1.5.0 and before that have no namesake now: the nearest one.
+    for (const auto& [old, now] : {std::pair{"knight", "royal"}, {"potion", "genie"}, {"slime", "octopus"}, {"narwhal", "dolphin"}, {"walrus", "seal"},
+                                   {"alien-green", "alien"}, {"alien-blue", "invader"}, {"alien-pink", "alien"}})
+        if (out.avatar == old) { out.avatar = now; break; }
     // A kind this version does not know is the one that may do least.
     const auto kind = textOf(value, "kind");
     out.kind = out.id == "owner" ? Kind::owner : kind == "adult" ? Kind::adult : Kind::child;

@@ -304,7 +304,7 @@ void Renderer::drawGlance() {
             const float dx = r.left-rest.left, dy = r.top-rest.top;
             r = {f.left.value+dx,f.top.value-state.drawScroll()+dy,f.right.value+dx,f.bottom.value-state.drawScroll()+dy};
         }
-        desktopStroke(r,18,gray(1,0.92f*state.appearance(static_cast<size_t>(state.focus))),2.4f);
+        desktopStroke(r,18,focusFill(gray(1,0.92f*state.appearance(static_cast<size_t>(state.focus)))),2.4f);
     }
     if (state.loading && state.feed.items.empty())
         for (int i = 0; i < grid.columns*2; ++i) {

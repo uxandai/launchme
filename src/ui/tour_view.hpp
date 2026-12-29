@@ -23,6 +23,7 @@ struct Layout {
     // The layout tiles of the last step are a slider of tile_visible at a time: its leftmost slot
     // (firstFor the chosen layout; fractional while the renderer glides it).
     float first = 0;
+    float panel = 0; // The open panel at the right: the card keeps off it.
     static constexpr float card_width = 700, edge = 24, padding = 26, bottom_padding = 22;
     static constexpr float stepper_top = 22, stepper_height = 4, stepper_gap = 6;
     static constexpr float row_top = 44, row_height = settings_ui::Layout::button_height;
@@ -35,8 +36,9 @@ struct Layout {
     static constexpr float tile_gap = 28, tile_caption = 92, tile_aspect = 16.0f / 9.0f, tile_visible = 4.5f;
     static float firstFor(int choice) { return settings_ui::layoutFirst(choice, tile_visible); }
 
-    float cardLeft() const { return (width - std::min(card_width, width - 2 * edge)) * 0.5f; }
-    float cardRight() const { return width - cardLeft(); }
+    float cardWidth() const { return std::min(card_width, width - 2 * edge); }
+    float cardLeft() const { return std::max(edge, std::min((width - cardWidth()) * 0.5f, width - panel - edge - cardWidth())); }
+    float cardRight() const { return cardLeft() + cardWidth(); }
     // A bottom card reserves its largest body so the buttons stay where hit testing expects them.
     float cardTop() const { return bottom ? height - edge - (body_top + bottom_body_lines * body_line + bottom_padding) : edge; }
     // `body` is the measured height of the step text (0 without one).

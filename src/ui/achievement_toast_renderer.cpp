@@ -30,7 +30,7 @@ bool Renderer::paintAchievementToast(const achievement_toast::View& toast) {
                 kind.short_edge = 128;
                 const auto image = decodeImage(wic_.Get(), *toast.icon, kind);
                 if (image.valid() && !image.pixels.empty())
-                    target_->CreateBitmap(D2D1::SizeU(image.width, image.height), image.pixels.data(), image.width * 4,
+                    gpu_bitmap::create(target_.Get(), D2D1::SizeU(image.width, image.height), image.pixels.data(), image.width * 4,
                                           D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
                                           &toast_icon_);
             }
@@ -58,7 +58,7 @@ bool Renderer::paintAchievementToast(const achievement_toast::View& toast) {
             if (!fits) {
                 toast_backdrop_.Reset();
                 toast_backdrop_source_ = nullptr;
-                target_->CreateBitmap(size, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
+                gpu_bitmap::create(target_.Get(), size, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
                                       toast_backdrop_.GetAddressOf());
             }
             if (toast_backdrop_ && toast_backdrop_source_ != toast.backdrop.get() &&
@@ -138,7 +138,8 @@ bool Renderer::paintAchievementToast(const achievement_toast::View& toast) {
             D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
             const float size = 1.9f * (picture.right - picture.left) / icon;
             target_->SetTransform(D2D1::Matrix3x2F::Scale(size, size, centre) * base);
-            drawTrophy(centre.x, centre.y, alpha);
+            if (toast.call) desktopBrand("app:discord", centre.x, centre.y, 20, gray(0.98f, alpha));
+            else drawTrophy(centre.x, centre.y, alpha);
             target_->SetTransform(base);
         }
         if (pose.spark >= 0)

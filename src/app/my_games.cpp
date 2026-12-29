@@ -526,6 +526,17 @@ void Launcher::customEditorSave() {
     case custom_games::Problem::directory: fail(tr(L"Folder roboczy musi być pełną ścieżką."), Item::directory); return;
     default: break;
     }
+    if (!ui.editing() && entry.platform.empty() && ui.twice != entry.path.wstring()) {
+        const auto file = drm_free::folderKey(entry.path);
+        const auto found = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& game) {
+            return !game.executable.empty() && game.executable.is_absolute() && drm_free::folderKey(game.executable) == file;
+        });
+        if (found != public_library_.end()) {
+            ui.twice = entry.path.wstring();
+            fail(tr(L"Ta gra już jest w bibliotece: ") + found->name + L". " + tr(L"Zapisz ponownie, aby dodać ją mimo to."), Item::save);
+            return;
+        }
+    }
     auto next = custom_games_;
     std::optional<Game> previous;
     if (existing != custom_games_.end()) {

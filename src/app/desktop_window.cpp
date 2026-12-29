@@ -188,9 +188,11 @@ void Launcher::windowPlacementChanged() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void Launcher::windowActivated(bool active) {
+void Launcher::windowActivated(bool active, HWND other) {
+    if (!active && web_.docked && webOwns(other)) return; // Discord's page, a part of this window.
     desktop_window_active_ = active;
     giveawayFocus(active);
+    if (active && GetTickCount64() - drm_looked_at_ > 20000 && !drm_look_at_) drm_look_at_ = GetTickCount64(); // Something new in the game folders? (drm_free.cpp)
     if (!active) { desktop_hover_ = {}; desktop_strip_hover_ = -1; desktop_max_hover_ = false; }
     if (desktop_mode_) InvalidateRect(hwnd_, nullptr, FALSE);
 }

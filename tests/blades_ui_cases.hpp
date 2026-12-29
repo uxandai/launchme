@@ -53,21 +53,17 @@ int LauncherUiTest::bladesHome(HWND window) {
     app.buildShelves(); app.showCategory(0);
     settle();
 
-    // The first blade: recent games over two rows of places, each tile as wide as it is made and the rows in the middle; the collections are one blade of tiles.
+    // The first blade: recent games over two rows of places, all of one size and from the same edge; the collections are one blade of tiles.
     if (!app.bladesActive() || app.places_.empty() || app.placesFocused()) return 28001;
     const auto centred = [&] {
-        const auto grid = app.hubLayout().grid();
-        const auto cells = grid.cells(app.places_);
-        if (places::rowsOf(app.places_, grid.columns) > hub_layout::Layout::place_rows) return false;
-        const float unit = (grid.area.right - grid.area.left + grid.gap) / static_cast<float>(grid.columns);
-        for (size_t from = 0; from < cells.size();) {
-            size_t to = from;
-            for (; to < cells.size() && cells[to].top == cells[from].top; ++to)
-                if (std::abs(cells[to].right - cells[to].left - unit * static_cast<float>(app.places_[to].columns) + grid.gap) > 1) return false;
-            if (std::abs((cells[from].left - grid.area.left) - (grid.area.right - cells[to - 1].right)) > 1) return false;
-            from = to;
-        }
-        return std::all_of(app.places_.begin(), app.places_.end(), [](const auto& tile) { return tile.columns == (tile.id == Id::library ? 2 : 1) || tile.id == Id::screenshots; });
+        const auto page = app.hubLayout();
+        const auto cells = page.grid().cells(app.places_.size());
+        if (page.tileRows() > hub_layout::Layout::place_rows) return false;
+        if (cells.empty()) return true;
+        // One size for all, from the games' own left edge, inside the page; games and tiles together in its middle.
+        const float wide = cells.front().right - cells.front().left, over = page.top() - page.head, below = page.bottom() - cells.back().bottom;
+        return std::abs(cells.front().left - page.left) < 1 && wide <= 204 && page.wide() <= page.rowHeight() * 1.8f && over >= 0 && below >= over &&
+            std::all_of(cells.begin(), cells.end(), [&](const auto& cell) { return std::abs(cell.right - cell.left - wide) < 1 && cell.right <= page.width - page.right + 1; });
     };
     if (!centred() || app.places_.front().id != Id::library) return 28002;
     // The home is in the middle: the collections at its left, the friends, the player and the settings at its right.

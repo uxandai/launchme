@@ -168,6 +168,7 @@ struct ArtworkBrowserJob {
     bool boot_video = false; // The startup video picker's job (boot_video_sources.hpp).
     std::vector<std::filesystem::path> workshop_libraries;
     uint32_t steam_app_id = 0; // The game's Steam AppID when known (artwork_sources::Context).
+    bool append = false; // list: a further page, added to the gallery.
 };
 struct ArtworkBrowserQueue {
     std::mutex mutex;

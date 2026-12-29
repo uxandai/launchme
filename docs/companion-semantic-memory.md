@@ -1,6 +1,6 @@
 # Local semantic companion memory
 
-Settings → Assistant → **Semantic memory** enables local hybrid retrieval. It is on
+Settings → Integrations & AI → **Semantic memory** enables local hybrid retrieval. It is on
 by default and requires **Conversation memory** and **Notes about you**. The model
 starts lazily at the first chat; normal keyword memory remains usable during indexing
 or if the model is unavailable. The setting can be disabled without deleting memories.

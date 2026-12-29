@@ -622,8 +622,6 @@ void Launcher::buildSettingsRows() {
         add({Id::backgrounds_4k, Control::toggle, tr(L"Tła gier w 4K"),
             tr(L"Ze Steama i SteamGridDB."),
             {}, settings_.backgrounds_4k});
-        add({Id::wallpaper_upscale, Control::toggle, tr(L"Wyostrzanie teł poniżej 4K"),
-            tr(L"Tryb TV. Mniejsze tła powiększa AMD FSR 1, raz na obraz."), {}, settings_.wallpaper_upscale});
         add({Id::box_scans, Control::toggle, tr(L"Skany pudełek"),
             tr(L"Prawdziwy przód, tył i grzbiet gier w Gablocie i w widokach z pudełkiem 3D. Pobiera listę (3 MB), a potem skany oglądanych gier."), {}, settings_.box_scans});
         {
@@ -1183,12 +1181,19 @@ void Launcher::buildSettingsRows() {
                 row.icon = 0xE774;
                 add(std::move(row));
             }
-            add({Id::glance, Control::toggle, L"Glance",
-                settings_.handheld_mode ? tr(L"Nowości i premiery. W trybie handhelda otwierasz przyciskiem R2/RT albo klawiszem G.")
-                                        : tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
-            add({Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
-                tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."),
-                {}, settings_.store_hub});
+            {
+                Row row{Id::glance, Control::toggle, L"Glance",
+                        settings_.handheld_mode ? tr(L"Nowości i premiery. W trybie handhelda otwierasz przyciskiem R2/RT albo klawiszem G.")
+                                                : tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance};
+                row.icon = 0xE946; // Drawn as Glance's own star (ui::IconTile::glance).
+                add(std::move(row));
+            }
+            {
+                Row row{Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
+                        tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."), {}, settings_.store_hub};
+                row.icon = 0xE719;
+                add(std::move(row));
+            }
             break;
         }
         companionOllamaLook(); // Its models and memory, when that page is open.

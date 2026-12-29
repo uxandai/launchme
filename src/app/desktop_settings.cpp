@@ -327,7 +327,6 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
         state.selected = static_cast<size_t>(hit.sub); state.gallery = true; state.search_focus = false;
         if (double_click) artworkAccept(); // Double-click applies at once, as Zastosuj.
         return;
-    case K::up: case K::down: artworkPage(hit.kind == K::up ? -1 : 1); desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0; return;
     case K::dropdown_item: state.local_kind = state.local_row = hit.index; audio_.context(); return;
     case K::dialog_save:
         if (state.local_open) { state.local_row = artwork_ui::State::local_pick_row; pickLocalArtwork(); }
@@ -377,6 +376,12 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
     if (settingsPicking()) {
         const auto& item = settings_rows_[static_cast<size_t>(settings_state_.row())];
         const int count = static_cast<int>(item.pickList(settings_state_.tile).size());
+        if (item.pictures()) {
+            const auto view = renderer_.viewport();
+            const settings_ui::PictureGrid grid{view.width, view.height, count, true};
+            if (const int picture = grid.hit(x, y); picture >= 0) return {K::dropdown_item, picture};
+            return grid.panel().contains(x, y) ? SheetHit{K::dropdown} : SheetHit{};
+        }
         const auto list = L.dropdown(desktopPickerAnchor(L), count);
         if (!list.contains(x, y)) return {};
         const int first = settings_sheet::Layout::firstChoice(count, settings_state_.choice, settings_state_.choice_first);
@@ -691,6 +696,7 @@ bool Launcher::desktopSheetWheel(float, float, int delta) {
         if (achievementsOpen() && achievements_.card) return true; // The card stays; the list under it too.
         const float limit = std::max(0.0f, renderer_.desktopSheetHeight() - desktopSheetViewHeight());
         desktop_sheet_scroll_target_ = std::clamp(desktop_sheet_scroll_target_ - notches * 80, 0.0f, limit);
+        if (screen_ == ScreenMode::artwork && notches < 0 && desktop_sheet_scroll_target_ > limit - desktopSheetViewHeight()) moreArtwork(); // Its end is near.
         InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }
@@ -698,6 +704,7 @@ bool Launcher::desktopSheetWheel(float, float, int delta) {
     if (settingsPicking()) {
         const auto& item = settings_rows_[static_cast<size_t>(settings_state_.row())];
         const int count = static_cast<int>(item.pickList(settings_state_.tile).size());
+        if (item.pictures()) return true; // All of them are in view.
         // The wheel scrolls the list (two choices a notch); the highlighted choice stays among those shown.
         using settings_sheet::dropdown_visible;
         const int first = settings_sheet::Layout::firstChoice(count, settings_state_.choice, settings_state_.choice_first);
@@ -739,7 +746,7 @@ LPCWSTR Launcher::desktopSheetCursor(float mouse_x, float mouse_y) const {
 
 std::string Launcher::desktopSettingsPage() const { return settingsPage(); }
 
-// Ustawienia → Asystent → Asystent AI: her page opens with her switch focused.
+// Ustawienia → Integracje i AI → Asystent AI: her page opens with her switch focused.
 void Launcher::openCompanionSettings() {
     openSettings();
     if (!settingsOpen()) return;
@@ -783,7 +790,7 @@ bool Launcher::tickDesktopSheet(float dt) {
         }
     } else desktop_sheet_nav_screen_ = -1;
     if (screen_ != ScreenMode::settings) {
-        // Szczegóły (its achievements list is a page of its own) and Zmień grafikę (per type and page).
+        // Szczegóły (its achievements list is a page of its own) and Zmień grafikę (per type).
         const auto page = screen_ == ScreenMode::details ? std::string("details/") + (achievementsOpen() ? "a/" : "") + (cards_.empty() ? std::string{} : gameKey(cards_[0].game)) :
                           screen_ == ScreenMode::downloads ? std::string("downloads") :
                           screen_ == ScreenMode::screenshots ? std::string("screenshots/") + screenshots_.ui.game_filter :

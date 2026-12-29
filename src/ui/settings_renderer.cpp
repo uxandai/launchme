@@ -10,6 +10,8 @@
 #include <fstream>
 #include <numbers>
 
+using Microsoft::WRL::ComPtr;
+
 namespace {
 using palette::gray;
 using render_detail::box;
@@ -29,12 +31,48 @@ void Renderer::drawAvatar(const std::string& name, D2D1_RECT_F r, float alpha) {
     uint32_t hash = 2166136261u;
     for (const char c : name) hash = (hash ^ static_cast<uint8_t>(c)) * 16777619u;
     const OwnColours own(*this);
-    auto disc = rgb(discs[hash % discs.size()]);
-    disc.a = alpha;
-    brush(disc);
-    target_->FillEllipse(D2D1::Ellipse(centre, size * 0.5f, size * 0.5f), solid_.Get());
-    const float half = size * 0.39f;
+    const auto disc = rgb(discs[hash % discs.size()]);
+    const auto lit = [&](float toward) { // Light from above, as on the picture itself.
+        const float white = std::max(0.0f, toward), kept = 1.0f - std::abs(toward);
+        return D2D1::ColorF(disc.r * kept + white, disc.g * kept + white, disc.b * kept + white, alpha);
+    };
+    const D2D1_GRADIENT_STOP light[] = {{0, lit(0.22f)}, {1, lit(-0.30f)}};
+    ComPtr<ID2D1GradientStopCollection> stops;
+    ComPtr<ID2D1LinearGradientBrush> shade;
+    const auto circle = D2D1::Ellipse(centre, size * 0.5f, size * 0.5f);
+    if (SUCCEEDED(createStops(light, 2, stops.GetAddressOf())) &&
+        SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(centre.x, r.top), D2D1::Point2F(centre.x, r.bottom)), stops.Get(), shade.GetAddressOf())))
+        target_->FillEllipse(circle, shade.Get());
+    else { brush(lit(0)); target_->FillEllipse(circle, solid_.Get()); }
+    const float half = size * 0.345f;
     drawAsset(L"avatars", std::wstring(name.begin(), name.end()) + L".png", D2D1::RectF(centre.x - half, centre.y - half, centre.x + half, centre.y + half), alpha);
+}
+
+// The profile pictures to choose from, all at once (settings_ui::PictureGrid), in both faces.
+void Renderer::drawPictureGrid(const settings_ui::Row& item, int current, float ease) {
+    const int count = static_cast<int>(item.choices.size());
+    const settings_ui::PictureGrid grid{viewport_.width, viewport_.height, count, desktop_style_};
+    const float lift = (1 - ease) * 22;
+    const auto shift = [&](settings_ui::Rect r) { r.top += lift; r.bottom += lift; return r; };
+    const auto panel = shift(grid.panel());
+    brush(gray(0, 0.72f * ease));
+    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    tvModalShadow(box(panel), 22, ease);
+    glassFill(glassPanel(corners::rect(box(panel), 22, 22)), gray(0.055f, 0.94f), ease);
+    if (panel_borders_) { brush(gray(1, 0.16f * ease)); target_->DrawRoundedRectangle(corners::rect(box(panel), 22, 22), solid_.Get(), 1.0f); }
+    textLine(item.title, panel.left + 28, panel.top + 38, panel.right - panel.left - 56, desktop_style_ ? menu_font_.Get() : category_font_.Get(), gray(0.95f, ease));
+    for (int i = 0; i < count; ++i) {
+        const auto r = shift(grid.cell(i));
+        const bool chosen = i == current;
+        const float cx = (r.left + r.right) * 0.5f, cy = middle(r), half = (r.right - r.left) * (chosen ? 0.53f : 0.47f);
+        const auto& key = item.choices[static_cast<size_t>(i)].key;
+        drawAvatar(std::string(key.begin(), key.end()), D2D1::RectF(cx - half, cy - half, cx + half, cy + half), ease);
+        if (chosen || i == item.choice) {
+            auto ring = uiAccent(chosen ? ease : ease * 0.45f);
+            brush(ring);
+            target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), half + 4, half + 4), solid_.Get(), chosen ? 3.0f : 2.0f);
+        }
+    }
 }
 
 bool Renderer::drawAsset(const wchar_t* kind, const std::wstring& file, D2D1_RECT_F box, float alpha) {
@@ -273,7 +311,7 @@ void Renderer::drawSettings() {
             drawStorageCover(item.cover_slot, D2D1::RectF(text_left, y - 28, text_left + 56, y + 28), 10.0f);
             text_left += 72;
         } else if (item.icon) {
-            draw(ui::IconTile{.r = {text_left, y - 24, text_left + 48, y + 24}, .icon = item.icon, .radius = 12.0f});
+            draw(ui::IconTile{.r = {text_left, y - 24, text_left + 48, y + 24}, .icon = item.icon, .radius = 12.0f, .glance = item.id == Id::glance});
             text_left += 64;
         }
         const int size_steps = sizeSteps(item.id);
@@ -587,6 +625,7 @@ void Renderer::drawSettings() {
     const float lift = (1 - ease) * 22;
     const auto shift = [&](Rect r) { r.top += lift; r.bottom += lift; return r; };
     const auto faded = [&](float value, float alpha = 1) { return gray(value, alpha * ease); };
+    if (item.pictures()) { drawPictureGrid(item, current, ease); return; }
     const auto panel = shift(layout.picker(count));
     brush(gray(0, 0.72f * ease));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());

@@ -30,8 +30,8 @@ struct Layout {
     float top = library_tabs::top; // Settings: raised, their heading comes close under it.
     bool has_search = false;
     bool hints = true;
-    static constexpr float raised = 20, height = library_tabs::height, cap = 56, left_edge = 72;
-    float rightReserve() const { return has_search ? (hints ? cap + 8.0f : 14.0f) + height : cap; }
+    static constexpr float raised = 20, height = library_tabs::height, cap = 56, left_edge = 72, search_gap = cap + 24; // search_gap: past the key hint, whose widest is PgDn.
+    float rightReserve() const { return has_search ? (hints ? search_gap : 14.0f) + height : cap; }
     float limit() const { return taken > 0 ? width - taken - 24 : width - 40; }
     float slot() const { return std::clamp((limit() - left_edge - 190 - cap - rightReserve()) / static_cast<float>(std::max(count, 1)), 92.0f, 118.0f); }
     float half() const { return slot() * static_cast<float>(count) * 0.5f; }
@@ -46,7 +46,7 @@ struct Layout {
     settings_ui::Rect picker() const { return {left_edge, top, std::min(left_edge + 280, strip().left - cap - 16), top + height}; }
     // Quick search button beside the strip (Start, Ustawienia, Więcej; Library already has its own search icon).
     settings_ui::Rect searchButton(bool hints = true) const {
-        const float left = strip().right + (hints ? cap + 8.0f : 14.0f);
+        const float left = strip().right + (hints ? search_gap : 14.0f);
         return {left, top, left + height, top + height};
     }
 };

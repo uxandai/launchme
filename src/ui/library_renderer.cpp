@@ -226,7 +226,7 @@ void Renderer::drawViewDrawer() {
                 // selector's pill above it (a 9% card alone was lost from the sofa).
                 const auto card = corners::rect(shifted(r), 14, 14);
                 brush(gray(1, 0.13f * options_alpha)); target_->FillRoundedRectangle(card, solid_.Get());
-                brush(gray(0.96f, 0.9f * options_alpha)); target_->DrawRoundedRectangle(card, solid_.Get(), 2.0f);
+                brush(focusFill(gray(0.96f, 0.9f * options_alpha))); target_->DrawRoundedRectangle(card, solid_.Get(), 2.0f);
             }
             const wchar_t* label = L""; std::wstring value;
             bool toggle = false, checked = false;

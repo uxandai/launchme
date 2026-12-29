@@ -428,7 +428,11 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
     }
     // The widgets are what Guide is opened for in a game: shown at once, Back leaves them for the bar.
     const bool opened_drawer = panelCombined() || (widgets_first && settings_.guide_open_widgets);
-    if (opened_drawer) { openOverlayDrawer(); invalidateGameOverlay(); }
+    if (opened_drawer) {
+        openOverlayDrawer();
+        if (panelCombined() && discordInside() && web_.page.caller) panelShow(side_panel::Section::discord); // Someone is calling: "Przyjmij" at once.
+        invalidateGameOverlay();
+    }
     // Opening Guide never freezes the game. Some titles keep reading XInput in
     // the background; focus alone cannot universally block their controller.
     if (!opened_drawer) audio_.quick();

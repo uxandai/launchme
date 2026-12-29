@@ -81,6 +81,8 @@ AppSettings mergeSettings(const AppSettings& local, AppSettings imported, const 
     imported.sound_folder = movedOr(imported.sound_folder, local.sound_folder, paths);
     imported.video_folder = imported.video_folder.empty() ? imported.video_folder : movedOr(imported.video_folder, local.video_folder, paths);
     imported.wallpaper_file = imported.wallpaper_file.empty() ? imported.wallpaper_file : movedOr(imported.wallpaper_file, local.wallpaper_file, paths);
+    for (auto& used : imported.recent_wallpapers) used.file = mapPath(used.file, paths);
+    std::erase_if(imported.recent_wallpapers, [](const auto& used) { return !present(used.file); });
     imported.emulation_roms = imported.emulation_roms.empty() ? imported.emulation_roms : movedOr(imported.emulation_roms, local.emulation_roms, paths);
     for (const auto list : {&AppSettings::emulation_roms_extra, &AppSettings::screenshots_extra}) {
         std::vector<std::filesystem::path> extra;

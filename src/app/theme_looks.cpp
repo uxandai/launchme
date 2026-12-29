@@ -4,6 +4,7 @@
 // deleted, and its name is not free for a saved look.
 #include "launcher.hpp"
 #include "../platform/theme_preset.hpp"
+#include "../platform/file_io.hpp"
 
 #include <cwctype>
 #include <tuple>
@@ -31,7 +32,11 @@ std::vector<std::wstring> Launcher::themeLookNames(int* builtins) const {
 bool Launcher::themeLookFor(const std::wstring& name, AppSettings& look) const {
     look = settings_;
     if (const auto* ready = theme_preset::builtin(name)) { ready->apply(look); return true; }
-    return theme_preset::load(name, look);
+    if (!theme_preset::load(name, look)) return false;
+    if (look.wallpaper != AppSettings::WallpaperKind::none && !file_io::isFile(look.wallpaper_file)) { // Its file is gone: the wallpaper in use stays.
+        look.wallpaper = settings_.wallpaper; look.wallpaper_file = settings_.wallpaper_file; look.wallpaper_id = settings_.wallpaper_id;
+    }
+    return true;
 }
 
 // Which look (ready-made or saved) the current one equals, or -1.

@@ -119,6 +119,7 @@ struct View {
     std::wstring name, description;
     std::wstring note;                                 // At the heading's end: "12 / 40", "2,1% graczy"; may be empty.
     std::shared_ptr<const std::vector<uint8_t>> icon;  // Encoded picture; empty: a cup is drawn.
+    bool call = false;                                 // A call on Discord, not an achievement: its mark instead of the cup.
     bool rare = false;                                 // Global unlock share < 10%: gold, with sparks.
     Place place = Place::bottom_right;
     float scale = 1;                                   // DIPs to pixels for this screen.

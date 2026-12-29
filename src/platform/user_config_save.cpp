@@ -171,7 +171,7 @@ std::string settingsText(const AppSettings& settings) {
     if (settings.cover_accent_rgb) hex_color(settings.cover_accent_rgb); else output << "auto\n";
     output << "ui_accent_color=";
     hex_color(settings.ui_accent_rgb ? settings.ui_accent_rgb : AppSettings{}.ui_accent_rgb);
-    output << "button_color=";
+    output << "button_fill=";
     if (settings.button_rgb) hex_color(settings.button_rgb); else output << "accent\n";
     output << "glass_color=";
     if (settings.glass_rgb) hex_color(settings.glass_rgb); else output << "none\n";
@@ -276,6 +276,9 @@ std::string settingsText(const AppSettings& settings) {
                                settings.wallpaper == AppSettings::WallpaperKind::video ? "video" : "none") << '\n';
     output << "wallpaper_file=" << text_encoding::utf8Lenient(settings.wallpaper_file.wstring()) << '\n';
     output << "wallpaper_id=" << settings.wallpaper_id << '\n';
+    for (const auto& used : settings.recent_wallpapers) // "kind id title|path": a path has no bar, a title loses its own.
+        output << "wallpaper_recent=" << (used.video ? "video " : "picture ") << used.id << ' ' << text_encoding::utf8Lenient(used.title) << '|'
+               << text_encoding::utf8Lenient(used.file.wstring()) << '\n';
     output << "wallpaper_snitch=" << settings.wallpaper_snitch << '\n';
     output << "wallpaper_menus=" << settings.wallpaper_menus << '\n';
     output << "wallpaper_artwork=" << settings.wallpaper_artwork << '\n';
@@ -402,6 +405,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "input_hints=" << settings.input_hints << '\n';
     output << "glance=" << settings.glance << '\n';
     output << "discord_web=" << settings.discord_web << '\n' << "discord_web_start=" << settings.discord_web_start << '\n'
+           << "discord_presence=" << settings.discord_presence << '\n'
            << "browser_search=" << settings.browser_search << '\n' << "web_pages_own=" << settings.web_pages_own << '\n';
     for (const auto& page : settings.web_pages) output << "web_page=" << text_encoding::utf8Lenient(page.url) << ' ' << text_encoding::utf8Lenient(page.name) << '\n';
     output << "store_hub=" << settings.store_hub << '\n';

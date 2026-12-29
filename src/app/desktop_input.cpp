@@ -431,7 +431,7 @@ bool Launcher::desktopWheel(float mouse_x, float mouse_y, int delta, bool contro
     {   // Ustawienia, Profil or Znajomi in the library's place: the sidebar beside them still scrolls.
         const bool settings = desktopPageDocked() && topModal() == Modal::none && !friends_open_ && !menu_open_ && !color_editor_.open && !settingsPicking();
         const bool profile = profileDocked() && profile_.open && topModal() == Modal::profile;
-        const bool friends = friendsDocked() && topModal() == Modal::none;
+        const bool friends = (friendsDocked() || discordDocked()) && topModal() == Modal::none;
         const float scale = desktopScale(), x = mouse_x / scale, y = mouse_y / scale;
         if ((settings || profile || friends) && y >= title_h && x < desktopLayout().sidebarRight()) {
             const float notches = static_cast<float>(delta) / WHEEL_DELTA;

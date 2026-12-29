@@ -175,10 +175,10 @@ void Launcher::buildDesktopSidebar() {
     {
         const auto online = static_cast<size_t>(std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const auto& person) { return person.status > 0; }));
         add(EntryKind::friends, Group::library, "friends", tr(L"Znajomi"), online, glyph::people).counted = online > 0;
-        if (discordInside()) { // Integracje i AI: in a window of its own (web_panel.cpp).
+        if (discordInside()) { // Integracje i AI: a page in the library's place (web_panel.cpp).
             const auto unread = static_cast<size_t>(std::max(0, web_.page.unread));
             auto& entry = add(EntryKind::discord, Group::library, "discord", L"Discord", unread, glyph::people);
-            entry.brand = "app:discord"; entry.counted = unread > 0;
+            entry.brand = "line:discord"; entry.counted = unread > 0;
         }
         add(EntryKind::profile, Group::library, "profile", tr(L"Profil"), 0, glyph::profile).counted = false;
         // Pobierania (with how many move now), Soundtracki, Zrzuty ekranu, Ustawienia and Sklep: pages in the library's place.
@@ -978,6 +978,7 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
 int Launcher::desktopActiveEntry() const {
     if (desktop_mode_ && profile_.open) return desktopEntryIndex("profile");
     if (friendsDocked()) return desktopEntryIndex("friends");
+    if (discordDocked()) return desktopEntryIndex("discord");
     if (desktopPageDocked()) {
         if (screen_ == ScreenMode::downloads) return desktopEntryIndex("downloads");
         if (screen_ == ScreenMode::screenshots) return desktopEntryIndex("screenshots");
@@ -994,6 +995,7 @@ int Launcher::desktopActiveEntry() const {
 void Launcher::desktopView(desktop_ui::View& view) {
     view.pad_tip = controllerTip();
     desktopChromeView(view);
+    view.web_page = discordDocked();
     const auto* entry = desktopEntry();
     view.title = entry ? entry->title : std::wstring(tr(L"Wszystkie gry"));
     // Its logo instead of the name: a studio, a store or a console (as the platform badge of Tryb TV).

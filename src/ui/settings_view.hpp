@@ -56,7 +56,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                   // Interfejs → Panel boczny (the desktop window): Sklep, Platformy, Wydawcy i developerzy shown.
                   sidebar_store, sidebar_platforms, sidebar_studios,
                   // Integracje i AI → Discord: its web client in Launchme (web_panel.cpp); the program the Widżety's tile opens.
-                  discord_web, discord_web_start, discord_web_open, discord_program, discord_program_reset,
+                  discord_web, discord_web_start, discord_web_open, discord_presence, discord_program, discord_program_reset,
                   // Integracje i AI → Przeglądarka: open, the search engine, its widget, the start page's pages.
                   web_open, web_search, web_tile, web_pages_reset,
                   // Interfejs → Okno desktopowe: the window's glass style, colours; the selected poster's outline and glow.
@@ -398,15 +398,15 @@ inline const wchar_t* accentName(const wchar_t* name, bool light) {
 inline constexpr std::array<uint32_t, 6> ui_accents{0xEEEEEE, 0x9A9A9A, 0x52B043, 0x0070D1, 0xE60012, 0x34BEED};
 inline constexpr std::array<const wchar_t*, 6> ui_accent_names{
     trKey(L"Biały (domyślny)"), trKey(L"Szary"), L"Xbox Green", L"PlayStation Blue", L"Switch Red", L"Wii Blue"};
-// The focused button's fill: white by default, the interface accent (0) or a console colour.
+// The focused button's fill: the interface accent (0) by default, white or a console colour.
 // Odcień szkła (AppSettings::glass_rgb), 0: none.
 inline constexpr std::array<uint32_t, 9> glass_colours{0, 0x3B82F6, 0x22C3D6, 0x3DDC84, 0x8E6CFF, 0xFF4F8B, 0xE5484D, 0xFF8A2A, 0xF5C542};
 inline constexpr std::array<const wchar_t*, 9> glass_colour_names{
     trKey(L"Bez odcienia"), trKey(L"Niebieski"), trKey(L"Turkusowy"), trKey(L"Miętowy"), trKey(L"Fioletowy"), trKey(L"Różowy"), trKey(L"Czerwony"),
     trKey(L"Pomarańczowy"), trKey(L"Złoty")};
-inline constexpr std::array<uint32_t, 8> button_colors{0xF5F5F5, 0, 0x0070D1, 0x52B043, 0xE60012, 0x34BEED, 0x8E6CFF, 0xFF8A2A};
+inline constexpr std::array<uint32_t, 8> button_colors{0, 0xF5F5F5, 0x0070D1, 0x52B043, 0xE60012, 0x34BEED, 0x8E6CFF, 0xFF8A2A};
 inline constexpr std::array<const wchar_t*, 8> button_color_names{
-    trKey(L"Biały (domyślny)"), trKey(L"Jak akcent interfejsu"), L"PlayStation Blue", L"Xbox Green", L"Switch Red", L"Wii Blue",
+    trKey(L"Jak akcent interfejsu"), trKey(L"Biały"), L"PlayStation Blue", L"Xbox Green", L"Switch Red", L"Wii Blue",
     trKey(L"Fioletowy"), trKey(L"Pomarańczowy")};
 // Exit animation's vertical light trail: All games' cyan by default, the interface accent (0) or a console colour.
 inline constexpr std::array<uint32_t, 9> exit_colors{0x57D1F0, 0, 0xF5F5F5, 0x0070D1, 0x52B043, 0xE60012, 0x8E6CFF, 0xFF8A2A, 0xF5C542};
@@ -613,6 +613,7 @@ struct Row {
     }
     // Rows whose editing state is a picker of choices.
     bool picker() const { return control == Control::choice || control == Control::sources; }
+    bool pictures() const { return id == Id::profile_avatar; } // Of those, the one that shows pictures in a grid (PictureGrid).
 };
 
 // Biblioteka → Emulacja's tile among the platforms: their icon column and a cog (Opcje) in place of a chevron.
@@ -763,6 +764,38 @@ struct State {
 struct Rect {
     float left, top, right, bottom;
     bool contains(float x, float y) const { return x >= left && x < right && y >= top && y < bottom; }
+};
+
+// A profile's picture is chosen from all of them at once, in the middle of the screen or window.
+struct PictureGrid {
+    float width = 0, height = 0;
+    int count = 0;
+    bool desktop = false;
+    static constexpr int columns = 10;
+    static constexpr float head = 72, edge = 28;
+    int rows() const { return (std::max(1, count) + columns - 1) / columns; }
+    float pitch() const {
+        return std::max(28.0f, std::min({desktop ? 64.0f : 92.0f, (width - 48 - 2 * edge) / static_cast<float>(columns), (height - 48 - head - edge) / static_cast<float>(rows())}));
+    }
+    Rect panel() const {
+        const float w = pitch() * static_cast<float>(columns) + 2 * edge, h = head + pitch() * static_cast<float>(rows()) + edge;
+        return {(width - w) * 0.5f, (height - h) * 0.5f, (width + w) * 0.5f, (height + h) * 0.5f};
+    }
+    Rect cell(int index) const {
+        const auto p = panel();
+        const float step = pitch(), inset = step * 0.07f, x = p.left + edge + step * static_cast<float>(index % columns), y = p.top + head + step * static_cast<float>(index / columns);
+        return {x + inset, y + inset, x + step - inset, y + step - inset};
+    }
+    int hit(float x, float y) const {
+        for (int i = 0; i < count; ++i) if (cell(i).contains(x, y)) return i;
+        return -1;
+    }
+    // Up and down keep the column; the last, shorter row takes its last picture.
+    int moved(int from, int across, int down) const {
+        const int to = from + across + down * columns;
+        if (to >= 0 && to < count) return to;
+        return down > 0 && from / columns < rows() - 1 ? count - 1 : from;
+    }
 };
 
 // One-shot preview. Repeated mouse moves inside the same tile never restart it;

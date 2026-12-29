@@ -16,25 +16,22 @@ bool Launcher::refreshPlaces(bool now) {
     places_at_ = ms;
     if (bladePageOpen()) return setPlaces(bladePageTiles());
     std::vector<places::Tile> tiles;
-    const auto add = [&](Id id, std::wstring title, std::wstring text, wchar_t icon, int columns = 1) -> places::Tile& {
-        places::Tile tile; tile.id = id; tile.title = std::move(title); tile.text = std::move(text); tile.icon = icon; tile.columns = columns;
+    const auto add = [&](Id id, std::wstring title, std::wstring text, wchar_t icon) -> places::Tile& {
+        places::Tile tile; tile.id = id; tile.title = std::move(title); tile.text = std::move(text); tile.icon = icon;
         tiles.push_back(std::move(tile));
         return tiles.back();
     };
     if (!public_library_.empty() && settings_.blades_library) {
-        auto& tile = add(Id::library, tr(L"Wszystkie gry"), gamesLabel(static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(), [](const Game& game) { return isGame(game) && !appEntry(game); }))), glyph::library, 2);
-        // Four covers which are not in the row above: the longest played ones.
-        std::vector<const Game*> pick;
-        for (const auto& game : grouped_library_) if (isGame(game) && !appEntry(game) && game.visibility == GameVisibility::public_game) pick.push_back(&game);
-        const auto minutes = [](const Game& game) { return game.store_playtime_minutes; };
-        const size_t most = std::min<size_t>(pick.size(), 4);
-        std::partial_sort(pick.begin(), pick.begin() + static_cast<std::ptrdiff_t>(most), pick.end(), [&](const Game* a, const Game* b) { return minutes(*a) > minutes(*b); });
-        for (size_t i = 0; i < most; ++i) {
-            const auto* art = art_.find(gameKey(*pick[i]));
-            if (art && art->poster) tile.pictures.push_back(art->poster);
-            else requestArt(*pick[i], CoverMessage::Kind::poster, true);
+        auto& tile = add(Id::library, tr(L"Wszystkie gry"), gamesLabel(static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(), [](const Game& game) { return isGame(game) && !appEntry(game); }))), glyph::library);
+        // In the picture of the game played the longest.
+        const Game* longest = nullptr;
+        for (const auto& game : grouped_library_)
+            if (isGame(game) && !appEntry(game) && game.visibility == GameVisibility::public_game && game.store_playtime_minutes &&
+                (!longest || game.store_playtime_minutes > longest->store_playtime_minutes)) longest = &game;
+        if (longest) {
+            if (const auto* art = art_.find(gameKey(*longest)); art && art->hero) tile.pictures = {art->hero};
+            else requestArt(*longest, CoverMessage::Kind::hero, true);
         }
-        if (tile.pictures.size() == 1) tile.pictures.clear(); // One alone would fill the tile.
     }
     if (settings_.blades_stores && storeTabCount() > 0 && profileAllows(profiles::Action::stores)) {
         const auto free = std::max(store_hub_.feed.free_now.size(), giveaways_.offers.size());
@@ -53,7 +50,7 @@ bool Launcher::refreshPlaces(bool now) {
     }
     if (settings_.blades_shots && profileAllows(profiles::Action::screenshots)) {
         const auto& all = screenshots_.ui.all;
-        auto& tile = add(Id::screenshots, tr(L"Zrzuty ekranu"), all.empty() ? std::wstring(tr(L"Tu trafią Twoje zdjęcia z gier")) : std::wstring(tr(L"Zdjęcia: ")) + std::to_wstring(all.size()), glyph::picture, 2);
+        auto& tile = add(Id::screenshots, tr(L"Zrzuty ekranu"), all.empty() ? std::wstring(tr(L"Tu trafią Twoje zdjęcia z gier")) : std::wstring(tr(L"Zdjęcia: ")) + std::to_wstring(all.size()), glyph::picture);
         if (place_shot_) tile.pictures = {place_shot_};
         requestPlaceShot();
     }
@@ -62,17 +59,14 @@ bool Launcher::refreshPlaces(bool now) {
         add(Id::glance, L"Glance", note.empty() ? std::wstring(tr(L"Newsy i premiery")) : note, 0xE787);
     }
     if (settings_.blades_assistant && settings_.companion) add(Id::assistant, companion::name(companionLook()), tr(L"Zapytaj ją o grę"), 0xE8F2);
-    const auto fits = [&] { return places::rowsOf(tiles, hubLayout().placeColumns()) <= hub_layout::Layout::place_rows; };
-    if (!fits()) for (auto& tile : tiles) if (tile.id == Id::screenshots) tile.columns = 1;
     if (settings_.blades_music) add(Id::music, tr(L"Muzyka"), music_.active ? music_.playing_album.title : std::wstring(tr(L"Ścieżki dźwiękowe")), glyph::music);
-    if (settings_.blades_music && !fits()) tiles.pop_back(); // Every tile keeps its width: fewer of them stand in the middle.
     return setPlaces(std::move(tiles));
 }
 
 // True: not the tiles that stand there already. The focus stays on its tile.
 bool Launcher::setPlaces(std::vector<places::Tile> tiles) {
     const auto same = [](const places::Tile& a, const places::Tile& b) {
-        return a.sameAs(b) && a.title == b.title && a.text == b.text && a.columns == b.columns && a.progress == b.progress && a.badge == b.badge && a.pictures == b.pictures;
+        return a.sameAs(b) && a.title == b.title && a.text == b.text && a.progress == b.progress && a.badge == b.badge && a.pictures == b.pictures;
     };
     if (tiles.size() == places_.size() && std::equal(tiles.begin(), tiles.end(), places_.begin(), same)) return false;
     const auto focused = place_focus_ >= 0 && place_focus_ < static_cast<int>(places_.size()) ? std::optional(places_[static_cast<size_t>(place_focus_)]) : std::nullopt;

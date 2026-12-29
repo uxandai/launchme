@@ -651,6 +651,7 @@ void Launcher::tick() {
     tickDeviceStatus();
     tickEnergy();
     tickWeb();
+    tickPresence();
     tickRefreshAsked();
     pollGlancePrefetch();
     pollPluginDownloads();
@@ -663,7 +664,7 @@ void Launcher::tick() {
     ui_motion::reduced = settings_.less_motion != 0;
     syncScreenTransition();
     const bool screen_transitioning = screen_transition_ < 1.0f;
-    if (screen_transitioning) screen_transition_ = std::min(1.0f, screen_transition_ + dt / screen_transition_duration);
+    if (screen_transitioning) screen_transition_ = std::min(1.0f, screen_transition_ + dt / (screen_ == ScreenMode::details ? details_transition_duration : screen_transition_duration));
     const bool row_sliding = slide_age_ < 1;
     slide_age_ = std::min(1.0f, slide_age_ + ui_motion::part(dt, 0.24f));
     // The picture keeps its crop across navigation. Details gently approaches 101%
@@ -1103,7 +1104,7 @@ void Launcher::tick() {
         (!desktop_mode_ && settings_.home_layout == AppSettings::HomeLayout::psfive && screen_ != ScreenMode::shelves) ||
         settings_.home_layout != AppSettings::HomeLayout::psfive)) psfive_intro_ = false;
     if (bladesActive() && placesFocused()) {
-        const auto cells = hubLayout().grid().cells(places_);
+        const auto cells = hubLayout().grid().cells(places_.size());
         if (place_focus_ >= 0 && place_focus_ < static_cast<int>(cells.size())) {
             const auto& cell = cells[static_cast<size_t>(place_focus_)];
             focus_x = cell.left; focus_y = cell.top; focus_w = cell.right - cell.left; focus_h = cell.bottom - cell.top;
@@ -1271,6 +1272,9 @@ void Launcher::tick() {
     // or input brings the full rate back with the next tick (main.cpp: FrameClock::limit).
     if (needs_paint || paint_deferred_ || gameOverlayOpen() || profiler_.overlay() || emulationIntroVisible()) still_since_ = now;
     const auto still = std::min(now - still_since_, now - last_input_);
+    // Left alone for half a minute: the graphics memory of the screens before this one goes back, once.
+    if (now - last_input_ < std::chrono::seconds(30)) idle_trimmed_ = false;
+    else if (!idle_trimmed_ && !gameOverlayOpen() && !launchAnimationActive()) { idle_trimmed_ = true; renderer_.trimIdle(); }
     frame_limit_ = (background_mode_ && !emulationIntroVisible()) ? 10 : still >= std::chrono::seconds(20) ? (pad_connected_ ? 30 : 15) : still >= std::chrono::seconds(3) ? 60 : 240;
     // Only the decorative motion (and no input for a moment): 60 Hz. Input within the last
     // half-second keeps the full rate, so a key press is answered within a refresh.

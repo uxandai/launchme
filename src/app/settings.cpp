@@ -160,7 +160,9 @@ void Launcher::settingsMove(int amount) {
     if (settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].picker()) {
         const auto count = static_cast<int>(settings_rows_[settings_state_.row()].pickList(settings_state_.tile).size());
         const int before = settings_state_.choice;
-        settings_state_.choice = std::clamp(settings_state_.choice + amount, 0, count - 1);
+        const auto& item = settings_rows_[settings_state_.row()];
+        settings_state_.choice = item.pictures() ? settings_ui::PictureGrid{0, 0, count}.moved(settings_state_.choice, 0, amount)
+                                                 : std::clamp(settings_state_.choice + amount, 0, count - 1);
         if (before == settings_state_.choice) { navigationBoundary(); return; }
     } else {
         settings_state_.editing = false;
@@ -327,6 +329,12 @@ void Launcher::settingsAdjust(int amount) {
     if (homeRowMoving()) { stopHomeRowMove(); return; }
     desktop_sheet_keyboard_ = true;
     if (color_editor_.open) { colorEditorAdjust(amount); return; }
+    if (settingsPicking() && settings_rows_[settings_state_.row()].pictures()) {
+        const int next = settings_ui::PictureGrid{0, 0, static_cast<int>(settings_rows_[settings_state_.row()].choices.size())}.moved(settings_state_.choice, amount, 0);
+        if (next == settings_state_.choice) { navigationBoundary(); return; }
+        settings_state_.choice = next; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (editingSecret()) {
         // On keyboard in a plain text field, Left/Right move the text caret instead of flipping Cancel/Save.
         if (!pad_input_ && settings_rows_[settings_state_.row()].control == Control::text) {
@@ -383,7 +391,7 @@ void Launcher::settingsAdjust(int amount) {
         else if (next >= companion::lookCount()) { navigationBoundary(); return; }
         else { settings_.companion_look = std::string(companion::lookKey(static_cast<companion::Look>(next))); settingsChanged(); audio_.navigate(); }
     } else if (!settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].id == Id::profile_avatar) {
-        // Profile avatar: Left/Right cycle directly through avatars instead of opening a numbered list dialog.
+        // Profile avatar: Left/Right go through the pictures on the row; A opens all of them.
         const auto& row = settings_rows_[settings_state_.row()];
         if (row.locked) { navigationBoundary(); return; }
         const int count = static_cast<int>(row.choices.size());
@@ -836,11 +844,6 @@ void Launcher::settingsActivate() {
             settings_state_.editing = true;
         }
     } else if (row.control == Control::choice) {
-        if (row.id == Id::profile_avatar) {
-            const int count = static_cast<int>(row.choices.size());
-            if (count > 0) { settings_state_.choice = (row.choice + 1) % count; profileSettingsChoose(row); }
-            return;
-        }
         if (!settings_state_.editing) { settings_state_.choice = row.choice; settings_state_.editing = true; }
         else if (row.choices[settings_state_.choice].custom) { openColorEditor(row); return; } // "Inny…".
         else settingsChoose(row);
@@ -961,9 +964,11 @@ void Launcher::settingsClick(float x, float y) {
     }
     if (settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].picker()) {
         const int count = static_cast<int>(settings_rows_[settings_state_.row()].pickList(settings_state_.tile).size());
-        const int choice = layout.hitChoice(x, y, count, settings_state_.choice);
+        const settings_ui::PictureGrid grid{view.width, view.height, count};
+        const bool pictures = settings_rows_[settings_state_.row()].pictures();
+        const int choice = pictures ? grid.hit(x, y) : layout.hitChoice(x, y, count, settings_state_.choice);
         if (choice >= 0) { settings_state_.choice = choice; settingsActivate(); }
-        else if (!layout.picker(count).contains(x, y)) back();
+        else if (!(pictures ? grid.panel() : layout.picker(count)).contains(x, y)) back();
         return;
     }
     if (settings_state_.subpage() && layout.pageBack().contains(x, y)) { back(); return; }

@@ -105,6 +105,7 @@ const wchar_t* themeHelp(Id id, int current) {
                current == static_cast<int>(AppSettings::ArtworkFit::fill) ? trKey(L"Bez wygaszania. Boki obrazu mogą wyjść poza ekran.") :
                                                                              trKey(L"Wypełnia ekran, gdy ucina niewiele. Inaczej cały obraz z wygaszonym brzegiem.");
     case Id::artwork_zoom: return trKey(L"Gdy obraz nie wypełnia ekranu, powiększa go i przycina równo z obu stron.");
+    case Id::wallpaper_upscale: return trKey(L"Tryb TV. Mniejsze tła powiększa AMD FSR 1, raz na obraz.");
     case Id::artwork_clarity: return trKey(L"Na ekranie głównym i w szczegółach gry. Wyżej: jaśniejszy obraz i lżejsze cienie.");
     case Id::hide_home_game_background: return trKey(L"Tapeta zostaje na miejscu grafiki i zwiastuna.");
     case Id::hide_details_game_background: return trKey(L"Szczegóły gry na Twojej tapecie zamiast na grafice i zwiastunie.");
@@ -155,7 +156,7 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::boot_video_random: return trKey(L"Spośród pobranych i dodanych z dysku.");
     case Id::boot_video_fill: return trKey(L"Dopasuj: cały kadr. Wypełnij: cały ekran.");
     case Id::launch_centre: return trKey(L"Co widać na środku, zanim gra się pokaże.");
-    case Id::launch_status: return trKey(L"Kółko i napis pod spodem.");
+    case Id::launch_status: return trKey(L"Logo i napis pod spodem.");
     case Id::emulation_launch_intro: return trKey(L"Wideo startowe konsoli przed grą z emulatora. Pominiesz je dowolnym przyciskiem.");
     case Id::exit_animation: return trKey(L"Jak znika obraz przy zamykaniu programu.");
     case Id::exit_color: return trKey(L"Kolor pionowej smugi światła przy zamykaniu programu.");
@@ -373,6 +374,7 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
                 if (s.artwork_fit == AppSettings::ArtworkFit::automatic)
                     slider(Id::artwork_zoom, L"Powiększenie tła", artworkZoomLevel(s.artwork_zoom), std::to_wstring(s.artwork_zoom) + L"%");
             }
+            toggle(Id::wallpaper_upscale, L"Wyostrzanie teł (FSR 1)", s.wallpaper_upscale);
         }
         const int glass_preset = s.glass < 0.15f ? 0 : s.glass >= 0.82f ? 2 : 1;
         cards(Id::theme_glass_preset, Look::glass_preset, L"Styl szkła", glass_preset, {{tr(L"Płaskie")}, {tr(L"Szklane")}, {tr(L"Mocne szkło")}});
@@ -623,6 +625,8 @@ void Launcher::themeResetTab() {
         s.artwork_fit = defaults.artwork_fit;
         s.artwork_zoom = defaults.artwork_zoom;
         s.artwork_clarity = defaults.artwork_clarity;
+        s.wallpaper_upscale = defaults.wallpaper_upscale;
+        renderer_.setWallpaperUpscale(s.wallpaper_upscale);
         s.backdrop_fade = defaults.backdrop_fade;
         s.glass = defaults.glass;
         s.glass_rgb = defaults.glass_rgb;

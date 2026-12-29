@@ -55,7 +55,10 @@ struct WebWindow::State : std::enable_shared_from_this<WebWindow::State> {
     const web_window::Look& look() const { return options.light ? web_window::light_look : web_window::dark_look; }
     RECT client() const { RECT r{}; if (window) GetClientRect(window, &r); return r; }
     // Launchme's own measure: 900 units from top to bottom, whatever the screen; in a window the system's.
-    float scale() const { return options.windowed ? static_cast<float>(GetDpiForWindow(window)) / 96.0f : std::max(0.75f, static_cast<float>(client().bottom) / 900.0f); }
+    float scale() const { return framed() ? static_cast<float>(GetDpiForWindow(window)) / 96.0f : std::max(0.75f, static_cast<float>(client().bottom) / 900.0f); }
+    bool framed() const { return options.placement != Placement::whole; } // At the system's scale: looked at from a desk.
+    bool docked() const { return options.placement == Placement::docked; }
+    float barRoom() const { return whole || docked() ? 0.0f : web_window::bar_height; }
     float width() const { return static_cast<float>(client().right) / scale(); }
     float height() const { return static_cast<float>(client().bottom) / scale(); }
     osk::Layout keysLayout() const { return {width(), height() + 54}; } // On the window's lower edge.
@@ -97,6 +100,8 @@ struct WebWindow::State : std::enable_shared_from_this<WebWindow::State> {
     void askField();
     void cover(HWND beside);
     void show(HWND beside);
+    void place(Placement placement, HWND owner);
+    void hide();
     static LRESULT CALLBACK fieldProc(HWND field, UINT message, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data);
     static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wp, LPARAM lp);
 

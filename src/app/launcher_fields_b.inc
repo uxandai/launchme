@@ -316,6 +316,7 @@
     // resumes later from the same phase instead of jumping.
     float ambient_time_ = 0;
     std::chrono::steady_clock::time_point last_input_ = std::chrono::steady_clock::now();
+    bool idle_trimmed_ = false;
     bool input_seen_ = false; // Until the first key, click or pad press the home stays on its first tile, however Recent re-sorts.
     float arrived_ = 0;
     std::pair<size_t, size_t> grid_near_{0, SIZE_MAX}; // The library's cards stepped last (tick).
@@ -388,6 +389,7 @@
     bool identify_dialog_for_test_ = false; // Tests of the older Identyfikuj grę dialog (where Edytuj metadane cannot open).
 #endif
     static constexpr float screen_transition_duration = 0.24f;
+    static constexpr float details_transition_duration = 0.46f; // The game's page: what is on it comes up from below, over its picture.
     void beginScreenTransition();
     void syncScreenTransition();
     void snapCardsForTransition();
@@ -679,10 +681,13 @@
     bool webOffered() const;
     bool discordInside() const; // Turned on, for this profile.
     bool webOwns(HWND window) const;
+    bool discordDocked() const; // Discord's page in the library's place (desktop window).
+    void discordUndock();
     std::vector<web_address::Bookmark> webPages() const;
 #ifdef _WIN32
     WebWindow::Options webOptions(WebWindow::Kind kind);
     bool discordShown() const;
+    void dockDiscord(); // Its page put where the library stands; out of sight under a menu or a dialog.
     void webFront(WebWindow& window);
 #endif
     void webKeep(const std::wstring& url, const std::wstring& title);
@@ -692,7 +697,10 @@
     void webClose();
     bool webPad(const PadReading& state, uint64_t now);
     void tickWeb();
+    std::optional<discord_presence::Activity> presenceActivity() const;
+    void tickPresence();
     void discordRead(const std::string& json);
+    void discordRings(const std::wstring& caller); // Its toast, and a card over the game in play.
     std::wstring discordLine() const;
     void discordRows(std::vector<drawer_page::Row>& rows);
     bool discordAccept(const drawer_page::Row& row);

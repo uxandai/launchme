@@ -126,14 +126,14 @@ int main(int argc, char** argv) {
     if (!check(refused.empty() && !asked, "a local path from a site is not read")) return 12;
     if (!check(wallpaper_sources::thumbnail(all.assets[0]).empty(), "no preview picture: no tile")) return 13;
 
-    // The moving preview and the chosen wallpaper: the file where it is; earlier downloads go.
+    // The moving preview and the chosen wallpaper: the file where it is; earlier downloads stay for the lately used list and saved looks.
     const auto folder = root / L"config" / L"wallpapers";
     write(folder / L"video-1.mp4", "an earlier download");
     if (!check(wallpaper_sources::preview(ocean, folder) == std::filesystem::path(ocean.url) && !std::filesystem::exists(folder / L"previews"), "preview from disk")) return 14;
     if (!check(wallpaper_sources::preview(foreign, folder).empty(), "a foreign local preview is not played")) return 15;
     std::wstring error;
     const auto chosen = wallpaper_sources::store(ArtworkProvider::wallpaper_engine, ocean, folder, error);
-    if (!check(chosen == std::filesystem::path(ocean.url) && error.empty() && !std::filesystem::exists(folder / L"video-1.mp4") &&
+    if (!check(chosen == std::filesystem::path(ocean.url) && error.empty() && std::filesystem::exists(folder / L"video-1.mp4") &&
                std::filesystem::exists(ocean.url), "played where it is, not copied")) return 16;
     if (!check(wallpaper_sources::video(ArtworkProvider::wallpaper_engine) && wallpaper_sources::own(ArtworkProvider::wallpaper_engine), "a video source")) return 17;
     if (!check(wallpaper_sources::store(ArtworkProvider::wallpaper_engine, foreign, folder, error).empty() && !error.empty(), "only its own files")) return 18;
@@ -141,5 +141,11 @@ int main(int argc, char** argv) {
     gone.url = (workshop / L"104" / L"missing.mp4").wstring();
     error.clear();
     if (!check(wallpaper_sources::store(ArtworkProvider::wallpaper_engine, gone, folder, error).empty() && !error.empty(), "an unsubscribed file")) return 19;
+    // Clearing the folder: what is still used stays, in any letter case; other files of the folder itself go.
+    write(folder / L"image-2.jpg", "used");
+    write(folder / L"previews" / L"3.mp4", "a preview");
+    wallpaper_sources::prune(folder, {folder / L"IMAGE-2.jpg"});
+    if (!check(!std::filesystem::exists(folder / L"video-1.mp4") && std::filesystem::exists(folder / L"image-2.jpg") &&
+               std::filesystem::exists(folder / L"previews" / L"3.mp4") && std::filesystem::exists(ocean.url), "only unused wallpapers go")) return 20;
     std::cout << "Wallpaper Engine video scan, tiles, previews and choice passed\n";
 }

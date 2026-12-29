@@ -18,7 +18,7 @@ of ours in between. It replaces the assistant's page (`res/remote`), whose chat 
 
 What is switched off in launchme, or not allowed to the current profile, is not in the app at all.
 
-Settings → Assistant → Phone → *What the phone may do* switches off the remote, the keyboard, starting games, friends and
+Settings → Integrations & AI → Phone → *What the phone may do* switches off the remote, the keyboard, starting games, friends and
 chat, and screenshots, each on its own (since 1.2.6). The part leaves the phone's page, and the computer refuses its
 requests too. The library stays visible.
 
@@ -37,7 +37,7 @@ What the *Companion* shows depends on the game, in this order of worth:
 ### A mod's own page
 
 Some mods already draw their map or inventory as a web page on the computer (a server on `localhost`). launchme knows a
-few of them (`src/net/phone_live.cpp`) and looks whether one answers; Settings → Assistant → Phone takes the port of any
+few of them (`src/net/phone_live.cpp`) and looks whether one answers; Settings → Integrations & AI → Phone takes the port of any
 other. The phone then shows a tile that opens the page:
 
 - It is served on a port of its own (the phone's port + 1), so a mod's scripts never run beside launchme's own page and
@@ -53,7 +53,7 @@ A mod that draws a second picture of the game sends it to launchme, and the phon
 
 ## Joining
 
-Settings → Assistant → Phone. The screen shows a QR code with the address and a six-digit PIN that works once, for two
+Settings → Integrations & AI → Phone. The screen shows a QR code with the address and a six-digit PIN that works once, for two
 minutes, for five tries. The phone gets a key of its own, stored in launchme only as its hash; the list of phones shows
 each with its name and last visit and removes it with one press. The old key in the address (`?k=`) goes away.
 

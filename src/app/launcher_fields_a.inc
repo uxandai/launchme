@@ -361,6 +361,7 @@
         GridSource source;
         bool more = false;
         std::wstring status;
+        int last_page = 0;
         // Shared by the entries of one answer (the key it was asked by and the key it has now), so a
         // thumbnail that arrives later is there under both; the bytes are the renderer's own (no copy).
         struct Thumbnails {
@@ -713,6 +714,9 @@
     std::function<void(const std::filesystem::path&)> file_browser_done_;
     uint64_t file_browser_preview_at_ = 0; // GetTickCount64() when the highlighted image is read; 0 = none.
     std::filesystem::path file_browser_preview_path_;
+    std::vector<bool> file_browser_thumbs_; // Per entry: its small picture was asked for.
+    bool file_browser_thumbs_busy_ = false;
+    uint32_t file_browser_generation_ = 0;  // The folder shown; late pictures of another are dropped.
     settings_ui::ColorEditor color_editor_;
     // Injectable so UI tests never show a modal Windows dialog.
     std::function<std::filesystem::path(HWND, bool folder, const std::filesystem::path& initial)> pick_path_; // Tests only.
@@ -730,6 +734,11 @@
     bool drm_pending_ = false, drm_pending_full_ = false, drm_started_ = false;
     drm_free::Progress drm_progress_;
     ULONGLONG drm_next_idle_ = 0;
+    // The folders' own times, looked at when the player comes back to Launchme: a game put there meanwhile is found at once.
+    std::vector<int64_t> drm_stamp_;
+    ULONGLONG drm_look_at_ = 0, drm_looked_at_ = 0; // The look asked for (0: none), and the last one.
+    bool drm_looking_ = false, drm_again_ = false, drm_manual_ = false; // drm_manual_: the running scan answers the player, also when nothing is new.
+    size_t drm_added_ = 0;                          // Games the running scan has added so far.
     std::string drm_confirm_; // Folder row waiting for its second "Usuń".
     // Injectable so UI tests never show a modal Windows dialog.
     std::function<std::filesystem::path(HWND)> pick_games_folder_; // Tests only.

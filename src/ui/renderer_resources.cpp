@@ -150,6 +150,16 @@ void Renderer::trimGraphics() {
 #endif
 }
 
+void Renderer::trimIdle() {
+#ifdef _WIN32
+    // The picture on the screen keeps its sharpened copy; the one before it, and the glass's copies, are made again when needed.
+    if (sharpened_[0].bitmap && sharpened_[1].bitmap) (sharpened_[0].used < sharpened_[1].used ? sharpened_[0] : sharpened_[1]) = {};
+    frost_copy_.Reset(); frost_foreground_.Reset();
+    if (const auto device = d2dDevice()) device->ClearResources(2000);
+    if (swap_) swap_.trimPool();
+#endif
+}
+
 void* Renderer::videoDevice() {
 #ifdef _WIN32
     if (!swap_ || !gpu_video_) return nullptr;
@@ -178,10 +188,13 @@ void* Renderer::videoTexture(uint32_t width, uint32_t height, VideoSlot slot) {
     description.Usage = D3D11_USAGE_DEFAULT;
     // Media Foundation's video processor draws into it; Direct2D samples it.
     description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    description.MiscFlags = D3D11_RESOURCE_MISC_SHARED; // No copy in RAM (gpu_bitmap.hpp).
     ComPtr<IDXGISurface> dxgi;
     ComPtr<ID2D1Bitmap1> bitmap;
     const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
-    if (FAILED(swap_.device3d()->CreateTexture2D(&description, nullptr, surface.texture.GetAddressOf())) ||
+    HRESULT made = swap_.device3d()->CreateTexture2D(&description, nullptr, surface.texture.GetAddressOf());
+    if (FAILED(made)) { description.MiscFlags = 0; made = swap_.device3d()->CreateTexture2D(&description, nullptr, surface.texture.GetAddressOf()); }
+    if (FAILED(made) ||
         FAILED(surface.texture.As(&dxgi)) || FAILED(swap_.context()->CreateBitmapFromDxgiSurface(dxgi.Get(), &properties, bitmap.GetAddressOf()))) {
         surface.reset();
         return nullptr;
@@ -398,6 +411,7 @@ bool Renderer::createTargetResources() {
     createBitmap(psfive_shot_full_);
     for (auto* list : {&psfive_shots_, &psfive_similar_}) for (auto& image : *list) createBitmap(image);
     createBitmap(file_browser_preview_);
+    for (auto& image : file_thumbs_) createBitmap(image);
     createBitmap(notification_cover_);
     createBitmap(custom_poster_);
     for (auto& slot : props_art_) createBitmap(slot);
@@ -464,6 +478,7 @@ void Renderer::discardTarget() {
     upscaleRelease();
     for (auto& thumbnail : artwork_thumbnails_) { thumbnail.bitmap.Reset(); thumbnail.brush.Reset(); }
     file_browser_preview_.bitmap.Reset(); file_browser_preview_.brush.Reset();
+    for (auto& image : file_thumbs_) { image.bitmap.Reset(); image.brush.Reset(); }
     notification_cover_.bitmap.Reset(); notification_cover_.brush.Reset();
     custom_poster_.bitmap.Reset(); custom_poster_.brush.Reset();
     for (auto& slot : props_art_) { slot.bitmap.Reset(); slot.brush.Reset(); }
@@ -613,7 +628,7 @@ void Renderer::upload(Cover& cover, bool reveal) {
         ComPtr<ID2D1DeviceContext> context;
         ComPtr<ID2D1Bitmap1> compressed;
         if (supported && SUCCEEDED(target_.As(&context)) &&
-            SUCCEEDED(context->CreateBitmap(D2D1::SizeU(image.width, image.height), image.blocks.data(), (image.width / 4) * (bc3 ? 16 : 8),
+            SUCCEEDED(gpu_bitmap::create(context.Get(), D2D1::SizeU(image.width, image.height), image.blocks.data(), (image.width / 4) * (bc3 ? 16 : 8),
                 D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(bc3 ? DXGI_FORMAT_BC3_UNORM : DXGI_FORMAT_BC1_UNORM,
                                                                                     D2D1_ALPHA_MODE_PREMULTIPLIED)),
                 compressed.GetAddressOf())) &&
@@ -622,10 +637,10 @@ void Renderer::upload(Cover& cover, bool reveal) {
             supported = false; brush.Reset();
             const auto bgra = bc3 ? block_compression::decodeBc3(image.blocks.data(), image.blocks.size(), image.width, image.height)
                                   : block_compression::decodeBc1(image.blocks.data(), image.blocks.size(), image.width, image.height);
-            if (bgra.empty() || FAILED(target_->CreateBitmap(D2D1::SizeU(image.width, image.height), bgra.data(), image.width * 4,
+            if (bgra.empty() || FAILED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(image.width, image.height), bgra.data(), image.width * 4,
                                                              properties, bitmap.GetAddressOf()))) return;
         }
-    } else if (FAILED(target_->CreateBitmap(D2D1::SizeU(image.width, image.height), image.pixels.data(), image.width * 4,
+    } else if (FAILED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(image.width, image.height), image.pixels.data(), image.width * 4,
                                             properties, bitmap.GetAddressOf()))) return;
     cover.bitmap = std::move(bitmap);
     cover.brightness = image.brightness;
@@ -697,6 +712,7 @@ void Renderer::uploadDecoded() {
     collect(psfive_shot_full_);
     for (auto* list : {&psfive_shots_, &psfive_similar_}) for (auto& image : *list) collect(image);
     collect(file_browser_preview_);
+    for (auto& image : file_thumbs_) collect(image);
     collect(notification_cover_);
     collect(custom_poster_);
     for (auto& slot : props_art_) collect(slot);

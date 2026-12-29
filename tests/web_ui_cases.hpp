@@ -36,13 +36,45 @@ int LauncherUiTest::webIntegrations(HWND window) {
     const auto glance = row(Set::glance), stores = row(Set::store_hub);
     if (discord == app.settings_rows_.end() || moonlight == app.settings_rows_.end() || browser == app.settings_rows_.end() || stores == app.settings_rows_.end()) return 47001;
     if (!(discord < moonlight && moonlight < browser && browser < glance && glance < stores) || discord->badge.empty()) return 47002;
+    if (std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.featured == settings_ui::Featured::none && r.app.empty() && !r.icon; })) return 47035; // A picture before each.
     if (!capture(L"settings-integrations.png")) return 47003;
     if (app.settings_.discord_web || section()) return 47004; // Off until it is asked for.
     app.openSettingsPage(settings_ui::Page::discord); settle();
     if (row(Set::discord_web) == app.settings_rows_.end() || row(Set::discord_web_start) != app.settings_rows_.end() || row(Set::discord_program) == app.settings_rows_.end()) return 47005;
     if (!activate(Set::discord_web) || !app.settings_.discord_web || row(Set::discord_web_start) == app.settings_rows_.end()) return 47006;
     settle();
+    // The game on the profile: offered once Launchme has its number at Discord, off by default.
+    if ((row(Set::discord_presence) != app.settings_rows_.end()) == app.web_.presence_application.empty()) return 47036;
+    app.web_.presence_application = "1"; app.buildSettingsRows();
+    if (row(Set::discord_presence) == app.settings_rows_.end() || app.settings_.discord_presence || !activate(Set::discord_presence) || !app.settings_.discord_presence) return 47037;
     if (!capture(L"settings-discord.png")) return 47007;
+    {
+        Game played{620, L"Portal 2"}; played.installed = true;
+        const auto key = gameKey(played);
+        const auto track = [&](const Game& game, uint64_t since) {
+            app.game_sessions_.insert_or_assign(gameKey(game), GameSession(since)).first->second.observe(GameActivity::running, since);
+            std::lock_guard lock(app.game_activity_jobs_->mutex);
+            app.game_activity_jobs_->active[gameKey(game)] = launcher_queues::TrackedGame{game};
+        };
+        if (app.presenceActivity()) return 47038;
+        track(played, GetTickCount64());
+        const auto shown = app.presenceActivity();
+        if (!shown || shown->game != "Portal 2" || std::abs(shown->started - static_cast<int64_t>(unix_time::now())) > 2) return 47039;
+        // Hidden while it runs, or private: nothing. A private one started after a public one: nothing either.
+        app.library_state_.hidden.insert(app.hiddenKey(played));
+        if (app.presenceActivity()) return 47040;
+        app.library_state_.hidden.clear();
+        if (!app.presenceActivity()) return 47041;
+        Game secret{400, L"Portal"}; secret.visibility = GameVisibility::private_game;
+        track(secret, GetTickCount64() + 5);
+        if (app.presenceActivity()) return 47042;
+        app.settings_.discord_presence = false;
+        app.game_sessions_.erase(gameKey(secret));
+        if (app.presenceActivity()) return 47043;
+        app.game_sessions_.erase(key);
+        std::lock_guard lock(app.game_activity_jobs_->mutex);
+        app.game_activity_jobs_->active.clear();
+    }
     app.back();
     app.openSettingsPage(settings_ui::Page::browser); settle();
     if (row(Set::web_open) == app.settings_rows_.end() || app.browserTile() || row(Set::web_pages_reset) != app.settings_rows_.end()) return 47008;
@@ -92,6 +124,23 @@ int LauncherUiTest::webIntegrations(HWND window) {
     if (!capture(L"panel-widgets-browser.png")) return 47030;
     app.closeFriends(); settle();
 
+    // ---- A call, with the launcher in front ----------------------------------------------------------------
+    {
+        app.notifications_.clear(); app.web_.page = {};
+        app.showNotification(NotificationKind::launch, L"Something else", L"");
+        app.discordRead(R"({"page":"app","unread":0,"caller":"Ola","chats":[]})");
+        if (app.notifications_.size() != 2 || app.notifications_.front().discord != Notification::Discord::call || app.notifications_.front().buttons() != 2 || !app.noticeOffers()) return 47061;
+        app.discordRead(R"({"page":"app","unread":0,"caller":"Ola","chats":[]})");
+        if (app.notifications_.size() != 2) return 47062; // Still the same call.
+        settle();
+        if (!capture(L"notification-call.png")) return 47063;
+        app.discordRead(R"({"page":"app","unread":0,"chats":[]})");
+        if (app.notifications_.size() != 1 || app.noticeOffers()) return 47064; // Given up.
+        app.discordRead(R"({"page":"app","unread":0,"caller":"Kim","chats":[]})");
+        if (!app.noticePress(1) || app.noticeOffers() || app.noticePress(5)) return 47065;
+        app.web_.page = {}; app.notifications_.clear(); app.achievement_toasts_.clear();
+    }
+
     // ---- Their windows ------------------------------------------------------------------------------------
     if (BrowserWindow::runtimeAvailable()) {
         const auto wait = [&](const std::function<bool()>& done) {
@@ -125,6 +174,24 @@ int LauncherUiTest::webIntegrations(HWND window) {
         if (captures && !app.web_.discord->captureForTest(std::filesystem::path(folder) / L"web-discord.png")) return 47046;
         app.web_.discord->leave();
         if (app.web_.discord->shown() || !app.web_.discord->isOpen() || app.webOwns(app.web_.discord->handle())) return 47047;
+        {
+            // In the desktop window: a page beside the sidebar. The window itself is hidden here, so its page is too.
+            app.desktop_mode_ = true; app.showCategory(0); settle();
+            app.openWebDiscord();
+            if (!app.discordDocked() || app.desktopActiveEntry() != app.desktopEntryIndex("discord")) return 47070;
+            settle();
+            if (!app.discordDocked() || !capture(L"desktop-discord.png")) return 47071;
+            app.desktopKey(VK_ESCAPE, false);
+            if (app.discordDocked() || !app.web_.discord->isOpen()) return 47072;
+            const RECT place{-5000, -5000, -4000, -4400}; // Off every screen.
+            app.web_.discord->dock(window, place);
+            RECT at{}; GetWindowRect(app.web_.discord->handle(), &at);
+            if (!app.web_.discord->shown() || !EqualRect(&at, &place)) return 47073;
+            if (captures && !app.web_.discord->captureForTest(std::filesystem::path(folder) / L"web-discord-docked.png")) return 47074;
+            app.web_.discord->hide();
+            if (app.web_.discord->shown() || !app.web_.discord->isOpen()) return 47075;
+            app.desktop_mode_ = false; app.showCategory(0); settle();
+        }
         // Turned off: it ends.
         app.settings_.discord_web = false; app.runtime_started_ = true; app.tickWeb(); app.runtime_started_ = false;
         if (app.web_.discord || app.web_.page.page != discord_page::Page::loading) return 47048;

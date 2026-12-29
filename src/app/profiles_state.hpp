@@ -31,6 +31,7 @@ struct ProfilesState {
         bool pin = false;      // The chosen person's PIN is being typed.
         bool leaving = false;  // Somebody was let in: the process restarts on their data.
         int selected = 0, hover = -1, key = 0, hover_key = -1;
+        bool on_power = false, hover_power = false; // "Zasilanie" in the corner.
         std::string typed;
         std::wstring message;
         std::function<void()> approved; // An administrator's PIN is asked for this instead of a person.

@@ -41,7 +41,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     const auto view = renderer_.viewport();
     const float x = mouse_x / view.scale, y = mouse_y / view.scale; // Logical coordinates.
     const auto modal = topModal();
-    if (modal == Modal::none && renderer_.undoHit(x, y) && !notifications_.empty() && notifications_.front().undo) { if (!double_click) undoLast(); return; }
+    if (const int button = renderer_.noticeHit(x, y); button >= 0 && !notifications_.empty() && (modal == Modal::none || notifications_.front().discord == Notification::Discord::call)) { if (!double_click) noticePress(button); return; }
     // On-screen keyboard keys; a click elsewhere goes to the layer beneath (and may close its field).
     if (keyboard_.open && modal != Modal::exit_prompt && modal != Modal::power_menu && keyboardClick(x, y)) return;
     // Desktop bottom Now Playing bar sits above the sidebar, library grid and docked pages.
@@ -376,7 +376,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::power_menu: return powerMenuGeometryFor(view.width, view.height).hit(x, y) >= 0;
     case Modal::sign_in: return signInHit(x, y) >= 0;
     case Modal::tour: {
-        const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout))};
+        const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout)), tourPanel()};
         return layout.hitButton(x, y, tour_.step > 0) >= 0 ||
                (tour_.step == static_cast<int>(tour::Step::layout) && layout.hitTile(x, y) >= 0) ||
                (tour_.step == static_cast<int>(tour::Step::setup) && layout.hitStep(x, y, desktopStartCount() - 1) >= 0); // Without the step to Tryb TV.
@@ -477,14 +477,14 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         if (artwork_state_.croppable() && layout.cropButton().contains(x, y)) return true;
         if (artwork_state_.providerChoice() && layout.providerButton().contains(x, y)) return true;
         for (int i = 0; i < artwork_state_.railCount(); ++i) if (layout.base().rail(i).contains(x, y)) return true;
-        return (artwork_state_.page > 0 && layout.pageButton(false).contains(x, y)) ||
-               (artwork_state_.more && layout.pageButton(true).contains(x, y)) ||
-               layout.hit(x, y, artwork_state_.assets.size(), artwork_state_.scroll) >= 0;
+        return layout.hit(x, y, artwork_state_.assets.size(), artwork_state_.scroll) >= 0;
     }
     if (settingsOpen() && !friends_open_) {
         const auto layout = settings_ui::Layout::of(view.width, view.height, settings_state_, settings_rows_);
         if (editingSecret()) return layout.secretSave().contains(x, y) || layout.secretCancel().contains(x, y) ||
                                     (layout.import_help && layout.secretBrowse().contains(x, y));
+        if (settingsPicking() && settings_rows_[settings_state_.row()].pictures())
+            return settings_ui::PictureGrid{view.width, view.height, static_cast<int>(settings_rows_[settings_state_.row()].choices.size())}.hit(x, y) >= 0;
         if (settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].picker())
             return layout.hitChoice(x, y, static_cast<int>(settings_rows_[settings_state_.row()].pickList(settings_state_.tile).size()), settings_state_.choice) >= 0;
         return layout.hitRail(x, y, settings_motion_.valid ? std::optional{settings_motion_.top_scroll.value} : std::nullopt) >= 0 || layout.backButton().contains(x, y) || (settings_state_.subpage() && layout.pageBack().contains(x, y)) ||
@@ -595,7 +595,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
             glassy_layout::widgetChip(glassy_layout::chip_companion, view.width, view.height, glance_chip, comp_chip).contains(x, y))
             return true;
     }
-    if (bladesActive() && (bladeLayout().hit(x, y) >= 0 || (category_ == 0 && places::hit(hubLayout().grid().cells(places_), x, y) >= 0))) return true;
+    if (bladesActive() && (bladeLayout().hit(x, y) >= 0 || (category_ == 0 && places::hit(hubLayout().grid().cells(places_.size()), x, y) >= 0))) return true;
     for (auto [i, end] = cardSpan(); i < end; ++i) if (cardHit(i, x, y)) return true;
     if (library_view::metadata(libraryPresentation()) && !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) return true;
     return false;

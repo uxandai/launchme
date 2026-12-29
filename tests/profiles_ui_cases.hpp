@@ -202,6 +202,27 @@ int LauncherUiTest::profiles(HWND window) {
     app.modalKey(VK_ESCAPE, false);
     if (!app.signInOpen()) return 9923; // At the start somebody has to come in.
     if (app.profileAllows(::profiles::Action::play)) return 9924; // Nothing is done for nobody.
+    {
+        // "Zasilanie" under the people: the computer's actions, and nothing that opens somebody's launcher.
+        using Item = power_menu::Item;
+        std::optional<PowerAction> asked;
+        const auto actions = app.power_actions_; const auto act = app.power_;
+        app.power_actions_ = [] { return std::vector{PowerAction::sleep, PowerAction::restart, PowerAction::shutdown}; };
+        app.power_ = [&](PowerAction action) { asked = action; return true; };
+        app.modalKey(VK_DOWN, false);
+        if (!app.profiles_.sign_in.on_power || !capture(L"profiles-sign-in-power.png")) return 9973;
+        app.modalKey(VK_RETURN, false);
+        if (app.topModal() != Modal::power_menu || app.power_items_ != std::vector{Item::exit, Item::sleep, Item::restart, Item::shutdown, Item::cancel}) return 9974;
+        app.power_was_open_ = true; app.power_opened_at_ = std::chrono::steady_clock::now() - std::chrono::seconds(1); // Risen.
+        if (!capture(L"profiles-sign-in-power-menu.png")) return 9975;
+        app.modalKey(VK_DOWN, false); app.modalKey(VK_RETURN, false);
+        if (asked) return 9976; // Asked twice.
+        app.modalKey(VK_RETURN, false);
+        if (asked != PowerAction::sleep || app.topModal() != Modal::sign_in) return 9977;
+        app.modalKey(VK_UP, false);
+        if (app.profiles_.sign_in.on_power) return 9978;
+        app.power_actions_ = actions; app.power_ = act;
+    }
     app.modalKey(VK_RETURN, false); // The owner, who has a PIN.
     if (!app.profiles_.sign_in.pin) return 9925;
     for (const char digit : {'1', '1', '1', '1'}) app.modalKey(static_cast<WPARAM>(digit), false);

@@ -85,7 +85,7 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     app.customEditorKey(VK_RETURN, false);
     if (!app.fileBrowserOpen() || ui.current() == nullptr || ui.current()->name != L"Game 10.exe") return 3111;
     const auto buttons = ui.buttons();
-    if (buttons != std::vector<file_browser::Button>{file_browser::Button::file_type, file_browser::Button::hidden, file_browser::Button::system_dialog}) return 3112;
+    if (buttons != std::vector<file_browser::Button>{file_browser::Button::file_type, file_browser::Button::sort, file_browser::Button::hidden, file_browser::Button::system_dialog}) return 3112;
     app.fileBrowserButton(file_browser::Button::file_type);
     const auto every = names();
     if (std::find(every.begin(), every.end(), L"notes.txt") == every.end() || ui.current()->name != L"Game 10.exe") return 3113;
@@ -93,6 +93,11 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     const auto all = names();
     if (std::find(all.begin(), all.end(), hidden_name) == all.end() || std::find(all.begin(), all.end(), L"picture.png") == all.end()) return 3114;
     app.fileBrowserButton(file_browser::Button::hidden);
+    // Sorted another way: the folders stay in front, and what was highlighted stays so.
+    app.fileBrowserButton(file_browser::Button::sort); app.fileBrowserButton(file_browser::Button::sort);
+    if (ui.sort != file_browser::Sort::largest || names()[1] != L"Alpha" || names()[3] != L"picture.png" || ui.current()->name != L"Game 10.exe") return 3179;
+    app.fileBrowserButton(file_browser::Button::sort);
+    if (ui.sort != file_browser::Sort::name) return 3178;
     // Backspace goes one folder up with the folder it came from highlighted; Esc cancels.
     app.fileBrowserKey(VK_BACK, false);
     if (ui.folder != root || ui.current() == nullptr || ui.current()->name != L"Browse") return 3115;
@@ -156,6 +161,7 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
         app.file_browser_preview_at_ = 1; // Due now.
         app.pollFileBrowserPreview();
         if (!app.renderer_.fileBrowserPreviewForTest()) return 3129;
+        if (!app.renderer_.fileThumbnailForTest(3) || app.renderer_.fileThumbnailForTest(1) || ui.preview_line.find(L"64 × 40") == std::wstring::npos) return 3177; // In its row, and its size under the preview.
         if (!capture(L"file-browser-images.png")) return 3143;
         app.fileBrowserKey(VK_RETURN, false);
         if (chosen != browse / L"picture.png" || app.fileBrowserOpen() || app.renderer_.fileBrowserPreviewForTest()) return 3130;

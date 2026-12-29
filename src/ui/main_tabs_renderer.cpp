@@ -30,8 +30,10 @@ void Renderer::drawMainTabs(float shown) {
     const bool lit = focus >= 0 && focus != main_tabs::search_focus;
     const auto pill = box(layout.tab(context_->main_tab));
     const auto shape = corners::rect(D2D1::RectF(pill.left, pill.top + 3, pill.right, pill.bottom - 3), radius - 3, radius - 3);
-    brush(lit ? buttonFill(alpha) : gray(1, 0.16f * alpha));
-    target_->FillRoundedRectangle(shape, solid_.Get());
+    if (context_->main_tab < static_cast<float>(tabs.size()) - 0.98f) { // A page without a tab (a child's Ustawienia) has none.
+        brush(lit ? buttonFill(alpha) : gray(1, 0.16f * alpha));
+        target_->FillRoundedRectangle(shape, solid_.Get());
+    }
     for (size_t i = 0; i < tabs.size(); ++i) {
         const auto r = layout.tab(static_cast<float>(i));
         const float on = std::clamp(1.0f - std::abs(static_cast<float>(i) - context_->main_tab), 0.0f, 1.0f);

@@ -278,6 +278,9 @@ private:
     // The other ways out (exit_effects.hpp): `frame` leaving the box, which is black behind it.
     void drawExitEffect(ID2D1Bitmap* frame, D2D1_RECT_F box, AppSettings::ExitStyle style, float t);
     void drawBootLogo(float seconds); // launchme's logo drawing itself, then black and the screen out of it (boot_logo_renderer.cpp).
+    // Its symbol alone, `size` high about (cx, cy), drawn and taken away over and over: a game is starting.
+    void drawLogoLoop(float cx, float cy, float size, float seconds, D2D1_COLOR_F accent, float alpha);
+    void drawMarkLight(D2D1_POINT_2F at, float radius, float strength, float white, D2D1_COLOR_F accent);
     void drawExitPreview(D2D1_RECT_F box);   // Dostosuj wygląd → Start: looping exit preview inside the monitor.
     void drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop = {0.0f, 0.0f, 0.0f});
     void drawPowerMenu(); // Zasilanie in Tryb TV (power_menu::Geometry).
@@ -726,6 +729,7 @@ private:
     // A picture shipped in assets/<folder>, fitted and centred in the box; false while it loads or when there is none.
     bool drawAsset(const wchar_t* folder, const std::wstring& file, D2D1_RECT_F box, float alpha);
     void drawSignIn(); // "Kto gra?" (profiles_renderer.cpp).
+    void drawPictureGrid(const settings_ui::Row& item, int current, float ease);
     void drawAvatar(const std::string& name, D2D1_RECT_F box, float alpha = 1); // A person's picture on its disc (res/avatars).
     // Big Box (src/ui/big_box_renderer.cpp): the focused game's box in 3D, what it came on beside it, its details.
     void drawLibraryBigBox();
@@ -917,6 +921,10 @@ private:
     // True when dark text contrasts better than light text over `c` (WCAG relative luminance).
     // Colours are named for the dark interface: in the light one the answer is about what is shown (scheme.hpp).
     bool darkInkOnColor(D2D1_COLOR_F c) const;
+    // The focus: `plain` (white) while the interface accent has no colour of its own, else the accent; what stands on it.
+    bool accentColoured() const { const int r = ui_accent_ >> 16 & 255, g = ui_accent_ >> 8 & 255, b = ui_accent_ & 255; return std::max({r, g, b}) - std::min({r, g, b}) > 24; }
+    D2D1_COLOR_F focusFill(D2D1_COLOR_F plain) const { return accentColoured() ? uiAccent(plain.a) : plain; }
+    D2D1_COLOR_F focusInk(D2D1_COLOR_F plain) const { return accentColoured() ? inkOn(uiAccent(), plain.a) : plain; }
     D2D1_COLOR_F inkOn(D2D1_COLOR_F fill, float alpha = 1) const; // The text or icon on a filled shape.
     // The glass of an unfocused button. hovered: a lighter tint under the pointer.
     void drawButtonGlass(D2D1_RECT_F r, float alpha = 1, bool frosted = true, float hovered = 0, bool enabled = true);
@@ -1005,7 +1013,13 @@ private:
     void drawDesktopBulkCovers();
     void drawDesktopDualSenseSetup();
     void drawDesktopWhatsNew();
-    void desktopModalHot(desktop_ui::SheetHit hit, settings_ui::Rect rect) { desktop_modal_hotspots_.push_back({hit, rect}); }
+    void desktopModalHot(desktop_ui::SheetHit hit, settings_ui::Rect rect) {
+        if (const auto& clip = desktop_modal_clip_) { // A scrolled page: a click only where it shows.
+            rect = {std::max(rect.left, clip->left), std::max(rect.top, clip->top), std::min(rect.right, clip->right), std::min(rect.bottom, clip->bottom)};
+            if (rect.right <= rect.left || rect.bottom <= rect.top) return;
+        }
+        desktop_modal_hotspots_.push_back({hit, rect});
+    }
     // The shared parts of every screen (components.hpp), in Tryb TV's or the window's sizes.
     void draw(const ui::Card& card);
     void draw(const ui::Bar& bar);

@@ -17,7 +17,7 @@ void Renderer::keepScene() {
     if (!pixels.width || !pixels.height) return;
     if (!kept_scene_ || kept_scene_->GetPixelSize().width != pixels.width || kept_scene_->GetPixelSize().height != pixels.height) {
         kept_scene_.Reset();
-        if (FAILED(target_->CreateBitmap(pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), kept_scene_.GetAddressOf()))) return;
+        if (FAILED(gpu_bitmap::create(target_.Get(), pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), kept_scene_.GetAddressOf()))) return;
     }
     if (FAILED(kept_scene_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr))) kept_scene_.Reset();
 }

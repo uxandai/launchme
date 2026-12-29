@@ -218,6 +218,7 @@
     };
     std::vector<ThumbnailAnimation> artwork_animations_;
     void stepArtworkAnimations(size_t focus);
+    void fillCell(ID2D1Bitmap* picture, D2D1_RECT_F r, D2D1_RECT_F source, float opacity);
     bool drawArtworkPreview(uint32_t id, D2D1_RECT_F r);
     // A card slot showing an animation's frame: the slot, and its still to put back.
     struct ArtFrame {
@@ -236,8 +237,9 @@
         return index < slots.size() && slots[index].bitmap && slots[index].same(still) ? &slots[index] : nullptr;
     }
     Cover file_browser_preview_;
+    std::vector<Cover> file_thumbs_; // Its rows' small pictures, by entry.
     Cover notification_cover_;
-    D2D1_RECT_F notification_undo_{}; // The toast's "Cofnij" as last drawn; empty without one.
+    std::array<D2D1_RECT_F, 2> notification_buttons_{}; // The toast's buttons as last drawn; empty without any.
     Cover snitch_avatar_; // Snitch: the profile shortcut's picture (ViewContext::snitch_avatar).
     Cover custom_poster_; // Dodaj / Edytuj grę: the poster beside the fields (ViewContext::custom_poster).
     std::array<Cover, 7> props_art_; // Właściwości gry → Grafika: cover, poster, landscape, hero, logo, disc, box scan previews.
@@ -755,6 +757,7 @@
     std::vector<desktop_ui::SheetHotspot> desktop_hotspots_;
     desktop_ui::DialogKind desktop_modal_ = desktop_ui::DialogKind::none;
     std::vector<desktop_ui::SheetHotspot> desktop_modal_hotspots_;
+    std::optional<settings_ui::Rect> desktop_modal_clip_;
     // The desktop window (ViewContext::desktop_window): Tryb TV's dialogs and screens drawn with
     // solid panels, outlined buttons and plain dimming instead of glass and pills.
     bool desktop_style_ = false;

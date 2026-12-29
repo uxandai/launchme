@@ -128,11 +128,11 @@ int LauncherUiTest::giveaways(HWND window) {
     app.giveaways_.claim = {}; app.glance_.focus = 0; app.glanceAccept();
     if (app.giveaways_.claim.id != "lamp") return 31616;
     app.closeGlance();
-    // The Stores mark it as new and the owned one as owned.
+    // The Stores mark the owned one as owned, the other with nothing.
     app.openStores(); app.switchStoreTab(1);
     if (!pump([&] { return app.store_hub_.feed_loaded; })) return 31617;
     const auto row = [&](const wchar_t* title) { return std::find_if(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [&](const auto& one) { return one.title == title; }); };
-    if (row(L"Latarnia: Sunset Edition") == app.plugin_page_.rows.end() || row(L"Latarnia: Sunset Edition")->corner != tr(L"Nowość") ||
+    if (row(L"Latarnia: Sunset Edition") == app.plugin_page_.rows.end() || !row(L"Latarnia: Sunset Edition")->corner.empty() ||
         row(L"Kopalnia Ultimate Edition") == app.plugin_page_.rows.end() || row(L"Kopalnia Ultimate Edition")->corner != tr(L"W bibliotece")) return 31618;
     if (!capture(L"giveaway-stores.png")) return 31619;
     app.showCategory(0);

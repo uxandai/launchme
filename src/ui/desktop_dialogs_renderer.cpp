@@ -247,7 +247,7 @@ void Renderer::drawDesktopCustomEditor() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
     const float field_step = 74;
     // The fields and switches of a tab; with tabs the taller one sizes the sheet, so switching keeps it.
-    constexpr float line_step = 58; // line_step: a row of State::pageLines and the gap under it.
+    constexpr float line_step = custom_game_ui::State::desktop_line; // line_step: a row of State::pageLines and the gap under it.
     // A list's control (a choice, a mod's method): its value, a chevron pointing down; the open list hangs under it.
     std::optional<Rect> drop_anchor;
     const auto picker = [&](Rect r, const std::wstring& value, float hv, bool enabled) {
@@ -258,9 +258,8 @@ void Renderer::drawDesktopCustomEditor() {
         if (ui.general(page)) return 5.0f * 68.0f + 50.0f;
         if (ui.artwork(page)) return 412.0f + 60.0f;
         if (ui.mods(page) || ui.variables(page) || ui.changes(page)) return custom_game_ui::desktop_page; // What does not fit scrolls.
-        if (ui.extras(page)) return ui.sectionLines(page) * 58.0f;
         if (ui.music(page)) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
-        if (ui.lined(page)) return (page == ui.tab ? custom_game_ui::State::lineUnits(active_lines) : custom_game_ui::State::lineUnits(ui.pageLines(page))) * line_step;
+        if (ui.lined(page) || ui.extras(page)) return std::min(ui.pageUnits(page) * line_step, custom_game_ui::desktop_page); // The rest scrolls.
         int fields = 0;
         for (int index = 0; index < custom_game_ui::field_count; ++index) fields += ui.shows(index, page);
         return static_cast<float>(fields) * field_step + (ui.pills(page) ? 52.0f : 0.0f);
@@ -362,13 +361,13 @@ void Renderer::drawDesktopCustomEditor() {
         desktopModalHot(hit, r);
     };
     const float half_w = (fields_right - content_left - 12) * 0.5f;
-    int place = 0; // Pliki i dodatki: cards in two columns, section by section.
+    // Uruchamianie, Dla zaawansowanych, Pliki i dodatki: one column, clipped and scrolled when it is longer than the page.
+    const float page_over = ui.desktopPageOver(), page_scroll = ui.pageUnits() > 0 ? smoothFlow(static_cast<int>(ui.tab), std::clamp(ui.flow_scroll, 0.0f, page_over)) : 0.0f;
+    int place = 0; // Pliki i dodatki: a card per row, section by section.
     const auto sections = ui.sections();
     const auto halfCard = [&] {
-        const auto at = custom_game_ui::placeOf(sections, place++);
-        const bool wide = sections[static_cast<size_t>(at.headings - 1)].wide;
-        const float left = content_left + static_cast<float>(at.column) * (half_w + 12), top = y + 4 + (static_cast<float>(at.line) + static_cast<float>(at.headings) * 0.5f) * 58.0f;
-        return Rect{left, top, wide ? fields_right : left + half_w, top + 50};
+        const float top = y + custom_game_ui::placeOf(sections, place++).top * line_step - page_scroll;
+        return Rect{content_left, top, fields_right, top + 50};
     };
     if (poster) {
         bindCustomPoster();
@@ -802,12 +801,16 @@ void Renderer::drawDesktopCustomEditor() {
     const auto heading = [&](float cy, const std::wstring& title) { // A section: its name.
         textLine(title, content_left + 2, cy, half_w, desktop_strong_font_.Get(), gray(0.78f));
     };
+    const Rect page_view{content_left, y, fields_right, y + custom_game_ui::desktop_page};
+    if (ui.pageUnits() > 0) {
+        target_->PushAxisAlignedClip(D2D1::RectF(page_view.left - 4, page_view.top - 3, page_view.right + 4, page_view.bottom + 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        desktop_modal_clip_ = Rect{page_view.left - 4, page_view.top - 3, page_view.right + 4, page_view.bottom + 1};
+    }
     if (ui.extras()) {
         // Pliki i dodatki: the game's folder and file, its saves, the shortcuts, the NFC cards.
-        float top = y + 4;
-        for (const auto& section : sections) {
-            heading(top + 14, section.title);
-            top += (0.5f + static_cast<float>((section.count + 1) / 2)) * 58.0f;
+        for (int first = 0; const auto& section : sections) {
+            heading(y + (custom_game_ui::placeOf(sections, first).top - custom_game_ui::heading_high * 0.5f) * line_step - page_scroll, section.title);
+            first += section.count;
         }
         for (int index = 0; index < static_cast<int>(ui.options.size()); ++index) {
             if (!ui.optionOn(index)) continue;
@@ -909,20 +912,19 @@ void Renderer::drawDesktopCustomEditor() {
                 desktopModalHot(suspend_hit, r_suspend);
             }
         }
-        y += ui.sectionLines() * 58.0f;
     }
     if (ui.lined()) {
         // Uruchamianie and "Dla zaawansowanych": State::pageLines, as Tryb TV has them. A choice opens its list, a click
         // anywhere on a switch's row flips it, Aurelia's "…" goes to Zarządzaj · Aurelia.
         constexpr float inset = 48;
-        const float from = y, half = (fields_right - content_left - 8) * 0.5f;
+        const float from = y - page_scroll;
         for (const auto& item : active_lines) {
             using Line = custom_game_ui::PageLine::Kind;
             const int index = item.index;
-            const float left = item.column == 1 ? content_left + half + 8 : content_left, top = from + item.top * line_step;
-            const Rect r{left, top, item.column == 0 ? content_left + half : fields_right, top + item.high * line_step - 8};
+            const float top = from + item.top * line_step;
+            const Rect r{content_left, top, fields_right, top + item.high * line_step - 8};
             const auto icon = [&](wchar_t code, float cy, bool able = true) { desktopGlyph(code, r.left + 25, cy, 16, able ? palette::text() : palette::muted()); };
-            if (item.kind == Line::heading) { heading(middle(r) + 3, index ? tr(L"Więcej") : tr(L"Obraz i wydajność")); continue; }
+            if (item.kind == Line::heading) { heading(r.bottom + 8 - custom_game_ui::heading_high * line_step * 0.5f, index ? tr(L"Więcej") : tr(L"Obraz i wydajność")); continue; }
             if (item.kind == Line::link) { linkRow(index, r); continue; }
             if (item.kind == Line::field) {
                 draw(ui::Plate{.r = r});
@@ -1002,7 +1004,7 @@ void Renderer::drawDesktopCustomEditor() {
             }
             float right = r.right - 10;
             if (option.choice()) {
-                const Rect value{r.right - 10 - (item.column < 0 ? 280.0f : 180.0f), r.top + 8, r.right - 10, r.bottom - 8};
+                const Rect value{r.right - 10 - 280.0f, r.top + 8, r.right - 10, r.bottom - 8};
                 picker(value, option.value, hv, true);
                 if (ui.dropdown.open && ui.dropdown.owner == Item::option && ui.dropdown.index == index) drop_anchor = value;
                 right = value.left - 12;
@@ -1027,7 +1029,13 @@ void Renderer::drawDesktopCustomEditor() {
             if (focused) desktopFocusRing(r, 8);
             if (!option.more) desktopModalHot(hit, r);
         }
-        y = from + custom_game_ui::State::lineUnits(active_lines) * line_step;
+    }
+    if (ui.pageUnits() > 0) {
+        target_->PopAxisAlignedClip();
+        desktop_modal_clip_.reset();
+        const float page_h = custom_game_ui::desktop_page;
+        draw(ui::Scrollbar{.x = page_view.right + 9, .top = page_view.top, .bottom = page_view.bottom, .offset = page_scroll, .range = page_over, .page = page_h});
+        y += std::min(ui.pageUnits() * line_step, page_h);
     }
     y = std::max(y, p.top + header + 14 + subtitle + std::max(content, min_body)); // The shorter tab: its note where the taller one's would be.
     if (note) {

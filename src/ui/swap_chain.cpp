@@ -119,6 +119,7 @@ bool SwapChainTarget::createCanvas(UINT width, UINT height) {
     description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
     description.SampleDesc = {1, 0};
     description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    description.MiscFlags = D3D11_RESOURCE_MISC_SHARED; // No copy in RAM (gpu_bitmap.hpp).
     ComPtr<IDXGISurface> surface;
     const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
                                                     D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
@@ -243,6 +244,11 @@ void SwapChainTarget::protectForVideo() {
 void SwapChainTarget::trim() {
     if (device2d_) device2d_->ClearResources(0);
     if (immediate_) { immediate_->ClearState(); immediate_->Flush(); }
+    ComPtr<IDXGIDevice3> dxgi;
+    if (device3d_ && SUCCEEDED(device3d_.As(&dxgi))) dxgi->Trim();
+}
+
+void SwapChainTarget::trimPool() {
     ComPtr<IDXGIDevice3> dxgi;
     if (device3d_ && SUCCEEDED(device3d_.As(&dxgi))) dxgi->Trim();
 }

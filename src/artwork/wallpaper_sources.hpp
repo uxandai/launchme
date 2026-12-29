@@ -25,6 +25,12 @@ GridPage wallpaperEngine(const std::wstring& query, int page, const std::vector<
 std::vector<uint8_t> thumbnail(const GridAsset& asset, const ArtworkHttp& get = httpGet);
 // The chosen wallpaper downloaded into `folder`: the stored file, or empty with `error` set.
 std::filesystem::path store(ArtworkProvider provider, const GridAsset& asset, const std::filesystem::path& folder, std::wstring& error);
+// The stored wallpapers nobody uses any more go: every file of `folder` itself that is not in `keep`.
+void prune(const std::filesystem::path& folder, const std::vector<std::filesystem::path>& keep);
+// The gallery entry of a picture or video picked from disk, by its stored file.
+uint32_t localId(const std::filesystem::path& file);
+// A stored picture's small copy for the gallery (none for a video).
+std::vector<uint8_t> fileThumbnail(const std::filesystem::path& file);
 // A picture or video from disk copied into `folder` the same way.
 std::filesystem::path storeLocal(const std::filesystem::path& source, const std::filesystem::path& folder, bool& is_video, std::wstring& error);
 // A video wallpaper's moving preview, downloaded once into <folder>\previews.

@@ -79,5 +79,64 @@ int LauncherUiTest::wallpaperEngine(HWND window) {
     if (!app.artwork_state_.provider_open || app.artwork_state_.provider_row != 2) return 4411;
     app.paint();
     if (!capture(L"wallpaper-engine-sources.png")) return 4412;
+    app.chooseArtworkProvider(2);
+
+    // The next page comes by itself near the end, once, under the pictures there are; a repeated one is left out.
+    {
+        auto& state = app.artwork_state_;
+        const auto lists = [&] {
+            std::lock_guard lock(app.artwork_jobs_->mutex);
+            const auto& jobs = app.artwork_jobs_->jobs;
+            return std::count_if(jobs.begin(), jobs.end(), [](const auto& job) { return job.type == ArtworkBrowserMessage::Type::list && job.append && job.page == 1; });
+        };
+        state.more = true; state.selected = 0;
+        app.requestArtworkThumbnails(); app.requestArtworkThumbnails();
+        if (!state.loading_more || lists() != 1) return 4415;
+        app.paint();
+        if (!capture(L"wallpaper-more.png")) return 4416;
+        auto next = std::make_unique<ArtworkBrowserMessage>();
+        next->generation = app.artwork_jobs_->generation.load(); next->wallpaper = true; next->append = true; next->page_number = 1;
+        next->page.provider = ArtworkProvider::wallpaper_engine;
+        next->page.assets = {state.assets.front()};
+        for (uint32_t i = 0; i < 30; ++i) { GridAsset asset = assets.front(); asset.id = 0x50001000u + i; next->page.assets.push_back(asset); }
+        const auto before = state.assets.size();
+        app.onArtworkBrowser(std::move(next));
+        if (state.loading_more || state.more || state.last_page != 1 || state.assets.size() != before + 30) return 4417;
+        // A page key moves by a screen, and a picture without a small copy says so.
+        app.artworkPage(1);
+        if (!state.gallery || state.selected < 2) return 4418;
+        state.missing.insert(state.assets[state.selected].id);
+        app.paint();
+        if (!capture(L"wallpaper-missing.png")) return 4419;
+    }
+    // Ostatnie: ten, newest first, only those whose file is there; one of them is on at once.
+    {
+        auto& state = app.artwork_state_;
+        const auto videos = library / L"used";
+        app.settings_.recent_wallpapers.clear(); app.settings_.wallpaper = AppSettings::WallpaperKind::none; app.settings_.wallpaper_file.clear();
+        for (int i = 0; i < 12; ++i) {
+            const auto file = videos / (std::to_wstring(i) + L".mp4");
+            write(file, "video");
+            app.useWallpaper(true, file, 100u + static_cast<uint32_t>(i), L"Clip | " + std::to_wstring(i));
+        }
+        const auto still = videos / L"still.png";
+        write(still, std::string_view(reinterpret_cast<const char*>(picture.data()), picture.size()));
+        app.useWallpaper(false, still, 500, L"Still");
+        const auto& recent = app.settings_.recent_wallpapers;
+        if (recent.size() != AppSettings::recent_wallpapers_kept || recent[0].id != 500 || recent[1].id != 111 || recent[1].title.find(L'|') != std::wstring::npos) return 4420;
+        std::error_code ec;
+        std::filesystem::remove(recent[3].file, ec);
+        app.showArtworkCategory(2);
+        if (state.assets.size() != 9 || state.loading || state.providerChoice() || state.applied_id != 500 || !state.assets[0].preview.empty() || state.assets[1].preview.empty()) return 4421;
+        app.renderer_.setArtworkThumbnail(0, shareImage(wallpaper_sources::fileThumbnail(still)), false);
+        for (const auto& asset : state.assets) if (!asset.preview.empty()) state.missing.insert(asset.id);
+        state.gallery = true; state.selected = 1;
+        app.syncArtworkPreview();
+        if (app.wallpaper_preview_ != std::filesystem::path(state.assets[1].url)) return 4422;
+        app.paint();
+        if (!capture(L"wallpaper-recent.png")) return 4423;
+        app.artworkAccept();
+        if (app.settings_.wallpaper != AppSettings::WallpaperKind::video || app.settings_.wallpaper_id != 111 || recent[0].id != 111 || recent[1].id != 500 || recent.size() != 10) return 4424;
+    }
     return 0;
 }

@@ -245,6 +245,8 @@ void Launcher::openPowerMenu() {
     if (gameOverlayOpen()) std::erase(power_items_, power_menu::Item::tv_mode); // Over a game: the window stays as it is.
     if (gameOverlayOpen() || settingsOpen()) std::erase(power_items_, power_menu::Item::settings);
     if (gameOverlayOpen() || desktop_mode_ || theme_.open) std::erase(power_items_, power_menu::Item::customize);
+    if (profiles_.sign_in.open) // "Kto gra?": nobody has come in, so only what ends the launcher or acts on the computer.
+        for (const auto item : {power_menu::Item::switch_profile, power_menu::Item::settings, power_menu::Item::customize, power_menu::Item::tv_mode}) std::erase(power_items_, item);
     power_menu_ = 0;
     power_confirm_.reset();
     audio_.context();
@@ -599,6 +601,10 @@ void Launcher::controllerInput(const PadReading& state) {
         if (start == HoldGesture::Event::press) { noteUserInput(); toggleFriendsDrawer(); }
         else if (start == HoldGesture::Event::hold) { noteUserInput(); openAudioShortcut(); }
     }
+    if (const bool answer = pressed(XINPUT_GAMEPAD_LEFT_THUMB); noticeOffers() && (answer || pressed(XINPUT_GAMEPAD_RIGHT_THUMB)) &&
+        (buttons & (XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB)) != (XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB) && noticePress(answer ? 0 : 1)) { // A call, over any dialog.
+        noteUserInput(); controller_buttons_ = buttons; controller_direction_ = 0; return;
+    }
     if (modalPad(state, buttons, now)) return;
     if (pressed(XINPUT_GAMEPAD_LEFT_THUMB) && !(buttons & XINPUT_GAMEPAD_RIGHT_THUMB) && !notifications_.empty() && notifications_.front().undo) { // L3: the toast's "Cofnij".
         noteUserInput(); undoLast();
@@ -952,8 +958,9 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
             noteUserInput(); signInKey(direction, false);
             controller_repeat_ = now + (direction != controller_direction_ ? 280 : 170);
         }
-        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); if (profiles_.sign_in.pin) signInPadKey(profiles_.sign_in.key); else signInChoose(); }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); signInPress(); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); signInKey(VK_ESCAPE, false); }
+        else if (pressed(XINPUT_GAMEPAD_Y) && signInPower()) { noteUserInput(); openPowerMenu(); }
         else if (pressed(XINPUT_GAMEPAD_X) && profiles_.sign_in.pin) { noteUserInput(); signInKey(VK_BACK, false); }
         else if (pressed(XINPUT_GAMEPAD_START) && profiles_.sign_in.pin && !signInLength()) { noteUserInput(); signInTry(); }
         break;

@@ -106,7 +106,7 @@ struct Tab { Rect r; std::wstring_view text = {}; bool current = false; float ho
 struct IconButton { Rect r; wchar_t icon = 0; float size = 14; float hover = 0; bool plate = false, active = false, pressed = false; float turn = 0; std::optional<D2D1_COLOR_F> ink = {}; float alpha = 1; };
 
 // The small tile with a picture that says what a row is about.
-struct IconTile { Rect r; wchar_t icon = 0; float radius = 10; };
+struct IconTile { Rect r; wchar_t icon = 0; float radius = 10; bool glance = false; }; // glance: its own star in place of the icon.
 
 // How far a list has scrolled, in the list's own units (points or rows): nothing when all of it fits.
 struct Scrollbar { float x = 0, top = 0, bottom = 0; float offset = 0, range = 0, page = 0; float alpha = 1; bool hover = false; };

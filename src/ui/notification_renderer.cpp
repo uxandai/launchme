@@ -37,17 +37,19 @@ void Renderer::drawNotification() {
         if (notice.cover) createBitmap(notification_cover_);
     }
     const float alpha = notificationOpacity(notice.age, notificationLifetime(notice));
-    notification_undo_ = {};
+    notification_buttons_ = {};
     if (alpha < 0.003f) return;
     const bool controller = notice.kind == NotificationKind::controller;
     const bool device = controller || notice.kind == NotificationKind::headphones;
     const bool error = notice.kind == NotificationKind::error;
     const bool completed = notice.kind == NotificationKind::download;
-    const float width = completed ? 520.0f : device || error || notice.undo ? 480.0f : 412.0f;
+    const float width = completed ? 520.0f : device || error ? 560.0f : notice.discord != Notification::Discord::none ? 520.0f : notice.buttons() ? 480.0f : 412.0f;
     // Errors keep the whole reason or path: up to four lines, the toast grows to fit them.
     constexpr int error_lines = 4;
     std::wstring subtitle = notice.subtitle;
-    float height = device ? 128.0f : 96.0f;
+    const bool call = notice.discord == Notification::Discord::call; // Who calls, and under it the two answers.
+    constexpr float words_height = 88, answer_height = 48;
+    float height = call ? words_height + answer_height + 16 : device ? 128.0f : 96.0f;
     if (error) {
         // Break opportunities after path separators, so a path wraps at folders, not mid-name.
         for (size_t at = subtitle.find_first_of(L"\\/"); at != std::wstring::npos; at = subtitle.find_first_of(L"\\/", at + 2))
@@ -146,22 +148,40 @@ void Renderer::drawNotification() {
         text_x = x + 66;
     }
     float text_right = x + width - 22;
-    if (notice.undo) { // Its button, with the key that presses it from anywhere.
+    const float words_y = y + (call ? words_height : height) * 0.5f;
+    if (notice.discord != Notification::Discord::none) { // Whose it is, before the words.
+        desktopBrand("app:discord", x + 39, words_y, 34, gray(0.96f, alpha));
+        text_x = x + 72;
+    }
+    for (int i = notice.buttons() - 1; i >= 0; --i) { // Its buttons, from the right, with the keys that press them from anywhere.
         const float cy = y + height * 0.5f;
         InputHint hint{HintButton::stick_left, tr(L"Cofnij"), L"Ctrl+Z"};
 #ifdef __APPLE__
         hint.key = L"⌘Z";
 #endif
+        if (notice.discord == Notification::Discord::message) hint = {HintButton::stick_left, tr(L"Otwórz"), L"Ctrl+Enter"};
+        else if (notice.discord == Notification::Discord::call)
+            hint = i == 0 ? InputHint{HintButton::stick_left, tr(L"Przyjmij"), L"Ctrl+Enter"} : InputHint{HintButton::stick_press, tr(L"Odrzuć"), L"Ctrl+Del"};
         const float glyph = hintGlyphWidth(hint), label = textAdvance(hint.label, settings_body_font_.Get());
-        const auto button = D2D1::RectF(x + width - 18 - glyph - label - 36, cy - 22, x + width - 18, cy + 22);
+        if (call) { // Halves of the row under the words.
+            const float half = (width - 32 - 10) * 0.5f, left = x + 16 + static_cast<float>(i) * (half + 10), top = y + words_height;
+            const auto button = D2D1::RectF(left, top, left + half, top + answer_height);
+            const float words = std::min(label, half - glyph - 34), from = left + (half - glyph - 10 - words) * 0.5f, middle = top + answer_height * 0.5f;
+            drawButton(button, 0, alpha, false);
+            drawHintGlyph(hint, from, middle, alpha);
+            textLine(hint.label, from + glyph + 10, middle, words + 2, settings_body_font_.Get(), gray(0.96f, alpha));
+            notification_buttons_[static_cast<size_t>(i)] = button;
+            continue;
+        }
+        const auto button = D2D1::RectF(text_right + 4 - glyph - label - 36, cy - 22, text_right + 4, cy + 22);
         drawButton(button, 0, alpha, false);
         drawHintGlyph(hint, button.left + 13, cy, alpha);
         textLine(hint.label, button.left + 13 + glyph + 10, cy, label + 4, settings_body_font_.Get(), gray(0.94f, alpha));
-        notification_undo_ = button;
+        notification_buttons_[static_cast<size_t>(i)] = button;
         text_right = button.left - 14;
     }
     // Title and subtitle as one group on the toast's centre line.
-    textGroup(notice.title, subtitle, text_x, y + height * 0.5f, text_right - text_x, toast_font_.Get(), gray(0.97f, alpha),
+    textGroup(notice.title, subtitle, text_x, words_y, text_right - text_x, toast_font_.Get(), gray(0.97f, alpha),
               toast_sub_font_.Get(), gray(0.76f, alpha), device ? 1 : error ? error_lines : 2);
 }
 void Renderer::drawVolumeIndicator() {

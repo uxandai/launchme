@@ -1,5 +1,8 @@
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "file_browser_view.hpp"
+
+using Microsoft::WRL::ComPtr;
 
 namespace {
 D2D1_COLOR_F shade(float value, float alpha = 1) { return D2D1::ColorF(value, value, value, alpha); }
@@ -11,6 +14,16 @@ void Renderer::resetArtworkThumbnails(size_t count) {
     artwork_thumbnails_.resize(count);
     artwork_animations_.clear();
     artwork_animations_.resize(count);
+}
+
+void Renderer::growArtworkThumbnails(size_t count) {
+    if (count > artwork_thumbnails_.size()) artwork_thumbnails_.resize(count);
+    if (count > artwork_animations_.size()) artwork_animations_.resize(count);
+}
+
+void Renderer::releaseArtworkThumbnail(size_t index) {
+    if (index < artwork_thumbnails_.size()) artwork_thumbnails_[index] = {};
+    if (index < artwork_animations_.size()) artwork_animations_[index] = {};
 }
 
 void Renderer::setArtworkThumbnail(size_t index, ImageBytes bytes, bool logo) {
@@ -66,17 +79,31 @@ void Renderer::drawSetDot(float cx, float cy, bool set, D2D1_COLOR_F ink) {
     brush(ink); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 4.5f, 4.5f), solid_.Get(), 1.5f);
 }
 
+// A wallpaper's tile: the picture covers it, as it will the screen, with the tile's corners.
+void Renderer::fillCell(ID2D1Bitmap* picture, D2D1_RECT_F r, D2D1_RECT_F source, float opacity) {
+    const float w = r.right - r.left, h = r.bottom - r.top, sw = source.right - source.left, sh = source.bottom - source.top;
+    if (w <= 0 || h <= 0 || sw <= 0 || sh <= 0) return;
+    const float scale = std::max(w / sw, h / sh), cut_x = (sw - w / scale) * 0.5f, cut_y = (sh - h / scale) * 0.5f;
+    const auto part = D2D1::RectF(source.left + cut_x, source.top + cut_y, source.right - cut_x, source.bottom - cut_y);
+    ComPtr<ID2D1RoundedRectangleGeometry> shape;
+    ComPtr<ID2D1BitmapBrush> fill;
+    if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(r, 12, 12), shape.GetAddressOf())) ||
+        FAILED(target_->CreateBitmapBrush(picture, fill.GetAddressOf()))) { target_->DrawBitmap(picture, r, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &part); return; }
+    const auto size = picture->GetSize();
+    const auto pixels = picture->GetPixelSize();
+    const float dip_x = size.width / static_cast<float>(std::max(1u, pixels.width)), dip_y = size.height / static_cast<float>(std::max(1u, pixels.height));
+    fill->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    fill->SetTransform(D2D1::Matrix3x2F::Scale(scale / dip_x, scale / dip_y) * D2D1::Matrix3x2F::Translation(r.left - part.left * scale, r.top - part.top * scale));
+    fill->SetOpacity(opacity);
+    target_->FillGeometry(shape.Get(), fill.Get());
+}
+
 bool Renderer::drawArtworkPreview(uint32_t id, D2D1_RECT_F r) {
     if (!id || context_->artwork_preview_id != id || !wallpaper_preview_video_) return false;
     const auto size = wallpaper_preview_video_->GetPixelSize();
     if (!size.width || !size.height) return false;
     const float sw = static_cast<float>(size.width), sh = static_cast<float>(size.height);
-    const float scale = std::min((r.right - r.left - 10) / sw, (r.bottom - r.top - 10) / sh);
-    const float w = sw * scale, h = sh * scale;
-    const float x = (r.left + r.right - w) * 0.5f, y = (r.top + r.bottom - h) * 0.5f;
-    const auto source = D2D1::RectF(0, 0, sw, sh);
-    target_->DrawBitmap(wallpaper_preview_video_.Get(), D2D1::RectF(x, y, x + w, y + h), 1.0f,
-                        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+    fillCell(wallpaper_preview_video_.Get(), r, D2D1::RectF(0, 0, sw, sh), 1.0f);
     return true;
 }
 
@@ -84,9 +111,9 @@ void Renderer::drawArtworkBrowser() {
     target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
     if (!context_->artwork_browser) return;
     const auto& state = *context_->artwork_browser;
-    // Keep the applied wallpaper behind the gallery. The focused preview is drawn in its tile.
+    // The applied wallpaper stays behind the gallery, well under it: the pictures to choose from are what is looked at.
     if ((wallpaper_places_.artwork || state.wallpaper) && drawWallpaperBackdrop(1.0f)) {
-        brush(D2D1::ColorF(0.012f, 0.014f, 0.018f, state.wallpaper ? 0.58f : 0.74f));
+        brush(D2D1::ColorF(0.012f, 0.014f, 0.018f, 0.88f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     }
     const auto layout = state.layout(viewport_.width, viewport_.height);
@@ -155,7 +182,7 @@ void Renderer::drawArtworkBrowser() {
     }
     if (!type_focus) draw(ui::Entry{.r = base.rail(state.category), .current = true}); // The type in view.
     drawButtonGlass(box(layout.localButton()), 1, false);
-    if (rail_focus && !state.back_focus && !state.page_focus) {
+    if (rail_focus && !state.back_focus) {
         const auto target = state.local_focus ? layout.localButton() : base.rail(state.category);
         auto r = box(target);
         if (context_->artwork_glide) { const auto& g = *context_->artwork_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
@@ -173,20 +200,6 @@ void Renderer::drawArtworkBrowser() {
         textLine(label, r.left + 25, center(r), r.right - r.left - 50, menu_font_.Get(), buttonInk(rail_focus && focus ? 1.0f : 0.0f));
     };
     caption(layout.localButton(), tr(L"Z dysku…"), state.local_focus);
-    if (!state.results_mode && (state.page > 0 || state.more)) {
-        for (bool next : {false, true}) {
-            const auto r = layout.pageButton(next);
-            const bool enabled = next ? state.more : state.page > 0;
-            const bool focused = rail_focus && state.page_focus == (next ? 1 : -1); // The pad/keyboard focus.
-            const auto glyph = drawButton(box(r), focused ? 1.0f : 0.0f, 1, false, false, enabled);
-            const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
-            const float d = next ? 1.0f : -1.0f;
-            line(cx - 4 * d, cy - 6, cx + 3 * d, cy, glyph, 1.8f);
-            line(cx + 3 * d, cy, cx - 4 * d, cy + 6, glyph, 1.8f);
-        }
-        const float middle = (layout.pageButton(false).right + layout.pageButton(true).left) * 0.5f;
-        textLine(std::to_wstring(state.page + 1), middle - 26, center(layout.pageButton(true)), 52, button_font_.Get(), shade(0.58f));
-    }
     if (!state.status.empty()) textLine(state.status, layout.left(), search.bottom + 24, layout.right() - layout.left(),
                                         settings_body_font_.Get(), shade(0.64f));
     const float scroll = context_->artwork_scroll_glide.value_or(state.scroll);
@@ -224,6 +237,8 @@ void Renderer::drawArtworkBrowser() {
             const auto size = image.bitmap->GetPixelSize();
             const auto source = image.has_ink_bounds ? image.ink_bounds :
                 D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
+            if (state.picker()) fillCell(image.bitmap.Get(), box(r), source, state.applying && !selected ? 0.55f : 1.0f);
+            else {
             const float margin = state.kind() == ArtworkKind::logo ? 24.0f : 5.0f;
             const float scale = std::min((r.right - r.left - margin * 2) / (source.right - source.left),
                                          (r.bottom - r.top - margin * 2) / (source.bottom - source.top));
@@ -231,7 +246,10 @@ void Renderer::drawArtworkBrowser() {
             const float x = (r.left + r.right - w) * 0.5f, y = (r.top + r.bottom - h) * 0.5f;
             target_->DrawBitmap(image.bitmap.Get(), D2D1::RectF(x, y, x + w, y + h), state.applying && !selected ? 0.55f : 1.0f,
                                  D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
-        } else if (!live && !asset.current) pulse(r, i);
+            }
+        } else if (!live && state.missing.contains(asset.id)) // No small picture of it: what it is, not a wait without an end.
+            drawPlaceGlyph(asset.preview.empty() ? file_browser::Icon::pictures : file_browser::Icon::videos, (r.left + r.right) * 0.5f, center(r), shade(0.5f));
+        else if (!live && !asset.current) pulse(r, i);
         outline(r, shade(1, 0.12f + 0.36f * hv), 1.0f + 0.9f * hv); // Hover rim; focused outline springs on its own (below).
         float badge_left = r.left + 10;
         if (asset.animated) { // The badge also identifies animations before hover.
@@ -258,8 +276,8 @@ void Renderer::drawArtworkBrowser() {
                                    size.empty() ? asset.author : size + (asset.author.empty() ? L"" : L" · " + asset.author);
         text(about, r.left + 3, r.bottom + 8, r.right - r.left - 6, 27, toast_sub_font_.Get(), shade(selected ? 0.72f : 0.44f));
     }
-    // The page on its way: the cells it will fill pulse after the art in use.
-    if (state.loading && !state.results_mode)
+    // The page on its way: the cells it will fill pulse after the pictures there are.
+    if (state.loading || state.loading_more)
         for (size_t i = state.assets.size(); i < state.assets.size() + 40; ++i) {
             const auto r = layout.cell(i, scroll);
             if (r.top >= layout.bottom()) break;

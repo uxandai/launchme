@@ -7,7 +7,7 @@
 namespace launcher_state {
 struct TourState {
     bool open = false;
-    int step = 0;            // tour::Step.
+    int step = 0;            // tour::Step; those this home has nothing to show for are passed over (Launcher::tourOffers).
     int button = 2;          // tour::Button with keyboard/pad focus.
     bool tiles = true;       // Układ: its tiles have the focus (false: the buttons). The last step: its cards.
     int setup = 0;           // The last step: the card with the focus.

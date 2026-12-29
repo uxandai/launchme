@@ -58,10 +58,16 @@ int LauncherUiTest::appsLibrary(HWND window) {
     app.loadApps();
     if (app.findCategory("apps") || app.apps_looking_) return 15001; // Off by default: nothing is looked for.
 
-    // Its row stands under the DRM-free catalogue; switching it on finds the programs.
-    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(Category::library)); app.buildSettingsRows();
-    if (app.settings_rows_.size() < 3 || app.settings_rows_[2].source != GameSource::app || app.settings_rows_[2].checked) return 15002;
-    app.settings_state_.selected[app.settings_state_.category] = 2; app.settings_state_.options = true; app.settings_state_.editing = false;
+    // Off, its row waits in the "Więcej platform" fold; switching it on finds the programs.
+    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(Category::library)); app.platforms_all_ = false; app.buildSettingsRows();
+    const auto platform = [&] {
+        return std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const Row& row) { return row.id == Id::pc_platform && row.source == GameSource::app; });
+    };
+    if (platform() != app.settings_rows_.end() || rowOf(Id::platforms_more) == app.settings_rows_.end()) return 15027;
+    app.platforms_all_ = true; app.buildSettingsRows();
+    if (platform() == app.settings_rows_.end() || platform()->checked) return 15002;
+    app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(platform() - app.settings_rows_.begin());
+    app.settings_state_.options = true; app.settings_state_.editing = false;
     app.settingsActivate();
     if (!app.appsShown() || !pumpFor([&] { return app.apps_known_; })) return 15003;
     if (!listed("app:spotify") || !listed("app:discord") || !listed("app:steam") || listed("app:firefox")) return 15004;
@@ -105,7 +111,7 @@ int LauncherUiTest::appsLibrary(HWND window) {
     if (app.actionLabel(game) != L"Otwórz") return 15021;
     app.launchGame(game);
     app.openDetails(game);
-    if (app_launches.size() != 2 || app_launches[0].target != L"/Applications/Spotify.app" || app.pending_launch_ || app.screen_ == ScreenMode::details || !app.game_sessions_.empty()) return 15022;
+    if (app_launches.size() != 2 || std::filesystem::path(app_launches[0].target) != std::filesystem::path("/Applications/Spotify.app") || app.pending_launch_ || app.screen_ == ScreenMode::details || !app.game_sessions_.empty()) return 15022;
 
     // Usuń z biblioteki and Cofnij, for a found one and an added one.
     app.askRemoveFromLibrary(game);

@@ -147,6 +147,7 @@ set(LAUNCHME_CORE_SOURCES
     src/net/companion_lines.cpp
     src/net/companion_links.cpp
     src/net/discord_page.cpp
+    src/net/discord_presence.cpp
     src/net/web_address.cpp
     src/net/companion_memory.cpp
     src/net/companion_mind.cpp
@@ -608,6 +609,7 @@ if(BUILD_TESTING)
     set_tests_properties(companion_semantic_installed_package PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
     launchme_executable(companion_links_tests TEST companion_bounded_link_previews SOURCES tests/companion_links_tests.cpp)
     launchme_executable(discord_page_tests TEST discord_page_and_web_addresses SOURCES tests/discord_page_tests.cpp)
+    launchme_executable(discord_presence_tests TEST discord_game_status SOURCES tests/discord_presence_tests.cpp)
     launchme_executable(companion_feelings_tests TEST companion_named_feelings SOURCES tests/companion_feelings_tests.cpp)
     launchme_executable(companion_reply_style_tests TEST companion_reply_length_and_history SOURCES tests/companion_reply_style_tests.cpp)
     launchme_executable(ollama_tests TEST ollama_and_streams SOURCES tests/ollama_tests.cpp)

@@ -446,6 +446,7 @@ private:
     void fileBrowserHover(float x, float y);
     void fileBrowserPreview();
     void pollFileBrowserPreview();
+    void fileBrowserThumbnails(); // Images: small pictures for the rows in sight, read a few at a time.
     // Settings → "Inny…" colour (settings_color.cpp): live preview, saved by A/Save, dropped by B.
     void openColorEditor(const settings_ui::Row& row);
     void closeColorEditor(bool save);
@@ -482,6 +483,8 @@ private:
     // manual: every folder again, normal priority. Otherwise only changed folders, gently;
     // idle scans end at the first input.
     void startDrmScan(bool manual, bool idle = false);
+    void lookAtDrmFolders();
+    void drmFoldersSeen(std::vector<int64_t> stamp);
     void pollDrmFree();
     void drmSettingsRows();
     bool drmSettingsActivate(const settings_ui::Row& row);
@@ -522,7 +525,7 @@ private:
     void askForgetSearch();
     void forgetSearch(bool all);
     void openSettings();
-    // Ustawienia → Asystent (desktop: the companion card's "…" menu).
+    // Ustawienia → Integracje i AI (desktop: the companion card's "…" menu).
     void openCompanionSettings();
     void initializeStore();
     void initializePlugins();
@@ -823,6 +826,12 @@ private:
     // artwork browser, then the crop editor showing it close.
     void closeEditorsFor(const std::function<bool(const Game&)>& gone);
     void loadArtworkPage();
+    ArtworkBrowserJob artworkListJob() const;
+    void moreArtwork();                 // The source's next page under the pictures, when there is one.
+    void addArtworkPage(ArtworkBrowserMessage& message);
+    void loadRecentWallpapers();        // Tapeta → Ostatnie.
+    void useWallpaper(bool video, const std::filesystem::path& file, uint32_t id, const std::wstring& title);
+    void pruneWallpapers();             // The stored files no wallpaper, saved look or person uses any more.
     // Zmień grafikę: the art in use for the type in view (from memory, else the disk cache), shown first at once.
     bool artworkInUse(GridAsset& asset, std::vector<uint8_t>& bytes);
     void requestArtworkThumbnails();
@@ -1498,6 +1507,10 @@ private:
     void tourHover(float x, float y);
     void tickTour(float dt, bool& needs_paint);
     void tourView(TourView& view) const;
+    bool tourOffers(int step) const;       // Whether this home has what the step (tour::Step) is about.
+    int tourStep(int from, int by) const;  // The next one offered that way; `from` when there is none.
+    settings_ui::Rect tourTabs() const;
+    float tourPanel() const; // The width of the panel its step shows; 0 without one.
     bool tourCardAtBottom() const;
     int tourIcons() const;
     // Built-in Soundtrack Player (src/app/music_player*.cpp): YouTube streaming via yt-dlp + Steam OST.

@@ -56,7 +56,7 @@ void Renderer::drawSnitch() {
             quick_ring_->SetOpacity(focus);
             target_->DrawRoundedRectangle(ring, quick_ring_.Get(), 2.5f);
         } else {
-            brush(gray(0.93f, 0.85f * focus));
+            brush(focusFill(gray(0.93f, 0.85f * focus)));
             target_->DrawRoundedRectangle(ring, solid_.Get(), 2.5f);
         }
     }

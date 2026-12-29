@@ -1,4 +1,4 @@
-// Ustawienia → Asystent → Model AI with Ollama chosen: the models worth having on this computer, each
+// Ustawienia → Integracje i AI → Model AI with Ollama chosen: the models worth having on this computer, each
 // downloaded and chosen with one press, how much memory hers takes now, and what happens to it while a
 // game runs. A game gets the memory back before it starts: the model leaves it, nothing else does (her
 // conversations, notes, play history and play time live in files and never depended on it).

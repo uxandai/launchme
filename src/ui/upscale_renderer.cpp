@@ -40,10 +40,9 @@ ID2D1Bitmap* Renderer::sharpenedPicture(ID2D1Bitmap* image, float width, float h
     }
     auto& slot = sharpened_[0].source.Get() == image || (sharpened_[1].source.Get() != image && sharpened_[0].used <= sharpened_[1].used) ? sharpened_[0] : sharpened_[1];
     slot = {};
-    ComPtr<ID2D1BitmapRenderTarget> surface;
-    ComPtr<ID2D1DeviceContext> context;
-    if (FAILED(target_->CreateCompatibleRenderTarget(D2D1::SizeF(static_cast<float>(wanted.width), static_cast<float>(wanted.height)), wanted, surface.GetAddressOf())) ||
-        FAILED(surface.As(&context))) return nullptr;
+    gpu_bitmap::Surface surface;
+    if (FAILED(gpu_bitmap::surface(target_.Get(), wanted, surface))) return nullptr;
+    const auto& context = surface.context;
     if (!upscale_effect_) {
         ComPtr<ID2D1Factory> base;
         ComPtr<ID2D1Factory1> factory;
@@ -66,13 +65,14 @@ ID2D1Bitmap* Renderer::sharpenedPicture(ID2D1Bitmap* image, float width, float h
     c.opacity = 1;
     upscale_effect_->SetInput(0, image);
     upscale_effect_->SetValue(0, ++upscale_generation_);
-    context->SetDpi(96, 96); // One unit is one pixel, whatever the window's scale.
-    surface->BeginDraw();
-    surface->Clear(D2D1::ColorF(0, 0, 0, 0));
+    context->BeginDraw();
+    context->Clear(D2D1::ColorF(0, 0, 0, 0));
     context->DrawImage(upscale_effect_.Get(), D2D1::Point2F(0, 0), D2D1::RectF(0, 0, c.out_width, c.out_height), D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
-    const HRESULT drawn = surface->EndDraw();
+    const HRESULT drawn = context->EndDraw();
     upscale_effect_->SetInput(0, nullptr);
-    if (FAILED(drawn) || FAILED(surface->GetBitmap(slot.bitmap.GetAddressOf()))) { slot = {}; return nullptr; }
+    context->SetTarget(nullptr);
+    if (FAILED(drawn)) return nullptr;
+    slot.bitmap = surface.bitmap;
 #ifdef LAUNCHME_UI_TEST
     ++sharpened_for_test;
 #endif

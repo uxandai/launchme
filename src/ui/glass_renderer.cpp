@@ -83,7 +83,7 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
     const auto format = main_target_ ? main_target_->GetPixelFormat() : target_->GetPixelFormat();
     if (!frost_copy_ || frost_copy_->GetPixelSize().width != pixels.width || frost_copy_->GetPixelSize().height != pixels.height) {
         frost_copy_.Reset();
-        if (FAILED(target_->CreateBitmap(pixels, D2D1::BitmapProperties(format, 96, 96), frost_copy_.GetAddressOf()))) return false;
+        if (FAILED(gpu_bitmap::create(target_.Get(), pixels, D2D1::BitmapProperties(format, 96, 96), frost_copy_.GetAddressOf()))) return false;
     }
     const auto origin = D2D1::Point2U(0, 0);
     const auto source = D2D1::RectU(left, top, right, bottom);
@@ -91,7 +91,7 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
     if (main_target_) {
         if (!frost_foreground_ || frost_foreground_->GetPixelSize().width != pixels.width || frost_foreground_->GetPixelSize().height != pixels.height) {
             frost_foreground_.Reset();
-            if (FAILED(target_->CreateBitmap(pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), frost_foreground_.GetAddressOf()))) return false;
+            if (FAILED(gpu_bitmap::create(target_.Get(), pixels, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), frost_foreground_.GetAddressOf()))) return false;
         }
         if (FAILED(frost_foreground_->CopyFromRenderTarget(&origin, target_.Get(), &source))) return false;
     }
@@ -179,7 +179,7 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
         auto& slot = frost_bitmaps_[frost_next_++ % frost_bitmaps_.size()];
         slot.Reset();
         const auto format = main_target_ ? main_target_->GetPixelFormat() : target_->GetPixelFormat();
-        if (FAILED(target_->CreateBitmap(size, D2D1::BitmapProperties(format, 96, 96), slot.GetAddressOf()))) return false;
+        if (FAILED(gpu_bitmap::create(target_.Get(), size, D2D1::BitmapProperties(format, 96, 96), slot.GetAddressOf()))) return false;
         copy = slot.Get();
     }
     // No layer or clip may be pushed here (CopyFromRenderTarget refuses them).
@@ -192,7 +192,7 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
         // latter is rendered into the transparent transition surface.
         if (!frost_foreground_ || frost_foreground_->GetPixelSize().width != size.width || frost_foreground_->GetPixelSize().height != size.height) {
             frost_foreground_.Reset();
-            if (FAILED(target_->CreateBitmap(size, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), frost_foreground_.GetAddressOf()))) return false;
+            if (FAILED(gpu_bitmap::create(target_.Get(), size, D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96), frost_foreground_.GetAddressOf()))) return false;
         }
         if (FAILED(frost_foreground_->CopyFromRenderTarget(&origin, target_.Get(), &source))) return false;
         if (!frost_composite_ && FAILED(realizer_->CreateEffect(CLSID_D2D1Composite, frost_composite_.GetAddressOf()))) return false;

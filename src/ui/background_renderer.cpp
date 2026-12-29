@@ -470,7 +470,7 @@ void Renderer::drawBackgroundGrid(float art) {
         }
         ComPtr<ID2D1Bitmap> bitmap;
         const auto properties = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.0f, 96.0f);
-        if (FAILED(target_->CreateBitmap(D2D1::SizeU(cell, cell), pixels.data(), cell * 4, properties, bitmap.GetAddressOf())) ||
+        if (FAILED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(cell, cell), pixels.data(), cell * 4, properties, bitmap.GetAddressOf())) ||
             FAILED(target_->CreateBitmapBrush(bitmap.Get(), D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_WRAP, D2D1_EXTEND_MODE_WRAP,
                 D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR), grid_mask_.GetAddressOf()))) return;
     }

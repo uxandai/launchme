@@ -1,7 +1,8 @@
 #pragma once
 // The Blades home (AppSettings::HomeLayout::blades). Every category is a blade: the open one is the page, the ones
 // before it stand at its left as upright tabs with a bulging edge, the ones after it at its right. The home blade is in
-// the middle and has the recent games, the focused one unfolded into its picture, and the places' tiles under them. At its
+// the middle and has the recent games, the focused one unfolded into its picture, and the places' tiles under them, from
+// the same edge. What is on a page stands in its middle as one block; the space around it stays empty. At its
 // left are grids of games, or of consoles, stores and collections, whose tiles open a further blade; at its right pages of
 // tiles: friends, the player, the settings. Pure geometry, shared by the launcher
 // (src/app/hub.cpp), the renderer (hub_renderer.cpp) and the tests.
@@ -62,41 +63,66 @@ struct Layout {
     float left = 72, right = 72;  // Kept free at the sides for the blades.
     Kind kind = Kind::games_and_places;
     Art art = Art::posters;
-    float top = 128;
+    size_t count = 0; // Of the places' tiles (games_and_places, board) or of the cards (posters, tiles).
+    static constexpr float head = 128; // Under the title.
     static constexpr float gap = 18, foot = 92; // foot: the button hints.
     float room() const { return std::max(1.0f, width - left - right); }
     float bottom() const { return height - foot; }
+    // The page's block in the middle of what the title and the hints leave.
+    float top() const { return head + std::max(0.0f, (bottom() - 10 - head - blockHeight()) * (kind == Kind::games_and_places ? 0.42f : 0.5f)); }
+    float blockHeight() const {
+        if (kind == Kind::games_and_places) return rowHeight() + (count ? under + tilesHeight() : 0.0f);
+        if (kind == Kind::board) return tilesHeight();
+        return static_cast<float>(rows()) * rowStep() - (rowStep() - cellHeight()) + (kind == Kind::tiles ? name : 0.0f);
+    }
 
     // ---- The row of games ----
     float rowHeight() const {
-        if (art == Art::landscape) return std::clamp((bottom() - top) * 0.37f, 180.0f, 290.0f);
-        return std::clamp((bottom() - top) * 0.47f, 190.0f, 420.0f);
+        if (art == Art::landscape) return std::clamp((bottom() - head) * 0.36f, 180.0f, 280.0f);
+        return std::clamp((bottom() - head) * 0.45f, 190.0f, 400.0f);
     }
     float posterAspect() const { return art == Art::squares ? 1.0f : art == Art::landscape ? 16.0f / 9.0f : 2.0f / 3.0f; }
     float poster() const { return rowHeight() * posterAspect(); }
     float wide() const {
-        if (art == Art::landscape) return std::min(room() * 0.56f, std::max(poster() * 1.28f, rowHeight() * 2.1f));
-        return std::max(poster() * 1.15f, std::min(rowHeight() * 16.0f / 9.0f, room() * 0.62f));
+        if (art == Art::landscape) return std::min(room() * 0.5f, poster() * 1.12f);
+        return std::max(poster() * 1.15f, std::min(rowHeight() * 1.5f, room() * 0.5f));
     }
     // The focused card stands at the left; the ones before it have gone under the edge.
     void row(size_t index, size_t selected, float& x, float& y, float& size, float& aspect) const {
         const float step = poster() + gap;
         size = rowHeight();
-        y = top;
+        y = top();
         aspect = (index == selected ? wide() : poster()) / size;
         x = index <= selected ? left - static_cast<float>(selected - index) * step : left + wide() + gap + static_cast<float>(index - selected - 1) * step;
     }
-    // Narrower than the row and with more air: the tiles are not a second row of games.
+    // The tiles are all one size, never stretched to fill a row.
     static constexpr int place_rows = 2, board_columns = 4, board_rows = 3;
-    int placeColumns() const { return room() < 1250 ? 4 : 6; }
+    static constexpr float under = 40; // Between the games and the tiles.
+    int placeColumns() const {
+        if (kind == Kind::board) return board_columns;
+        const int most = room() < 1250 ? 5 : 6, tiles = static_cast<int>(count);
+        return tiles <= most ? most : (tiles + 1) / 2; // Two rows of about as many.
+    }
+    float tileWidth() const {
+        const float across = static_cast<float>(kind == Kind::board ? board_columns : room() < 1250 ? 5 : 6);
+        return std::min(kind == Kind::board ? 272.0f : 204.0f, (room() - gap * (across - 1)) / across);
+    }
+    int tileRows() const { return static_cast<int>((count + static_cast<size_t>(placeColumns()) - 1) / static_cast<size_t>(placeColumns())); }
+    float tileHeight() const {
+        const float free = kind == Kind::board ? bottom() - 10 - head : bottom() - 10 - head - rowHeight() - under, rows = static_cast<float>(std::max(1, tileRows()));
+        return std::min(tileWidth() * 0.68f, (free - gap * (rows - 1)) / rows);
+    }
+    float tilesHeight() const { return static_cast<float>(tileRows()) * (tileHeight() + gap) - gap; }
     places::Grid grid() const {
-        if (kind == Kind::board) return {{left, top, width - right, bottom() - 10}, board_columns, board_rows, gap};
-        const float inset = std::min(28.0f, room() * 0.02f), under = top + rowHeight() + 52;
-        return {{left + inset, under, width - right - inset, bottom() - 10}, placeColumns(), place_rows, 20, true};
+        const int across = placeColumns();
+        if (kind == Kind::games_and_places) return {left, top() + rowHeight() + under, tileWidth(), tileHeight(), gap, across};
+        const float block = static_cast<float>(std::min(across, static_cast<int>(count))) * (tileWidth() + gap) - gap;
+        return {left + (room() - block) * 0.5f, top(), tileWidth(), tileHeight(), gap, across};
     }
 
     // ---- The grids ----
     static constexpr float name = 34; // Under a tile: its name.
+    int rows() const { const auto across = static_cast<size_t>(columns()); return static_cast<int>((std::max<size_t>(count, 1) + across - 1) / across); }
     int columns() const {
         const float target = kind == Kind::tiles ? 178.0f : art == Art::landscape ? 340.0f : art == Art::squares ? 188.0f : 172.0f;
         return std::max(2, static_cast<int>((room() + gap) / (target + gap)));
@@ -109,15 +135,15 @@ struct Layout {
     }
     float rowStep() const { return cellHeight() + (kind == Kind::tiles ? name + 14 : gap + 4); }
     // The focused row in the middle, as far as the ends allow.
-    float scroll(size_t count, size_t selected) const {
-        const auto across = static_cast<size_t>(columns());
-        const float rows = static_cast<float>((count + across - 1) / across), at = static_cast<float>(selected / across), view = bottom() - top;
-        return std::clamp(at * rowStep() - (view - cellHeight()) * 0.5f, 0.0f, std::max(0.0f, rows * rowStep() - view));
+    float scroll(size_t selected) const {
+        const float at = static_cast<float>(selected / static_cast<size_t>(columns())), view = bottom() - head;
+        return std::clamp(at * rowStep() - (view - cellHeight()) * 0.5f, 0.0f, std::max(0.0f, static_cast<float>(rows()) * rowStep() - view));
     }
     void cell(size_t index, float scrolled, float& x, float& y, float& size, float& aspect) const {
         const auto across = static_cast<size_t>(columns());
-        x = left + static_cast<float>(index % across) * (cellWidth() + gap);
-        y = top + static_cast<float>(index / across) * rowStep() - scrolled;
+        const float row = static_cast<float>(std::min(across, std::max<size_t>(count, 1))) * (cellWidth() + gap) - gap; // One row that is not full: in the middle.
+        x = left + (room() - row) * 0.5f + static_cast<float>(index % across) * (cellWidth() + gap);
+        y = top() + static_cast<float>(index / across) * rowStep() - scrolled;
         size = cellHeight();
         aspect = cellWidth() / size;
     }

@@ -505,7 +505,7 @@ int main() {
         // square search results, no facts under the logo and no Flix icons by default; all survive a
         // round trip, junk keeps the defaults, "accent" means the interface accent.
         const AppSettings defaults;
-        if (defaults.button_rgb != 0xF5F5F5 || defaults.button_idle != AppSettings::ButtonIdle::gray ||
+        if (defaults.button_rgb != 0 || defaults.button_idle != AppSettings::ButtonIdle::gray ||
             defaults.tile_entrance != AppSettings::TileEntrance::grow || defaults.focus_gap != AppSettings::FocusGap::none || defaults.search_art != AppSettings::SearchArt::poster || defaults.search_look != AppSettings::SearchLook::list ||
             !defaults.shelves_hero_facts) return 110;
         auto looks = config;
@@ -515,6 +515,9 @@ int main() {
         const auto read = loadAppSettings(file);
         if (read.button_rgb != 0x0070D1 || read.button_idle != AppSettings::ButtonIdle::tinted || read.tile_entrance != AppSettings::TileEntrance::none ||
             read.focus_gap != AppSettings::FocusGap::inside || read.search_art != AppSettings::SearchArt::landscape || read.search_look != AppSettings::SearchLook::covers || !read.shelves_hero_facts) return 112;
+        looks.button_rgb = 0xF5F5F5; // Chosen: it stays. The one every settings file of 1.5.0 has does not.
+        if (!saveAppSettings(looks, file) || loadAppSettings(file).button_rgb != 0xF5F5F5 || parseAppSettings("button_color=#F5F5F5\n").button_rgb != 0 ||
+            parseAppSettings("button_color=#0070D1\n").button_rgb != 0x0070D1) return 122;
         looks.button_rgb = 0;
         if (!saveAppSettings(looks, file) || loadAppSettings(file).button_rgb != 0) return 113;
         // 0.5.8: Wydawcy and Developerzy each on its own (the old switch sets both), Najmniej gier (1, 2, 3 or

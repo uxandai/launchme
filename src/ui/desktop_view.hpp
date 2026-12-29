@@ -441,6 +441,7 @@ struct FilterChip {
 enum class PadTip { none, dualsense, steam };
 struct View {
     PadTip pad_tip = PadTip::none;
+    bool web_page = false; // Discord's page stands over the library (a window of its own): only its ground is drawn.
     const std::vector<Entry>* entries = nullptr;
     bool companies = false; // Firmy: the publishers' group holds both, and is named so.
     std::vector<Row> rows;

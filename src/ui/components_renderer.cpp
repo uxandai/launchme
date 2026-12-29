@@ -161,8 +161,8 @@ D2D1_COLOR_F Renderer::draw(const ui::Entry& entry) {
     const auto& r = entry.r;
     const float radius = desktop_style_ ? 8.0f : (r.bottom - r.top) * 0.5f, alpha = entry.alpha;
     if (entry.focused && !entry.plate && !desktop_style_) {
-        desktopFill(r, radius, gray(0.95f, alpha));
-        return gray(0.08f, alpha);
+        desktopFill(r, radius, focusFill(gray(0.95f, alpha)));
+        return focusInk(gray(0.08f, alpha));
     }
     if (entry.danger) desktopFill(r, radius, palette::danger(0.16f * alpha));
     else {
@@ -251,7 +251,9 @@ void Renderer::draw(const ui::IconTile& tile) {
     const auto& r = tile.r;
     desktopFill(r, tile.radius, gray(1, 0.055f));
     desktopStroke(r, tile.radius, gray(1, 0.11f));
-    desktopGlyph(tile.icon, (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, (r.right - r.left) * 0.46f, gray(0.88f, 0.9f));
+    const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f, size = (r.right - r.left) * 0.46f;
+    if (tile.glance) drawGlanceGlyph(cx, cy, size * 1.15f, gray(0.88f, 0.9f));
+    else desktopGlyph(tile.icon, cx, cy, size, gray(0.88f, 0.9f));
 }
 
 void Renderer::draw(const ui::Scrollbar& bar) {

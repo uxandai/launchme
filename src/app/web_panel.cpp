@@ -4,6 +4,7 @@
 // its own buttons (src/net/discord_page.hpp). Windows only.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
+#include "../platform/unix_time.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -46,6 +47,24 @@ bool Launcher::webOwns([[maybe_unused]] HWND window) const {
     return false;
 }
 
+bool Launcher::discordDocked() const { return web_.docked && discordInside() && profileDocked() && !profile_.open && !friends_open_; }
+
+void Launcher::followWindow() {
+#ifdef _WIN32
+    dockDiscord();
+#endif
+}
+
+void Launcher::discordUndock() {
+    if (!web_.docked) return;
+    web_.docked = false;
+    web_.quiet_at = GetTickCount64();
+#ifdef _WIN32
+    if (web_.discord) web_.discord->hide();
+#endif
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 std::vector<web_address::Bookmark> Launcher::webPages() const { return settings_.web_pages_own ? settings_.web_pages : web_address::suggested(); }
 
 #ifdef _WIN32
@@ -53,7 +72,8 @@ WebWindow::Options Launcher::webOptions(WebWindow::Kind kind) {
     WebWindow::Options options;
     options.kind = kind;
     options.light = renderer_.light();
-    options.windowed = desktop_mode_ && !gameOverlayOpen();
+    options.placement = !desktop_mode_ || gameOverlayOpen() ? WebWindow::Placement::whole :
+                        kind == WebWindow::Kind::discord ? WebWindow::Placement::docked : WebWindow::Placement::window;
     const auto accent = desktop_mode_ ? settings_.desktop_accent_rgb : settings_.ui_accent_rgb;
     options.accent = options.light && (accent & 0xffffff) == 0xeeeeee ? 0x17181b : accent;
     options.left = [this] { webLeft(); };
@@ -65,7 +85,7 @@ WebWindow::Options Launcher::webOptions(WebWindow::Kind kind) {
     if (kind == WebWindow::Kind::discord) {
         options.page = [this](const std::string& json) { discordRead(json); };
         options.notice = [this](const std::wstring& title, const std::wstring& body) {
-            showNotification(NotificationKind::launch, title, body, 0, {NoticeTarget::Action::history});
+            if (showNotification(NotificationKind::launch, title, body, 0, {NoticeTarget::Action::history})) notifications_.back().discord = Notification::Discord::message;
         };
         return options;
     }
@@ -81,6 +101,21 @@ WebWindow::Options Launcher::webOptions(WebWindow::Kind kind) {
 
 // Its links open in Launchme's browser in Tryb TV, where there is a pad and no other window.
 bool Launcher::discordShown() const { return web_.discord && web_.discord->shown(); }
+
+void Launcher::dockDiscord() {
+    if (!web_.docked || IsIconic(hwnd_)) return; // Minimized, it goes and comes back with its owner.
+    if (!discordDocked() || !web_.discord || !web_.discord->isOpen()) { discordUndock(); return; }
+    // What opens over the library stands above the page too: the page steps aside meanwhile.
+    if (!IsWindowVisible(hwnd_) || topModal() != Modal::none || desktop_menu_ || desktop_downloads_open_ || desktop_quick_.open || desktop_meta_.open || keyboard_.open || menu_open_ ||
+        gameOverlayOpen() || pending_launch_) { web_.discord->hide(); return; }
+    const auto dock = desktopDock();
+    const float scale = desktopScale(), edge = 8;
+    const float bottom = dock.bottom - (musicDesktopBarShown() ? desktop_ui::player_bar_height : 0.0f);
+    POINT corner{};
+    ClientToScreen(hwnd_, &corner);
+    const auto px = [&](float units) { return static_cast<LONG>(std::lround(units * scale)); };
+    web_.discord->dock(hwnd_, {corner.x + px(dock.left + edge), corner.y + px(dock.top), corner.x + px(dock.right - edge), corner.y + px(bottom - edge)});
+}
 
 void Launcher::webFront(WebWindow& window) {
     noteUserInput(); cancelEnterHold(); cancelTabHold();
@@ -144,15 +179,28 @@ void Launcher::openWebDiscord([[maybe_unused]] bool hidden) {
     window.testPage(web_.test_page);
 #endif
     if (!window.isOpen()) web_.page = {};
-    if (!window.open(hwnd_, discord_page::home, profileDirectory() / L"discord-web", webOptions(WebWindow::Kind::discord), hidden)) {
+    const auto options = webOptions(WebWindow::Kind::discord);
+    const bool docked = !hidden && options.placement == WebWindow::Placement::docked;
+    if (!window.open(hwnd_, discord_page::home, profileDirectory() / L"discord-web", options, hidden || docked)) {
         if (!hidden) showNotification(NotificationKind::error, tr(L"Nie można otworzyć Discorda"), L"WebView2");
         return;
+    }
+    if (docked) { // As Znajomi: a page beside the sidebar, whatever page stood there.
+        if (profile_.open) closeProfile();
+        if (friends_open_) closeFriends();
+        if (desktopSheet()) desktopLeavePage();
+        desktopCloseMenu();
+        web_.docked = true;
+        dockDiscord();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        if (!window.shown()) return;
     }
     if (!hidden) webFront(window);
 #endif
 }
 
 void Launcher::webLeft() {
+    web_.docked = false;
     web_.left_at = GetTickCount64();
     web_.quiet_at = web_.left_at;
     noteUserInput();
@@ -173,6 +221,7 @@ void Launcher::webClose() {
     web_.browser.reset();
 #endif
     web_.page = {};
+    web_.docked = false;
     web_.game.reset();
 }
 
@@ -181,7 +230,8 @@ bool Launcher::webPad([[maybe_unused]] const PadReading& state, [[maybe_unused]]
 #ifdef _WIN32
     const HWND front = overlay_backend_.foreground();
     for (auto* one : {web_.discord.get(), web_.browser.get()}) {
-        if (!one || !one->shown() || !one->owns(front)) continue;
+        // Docked, the launcher's own window in front is as good: the library under the page takes nothing.
+        if (!one || !one->shown() || (!one->owns(front) && !(front == hwnd_ && one == web_.discord.get() && discordDocked()))) continue;
         if (state.buttons || std::max({std::abs(static_cast<int>(state.x)), std::abs(static_cast<int>(state.y)), std::abs(static_cast<int>(state.rx)), std::abs(static_cast<int>(state.ry))}) > 6000)
             last_input_ = std::chrono::steady_clock::now(); // The pads are read at the full rate while the pointer moves.
         one->pad(state, now);
@@ -193,6 +243,7 @@ bool Launcher::webPad([[maybe_unused]] const PadReading& state, [[maybe_unused]]
 
 void Launcher::tickWeb() {
 #ifdef _WIN32
+    dockDiscord();
     if (!runtime_started_) return;
     const auto now = GetTickCount64();
     if (!discordInside()) {
@@ -210,6 +261,43 @@ void Launcher::tickWeb() {
 #endif
 }
 
+// What friends on Discord may see: the game started last, while it runs. Nothing for one that is hidden, excluded or
+// private, here or on Steam, also when it became so while it runs; an older game in play does not stand in for it.
+std::optional<discord_presence::Activity> Launcher::presenceActivity() const {
+    if (!settings_.discord_presence) return std::nullopt;
+    const std::pair<const std::string, GameSession>* latest = nullptr;
+    for (const auto& one : game_sessions_)
+        if (one.second.running() && !one.second.frozen() && (!latest || one.second.startedAt() > latest->second.startedAt())) latest = &one;
+    if (!latest) return std::nullopt;
+    Game game;
+    {
+        std::lock_guard lock(game_activity_jobs_->mutex);
+        const auto tracked = game_activity_jobs_->active.find(latest->first);
+        if (tracked == game_activity_jobs_->active.end()) return std::nullopt;
+        game = tracked->second.game;
+    }
+    if (game.name.empty() || game.visibility != GameVisibility::public_game || locallyHidden(game) || hiddenInSteam(game) || excludedGame(game) || privateInSteam(game)) return std::nullopt;
+    const uint64_t now = GetTickCount64(), since = latest->second.startedAt();
+    return discord_presence::Activity{text_encoding::utf8Lenient(game.name), static_cast<int64_t>(unix_time::now()) - static_cast<int64_t>((now > since ? now - since : 0) / 1000)};
+}
+
+void Launcher::tickPresence() {
+    if (!runtime_started_) return;
+    if (!settings_.discord_presence || web_.presence_application.empty()) { web_.presence.reset(); web_.presence_shown.reset(); return; }
+    const auto now = GetTickCount64();
+    if (now < web_.presence_next) return;
+    web_.presence_next = now + 1000;
+    auto activity = presenceActivity();
+    if (!web_.presence) {
+        if (!activity) return;
+        web_.presence = std::make_unique<discord_presence::Presence>(web_.presence_application);
+    }
+    // The start is worked out again on every look: a second's rounding is no news.
+    if (activity && web_.presence_shown && activity->game == web_.presence_shown->game && std::abs(activity->started - web_.presence_shown->started) <= 2) return;
+    web_.presence_shown = activity;
+    web_.presence->show(std::move(activity));
+}
+
 void Launcher::discordRead(const std::string& json) {
     auto next = discord_page::parse(json);
     if (!next) return;
@@ -217,13 +305,47 @@ void Launcher::discordRead(const std::string& json) {
     if (!next->friends) next->friends = std::move(web_.page.friends); // Its list is only on the page of friends.
     web_.page = std::move(*next);
 #ifdef _WIN32
-    if (rings && !(web_.discord && web_.discord->shown()))
-        showNotification(NotificationKind::launch, tr(L"Dzwoni: ") + *web_.page.caller, tr(L"Odbierzesz w panelu, w sekcji Discord."), 0, {NoticeTarget::Action::history});
+    if (rings && !(web_.discord && web_.discord->shown())) discordRings(*web_.page.caller);
 #endif
+    if (!web_.page.caller) std::erase_if(notifications_, [](const Notification& notice) { return notice.discord == Notification::Discord::call; }); // Answered elsewhere, or given up.
     if (friends_open_) {
         if (drawerPageOpen() && drawer_page_.page == Page::discord) drawerPageBuild();
         panelRepaint();
     }
+}
+
+void Launcher::discordRings(const std::wstring& caller) {
+    std::erase_if(notifications_, [](const Notification& notice) { return notice.discord == Notification::Discord::call; });
+    if (!showNotification(NotificationKind::launch, caller, tr(L"Dzwoni na Discordzie"), 0, {NoticeTarget::Action::history})) return; // Nie przeszkadzać.
+    auto notice = std::move(notifications_.back());
+    notifications_.pop_back();
+    notice.discord = Notification::Discord::call;
+    notifications_.push_front(std::move(notice)); // It rings now; the others wait.
+    if (windowWatched() || gameOverlayOpen()) return;
+    // The launcher is behind: a card over what is in front. The pad and the clicks stay the game's; its panel opens on the call.
+    AchievementToast card;
+    card.heading = tr(L"Dzwoni na Discordzie");
+    card.name = caller;
+    card.description = anyActiveSession() ? tr(L"Otwórz panel nad grą, aby odebrać.") : tr(L"Otwórz Launchme, aby odebrać.");
+    achievement_toasts_.push_front(std::move(card));
+    if (!toast_visible_) showNextAchievementToast();
+}
+
+bool Launcher::noticeOffers() const { return !notifications_.empty() && notifications_.front().discord != Notification::Discord::none; }
+
+bool Launcher::noticePress(int button) {
+    if (notifications_.empty() || button < 0 || button >= notifications_.front().buttons()) return false;
+    const auto kind = notifications_.front().discord;
+    if (kind == Notification::Discord::none) return undoLast();
+    notifications_.pop_front();
+    if (kind == Notification::Discord::message) openWebDiscord();
+    else {
+        Row row;
+        row.id = button == 0 ? Id::discord_answer : Id::discord_decline;
+        discordAccept(row);
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
 }
 
 // One line for its widget: the call, else what waits to be read.
@@ -276,7 +398,7 @@ void Launcher::discordRows(std::vector<Row>& rows) {
     if (page.caller) {
         auto& row = add(Id::note, Kind::note, {}, tr(L"Dzwoni: ") + *page.caller);
         row.compact = true;
-        tools({{Id::discord_answer, 0xE717, tr(L"Odbierz")}, {Id::discord_decline, 0xE711, tr(L"Odrzuć")}});
+        tools({{Id::discord_answer, 0xE717, tr(L"Przyjmij")}, {Id::discord_decline, 0xE711, tr(L"Odrzuć")}});
     }
     if (page.voice) {
         auto& row = add(Id::note, Kind::note, {}, page.voice->channel.empty() ? std::wstring(tr(L"W rozmowie")) : tr(L"W rozmowie: ") + page.voice->channel);
@@ -364,6 +486,12 @@ void Launcher::discordSettingsRows(const std::function<void(settings_ui::Row)>& 
                  tr(L"Powiadomienia i połączenia od razu. Zajmuje kilkaset MB pamięci."), {}, settings_.discord_web_start});
         }
     }
+    if (!web_.presence_application.empty()) {
+        settings_ui::Row status{SettingId::discord_presence, Control::toggle, tr(L"Status gry w Discordzie"),
+             tr(L"Znajomi widzą, w co grasz, gdy program Discord jest włączony. Gry ukryte i prywatne nie są wysyłane, ale Discord może wykryć je sam."), {}, settings_.discord_presence};
+        status.lines = 3;
+        add(std::move(status));
+    }
     // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).
     settings_ui::Row program{SettingId::discord_program, Control::action, tr(L"Discord w Widżetach"),
          settings_.discord_program.empty() ? std::wstring(tr(L"Domyślny Discord lub inny klient (np. Vesktop, Legcord)."))
@@ -399,6 +527,7 @@ bool Launcher::webSetting(const settings_ui::Row& row) {
         if (!settings_.discord_web && drawer_page_.page == Page::discord) closeDrawerPage();
         break;
     case SettingId::discord_web_start: settings_.discord_web_start = !settings_.discord_web_start; break;
+    case SettingId::discord_presence: settings_.discord_presence = !settings_.discord_presence; break;
     case SettingId::discord_web_open: openWebDiscord(); return true;
     case SettingId::web_open: openWebBrowser(); return true;
     case SettingId::web_tile: {

@@ -12,8 +12,8 @@ inline constexpr std::array<ArtworkKind, 7> kinds{ArtworkKind::cover, ArtworkKin
                                                    ArtworkKind::poster, ArtworkKind::landscape, ArtworkKind::disc, ArtworkKind::scan};
 inline constexpr std::array<const wchar_t*, 7> names{trKey(L"Kwadrat"), trKey(L"Tło"), trKey(L"Logo"),
                                                       trKey(L"Plakat"), trKey(L"Kafel poziomy"), trKey(L"Płyta"), trKey(L"Skan")};
-// The wallpaper picker (Interfejs → Tapeta) in the same screen: pictures, then videos.
-inline constexpr std::array<const wchar_t*, 2> wallpaper_names{trKey(L"Zdjęcia"), trKey(L"Animowane")};
+// The wallpaper picker (Interfejs → Tapeta) in the same screen: pictures, videos, then the ones chosen lately.
+inline constexpr std::array<const wchar_t*, 3> wallpaper_names{trKey(L"Zdjęcia"), trKey(L"Animowane"), trKey(L"Ostatnie")};
 // The startup video picker (Interfejs → Start → Wideo startowe): SteamDeckRepo + local collection.
 inline constexpr std::array<const wchar_t*, 4> boot_video_names{trKey(L"Popularne"), trKey(L"Na czasie"),
                                                                 trKey(L"Krótkie"), trKey(L"Pobrane")};
@@ -29,11 +29,14 @@ struct State {
     size_t selected = 0;
     float scroll = 0;
     bool gallery = false, loading = false, applying = false, more = false;
+    // The gallery goes on by itself: the source's next page is added under the pictures as the focus or the scroll nears them.
+    bool loading_more = false;
+    int last_page = 0;
     uint32_t applied_id = 0;
     std::wstring status;
     GridSource source;
     std::vector<GridAsset> assets;
-    std::unordered_set<uint32_t> requested;
+    std::unordered_set<uint32_t> requested, missing; // Thumbnails asked for; those that no source had.
     std::wstring query;
     bool search_focus = false, query_selected = false, results_mode = false;
     // SteamGridDB matched no game by the title: its search ran once by itself (the games it finds are listed).
@@ -60,10 +63,8 @@ struct State {
     bool wallpaper = false;
     bool boot_video = false;
     bool picker() const { return wallpaper || boot_video; }
-    // The page arrows under "Z dysku…" with the pad/keyboard focus: -1 the previous page, 1 the next; 0 none.
-    int page_focus = 0;
     // The rail has the focus on one of its buttons rather than on a type.
-    bool railButton() const { return local_focus || back_focus || page_focus != 0; }
+    bool railButton() const { return local_focus || back_focus; }
     // Neither the gallery nor the search row (field, "Kadruj" or "Źródło") has the focus: the rail has it.
     bool railFocus() const { return !gallery && !search_focus && !provider_focus && !crop_focus; }
     bool emulated() const { return game.kind == GameKind::nonsteam && game.platform != L"PC"; }
@@ -75,11 +76,12 @@ struct State {
     const wchar_t* railName(int index) const {
         if (!tile_key.empty()) return names[static_cast<size_t>(artwork_ui::category(tile_kind))];
         return boot_video ? boot_video_names[static_cast<size_t>(std::clamp(index, 0, 3))] :
-               wallpaper ? wallpaper_names[static_cast<size_t>(std::clamp(index, 0, 1))] :
+               wallpaper ? wallpaper_names[static_cast<size_t>(std::clamp(index, 0, 2))] :
                            names[static_cast<size_t>(std::clamp(index, 0, static_cast<int>(names.size()) - 1))];
     }
     ArtworkKind kind() const { return !tile_key.empty() ? tile_kind : picker() ? ArtworkKind::hero : kinds[static_cast<size_t>(std::clamp(category, 0, static_cast<int>(kinds.size()) - 1))]; }
-    bool videoWallpapers() const { return (wallpaper && category == 1) || boot_video; }
+    bool recentWallpapers() const { return wallpaper && category == 2; }
+    bool videoWallpapers() const { return (wallpaper && category != 0) || boot_video; } // Tiles that can play.
     // The types the player has set an artwork for (a filled dot on the list and on the "Z dysku" board, else an empty one).
     std::array<bool, 7> custom{};
     bool hasLocal() const { return std::find(choices.begin(), choices.end(), ArtworkProvider::local) != choices.end(); }
@@ -195,12 +197,14 @@ struct Layout {
     settings_ui::Rect localButton() const { return railButton(0); }
     // Back: the small glass circle with a dot at the top left, as on Szczegóły, Osiągnięcia and Kadr
     // (game_details_layout.hpp); its hit rectangle is the circle.
-    settings_ui::Rect backButton() const { return {56, 40, 100, 84}; }
-    settings_ui::Rect pageButton(bool next) const {
-        const float center = (56 + base().railRight() - 22) * 0.5f, y = localButton().bottom + 24;
-        return next ? settings_ui::Rect{center + 30, y, base().railRight() - 22, y + 48} :
-                      settings_ui::Rect{56, y, center - 30, y + 48};
+    settings_ui::Rect backButton() const { return {56, 82, 100, 126}; } // On the heading's line, as in Ustawienia.
+    // Whether the gallery's end is near: `selected` in its last two rows, or that end within a row of the screen.
+    bool nearEnd(size_t selected, size_t count, float scroll) const {
+        const size_t per = static_cast<size_t>(columns());
+        return !count || selected / per + 2 >= (count + per - 1) / per || cell(count - 1, scroll).top < bottom() + step();
     }
+    // The rows a page key moves by.
+    int pageRows() const { return std::max(1, static_cast<int>((bottom() - top) / step())); }
     // Panel: a board of the seven types as small illustrations (4 x 2), then "Wskaż plik…".
     static constexpr int board_columns = 4;
     static constexpr float tile_h = 150, tile_gap = 14;

@@ -462,7 +462,7 @@ void Renderer::setVideoFrame(const uint8_t* bgra, uint32_t width, uint32_t heigh
     }
     const bool first = !video_bitmap_;
     video_bitmap_.Reset();
-    target_->CreateBitmap(D2D1::SizeU(width, height), bgra, width * 4,
+    gpu_bitmap::create(target_.Get(), D2D1::SizeU(width, height), bgra, width * 4,
         D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), video_bitmap_.GetAddressOf());
     if (first) video_started_ = std::chrono::steady_clock::now();
 }

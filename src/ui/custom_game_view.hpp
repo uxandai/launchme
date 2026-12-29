@@ -143,19 +143,21 @@ struct ExtraRow {
 };
 // What the saves' rows do, as buttons of one card (State::saves_title, saves_status).
 inline bool savesRow(ExtraRow::Kind kind) { return kind <= ExtraRow::Kind::aurelia_cloud; }
-// Pliki i dodatki: its cards stand in two columns under headings. A card's place counts through all sections; the saves'
-// one card (`wide`) is as wide as the page.
-struct Section { const wchar_t* title; int count; bool wide = false; };
-struct Place { int line = 0, column = 0, headings = 0; }; // Lines and headings above it (its own heading too).
+// A section's heading, in rows; the empty band over it sets the group apart (the first one on a page has none).
+inline constexpr float heading_high = 0.55f, group_gap = 0.45f;
+// Pliki i dodatki: a card per row under headings. A card's place counts through all sections; the saves' rows are one card.
+struct Section { const wchar_t* title; int count; };
+// The top of card `index`, in rows; `headed`: the first of its section, right under the heading.
+struct Place { float top = 0; bool headed = false; };
 inline Place placeOf(const std::vector<Section>& sections, int index) {
-    Place at;
-    for (const auto& section : sections) {
-        ++at.headings;
-        if (index < section.count) { at.line += index / 2; at.column = index % 2; return at; }
-        index -= section.count;
-        at.line += (section.count + 1) / 2;
+    float top = 0;
+    for (size_t i = 0; i < sections.size(); ++i) {
+        top += heading_high + (i ? group_gap : 0.0f);
+        if (index < sections[i].count) return {top + static_cast<float>(index), index == 0};
+        index -= sections[i].count;
+        top += static_cast<float>(sections[i].count);
     }
-    return at;
+    return {top, false};
 }
 // One mod's row on the Mody tab, as the launcher describes it.
 enum class ModGroup { none, recommended, graphics, scaling, emulator };
@@ -202,8 +204,8 @@ struct ChangeRow {
 };
 // The scrolling column's lines: headings and rows, by where each stands. Both windows, each with its own heights.
 struct FlowLine { bool heading = false; int row = 0; float top = 0, bottom = 0; };
-struct FlowSizes { float row, gap, heading; };
-inline constexpr FlowSizes tv_flow{58, 8, 36}, desktop_flow{50, 6, 32};
+struct FlowSizes { float row, gap, heading, group; }; // group: the empty band over a heading that is not the first.
+inline constexpr FlowSizes tv_flow{58, 8, 36, 26}, desktop_flow{50, 6, 32, 20};
 inline constexpr float desktop_page = 486; // The desktop window's pages with a column: their height, and of it the column's own part.
 // An option under the launch tab's fields, a row each: a choice opens a list of its values (Left/Right step
 // it), a switch flips. emulator: an emulated game's own emulator (Launcher's game_emulator.cpp);
@@ -272,15 +274,14 @@ inline wchar_t fieldIcon(int index) {
     }
 }
 // Uruchamianie and "Dla zaawansowanych" of a game that is there already: their things from the top, in rows of one height (1).
-// The launch options stand in one card with the ready ones, the frame limit wants a higher row, the shorter options and
-// the links stand two in a row. Both windows draw this list, each in its own units.
+// The launch options stand in one card with the ready ones, the frame limit wants a higher row, the rest is a row each.
+// Both windows draw this list, each in its own units.
 struct PageLine {
     enum class Kind { field, heading, option, link } kind = Kind::field;
     int index = 0;             // The field, the option (State::options), the link; a heading: 0 the picture's, 1 the links'.
-    float top = 0, high = 1;
-    int column = -1;           // -1: the whole width; 0, 1: its halves.
+    float top = 0, high = 1;   // A heading: with the band over it, its text at the bottom.
 };
-inline constexpr float chips_high = 1.85f, limit_high = 1.5f, heading_high = 0.55f;
+inline constexpr float chips_high = 1.85f, limit_high = 1.5f;
 
 // The page an option stands on (every kind has one: tests/custom_games_ui_cases.hpp goes through them).
 inline Tab pageOf(Option::Kind kind) {
@@ -321,6 +322,7 @@ struct State {
     bool selected = false;       // Ctrl+A: the next edit replaces the whole field.
     bool field_editing = false;  // TV mode: Enter enters edit mode (solid thick border, caret, typing); arrows navigate otherwise.
     bool fieldEditable() const { const int index = custom_game_ui::field(focus); return index >= 0 && index != platform_field; }
+    std::wstring twice; // Adding: a file the library has already, said once; the next save adds it all the same.
     bool confirm_remove = false; // "Usuń z biblioteki" pressed once; the second press removes.
     std::wstring error;
     // A user-added game: the ID a new game is saved under (so Zidentyfikuj grę can key it before
@@ -439,7 +441,7 @@ struct State {
         std::vector<FlowLine> lines;
         float top = 0;
         const auto add = [&](const std::wstring& heading, int row) {
-            if (!heading.empty()) { lines.push_back({true, row, top, top + sizes.heading}); top += sizes.heading; }
+            if (!heading.empty()) { if (!lines.empty()) top += sizes.group; lines.push_back({true, row, top, top + sizes.heading}); top += sizes.heading; }
             lines.push_back({false, row, top, top + sizes.row});
             top += sizes.row + sizes.gap;
         };
@@ -538,10 +540,10 @@ struct State {
     std::vector<Section> sections(Tab page) const {
         std::vector<Section> result;
         if (!extras(page)) return result;
-        const auto add = [&](const wchar_t* title, int count, bool wide = false) { if (count) result.push_back({title, count, wide}); };
+        const auto add = [&](const wchar_t* title, int count) { if (count) result.push_back({title, count}); };
         const int saves = savesCount();
         add(tr(L"Pliki na dysku"), optionCount(page));
-        add(tr(L"Zapisy"), saves ? 1 : 0, true); // One card, its rows are the buttons there.
+        add(tr(L"Zapisy"), saves ? 1 : 0); // One card, its rows are the buttons there.
         add(tr(L"Skróty"), extraCount(page) - saves);
         add(tr(L"Karta NFC"), nfcCount(page));
         return result;
@@ -551,12 +553,27 @@ struct State {
         for (const auto& row : extra_rows) saves += savesRow(row.kind);
         return saves;
     }
-    // Its lines, and its headings as halves of a line.
-    float sectionLines() const { return sectionLines(tab); }
+    // Its cards and headings, in rows.
     float sectionLines(Tab page) const {
-        float lines = 0;
-        for (const auto& section : sections(page)) lines += 0.5f + static_cast<float>((section.count + 1) / 2);
-        return lines;
+        const auto list = sections(page);
+        int cards = 0;
+        for (const auto& section : list) cards += section.count;
+        return placeOf(list, cards).top;
+    }
+    // The page's own column (Uruchamianie, Dla zaawansowanych, Pliki i dodatki), in rows; 0 on the others.
+    float pageUnits() const { return pageUnits(tab); }
+    float pageUnits(Tab page) const { return lined(page) ? lineUnits(pageLines(page)) : extras(page) ? sectionLines(page) : 0.0f; }
+    // Where the focus stands in it, in rows, with the heading right over it; nothing of it: bottom 0.
+    struct Span { float top = 0, bottom = 0; };
+    Span focusSpan() const;
+    // The desktop window's: its rows are `desktop_line` high, and what does not fit its page scrolls.
+    static constexpr float desktop_line = 58;
+    float desktopPageOver() const { return std::max(0.0f, pageUnits() * desktop_line - 8 - desktop_page); }
+    float desktopPageShowing() const {
+        const auto span = focusSpan();
+        if (span.bottom <= 0) return std::clamp(flow_scroll, 0.0f, desktopPageOver());
+        const float top = span.top * desktop_line, low = std::min(top, std::max(0.0f, span.bottom * desktop_line - desktop_page));
+        return std::min(desktopPageOver(), std::clamp(flow_scroll, low, top));
     }
     static Item tabItemOf(Tab which) {
         switch (which) {
@@ -604,26 +621,19 @@ struct State {
         if (!lined(page)) return lines;
         using Line = PageLine::Kind;
         float top = 0;
-        bool half = false; // The last one took the left half: the next one fits beside it.
-        const auto wide = [&](Line kind, int index, float high) { half = false; lines.push_back({kind, index, top, high, -1}); top += high; };
-        const auto close = [&] { if (half) { lines.back().column = -1; half = false; } }; // Alone in its row: the whole width.
-        const auto pair = [&](Line kind, int index) {
-            if (half) { lines.push_back({kind, index, top - 1, 1, 1}); half = false; return; }
-            lines.push_back({kind, index, top, 1, 0}); top += 1; half = true;
-        };
+        const auto wide = [&](Line kind, int index, float high) { lines.push_back({kind, index, top, high}); top += high; };
+        const auto heading = [&](int index) { wide(Line::heading, index, heading_high + (lines.empty() ? 0.0f : group_gap)); };
         for (int index = 0; index < field_count; ++index) if (shows(index, page)) wide(Line::field, index, index == arguments_field && chipsShown(page) ? chips_high : 1);
         const int picture = pictureFrom(page);
         int place = 0;
         for (int index = 0; index < static_cast<int>(options.size()); ++index) {
             if (!optionOn(index, page)) continue;
-            if (place++ == picture) { close(); wide(Line::heading, 0, heading_high); }
-            if (options[static_cast<size_t>(index)].kind == Option::Kind::fps_limit) { close(); wide(Line::option, index, limit_high); }
-            else pair(Line::option, index);
+            if (place++ == picture) heading(0);
+            wide(Line::option, index, options[static_cast<size_t>(index)].kind == Option::Kind::fps_limit ? limit_high : 1.0f);
         }
-        close();
         if (const int count = static_cast<int>(links(page).size())) {
-            if (picture >= 0) wide(Line::heading, 1, heading_high);
-            for (int index = 0; index < count; ++index) if (count % 2 && !index) wide(Line::link, index, 1); else pair(Line::link, index);
+            if (picture >= 0) heading(1);
+            for (int index = 0; index < count; ++index) wide(Line::link, index, 1);
         }
         return lines;
     }
@@ -780,6 +790,30 @@ inline int row(Item item) {
     default: return buttons_row;
     }
 }
+inline State::Span State::focusSpan() const {
+    if (lined()) {
+        using Line = PageLine::Kind;
+        const int at = focus == Item::chip ? static_cast<int>(arguments_field) : row(focus);
+        const bool choice = focus == Item::option || focus == Item::option_more || focus == Item::limit_ring;
+        if (at >= field_count && !choice && focus != Item::page_link) return {};
+        const auto kind = focus == Item::page_link ? Line::link : choice ? Line::option : Line::field;
+        const int index = kind == Line::link ? link : kind == Line::option ? option : at;
+        const auto lines = pageLines();
+        for (size_t i = 0; i < lines.size(); ++i)
+            if (lines[i].kind == kind && lines[i].index == index)
+                return {i && lines[i - 1].kind == Line::heading ? lines[i - 1].top + lines[i - 1].high - heading_high : lines[i].top, lines[i].top + lines[i].high};
+        return {};
+    }
+    if (!extras()) return {};
+    int place = 0;
+    const int saves = savesCount(), cards = extraCount() - saves + (saves ? 1 : 0);
+    if (focus == Item::option) { for (int index = 0; index < option; ++index) place += optionOn(index); }
+    else if (focus == Item::extra_row) place = optionCount() + (extra_row < saves ? 0 : extra_row - saves + (saves ? 1 : 0));
+    else if (focus == Item::nfc_bind || focus == Item::nfc_unbind || focus == Item::nfc_suspend) place = optionCount() + cards + (focus == Item::nfc_suspend);
+    else return {};
+    const auto at = placeOf(sections(), place);
+    return {at.top - (at.headed ? heading_high : 0.0f), at.top + 1};
+}
 inline bool browseRow(int index) { return index == file_field || index == directory_field || index == wine_field || scriptField(index) || index == music_query_field; }
 // The button beside a row's field.
 inline Item browseItem(int index) {
@@ -824,7 +858,7 @@ inline settings_ui::Rect artSlotRect(int which, float left, float top, float wid
 
 // Tryb TV's panel: a band with the game's picture, its cover, title and what starts it, the four tabs in it, the page
 // under them, the buttons at the bottom. Most pages are a card per row over the width; Gra is a grid of captioned
-// cards, Media the pictures over two links, Pliki i dodatki cards in two columns. A new game has a plain heading, two
+// cards, Media the pictures over two links. A new game has a plain heading, two
 // tabs and its poster on the right. The desktop window draws itself; its keys walk this same layout (spots).
 struct Layout {
     float width, height;
@@ -856,6 +890,7 @@ struct Layout {
     bool changes_any = false, changes_paste = false;
     std::vector<FlowLine> flow_lines;
     std::vector<size_t> flow_indices; // Row to line, skipping the optional group headings.
+    float page_units = 0;        // State::pageUnits(): those pages and Pliki i dodatki.
     std::vector<PageLine> lines; // State::pageLines(): Uruchamianie, "Dla zaawansowanych".
     int saves = 0;               // State::savesCount(): the buttons of the saves' card.
     float flow_scroll = 0;
@@ -879,8 +914,7 @@ struct Layout {
         if (s.general(page)) return grid_rows + 1;
         if (s.artwork(page)) return picture_rows;
         if (s.mods(page) || s.variables(page) || s.changes(page)) return flow_rows;
-        if (s.lined(page)) return std::min(flow_rows, static_cast<int>(std::ceil(units)));
-        if (s.extras(page)) return static_cast<int>(s.sectionLines(page) + 0.5f);
+        if (s.lined(page) || s.extras(page)) return std::min(flow_rows, static_cast<int>(std::ceil(units)));
         if (s.music(page)) return 2 + music_results;
         int count = s.pills(page) ? 1 : 0;
         for (int index = 0; index < field_count; ++index) count += s.shows(index, page);
@@ -935,20 +969,19 @@ struct Layout {
         for (const auto& option : state.options) layout.more.push_back(option.more);
         if (state.dropdown.open) layout.dropdown = state.dropdown;
         layout.limit_row = state.limitRow();
-        const float units = State::lineUnits(layout.lines);
+        const float units = layout.page_units = state.pageUnits();
         const int own = rowsOf(state, state.tab, units);
         layout.rows = own;
         std::array<Tab, max_tabs> all{};
         for (int i = 0, count = state.pages(all); i < count; ++i) {
             const auto page = all[static_cast<size_t>(i)];
             if (page == state.tab) continue;
-            const float other_units = state.lined(page) ? State::lineUnits(state.pageLines(page)) : 0;
-            layout.rows = std::max(layout.rows, rowsOf(state, page, other_units));
+            layout.rows = std::max(layout.rows, rowsOf(state, page, state.pageUnits(page)));
         }
         const float room = height - 20 - hints_space - layout.bodyOffset() - bottom_space;
         if (layout.rows > 0) layout.step = std::clamp((room + row_gap) / static_cast<float>(layout.rows), 50.0f, 76.0f);
         layout.page_step = own > 0 ? std::clamp((layout.bodyHeight() + row_gap) / static_cast<float>(own), layout.step, 76.0f) : layout.step;
-        if (layout.flows()) layout.page_step = 72; // Its column takes what is left.
+        if (layout.flows()) layout.page_step = layout.page_units > 0 ? 78.0f : 72.0f; // Its column takes what is left.
 
         for (int i = 0; i < layout.tab_count; ++i) // By its name, in any language.
             layout.tab_widths[static_cast<size_t>(i)] = std::clamp(84.0f + 10.4f * static_cast<float>(tabLabel(state, layout.tab_order[static_cast<size_t>(i)]).size()), 124.0f, 290.0f);
@@ -956,19 +989,20 @@ struct Layout {
         return layout;
     }
     // The column between the page's fixed rows and the buttons; what is out of it is neither drawn nor clicked.
-    bool flows() const { return !lines.empty() || variables || mods || changes; }
+    bool flows() const { return page_units > 0 || variables || mods || changes; }
     bool scrolls(Item item) const {
+        if (extras) return item == Item::option || item == Item::extra_row || item == Item::nfc_bind || item == Item::nfc_unbind || item == Item::nfc_suspend;
         if (lines.empty()) return item == Item::var_card || item == Item::change_undo || modItem(item);
         return row(item) < field_count || item == Item::option || item == Item::option_more || item == Item::page_link;
     }
     settings_ui::Rect flowView() const {
-        const float top = !lines.empty() ? bodyTop() : card(variables ? 2 : 1).top + (mods && mod_warning ? 44.0f : 0.0f);
+        const float top = page_units > 0 ? bodyTop() : card(variables ? 2 : 1).top + (mods && mod_warning ? 44.0f : 0.0f);
         return {bodyLeft(), top, rowsRight(), panel().bottom - bottom_space};
     }
     float flowOver() const { // How far it reaches past its view.
-        if (lines.empty() && flow_lines.empty()) return 0;
+        if (page_units <= 0 && flow_lines.empty()) return 0;
         const auto view = flowView();
-        const float content = lines.empty() ? flow_lines.back().bottom : State::lineUnits(lines) * page_step - 8;
+        const float content = page_units <= 0 ? flow_lines.back().bottom : page_units * page_step - 8;
         return std::max(0.0f, content - (view.bottom - view.top));
     }
     settings_ui::Rect flowLine(const FlowLine& line) const {
@@ -1024,30 +1058,17 @@ struct Layout {
         return {};
     }
     settings_ui::Rect lineRect(const PageLine& line) const {
-        const float left = bodyLeft(), right = rowsRight(), top = bodyTop() + line.top * page_step - (flat ? 0.0f : flow_scroll), middle = (left + right) * 0.5f;
+        const float left = bodyLeft(), right = rowsRight(), top = bodyTop() + line.top * page_step - (flat ? 0.0f : flow_scroll);
         const float low = top + line.high * page_step - (line.kind == PageLine::Kind::heading ? 2.0f : 8.0f);
-        return {line.column == 1 ? middle + 4 : left, top, line.column == 0 ? middle - 4 : right, low};
+        return {left, line.kind == PageLine::Kind::heading ? low - heading_high * page_step : top, right, low};
     }
     // Reveal the whole card, including a field's chips or an option's secondary button.
     float pageShowing(const State& state) const {
-        if (lines.empty() || !scrolls(state.focus)) return flow_scroll;
-        using Kind = PageLine::Kind;
-        const auto kind = state.focus == Item::page_link ? Kind::link : row(state.focus) < field_count ? Kind::field : Kind::option;
-        const int index = kind == Kind::link ? state.link : kind == Kind::field ? row(state.focus) : state.option;
+        const auto span = state.focusSpan();
+        if (page_units <= 0 || span.bottom <= 0) return flow_scroll;
         const auto view = flowView();
-        for (size_t i = 0; i < lines.size(); ++i) {
-            const auto& line = lines[i];
-            if (line.kind != kind || line.index != index) continue;
-            const float bottom = (line.top + line.high) * page_step;
-            float top = line.top * page_step;
-            if (i && lines[i - 1].kind == Kind::heading) top = lines[i - 1].top * page_step;
-            const float low = std::min(top, std::max(0.0f, bottom - (view.bottom - view.top)));
-            return std::min(flowOver(), std::clamp(flow_scroll, low, top));
-        }
-        return flow_scroll;
-    }
-    bool halved(int index) const { // An option in half a row: its control is narrower.
-        return std::any_of(lines.begin(), lines.end(), [&](const auto& line) { return line.kind == PageLine::Kind::option && line.index == index && line.column >= 0; });
+        const float top = span.top * page_step, low = std::min(top, std::max(0.0f, span.bottom * page_step - (view.bottom - view.top)));
+        return std::min(flowOver(), std::clamp(flow_scroll, low, top));
     }
     settings_ui::Rect bandBox() const { const auto p = panel(); return {p.left, p.top, p.right, p.top + band_height}; }
     settings_ui::Rect headerCover() const { // 2:3 in the band.
@@ -1060,22 +1081,16 @@ struct Layout {
         const float top = bodyTop() + static_cast<float>(index) * page_step;
         return {bodyLeft(), top, rowsRight(), top + rowHeight()};
     }
-    // Card `index` of Pliki i dodatki: two columns, left to right, section by section.
-    settings_ui::Rect half(int index) const {
-        const auto place = placeOf(section_list, index);
-        auto r = card(place.line);
-        const float w = (r.right - r.left - 14) * 0.5f, down = static_cast<float>(place.headings) * page_step * 0.5f;
-        r.top += down; r.bottom += down;
-        if (section_list[static_cast<size_t>(place.headings - 1)].wide) return r;
-        r.left += static_cast<float>(place.column) * (w + 14);
-        r.right = r.left + w;
-        return r;
+    // Card `index` of Pliki i dodatki, section by section.
+    settings_ui::Rect extraCard(int index) const {
+        const float top = bodyTop() + placeOf(section_list, index).top * page_step - (flat ? 0.0f : flow_scroll);
+        return {bodyLeft(), top, rowsRight(), top + page_step - 8};
     }
     settings_ui::Rect sectionHeading(int index) const {
         int first = 0;
         for (int i = 0; i < index; ++i) first += section_list[static_cast<size_t>(i)].count;
-        const auto r = half(first);
-        return {bodyLeft(), r.top - page_step * 0.5f, rowsRight(), r.top - row_gap * 0.5f};
+        const float bottom = extraCard(first).top - 2;
+        return {bodyLeft(), bottom - heading_high * page_step + 2, rowsRight(), bottom};
     }
     // Gra's grid: `rows` of six from `row`; column 0 the left part, 1 the right one, 2 and 3 its halves.
     settings_ui::Rect cell(int column, int row, int rows_high = 1) const {
@@ -1148,11 +1163,11 @@ struct Layout {
         if (at == options.end()) return {};
         const int place = static_cast<int>(at - options.begin());
         if (general) return cell(1, 4 + place);
-        if (extras) return half(place);
+        if (extras) return extraCard(place);
         return lines.empty() ? card(slot(field_count) + place) : lineRect(PageLine::Kind::option, index);
     }
     settings_ui::Rect optionMore(int index) const { return control(option(index), 0, more_width); }
-    settings_ui::Rect optionValue(int index) const { return control(option(index), 0, general ? 280.0f : halved(index) ? 230.0f : value_width); }
+    settings_ui::Rect optionValue(int index) const { return control(option(index), 0, general ? 280.0f : value_width); }
     // The frame limit's circles in its row, and the panel under it that sets one's own value: a step back, the number, a step on.
     settings_ui::Rect ring(int which) const {
         const auto row = option(limit_row);
@@ -1253,20 +1268,20 @@ struct Layout {
     // Pliki i dodatki: the game's folder and file, its extra_rows (saves, shortcuts), then the NFC cards.
     int extraPlace() const { return static_cast<int>(options.size()); }
     int extraCards() const { return extra_count - saves + (saves ? 1 : 0); } // The saves' rows are one card.
-    settings_ui::Rect extraRow(int index) const { return half(extraPlace() + (index < saves ? 0 : index - saves + (saves ? 1 : 0))); }
+    settings_ui::Rect extraRow(int index) const { return extraCard(extraPlace() + (index < saves ? 0 : index - saves + (saves ? 1 : 0))); }
     settings_ui::Rect extraAction(int index) const { // The saves' buttons from the left: a copy, back from it, all of them, the cloud.
         if (index >= saves) return control(extraRow(index), 0, button_width);
         return control(extraRow(index), static_cast<float>(saves - 1 - index) * (saves_button + gap), saves_button);
     }
     int extraAt(float x, float y) const {
-        if (!extras) return -1;
+        if (!extras || !flowView().contains(x, y)) return -1;
         for (int row = 0; row < extra_count; ++row) if ((row < saves ? extraAction(row) : extraRow(row)).contains(x, y)) return row;
         return -1;
     }
-    settings_ui::Rect nfcCardRow() const { return half(extraPlace() + extraCards()); }
+    settings_ui::Rect nfcCardRow() const { return extraCard(extraPlace() + extraCards()); }
     settings_ui::Rect nfcBindButton() const { return control(nfcCardRow(), 0, button_width - 20); }
     settings_ui::Rect nfcUnbindButton() const { return control(nfcCardRow(), button_width - 20 + gap, remove_width - 14); }
-    settings_ui::Rect nfcSuspendRow() const { return half(extraPlace() + extraCards() + 1); }
+    settings_ui::Rect nfcSuspendRow() const { return extraCard(extraPlace() + extraCards() + 1); }
     // Muzyka: the game's track (Odsłuchaj, Usuń), the search with "Szukaj", then a card per result (Użyj).
     settings_ui::Rect musicCurrentRow() const { return card(0); }
     settings_ui::Rect musicPlay() const { return control(card(0), music_forget ? button_width + gap : 0.0f, button_width); }

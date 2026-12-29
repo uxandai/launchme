@@ -1,4 +1,4 @@
-// Included after LauncherUiTest: Ustawienia → Asystent without her downloaded files (src/app/companion_assets.cpp).
+// Included after LauncherUiTest: Ustawienia → Integracje i AI without her downloaded files (src/app/companion_assets.cpp).
 // Her switch is locked and the row under it offers "Pobierz wymagane pliki"; the download shows a bar (Tryb TV
 // and the desktop window), then she can be switched on; a newer pack on the release turns the row into
 // "Zaktualizuj pliki asystentki" naming what changed. The release is a local folder: nothing reaches GitHub.

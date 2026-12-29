@@ -14,6 +14,7 @@
 #include "crt_view.hpp"
 #include "crt_filter.hpp"
 #include "upscale_filter.hpp"
+#include "gpu_bitmap.hpp"
 #include "view_context.hpp"
 #include "controller_art.hpp"
 #include "text_layout_cache.hpp"
@@ -221,6 +222,7 @@ public:
     // Behind a game (src/app/memory.cpp): Direct2D's caches and the driver's temporary allocations go
     // back; the bitmaps stay (the low memory mode releases those too, releaseGraphics).
     void trimGraphics();
+    void trimIdle(); // Nobody has touched it for a while: what the last screens left on the graphics card goes, once.
     // Game videos straight on the GPU (game_video.cpp, Windows): the window's Direct3D 11 device
     // (null without the swap chain target, or with LAUNCHME_VIDEO_GPU=0), a BGRA texture of this size
     // the next frame is drawn into, and that frame shown once it is there. Linux copies frames
@@ -378,8 +380,13 @@ public:
     // The same badge as `from` has (the Guide overlay's renderer gets the controller photos of the main one).
     void shareBadge(const Renderer& from, const std::wstring& key);
     void resetArtworkThumbnails(size_t count);
+    void growArtworkThumbnails(size_t count); // A further page: the pictures there stay.
+    void releaseArtworkThumbnail(size_t index);
     // The file picker's image preview (src/ui/file_browser_renderer.cpp); empty bytes clear it.
     void setFileBrowserPreview(std::vector<uint8_t> bytes);
+    void resetFileThumbnails(size_t count);
+    void setFileThumbnail(size_t index, std::vector<uint8_t> bytes);
+    void keepFileThumbnails(size_t first, size_t last, std::vector<bool>& asked); // The others are let go, to be asked for again.
     // Dodaj / Edytuj grę: its poster still decoding (the launcher paints until it shows).
     bool customPosterPending() const {
         if (custom_poster_.loaded() && !custom_poster_.bitmap) return true;
@@ -417,7 +424,11 @@ public:
     void paint(const std::vector<GameCard>& cards, size_t selected, bool scanning,
                float elapsed, float detail, const ViewContext& context);
     Viewport viewport() const { return viewport_; }
-    bool undoHit(float x, float y) const { return x >= notification_undo_.left && x < notification_undo_.right && y >= notification_undo_.top && y < notification_undo_.bottom; } // The toast's "Cofnij".
+    int noticeHit(float x, float y) const { // The toast's button there; -1 none.
+        for (size_t i = 0; i < notification_buttons_.size(); ++i)
+            if (const auto& r = notification_buttons_[i]; x >= r.left && x < r.right && y >= r.top && y < r.bottom) return static_cast<int>(i);
+        return -1;
+    }
     // The achievements row of the last painted details screen (empty without one), for hit tests.
     settings_ui::Rect detailsAchievements() const { return details_achievements_; }
     settings_ui::Rect detailsComparison() const { return details_comparison_; }
@@ -526,6 +537,7 @@ public:
     int backgroundGridCellForTest() const { return grid_mask_ ? grid_mask_cell_ : 0; }
     bool glowPulseForTest() const { return glow_pulse_; }
     bool glowTraceForTest() const { return glow_trace_; }
+    bool fileThumbnailForTest(size_t index) const { return index < file_thumbs_.size() && file_thumbs_[index].loaded(); }
     bool fileBrowserPreviewForTest() const { return file_browser_preview_.loaded(); }
     bool flat_boxes_for_test = false; // Draw game boxes through the fallback even when perspective works.
     bool glance_frosted_for_test = false;

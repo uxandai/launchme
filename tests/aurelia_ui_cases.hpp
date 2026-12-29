@@ -253,16 +253,16 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         if (wall.choices.back() != ArtworkProvider::workshop) return 27004;
         wall.query = L"Moon";
         app.chooseArtworkProvider(static_cast<int>(wall.choices.size()) - 1);
-        if (!wait([&] { return !wall.loading; }) || wall.assets.size() != 1 ||
-            wall.assets.front().workshop_id != 12345678901234567ULL || !wall.more) return 27005;
+        // One wallpaper does not fill the view, so the next page comes at once; it answers with the same cursor: the end.
+        if (!wait([&] { return !wall.loading && !wall.loading_more && !wall.more; }) || wall.assets.size() != 1 ||
+            wall.assets.front().workshop_id != 12345678901234567ULL || fake->count(C::workshop_browse) != 2 || fake->last(C::workshop_browse).workshop_cursor != L"next") return 27005;
         const auto calls = fake->count(C::workshop_subscribe);
         wall.gallery = true;
         app.artworkAccept();
         if (!app.whats_new_.open || fake->count(C::workshop_subscribe) != calls) return 27006;
         app.closeWhatsNew();
         app.artworkPage(1);
-        if (!wait([&] { return !wall.loading; }) || fake->last(C::workshop_browse).workshop_cursor != L"next" ||
-            wall.more || fake->count(C::workshop_subscribe) != calls) return 27007;
+        if (wall.loading_more || fake->count(C::workshop_browse) != 2 || fake->count(C::workshop_subscribe) != calls) return 27007;
         app.closeArtworkBrowser();
     }
     { // Not in Details' "…" any more: Opcje uruchamiania holds the choice.

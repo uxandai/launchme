@@ -21,6 +21,21 @@ void Renderer::setFileBrowserPreview(std::vector<uint8_t> bytes) {
     }
 }
 
+void Renderer::resetFileThumbnails(size_t count) { file_thumbs_.clear(); file_thumbs_.resize(count); }
+void Renderer::setFileThumbnail(size_t index, std::vector<uint8_t> bytes) {
+    if (index >= file_thumbs_.size() || bytes.empty()) return;
+    auto& slot = file_thumbs_[index];
+    slot = {};
+    slot.hero = true;
+    slot.short_edge = 128;
+    slot.pixels = std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
+    createBitmap(slot);
+}
+void Renderer::keepFileThumbnails(size_t first, size_t last, std::vector<bool>& asked) {
+    for (size_t i = 0; i < std::min(file_thumbs_.size(), asked.size()); ++i)
+        if ((i < first || i >= last) && file_thumbs_[i].loaded()) { file_thumbs_[i] = {}; asked[i] = false; }
+}
+
 // Stroked like the other glyphs of the launcher: 1.8 px lines centred on (cx, cy), ~24 px wide.
 void Renderer::drawFileGlyph(file_browser::Kind kind, float cx, float cy, D2D1_COLOR_F ink) {
     using file_browser::Kind;
@@ -167,10 +182,16 @@ void Renderer::drawFileBrowser() {
         const bool selected = i == ui.selected;
         draw(ui::Entry{.r = r, .current = selected, .focused = selected && ui.focus == Focus::list, .plate = true, .hover = ui.hover == i ? 1.0f : 0.0f});
         const float shade = entry.hidden ? 0.55f : 0.93f;
-        drawFileGlyph(entry.kind, r.left + 36, y, entry.kind == Kind::up ? gray(0.75f) : entry.kind == Kind::file ? gray(shade * 0.85f) : gray(shade));
-        const float detail_width = entry.detail.empty() ? 0.0f : std::min(300.0f, (r.right - r.left) * 0.34f);
+        // Pictures: the picture itself in a small frame, its kind's icon until it is read.
+        const bool pictures = ui.request.images && entry.kind == Kind::file;
+        const float text_left = r.left + (ui.request.images ? 102.0f : 66.0f), glyph_x = r.left + (ui.request.images ? 51.0f : 36.0f);
+        const bool thumb = pictures && static_cast<size_t>(i) < file_thumbs_.size() && file_thumbs_[static_cast<size_t>(i)].bitmap;
+        if (thumb) fillImage(file_thumbs_[static_cast<size_t>(i)], D2D1::RectF(r.left + 14, r.top + 8, r.left + 88, r.bottom - 8), 6, entry.hidden ? 0.6f : 1.0f);
+        else if (pictures) drawPlaceGlyph(Icon::pictures, glyph_x, y, gray(shade * 0.6f));
+        else drawFileGlyph(entry.kind, glyph_x, y, entry.kind == Kind::up ? gray(0.75f) : entry.kind == Kind::file ? gray(shade * 0.85f) : gray(shade));
+        const float detail_width = entry.detail.empty() ? 0.0f : std::min(300.0f, (r.right - r.left) * 0.4f);
         const float name_right = r.right - 24 - (detail_width > 0 ? detail_width + 16 : 0) - (entry.kind == Kind::file ? 0 : 24);
-        textLine(entry.name, r.left + 66, y, name_right - r.left - 66, category_font_.Get(), gray(entry.kind == Kind::up ? 0.80f : shade));
+        textLine(entry.name, text_left, y, name_right - text_left, category_font_.Get(), gray(entry.kind == Kind::up ? 0.80f : shade));
         if (detail_width > 0)
             textLine(entry.detail, r.right - 24 - (entry.kind == Kind::file ? 0 : 24) - detail_width, y, detail_width, body, gray(0.52f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         if (entry.kind == Kind::folder || entry.kind == Kind::drive) chevron(r.right - 26, y, gray(selected ? 0.85f : 0.55f));
@@ -191,6 +212,7 @@ void Renderer::drawFileBrowser() {
         if (image.bitmap) fillImage(image, D2D1::RectF(box.left + 16, box.top + 16, box.right - 16, box.bottom - 16), 8, 1, false, nullptr, true);
         else if (!image.loaded())
             textLine(tr(L"Brak podglądu"), box.left + 16, middle(box), box.right - box.left - 32, body, gray(0.42f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (!ui.preview_line.empty()) textLine(ui.preview_line, box.left + 4, box.bottom + 24, box.right - box.left - 8, body, gray(0.62f));
     }
 
     // Buttons along the bottom, matching the app's TV pills (menu_font_ + fadingLine).
@@ -204,6 +226,7 @@ void Renderer::drawFileBrowser() {
         switch (buttons[i]) {
         case Button::choose_folder: label = tr(L"Wybierz ten folder"); break;
         case Button::file_type: label = ui.all_files ? std::wstring(tr(L"Wszystkie pliki")) : ui.request.filter_label; break;
+        case Button::sort: label = std::wstring(tr(L"Sortuj: ")) + (ui.sort == Sort::name ? tr(L"nazwa") : ui.sort == Sort::newest ? tr(L"najnowsze") : tr(L"największe")); break;
         case Button::hidden: label = ui.show_hidden ? tr(L"Ukryj ukryte pliki") : tr(L"Pokaż ukryte pliki"); break;
         case Button::system_dialog: label = tr(L"Okno systemowe…"); break;
         }

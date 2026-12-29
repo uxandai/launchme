@@ -3,6 +3,8 @@
 // drawing: src/ui/file_browser_renderer.cpp. The Windows dialog stays one button away.
 #include "launcher.hpp"
 #include "../i18n/size_text.hpp"
+#include "../artwork/image_codec.hpp"
+#include "../artwork/wallpaper_sources.hpp"
 #include "../library/steam.hpp"
 #include "../library/storage.hpp"
 #include "../library/xdg_paths.hpp"
@@ -37,6 +39,28 @@ bool imageFile(const std::filesystem::path& path) {
     std::transform(extension.begin(), extension.end(), extension.begin(), ::towlower);
     return extension == L".png" || extension == L".jpg" || extension == L".jpeg" || extension == L".webp";
 }
+
+std::wstring dateText(uint64_t ticks) {
+    const FILETIME utc{static_cast<DWORD>(ticks), static_cast<DWORD>(ticks >> 32)};
+    FILETIME local{}; SYSTEMTIME day{}; wchar_t text[64]{};
+    if (!ticks || !FileTimeToLocalFileTime(&utc, &local) || !FileTimeToSystemTime(&local, &day) ||
+        !GetDateFormatEx(i18n::localeName(), DATE_SHORTDATE, &day, nullptr, text, static_cast<int>(std::size(text)), nullptr)) return {};
+    return text;
+}
+
+struct Preview { std::vector<uint8_t> bytes; uint32_t width = 0, height = 0; };
+Preview readPreview(const std::filesystem::path& file) {
+    Preview result;
+    std::ifstream input(file, std::ios::binary | std::ios::ate);
+    const auto size = input ? static_cast<std::streamoff>(input.tellg()) : -1;
+    // Same cap as "Z dysku…" applies; larger files show no preview (they still can be picked).
+    if (size <= 0 || size > 20 * 1024 * 1024) return result;
+    result.bytes.resize(static_cast<size_t>(size));
+    input.seekg(0);
+    if (!input.read(reinterpret_cast<char*>(result.bytes.data()), size)) { result.bytes.clear(); return result; }
+    if (const auto info = image_codec::probe(result.bytes)) { result.width = info->width; result.height = info->height; }
+    return result;
+}
 } // namespace
 
 void Launcher::openFileBrowser(Request request, std::function<void(const std::filesystem::path&)> done) {
@@ -64,9 +88,10 @@ void Launcher::openFileBrowser(Request request, std::function<void(const std::fi
     }
     auto& ui = file_browser_;
     const bool show_hidden = ui.show_hidden; // Kept for the session, like Explorer's view setting.
+    const auto sort = ui.sort;
     ui = {};
     ui.open = true;
-    ui.show_hidden = show_hidden;
+    ui.show_hidden = show_hidden; ui.sort = sort;
     ui.request = std::move(request);
     file_browser_done_ = std::move(done);
     cancelEnterHold();
@@ -88,6 +113,8 @@ void Launcher::closeFileBrowser() {
     file_browser_done_ = nullptr;
     file_browser_preview_at_ = 0; file_browser_preview_path_.clear();
     renderer_.setFileBrowserPreview({});
+    renderer_.resetFileThumbnails(0);
+    ++file_browser_generation_;
     // The release of the click that closed it must not reach the screen beneath.
     mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();
     audio_.navigate();
@@ -183,14 +210,22 @@ void Launcher::fileBrowserOpenFolder(const std::filesystem::path& folder_in, con
                 if (!ui.accepts(entry.path)) continue;
                 entry.kind = Kind::file;
                 entry.detail = size_text::of(item.size);
+                if (const auto day = dateText(item.modified); !day.empty()) entry.detail += L" · " + day;
             }
             entry.name = item.name;
             entry.size = item.size; entry.modified = item.modified; entry.hidden = item.hidden;
             ui.entries.push_back(std::move(entry));
         }
+        if (ui.sort != Sort::name) std::stable_sort(ui.entries.begin(), ui.entries.end(), [&](const Entry& a, const Entry& b) {
+            if (a.kind != Kind::file || b.kind != Kind::file) return a.kind != Kind::file && b.kind == Kind::file;
+            return ui.sort == Sort::newest ? a.modified > b.modified : a.size > b.size;
+        });
         if (listing.ok && ui.entries.size() == 1)
             ui.error = ui.folderMode() ? tr(L"Brak podfolderów.") : tr(L"Brak pasujących plików.");
     }
+    renderer_.resetFileThumbnails(ui.request.images ? ui.entries.size() : 0);
+    file_browser_thumbs_.assign(ui.request.images ? ui.entries.size() : 0, false);
+    ++file_browser_generation_;
     int index = !folder.empty() && ui.entries.size() > 1 ? 1 : 0; // Past "Folder nadrzędny".
     if (!select.empty())
         for (int i = 0; i < static_cast<int>(ui.entries.size()); ++i)
@@ -319,8 +354,11 @@ void Launcher::fileBrowserButton(Button button) {
         fileBrowserPick(ui.folder);
         return;
     case Button::file_type:
+    case Button::sort:
     case Button::hidden: {
-        if (button == Button::file_type) ui.all_files = !ui.all_files; else ui.show_hidden = !ui.show_hidden;
+        if (button == Button::file_type) ui.all_files = !ui.all_files;
+        else if (button == Button::sort) ui.sort = ui.sort == Sort::largest ? Sort::name : static_cast<Sort>(static_cast<int>(ui.sort) + 1);
+        else ui.show_hidden = !ui.show_hidden;
         const auto* entry = ui.current();
         const auto keep = entry && entry->kind != Kind::up ? entry->path : std::filesystem::path{};
         const float scroll = ui.scroll;
@@ -485,7 +523,7 @@ void Launcher::fileBrowserHover(float x, float y) {
 
 // Images: the highlighted image is read a moment after the highlight settles.
 void Launcher::fileBrowserPreview() {
-    const auto& ui = file_browser_;
+    auto& ui = file_browser_;
     if (!ui.request.images) return;
     const auto* entry = ui.current();
     const auto path = entry && entry->kind == Kind::file && imageFile(entry->path) ? entry->path : std::filesystem::path{};
@@ -495,23 +533,55 @@ void Launcher::fileBrowserPreview() {
         return;
     }
     if (samePath(path, file_browser_preview_path_)) return;
-    file_browser_preview_path_ = path;
+    file_browser_preview_path_ = path; ui.preview_line.clear();
     file_browser_preview_at_ = GetTickCount64() + 140;
 }
 
 void Launcher::pollFileBrowserPreview() {
+    if (file_browser_.open && file_browser_.request.images) fileBrowserThumbnails();
     if (!file_browser_preview_at_ || GetTickCount64() < file_browser_preview_at_) return;
     file_browser_preview_at_ = 0;
     if (!file_browser_.open) return;
-    std::vector<uint8_t> bytes;
-    std::ifstream input(file_browser_preview_path_, std::ios::binary | std::ios::ate);
-    const auto size = input ? static_cast<std::streamoff>(input.tellg()) : -1;
-    // Same cap as "Z dysku…" applies; larger files show no preview (they still can be picked).
-    if (size > 0 && size <= 20 * 1024 * 1024) {
-        bytes.resize(static_cast<size_t>(size));
-        input.seekg(0);
-        if (!input.read(reinterpret_cast<char*>(bytes.data()), size)) bytes.clear();
+    const auto show = [path = file_browser_preview_path_](Launcher& app, Preview preview) {
+        auto& ui = app.file_browser_;
+        if (!ui.open || !samePath(path, app.file_browser_preview_path_)) return; // The highlight went on.
+        const auto* entry = ui.current();
+        ui.preview_line = preview.width ? std::to_wstring(preview.width) + L" × " + std::to_wstring(preview.height) : std::wstring{};
+        if (entry && !entry->detail.empty()) ui.preview_line += (ui.preview_line.empty() ? L"" : L" · ") + entry->detail;
+        app.renderer_.setFileBrowserPreview(std::move(preview.bytes));
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
+    };
+    if (!runtime_started_) { show(*this, readPreview(file_browser_preview_path_)); return; } // UI tests.
+    work_.start([show, post = uiPost(), path = file_browser_preview_path_] { // A slow disk or a share must not hold the list.
+        post([show, preview = readPreview(path)](Launcher& app) mutable { show(app, std::move(preview)); });
+    });
+}
+
+void Launcher::fileBrowserThumbnails() {
+    constexpr size_t at_once = 6;
+    auto& ui = file_browser_;
+    if (file_browser_thumbs_busy_ || file_browser_thumbs_.size() != ui.entries.size()) return;
+    const auto view = renderer_.viewport();
+    const Layout layout{view.width, view.height, true};
+    const int first = std::max(0, static_cast<int>(ui.scroll / Layout::row_step)), last = std::min(static_cast<int>(ui.entries.size()), first + layout.visibleRows() + 2);
+    renderer_.keepFileThumbnails(static_cast<size_t>(std::max(0, first - 40)), static_cast<size_t>(last + 40), file_browser_thumbs_); // A long folder's far ones are let go.
+    std::vector<std::pair<size_t, std::filesystem::path>> wanted;
+    for (int i = first; i < last && wanted.size() < at_once; ++i) {
+        const auto& entry = ui.entries[static_cast<size_t>(i)];
+        if (entry.kind != Kind::file || file_browser_thumbs_[static_cast<size_t>(i)] || !imageFile(entry.path)) continue;
+        file_browser_thumbs_[static_cast<size_t>(i)] = true;
+        wanted.emplace_back(static_cast<size_t>(i), entry.path);
     }
-    renderer_.setFileBrowserPreview(std::move(bytes));
-    InvalidateRect(hwnd_, nullptr, FALSE);
+    if (wanted.empty()) return;
+    const auto show = [generation = file_browser_generation_](Launcher& app, size_t index, std::vector<uint8_t> bytes) {
+        if (generation != app.file_browser_generation_ || !app.file_browser_.open) return;
+        app.renderer_.setFileThumbnail(index, std::move(bytes));
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
+    };
+    if (!runtime_started_) { for (const auto& [index, path] : wanted) show(*this, index, wallpaper_sources::fileThumbnail(path)); return; } // UI tests.
+    file_browser_thumbs_busy_ = work_.start([show, wanted = std::move(wanted), post = uiPost()] {
+        for (const auto& [index, path] : wanted)
+            post([show, index, bytes = wallpaper_sources::fileThumbnail(path)](Launcher& app) mutable { show(app, index, std::move(bytes)); });
+        post([](Launcher& app) { app.file_browser_thumbs_busy_ = false; });
+    });
 }

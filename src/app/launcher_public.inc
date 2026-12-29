@@ -17,7 +17,7 @@
     void onMetadata(std::unique_ptr<MetadataMessage> message);
     void rebuildUninstalledSteamGames(const std::unordered_map<uint32_t, std::wstring>& cached_names = {});
     void onStore(std::unique_ptr<StoreMessage> message);
-    void loadWorkshopWallpapers();
+    void loadWorkshopWallpapers(int page = 0); // A page after the first is added to the gallery.
     void subscribeWallpaper(const GridAsset& asset);
     void onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message);
     void onPcLibrary(std::unique_ptr<PcLibraryMessage> message);
@@ -282,6 +282,8 @@
     // The TV home without games (src/ui/empty_library.hpp): its reason, its buttons and their focus.
     empty_library::Reason emptyLibraryReason() const;
     bool undoLast();
+    bool noticeOffers() const;     // Discord's toast (a call, a message) is shown, with its buttons.
+    bool noticePress(int button);  // The toast's button; false: it has no such button.
     bool emptyHomeActive() const;
     empty_library::Layout emptyHomeLayout() const;
     void emptyHomeMove(int amount);
@@ -627,6 +629,8 @@
     void signInBack();
     void signInKey(WPARAM key, bool repeated);
     void signInPadKey(int key);
+    void signInPress();        // A pad's A: the person, the key or "Zasilanie" with the focus.
+    bool signInPower() const;  // Whether that is offered.
     void signInClick(float x, float y);
     int signInHit(float x, float y) const;
     void signInHover(float x, float y);
@@ -1267,7 +1271,8 @@
     void desktopMaximizeHover(bool hover);
     void desktopMaximizePress(bool down);
     void windowPlacementChanged();
-    void windowActivated(bool active);
+    void windowActivated(bool active, HWND other = nullptr); // other: the window the focus goes to or comes from.
+    void followWindow(); // The window moved or was sized: a page docked in it (Discord) goes along.
     void minimumWindowSize(MINMAXINFO& info) const;
     void dropFiles(HDROP drop);
     // Keys, the pointer and the wheel while the desktop library is shown; false: not handled.

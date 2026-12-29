@@ -45,7 +45,7 @@ bool Renderer::editorSceneReady(const ViewContext& context) {
 
 void Renderer::captureEditorScene() {
     const auto properties = D2D1::BitmapProperties(target_->GetPixelFormat(), 96, 96);
-    if (SUCCEEDED(target_->CreateBitmap(target_->GetPixelSize(), properties, editor_scene_.GetAddressOf())) &&
+    if (SUCCEEDED(gpu_bitmap::create(target_.Get(), target_->GetPixelSize(), properties, editor_scene_.GetAddressOf())) &&
         FAILED(editor_scene_->CopyFromRenderTarget(nullptr, target_.Get(), nullptr))) editor_scene_.Reset();
 }
 
@@ -305,7 +305,7 @@ void Renderer::drawCustomGameEditor() {
         const auto view = layout.flowView();
         draw(ui::Scrollbar{.x = view.right + 18, .top = view.top, .bottom = view.bottom, .offset = layout.flow_scroll, .range = layout.flowOver(), .page = view.bottom - view.top});
     };
-    if (!layout.lines.empty()) flowBegin();
+    if (layout.page_units > 0) flowBegin();
     if (layout.pills) {
         // A new game: what to point at, a file, a folder, or an installer (.exe / .msi).
         button(layout.pill(0), tr(L"Wskaż plik"));
@@ -455,7 +455,7 @@ void Renderer::drawCustomGameEditor() {
             textGroup(option.label, able ? option.value : option.blocked, left, y, room, title_font, gray(able ? 0.95f : 0.50f), body, gray(0.55f), able ? 1 : 2);
             continue;
         }
-        const bool lined = ui.lined(), halved = layout.halved(index);
+        const bool lined = ui.lined();
         if (lined) rowIcon(r, optionIcon(option.kind), 0.94f);
         if (option.choice()) {
             const auto value = layout.optionValue(index);
@@ -471,7 +471,7 @@ void Renderer::drawCustomGameEditor() {
                 right = more.left - 18;
             }
             if (option.kind == Option::Kind::lossless_get) { desktopGlyph(0xE8A7, right - 14, y, 19, gray(0.80f)); right -= 44; } // Opens its page.
-            else { toggle(right, y, option.on, !halved); right -= halved ? 66.0f : 66.0f + 148 + 12; }
+            else { toggle(right, y, option.on, true); right -= 66.0f + 148 + 12; }
         }
         const float left = r.left + (lined ? layout.labelInset() : 24.0f);
         const auto dot = option.label.find(L" · "); // Whose it is, under it.
@@ -480,13 +480,13 @@ void Renderer::drawCustomGameEditor() {
     }
 
     const auto sectionLine = [&](Rect r, const std::wstring& title) { // A section: its name.
-        textLine(title, r.left + 4, middle(r), r.right - r.left, body, gray(0.72f));
+        textLine(title, r.left + 4, middle(r), r.right - r.left, menu_font_.Get(), gray(0.80f));
     };
     for (const auto& line : layout.lines)
         if (line.kind == PageLine::Kind::heading) sectionLine(layout.lineRect(line), line.index ? tr(L"Więcej") : tr(L"Obraz i wydajność"));
     if (!layout.lines.empty()) flowEnd();
 
-    const auto flowHeading = [&](Rect r, const std::wstring& text) { textLine(text, r.left + 4, middle(r), r.right - r.left - 8, body, gray(0.66f)); };
+    const auto flowHeading = [&](Rect r, const std::wstring& text) { textLine(text, r.left + 4, middle(r), r.right - r.left - 8, menu_font_.Get(), gray(0.80f)); };
     const auto flowSeen = [&](Rect r) { const auto view = layout.flowView(); return r.bottom > view.top && r.top < view.bottom; };
     const auto disc = [&](Rect r, wchar_t icon, float ink, bool on) {
         const Rect box{r.left + 12, middle(r) - 20, r.left + 52, middle(r) + 20};
@@ -774,6 +774,7 @@ void Renderer::drawCustomGameEditor() {
                           suspend_right - 66 - 12 - suspend.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
             }
         }
+        flowEnd();
     }
 
     if (ui.posterVisible()) {

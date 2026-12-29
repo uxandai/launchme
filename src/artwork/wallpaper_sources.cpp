@@ -232,9 +232,17 @@ GridPage motionbgs(const std::wstring& query, int page, const ArtworkHttp& get) 
 GridPage steamBackgrounds(const std::wstring& query, int page, const ArtworkHttp& get) {
     GridPage out;
     const size_t wanted = static_cast<size_t>(page + 1) * grid_page_size;
-    std::vector<GridAsset> animated;
-    std::string cursor;
-    bool more = true;
+    // The list as far as it was read, for the pages after the first: each goes on from there.
+    struct Read { std::wstring query; std::vector<GridAsset> animated; std::string cursor; bool more = true; };
+    static std::mutex guard;
+    static Read kept;
+    Read read;
+    {
+        std::lock_guard lock(guard);
+        if (page > 0 && kept.query == query) read = kept;
+    }
+    read.query = query;
+    auto& [read_query, animated, cursor, more] = read;
     for (int request = 0; request < 12 && animated.size() < wanted + 1 && more; ++request) {
         std::string input = "{\"community_item_classes\":[3],\"count\":100,\"language\":\"english\"";
         if (!query.empty()) input += ",\"search_term\":" + json::quote(text_encoding::utf8Lenient(trimmed(query)));
@@ -265,6 +273,7 @@ GridPage steamBackgrounds(const std::wstring& query, int page, const ArtworkHttp
         cursor = field(response, "next_cursor");
         if (cursor.empty()) more = false;
     }
+    if (out.error.empty()) { std::lock_guard lock(guard); kept = read; }
     const size_t from = static_cast<size_t>(page) * grid_page_size;
     for (size_t i = from; i < animated.size() && i < from + grid_page_size; ++i) out.assets.push_back(animated[i]);
     out.more = animated.size() > from + grid_page_size || (more && animated.size() >= from + grid_page_size);
@@ -309,16 +318,20 @@ std::vector<uint8_t> screenPicture(std::span<const uint8_t> bytes) {
     if (!image) return {};
     return image_codec::encodeJpeg(*image, 0.9f);
 }
-// Earlier wallpapers go when a new one is kept (a playing video stays until it is let go).
-void removeOthers(const std::filesystem::path& folder, const std::filesystem::path& keep) {
+}
+
+void prune(const std::filesystem::path& folder, const std::vector<std::filesystem::path>& keep) {
+    std::set<std::wstring> kept;
+    for (const auto& file : keep) kept.insert(unicode_text::lower(file.lexically_normal().wstring()));
     std::error_code ec;
     for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code file;
-        if (!it->is_regular_file(file) || it->path().filename() == keep.filename()) continue;
-        std::filesystem::remove(it->path(), file);
+        if (!it->is_regular_file(file) || kept.contains(unicode_text::lower(it->path().lexically_normal().wstring()))) continue;
+        std::filesystem::remove(it->path(), file); // A playing video stays until it is let go.
     }
 }
-}
+uint32_t localId(const std::filesystem::path& file) { return 0x60000000u | (fnv(file.filename().wstring()) & 0x0fffffffu); }
+std::vector<uint8_t> fileThumbnail(const std::filesystem::path& file) { return videoFile(file) ? std::vector<uint8_t>{} : localThumbnail(file); }
 
 bool own(ArtworkProvider provider) {
     return provider == ArtworkProvider::wallhaven || provider == ArtworkProvider::danbooru || provider == ArtworkProvider::motionbgs ||
@@ -430,9 +443,8 @@ std::filesystem::path store(ArtworkProvider provider, const GridAsset& asset, co
     std::filesystem::create_directories(folder, ec);
     const auto id = std::to_wstring(asset.id);
     if (provider == ArtworkProvider::wallpaper_engine) {
-        // Played from Wallpaper Engine's folder (no copy of a large file); earlier downloads go.
+        // Played from Wallpaper Engine's folder (no copy of a large file).
         if (!wallpaperEngineAsset(asset) || !videoFile(asset.url) || !file_io::isFile(asset.url)) { error = tr(L"Nie można odczytać tapety."); return {}; }
-        removeOthers(folder, {});
         return std::filesystem::path(asset.url);
     }
     if (video(provider)) {
@@ -441,7 +453,6 @@ std::filesystem::path store(ArtworkProvider provider, const GridAsset& asset, co
             const auto response = httpDownloadFile(asset.url, L"Accept: video/mp4\r\n", file, 400ull * 1024 * 1024, 240000, false);
             if (response.status != 200 || !std::filesystem::exists(file, ec)) { error = tr(L"Nie można pobrać tapety."); return {}; }
         }
-        removeOthers(folder, file);
         return file;
     }
     std::vector<uint8_t> bytes;
@@ -453,7 +464,6 @@ std::filesystem::path store(ArtworkProvider provider, const GridAsset& asset, co
     if (bytes.empty()) { error = tr(L"Nie można pobrać tapety."); return {}; }
     const auto file = folder / (L"picture-" + id + L".jpg");
     if (!atomic_file::write(file, bytes)) { error = tr(L"Nie można zapisać tapety."); return {}; }
-    removeOthers(folder, file);
     return file;
 }
 
@@ -469,7 +479,6 @@ std::filesystem::path storeLocal(const std::filesystem::path& source, const std:
         if (!std::filesystem::copy_file(source, file, std::filesystem::copy_options::overwrite_existing, ec) || ec) {
             error = tr(L"Nie można skopiować filmu."); return {};
         }
-        removeOthers(folder, file);
         return file;
     }
     std::ifstream input(source, std::ios::binary | std::ios::ate);
@@ -481,7 +490,6 @@ std::filesystem::path storeLocal(const std::filesystem::path& source, const std:
     if (bytes.empty()) { error = tr(L"Wybierz obraz PNG lub JPEG albo film MP4."); return {}; }
     const auto file = folder / (L"local-" + id + L".jpg");
     if (!atomic_file::write(file, bytes)) { error = tr(L"Nie można zapisać tapety."); return {}; }
-    removeOthers(folder, file);
     return file;
 }
 

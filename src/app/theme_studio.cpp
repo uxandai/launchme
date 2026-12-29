@@ -689,7 +689,8 @@ bool Launcher::themeAnimate(float dt) {
     const bool panel = themePanelFocused();
     glide(state.bar_shown, overlay || settings_.panel_combined ? 0.0f : themeBarItem() || (state.current() == theme_ui::Tab::bar && !desktop_mode_) ? 1.0f : 0.0f, ui_motion::reduced ? 1.0f : k * 0.8f);
     glide(state.overlay_shown, overlay ? 1.0f : 0.0f, ui_motion::reduced ? 1.0f : k * 0.8f);
-    glide(state.panel_shown, panel ? 1.0f : 0.0f, ui_motion::reduced ? 1.0f : k * 0.8f);
+    // "Razem w panelu": over a game the side panel is the overlay.
+    glide(state.panel_shown, panel || (overlay && settings_.panel_combined) ? 1.0f : 0.0f, ui_motion::reduced ? 1.0f : k * 0.8f);
     glide(state.tab_pos, static_cast<float>(state.tab), k);
     glide(state.shown_scroll, state.scroll, k);
     const auto view = renderer_.viewport();

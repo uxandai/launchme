@@ -79,7 +79,7 @@ void Renderer::drawQuickPanel() {
         if (opacity < 0.004f) return;
         const auto shape = corners::round(D2D1::Point2F(circle_x, cy), radius);
         if (!quick_ring_) {
-            brush(color(0.93f, 0.93f, 0.93f, 0.85f * opacity));
+            brush(focusFill(color(0.93f, 0.93f, 0.93f, 0.85f * opacity)));
             target_->DrawRoundedRectangle(shape, solid_.Get(), stroke);
             return;
         }
@@ -95,7 +95,7 @@ void Renderer::drawQuickPanel() {
     const float icon_scale = std::min(1.0f, quick_menu::spacing(width, quick_menu::count(store, home, shots, mask), home) / 110.0f);
     if (snitch) ring(48, 2.5f, solid * focus_alpha); // Around the dock's 44 discs.
     else {
-        brush(color(0.93f, 0.93f, 0.93f, solid * focus_alpha));
+        brush(focusFill(color(0.93f, 0.93f, 0.93f, solid * focus_alpha)));
         target_->FillRoundedRectangle(corners::round(D2D1::Point2F(circle_x, cy), 36 * icon_scale), solid_.Get());
         // Only once the circle rests on an icon: a 3 px gap, then a 2 px ring.
         ring(40 * icon_scale, 2.0f, smoothFade((solid - 0.28f) / 0.72f) * focus_alpha);
@@ -118,7 +118,7 @@ void Renderer::drawQuickPanel() {
         target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), circle.Get()), quick_layer_.Get());
         for (int i = 0; i < count; ++i) {
             const float x = iconX(i);
-            if (std::abs(x - circle_x) < 36 + 26) glyph(quick_menu::action(i, store, home, shots, mask), x, color(0.07f, 0.075f, 0.085f, solid * alpha), i);
+            if (std::abs(x - circle_x) < 36 + 26) glyph(quick_menu::action(i, store, home, shots, mask), x, focusInk(color(0.07f, 0.075f, 0.085f, solid * alpha)), i);
         }
         target_->PopLayer();
     }
@@ -225,7 +225,7 @@ void Renderer::drawGlassBar() {
     // FPS card it is gone: the card itself is lit.
     const float cell_alpha = context_->quick_fps_focus ? std::clamp((std::abs(cell_x - target_x) - gb::fps_w * 0.5f) / 40.0f, 0.0f, 1.0f) * 0.28f : solid;
     const auto cell = squircle(D2D1::RectF(cell_x - half, cy - half, cell_x + half, cy + half), 0.5f);
-    if (cell) { brush(color(0.96f, 0.96f, 0.96f, cell_alpha * alpha)); target_->FillGeometry(cell.Get(), solid_.Get()); }
+    if (cell) { brush(focusFill(color(0.96f, 0.96f, 0.96f, cell_alpha * alpha))); target_->FillGeometry(cell.Get(), solid_.Get()); }
     const auto drawIcon = [&](int i, float x, D2D1_COLOR_F ink) {
         const float scale = std::min(1.0f, half * 2 / gb::box);
         D2D1_MATRIX_3X2_F saved{};
@@ -244,7 +244,7 @@ void Renderer::drawGlassBar() {
         target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), cell.Get()), quick_layer_.Get());
         for (int i = 0; i < count; ++i) {
             const float x = at(i);
-            if (std::abs(x - cell_x) < half + 26) drawIcon(i, x, color(0.07f, 0.075f, 0.085f, cell_alpha * alpha));
+            if (std::abs(x - cell_x) < half + 26) drawIcon(i, x, focusInk(color(0.07f, 0.075f, 0.085f, cell_alpha * alpha)));
         }
         target_->PopLayer();
     }
@@ -266,7 +266,7 @@ void Renderer::drawGlassBar() {
 }
 
 // Dostosuj wygląd → Nakładka: the overlay in its chosen look over a game's picture (dark without one): the faint
-// scrim, the bar on Start. FPS stands at the display's refresh rate here (no game is measured).
+// scrim, the bar on Start, or the side panel when that is the overlay. FPS stands at the display's refresh rate here (no game is measured).
 void Renderer::drawThemeOverlayPreview() {
     const float shown = context_->theme_overlay;
     if (shown < 0.004f) return;
@@ -281,6 +281,10 @@ void Renderer::drawThemeOverlayPreview() {
     if (auto* game = dialogImage(overlay_picture_, context_->theme_overlay_picture)) fillImage(*game, screen, 0, reveal(*game) * smoothFade(shown), false);
     brush(color(0, 0, 0, 0.30f * smoothFade(shown)));
     target_->FillRectangle(screen, solid_.Get());
+    if (context_->theme_overlay_panel) {
+        if (context_->friends_progress > 0.003f) drawFriends();
+        return;
+    }
     const auto* home = context_;
     context_ = &preview;
     drawQuickPanel();
@@ -337,7 +341,7 @@ void Renderer::drawGameSwitcher() {
             const auto initial = item.name.empty() ? std::wstring(L"?") : item.name.substr(0, 1);
             textLine(initial, art.left, (art.top + art.bottom) * 0.5f, art.right - art.left, category_font_.Get(), color(0.8f, 0.8f, 0.8f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
-        if (chosen) { brush(color(0.96f, 0.96f, 0.96f, alpha)); target_->DrawRoundedRectangle(corners::rect(art, 8, 8), solid_.Get(), 2); }
+        if (chosen) { brush(focusFill(color(0.96f, 0.96f, 0.96f, alpha))); target_->DrawRoundedRectangle(corners::rect(art, 8, 8), solid_.Get(), 2); }
         const float text_left = art.right + 16, text_width = r.right - text_left - 16, mid = (r.top + r.bottom) * 0.5f;
         textLine(item.name, text_left, mid - 12, text_width, menu_font_.Get(), color(0.96f, 0.96f, 0.96f, alpha));
         // Teraz grasz: a play mark; Wstrzymana: a pause mark; the status after it.

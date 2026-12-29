@@ -10,6 +10,7 @@
 namespace sign_in {
 // The PIN pad, as a phone's: 1-9, then erase (back when nothing is typed), 0, done.
 inline constexpr int key_count = 12, key_erase = 9, key_zero = 10, key_accept = 11, longest_pin = 8;
+inline constexpr int power_hit = 1000; // Launcher::signInHit: "Zasilanie".
 inline int digitOf(int key) { return key >= 0 && key < 9 ? key + 1 : key == key_zero ? 0 : -1; }
 
 struct Person { std::wstring name, note; std::string avatar; bool pin = false; };
@@ -39,13 +40,21 @@ struct View {
     float focus_x = 0.5f, focus_y = 0.5f; // The part of it at the screen's centre, as they chose for the game's background.
     bool video = false;
     uint32_t accent = 0; // Their colour; 0: this interface's.
+    bool power = false, power_focused = false, power_hover = false; // "Zasilanie": sleep, restart or turn the computer off without coming in.
 };
 
 struct Layout {
     float width = 0, height = 0;
     int people = 1, selected = 0;
     bool tv = false, pin = false, manual = true;
+    bool offers_power = false;
 
+    // "Zasilanie" in the bottom left corner, on the line of the key hints.
+    settings_ui::Rect power() const {
+        if (!offers_power) return {};
+        const float w = tv ? 176.0f : 140.0f, h = tv ? 48.0f : 36.0f, edge = tv ? 48.0f : 24.0f, below = tv ? 11.0f : 24.0f;
+        return {edge, height - below - h, edge + w, height - below};
+    }
     float disc() const { return tv ? 168.0f : 96.0f; }
     float pitch() const { return disc() + (tv ? 64.0f : 36.0f); }
     int columns() const {
@@ -100,6 +109,6 @@ struct Layout {
     }
 };
 inline Layout layoutOf(float width, float height, const View& view) {
-    return {width, height, std::max(1, static_cast<int>(view.people.size())), view.selected, view.tv, view.pin, view.manual};
+    return {width, height, std::max(1, static_cast<int>(view.people.size())), view.selected, view.tv, view.pin, view.manual, view.power};
 }
 } // namespace sign_in

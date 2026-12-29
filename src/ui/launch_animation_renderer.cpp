@@ -65,7 +65,7 @@ float Renderer::drawLaunchPicture(float cx, float cy, float age, float scale, fl
 }
 
 // Cinematic game launch screen: Ken Burns backdrop, radial vignette, the logo (or what the user
-// chose), a ring, what is being waited for and the ways out of it.
+// chose), launchme's symbol drawing itself, what is being waited for and the ways out of it.
 void Renderer::drawLaunchAnimation() {
     const OwnColours own(*this);
     const float age = context_->launch_animation_seconds;
@@ -162,36 +162,13 @@ void Renderer::drawLaunchAnimation() {
         loader_top = logo_cy + typeMetrics(hero_font_.Get()).line * 0.5f + 38.0f;
     }
 
-    // 5. Travelling-light ring loader, matching the PS5-style focus ring and download bar sheen.
-    const float radius = std::clamp(height * 0.025f, 20.0f, 30.0f);
-    const float ring_y = std::min(height - 96.0f, loader_top + radius);
-    const float pi = std::numbers::pi_v<float>;
+    // 5. launchme's symbol, drawn by a point of light in the game's colour and taken away again, until the game is there.
+    const float radius = std::clamp(height * 0.036f, 28.0f, 42.0f);
+    const float ring_y = std::min(height - 118.0f, loader_top + radius);
     const float loader_alpha = context_->launch_status ? shown * launch_animation::ease((age - 0.25f) / 0.5f) : 0;
 
     if (loader_alpha > 0.005f) {
-        const auto ellipse = D2D1::Ellipse(D2D1::Point2F(cx, ring_y), radius, radius);
-        constexpr float period = 1.6f; // Seconds per smooth full lap.
-        const float angle = std::fmod(std::max(0.0f, age) / period, 1.0f) * 2.0f * pi - pi * 0.5f;
-        const float dx = std::cos(angle) * radius, dy = std::sin(angle) * radius;
-
-        // Translucent base ring + stronger accent-to-white travelling sheen (same language as quick_ring_ & downloads bar).
-        ComPtr<ID2D1GradientStopCollection> rstops;
-        ComPtr<ID2D1LinearGradientBrush> ring_brush;
-        const D2D1_GRADIENT_STOP stops[] = {
-            {0.00f, D2D1::ColorF(0.98f, 0.99f, 1.00f, 0.98f * loader_alpha)},
-            {0.18f, D2D1::ColorF(accent.r * 0.45f + 0.55f, accent.g * 0.45f + 0.55f, accent.b * 0.45f + 0.55f, 0.86f * loader_alpha)},
-            {0.44f, D2D1::ColorF(accent.r, accent.g, accent.b, 0.44f * loader_alpha)},
-            {1.00f, D2D1::ColorF(accent.r * 0.4f + 0.6f, accent.g * 0.4f + 0.6f, accent.b * 0.4f + 0.6f, 0.16f * loader_alpha)}
-        };
-        if (SUCCEEDED(createStops(stops, 4, rstops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateLinearGradientBrush(
-                D2D1::LinearGradientBrushProperties(D2D1::Point2F(cx + dx, ring_y + dy), D2D1::Point2F(cx - dx, ring_y - dy)),
-                rstops.Get(), ring_brush.GetAddressOf()))) {
-            target_->DrawEllipse(ellipse, ring_brush.Get(), 2.6f);
-        } else {
-            brush(D2D1::ColorF(0.95f, 0.96f, 0.98f, 0.85f * loader_alpha));
-            target_->DrawEllipse(ellipse, solid_.Get(), 2.4f);
-        }
+        drawLogoLoop(cx, ring_y, radius * 2, age - 0.25f, accent, loader_alpha);
 
         // 6. What is being waited for, in the pill every screen uses.
         auto label = tr(L"Uruchamianie");
@@ -200,13 +177,28 @@ void Renderer::drawLaunchAnimation() {
             if (session != context_->sessions->end())
                 label = session->second.running() ? tr(L"Oczekiwanie na okno gry") : tr(L"Oczekiwanie na start gry");
         }
-        ui::Chip status{.text = label, .y = ring_y + radius + 34.0f, .tone = ui::Tone::plate, .alpha = loader_alpha, .height = 32, .font = settings_body_font_.Get()};
-        status.left = cx - chipWidth(status) * 0.5f;
-        if (status.y + 16.0f < height - 16.0f) draw(status);
+        // Glass like the rest of Tryb TV, with a sheen passing in the logo's rhythm.
+        const float text_w = std::min(textAdvance(label, menu_font_.Get()), width - 120.0f), pill_h = 42.0f, pill_w = text_w + 48.0f;
+        const float pill_y = ring_y + radius + 26.0f + pill_h * 0.5f;
+        const auto pill_r = D2D1::RectF(cx - pill_w * 0.5f, pill_y - pill_h * 0.5f, cx + pill_w * 0.5f, pill_y + pill_h * 0.5f);
+        if (pill_r.bottom < height - 16.0f) {
+            brush(D2D1::ColorF(0.01f, 0.012f, 0.018f, 0.34f * loader_alpha)); // Readable over any picture.
+            target_->FillRoundedRectangle(corners::rect(pill_r, pill_h * 0.5f, pill_h * 0.5f), solid_.Get());
+            drawButtonGlass(pill_r, loader_alpha, false);
+            const float sweep = std::fmod(age / 2.75f, 1.0f) * 1.6f - 0.3f, sx = pill_r.left + pill_w * sweep;
+            const D2D1_GRADIENT_STOP sheen[] = {{0, D2D1::ColorF(1, 1, 1, 0)}, {0.5f, D2D1::ColorF(accent.r * 0.4f + 0.6f, accent.g * 0.4f + 0.6f, accent.b * 0.4f + 0.6f, 0.16f * loader_alpha)}, {1, D2D1::ColorF(1, 1, 1, 0)}};
+            ComPtr<ID2D1GradientStopCollection> sheen_stops;
+            ComPtr<ID2D1LinearGradientBrush> sheen_brush;
+            if (SUCCEEDED(createStops(sheen, 3, sheen_stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(sx - pill_w * 0.28f, 0), D2D1::Point2F(sx + pill_w * 0.28f, 0)),
+                                                             sheen_stops.Get(), sheen_brush.GetAddressOf())))
+                target_->FillRoundedRectangle(corners::rect(pill_r, pill_h * 0.5f, pill_h * 0.5f), sheen_brush.Get());
+            textLine(label, pill_r.left + 24.0f, pill_y, text_w + 2, menu_font_.Get(), D2D1::ColorF(0.97f, 0.97f, 0.98f, loader_alpha));
+        }
         // The ways out, small, under it.
         if (const auto& hints = context_->launch_hints; !hints.empty()) {
             const float row = hintRowWidth(hints);
-            drawHintRow(hints, cx + row * 0.5f, std::min(status.y + 46.0f, height - 24.0f), 0.85f * loader_alpha);
+            drawHintRow(hints, cx + row * 0.5f, std::min(pill_r.bottom + 32.0f, height - 24.0f), 0.85f * loader_alpha);
         }
     }
 }

@@ -291,7 +291,7 @@ void Launcher::queueAchievementToast(AchievementToast toast) {
     if (!toast_visible_) showNextAchievementToast();
 }
 
-std::wstring Launcher::toastHeading(const AchievementToast& toast) { return toast.rare() ? tr(L"Rzadkie osiągnięcie") : tr(L"Osiągnięcie zdobyte"); }
+std::wstring Launcher::toastHeading(const AchievementToast& toast) { return !toast.heading.empty() ? toast.heading : toast.rare() ? tr(L"Rzadkie osiągnięcie") : tr(L"Osiągnięcie zdobyte"); }
 // Beside the heading: how few have a rare one, else how far the game is.
 std::wstring Launcher::toastNote(const AchievementToast& toast) {
     if (toast.rare()) return achievements_ui::players(toast.percent);
@@ -359,7 +359,7 @@ void Launcher::showNextAchievementToast() {
     toast_visible_ = toast_window_->show(rect, false);
     if (!toast_visible_) { achievement_toasts_.clear(); return; }
     SetTimer(toast_window_->handle(), toast_timer, 15, nullptr);
-    achievementSound(toast_current_.rare());
+    if (toast_current_.heading.empty()) achievementSound(toast_current_.rare()); else audio_.toast();
 #endif
 }
 
@@ -376,6 +376,7 @@ LRESULT Launcher::toastMessage(HWND window, UINT message, WPARAM wparam, LPARAM 
         view.name = toast_current_.name;
         view.description = toast_current_.description;
         view.icon = toast_current_.icon;
+        view.call = !toast_current_.heading.empty();
         view.scale = toast_scale_;
         const auto pose = poseAt(GetTickCount64() - toast_shown_at_, view.rare, settings_.less_motion != 0);
         view.pose = pose.value_or(Pose{.seen = 0});

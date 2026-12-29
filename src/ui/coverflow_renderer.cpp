@@ -379,7 +379,7 @@ void Renderer::createSteelbookSurface() {
         auto* p = pixels.data() + (y * size + x) * 4;
         p[0] = p[1] = p[2] = static_cast<uint8_t>(std::lround(std::clamp(tone, 0.0f, 1.0f) * 255)); p[3] = 255;
     }
-    target_->CreateBitmap(D2D1::SizeU(size, size), pixels.data(), size * 4,
+    gpu_bitmap::create(target_.Get(), D2D1::SizeU(size, size), pixels.data(), size * 4,
         D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96), steelbook_surface_.GetAddressOf());
 }
 
@@ -400,7 +400,7 @@ void Renderer::createSteelbookStreak() {
             alpha[y * width + x] = static_cast<uint8_t>(std::lround(std::clamp(along * window((y + 0.5f) / height, 0.22f), 0.0f, 1.0f) * 255));
     }
     Microsoft::WRL::ComPtr<ID2D1Bitmap> tile;
-    if (SUCCEEDED(target_->CreateBitmap(D2D1::SizeU(width, height), alpha.data(), width,
+    if (SUCCEEDED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(width, height), alpha.data(), width,
             D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96), tile.GetAddressOf())))
         target_->CreateBitmapBrush(tile.Get(), D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP,
             D2D1_BITMAP_INTERPOLATION_MODE_LINEAR), steelbook_streak_.GetAddressOf());
@@ -416,7 +416,7 @@ void Renderer::uploadSteelbook(Cover& image) {
     material.failed = true; // A broken source/target is tried again only after replacement/device loss.
     if (!pixels.valid()) return;
     const auto properties = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
-    if (FAILED(target_->CreateBitmap(D2D1::SizeU(pixels.width, pixels.height), pixels.pixels.data(), pixels.width * 4,
+    if (FAILED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(pixels.width, pixels.height), pixels.pixels.data(), pixels.width * 4,
         properties, material.bitmap.ReleaseAndGetAddressOf()))) return;
     if (FAILED(target_->CreateBitmapBrush(material.bitmap.Get(), material.brush.ReleaseAndGetAddressOf()))) return;
     material.brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
@@ -424,7 +424,7 @@ void Renderer::uploadSteelbook(Cover& image) {
     const auto mask = [&](const std::vector<uint8_t>& values, Microsoft::WRL::ComPtr<ID2D1Bitmap>& bitmap) {
         bitmap.Reset();
         if (values.size() == static_cast<size_t>(pixels.width) * pixels.height)
-            target_->CreateBitmap(D2D1::SizeU(pixels.width, pixels.height), values.data(), pixels.width,
+            gpu_bitmap::create(target_.Get(), D2D1::SizeU(pixels.width, pixels.height), values.data(), pixels.width,
                 D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96), bitmap.GetAddressOf());
     };
     mask(pixels.gloss, material.gloss);
@@ -432,7 +432,7 @@ void Renderer::uploadSteelbook(Cover& image) {
     // Embossed edges: two colour matrices turn relief . light direction into rims each frame.
     material.relief.Reset(); material.rim_light.Reset(); material.rim_shade.Reset();
     if (realizer_ && pixels.relief.size() == pixels.pixels.size() &&
-        SUCCEEDED(target_->CreateBitmap(D2D1::SizeU(pixels.width, pixels.height), pixels.relief.data(), pixels.width * 4,
+        SUCCEEDED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(pixels.width, pixels.height), pixels.relief.data(), pixels.width * 4,
             properties, material.relief.GetAddressOf())) &&
         SUCCEEDED(realizer_->CreateEffect(CLSID_D2D1ColorMatrix, material.rim_light.GetAddressOf())) &&
         SUCCEEDED(realizer_->CreateEffect(CLSID_D2D1ColorMatrix, material.rim_shade.GetAddressOf()))) {

@@ -368,6 +368,7 @@ public:
         std::shared_ptr<const std::vector<uint8_t>> icon;
         float percent = -1;                // Players who have it; < 0 unknown.
         uint32_t unlocked = 0, total = 0;  // The game's count with this one; 0 unknown.
+        std::wstring heading;              // Another card in the same place: who is calling on Discord.
         bool rare() const { return percent >= 0 && percent < 10.0f; }
     };
     struct AchievementWatchAnswer {

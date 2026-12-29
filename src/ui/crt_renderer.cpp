@@ -83,7 +83,7 @@ void Renderer::crtBegin() {
         bitmap.Reset();
         const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,
             D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), dpi_x, dpi_y);
-        return SUCCEEDED(context->CreateBitmap(size, nullptr, 0, &properties, bitmap.GetAddressOf()));
+        return SUCCEEDED(gpu_bitmap::create(context.Get(), size, nullptr, 0, properties, bitmap.GetAddressOf()));
     };
     if (!make(crt_scene_)) return;
     const bool phosphor = crt_.phosphor > 0.001f;

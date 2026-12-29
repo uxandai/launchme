@@ -319,6 +319,8 @@ struct ArtworkBrowserMessage {
     uint32_t generation = 0;
     GridPage page;
     GridSearch search;
+    bool append = false; // list: a further page, added to the gallery.
+    int page_number = 0;
     uint32_t asset_id = 0;
     uint32_t applied_id = 0;
     std::vector<uint8_t> bytes;

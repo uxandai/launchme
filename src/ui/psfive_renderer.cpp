@@ -349,7 +349,7 @@ void Renderer::drawPsfiveMoreMenu() {
         if (y + layout.row_height <= layout.top() || y >= bottom) continue;
         const bool focused = static_cast<int>(i) == context_->category_cursor;
         if (i == context_->active_category) {
-            brush(gray(0.97f, alpha));
+            brush(uiAccent(alpha));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + 18, y + layout.row_height * 0.5f), 3, 3), solid_.Get());
         }
         textLine((*context_->categories)[i], r.left + 30, y + layout.row_height * 0.5f, r.right - r.left - 48,

@@ -1,4 +1,4 @@
-// Included after LauncherUiTest: Ustawienia → Asystent → Model AI with Ollama (src/app/companion_ollama.cpp).
+// Included after LauncherUiTest: Ustawienia → Integracje i AI → Model AI with Ollama (src/app/companion_ollama.cpp).
 // A fixture server answers: no server yet, models offered for this (made-up) computer, a download with its
 // bar, the chosen model's memory, and a game that gets this memory before it starts. Nothing leaves the test.
 #include "companion_fixture.hpp"

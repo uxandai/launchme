@@ -462,6 +462,7 @@ void Launcher::onCharacter(wchar_t character) {
     }
     if (friendChatOpen() && topDialog() == Modal::none) { friendChatCharacter(character); return; } // The drawer's conversation.
     if (musicPlayerOpen() && topDialog() == Modal::none && musicCharacter(character)) return;
+    if (discordDocked()) return; // The library is under its page.
     if (desktopActive() && desktopCharacter(character)) return; // Type-to-search in the desktop window.
     // A plugin page outside the tabbed Stores screen (and without Q/E navigation): typing opens its search field.
     // Inside Stores, F / Ctrl+F, pad X, or clicking the search button focuses search so Q/E tab switching never gets hijacked.

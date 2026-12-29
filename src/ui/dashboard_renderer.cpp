@@ -191,11 +191,13 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         if (!board.editing) return;
         const auto badge = dashboard::Layout::hideBadge({r.left, r.top, r.right, r.bottom});
         const float cx = (badge.left + badge.right) / 2, cy = (badge.top + badge.bottom) / 2;
-        brush(hidden ? uiAccent(0.9f) : gray(0.08f, 0.85f));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 10, 10), solid_.Get());
-        brush(gray(1, 0.5f)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 10, 10), solid_.Get(), 1);
-        line(cx - 4.5f, cy, cx + 4.5f, cy, gray(0.98f), 2);
-        if (hidden) line(cx, cy - 4.5f, cx, cy + 4.5f, gray(0.98f), 2);
+        const float round = hidden ? 12.0f : 10.0f, arm = hidden ? 5.5f : 4.5f; // What waits to be added stands out.
+        const auto ink = hidden ? inkOn(uiAccent()) : gray(0.98f);
+        brush(hidden ? uiAccent() : gray(0.08f, 0.85f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), round, round), solid_.Get());
+        if (!hidden) { brush(gray(1, 0.5f)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), round, round), solid_.Get(), 1); }
+        line(cx - arm, cy, cx + arm, cy, ink, hidden ? 2.4f : 2);
+        if (hidden) line(cx, cy - arm, cx, cy + arm, ink, 2.4f);
     };
     if (index == static_cast<int>(dashboard::Tile::game) && !icon) { // The home's tile of a place, in the game's picture.
         drawPlace(board.game, D2D1::RectF(r.left, r.top, r.right, r.bottom), 0.0f, 152);

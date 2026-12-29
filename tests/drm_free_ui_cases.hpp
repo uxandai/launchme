@@ -127,7 +127,7 @@ int LauncherUiTest::drmFree(HWND window) {
         // A long path and its notes stay on one line of the thin row (ellipsis), in both faces.
         const auto saved = app.settings_rows_[1].description;
         app.settings_rows_[1].description = L"Games\\Team Cherry\\Hollow Knight Voidheart Edition\\Binaries\\Win64\\Shipping\\hollow_knight_voidheart_edition.exe"
-                                            L" · wybrany plik · nie rozpoznano w RAWG · Brak pliku";
+                                            L" · wybrany plik · nie rozpoznano · Brak pliku";
         if (!capture(L"drm-free-games-long.png")) return 2190;
         app.settings_rows_[1].description = saved;
     }
@@ -186,6 +186,25 @@ int LauncherUiTest::drmFree(HWND window) {
     deliver(DrmFreeMessage::Kind::scanned, scanned);
     deliver(DrmFreeMessage::Kind::finished);
     if (app.drm_catalog_.games[0].name != L"Celeste (2018)" || app.drm_catalog_.games[0].rawg_id != 9) return 2126;
+    {
+        // Asked for by hand and nothing new: an answer; a scan of its own says nothing.
+        app.notifications_.clear();
+        app.startDrmScan(false); deliver(DrmFreeMessage::Kind::scanned, scanned); deliver(DrmFreeMessage::Kind::finished);
+        if (!app.notifications_.empty()) return 2191;
+        app.startDrmScan(true); deliver(DrmFreeMessage::Kind::scanned, scanned); deliver(DrmFreeMessage::Kind::finished);
+        if (app.notifications_.size() != 1 || app.notifications_.front().title != L"Brak nowych gier") return 2192;
+        app.notifications_.clear();
+        // The folders' times: the first look is only remembered, a change is scanned at once and once more later, then it rests. A drive away is no change.
+        const auto look = [&](int64_t time) {
+            app.drm_look_at_ = 0; app.drmFoldersSeen({time});
+            const bool scans = app.drm_scanning_;
+            if (scans) { deliver(DrmFreeMessage::Kind::scanned, scanned); deliver(DrmFreeMessage::Kind::finished); }
+            return scans;
+        };
+        if (look(100) || look(100)) return 2193;
+        if (!look(200) || !app.drm_look_at_ || !look(200) || app.drm_look_at_ || look(200)) return 2194;
+        if (look(0)) return 2195;
+    }
 
     // "Zmień grafikę → Z dysku…": type from the list, then a PNG/JPEG file becomes that artwork.
     const auto image = root / L"Celeste" / L"cover.png";

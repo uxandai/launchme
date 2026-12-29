@@ -219,6 +219,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/web_window_paint.cpp
     src/app/web_panel.cpp
     src/net/discord_page.cpp
+    src/net/discord_presence.cpp
     src/net/web_address.cpp
     src/ui/glance_renderer.cpp
     src/ui/screenshots_renderer.cpp
@@ -392,6 +393,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/crt_filter.cpp
     src/ui/renderer_resources.cpp
     src/ui/swap_chain.cpp
+    src/ui/gpu_bitmap.cpp
     src/ui/texture_cache.cpp
     src/ui/renderer_text.cpp
     src/ui/background_renderer.cpp

@@ -728,8 +728,8 @@ void Renderer::drawDesktopArtwork() {
             textLine(caption, r.left + 2, r.bottom + 14, r.right - r.left - 4, desktop_small_font_.Get(), selected ? palette::text() : palette::muted());
             if (r.bottom > list_top && r.top < list_bottom && !state->applying) desktopHot(hit, {r.left, r.top, r.right, r.bottom + 24});
         }
-        // The page on its way: the cells it will fill pulse after the art in use (shown at once).
-        if (state->loading)
+        // The page on its way: the cells it will fill pulse after the pictures there are.
+        if (state->loading || state->loading_more)
             for (size_t i = state->assets.size(); i < state->assets.size() + static_cast<size_t>(columns) * 3; ++i) {
                 const float x = left + static_cast<float>(i % static_cast<size_t>(columns)) * (cell_w + gap);
                 const float cy = list_top + 8 + static_cast<float>(i / static_cast<size_t>(columns)) * step - s;
@@ -749,18 +749,11 @@ void Renderer::drawDesktopArtwork() {
     if (content > view_h + 1) {
         draw(ui::Scrollbar{.x = p.right - 9, .top = list_top, .bottom = list_bottom, .offset = s, .range = content - view_h});
     }
-    // Pages and Zastosuj.
+    // Whose picture it is, and Zastosuj.
     brush(gray(1, 0.06f));
     target_->FillRectangle(D2D1::RectF(nav_right + 1, list_bottom, p.right - 1, list_bottom + 1), solid_.Get());
     const float fy = list_bottom + foot * 0.5f;
     if (!state->results_mode) {
-        const Rect prev{left, fy - 18, left + 36, fy + 18}, next{left + 92, fy - 18, left + 128, fy + 18};
-        const bool can_prev = state->page > 0 && !state->loading, can_next = state->more && !state->loading;
-        desktopButton(prev, 1, can_prev ? hover({Kind::up}) : 0.0f, pressed({Kind::up}), can_prev, 0xE76B, {});
-        desktopButton(next, 1, can_next ? hover({Kind::down}) : 0.0f, pressed({Kind::down}), can_next, glyph::chevron_right, {});
-        textLine(std::to_wstring(state->page + 1), prev.right, fy, next.left - prev.right, desktop_strong_font_.Get(), gray(0.8f), DWRITE_TEXT_ALIGNMENT_CENTER);
-        if (can_prev) desktopHot({Kind::up}, prev);
-        if (can_next) desktopHot({Kind::down}, next);
         const bool can_apply = state->gallery && state->selected < state->assets.size() && !state->applying;
         const Rect apply{right - 150, fy - 19, right, fy + 19};
         desktopButton(apply, 2, can_apply ? hover({Kind::dialog_save}) : 0.0f, pressed({Kind::dialog_save}), can_apply, glyph::check,
@@ -769,7 +762,7 @@ void Renderer::drawDesktopArtwork() {
         if (can_apply) {
             const auto& asset = state->assets[state->selected];
             std::wstring about = asset.author.empty() ? std::wstring{} : std::wstring(tr(L"Autor: ")) + asset.author;
-            textLine(about, next.right + 24, fy, apply.left - next.right - 48, desktop_small_font_.Get(), palette::muted());
+            textLine(about, left, fy, apply.left - left - 24, desktop_small_font_.Get(), palette::muted());
         }
     }
     // "Z dysku": which type the picked file becomes, then the file.

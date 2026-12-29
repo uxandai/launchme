@@ -127,6 +127,7 @@ void Launcher::paint(bool overlay) {
     context.screen_bend = settings_.screen_bend;
     context.screen_slide_dir = screen_transition_ < 0.999f ? screen_slide_dir_ : 0;
     if (screen_transition_ >= 0.999f) screen_slide_dir_ = 0;
+    context.screen_rise = screen_ == ScreenMode::details && !settings_.less_motion;
     if (!overlay) fadeWindows();
     context.fade_serial = fade_serial_;
     context.motion_enabled = !overlay && fadesWanted();
@@ -1207,6 +1208,7 @@ void Launcher::paint(bool overlay) {
     if (theme_.open && !desktop_mode_ && theme_.bar_shown > 0.003f && !context.snitch) context.quick_circle_x.reset(); // On the item at once.
     if (theme_.open && !desktop_mode_ && theme_.overlay_shown > 0.003f) { // Dostosuj wygląd → Nakładka: the overlay over the preview.
         context.theme_overlay = theme_.overlay_shown;
+        context.theme_overlay_panel = settings_.panel_combined;
         context.theme_overlay_picture = themeOverlayPicture();
         context.overlay_glass = overlayGlass();
         context.overlay_display = overlay_display_;
@@ -1324,7 +1326,7 @@ void Launcher::paint(bool overlay) {
     }
     inputHints(context);
     if (context.showcase && context.showcase_thin) for (auto& hint : context.hints) hint.label = unicode_text::lower(hint.label);
-    if (friends_open_ && panelCombined()) context.hints_inset = side_panel::width(true) - 26; // Beside the panel, not over its foot.
+    if (friends_open_ && !desktop) context.hints_inset = (panelCombined() ? side_panel::width(true) : friends_layout::drawer_width) - 26; // Beside the panel, not over its foot.
     desktop_ui::View desktop_view; // Borrowed by the context until the frame is painted.
     desktop_ui::SheetView sheet_view;
     desktop_ui::View chrome_view;

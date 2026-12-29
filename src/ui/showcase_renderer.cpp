@@ -221,7 +221,7 @@ void Renderer::drawShowcaseGround(D2D1_COLOR_F colour, D2D1_COLOR_F deep) {
         ComPtr<ID2D1Bitmap> bitmap;
         showcase_grain_.Reset();
         const auto properties = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
-        if (SUCCEEDED(target_->CreateBitmap(D2D1::SizeU(side, side), pixels.data(), side * 4, properties, bitmap.GetAddressOf())))
+        if (SUCCEEDED(gpu_bitmap::create(target_.Get(), D2D1::SizeU(side, side), pixels.data(), side * 4, properties, bitmap.GetAddressOf())))
             target_->CreateBitmapBrush(bitmap.Get(), D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_WRAP, D2D1_EXTEND_MODE_WRAP), showcase_grain_.GetAddressOf());
         showcase_grain_target_ = target_.Get();
     }
@@ -481,7 +481,7 @@ void Renderer::drawConsole(const console_model::Exhibit& console, D2D1_RECT_F r,
     if (!bitmap && console.picture && !kept.bitmap) {
         const auto image = decodeImage(wic_.Get(), *console.picture, {});
         if (!image.valid() || image.pixels.empty()) return;
-        target_->CreateBitmap(D2D1::SizeU(image.width, image.height), image.pixels.data(), image.width * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96), kept.bitmap.GetAddressOf());
+        gpu_bitmap::create(target_.Get(), D2D1::SizeU(image.width, image.height), image.pixels.data(), image.width * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96), kept.bitmap.GetAddressOf());
         auto& foot = kept.outline = {1, 0, 0};
         const auto covered = [&](uint32_t x, uint32_t y) { return image.pixels[(static_cast<size_t>(y) * image.width + x) * 4 + 3] >= 128; };
         const auto across = [&](uint32_t x) { return static_cast<float>(x) / static_cast<float>(image.width); };

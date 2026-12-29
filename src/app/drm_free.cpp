@@ -17,6 +17,7 @@ std::filesystem::path drmFreeFile() { return userConfigDirectory() / L"drm-free.
 // Background scans wait for this long without keyboard, mouse or pad input.
 constexpr auto idle_after = std::chrono::minutes(5);
 constexpr ULONGLONG idle_interval = 30ULL * 60 * 1000;  // Between finished background scans.
+constexpr ULONGLONG copied_after = 3ULL * 60 * 1000;    // A new folder is scanned once more: its game may still be on its way.
 constexpr ULONGLONG idle_retry = 60ULL * 1000;          // After input interrupted one.
 
 std::wstring when(uint64_t seconds) {
@@ -26,6 +27,8 @@ std::wstring when(uint64_t seconds) {
     return text;
 }
 
+// Looked up, and neither a store, RAWG nor the player says which game it is.
+bool unrecognised(const drm_free::Entry& entry) { return !entry.rawg_id && !entry.store_identity && !entry.manual_identity && entry.checked; }
 bool playable(const drm_free::Entry& entry) { return !entry.ignored && !entry.executable.empty(); }
 
 enum class GameChoice { identify, pick, automatic, ignore, restore, folder };
@@ -131,6 +134,7 @@ void Launcher::startDrmScan(bool manual, bool idle) {
     }
     const auto generation = ++drm_generation_;
     drm_scanning_ = true; drm_identifying_ = false; drm_idle_scan_ = idle; drm_progress_ = {};
+    drm_manual_ = manual; drm_added_ = 0;
     drm_stop_ = std::make_shared<std::atomic_bool>(false);
     drm_free::ScanOptions options;
     options.full = manual; options.gentle = !manual; options.now = unix_time::now();
@@ -206,14 +210,42 @@ void Launcher::startDrmScan(bool manual, bool idle) {
     }
 }
 
+// Only the folders' own times: no list of what is in them, and nothing kept open, so a drive can still be ejected.
+void Launcher::lookAtDrmFolders() {
+    drm_look_at_ = 0; drm_looked_at_ = GetTickCount64(); drm_looking_ = true;
+    if (!work_.start([roots = drm_catalog_.roots, post = uiPost()] {
+        std::vector<int64_t> stamp;
+        for (const auto& root : roots) {
+            std::error_code error;
+            const auto time = std::filesystem::last_write_time(root, error);
+            stamp.push_back(error ? 0 : static_cast<int64_t>(time.time_since_epoch().count())); // 0: its drive is away.
+        }
+        post([stamp = std::move(stamp)](Launcher& app) { app.drmFoldersSeen(stamp); });
+    })) drm_looking_ = false;
+}
+
+void Launcher::drmFoldersSeen(std::vector<int64_t> stamp) {
+    drm_looking_ = false;
+    const bool known = drm_stamp_.size() == stamp.size();
+    bool changed = false;
+    for (size_t i = 0; known && i < stamp.size(); ++i) changed |= stamp[i] && stamp[i] != drm_stamp_[i];
+    drm_stamp_ = std::move(stamp);
+    const bool again = std::exchange(drm_again_, false);
+    if (!changed && !again) return;
+    startDrmScan(false);
+    if (changed) { drm_again_ = true; drm_look_at_ = GetTickCount64() + copied_after; } // The game may still be on its way there.
+}
+
 void Launcher::pollDrmFree() {
     if (!runtime_started_ || drm_scanning_ || drm_catalog_.roots.empty()) return;
     const bool enabled = settings_.enabled_pc_sources.contains(sourceSlug(GameSource::drmfree));
+    if (enabled && settings_.drm_background && drm_started_ && drm_look_at_ && GetTickCount64() >= drm_look_at_ && !drm_looking_ && game_sessions_.empty()) lookAtDrmFolders();
     if (!drm_started_) {
         // After the first Steam and store scans, so their install folders are known and skipped.
         if (scanning_ || !pc_initial_ready_) return;
         drm_started_ = true;
         drm_next_idle_ = GetTickCount64() + idle_interval;
+        drm_look_at_ = GetTickCount64(); // What later looks are compared with.
         if (enabled && settings_.drm_background) startDrmScan(false);
         return;
     }
@@ -253,6 +285,7 @@ void Launcher::onDrmFree(std::unique_ptr<DrmFreeMessage> message) {
             if (changed) saveDrmFree();
             applyDrmFree(message->artwork_reset);
         }
+        drm_added_ += added;
         if (added && settings_.enabled_pc_sources.contains(sourceSlug(GameSource::drmfree)))
             showNotification(NotificationKind::launch, tr(L"Nowe gry DRM-free"), tr(L"Dodano do biblioteki: ") + std::to_wstring(added), 0, {NoticeTarget::Action::history});
         if (page) buildSettingsRows();
@@ -260,6 +293,8 @@ void Launcher::onDrmFree(std::unique_ptr<DrmFreeMessage> message) {
     }
     case DrmFreeMessage::Kind::finished: {
         const bool interrupted = drm_stop_ && drm_stop_->load();
+        if (std::exchange(drm_manual_, false) && !interrupted && !drm_added_) // Asked for: an answer also when nothing is new.
+            showNotification(NotificationKind::launch, tr(L"Brak nowych gier"), tr(L"Gry w Twoich katalogach: ") + std::to_wstring(std::count_if(drm_catalog_.games.begin(), drm_catalog_.games.end(), playable)));
         drm_scanning_ = drm_identifying_ = drm_idle_scan_ = false; drm_stop_.reset(); drm_progress_ = {};
         drm_next_idle_ = GetTickCount64() + (interrupted ? idle_retry : idle_interval);
         if (drm_pending_) {
@@ -318,7 +353,7 @@ void Launcher::drmSettingsRows() {
                 if (description.empty() || description.starts_with(L"..")) description = entry->executable.wstring();
                 if (entry->missing) description = tr(L"Brak pliku") + (L" · " + description);
                 if (entry->manual_executable) description += L" · " + std::wstring(tr(L"wybrany plik"));
-                if (!entry->rawg_id && !entry->manual_identity && entry->checked) description += L" · " + std::wstring(tr(L"nie rozpoznano w RAWG"));
+                if (unrecognised(*entry)) description += L" · " + std::wstring(tr(L"nie rozpoznano"));
             }
             Row row{Id::drm_game, Control::choice, entry->name, std::move(description), tr(L"Opcje")};
             row.key = entry->id;
@@ -341,17 +376,15 @@ void Launcher::drmSettingsRows() {
         add({Id::custom_covers, Control::action, tr(L"Okładki"),
             tr(L"Wyszukaj i pobierz brakujące okładki gier dodanych ręcznie (SteamGridDB, sklep Steam)."), tr(L"Szukaj")});
     std::wstring status;
-    if (drm_scanning_ && drm_identifying_) status = tr(L"Rozpoznawanie gier w RAWG…");
+    if (drm_scanning_ && drm_identifying_) status = tr(L"Rozpoznawanie gier…");
     else if (drm_scanning_) status = drm_progress_.total ? tr(L"Skanowanie… ") + std::to_wstring(drm_progress_.done) + L" / " + std::to_wstring(drm_progress_.total) :
                                                          std::wstring(tr(L"Skanowanie…"));
     else if (drm_catalog_.roots.empty()) status = tr(L"Dodaj katalog, aby skanować.");
     else status = (drm_catalog_.scanned ? tr(L"Ostatni skan: ") + when(drm_catalog_.scanned) : std::wstring(tr(L"Jeszcze nie skanowano"))) +
                   L" · " + tr(L"Gry: ") + std::to_wstring(games);
-    if (!drm_scanning_ && !drm_catalog_.roots.empty() && !storedUserSecret(L"rawg_api_key.txt"))
-        status += L" · " + std::wstring(tr(L"bez klucza RAWG nazwy pochodzą z folderów"));
     add({Id::drm_scan, Control::action, tr(L"Skanowanie"), std::move(status), drm_scanning_ ? tr(L"Zatrzymaj") : tr(L"Skanuj teraz")});
     add({Id::drm_background, Control::toggle, tr(L"Skanowanie w tle"),
-         tr(L"Po starcie i w bezczynności, z niskim priorytetem dysku. Nigdy podczas gry."), {}, settings_.drm_background});
+         tr(L"Po starcie, w bezczynności i po powrocie do Launchme, gdy w katalogach coś przybyło. Nigdy podczas gry."), {}, settings_.drm_background});
     {
         // The scanned folders: one tile, the list (adding and removing them) is its own page.
         std::wstring folders;
@@ -381,7 +414,7 @@ void Launcher::drmSettingsRows() {
     for (const auto* entry : list) {
         if (entry->ignored) { ++ignored; continue; }
         missing += entry->missing;
-        unmatched += !entry->rawg_id && !entry->manual_identity && entry->checked;
+        unmatched += unrecognised(*entry);
     }
     std::wstring facts;
     const auto fact = [&](const wchar_t* label, size_t count) {
@@ -389,7 +422,7 @@ void Launcher::drmSettingsRows() {
         if (!facts.empty()) facts += L" · ";
         facts += label + std::to_wstring(count);
     };
-    fact(tr(L"Nierozpoznane w RAWG: "), unmatched); fact(tr(L"Brak pliku: "), missing); fact(tr(L"Ignorowane: "), ignored);
+    fact(tr(L"Nierozpoznane: "), unmatched); fact(tr(L"Brak pliku: "), missing); fact(tr(L"Ignorowane: "), ignored);
     add({Id::drm_games, Control::count, tr(L"Znalezione gry"), std::move(facts), std::to_wstring(games)});
 }
 

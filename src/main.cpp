@@ -254,8 +254,13 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         if (app) app->minimumWindowSize(*reinterpret_cast<MINMAXINFO*>(lparam));
         return 0;
     case WM_ACTIVATE:
-        if (app) app->windowActivated(LOWORD(wparam) != WA_INACTIVE);
+        if (app) app->windowActivated(LOWORD(wparam) != WA_INACTIVE, reinterpret_cast<HWND>(lparam));
         break;
+#ifdef _WIN32
+    case WM_WINDOWPOSCHANGED:
+        if (app) app->followWindow(); // What stands over it goes along, also in the system's own loop.
+        break;
+#endif
     case WM_ENTERSIZEMOVE:
         if (app) app->sizeMove(true); // The system's loop runs no frames: paint as it asks.
         return 0;
@@ -350,6 +355,8 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             if ((wparam == VK_RETURN || wparam == VK_SPACE) && !(lparam & (1LL << 30))) app->notePress();
             if (app->screenshotsRecordKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             if (wparam == VK_F9 && (GetKeyState(VK_SHIFT) & 0x8000) && !(lparam & (1LL << 30))) { app->toggleLauncherFps(); return 0; }
+            // Discord's toast: Ctrl+Enter answers (or opens), Ctrl+Del declines.
+            if ((wparam == VK_RETURN || wparam == VK_DELETE) && !(lparam & (1LL << 30)) && (GetKeyState(VK_CONTROL) & 0x8000) && app->noticeOffers() && app->noticePress(wparam == VK_RETURN ? 0 : 1)) return 0;
             // The topmost modal layer (exit prompt, power menu, walkthrough, dialogs) takes the key first.
             if (app->modalKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             // A friend's conversation in the drawer: its field takes the keys (Tab, F8, F11 and the Guide stay global).

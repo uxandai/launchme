@@ -63,13 +63,14 @@ hub_layout::Layout Launcher::hubLayout() const {
         const auto first = std::find_if(games.begin(), games.end(), [](const Game& game) { return game.kind != GameKind::back; });
         layout.kind = first != games.end() && isGame(*first) && !logoTile(*first) && !appEntry(*first) ? Kind::posters : Kind::tiles;
     }
+    layout.count = layout.kind == Kind::games_and_places || layout.kind == Kind::board ? places_.size() : cards_.size();
     return layout;
 }
 
 void Launcher::hubTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const {
     const auto layout = hubLayout();
     if (layout.kind == Kind::games_and_places || layout.kind == Kind::board) layout.row(index, selected_, x, y, size, aspect);
-    else layout.cell(index, layout.scroll(cards_.size(), selected_), x, y, size, aspect);
+    else layout.cell(index, layout.scroll(selected_), x, y, size, aspect);
     delay = static_cast<float>(std::min<size_t>(index, 8)) * 0.025f;
 }
 // The collections, one tile each: their own rows stay behind the tiles (and as the library's tabs). A plugin's lists
@@ -120,7 +121,7 @@ std::pair<size_t, size_t> Launcher::hubVisible() const {
     const auto layout = hubLayout();
     if (layout.kind == Kind::games_and_places || layout.kind == Kind::board) return {selected_ > 1 ? selected_ - 1 : 0, std::min(cards_.size(), selected_ + static_cast<size_t>(layout.room() / (layout.poster() + layout.gap)) + 2)};
     const auto across = static_cast<size_t>(layout.columns());
-    const auto first_row = static_cast<size_t>(layout.scroll(cards_.size(), selected_) / layout.rowStep()), rows = static_cast<size_t>((layout.bottom() - layout.top) / layout.rowStep()) + 2;
+    const auto first_row = static_cast<size_t>(layout.scroll(selected_) / layout.rowStep()), rows = static_cast<size_t>((layout.bottom() - layout.top()) / layout.rowStep()) + 2;
     return {std::min(cards_.size(), first_row * across), std::min(cards_.size(), (first_row + rows) * across)};
 }
 
@@ -138,7 +139,7 @@ bool Launcher::hubHorizontal(int amount) {
     if (!bladesActive() || !amount) return false;
     dismissMenu();
     if (placesFocused()) {
-        const auto cells = hubLayout().grid().cells(places_);
+        const auto cells = hubLayout().grid().cells(places_.size());
         const int next = places::move(cells, place_focus_, amount, 0);
         if (next == place_focus_) { navigationBoundary(); return true; }
         placeFocus(next);
@@ -163,13 +164,13 @@ void Launcher::hubVertical(int amount) {
         if (!placesFocused()) {
             if (amount < 0) { navigationBoundary(); return; }
             if (places_.empty()) { openQuick(); return; }
-            const auto cells = hubLayout().grid().cells(places_);
+            const auto cells = hubLayout().grid().cells(places_.size());
             int best = 0; // The tile under the game.
             for (size_t i = 1; i < cells.size(); ++i)
                 if (cells[i].top < cells[0].top + 4 && cells[i].left <= cells[0].left + 4) best = static_cast<int>(i);
             placeFocus(place_last_ >= 0 && place_last_ < static_cast<int>(cells.size()) && cells[static_cast<size_t>(place_last_)].top < cells[0].top + 4 ? place_last_ : best);
         } else {
-            const auto cells = hubLayout().grid().cells(places_);
+            const auto cells = hubLayout().grid().cells(places_.size());
             const int next = places::move(cells, place_focus_, 0, amount);
             if (next == place_focus_) { openQuick(); return; }
             if (next < 0 && bladePageOpen()) { navigationBoundary(); return; }
@@ -233,7 +234,7 @@ bool Launcher::hubClick(float x, float y) {
     if (!bladesActive() || quick_open_ || friends_open_ || category_menu_open_ || pending_launch_) return false;
     if (const int blade = bladeLayout().hit(x, y); blade >= 0) { bladeOpen(blade); return true; }
     if (category_ == 0) {
-        const auto cells = hubLayout().grid().cells(places_);
+        const auto cells = hubLayout().grid().cells(places_.size());
         if (const int place = places::hit(cells, x, y); place >= 0) { placeFocus(place); placeRun(places_[static_cast<size_t>(place)]); return true; }
         if (bladePageOpen()) return true;
         placeFocus(-1); // The games take the focus back.
@@ -242,7 +243,7 @@ bool Launcher::hubClick(float x, float y) {
 }
 bool Launcher::hubHover(float x, float y) {
     if (!bladesActive() || category_ != 0 || quick_open_ || friends_open_ || menu_open_) return false;
-    const int place = places::hit(hubLayout().grid().cells(places_), x, y);
+    const int place = places::hit(hubLayout().grid().cells(places_.size()), x, y);
     if (place < 0) return bladePageOpen();
     placeFocus(place);
     return true;

@@ -20,12 +20,14 @@ namespace {
 using Kind = profiles::Kind;
 
 // The built-in pictures (res/avatars), in the order they are offered. File names: never translated.
-constexpr std::array<const char*, 42> avatar_names{
-    "robot", "knight", "wizard", "dragon", "ghost", "rocket", "potion", "slime", "skull",
-    "alien-green", "alien-blue", "alien-pink",
-    "bear", "buffalo", "chick", "chicken", "cow", "crocodile", "dog", "duck", "elephant", "frog", "giraffe", "goat",
-    "gorilla", "hippo", "horse", "monkey", "moose", "narwhal", "owl", "panda", "parrot", "penguin", "pig", "rabbit",
-    "rhino", "sloth", "snake", "walrus", "whale", "zebra"};
+constexpr std::array<const char*, 68> avatar_names{
+    "robot", "wizard", "ninja", "astronaut", "superhero", "vampire", "genie", "zombie", "royal", "elf",
+    "dragon", "unicorn", "ghost", "alien", "invader", "skull", "pumpkin", "ogre", "snowman", "rocket",
+    "controller", "t-rex", "sauropod", "octopus", "cat", "dog", "fox", "wolf", "bear", "polar-bear",
+    "panda", "koala", "lion", "tiger", "raccoon", "rabbit", "hamster", "mouse", "hedgehog", "frog",
+    "monkey", "gorilla", "cow", "pig", "horse", "moose", "goat", "buffalo", "penguin", "owl",
+    "chick", "duck", "chicken", "parrot", "flamingo", "turtle", "crocodile", "snake", "elephant", "giraffe",
+    "zebra", "rhino", "hippo", "sloth", "shark", "whale", "dolphin", "seal"};
 
 struct Rule { const char* key; bool profiles::ChildRules::* flag; const wchar_t* title; const wchar_t* help; };
 constexpr std::array rules{

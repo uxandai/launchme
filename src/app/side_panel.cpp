@@ -64,7 +64,7 @@ std::vector<side_panel::Item> Launcher::panelItems() const {
     items.push_back({Section::audio, tr(L"Dźwięk"), 0xE767});
     if (networkWidgetOffered()) items.push_back({Section::network, tr(L"Sieć"), 0xE701});
     if (profileAllows(profiles::Action::friends)) items.push_back({Section::friends, tr(L"Znajomi"), 0xE716});
-    if (discordInside()) items.push_back({Section::discord, L"Discord", 0xE8BD, web_.page.unread, "app:discord"});
+    if (discordInside()) items.push_back({Section::discord, L"Discord", 0xE8BD, web_.page.unread, "line:discord"});
     if (profileAllows(profiles::Action::settings)) items.push_back({Section::settings, tr(L"Ustawienia"), 0xE713});
     items.push_back({Section::leave, tr(L"Zasilanie"), 0xE7E8});
     return items;

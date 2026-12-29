@@ -449,8 +449,12 @@ void Renderer::drawDesktop() {
     if (seamless) desktopWindowGlow();
     // No screen transition here: back from a dialog or page, the library is simply there again (the
     // TV mode's zoom and bow would distort the whole window).
-    drawDesktopGrid(layout, view);
-    if (layout.pane_open) {
+    if (view.web_page) { // Seen for a moment as it starts, and while a menu stands over it.
+        const auto dock = D2D1::RectF(layout.sidebarRight(), title_h, layout.width, layout.height);
+        if (!seamless) { brush(app_bg); target_->FillRectangle(dock, solid_.Get()); }
+        desktopBrand("line:discord", (dock.left + dock.right) * 0.5f, (dock.top + dock.bottom) * 0.5f, 72, gray(0.92f, 0.28f));
+    } else drawDesktopGrid(layout, view);
+    if (layout.pane_open && !view.web_page) {
         drawDesktopPane(layout, view);
         // ✕: closes the column until another game is chosen.
         const auto close = layout.paneClose();
@@ -495,14 +499,25 @@ bool Renderer::desktopBrand(std::string_view key, float cx, float cy, float size
     auto found = brand_icons_.find(std::string(key));
     if (found == brand_icons_.end()) {
         ComPtr<ID2D1Geometry> geometry;
-        if (key.starts_with("app:")) { // An app's mark, or the four squares of one without any.
-            const auto* mark = appMark(key.substr(4));
+        if (key.starts_with("app:") || key.starts_with("line:")) { // An app's mark, or the four squares of one without any.
+            const auto* mark = appMark(key.substr(key.find(':') + 1));
             const brand_icons::Icon icon{key, mark && mark->path ? mark->path : app_marks::generic};
             brand_icons::build(factory_.Get(), icon, geometry.GetAddressOf());
         } else if (const auto* icon = brand_icons::find(key)) brand_icons::build(factory_.Get(), *icon, geometry.GetAddressOf());
         found = brand_icons_.emplace(std::string(key), geometry).first; // A failed build stays empty: the icon shows.
     }
     if (!found->second) return false;
+    if (key.starts_with("line:")) { // Its outline, as thin as the icons it stands among (Segoe Fluent: a stroke of about 1/14).
+        constexpr float weight = 1.6f, inside = (24 - weight) / 24;
+        const float scale_in = size / 24.0f * inside;
+        D2D1_MATRIX_3X2_F base{};
+        target_->GetTransform(&base);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(scale_in, scale_in) * D2D1::Matrix3x2F::Translation(cx - 12 * scale_in, cy - 12 * scale_in) * *D2D1::Matrix3x2F::ReinterpretBaseType(&base));
+        brush(ink);
+        target_->DrawGeometry(found->second.Get(), solid_.Get(), weight / inside);
+        target_->SetTransform(base);
+        return true;
+    }
     const float scale = size / 24.0f;
     fillBrandGeometry(found->first, found->second.Get(), D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(cx - size * 0.5f, cy - size * 0.5f), ink);
     return true;

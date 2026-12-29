@@ -1,4 +1,4 @@
-// Ustawienia → Asystent → "Pobierz wymagane pliki" / "Zaktualizuj": her semantic memory (ONNX Runtime, the
+// Ustawienia → Integracje i AI → "Pobierz wymagane pliki" / "Zaktualizuj": her semantic memory (ONNX Runtime, the
 // MiniLM model, its tokenizer) and her pictures, downloaded from the `companion-assets` release
 // (src/net/companion_assets.hpp) with a progress bar under the row, in Tryb TV and the desktop window alike.
 // She cannot be switched on before they are here. A build that carries them (development, the Linux
@@ -76,7 +76,7 @@ void Launcher::companionAssetsStart() {
 #endif
 }
 
-// companion-assets.json, once a run (Ustawienia → Asystent asks when it opens): what "Zaktualizuj" offers.
+// companion-assets.json, once a run (Ustawienia → Integracje i AI asks when it opens): what "Zaktualizuj" offers.
 void Launcher::companionAssetsCheck(bool force) {
     auto& state = companion_assets_;
     if (state.checking || state.busy || (state.manifest && !force)) return;

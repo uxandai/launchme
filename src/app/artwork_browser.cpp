@@ -12,6 +12,8 @@
 #include "../artwork/boot_video_sources.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
+#include "../platform/theme_preset.hpp"
+#include "../platform/unicode_text.hpp"
 #include "../platform/text_encoding.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -150,6 +152,8 @@ void Launcher::initializeArtworkBrowser() {
             result->kind = job.kind;
             result->wallpaper = job.wallpaper;
             result->boot_video = job.boot_video;
+            result->append = job.append;
+            result->page_number = job.page;
             const auto wallpapers = userConfigDirectory() / L"wallpapers";
             const auto boot_videos = userConfigDirectory() / L"boot_videos";
             if (job.type == ArtworkBrowserMessage::Type::search) {
@@ -170,7 +174,8 @@ void Launcher::initializeArtworkBrowser() {
                 bool video = false;
                 result->file = wallpaper_sources::storeLocal(std::filesystem::path(job.query), wallpapers, video, result->error);
                 result->video = video;
-                result->asset_id = 0;
+                result->asset_id = result->file.empty() ? 0 : wallpaper_sources::localId(result->file);
+                result->title = std::filesystem::path(job.query).stem().wstring();
             } else if (job.wallpaper && job.type == ArtworkBrowserMessage::Type::apply && job.asset.workshop_id) {
                 auto roots = steamLibraryFolders(findSteamRoot());
                 roots.insert(roots.end(), job.workshop_libraries.begin(), job.workshop_libraries.end());
@@ -273,8 +278,8 @@ void Launcher::initializeArtworkBrowser() {
                 // A wallpaper's thumbnail, kept apart from the games' (thumbnails\wallpaper).
                 const auto file = cache.parent_path() / L"artwork" / L"thumbnails" / L"wallpaper" / (std::to_wstring(job.asset.id) + L".img");
                 result->bytes = cachedImage(file);
-                if (result->bytes.empty()) {
-                    result->bytes = wallpaper_sources::thumbnail(job.asset);
+                if (result->bytes.empty()) { // One chosen lately has its file here; the others come from their source.
+                    result->bytes = job.provider == ArtworkProvider::local ? wallpaper_sources::fileThumbnail(job.asset.url) : wallpaper_sources::thumbnail(job.asset);
                     if (!result->bytes.empty()) saveThumbnail(file, result->bytes);
                 }
             } else if (job.asset.animated && job.provider == ArtworkProvider::steamgriddb && job.type == ArtworkBrowserMessage::Type::thumbnail) {
@@ -443,6 +448,7 @@ std::vector<ArtworkProvider> Launcher::artworkChoices(const artwork_ui::State& s
     const auto on = [&](ArtworkProvider provider) { return !settings_.artwork_sources_off.contains(artwork_sources::slug(provider)); };
     if (state.boot_video) return {state.category == 3 ? ArtworkProvider::local : ArtworkProvider::steamdeckrepo};
     if (state.wallpaper) {
+        if (state.recentWallpapers()) return {ArtworkProvider::local};
         if (state.videoWallpapers()) choices = {ArtworkProvider::motionbgs, ArtworkProvider::steam_backgrounds, ArtworkProvider::wallpaper_engine};
         else choices = {ArtworkProvider::wallhaven, ArtworkProvider::danbooru};
         if (state.videoWallpapers() && aurelia_active_ && aurelia_authenticated_ && aurelia_transport_ &&
@@ -534,40 +540,157 @@ std::string Launcher::artworkPageKey() const {
     return key;
 }
 
+// What asks the source in view for a page of its list.
+launcher_queues::ArtworkBrowserJob Launcher::artworkListJob() const {
+    const auto& state = artwork_state_;
+    ArtworkBrowserJob job{ArtworkBrowserMessage::Type::list, 0, state.game, state.kind(), state.page, state.category, state.source};
+    job.provider = state.provider;
+    job.wallpaper = state.wallpaper;
+    job.boot_video = state.boot_video;
+    if (job.provider == ArtworkProvider::wallpaper_engine && aurelia_active_ && aurelia_authenticated_) job.workshop_libraries = workshop_libraries_;
+    if ((state.kind() == ArtworkKind::disc || state.kind() == ArtworkKind::scan) && !state.query.empty() && !state.picker()) job.game.name = state.query;
+    // The other sources look the field's text up (the game's name until it is edited).
+    if (state.picker() || artwork_sources::own(job.provider)) job.query = state.query;
+    job.steam_app_id = steamArtwork(state.game) ? state.game.app_id : state.source.steam ? state.source.id : 0;
+    if (!job.steam_app_id) if (const auto found = rawg_metadata_.find(gameKey(state.game)); found != rawg_metadata_.end()) job.steam_app_id = found->second.steam_app_id;
+    if (state.query != state.game.name) job.steam_app_id = 0; // A typed name (or AppID) is looked up instead.
+    return job;
+}
+
+// The next page, added under the pictures. Asked for by moving (requestArtworkThumbnails), so a source that failed is
+// asked again with the next move.
+void Launcher::moreArtwork() {
+    auto& state = artwork_state_;
+    if (!artworkOpen() || state.loading || state.loading_more || !state.more || state.results_mode) return;
+    state.loading_more = true;
+    if (state.wallpaper && state.provider == ArtworkProvider::workshop) loadWorkshopWallpapers(state.last_page + 1);
+    else {
+        auto job = artworkListJob();
+        job.generation = artwork_jobs_->generation.load();
+        job.page = state.last_page + 1;
+        job.append = true;
+        { std::lock_guard lock(artwork_jobs_->mutex); artwork_jobs_->jobs.push_front(std::move(job)); }
+        artwork_jobs_->wake.notify_one();
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::addArtworkPage(ArtworkBrowserMessage& message) {
+    auto& state = artwork_state_;
+    if (!state.loading_more) return;
+    state.loading_more = false;
+    std::unordered_set<uint32_t> known;
+    for (const auto& asset : state.assets) known.insert(asset.id);
+    const auto before = state.assets.size();
+    for (auto& asset : message.page.assets) if (known.insert(asset.id).second) state.assets.push_back(std::move(asset));
+    state.more = message.page.more;
+    if (message.page.error.empty() || !message.page.assets.empty()) state.last_page = message.page_number;
+    else state.status = message.page.error; // No connection, or the list ended.
+    renderer_.growArtworkThumbnails(state.assets.size());
+    if (const auto page = artwork_pages_.find(artwork_page_key_); page != artwork_pages_.end()) {
+        page->second.assets = state.assets; page->second.more = state.more; page->second.last_page = state.last_page;
+    }
+    if (state.assets.size() > before) requestArtworkThumbnails();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// Tapeta → Ostatnie: the last ones chosen, from this computer; the field looks among their names.
+void Launcher::loadRecentWallpapers() {
+    auto& state = artwork_state_;
+    artwork_page_key_.clear();
+    { std::lock_guard lock(artwork_jobs_->mutex); artwork_jobs_->generation.fetch_add(1); artwork_jobs_->jobs.clear(); }
+    state.loading = false;
+    const auto wanted = unicode_text::lower(state.query);
+    for (const auto& used : settings_.recent_wallpapers) {
+        if (!file_io::isFile(used.file) || (!wanted.empty() && unicode_text::lower(used.title).find(wanted) == std::wstring::npos)) continue;
+        GridAsset asset;
+        asset.id = used.id;
+        asset.url = used.file.wstring();
+        if (used.video) asset.preview = asset.url;
+        asset.author = used.title.empty() ? used.file.stem().wstring() : used.title;
+        state.assets.push_back(std::move(asset));
+    }
+    state.applied_id = settings_.wallpaper_id;
+    state.status = !state.assets.empty() ? L"" : wanted.empty() ? tr(L"Tu pojawi się 10 ostatnio wybranych tapet.") : tr(L"Brak tapet dla tego hasła.");
+    renderer_.resetArtworkThumbnails(state.assets.size());
+    requestArtworkThumbnails();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// A wallpaper chosen in the gallery: it is on, and first among the lately chosen ones. The one before it stays there too,
+// also when it was set before that list was kept.
+void Launcher::useWallpaper(bool video, const std::filesystem::path& file, uint32_t id, const std::wstring& title) {
+    auto& recent = settings_.recent_wallpapers;
+    const auto keep = [&](AppSettings::RecentWallpaper used) {
+        if (used.file.empty()) return;
+        if (const auto old = std::find_if(recent.begin(), recent.end(), [&](const auto& one) { return one.file == used.file; }); old != recent.end()) {
+            if (used.title.empty()) used.title = old->title;
+            recent.erase(old);
+        }
+        std::replace_if(used.title.begin(), used.title.end(), [](wchar_t ch) { return ch < L' ' || ch == L'|'; }, L' ');
+        recent.insert(recent.begin(), std::move(used));
+    };
+    if (settings_.wallpaper != AppSettings::WallpaperKind::none)
+        keep({settings_.wallpaper == AppSettings::WallpaperKind::video, settings_.wallpaper_id ? settings_.wallpaper_id : wallpaper_sources::localId(settings_.wallpaper_file), settings_.wallpaper_file, {}});
+    keep({video, id, file, title});
+    if (recent.size() > AppSettings::recent_wallpapers_kept) recent.resize(AppSettings::recent_wallpapers_kept);
+    settings_.wallpaper = video ? AppSettings::WallpaperKind::video : AppSettings::WallpaperKind::picture;
+    settings_.wallpaper_file = file;
+    settings_.wallpaper_id = id;
+    pruneWallpapers();
+    settingsChanged();
+    stopWallpaperPreview();
+    applyWallpaper();
+}
+
+void Launcher::pruneWallpapers() {
+    std::vector<std::filesystem::path> keep;
+    const auto uses = [&](const AppSettings& settings) {
+        if (!settings.wallpaper_file.empty()) keep.push_back(settings.wallpaper_file);
+        for (const auto& used : settings.recent_wallpapers) keep.push_back(used.file);
+    };
+    uses(settings_);
+    for (const auto& name : theme_preset::list()) {
+        AppSettings look;
+        if (theme_preset::load(name, look)) uses(look);
+    }
+    const auto root = userConfigDirectory();
+    for (const auto& person : profiles_.store.people) {
+        if (person.id == profiles_.current) continue;
+        const auto theirs = person.id == profiles_.store.owner().id ? loadAppSettings(root / L"settings.ini")
+                                                                  : loadPersonSettings(root / L"settings.ini", profiles::folder(root, person.id) / L"settings.ini");
+        if (theirs.load_failed) return; // Theirs cannot be read now: nothing goes.
+        uses(theirs);
+    }
+    wallpaper_sources::prune(root / L"wallpapers", keep);
+}
+
 void Launcher::loadArtworkPage() {
     auto& state = artwork_state_;
     state.search_focus = state.results_mode = false;
     state.assets.clear();
-    state.requested.clear();
+    state.requested.clear(); state.missing.clear();
     state.selected = 0;
     state.scroll = 0;
+    state.loading_more = false; state.last_page = 0;
     state.loading = true;
     state.more = state.applying = false;
     state.status = tr(L"Wczytywanie…");
     state.provider = state.activeProvider();
     renderer_.resetArtworkThumbnails(0);
+    if (state.recentWallpapers()) { loadRecentWallpapers(); return; }
     artwork_page_key_ = artworkPageKey();
     if (const auto cached = artwork_pages_.find(artwork_page_key_); cached != artwork_pages_.end()) {
         // Seen while the browser is open: shown at once, its thumbnails from memory.
         { std::lock_guard lock(artwork_jobs_->mutex); artwork_jobs_->generation.fetch_add(1); artwork_jobs_->jobs.clear(); }
         const auto& page = cached->second;
         state.loading = false;
-        state.assets = page.assets; state.provider = page.provider; state.more = page.more; state.status = page.status;
+        state.assets = page.assets; state.provider = page.provider; state.more = page.more; state.status = page.status; state.last_page = page.last_page;
         if (page.provider == ArtworkProvider::steamgriddb) state.source = page.source;
         state.applied_id = state.boot_video ? settings_.boot_video_id : state.wallpaper ? settings_.wallpaper_id : selectedArtworkId(state.game, state.kind(), coverCacheDirectory()); // A pick made since.
         if (!state.tile_key.empty() && !state.custom[0]) state.applied_id = 0;
         renderer_.resetArtworkThumbnails(state.assets.size());
-        for (size_t i = 0; i < state.assets.size(); ++i) {
-            if (const auto bytes = page.thumbnails->pictures.find(state.assets[i].id); bytes != page.thumbnails->pictures.end()) {
-                state.requested.insert(state.assets[i].id);
-                renderer_.setArtworkThumbnail(i, bytes->second, state.kind() == ArtworkKind::logo);
-            }
-            if (const auto moving = page.thumbnails->animations.find(state.assets[i].id); moving != page.thumbnails->animations.end()) {
-                state.requested.insert(state.assets[i].id);
-                renderer_.setArtworkThumbnailAnimation(i, moving->second);
-            }
-        }
-        requestArtworkThumbnails(); // Those that had not arrived yet.
+        requestArtworkThumbnails(); // From memory, else those that had not arrived yet.
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
@@ -576,17 +699,8 @@ void Launcher::loadArtworkPage() {
         std::lock_guard lock(artwork_jobs_->mutex);
         const auto generation = artwork_jobs_->generation.fetch_add(1) + 1;
         artwork_jobs_->jobs.clear();
-        ArtworkBrowserJob job{ArtworkBrowserMessage::Type::list, generation, state.game, state.kind(), state.page, state.category, state.source};
-        job.provider = state.provider;
-        job.wallpaper = state.wallpaper;
-        job.boot_video = state.boot_video;
-        if (job.provider == ArtworkProvider::wallpaper_engine && aurelia_active_ && aurelia_authenticated_) job.workshop_libraries = workshop_libraries_;
-        if ((state.kind() == ArtworkKind::disc || state.kind() == ArtworkKind::scan) && !state.query.empty() && !state.picker()) job.game.name = state.query;
-        // The other sources look the field's text up (the game's name until it is edited).
-        if (state.picker() || artwork_sources::own(job.provider)) job.query = state.query;
-        job.steam_app_id = steamArtwork(state.game) ? state.game.app_id : state.source.steam ? state.source.id : 0;
-        if (!job.steam_app_id) if (const auto found = rawg_metadata_.find(gameKey(state.game)); found != rawg_metadata_.end()) job.steam_app_id = found->second.steam_app_id;
-        if (state.query != state.game.name) job.steam_app_id = 0; // A typed name (or AppID) is looked up instead.
+        auto job = artworkListJob();
+        job.generation = generation;
         artwork_jobs_->jobs.push_back(std::move(job));
     }
     artwork_jobs_->wake.notify_one();
@@ -663,6 +777,7 @@ void Launcher::syncArtworkPreview() {
     std::erase_if(artwork_jobs_->jobs, [](const auto& job) { return job.type == ArtworkBrowserMessage::Type::preview; });
     if (!id) return;
     wallpaper_preview_id_ = id;
+    if (state.recentWallpapers()) { showWallpaperPreview(state.assets[focus].preview, 0.0, id); return; } // Its file is here.
     ArtworkBrowserJob job{ArtworkBrowserMessage::Type::preview, artwork_jobs_->generation.load(), state.game,
                           state.kind(), state.page, state.category, state.source, state.assets[focus]};
     job.provider = state.provider;
@@ -695,24 +810,38 @@ void Launcher::requestArtworkThumbnails() {
     }
     const artwork_ui::Layout layout{view.width, view.height, state.kind()};
     state.scroll = layout.ensureVisible(state.selected, state.assets.size(), state.scroll);
-    std::lock_guard lock(artwork_jobs_->mutex);
-    const auto request = [&](size_t index) {
-        const auto& asset = state.assets[index];
-        if (asset.current || !state.requested.insert(asset.id).second) return; // The art in use came with it.
-        ArtworkBrowserJob job{ArtworkBrowserMessage::Type::thumbnail, artwork_jobs_->generation.load(), state.game,
-                              state.kind(), state.page, state.category, state.source, asset};
-        job.provider = state.provider;
-        job.wallpaper = state.wallpaper;
-        job.boot_video = state.boot_video;
-        if (index == state.selected) artwork_jobs_->jobs.push_front(std::move(job));
-        else artwork_jobs_->jobs.push_back(std::move(job));
-    };
-    request(state.selected);
-    for (size_t i = 0; i < state.assets.size(); ++i) {
-        const auto r = layout.cell(i, state.scroll);
-        if (r.bottom >= layout.top && r.top < layout.bottom()) request(i);
+    const auto kept = artwork_pages_.find(artwork_page_key_);
+    const float screens = (layout.bottom() - layout.top) * 3;
+    {
+        std::lock_guard lock(artwork_jobs_->mutex);
+        const auto request = [&](size_t index) {
+            const auto& asset = state.assets[index];
+            if (asset.current || !state.requested.insert(asset.id).second) return; // The art in use came with it.
+            if (kept != artwork_pages_.end()) { // Seen before: from memory.
+                const auto& seen = *kept->second.thumbnails;
+                if (const auto moving = seen.animations.find(asset.id); moving != seen.animations.end()) { renderer_.setArtworkThumbnailAnimation(index, moving->second); return; }
+                if (const auto bytes = seen.pictures.find(asset.id); bytes != seen.pictures.end()) { renderer_.setArtworkThumbnail(index, bytes->second, state.kind() == ArtworkKind::logo); return; }
+            }
+            ArtworkBrowserJob job{ArtworkBrowserMessage::Type::thumbnail, artwork_jobs_->generation.load(), state.game,
+                                  state.kind(), state.page, state.category, state.source, asset};
+            job.provider = state.provider;
+            job.wallpaper = state.wallpaper;
+            job.boot_video = state.boot_video;
+            if (index == state.selected) artwork_jobs_->jobs.push_front(std::move(job));
+            else artwork_jobs_->jobs.push_back(std::move(job));
+        };
+        request(state.selected);
+        for (size_t i = 0; i < state.assets.size(); ++i) {
+            const auto r = layout.cell(i, state.scroll);
+            if (r.bottom >= layout.top && r.top < layout.bottom()) request(i);
+            // A long gallery keeps only what is near: a far picture gives its texture back.
+            else if ((r.bottom < layout.top - screens || r.top > layout.bottom() + screens) && kept != artwork_pages_.end() && !state.assets[i].current &&
+                     (kept->second.thumbnails->pictures.contains(state.assets[i].id) || kept->second.thumbnails->animations.contains(state.assets[i].id)) &&
+                     state.requested.erase(state.assets[i].id)) renderer_.releaseArtworkThumbnail(i);
+        }
     }
     artwork_jobs_->wake.notify_all();
+    if (layout.nearEnd(state.selected, state.assets.size(), state.scroll)) moreArtwork();
 }
 
 void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) {
@@ -759,14 +888,10 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
         if (!state.applying) return;
         state.applying = false;
         if (message->file.empty()) { state.status = message->error.empty() ? std::wstring(tr(L"Nie można pobrać tapety.")) : message->error; InvalidateRect(hwnd_, nullptr, FALSE); return; }
-        settings_.wallpaper = message->video ? AppSettings::WallpaperKind::video : AppSettings::WallpaperKind::picture;
-        settings_.wallpaper_file = message->file;
-        settings_.wallpaper_id = message->asset_id;
+        const auto chosen = std::find_if(state.assets.begin(), state.assets.end(), [&](const GridAsset& asset) { return asset.id == message->asset_id; });
+        useWallpaper(message->video, message->file, message->asset_id, !message->title.empty() || chosen == state.assets.end() ? message->title : chosen->author);
         state.applied_id = message->asset_id;
         state.status = tr(L"Tapeta ustawiona.");
-        settingsChanged();
-        stopWallpaperPreview();
-        applyWallpaper();
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
@@ -791,6 +916,7 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
         state.search_focus = state.games.empty(); state.gallery = !state.games.empty(); state.selected = 0;
         InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
+    if (message->type == ArtworkBrowserMessage::Type::list && message->append) { addArtworkPage(*message); return; }
     if (message->type == ArtworkBrowserMessage::Type::list) {
         state.loading = false;
         state.assets = std::move(message->page.assets);
@@ -798,12 +924,6 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
         state.provider = message->page.provider;
         if (message->page.provider == ArtworkProvider::steamgriddb) state.source = message->page.source;
         state.more = message->page.more;
-        // A focused page arrow that has no page now: the other one, else "Z dysku…".
-        if (state.page_focus) {
-            if (state.page_focus > 0 && !state.more) state.page_focus = state.page > 0 ? -1 : 0;
-            else if (state.page_focus < 0 && state.page == 0) state.page_focus = state.more ? 1 : 0;
-            if (!state.page_focus) state.local_focus = true;
-        }
         state.applied_id = state.boot_video ? settings_.boot_video_id : state.wallpaper ? settings_.wallpaper_id : message->applied_id;
         if (!state.tile_key.empty() && !state.custom[0]) state.applied_id = 0;
         state.status = message->page.error;
@@ -851,6 +971,7 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
             if (bytes) page->second.thumbnails->pictures[message->asset_id] = bytes;
             if (message->animation) page->second.thumbnails->animations[message->asset_id] = message->animation;
         }
+        if (!bytes && !message->animation) state.missing.insert(message->asset_id);
         for (size_t i = 0; i < state.assets.size(); ++i)
             if (state.assets[i].id == message->asset_id) {
                 if (message->animation) renderer_.setArtworkThumbnailAnimation(i, message->animation);
@@ -1121,16 +1242,6 @@ void Launcher::artworkMove(int horizontal, int vertical) {
         } else navigationBoundary();
         InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
-    // The page arrows under "Z dysku…": Left/Right between them (only an enabled one), Up back to "Z dysku…".
-    if (state.page_focus && !state.gallery && !state.search_focus) {
-        const bool previous = state.page > 0, next = state.more;
-        if (vertical < 0) { state.page_focus = 0; state.local_focus = true; audio_.navigate(); }
-        else if (horizontal < 0 && state.page_focus > 0 && previous) { state.page_focus = -1; audio_.navigate(); }
-        else if (horizontal > 0 && state.page_focus < 0 && next) { state.page_focus = 1; audio_.navigate(); }
-        else if (horizontal > 0) { state.page_focus = 0; state.search_focus = state.query_selected = true; audio_.navigate(); }
-        else navigationBoundary();
-        InvalidateRect(hwnd_, nullptr, FALSE); return;
-    }
     // Right from any rail entry reaches the search field (or in boot_video mode enters the tile grid directly).
     if (horizontal > 0 && !state.gallery && !state.search_focus) {
         if (state.boot_video && !state.railButton() && !state.assets.empty()) {
@@ -1149,9 +1260,6 @@ void Launcher::artworkMove(int horizontal, int vertical) {
     }
     if (state.local_focus && !state.gallery && !state.search_focus) {
         if (vertical < 0) { state.local_focus = false; audio_.navigate(); } // Back to the last type.
-        else if (vertical > 0 && !state.results_mode && (state.more || state.page > 0)) { // Down: the page arrows, the next one first.
-            state.local_focus = false; state.page_focus = state.more ? 1 : -1; audio_.navigate();
-        }
         else { navigationBoundary(); return; }
         InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
@@ -1217,7 +1325,6 @@ void Launcher::artworkAccept() {
         else { state.local_kind = state.local_row; state.local_row = artwork_ui::State::local_pick_row; audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
-    if (state.page_focus && !state.gallery && !state.search_focus) { artworkPage(state.page_focus); return; } // The focused page arrow.
     if (state.local_focus && !state.gallery && !state.search_focus) { openLocalArtwork(); return; }
     if (state.provider_open) { chooseArtworkProvider(state.provider_row); return; }
     if (state.provider_focus && !state.gallery && !state.search_focus) { openArtworkProviders(); return; }
@@ -1240,6 +1347,15 @@ void Launcher::artworkAccept() {
         return;
     }
     if (state.assets.empty() || state.assets[state.selected].id == state.applied_id || state.assets[state.selected].current) return;
+    if (state.recentWallpapers()) {
+        const auto asset = state.assets[state.selected];
+        useWallpaper(!asset.preview.empty(), asset.url, asset.id, asset.author);
+        state.applied_id = asset.id;
+        state.status = tr(L"Tapeta ustawiona.");
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (state.wallpaper && state.provider == ArtworkProvider::workshop) {
         subscribeWallpaper(state.assets[state.selected]);
         return;
@@ -1260,12 +1376,25 @@ void Launcher::artworkAccept() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// A page key (LB/RB, Page Up/Down): the gallery by a screen, from the rail into it.
 void Launcher::artworkPage(int amount) {
-    if (artwork_state_.results_mode || artwork_state_.search_focus) return;
-    if (!artworkOpen() || artwork_state_.loading || artwork_state_.applying || !amount) return;
-    if ((amount < 0 && artwork_state_.page == 0) || (amount > 0 && !artwork_state_.more)) return;
-    artwork_state_.page += amount > 0 ? 1 : -1;
-    loadArtworkPage();
+    auto& state = artwork_state_;
+    if (!artworkOpen() || state.applying || state.search_focus || state.local_open || state.provider_open || !amount) return;
+    const auto view = renderer_.viewport();
+    const auto layout = state.layout(view.width, view.height);
+    const int count = static_cast<int>(state.results_mode ? state.games.size() : state.assets.size());
+    if (!count) return;
+    const int per = state.results_mode ? 1 : layout.columns(), rows = state.results_mode ? 8 : layout.pageRows();
+    const int last_row = (count - 1) / per, row = static_cast<int>(state.selected) / per, column = static_cast<int>(state.selected) % per;
+    const int next = std::min(count - 1, std::clamp(row + (amount > 0 ? rows : -rows), 0, last_row) * per + column);
+    if (state.gallery && next == static_cast<int>(state.selected)) { navigationBoundary(); if (!state.results_mode) requestArtworkThumbnails(); return; }
+    state.local_focus = state.provider_focus = state.crop_focus = state.back_focus = false;
+    state.gallery = true;
+    state.selected = static_cast<size_t>(next);
+    if (state.results_mode) state.scroll = std::max(0.0f, layout.gameRow(state.selected, 0).bottom - layout.bottom());
+    else { requestArtworkThumbnails(); syncArtworkPreview(); }
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::artworkWheel(float mouse_x, int amount) {
@@ -1301,7 +1430,6 @@ void Launcher::artworkClick(float x, float y, bool double_click) {
     if (state.providerChoice() && layout.providerButton().contains(x, y)) { openArtworkProviders(); return; }
     if (state.croppable() && layout.cropButton().contains(x, y)) { openArtworkCrop(); return; }
     state.local_focus = state.provider_focus = state.crop_focus = state.back_focus = false;
-    state.page_focus = 0;
     if (!state.query.empty() && layout.clearButton().contains(x, y)) { clearArtworkQuery(); return; }
     if (layout.searchBox().contains(x, y)) { state.search_focus = true; state.gallery = false; state.query_selected = true; syncArtworkPreview(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (layout.searchButton().contains(x, y)) { searchArtwork(); return; }
@@ -1312,8 +1440,6 @@ void Launcher::artworkClick(float x, float y, bool double_click) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (layout.pageButton(false).contains(x, y)) { artworkPage(-1); return; }
-    if (layout.pageButton(true).contains(x, y)) { artworkPage(1); return; }
     if (state.results_mode) {
         for (size_t i = 0; i < state.games.size(); ++i) if (y >= layout.top && y < layout.bottom() && layout.gameRow(i, state.scroll).contains(x, y)) {
             state.selected = i; state.search_focus = false; state.gallery = true; artworkAccept(); return;

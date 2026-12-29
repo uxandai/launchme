@@ -92,7 +92,7 @@ std::optional<D2D1_RECT_F> Renderer::tourSpot(const TourView& tour, float& opene
         const float progress = smoothFade(context_->friends_progress);
         if (progress < 0.01f) return std::nullopt;
         opened = progress;
-        const float left = width - friends_layout::drawer_width * progress;
+        const float left = width - std::max(tour.drawer, friends_layout::drawer_width) * progress;
         anchor = D2D1::Point2F(left - spot_gap, height * 0.42f);
         side = left_of;
         return D2D1::RectF(left, -40, width + 40, height + 40);
@@ -123,6 +123,14 @@ std::optional<D2D1_RECT_F> Renderer::tourSpot(const TourView& tour, float& opene
         }
         return D2D1::RectF(quick_menu::center(width, 0, plugins, false, shots, mask) - 58, y - 50,
                            quick_menu::center(width, quick_menu::count(plugins, false, shots, mask) - 1, plugins, false, shots, mask) + 58, y + 70);
+    }
+    case TourView::Target::area: {
+        const auto spot = box(tour.area);
+        const bool lying = spot.right - spot.left > spot.bottom - spot.top, left = spot.left + spot.right < width;
+        side = lying ? below : left ? right_of : left_of;
+        anchor = lying ? D2D1::Point2F(std::clamp((spot.left + spot.right) * 0.5f, 240.0f, width - 240), spot.bottom + spot_gap)
+                       : D2D1::Point2F(left ? spot.right + spot_gap : spot.left - spot_gap, height * 0.45f);
+        return spot;
     }
     case TourView::Target::menu: {
         const float progress = smoothFade(context_->menu_progress);
@@ -297,7 +305,7 @@ void Renderer::drawTourBubble(const TourView& tour, D2D1_POINT_2F anchor, int si
 
 void Renderer::drawTourCard(const TourView& tour) {
     using tour::Layout;
-    const Layout layout{viewport_.width, viewport_.height, tour.card_bottom};
+    const Layout layout{viewport_.width, viewport_.height, tour.card_bottom, 0, tour.drawer};
     const float content = smoothFade(tour.fade);
     const float text_left = layout.cardLeft() + Layout::padding, text_width = layout.cardRight() - Layout::padding - text_left;
     const int max_lines = tour.card_bottom ? Layout::bottom_body_lines : Layout::body_lines;

@@ -130,6 +130,7 @@ void Launcher::buttonHints(ViewContext& context) const {
             if (pad && manual) add(HintButton::drawer, tr(L"Zaloguj")); // Start / Options.
             else if (!pad) { hints.back().key = L"⌫"; if (manual) hints.front().label = tr(L"Zaloguj"); }
         }
+        if (pad && signInPower()) add(HintButton::menu, tr(L"Zasilanie"));
         if (sign.pin || !sign.start) add(HintButton::back, tr(L"Wstecz"));
         return;
     }

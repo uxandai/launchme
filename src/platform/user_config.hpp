@@ -47,6 +47,7 @@ struct AppSettings {
     // Integracje i AI (src/app/web_panel.cpp): Discord's web client inside Launchme, started with it; the full-screen
     // browser's search engine (web_address::engines) and the pages on its start page, once they differ from the suggested.
     bool discord_web = false, discord_web_start = false;
+    bool discord_presence = false; // The game being played on the player's Discord profile (src/net/discord_presence.hpp).
     std::string browser_search = "google";
     bool web_pages_own = false;
     std::vector<web_address::Bookmark> web_pages;
@@ -138,7 +139,7 @@ struct AppSettings {
     uint32_t ui_accent_rgb = 0xEEEEEE; // Toggles, sliders, focus marks, toasts and progress (white).
     // Buttons: the focused one's fill (white by default; 0 = the interface accent) and the tint of the
     // others (grey frosted glass by default). Captions pick dark or light ink for contrast.
-    uint32_t button_rgb = 0xF5F5F5;
+    uint32_t button_rgb = 0;
     enum class ButtonIdle { gray, tinted, dark };
     ButtonIdle button_idle = ButtonIdle::gray;
     // The halo around the focused cover/tile outline: 0 = the outline alone, 1 = the original
@@ -645,6 +646,16 @@ struct AppSettings {
     WallpaperKind wallpaper = WallpaperKind::none;
     std::filesystem::path wallpaper_file;
     uint32_t wallpaper_id = 0; // Its gallery entry (the check mark in the picker).
+    // The ones chosen lately, newest first (Tapeta → Ostatnie); their files stay in <config>\wallpapers.
+    struct RecentWallpaper {
+        bool video = false;
+        uint32_t id = 0;
+        std::filesystem::path file;
+        std::wstring title;
+        bool operator==(const RecentWallpaper&) const = default;
+    };
+    static constexpr size_t recent_wallpapers_kept = 10;
+    std::vector<RecentWallpaper> recent_wallpapers;
     // Where it shows: snitch's backdrop, Settings and the menu screens, Zmień grafikę, and home tiles
     // without a picture of their own (XMB categories, Wszystkie, Glance...).
     bool wallpaper_snitch = true, wallpaper_menus = true, wallpaper_artwork = true, wallpaper_tiles = true;

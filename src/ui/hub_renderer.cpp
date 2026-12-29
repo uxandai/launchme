@@ -137,12 +137,15 @@ void Renderer::drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, s
         if (tile.person) friendPicture(tile.person, tile.title, tile.network, face, 1);
         else drawAvatar(tile.key, face, 1);
     } else if (tile.id == places::Id::settings_category) drawSettingsIcon(tile.category, r.left + pad + 15, r.top + pad + 14, gray(0.98f));
+    else if (tile.id == places::Id::glance) drawGlanceGlyph(r.left + pad + 15, r.top + pad + 14, 32, gray(0.98f));
     else desktopGlyph(tile.icon, r.left + pad + 15, r.top + pad + 14, 30, gray(0.98f));
     if (tile.badge > 0) draw(ui::Chip{.text = std::to_wstring(tile.badge), .left = r.left + pad + 38, .y = r.top + pad + 12, .tone = ui::Tone::accent, .solid = true});
     const float text_y = r.bottom - pad - (tile.progress >= 0 ? 12.0f : 0.0f);
     const bool told = !tile.text.empty();
-    labelLine(tile.title, r.left + pad, text_y - (told ? 27.0f : 8.0f), words, menu_font_.Get(), gray(0.99f));
-    if (told) fadingLine(tile.text, r.left + pad, text_y - 5, words, friend_status_font_.Get(), gray(0.84f), focus > 0.5f);
+    const bool two_lines = told && h >= 160 && tile.pictures.size() < 2 && textAdvance(tile.text, friend_status_font_.Get()) > words;
+    if (two_lines) textGroup(tile.title, tile.text, r.left + pad, text_y - 27, words, menu_font_.Get(), gray(0.99f), friend_status_font_.Get(), gray(0.84f), 2);
+    else labelLine(tile.title, r.left + pad, text_y - (told ? 27.0f : 8.0f), words, menu_font_.Get(), gray(0.99f));
+    if (told && !two_lines) fadingLine(tile.text, r.left + pad, text_y - 5, words, friend_status_font_.Get(), gray(0.84f), focus > 0.5f);
     if (tile.progress >= 0) draw(ui::Bar{.left = r.left + pad, .right = r.right - pad, .y = r.bottom - pad + 2, .value = tile.progress});
     own.reset();
     if (focus > 0.004f && !context_->focus_ring) {
@@ -161,7 +164,7 @@ void Renderer::drawHubPage() {
         const float poster = layout.posterAspect(), wide = layout.wide() / layout.rowHeight();
         const auto unfolded = [&](const GameCard& card) { return std::clamp((card.aspect - poster) / std::max(0.01f, wide - poster), 0.0f, 1.0f); };
         // No edge of its own at the sides: the row goes on under the blades, whose curve cuts it (drawn after the page).
-        target_->PushAxisAlignedClip(D2D1::RectF(0, layout.top - 34, layout.width, layout.top + layout.rowHeight() + 38), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        target_->PushAxisAlignedClip(D2D1::RectF(0, layout.top() - 34, layout.width, layout.top() + layout.rowHeight() + 38), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         const float previous_corner = squircle_corner_;
         squircle_corner_ = 0.4f;
         for (size_t i = 0; i < cards.size(); ++i) {
@@ -173,7 +176,7 @@ void Renderer::drawHubPage() {
         squircle_corner_ = previous_corner;
         if (selected_ < cards.size()) drawWallCard(cards[selected_], selected_, 1, unfolded(cards[selected_]));
         target_->PopAxisAlignedClip();
-        const auto cells = layout.grid().cells(context_->places);
+        const auto cells = layout.grid().cells(context_->places.size());
         for (size_t i = 0; i < cells.size(); ++i) if (static_cast<int>(i) != context_->place_focus) drawPlace(context_->places[i], box(cells[i]), 0, 8 * i);
         if (const int at = context_->place_focus; at >= 0 && at < static_cast<int>(cells.size())) {
             drawPlace(context_->places[static_cast<size_t>(at)], box(cells[static_cast<size_t>(at)]), 1, 8 * static_cast<size_t>(at));
@@ -186,7 +189,7 @@ void Renderer::drawHubPage() {
             }
         }
     } else if (layout.kind == hub_layout::Kind::board) {
-        const auto cells = layout.grid().cells(context_->places);
+        const auto cells = layout.grid().cells(context_->places.size());
         for (size_t i = 0; i < cells.size(); ++i) if (static_cast<int>(i) != context_->place_focus) drawPlace(context_->places[i], box(cells[i]), 0, 8 * i);
         if (const int at = context_->place_focus; at >= 0 && at < static_cast<int>(cells.size())) {
             drawPlace(context_->places[static_cast<size_t>(at)], box(cells[static_cast<size_t>(at)]), 1, 8 * static_cast<size_t>(at));
@@ -200,7 +203,7 @@ void Renderer::drawHubPage() {
         }
     } else {
         // The rows come up under the title and end over the hints, fading at both.
-        const auto area = D2D1::RectF(layout.left - 24, layout.top - 24, layout.width - layout.right + 24, layout.bottom() + 14);
+        const auto area = D2D1::RectF(layout.left - 24, hub_layout::Layout::head - 24, layout.width - layout.right + 24, layout.bottom() + 14);
         const bool faded_ends = beginEdgeFade(area, 22);
         if (!faded_ends) target_->PushAxisAlignedClip(area, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         const bool tiles = layout.kind == hub_layout::Kind::tiles;

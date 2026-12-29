@@ -35,12 +35,12 @@ void WebWindow::State::resize() {
     const auto r = client();
     const float s = scale();
     if (controller) {
-        const RECT page{0, whole ? 0 : static_cast<LONG>(bar_height * s), r.right, std::max<LONG>(0, r.bottom - static_cast<LONG>(bottomRoom() * s))};
+        const RECT page{0, static_cast<LONG>(barRoom() * s), r.right, std::max<LONG>(0, r.bottom - static_cast<LONG>(bottomRoom() * s))};
         controller->put_Bounds(page);
         controller->NotifyParentWindowPositionChanged();
         // A television is looked at from afar: the page grows with the screen, beyond what the system scales by.
         const double dpi = static_cast<double>(GetDpiForWindow(window)) / 96.0;
-        controller->put_ZoomFactor(options.windowed ? 1.0 : std::clamp(static_cast<double>(r.bottom) / dpi / 1080.0, 1.0, 3.0));
+        controller->put_ZoomFactor(framed() ? 1.0 : std::clamp(static_cast<double>(r.bottom) / dpi / 1080.0, 1.0, 3.0));
     }
     if (field) {
         const auto box = place(Button::address);
@@ -123,7 +123,7 @@ void WebWindow::State::configure() {
     ComPtr<ICoreWebView2Settings> settings;
     if (SUCCEEDED(web->get_Settings(&settings))) {
         settings->put_IsStatusBarEnabled(FALSE); settings->put_AreDevToolsEnabled(FALSE);
-        settings->put_AreDefaultContextMenusEnabled(options.windowed); settings->put_IsWebMessageEnabled(FALSE);
+        settings->put_AreDefaultContextMenusEnabled(framed()); settings->put_IsWebMessageEnabled(FALSE);
         settings->put_AreHostObjectsAllowed(FALSE); settings->put_IsZoomControlEnabled(FALSE);
         ComPtr<ICoreWebView2Settings3> shortcuts; if (SUCCEEDED(settings.As(&shortcuts))) shortcuts->put_AreBrowserAcceleratorKeysEnabled(FALSE);
         ComPtr<ICoreWebView2Settings4> passwords;
@@ -357,9 +357,7 @@ void WebWindow::State::leave() {
     keys.open = typing_address = false;
     const auto left = options.left;
     if (discord()) {
-        if (whole) script(L"document.exitFullscreen()");
-        ShowWindow(window, SW_HIDE);
-        if (controller) controller->put_IsVisible(FALSE);
+        hide();
         leaving = false;
     } else DestroyWindow(window);
     if (left) left();
@@ -529,7 +527,7 @@ LRESULT CALLBACK WebWindow::State::proc(HWND window, UINT message, WPARAM wp, LP
     case WM_SIZE: if (wp != SIZE_MINIMIZED) s->resize(); return 0;
     case WM_MOVE: if (s->controller) s->controller->NotifyParentWindowPositionChanged(); return 0;
     case WM_DPICHANGED:
-        if (const auto* r = reinterpret_cast<RECT*>(lp); s->options.windowed) SetWindowPos(window, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (const auto* r = reinterpret_cast<RECT*>(lp); s->options.placement == Placement::window) SetWindowPos(window, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
         s->resize();
         return 0;
     case WM_ACTIVATE: if (LOWORD(wp) == WA_INACTIVE) { s->releaseMouse(); s->pad_at = 0; } break;
@@ -577,10 +575,31 @@ void WebWindow::State::cover(HWND beside) {
     GetMonitorInfoW(MonitorFromWindow(beside ? beside : window, MONITOR_DEFAULTTONEAREST), &monitor);
     const auto& all = monitor.rcMonitor;
     const auto& work = monitor.rcWork;
-    if (!options.windowed) { SetWindowPos(window, nullptr, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_NOZORDER | SWP_NOACTIVATE); return; }
+    if (!framed()) { SetWindowPos(window, nullptr, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_NOZORDER | SWP_NOACTIVATE); return; }
     const float dpi = static_cast<float>(GetDpiForWindow(beside ? beside : window)) / 96.0f;
     const LONG w = std::min<LONG>(static_cast<LONG>(1240 * dpi), work.right - work.left), h = std::min<LONG>(static_cast<LONG>(820 * dpi), work.bottom - work.top);
     SetWindowPos(window, nullptr, work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void WebWindow::State::hide() {
+    if (whole) script(L"document.exitFullscreen()");
+    ShowWindow(window, SW_HIDE);
+    if (controller) controller->put_IsVisible(FALSE);
+}
+
+// The same page as a screen, a window or a part of the launcher's: Tryb TV and the desktop take it from each other.
+void WebWindow::State::place(Placement placement, HWND owner) {
+    if (GetWindow(window, GW_OWNER) == owner && options.placement == placement) return;
+    if (IsWindowVisible(window)) hide(); // The taskbar reads the styles as it is shown.
+    options.placement = placement;
+    const LONG_PTR frame = placement == Placement::window ? WS_OVERLAPPEDWINDOW : WS_POPUP;
+    SetWindowLongPtrW(window, GWL_STYLE, frame | WS_CLIPCHILDREN);
+    SetWindowLongPtrW(window, GWL_EXSTYLE, docked() ? WS_EX_TOOLWINDOW : WS_EX_APPWINDOW);
+    SetWindowLongPtrW(window, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(owner));
+    const DWORD corners = docked() ? DWMWCP_ROUND : DWMWCP_DEFAULT;
+    DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
+    SetWindowPos(window, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    keys.open = by_pad = false;
 }
 
 void WebWindow::State::show(HWND beside) {
@@ -609,7 +628,7 @@ bool WebWindow::open(HWND beside, const std::wstring& url, const std::filesystem
         if (state_->options.kind != options.kind) return false;
         if (state_->status == Status::failed || state_->status == Status::missing_runtime) { state_->url = address; state_->initialize(); }
         else if (!url.empty() && !state_->discord()) state_->navigate(address);
-        if (!hidden) state_->show(beside);
+        if (!hidden) { if (options.placement != Placement::docked) state_->place(options.placement, nullptr); state_->show(beside); }
         return true;
     }
     state_ = std::make_shared<State>();
@@ -623,7 +642,7 @@ bool WebWindow::open(HWND beside, const std::wstring& url, const std::filesystem
     type.lpszClassName = L"LaunchmeWebWindow"; type.hIcon = LoadIconW(type.hInstance, MAKEINTRESOURCEW(1));
     if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) { state_.reset(); return false; }
     const auto name = (s.discord() ? std::wstring(L"Discord") : std::wstring(tr(L"Przeglądarka"))) + L" - Launchme";
-    if (!CreateWindowExW(WS_EX_APPWINDOW, type.lpszClassName, name.c_str(), (s.options.windowed ? WS_OVERLAPPEDWINDOW : WS_POPUP) | WS_CLIPCHILDREN, 0, 0, 1280, 720, nullptr, nullptr, type.hInstance, &s)) { state_.reset(); return false; }
+    if (!CreateWindowExW(WS_EX_APPWINDOW, type.lpszClassName, name.c_str(), (s.options.placement == Placement::window ? WS_OVERLAPPEDWINDOW : WS_POPUP) | WS_CLIPCHILDREN, 0, 0, 1280, 720, nullptr, nullptr, type.hInstance, &s)) { state_.reset(); return false; }
     BOOL dark = !s.options.light;
     DwmSetWindowAttribute(s.window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
     if (!s.discord()) {
@@ -637,6 +656,18 @@ bool WebWindow::open(HWND beside, const std::wstring& url, const std::filesystem
     return true;
 }
 void WebWindow::show(HWND beside) { if (isOpen()) state_->show(beside); }
+void WebWindow::dock(HWND owner, const RECT& place) {
+    if (!isOpen()) return;
+    auto& s = *state_;
+    s.place(Placement::docked, owner);
+    const bool seen = IsWindowVisible(s.window) != FALSE;
+    RECT now{};
+    if (seen && GetWindowRect(s.window, &now) && EqualRect(&now, &place)) return;
+    if (!seen && s.controller) s.controller->put_IsVisible(TRUE);
+    SetWindowPos(s.window, nullptr, place.left, place.top, place.right - place.left, place.bottom - place.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    if (!seen) { s.pad_at = 0; s.pointer_x = static_cast<float>(place.right - place.left) * 0.5f; s.pointer_y = static_cast<float>(place.bottom - place.top) * 0.5f; s.resize(); s.sample(); }
+}
+void WebWindow::hide() { if (const auto keep = state_; shown()) keep->hide(); }
 void WebWindow::leave() { if (const auto keep = state_; isOpen()) keep->leave(); }
 void WebWindow::close() {
     if (!state_) return;
