@@ -20,18 +20,22 @@ struct Found { std::wstring name; uint16_t port = 0; std::string path; };
 std::wstring address(uint16_t port, std::string_view target) { return L"http://127.0.0.1:" + std::to_wstring(port) + text_encoding::wideLenient(target); }
 }
 
+bool phone::hasSecondScreen(const Game& game, const std::shared_ptr<second_screen::Hub>& screen) {
+    const auto playing = screen ? screen->game() : std::nullopt;
+    return playing && ((game.source == GameSource::steam && playing->app == std::to_string(game.app_id)) ||
+                       foldGameTitle(playing->name) == foldGameTitle(game.name));
+}
+
 std::optional<remote::Response> phone::live(const Context& context, const remote::Request& request, const json::Value& body, const std::atomic_bool& stopping) {
     const bool post = request.method == "POST";
     const auto id = post ? fieldOf(body, "id") : request.param("id");
     struct Ask { std::vector<Found> pages; int port = 0; };
-    const auto screen = screenOf(context);
-    const auto playing = screen ? screen->game() : std::nullopt; // A game's mod sends its second screen now.
-    const auto ask = onUi<std::optional<Ask>>(context, stopping, [id, playing](Launcher& app) -> std::optional<Ask> {
+    const auto ask = onUi<std::optional<Ask>>(context, stopping, [id, screen = screenOf(context)](Launcher& app) -> std::optional<Ask> {
         const auto game = app.phoneGame(id);
         const int port = app.phoneLivePort();
         if (!game || !port) return std::nullopt;
         Ask out{{}, port};
-        if (playing && (foldGameTitle(playing->name) == foldGameTitle(game->name) || (game->source == GameSource::steam && playing->app == std::to_string(game->app_id))))
+        if (hasSecondScreen(*game, screen))
             out.pages.push_back({{}, second_screen::game_port, "/"});
         for (const auto* page : phone_live::pagesOf(foldGameTitle(game->name))) out.pages.push_back({page->name, page->port, page->path});
         if (const int own = app.settingsForPhone().phone_live_port) out.pages.push_back({{}, static_cast<uint16_t>(own), "/"});

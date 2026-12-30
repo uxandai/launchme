@@ -8,6 +8,15 @@
 #include <future>
 
 namespace phone {
+inline WPARAM remoteKey(std::string_view name, bool desktop) {
+    if (name == "menu") return desktop ? VK_APPS : VK_HOME;
+    static constexpr std::pair<std::string_view, WPARAM> keys[]{
+        {"up", VK_UP}, {"down", VK_DOWN}, {"left", VK_LEFT}, {"right", VK_RIGHT}, {"ok", VK_RETURN}, {"back", VK_ESCAPE}};
+    for (const auto& [button, key] : keys) if (name == button) return key;
+    return 0;
+}
+bool hasSecondScreen(const Game& game, const std::shared_ptr<second_screen::Hub>& screen);
+
 struct Context {
     HWND window = nullptr;
     std::shared_ptr<std::atomic_bool> alive;

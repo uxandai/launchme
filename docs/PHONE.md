@@ -7,7 +7,7 @@ of ours in between. It replaces the assistant's page (`res/remote`), whose chat 
 
 | Screen | What is there | Needs |
 | --- | --- | --- |
-| **Now** | the game being played with its time, pause and close, a screenshot; otherwise *Play this* and what was played last | |
+| **Now** | the game being played with its time, pause and close, a screenshot; otherwise a suggested game with its description when available, and what was played last | |
 | **Library** | search, collections, a game's page: start it, install it, see its progress | |
 | **Remote** | touchpad, arrows and buttons as on a pad, a keyboard that types into the field open on the screen, volume | TV mode or the desktop window in front |
 | **Companion for a game** | walkthroughs on YouTube, the soundtrack, achievements: beside the game on the phone | a running game |
@@ -65,8 +65,8 @@ an administrator allows it. The phone never sees private or hidden games, settin
 Browsers give the share sheet with files, the service worker and full installation only to secure pages. A page from
 `http://192.168.…` is not one. So everything works without them, and they are added where there is https:
 
-- **Home network, http** (the default): all screens; *Add to Home Screen* makes an icon that opens full screen on an
-  iPhone; a screenshot is saved from the page instead of the share sheet.
+- **Home network, http** (the default): use the browser's *Add to Home Screen* → *Create shortcut* where available.
+  A shortcut can open a browser tab. Installing as a web app requires HTTPS on a LAN address.
 - **Tailscale, https**: `tailscale serve` puts a real certificate in front of launchme's port. launchme recognises it
   and shows that address first. Sharing and installation work fully, also away from home.
 - No self-signed certificate: phones warn about it on every visit, and installing one is a risk not worth taking.

@@ -64,8 +64,8 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 - **Quick resume**: suspend a game, play another and come back, also after closing the launcher. Suspended games can be moved out of RAM.
 - **Where you left off**: optional native offline save reader that shows your current mission, location and key stats right in place of the game's description across TV and desktop views.
 - **Moonlight & Sunshine / Apollo**: pair clients by PIN, wake your host over LAN, sync game shortcuts and stream directly from a combined Moonlight button beside Play / Install.
-- **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)), and as a game's second screen when a mod
-  draws one ([Balatro first](docs/SECOND_SCREEN.md)).
+- **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)). Open a supported game's
+  [second screen](docs/SECOND_SCREEN.md) under *Now* to play by touch, or see a suggested game and its description between sessions.
 
 **Looking after your things**
 - **Saves** backed up by themselves: PC games (Ludusavi) and emulated ones, every backup listed and restorable.

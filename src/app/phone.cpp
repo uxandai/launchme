@@ -5,6 +5,7 @@
 #include "launcher_internal.hpp"
 #include "qrcodegen.hpp"
 #include "../artwork/cover_cache.hpp"
+#include "../artwork/image_codec.hpp"
 #include "../library/search.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/diagnostics.hpp"
@@ -69,10 +70,17 @@ remote::Response serve(const Context& context, const remote::Request& request, c
         return out;
     }
     if (get && path == "/manifest.webmanifest")
-        return {200, "application/manifest+json", R"({"name":"launchme","short_name":"launchme","start_url":"/","display":"standalone","background_color":"#0f1115","theme_color":"#0f1115","icons":[{"src":"/icon.png","sizes":"512x512","type":"image/png"}]})"};
-    if (get && path == "/icon.png") {
+        return {200, "application/manifest+json", R"({"name":"launchme","short_name":"launchme","start_url":"/","display":"standalone","background_color":"#0f1115","theme_color":"#0f1115","icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon.png","sizes":"512x512","type":"image/png"}]})"};
+    if (get && (path == "/icon.png" || path == "/icon-192.png")) {
         const auto icon = embedded_resources::find(icon_resource);
         if (!icon || icon->empty()) return refuse(404);
+        if (path == "/icon-192.png") {
+            static const auto icon192 = [icon] {
+                const auto image = image_codec::decode(*icon, [](const auto&) { return image_codec::Size{192, 192}; });
+                return image ? image_codec::encodePng(*image) : std::vector<uint8_t>{};
+            }();
+            return pictureReply(icon192, "max-age=86400");
+        }
         return {200, "image/png", std::string(reinterpret_cast<const char*>(icon->data()), icon->size()), "max-age=86400"};
     }
     if (get && path == "/sw.js") return {200, "text/javascript", "self.addEventListener('fetch', () => {});"};
@@ -202,14 +210,29 @@ json::Value Launcher::phoneNow(const std::string& ticket) const {
         const auto game = phoneGame(key);
         if (!game) continue;
         auto running = phoneTile(*game);
+        // The mod may connect after the game. A change refreshes the phone's cached Now panel.
+        std::shared_ptr<second_screen::Hub> screen;
+        { std::lock_guard lock(phone_.shelf->mutex); screen = phone_.shelf->screen; }
+        running.properties["screen"] = flag(phoneLivePort() && hasSecondScreen(*game, screen));
         running.properties["time"] = text(hours(session.playedMs() / 60000));
         running.properties["paused"] = flag(session.frozen());
         running.properties["pausable"] = flag(settings_.quick_resume);
         out.properties["running"] = std::move(running);
         if (!session.frozen()) break; // The one being played goes before a suspended one.
     }
-    for (const auto& game : playNextGames())
-        if (shown(game) && (game.installed || game.installation.playable)) { out.properties["tonight"] = phoneTile(game); break; }
+    for (const auto& game : playNextGames()) {
+        if (!shown(game) || (!game.installed && !game.installation.playable)) continue;
+        auto pick = phoneTile(game);
+        auto description = storedDescription(game);
+        if (description.empty()) {
+            GameDetails details;
+            completeDetails(details, game);
+            description = std::move(details.description);
+        }
+        pick.properties["description"] = text(description.substr(0, 512));
+        out.properties["tonight"] = std::move(pick);
+        break;
+    }
     std::vector<const Game*> played;
     for (const auto& game : public_library_) if (game.last_played && !appEntry(game) && shown(game) && !locallyHidden(game)) played.push_back(&game);
     const auto most = std::min(recent_most, played.size());
@@ -279,11 +302,10 @@ bool Launcher::phoneAct(const std::string& what, const std::string& id) {
 
 // Keys to launchme's own window and only while it is the one in front: a game never gets them.
 bool Launcher::phonePress(const std::string& name) {
-    static constexpr std::pair<std::string_view, WPARAM> keys[]{{"up", VK_UP}, {"down", VK_DOWN}, {"left", VK_LEFT}, {"right", VK_RIGHT}, {"ok", VK_RETURN}, {"back", VK_ESCAPE}, {"menu", VK_APPS}};
-    const auto key = std::find_if(std::begin(keys), std::end(keys), [&](const auto& one) { return one.first == name; });
-    if (key == std::end(keys) || GetForegroundWindow() != hwnd_) return false;
+    const auto key = remoteKey(name, desktop_mode_);
+    if (!key || GetForegroundWindow() != hwnd_) return false;
     phone_.typed.clear();
-    return PostMessageW(hwnd_, WM_KEYDOWN, key->second, 1) && PostMessageW(hwnd_, WM_KEYUP, key->second, static_cast<LPARAM>(0xC0000001));
+    return PostMessageW(hwnd_, WM_KEYDOWN, key, 1) && PostMessageW(hwnd_, WM_KEYUP, key, static_cast<LPARAM>(0xC0000001));
 }
 
 // The phone sends its whole field: what differs from the last time is erased and typed again.

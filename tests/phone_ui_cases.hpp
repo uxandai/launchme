@@ -1,6 +1,7 @@
 // Included after LauncherUiTest: launchme on the phone (src/app/phone.cpp) over loopback: joining with the PIN, what the
 // phone sees, starting a game, a child's profile, removing the phone; and its page in Settings. Captures: phone-*.png.
 #include "../src/net/http.hpp"
+#include "../src/app/phone_internal.hpp"
 #include "../src/net/json.hpp"
 #include "../src/platform/unix_time.hpp"
 #include <future>
@@ -52,15 +53,23 @@ int LauncherUiTest::phoneApp(HWND window) {
     app.phone_.loopback = true;
     app.phoneSync();
     if (app.phone_.server || app.settings_.phone) return 27501;
+    if (phone::remoteKey("menu", false) != VK_HOME || phone::remoteKey("menu", true) != VK_APPS ||
+        phone::remoteKey("unknown", false) || phone::remoteKey("ok", true) != VK_RETURN) return 27507;
     app.settings_.phone = true;
     for (int port = 47950; port < 47990; ++port) {
-        app.settings_.phone_port = port; app.phoneSync();
+        app.settings_.phone_port = port;
+        app.askWhoPlays();
+        app.phoneSync();
+        if (app.phone_.server) return 27508;
+        app.profiles_.store.last = app.profiles_.current;
+        app.signInEnter(app.profiles_.current);
         if (app.phone_.server && app.phone_.server->running()) break;
     }
     if (!app.phone_.server || !app.phone_.server->running() || app.phone_.failed) return 27502;
     auto page = ask("/");
     if (page.status != 200 || page.body.find("X-Launchme-Key") == std::string::npos) return 27503;
-    if (ask("/icon.png").status != 200 || ask("/manifest.webmanifest").status != 200) return 27504;
+    if (ask("/icon.png").status != 200 || ask("/icon-192.png").status != 200 ||
+        ask("/manifest.webmanifest").body.find("192x192") == std::string::npos) return 27504;
     // Nobody without a key; a page elsewhere in the browser gets nothing.
     if (ask("/api/now").status != 401 || ask("/api/library").status != 401 || ask("/api/play", R"({"id":"27600"})").status != 401) return 27505;
     if (ask("/api/join", R"({"pin":"000000"})", L"Host: evil.example\r\n").status == 200) return 27506;
@@ -91,7 +100,13 @@ int LauncherUiTest::phoneApp(HWND window) {
     app.closeSettingsPage(); app.showCategory(0);
 
     // ---- What it sees and does ----
+    app.play_next_ = {play_next::Pick{gameKey(Game{27604, L"Phone game 4"})}};
+    PreviewMessage preview{app.preview_.generation(), 27604};
+    preview.details.description = L"Build a deck.";
+    app.preview_.accept(std::move(preview));
     auto now = ask("/api/now");
+    const auto* pick = now.value.get("tonight");
+    if (!pick || field(*pick, "description") != "Build a deck.") return 27509;
     const auto* recent = now.value.get("recent");
     if (now.status != 200 || !recent || recent->elements.size() != 4 || field(recent->elements[0], "name") != "Phone game 3" || field(now.value, "ticket").empty()) return 27520;
     const auto* light = now.value.get("light");

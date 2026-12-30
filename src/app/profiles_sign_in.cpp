@@ -139,7 +139,12 @@ void Launcher::signInEnter(const std::string& id) {
         profiles_.store.last = id;
         saveProfiles();
     }
-    if (id == profiles_.current) { closeSignIn(); return; }
+    if (id == profiles_.current) {
+        const bool start = s.start;
+        closeSignIn();
+        if (start) phoneSync(); // Startup deferred phone access until the profile was unlocked.
+        return;
+    }
     if (!profiles::writeTicket(userConfigDirectory(), id, unix_time::now()) || !restartForImport()) {
         profiles::takeTicket(userConfigDirectory(), unix_time::now()); // Unused: gone.
         s.pin = false;

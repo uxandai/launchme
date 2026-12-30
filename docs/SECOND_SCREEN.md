@@ -11,7 +11,8 @@ launchme puts nothing into the game. The mod connects by itself, only on this co
 
 1. Settings → Integrations & AI → Phone: switch it on and join the phone.
 2. Install the game's mod.
-3. Start the game. On the phone, *Now* shows **Second screen**; open it and turn the phone sideways.
+3. Start the game. When the mod connects, open **Second screen** under *Now* and turn the phone sideways.
+4. Tap the button in the upper right for full screen if your browser supports it. The picture keeps its proportions.
 
 While nobody looks at the page, the mod draws nothing and the game is as it was.
 
@@ -35,6 +36,7 @@ both sides send messages: one letter, the length of the content in four bytes, t
 | `H` | JSON: `{"name":"Balatro","app":"2379780","width":1240,"height":1080}`. First, within 5 seconds; again when the size changes. `app` is the Steam AppID and may be left out; launchme finds the game by it or by `name`. A side has 16 to 2560 pixels. |
 | `R` | u32 number, u16 width, u16 height, then rows of RGBA from the top. launchme makes a JPEG of it. |
 | `J` | u32 number, then a finished JPEG or PNG. |
+| `P` | Empty. Optional keepalive while idle so a mod can detect a lost connection and reconnect. No reply. |
 
 | From launchme | Content |
 | --- | --- |

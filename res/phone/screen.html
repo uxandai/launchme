@@ -18,12 +18,12 @@
   @keyframes turn { to { transform: rotate(1turn); } }
   @media (prefers-reduced-motion: reduce) { #ring { animation: none; } }
   #full { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); width: 44px; height: 44px; border: 0; border-radius: 50%; color: #fff; background: #0009; display: grid; place-items: center; transition: opacity .3s; }
-  #full.idle { opacity: 0; pointer-events: none; }
+  #full[hidden] { display: none; }
   #full svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 </style>
 <div id="screen"><canvas id="game" width="1" height="1"></canvas></div>
 <div id="note" role="status"><div id="ring"></div><b id="title"></b><span id="about"></span></div>
-<button id="full" class="idle"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+<button id="full" hidden><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
 <script>
 "use strict";
 const words = {
@@ -93,10 +93,10 @@ for (const [name, phase] of [["pointerdown", 0], ["pointermove", 1], ["pointerup
 document.addEventListener("contextmenu", event => event.preventDefault());
 
 const full = $("full"), root = document.documentElement; full.title = t[4]; full.setAttribute("aria-label", t[4]);
-let quiet = 0;
-const show = () => { if (!root.requestFullscreen || document.fullscreenElement) { full.classList.add("idle"); return; } full.classList.remove("idle"); clearTimeout(quiet); quiet = setTimeout(() => full.classList.add("idle"), 4000); };
-full.onclick = () => root.requestFullscreen({ navigationUI: "hide" }).then(() => full.classList.add("idle")).catch(() => {});
-document.addEventListener("fullscreenchange", show); $("note").addEventListener("pointerdown", show); show();
+// A new tab needs its own user gesture. Keep the button available even while waiting for the first frame.
+function showFullscreen() { full.hidden = !document.fullscreenEnabled || !!document.fullscreenElement; }
+full.onclick = () => root.requestFullscreen({ navigationUI: "hide" }).catch(showFullscreen);
+document.addEventListener("fullscreenchange", showFullscreen); showFullscreen();
 addEventListener("resize", () => { fit(); tellSize(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) navigator.wakeLock?.request("screen").catch(() => {}); }); navigator.wakeLock?.request("screen").catch(() => {});
 say(t[0], t[1]); connect();
