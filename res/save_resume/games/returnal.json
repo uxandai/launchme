@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "returnal",
+  "name": "Returnal™",
+  "steam_app_ids": [1649240],
+  "aliases": ["Returnal", "Returnal™"],
+  "format": "gvas",
+  "paths": {
+    "win": ["{local}/Returnal/Steam/Saved/SaveGames"],
+    "linux": ["{proton}/AppData/Local/Returnal/Steam/Saved/SaveGames"]
+  },
+  "glob": "SaveProfile*.sav",
+  "max_depth": 2,
+  "title": [
+    { "path": "RoomName", "prefix_map": "biomes", "fallback_humanize": true }
+  ],
+  "detail": [
+    { "path": "RoomName", "humanize": true }
+  ],
+  "stats": [
+    { "path": "BiomeDifficulty", "min": 1, "i18n_prefix": "Biom", "sep": " " }
+  ],
+  "facts": [
+    { "label": "Current biome", "path": "RoomName", "prefix_map": "biomes", "fallback_humanize": true },
+    { "label": "Suspended room", "path": "RoomName" }
+  ],
+  "prefix_maps": {
+    "biomes": [
+      ["AF_", "Overgrown Ruins"],
+      ["CW_", "Crimson Wastes"],
+      ["DC_", "Derelict Citadel"],
+      ["EF_", "Echoing Ruins"],
+      ["FR_", "Fractured Wastes"],
+      ["AS_", "Abyssal Scar"],
+      ["TW_", "Tower of Sisyphus"]
+    ]
+  }
+}

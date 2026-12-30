@@ -20,16 +20,36 @@ int LauncherUiTest::saveResume(HWND window) {
 
     app.save_resume_.reader = [](std::string_view id) -> std::optional<save_resume::Entry> {
         if (id == "hollow_knight") {
-            return save_resume::Entry{"hollow_knight", L"Greenpath",
-                                      std::wstring(tr(L"Cień czeka")) + L": Greenpath (527 Geo)",
-                                      {L"42%", L"1 250 Geo", std::wstring(tr(L"Maski")) + L": 6", L"3h 08m"}, 1777967599};
+            save_resume::Entry e;
+            e.game_id = "hollow_knight";
+            e.title = L"Greenpath";
+            e.detail = std::wstring(tr(L"Cień czeka")) + L": Greenpath (527 Geo)";
+            e.stats = {L"42%", L"1 250 Geo", std::wstring(tr(L"Maski")) + L": 6", L"3h 08m"};
+            e.facts = {L"Bench scene: Greenpath", L"Waiting Shade: Greenpath"};
+            e.saved_at = 1777967599;
+            e.save_size = 4096;
+            return e;
         }
         if (id == "esoteric_ebb") {
-            return save_resume::Entry{"esoteric_ebb", L"Tolstad",
-                                      std::wstring(tr(L"Dzień")) + L" 1 · 09:31",
-                                      {std::wstring(tr(L"Poz.")) + L" 2", L"6 " + std::wstring(tr(L"Koron")), L"HP 10/11", L"XP 35"}, 1777967599};
+            save_resume::Entry e;
+            e.game_id = "esoteric_ebb";
+            e.title = L"Tolstad";
+            e.detail = std::wstring(tr(L"Dzień")) + L" 1 \u00B7 09:31";
+            e.stats = {std::wstring(tr(L"Poz.")) + L" 2", L"6 " + std::wstring(tr(L"Koron")), L"HP 10/11", L"XP 35"};
+            e.facts = {L"Current location: Tolstad", L"Day 1"};
+            e.saved_at = 1777967599;
+            e.save_size = 8192;
+            return e;
         }
         return std::nullopt; // Silksong: in library, no local save yet.
+    };
+    app.save_resume_.synopsis_generator = [](const std::wstring&, const save_resume::Entry& e, i18n::Language lang) -> std::optional<std::wstring> {
+        if (e.game_id == "hollow_knight") {
+            return lang == i18n::Language::en
+                ? L"You reached Greenpath and left your Shade behind with 527 Geo. Track it down before pushing deeper into the overgrown ruins."
+                : L"Dotarłeś do Greenpath, ale zostawiłeś po sobie Cień z 527 Geo. Odzyskaj go, zanim ruszysz głębiej w zarośnięte ruiny.";
+        }
+        return std::nullopt;
     };
 
     const auto capture = [&](const wchar_t* name) {
@@ -81,20 +101,30 @@ int LauncherUiTest::saveResume(HWND window) {
         return it == app.settings_rows_.end() ? -1 : static_cast<int>(it - app.settings_rows_.begin());
     };
     const int toggle_row = findRow(Id::save_resume);
+    const int ai_row = findRow(Id::save_resume_ai);
     const int hk_row = findRow(Id::save_resume_game, "hollow_knight");
     const int ss_row = findRow(Id::save_resume_game, "silksong");
     const int eb_row = findRow(Id::save_resume_game, "esoteric_ebb");
     const int discord_row = findRow(Id::save_resume_discord);
-    if (toggle_row < 0 || hk_row < 0 || ss_row < 0 || eb_row < 0 || discord_row < 0) return 14103;
+    if (toggle_row < 0 || ai_row < 0 || hk_row < 0 || ss_row < 0 || eb_row < 0 || discord_row < 0) return 14103;
     if (app.settings_rows_[hk_row].value != tr(L"Zapis znaleziony")) return 14104;
     if (app.settings_rows_[ss_row].value != tr(L"Brak zapisu")) return 14105;
     if (app.settings_rows_[eb_row].value != tr(L"Zapis znaleziony")) return 14106;
 
-    // Toggle on and capture the settings page.
+    // Toggle on (both save_resume and AI synopsis) and capture the settings page.
     app.settings_state_.options = true;
     app.settings_state_.selected[app.settings_state_.category] = toggle_row;
     app.settingsActivate();
     if (!app.settings_.save_resume) return 14107;
+    app.settings_state_.selected[app.settings_state_.category] = ai_row;
+    app.settingsActivate();
+    if (!app.settings_.save_resume_ai) return 14125;
+    for (const auto until = GetTickCount64() + 5000; GetTickCount64() < until;) {
+        pump();
+        if (app.save_resume_.synopsis_pending.empty()) break;
+        Sleep(5);
+    }
+    if (!app.save_resume_.entries["hollow_knight"] || app.save_resume_.entries["hollow_knight"]->synopsis.empty()) return 14126;
     if (!capture(L"save-resume-settings.png")) return 14108;
 
     // 2. PSfive home with Krótki opis OFF: save resume still shows in its place.
@@ -138,6 +168,12 @@ int LauncherUiTest::saveResume(HWND window) {
     i18n::setLanguage(i18n::Language::en);
     app.saveResumeRefreshAll();
     if (!waitScan()) return 14119;
+    app.saveResumeRequestSynopsis("hollow_knight", *app.save_resume_.entries["hollow_knight"]);
+    for (const auto until = GetTickCount64() + 5000; GetTickCount64() < until;) {
+        pump();
+        if (app.save_resume_.synopsis_pending.empty()) break;
+        Sleep(5);
+    }
     app.setDesktopMode(false);
     app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(Category::companion));

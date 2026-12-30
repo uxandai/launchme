@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "potionomics",
+  "name": "Potionomics",
+  "steam_app_ids": [1874490],
+  "aliases": ["Potionomics"],
+  "format": "gvas",
+  "paths": {
+    "win": ["{local}/Potionomics/Saved/SaveGames"],
+    "linux": ["{proton}/AppData/Local/Potionomics/Saved/SaveGames"]
+  },
+  "glob": "Potionomics*Save*.sav",
+  "exclude": ["*Settings*", "*Options*"],
+  "max_depth": 2,
+  "title": [
+    { "path": "ActiveChapter", "min": 1, "i18n_prefix": "Rozdział", "sep": " " },
+    { "path": "Day", "min": 1, "i18n_prefix": "Dzień", "sep": " " }
+  ],
+  "detail": [
+    { "path": "Day", "min": 1, "i18n_prefix": "Dzień", "sep": " " }
+  ],
+  "stats": [
+    { "path": "Money", "min": 0, "format": "grouped", "suffix": " G" },
+    { "path": "NumberOfPotionsBrewed", "min": 1, "i18n_prefix": "Mikstury", "sep": ": " }
+  ],
+  "facts": [
+    { "label": "Chapter", "path": "ActiveChapter", "min": 1 },
+    { "label": "Day", "path": "Day", "min": 1 },
+    { "label": "Gold", "path": "Money" },
+    { "label": "Potions brewed", "path": "NumberOfPotionsBrewed", "min": 1 }
+  ]
+}

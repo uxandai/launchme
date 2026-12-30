@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "celeste",
+  "name": "Celeste",
+  "steam_app_ids": [504230],
+  "aliases": ["Celeste"],
+  "format": "xml",
+  "xml_root_tag": "SaveData",
+  "paths": {
+    "win": ["{steam_remote}", "{local}/Celeste/Saves"],
+    "linux": [
+      "{home}/.local/share/Celeste/Saves",
+      "{steam_remote}"
+    ],
+    "mac": ["{home}/Library/Application Support/Celeste/Saves"]
+  },
+  "glob": "*.celeste",
+  "exclude": ["settings.celeste", "debug.celeste", "*backup*"],
+  "max_depth": 2,
+  "title": [
+    { "path": "SaveData.LastArea.@ID", "map": "chapters", "fallback_humanize": true },
+    { "path": "SaveData.Name" }
+  ],
+  "detail": [
+    { "path": "SaveData.Name" }
+  ],
+  "stats": [
+    { "path": "SaveData.TotalStrawberries", "min": 0, "i18n_prefix": "Truskawki", "sep": ": " },
+    { "path": "SaveData.TotalDeaths", "min": 0, "format": "grouped", "i18n_prefix": "Zgony", "sep": ": " },
+    { "path": "SaveData.Time", "min": 600000000, "format": "duration_ticks" }
+  ],
+  "facts": [
+    { "label": "Chapter", "path": "SaveData.LastArea.@ID", "map": "chapters" },
+    { "label": "Unlocked chapters", "path": "SaveData.UnlockedAreas" },
+    { "label": "Strawberries", "path": "SaveData.TotalStrawberries" },
+    { "label": "Total deaths", "path": "SaveData.TotalDeaths" }
+  ],
+  "maps": {
+    "chapters": {
+      "0": "Prologue",
+      "1": "Chapter 1: Forsaken City",
+      "2": "Chapter 2: Old Site",
+      "3": "Chapter 3: Celestial Resort",
+      "4": "Chapter 4: Golden Ridge",
+      "5": "Chapter 5: Mirror Temple",
+      "6": "Chapter 6: Reflection",
+      "7": "Chapter 7: The Summit",
+      "8": "Chapter 8: Core",
+      "9": "Chapter 9: Farewell"
+    }
+  }
+}

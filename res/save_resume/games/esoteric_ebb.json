@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "id": "esoteric_ebb",
+  "name": "Esoteric Ebb",
+  "steam_app_ids": [2057760],
+  "aliases": ["Esoteric Ebb"],
+  "format": "es3",
+  "paths": {
+    "win": [
+      "{local_low}/Christoffer Bodegard/Esoteric Ebb/SaveFiles",
+      "{local_low}/Christoffer Bodegard/Esoteric Ebb"
+    ],
+    "linux": [
+      "{home}/.config/unity3d/Christoffer Bodegard/Esoteric Ebb/SaveFiles",
+      "{proton}/AppData/LocalLow/Christoffer Bodegard/Esoteric Ebb/SaveFiles"
+    ],
+    "mac": ["{home}/Library/Application Support/Christoffer Bodegard/Esoteric Ebb/SaveFiles"]
+  },
+  "glob": "*.es3",
+  "exclude": ["SETTINGS.es3", "STRINGS.es3", "*settings*"],
+  "max_depth": 2,
+  "title": [
+    { "path": "ActiveScene" }
+  ],
+  "detail": [
+    { "expr": "clock_day_hm:Day|Hours|Minutes" }
+  ],
+  "stats": [
+    { "path": "LVL", "min": 1, "i18n_prefix": "Poz.", "sep": " " },
+    { "expr": "find_field:PCItems|itemName=Crowns|Amount", "min": 0, "format": "grouped", "i18n_suffix": "Koron" },
+    { "expr": "pair:PCHP|PCMAXHP", "prefix": "HP " },
+    { "path": "EXP", "min": 1, "format": "grouped", "prefix": "XP " }
+  ],
+  "facts": [
+    { "label": "Current location", "path": "ActiveScene" },
+    { "label": "Time", "expr": "clock_day_hm:Day|Hours|Minutes" }
+  ]
+}

@@ -1583,9 +1583,11 @@ private:
     void musicBeginYtDlpDownload();
     void musicOnYtDlpReady(const std::wstring& error);
     // Integracje i AI → Gdzie skończyłeś (src/app/save_resume.cpp).
+    void saveResumeEnsureCatalog();
     const save_resume::Entry* saveResumeFor(const Game& game);
     const save_resume::Entry* saveResumePeek(const Game& game) const;
     void saveResumeRequest(const std::string& id);
+    void saveResumeRequestSynopsis(const std::string& id, const save_resume::Entry& entry);
     void saveResumeRefreshAll();
     void saveResumeScanCatalog(bool force);
     void saveResumeSessionEnded(const Game& game);

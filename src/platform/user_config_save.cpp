@@ -415,6 +415,7 @@ std::string settingsText(const AppSettings& settings) {
     for (const auto& page : settings.web_pages) output << "web_page=" << text_encoding::utf8Lenient(page.url) << ' ' << text_encoding::utf8Lenient(page.name) << '\n';
     output << "store_hub=" << settings.store_hub << '\n';
     output << "save_resume=" << settings.save_resume << '\n';
+    output << "save_resume_ai=" << settings.save_resume_ai << '\n';
     output << "compat_auto_update=" << settings.compat_auto_update << '\n';
     output << "show_launchers=" << settings.show_launchers << '\n';
     output << "companion=" << settings.companion << '\n';

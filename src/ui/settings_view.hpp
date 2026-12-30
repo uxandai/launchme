@@ -245,8 +245,8 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    device_menu,
                    // Odtwarzacz soundtracków (src/app/music_player.cpp): visibility and playback rules.
                    music_tile, music_bar, friends_bar, sidebar_music, music_mute_on_game, music_resume_tv, music_resume_desktop, music_player_volume,
-                   // Integracje i AI → Gdzie skończyłeś (src/app/save_resume.cpp): toggle, supported games list, rescan and Discord request.
-                   save_resume, save_resume_game, save_resume_refresh, save_resume_discord };
+                   // Integracje i AI → Gdzie skończyłeś (src/app/save_resume.cpp): toggle, AI synopsis toggle, supported games list, rescan and Discord request.
+                   save_resume, save_resume_ai, save_resume_game, save_resume_refresh, save_resume_discord };
 inline bool hasOptionsButton(Id id) { return id == Id::plugin_enabled || id == Id::pc_platform; }
 // layout: drawn preview tiles in the row (one per home layout); Row::choice is the active one.
 // count: Row::value as a large number with a chevron; activating opens a sub-list.

@@ -508,6 +508,15 @@ void Launcher::settingsToggle(const Row& row) {
         if (settings_.save_resume) saveResumeScanCatalog(false);
         settingsChanged(); audio_.context(); return;
     }
+    else if (row.id == Id::save_resume_ai) {
+        settings_.save_resume_ai = !settings_.save_resume_ai;
+        if (settings_.save_resume_ai && settings_.save_resume) {
+            for (const auto& [id, entry] : save_resume_.entries) {
+                if (entry && !entry->empty() && entry->synopsis.empty()) saveResumeRequestSynopsis(id, *entry);
+            }
+        }
+        settingsChanged(); audio_.context(); return;
+    }
     else if (row.id == Id::save_resume_refresh) {
         saveResumeRefreshAll();
         audio_.context(); return;

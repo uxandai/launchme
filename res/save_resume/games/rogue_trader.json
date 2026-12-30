@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "rogue_trader",
+  "name": "Warhammer 40,000: Rogue Trader",
+  "steam_app_ids": [2186680],
+  "aliases": ["Warhammer 40,000: Rogue Trader", "Warhammer 40000 Rogue Trader", "Rogue Trader"],
+  "format": "zip_json",
+  "paths": {
+    "win": ["{local_low}/Owlcat Games/Warhammer 40000 Rogue Trader/Saved Games"],
+    "linux": ["{proton}/AppData/LocalLow/Owlcat Games/Warhammer 40000 Rogue Trader/Saved Games"],
+    "mac": ["{home}/Library/Application Support/Owlcat Games/Warhammer 40000 Rogue Trader/Saved Games"]
+  },
+  "glob": "*.zks",
+  "max_depth": 1,
+  "zip_entries": {
+    "header": "header.json"
+  },
+  "title": [
+    { "path": "header.AreaNameOverride" },
+    { "expr": "zip_entry_area:header", "map": "areas", "fallback_humanize": true },
+    { "path": "header.Name" }
+  ],
+  "detail": [
+    { "path": "header.QuestWithSaveDescription" },
+    { "path": "header.Description" }
+  ],
+  "stats": [
+    { "path": "header.PlayerCharacterName" },
+    { "path": "header.PlayerCharacterRank", "min": 1, "i18n_prefix": "Ranga", "sep": " " },
+    { "path": "header.GameTotalTime", "format": "duration_hms" }
+  ],
+  "facts": [
+    { "label": "Rogue Trader", "path": "header.PlayerCharacterName" },
+    { "label": "Active quest", "path": "header.QuestWithSaveDescription" },
+    { "label": "Location", "expr": "zip_entry_area:header", "map": "areas", "fallback_humanize": true }
+  ],
+  "maps": {
+    "areas": {
+      "VoidshipBridge": "Voidship Bridge",
+      "FootfallAtrium": "Footfall Atrium",
+      "FootfallSlums": "Footfall Shadow Quarters",
+      "RykadMinoris": "Rykad Minoris",
+      "Dargonus": "Dargonus",
+      "Janus": "Janus",
+      "KiavaGamma": "Kiava Gamma",
+      "Commorragh": "Commorragh"
+    }
+  }
+}

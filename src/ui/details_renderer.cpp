@@ -604,108 +604,156 @@ float Renderer::drawSaveResume(const save_resume::Entry& entry, float left, floa
             textLine(line, x, cy, w, fmt, ink);
         }
     };
+    auto drawWrapped = [&](const std::wstring& body, float x, float y, float w, IDWriteTextFormat* fmt, D2D1_COLOR_F ink, int max_lines) -> float {
+        const float line_h = std::max(18.0f, typeMetrics(fmt).line);
+        const float cap_h = line_h * static_cast<float>(max_lines) + 2.0f;
+        ComPtr<IDWriteTextLayout> layout;
+        if (!dwrite_ || w <= 1.0f || FAILED(dwrite_->CreateTextLayout(body.c_str(), static_cast<UINT32>(body.size()), fmt, w, cap_h, layout.GetAddressOf()))) {
+            return line_h;
+        }
+        layout->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+        DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_WORD, 0, 0};
+        ComPtr<IDWriteInlineObject> ellipsis;
+        if (SUCCEEDED(dwrite_->CreateEllipsisTrimmingSign(fmt, ellipsis.GetAddressOf()))) layout->SetTrimming(&trimming, ellipsis.Get());
+        DWRITE_TEXT_METRICS m{};
+        float h = line_h;
+        if (SUCCEEDED(layout->GetMetrics(&m))) {
+            const int lines = std::clamp(static_cast<int>(m.lineCount), 1, max_lines);
+            h = std::min(cap_h, std::ceil(static_cast<float>(lines) * line_h));
+        }
+        if (draw) {
+            if (shadow) {
+                brush(D2D1::ColorF(0, 0, 0, 0.58f * alpha));
+                target_->DrawTextLayout(D2D1::Point2F(x + 1.0f, y + 1.5f), layout.Get(), solid_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            }
+            brush(ink);
+            target_->DrawTextLayout(D2D1::Point2F(x, y), layout.Get(), solid_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        }
+        return h;
+    };
     float y = top;
     if (with_heading) {
         if (draw) {
             const float dy = y + 9.0f;
             if (shadow) {
                 brush(D2D1::ColorF(0, 0, 0, 0.55f * alpha));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 4.2f, dy + 1.2f), 3.2f, 3.2f), solid_.Get());
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 4.2f, dy + 1.2f), 3.4f, 3.4f), solid_.Get());
             }
             brush(uiAccent(0.95f * alpha));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 3.2f, dy), 3.2f, 3.2f), solid_.Get());
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 3.4f, dy), 3.4f, 3.4f), solid_.Get());
         }
-        putLine(upper(tr(L"Gdzie skończyłeś")), left + 13.0f, y, std::max(1.0f, width - 13.0f), friend_section_font_.Get(), gray(0.76f, alpha), 18.0f);
-        y += 23.0f;
+        putLine(upper(tr(L"Gdzie skończyłeś")), left + 14.0f, y, std::max(1.0f, width - 14.0f), friend_section_font_.Get(), gray(0.76f, alpha), 19.0f);
+        y += 24.0f;
     }
     if (!entry.title.empty()) {
-        putLine(entry.title, left, y, width, menu_font_.Get(), gray(0.98f, alpha), 28.0f);
-        y += 30.0f;
+        putLine(entry.title, left, y, width, category_font_.Get(), gray(0.98f, alpha), 31.0f);
+        y += 33.0f;
     }
-    if (!entry.detail.empty()) {
-        putLine(entry.detail, left, y, width, settings_body_font_.Get(), gray(0.80f, alpha), 20.0f);
-        y += 23.0f;
+    const std::wstring& body = !entry.synopsis.empty() ? entry.synopsis : entry.detail;
+    if (!body.empty()) {
+        const int max_lines = entry.synopsis.empty() ? 2 : 3;
+        y += drawWrapped(body, left, y, width, details_body_font_.Get(), gray(0.84f, alpha), max_lines) + 4.0f;
     }
     if (!entry.stats.empty()) {
         y += 6.0f;
-        constexpr float pill_h = 26.0f, pad_x = 11.0f, gap_x = 8.0f, gap_y = 7.0f;
+        const std::wstring sep = L"  \u2022  ";
+        const float sep_w = std::ceil(textAdvance(sep, prompt_body_font_.Get()));
+        const float row_h = 24.0f;
         const float max_x = left + width;
         float x = left;
         int lines = 1;
         for (size_t i = 0; i < entry.stats.size(); ++i) {
             const auto& stat = entry.stats[i];
-            const float adv = std::ceil(textAdvance(stat, settings_body_font_.Get()));
-            const float pill_w = std::min(width, adv + pad_x * 2.0f);
-            if (x > left && x + pill_w > max_x) {
+            const float adv = std::min(width, std::ceil(textAdvance(stat, prompt_body_font_.Get())) + 2.0f);
+            const bool need_sep = x > left;
+            const float needed = (need_sep ? sep_w : 0.0f) + adv;
+            if (need_sep && x + needed > max_x) {
                 if (lines >= 2) break;
                 x = left;
-                y += pill_h + gap_y;
+                y += row_h + 3.0f;
                 ++lines;
             }
-            if (draw) {
-                const auto r = D2D1::RectF(x, y, x + pill_w, y + pill_h);
-                const auto rr = corners::rect(r, pill_h * 0.5f, pill_h * 0.5f);
-                if (shadow) {
-                    brush(D2D1::ColorF(0, 0, 0, 0.34f * alpha));
-                    target_->FillRoundedRectangle(rr, solid_.Get());
-                }
-                brush(i == 0 ? uiAccent(0.18f * alpha) : gray(1, 0.085f * alpha));
-                target_->FillRoundedRectangle(rr, solid_.Get());
-                brush(i == 0 ? uiAccent(0.46f * alpha) : gray(1, 0.16f * alpha));
-                target_->DrawRoundedRectangle(rr, solid_.Get(), 1.0f);
-                textLine(stat, r.left + 4.0f, (r.top + r.bottom) * 0.5f, pill_w - 8.0f, settings_body_font_.Get(),
-                         i == 0 ? gray(0.98f, alpha) : gray(0.92f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (x > left) {
+                putLine(sep, x, y, sep_w + 2.0f, prompt_body_font_.Get(), uiAccent(0.72f * alpha), row_h);
+                x += sep_w;
             }
-            x += pill_w + gap_x;
+            const D2D1_COLOR_F stat_ink = i == 0 ? gray(0.98f, alpha) : gray(0.86f, alpha);
+            putLine(stat, x, y, std::min(adv, std::max(1.0f, max_x - x)), prompt_body_font_.Get(), stat_ink, row_h);
+            x += adv;
         }
-        y += pill_h;
+        y += row_h;
     }
     return y - top;
 }
 
 float Renderer::drawDesktopSaveResume(const save_resume::Entry& entry, float left, float top, float width, bool with_heading) {
+    auto drawWrapped = [&](const std::wstring& body, float x, float y, float w, IDWriteTextFormat* fmt, D2D1_COLOR_F ink, int max_lines) -> float {
+        const float line_h = std::max(16.0f, typeMetrics(fmt).line);
+        const float cap_h = line_h * static_cast<float>(max_lines) + 2.0f;
+        ComPtr<IDWriteTextLayout> layout;
+        if (!dwrite_ || w <= 1.0f || FAILED(dwrite_->CreateTextLayout(body.c_str(), static_cast<UINT32>(body.size()), fmt, w, cap_h, layout.GetAddressOf()))) {
+            return line_h;
+        }
+        layout->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+        DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_WORD, 0, 0};
+        ComPtr<IDWriteInlineObject> ellipsis;
+        if (SUCCEEDED(dwrite_->CreateEllipsisTrimmingSign(fmt, ellipsis.GetAddressOf()))) layout->SetTrimming(&trimming, ellipsis.Get());
+        DWRITE_TEXT_METRICS m{};
+        float h = line_h;
+        if (SUCCEEDED(layout->GetMetrics(&m))) {
+            const int lines = std::clamp(static_cast<int>(m.lineCount), 1, max_lines);
+            h = std::min(cap_h, std::ceil(static_cast<float>(lines) * line_h));
+        }
+        brush(ink);
+        target_->DrawTextLayout(D2D1::Point2F(x, y), layout.Get(), solid_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        return h;
+    };
     float y = top;
     if (with_heading) {
         brush(uiAccent(0.92f));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 3.0f, y + 7.5f), 2.6f, 2.6f), solid_.Get());
-        textLine(tr(L"Gdzie skończyłeś"), left + 11.0f, y + 7.5f, std::max(1.0f, width - 11.0f), desktop_label_font_.Get(), palette::muted());
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 3.0f, y + 8.0f), 2.8f, 2.8f), solid_.Get());
+        textLine(upper(tr(L"Gdzie skończyłeś")), left + 12.0f, y + 8.0f, std::max(1.0f, width - 12.0f), desktop_label_font_.Get(), palette::muted());
         y += 22.0f;
     }
     if (!entry.title.empty()) {
-        textLine(entry.title, left, y + 10.0f, width, desktop_strong_font_.Get(), palette::text());
-        y += 24.0f;
+        textLine(entry.title, left, y + 11.0f, width, desktop_button_font_.Get(), palette::text());
+        y += 26.0f;
     }
-    if (!entry.detail.empty()) {
-        textLine(entry.detail, left, y + 8.0f, width, desktop_small_font_.Get(), gray(0.76f));
-        y += 20.0f;
+    const std::wstring& body = !entry.synopsis.empty() ? entry.synopsis : entry.detail;
+    if (!body.empty()) {
+        const int max_lines = entry.synopsis.empty() ? 2 : 3;
+        y += drawWrapped(body, left, y, width, desktop_font_.Get(), gray(0.80f), max_lines) + 4.0f;
     }
     if (!entry.stats.empty()) {
-        y += 6.0f;
-        constexpr float pill_h = 22.0f, pad_x = 9.0f, gap_x = 6.0f, gap_y = 6.0f;
+        y += 5.0f;
+        const std::wstring sep = L"  \u2022  ";
+        const float sep_w = std::ceil(textAdvance(sep, desktop_font_.Get()));
+        const float row_h = 20.0f;
         const float max_x = left + width;
         float x = left;
         int lines = 1;
         for (size_t i = 0; i < entry.stats.size(); ++i) {
             const auto& stat = entry.stats[i];
-            const float adv = std::ceil(textAdvance(stat, desktop_small_font_.Get()));
-            const float pill_w = std::min(width, adv + pad_x * 2.0f);
-            if (x > left && x + pill_w > max_x) {
+            const float adv = std::min(width, std::ceil(textAdvance(stat, desktop_font_.Get())) + 2.0f);
+            const bool need_sep = x > left;
+            const float needed = (need_sep ? sep_w : 0.0f) + adv;
+            if (need_sep && x + needed > max_x) {
                 if (lines >= 2) break;
                 x = left;
-                y += pill_h + gap_y;
+                y += row_h + 2.0f;
                 ++lines;
             }
-            const auto r = D2D1::RectF(x, y, x + pill_w, y + pill_h);
-            const auto rr = corners::rect(r, pill_h * 0.5f, pill_h * 0.5f);
-            brush(i == 0 ? uiAccent(0.14f) : gray(1, 0.055f));
-            target_->FillRoundedRectangle(rr, solid_.Get());
-            brush(i == 0 ? uiAccent(0.36f) : gray(1, 0.13f));
-            target_->DrawRoundedRectangle(rr, solid_.Get(), 1.0f);
-            textLine(stat, r.left + 3.0f, (r.top + r.bottom) * 0.5f, pill_w - 6.0f, desktop_small_font_.Get(),
-                     i == 0 ? palette::text() : gray(0.88f), DWRITE_TEXT_ALIGNMENT_CENTER);
-            x += pill_w + gap_x;
+            if (x > left) {
+                textLine(sep, x, y + row_h * 0.5f, sep_w + 2.0f, desktop_font_.Get(), uiAccent(0.70f));
+                x += sep_w;
+            }
+            textLine(stat, x, y + row_h * 0.5f, std::min(adv, std::max(1.0f, max_x - x)), desktop_font_.Get(),
+                     i == 0 ? palette::text() : gray(0.82f));
+            x += adv;
         }
-        y += pill_h;
+        y += row_h;
     }
     return y - top;
 }

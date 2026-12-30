@@ -51,6 +51,7 @@ struct AppSettings {
     bool discord_web = false, discord_web_start = false;
     bool discord_presence = false; // The game being played on the player's Discord profile (src/net/discord_presence.hpp).
     bool save_resume = false;      // Integracje i AI → Gdzie skończyłeś: mission, location & stats from local saves.
+    bool save_resume_ai = false;   // Optional cached 1-2 sentence AI story synopsis from extracted save facts.
     static constexpr size_t discord_channels_kept = 3;
     std::vector<discord_page::Channel> discord_channels; // Opened last, for the panel's section; forgotten on signing out.
     std::string browser_search = "google";

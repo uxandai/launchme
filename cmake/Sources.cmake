@@ -558,6 +558,8 @@ set(LAUNCHME_APP_SOURCES
     src/library/game_serials.cpp
     src/library/save_snapshots.cpp
     src/library/save_resume.cpp
+    src/library/save_resume_decoders.cpp
+    src/library/save_resume_synopsis.cpp
     src/model/launch_options_catalog.cpp
     src/model/launch_variables.cpp
     src/model/launch_autocomplete.cpp

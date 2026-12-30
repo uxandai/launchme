@@ -116,7 +116,8 @@ target_link_libraries(launchme_core PUBLIC ${LAUNCHME_APP_LIBS} miniz launchme_q
 # memory pack (or beside a development build) the first time her semantic memory needs it.
 target_link_libraries(launchme_core PUBLIC companion_sqlite sentencepiece-static)
 target_include_directories(launchme_core SYSTEM PUBLIC "${companion_ort_SOURCE_DIR}/build/native/include")
-target_compile_definitions(launchme_core PRIVATE LAUNCHME_ORT_SHA256="${COMPANION_ORT_SHA256}")
+target_compile_definitions(launchme_core PRIVATE LAUNCHME_ORT_SHA256="${COMPANION_ORT_SHA256}"
+    LAUNCHME_SAVE_RESUME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res/save_resume/games")
 target_include_directories(launchme_core SYSTEM PRIVATE "${companion_spm_SOURCE_DIR}/src")
 target_precompile_headers(launchme_core PRIVATE <Windows.h> <string> <vector> <filesystem>)
 launchme_executable(steam_library_sync_probe SOURCES tools/steam_library_sync_probe.cpp)
@@ -244,6 +245,16 @@ add_custom_target(launchme_fonts ALL
     DEPENDS ${LAUNCHME_LEXEND} VERBATIM)
 add_dependencies(launchme launchme_fonts)
 install(FILES ${LAUNCHME_LEXEND} res/fonts/Lexend-OFL.txt DESTINATION assets/fonts COMPONENT Runtime)
+
+# "Gdzie skończyłeś" declarative save-reader catalog (res/save_resume/games/*.json → assets/save_resume/catalog.json).
+file(GLOB LAUNCHME_SAVE_RESUME_GAMES CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/save_resume/games/*.json")
+add_custom_target(launchme_save_resume_catalog ALL
+    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${LAUNCHME_RES_DIR}/save_resume/games"
+        "-DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/save_resume/catalog.json"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildSaveResumeCatalog.cmake"
+    DEPENDS ${LAUNCHME_SAVE_RESUME_GAMES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildSaveResumeCatalog.cmake" VERBATIM)
+add_dependencies(launchme launchme_save_resume_catalog)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/save_resume/catalog.json" DESTINATION assets/save_resume COMPONENT Runtime)
 
 # Bundled extensions are separate DLL/ZIPs, built by the normal launcher target.
 # Packaging also runs for manifest-only edits, without relying on a DLL relink.

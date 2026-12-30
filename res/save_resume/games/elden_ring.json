@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "elden_ring",
+  "name": "ELDEN RING",
+  "steam_app_ids": [1245620],
+  "aliases": ["Elden Ring", "ELDEN RING"],
+  "format": "bnd4_elden_ring",
+  "paths": {
+    "win": ["{roaming}/EldenRing"],
+    "linux": ["{proton}/AppData/Roaming/EldenRing"]
+  },
+  "glob": "ER0000.sl2",
+  "max_depth": 2,
+  "title": [
+    { "path": "character" }
+  ],
+  "stats": [
+    { "path": "level", "min": 1, "i18n_prefix": "Poz.", "sep": " " },
+    { "path": "playtime", "min": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Character", "path": "character" },
+    { "label": "Rune Level", "path": "level" }
+  ]
+}

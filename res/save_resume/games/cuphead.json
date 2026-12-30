@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "cuphead",
+  "name": "Cuphead",
+  "steam_app_ids": [268910],
+  "aliases": ["Cuphead"],
+  "format": "json",
+  "paths": {
+    "win": ["{roaming}/Cuphead"],
+    "linux": ["{proton}/AppData/Roaming/Cuphead"],
+    "mac": ["{home}/Library/Application Support/unity.StudioMDHR.Cuphead"]
+  },
+  "glob": "cuphead_player_data_v1_slot_*.sav",
+  "max_depth": 1,
+  "title": [
+    { "path": "mapDataManager.currentMap", "map": "islands", "fallback_humanize": false },
+    { "literal": "Inkwell Isle I" }
+  ],
+  "detail": [
+    { "when_true": "isPlayer1Mugman", "literal": "Mugman" },
+    { "when_true": "_isHardModeAvailable", "literal": "Expert" }
+  ],
+  "stats": [
+    { "expr": "count_where:levelDataManager.levelObjects|completed=true", "min": 0, "i18n_prefix": "Poziomy", "sep": ": " },
+    { "path": "inventories.playerOne.money", "min": 0, "i18n_suffix": "monet" },
+    { "path": "statictics.playerOne.numDeaths", "min": 0, "format": "grouped", "i18n_prefix": "Zgony", "sep": ": " }
+  ],
+  "facts": [
+    { "label": "Current island", "path": "mapDataManager.currentMap", "map": "islands" },
+    { "label": "Completed bosses/levels", "expr": "count_where:levelDataManager.levelObjects|completed=true" },
+    { "label": "Total deaths", "path": "statictics.playerOne.numDeaths" }
+  ],
+  "maps": {
+    "islands": {
+      "0": "Inkwell Isle I",
+      "1": "Inkwell Isle II",
+      "2": "Inkwell Isle III",
+      "3": "Inkwell Hell",
+      "4": "Inkwell Isle IV (DLC)"
+    }
+  }
+}
