@@ -1,11 +1,11 @@
 // Tryb TV's CRT filter around a frame (crt_filter.cpp holds the effect): crtBegin() points the device
 // context at a bitmap of the frame's size, crtFinish() draws that bitmap through the effect into the
-// real target. With the phosphor the filtered frame is kept, and the next one fades from it. On macOS
-// the Metal renderer keeps those pictures and runs the same shader over the finished frame.
+// real target. With the phosphor the filtered frame is kept, and the next one fades from it. On Linux and macOS
+// the renderer keeps those pictures and runs the same shader over the finished frame.
 // Off, in the desktop window, or without a device context: frames are drawn as before.
 
 #include "renderer.hpp"
-#ifdef __APPLE__
+#ifndef _WIN32
 #include <launchme_d2d.h>
 #endif
 
@@ -98,25 +98,21 @@ void Renderer::crtBegin() {
     crt_output_ = output;
     context->SetTarget(crt_scene_.Get());
     crt_frame_ = true;
-#elif defined(__APPLE__)
+#else
     if (!crt_.on || layered_ || !context_ || context_->desktop_window) { crt_history_valid_ = false; return; }
     if (!glow_only) crt_glow_until_ = now + std::chrono::milliseconds(static_cast<int>(crt_view::phosphorSeconds(crt_.phosphor) * 1000) + 50);
     crt_frame_ = true;
-#else
-    (void)now; (void)glow_only;
 #endif
 }
 
 void Renderer::crtFinish() {
     if (!crt_frame_) return;
     crt_frame_ = false;
-#if defined(_WIN32) || defined(__APPLE__)
     const auto now = std::chrono::steady_clock::now();
     const float dt = crt_last_frame_ == std::chrono::steady_clock::time_point{} ? 1.0f / 60 :
                      std::clamp(std::chrono::duration<float>(now - crt_last_frame_).count(), 0.0f, 0.5f);
     crt_last_frame_ = now;
-#endif
-#ifdef __APPLE__
+#ifndef _WIN32
     const auto size = target_->GetPixelSize();
     const bool phosphor = crt_.phosphor > 0.001f;
     crt_filter::Constants c;

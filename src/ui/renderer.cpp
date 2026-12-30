@@ -384,6 +384,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawCompanionPicker();
             drawThemeStudio();
             drawGameManual(); // Instrukcja, below every dialog.
+            drawStreamDialog(); // Moonlight streaming dialog.
             drawProfile(); // Over any screen, from the drawer: the lowest dialog.
             drawRecap();
             drawNotificationCenter(); // Notification Center (Centrum powiadomień).

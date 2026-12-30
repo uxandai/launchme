@@ -39,6 +39,8 @@ struct State {
     std::wstring query, placeholder;
     size_t caret = std::wstring::npos; // npos: at the end.
     bool back = false;     // The focus is on Back.
+    bool installed_only = false;  // Quick 1-click "Tylko zainstalowane" toggle.
+    bool installed_focus = false; // The focus is on the installed-only toggle.
     float aspect = 2.0f / 3.0f; // Of the games' pictures.
     int covers = -1;            // Okładki: how many of the first rows are large covers; -1: the list.
     std::vector<Group> groups;
@@ -74,7 +76,8 @@ struct Layout {
     float coversHeight() const { return covers > 0 ? static_cast<float>(coverRows()) * coverStep() + 10 : 0.0f; }
     bool cover(int index) const { return index >= 0 && index < covers; }
     Rect back() const { return {margin, 40, margin + 44, 84}; }
-    Rect field() const { return {margin + 62, 34, width - margin, 90}; }
+    Rect installedToggle() const { return {width - margin - 208, 34, width - margin, 90}; }
+    Rect field() const { return {margin + 62, 34, installedToggle().left - 14, 90}; }
     float listTop() const { return 176; }
     float listBottom() const { return height - foot; }
     float listRight() const { return hasPreview() ? width - margin - previewWidth() - 32 : width - margin; }

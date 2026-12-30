@@ -184,7 +184,14 @@ void Launcher::paceGuideTimer() {
 void Launcher::toggleHudPin(const std::string& id) {
     auto& pins = settings_.hud_pins;
     const auto found = std::find(pins.begin(), pins.end(), id);
-    if (found != pins.end()) pins.erase(found); else pins.push_back(id);
+    if (found != pins.end()) pins.erase(found);
+    else {
+        pins.push_back(id);
+#ifdef __linux__
+        if (id == "cpu") settings_.hud_cpu_load = true;
+        if (id == "gpu") settings_.hud_gpu_load = true;
+#endif
+    }
     settings_dirty_ = true; next_hud_at_ = 0;
     audio_.context(); invalidateGameOverlay();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
@@ -225,7 +232,11 @@ void Launcher::setHudLevel(AppSettings::HudLevel level) {
     settings_.hud_level = level;
     if (level == AppSettings::HudLevel::custom) {
         settings_.hud_enabled = true;
-        if (settings_.hud_pins.empty()) { settings_.game_fps = true; settings_.hud_pins.push_back("fps"); }
+        bool empty = settings_.hud_pins.empty();
+#ifdef __linux__
+        empty = empty && !settings_.hud_cpu_load && !settings_.hud_gpu_load;
+#endif
+        if (empty) { settings_.game_fps = true; settings_.hud_pins.push_back("fps"); }
     }
     next_hud_at_ = 0;
     settingsChanged();
@@ -259,7 +270,7 @@ void Launcher::updateHud() {
     const auto target = under ? overlay_target_ : overlay_snapshot_.target;
     const auto fps = overlayFps();
     const auto look = hud::look(settings_);
-    const bool want = runtime_started_ && guideOverlayOn() && look.shown && (!look.pins.empty() || look.loads || !hudBadges().empty()) && target &&
+    const bool want = runtime_started_ && guideOverlayOn() && profileAllows(profiles::Action::settings) && look.shown && (!look.pins.empty() || look.loads || !hudBadges().empty()) && target &&
         (under || overlay_backend_.foreground() == target->window);
     if (!want) {
         if (hud_window_ && hud_visible_) hud_window_->hide();
@@ -514,7 +525,7 @@ void Launcher::overlayDashboard() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-bool Launcher::overlayFpsCard() const { return overlayGlass() && quick_menu::glass::readoutWidth(drawerViewport().width) > 0; }
+bool Launcher::overlayFpsCard() const { return profileAllows(profiles::Action::settings) && overlayGlass() && quick_menu::glass::readoutWidth(drawerViewport().width) > 0; }
 
 void Launcher::overlayAccept() {
     if (!gameOverlayOpen()) return;
@@ -773,7 +784,11 @@ game_hud::Look Launcher::gameHudLook(const Game& game, const CompatLaunch* compa
     look.measure = own.measure;
     look.pins = own.pins;
     if (!own.measure) std::erase(look.pins, "fps");
-    look.shown = own.shown && !look.pins.empty();
+#ifdef __linux__
+    look.cpu_load = own.cpu_load;
+    look.gpu_load = own.gpu_load;
+#endif
+    look.shown = profileAllows(profiles::Action::settings) && own.shown && (!look.pins.empty() || look.cpu_load || look.gpu_load);
     look.frametime = own.frametime; look.graph = own.graph;
     look.strip = own.strip; look.docked = own.docked; look.colours = own.colours; look.size = settings_.hud_size;
     look.corner = settings_.hud_corner; look.background = settings_.hud_background;

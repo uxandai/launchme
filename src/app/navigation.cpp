@@ -42,9 +42,11 @@ void Launcher::navigate(int amount, bool edge_menu) {
     }
     if (mainTabsFocused()) { mainTabMove(amount); return; }
     if (libraryHorizontal(amount, edge_menu)) return;
-    if (finderShown() && edge_menu && !pending_launch_ && !quick_open_ && !searchBackFocused()) {
+    if (finderShown() && edge_menu && !pending_launch_ && !quick_open_) {
         if (menu_open_) dismissMenu();
-        if (recentSearchesShown()) navigationBoundary(); else finderSide(amount);
+        if (grid_back_focus_ || finder_.installed_focus) finderSide(amount);
+        else if (recentSearchesShown()) navigationBoundary();
+        else finderSide(amount);
         return;
     }
     if (cropOpen()) { cropMove(amount, 0); return; }
@@ -260,6 +262,7 @@ void Launcher::back(bool escape) {
     case Modal::recomp: recompBack(); return;
     case Modal::emulator_setup: emuSetupBack(); return;
     case Modal::notifications: closeNotificationCenter(); return;
+    case Modal::stream_dialog: closeStreamDialog(); return;
     case Modal::profile: if (recap_.open) closeRecap(); else closeProfile(); return;
     case Modal::game_manual: closeGameManual(); return;
     case Modal::whats_new: closeWhatsNew(); return;
@@ -519,7 +522,7 @@ void Launcher::onCharacter(wchar_t character) {
     }
     if (!searching() || character < L' ' || character == 127 || search_query_.size() >= 70) return;
     dismissMenu();
-    grid_back_focus_ = false; // Typing returns to the field and its results.
+    grid_back_focus_ = false; finder_.installed_focus = false; // Typing returns to the field and its results.
     recent_search_focus_ = -1; clear_history_confirm_ = false;
     if (screen_ == ScreenMode::store) {
         store_jobs_->generation.fetch_add(1);

@@ -24,14 +24,15 @@ namespace details_layout {
 inline constexpr int mods_action = 90003, dismiss_mods_action = 90004, pill_action = 90010; // pill_action + i: a plugin's pill.
 inline constexpr int max_pills = 2;
 inline bool pillAction(int action) { return action >= pill_action && action < pill_action + max_pills; }
-enum class Kind { mods, dismiss_mods, back, rating, primary, close, more, cloud, collections, pill, favorite, versions, identify, achievements, plugin, playtime, description, facts, shot, similar };
+enum class Kind { mods, dismiss_mods, back, rating, primary, stream, close, more, cloud, collections, pill, favorite, versions, identify, achievements, plugin, playtime, description, facts, shot, similar };
 // The strips' targets: a screenshot's and a similar game's action, by index; the Opis, Informacje and Czas gry cards'.
 inline constexpr int shot_action = 100000, similar_action = 200000, description_action = 90000, facts_action = 90001, playtime_action = 90002;
 inline bool shotAction(int action) { return action >= shot_action && action < similar_action; }
 inline bool similarAction(int action) { return action >= similar_action && action < similar_action + 100000; }
 // The actions shown for this game (-2 or false: none).
 struct Actions {
-    int identify = -2, favorite = -2, collections = -2, versions = -2;
+    bool more = true;
+    int identify = -2, favorite = -2, collections = -2, versions = -2, stream = -2;
     int close = -2, cloud = -2; // ✕ "Zamknij grę" beside Wróć; the cloud saves after "…" (Aurelia).
     int achievements = -2, rating = -2, plugin = -2;
     int description = -2;   // The Opis card (description_action): Enter shows the whole description.
@@ -60,6 +61,7 @@ struct Item {
 inline float buttonWidth(Kind kind) {
     switch (kind) {
     case Kind::primary: return 224;
+    case Kind::stream: return 54;
     case Kind::more: return 58;
     case Kind::close: return 52;
     case Kind::cloud: return 52;
@@ -91,22 +93,26 @@ struct Layout {
     // The buttons in their order on screen, wrapped onto a second line when they do not fit.
     std::vector<Item> buttons(const Actions& a) const {
         std::vector<std::pair<int, Kind>> list{{0, Kind::primary}};
+        if (a.stream >= 0) list.push_back({a.stream, Kind::stream}); // Combined Moonlight segment joined to Graj / Instaluj.
         if (a.versions >= 0) list.push_back({a.versions, Kind::versions}); // Zmień wersję beside Graj.
         if (a.close >= 0) list.push_back({a.close, Kind::close});
         if (a.collections >= 0) list.push_back({a.collections, Kind::collections});
         for (int i = 0; i < max_pills; ++i) if (a.pills[static_cast<size_t>(i)] > 0) list.push_back({pill_action + i, Kind::pill});
         if (a.favorite >= 0) list.push_back({a.favorite, Kind::favorite});
         if (a.identify >= 0) list.push_back({a.identify, Kind::identify});
-        list.push_back({1, Kind::more});
+        if (a.more) list.push_back({1, Kind::more});
         if (a.cloud >= 0) list.push_back({a.cloud, Kind::cloud});
         std::vector<Item> items;
         int line = 0;
         float x = left();
-        for (const auto& [action, kind] : list) {
-            const float w = kind == Kind::pill ? a.pills[static_cast<size_t>(action - pill_action)] : buttonWidth(kind);
-            if (x > left() && x + w > right()) { ++line; x = left(); }
+        for (size_t i = 0; i < list.size(); ++i) {
+            const auto& [action, kind] = list[i];
+            const float w = kind == Kind::pill ? a.pills[static_cast<size_t>(action - pill_action)]
+                          : (kind == Kind::primary && a.stream >= 0 ? 196.0f : buttonWidth(kind));
+            if (x > left() && kind != Kind::stream && x + w > right()) { ++line; x = left(); }
             items.push_back({action, kind, {x, static_cast<float>(line), x + w, 0}});
-            x += w + gap;
+            const bool joined_next = kind == Kind::primary && a.stream >= 0;
+            x += w + (joined_next ? 0.0f : gap);
         }
         const int lines = line + 1;
         const float bottom = cardsTop() - (a.mod_tip ? 84.f : 38.f);

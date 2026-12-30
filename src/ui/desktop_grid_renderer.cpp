@@ -57,6 +57,26 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
             textLine(textAdvance(full, desktop_font_.Get()) <= room ? full : name, shape.left + 32, vy, room, desktop_font_.Get(), gray(0.9f + 0.07f * vh));
         }
     }
+    // Quick 1-click "Zainstalowane" toggle beside Filtry (synced with the search bar's toggle).
+    {
+        const auto inst = layout.installedToggle();
+        const float ih = smoothHover(0xD105, view.hover.target == Target::installed_toggle);
+        const float iy = (inst.top + inst.bottom) * 0.5f;
+        if (view.installed_only) {
+            desktopFill(inst, 8, uiAccent(0.16f + 0.06f * ih));
+            desktopStroke(inst, 8, uiAccent(0.75f + 0.18f * ih));
+        } else {
+            desktopFill(inst, 8, gray(1, 0.045f + 0.04f * ih));
+            desktopSpecularRim(inst, 8, 0.58f + 0.38f * ih);
+        }
+        const auto icon_ink = view.installed_only ? uiAccent() : gray(0.72f + 0.16f * ih);
+        if (layout.installedLabel()) {
+            desktopGlyph(glyph::download, inst.left + 16, iy, 13, icon_ink);
+            textLine(tr(L"Zainstalowane"), inst.left + 30, iy, inst.right - inst.left - 38, desktop_font_.Get(), gray(0.90f + 0.07f * ih));
+        } else {
+            desktopGlyph(glyph::download, (inst.left + inst.right) * 0.5f, iy, 13, icon_ink);
+        }
+    }
     // Filtry: accent while any is in force, with their number on a badge before its chevron.
     const auto chip = layout.installedChip();
     const float chip_hover = smoothHover(0xD103, view.hover.target == Target::filters || (view.menu && view.menu->kind == Menu::Kind::filters));

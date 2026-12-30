@@ -88,7 +88,9 @@ Result decodeTempImage(const std::filesystem::path& file, bool remove_after) {
 }
 
 // XDG Desktop Portal Screenshot (org.freedesktop.portal.Screenshot, interactive = false).
-Result capturePortal() {
+// Screenshot portal v3 can capture the active native Wayland window. A compositor may offer
+// only some targets. Do not send an unsupported target or silently capture more after cancellation.
+Result capturePortal(bool active_window = false, bool* requested = nullptr) {
     Result out;
     sd_bus* bus = nullptr;
     if (sd_bus_open_user(&bus) < 0 || !bus) return out;
@@ -97,6 +99,14 @@ Result capturePortal() {
         ~BusGuard() { if (b) sd_bus_unref(b); }
     } bus_guard{bus};
 
+    constexpr uint32_t active = 8;
+    if (active_window) {
+        sd_bus_set_method_call_timeout(bus, 1500000);
+        uint32_t targets = 0;
+        if (sd_bus_get_property_trivial(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                                        "org.freedesktop.portal.Screenshot", "AvailableTargets", nullptr, 'u', &targets) < 0 ||
+            !(targets & active)) return out;
+    }
     const char* unique = nullptr;
     if (sd_bus_get_unique_name(bus, &unique) < 0 || !unique) return out;
     std::string sender(unique);
@@ -128,6 +138,12 @@ Result capturePortal() {
     sd_bus_message_append(call, "s", "");
     sd_bus_message_open_container(call, 'a', "{sv}");
     sd_bus_message_open_container(call, 'e', "sv");
+    if (active_window) {
+        if (sd_bus_message_append(call, "s", "target") < 0 ||
+            sd_bus_message_append(call, "v", "u", active) < 0) return out;
+        sd_bus_message_close_container(call);
+        sd_bus_message_open_container(call, 'e', "sv");
+    }
     sd_bus_message_append(call, "s", "handle_token");
     sd_bus_message_append(call, "v", "s", token.c_str());
     sd_bus_message_close_container(call);
@@ -147,6 +163,7 @@ Result capturePortal() {
     sd_bus_error_free(&error);
     if (reply) sd_bus_message_unref(reply);
     if (rc < 0) return out;
+    if (requested) *requested = true;
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
     while (!response.done && std::chrono::steady_clock::now() < deadline) {
@@ -210,13 +227,23 @@ LinuxSession linuxSession() {
     return LinuxSession::unknown;
 }
 
-Result capture(const Request&) {
+Result capture(const Request& request) {
+    if (request.crop_to_window && !request.processes.empty())
+        if (auto window = captureX11(request.processes); window.ok) return window;
     const auto session = linuxSession();
     const auto tmp = std::filesystem::temp_directory_path() /
                      ("launchme-shot-" + std::to_string(getpid()) + "-" + std::to_string(token_counter.fetch_add(1)) + ".png");
     const std::string tmp_s = tmp.string();
 
     if (session == LinuxSession::wayland) {
+        if (request.crop_to_window && !request.processes.empty()) {
+            bool requested = false;
+            auto window = capturePortal(true, &requested);
+            if (requested) {
+                if (!window.ok) window.error = L"The active window was not captured.";
+                return window;
+            }
+        }
         // 1. wlroots compositors (Sway, Hyprland) often have grim: instant & silent.
         if (const auto grim = xdg_paths::findProgram({L"grim"}); !grim.empty()) {
             if (auto r = captureViaTool(grim, {"-t", "png", tmp_s}, tmp); r.ok) return r;

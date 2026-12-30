@@ -71,6 +71,7 @@ desktop_ui::Layout Launcher::desktopLayout() const {
     layout.favorite = favoritesShown();
     const auto* copies = selected_ < cards_.size() ? versions_.find(cards_[selected_].game) : nullptr;
     layout.versions = copies && copies->size() > 1; // Zmień wersję beside Graj.
+    layout.stream = selected_ < cards_.size() && moonlightButtonOffered(cards_[selected_].game);
     layout.pane_open = desktopPaneShown();
     layout.pane_t = desktop_pane_anim_;
     layout.pane_leaving = !desktopPaneOpen();
@@ -84,7 +85,7 @@ desktop_ui::Layout Launcher::desktopLayout() const {
 
 std::vector<desktop_ui::FilterChip> Launcher::desktopFilterChips() const {
     std::vector<FilterChip> chips;
-    if (settings_.desktop_installed) chips.push_back({tr(L"Tylko zainstalowane"), -1});
+    if (desktopInstalledOnly()) chips.push_back({tr(L"Tylko zainstalowane"), -1});
     for (int bit = 0; bit < library_view::filter_count; ++bit) {
         const auto filter = static_cast<library_view::Filter>(bit);
         if ((settings_.desktop_filters & library_view::filterBit(filter)) != 0)
@@ -127,7 +128,7 @@ void Launcher::buildDesktopSidebar() {
     };
     const auto shown = [&](const Game& game) { return isGame(game) && (private_shelf_ || game.visibility == GameVisibility::public_game); };
     // Zainstalowane on: each section counts its installed games out of all ("150/500").
-    const bool installed_only = desktop_sidebar_installed_ = settings_.desktop_installed;
+    const bool installed_only = desktop_sidebar_installed_ = desktopInstalledOnly();
     const auto split = [&](Entry& entry, const std::vector<Game>& games) -> Entry& {
         if (!installed_only) return entry;
         size_t installed = 0, total = 0;
@@ -151,6 +152,11 @@ void Launcher::buildDesktopSidebar() {
         const int state = !session ? 0 : session->frozen() ? 1 : session->running() ? 2 : 0;
         if (state || ((game.last_played != 0 || rank > 0) && !recentHidden(game))) played.push_back({&game, rank, state});
     }
+    std::vector<Game> owned_all;
+    if (installed_only && !settings_.show_uninstalled) {
+        owned_all = allOwnedLibrary();
+        all = static_cast<size_t>(std::count_if(owned_all.begin(), owned_all.end(), shown));
+    }
     // Ostatnio grane: the games in play and suspended, then the last played (or freshly installed this session): three
     // shortcuts (and Kontynuuj grę, or Wróć do gry, above Wszystkie gry).
     const size_t recent_count = std::min<size_t>(3, played.size());
@@ -167,7 +173,7 @@ void Launcher::buildDesktopSidebar() {
         auto& entry = add(EntryKind::all, Group::library, "all", tr(L"Wszystkie gry"), all, glyph::library);
         if (installed_only && all_installed < all) { entry.count = all_installed; entry.total = all; }
     }
-    const bool hide_favorites = settings_.hidden_sidebar.contains(collectionKey(account_, desktopFavorites()));
+    const bool hide_favorites = currentProfile().kind != profiles::Kind::child && settings_.hidden_sidebar.contains(collectionKey(account_, desktopFavorites()));
     if (hide_favorites && desktop_section_ == "favorites") desktop_section_ = "all";
     if (favoritesShown() && !hide_favorites) split(add(EntryKind::favorites, Group::library, "favorites", tr(L"Ulubione"), favorites.size(), glyph::star), favorites).droppable = true;
     if (private_shelf_ && !private_category_.games.empty()) // Ctrl+H shows the hidden games; their menu: "Usuń z ukrytych".
@@ -204,7 +210,7 @@ void Launcher::buildDesktopSidebar() {
     // Every store with games, in the TV mode's order; each copy under its own store.
     std::map<GameSource, size_t> per_source, per_source_installed;
     std::set<std::pair<GameSource, std::string>> counted, installed_groups;
-    for (const auto& game : public_library_) {
+    for (const auto& game : (installed_only && !settings_.show_uninstalled ? owned_all : public_library_)) {
         if (!shown(game)) continue;
         const auto src = effectivePcSource(game);
         if (!src) continue;
@@ -332,6 +338,7 @@ std::vector<Game> Launcher::desktopFavoriteGames() const {
 }
 
 SteamCollection Launcher::desktopFavorites() const {
+    if (currentProfile().kind == profiles::Kind::child) return {tr(L"Ulubione"), {}, "user-collections.favorite", true};
     const auto found = std::find_if(settings_collections_.begin(), settings_collections_.end(), favoriteCollection);
     return found == settings_collections_.end() ? SteamCollection{tr(L"Ulubione"), {}, "user-collections.favorite"} : *found;
 }
@@ -380,11 +387,46 @@ std::vector<Game> Launcher::desktopSource() const {
     return games;
 }
 
+bool Launcher::desktopInstalledOnly() const { return !settings_.show_uninstalled || settings_.desktop_installed; }
+
+void Launcher::setDesktopInstalledOnly(bool on) {
+    if (on) {
+        if (settings_.desktop_installed && !settings_.show_uninstalled) return;
+        settings_.desktop_installed = true;
+        settings_.show_uninstalled = false;
+        desktop_scroll_ = desktop_scroll_target_ = 0;
+        settingsChanged();
+        refreshRecentGames();
+        if (desktop_mode_) rebuildDesktop(true);
+        if (settingsOpen()) buildSettingsRows();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    const bool was_hidden = !settings_.show_uninstalled;
+    if (!was_hidden && !settings_.desktop_installed && !library_controls_.options.installed_only) return;
+    settings_.desktop_installed = false;
+    library_controls_.options.installed_only = false;
+    desktop_scroll_ = desktop_scroll_target_ = 0;
+    if (was_hidden) {
+        settings_.show_uninstalled = true;
+        settingsChanged();
+        refreshRecentGames();
+        if (desktop_mode_) rebuildDesktop(true);
+    } else {
+        settings_dirty_ = true; settings_save_failed_ = false; settings_edited_ = std::chrono::steady_clock::now();
+        rebuildCards(true);
+    }
+    if (settingsOpen()) buildSettingsRows();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::toggleDesktopInstalled() { setDesktopInstalledOnly(!desktopInstalledOnly()); }
+
 std::vector<Game> Launcher::desktopGames() const {
     const auto* entry = desktopEntry();
     library_view::Options options;
     options.order = library_view::orderFromPersisted(settings_.desktop_sort);
-    options.installed_only = settings_.desktop_installed;
+    options.installed_only = desktopInstalledOnly();
     options.filters = settings_.desktop_filters;
     std::unordered_map<std::string, int> released;
     if (options.order == library_view::Order::release && game_index_)
@@ -411,7 +453,7 @@ std::vector<Game> Launcher::desktopGames() const {
 // The grid over the same screen keeps every card still listed: its decoded art, its fade and its
 // place (the slots follow it); the focus follows its game.
 void Launcher::rebuildDesktop(bool preserve_background) {
-    if (desktop_sidebar_installed_ != settings_.desktop_installed) buildDesktopSidebar(); // Its counts: "installed/all" or all.
+    if (desktop_sidebar_installed_ != desktopInstalledOnly()) buildDesktopSidebar(); // Its counts: "installed/all" or all.
     auto games = desktopGames();
     // Kontynuuj grę: the last played lead as wide tiles, not again among the posters below.
     desktop_continue_count_ = 0;
@@ -971,6 +1013,7 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
     view.notifications_dnd = settings_.notifications_dnd;
     view.notifications_open = notification_center_.open;
     view.update_progress = updateFraction();
+    view.installed_only = desktopInstalledOnly();
 }
 
 // The highlighted entry of the sidebar: Profil, Pobierania, Ustawienia or Sklep while their page shows
@@ -1004,8 +1047,8 @@ void Launcher::desktopView(desktop_ui::View& view) {
     view.count = cards_.size();
     view.total = desktopFiltered() && desktop_unfiltered_ > cards_.size() ? desktop_unfiltered_ : 0;
     view.sort_label = library_view::label(library_view::orderFromPersisted(settings_.desktop_sort));
-    view.installed_only = settings_.desktop_installed;
-    view.filter_count = library_view::activeFilters(library_view::Options{.installed_only = settings_.desktop_installed, .filters = settings_.desktop_filters}) + static_cast<int>(desktop_rules_.size());
+    view.installed_only = desktopInstalledOnly();
+    view.filter_count = library_view::activeFilters(library_view::Options{.installed_only = desktopInstalledOnly(), .filters = settings_.desktop_filters}) + static_cast<int>(desktop_rules_.size());
     if (view.filter_count) view.filter_chips = desktopFilterChips();
     view.scroll = desktop_scroll_;
     view.scrollbar = desktop_scrollbar_;
@@ -1037,7 +1080,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
             view.card_mark[i] = found->second;
     }
     view.pane_focus = desktop_pane_focus_;
-    { const auto layout = desktopLayout(); view.pane_favorite = layout.favorite; view.pane_versions = layout.versions; }
+    { const auto layout = desktopLayout(); view.pane_favorite = layout.favorite; view.pane_versions = layout.versions; view.pane_stream = layout.stream; }
     view.drop_row = desktop_drag_.active ? desktop_drag_.drop_row : -1;
     if (desktop_drag_.active && desktop_drag_.kind == DesktopDrag::Kind::entry) { view.reorder_row = desktop_drag_.row; view.reorder_y = desktop_drag_.reorder_y; }
     view.pane_scroll = desktop_pane_scroll_;
@@ -1077,15 +1120,16 @@ void Launcher::desktopView(desktop_ui::View& view) {
         if (!trimmed(desktop_query_).empty()) {
             empty.icon = glyph::search;
             empty.title = std::wstring(tr(L"Brak wyników dla „")) + trimmed(desktop_query_) + L"”";
-            empty.body = tr(L"Sprawdź pisownię albo wpisz gatunek lub tag.");
-            empty.primary = tr(L"Wyczyść wyszukiwanie");
+            empty.body = desktopInstalledOnly() ? tr(L"Włączony jest filtr „Tylko zainstalowane” — gry do zainstalowania są ukryte.") : tr(L"Sprawdź pisownię albo wpisz gatunek lub tag.");
+            empty.primary = desktopInstalledOnly() ? tr(L"Pokaż wszystkie") : tr(L"Wyczyść wyszukiwanie");
             if (desktop_section_ != "all") empty.secondary = tr(L"Szukaj we wszystkich grach");
+            else if (desktopInstalledOnly()) empty.secondary = tr(L"Wyczyść wyszukiwanie");
         } else if ((settings_.desktop_filters || !desktop_rules_.empty()) && !desktopSource().empty()) {
             empty.icon = glyph::filter;
             empty.title = tr(L"Żadna gra nie pasuje do filtrów");
             empty.body = tr(L"Filtry trybów gry biorą się z tagów sklepów i RAWG; gry bez nich nie pasują do żadnego.");
             empty.primary = tr(L"Wyczyść filtry");
-        } else if (settings_.desktop_installed && !desktopSource().empty()) {
+        } else if (desktopInstalledOnly() && (!desktopSource().empty() || !settings_.show_uninstalled)) {
             empty.icon = glyph::download;
             empty.title = tr(L"Brak zainstalowanych gier");
             empty.body = tr(L"W tym widoku są tylko gry do zainstalowania.");

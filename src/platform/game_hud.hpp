@@ -18,6 +18,7 @@
 namespace game_hud {
 using Variables = std::vector<std::pair<std::wstring, std::wstring>>;
 struct Look {
+    bool cpu_load = false, gpu_load = false;
     bool measure = false;     // Widget FPS: the reading (its tile, the Guide overlay).
     bool shown = false;       // Widget w grze.
     std::vector<std::string> pins; // fps, cpu, gpu, ram, vram.

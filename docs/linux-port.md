@@ -26,6 +26,12 @@ it has been tested far less than on Windows: expect bugs and missing pieces.
 
 The renderer, its SDK build and verification: [IMPELLER.md](IMPELLER.md).
 
+## Playing on Linux
+
+The [optional tools table](../README.md#optional-linux-tools) lists the programs used by the AppImage.
+TV mode has the CRT filter on Vulkan and OpenGL, including the phosphor trail. Artwork supports the first
+frame of GIFs, standard TIFFs, ICO files with PNG or uncompressed DIB entries and RLE4/RLE8 bitmaps.
+
 ## Building on Linux
 
 Packages (Arch names): `cmake ninja gcc pkgconf icu openssl libsecret curl sdl3 ffmpeg libpulse libpng
@@ -99,19 +105,29 @@ path in their first lines; adjust it for another machine.
 - Amazon publishes Windows builds only.
 - Suspending a game (Quick Resume) stops all its processes with SIGSTOP. Going back raises its window through the window
   manager (`src/platform/window_focus_linux.cpp`): X11 and XWayland, so Proton's games too. A native Wayland window cannot
-  be raised by another program: switch to it yourself.
+  be raised through this X11 path. Switch to it yourself if the desktop keeps Launchme in front. Stopping and
+  resuming the processes (SIGSTOP and SIGCONT) works independently of the display server.
+- The switcher reports RAM from PSS (RSS if unavailable) and dedicated VRAM where the driver exposes
+  DRM client statistics or NVIDIA graphics process data. Missing readings stay hidden. The low-VRAM warning
+  skips DRM pools up to 4 GiB to avoid false alarms on integrated GPUs. This also excludes small discrete DRM cards.
 - The frame rate comes from [MangoHud](https://github.com/flightlessmango/MangoHud) (`src/platform/game_hud.cpp`): Launchme starts
   the game with it and reads the log it writes. Without MangoHud there is no reading, and a game started by the
   Steam client is not measured. The frame limit is MangoHud's too, with its two methods: *early* keeps the frame
-  times even, *late* the input lag low.
-- No window focus or game-window lookup (Wayland).
-- The CRT filter: Impeller has no pass over the whole frame. Windows and macOS have it.
+  times even, *late* the input lag low. Custom CPU and GPU load rows work independently.
+  MangoHud displays temperatures only alongside load, so disabling a load row also hides its temperature.
+- Screenshots use the largest visible X11 or XWayland window belonging to the game. Window detection
+  uses the window manager's client list or the root window's direct children. The game must report its process ID.
+  On Wayland, when no such window can be read, Launchme asks for the active window if the
+  [Screenshot portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)
+  advertises that target (v3). Keep the game in front, as the portal cannot select by process ID.
+  Older portals and desktops without this target retain the usual full-screen capture.
 - Heroic: Amazon and sideloaded games; Lutris: games without a store; Heroic's AppImage hides its
   backends (games then launch through `heroic://`).
 - Manuals (PDF) open inside Launchme with Poppler's programs (`poppler-utils`), else in the desktop's viewer.
-- Images: GIF, TIFF, ICO and RLE BMP are not decoded.
 - Flatpak Steam: automatic client process identification and library sync across sandbox namespaces
   remain experimental. Avoid running the native and Flatpak clients at the same time.
 - Updates: only as an AppImage (`launchme-<version>-x86_64.AppImage` release asset with a SHA-256).
-- No in-game overlay over other applications (Wayland): the Guide opens in the launcher's window.
+- Guide opens in Launchme’s own window on Linux. Opening it does not pause a game automatically.
+  Use Quick Resume to suspend a game explicitly. MangoHud draws statistics as the game presents frames,
+  or via MangoApp in gamescope. An interactive Guide must stay responsive even while the game is stopped.
 - Flatpak and AppStream packaging are still open.

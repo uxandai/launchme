@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../library/save_resume.hpp"
 #include "../model/game_badge.hpp"
 #include "../model/notification.hpp"
 #include <string>
@@ -21,6 +22,7 @@
 #include "achievements_view.hpp"
 #include "gog_install_view.hpp"
 #include "recomps_view.hpp"
+#include "stream_dialog_view.hpp"
 #include "custom_game_view.hpp"
 #include "file_browser_view.hpp"
 #include "library_manager_view.hpp"
@@ -482,9 +484,13 @@ struct ViewContext {
     const library_manager_ui::State* library_manager = nullptr;
     bool detail_favorite = false;
     float detail_favorite_pulse = 0; // 1 → 0 after toggling favourite.
+    bool detail_more = true;
     int detail_favorite_action = -2, detail_collections_action = -2;
     int detail_collection_count = 0;
     int detail_versions_action = -2;
+    int detail_stream_action = -2; // Combined Moonlight button beside Graj / Instaluj.
+    const stream_dialog_ui::State* stream_dialog = nullptr;
+    std::vector<stream_dialog_ui::RowInfo> stream_dialog_rows;
     int detail_versions_count = 0; // The game's copies (Zmień wersję): the count in its circle.
     bool details_loading = false;
     bool detail_description_card = true, detail_facts_card = true; // Szczegóły: the cards that have something to say (detailsActions).
@@ -729,6 +735,8 @@ struct ViewContext {
     bool psfive_summary_shown = false; // Krótki opis: the logo stands higher, the summary under it (empty: not known yet).
     std::wstring psfive_summary;
     std::wstring library_summary; // Scena's Krótki opis (Launcher::gameSummary; empty: off or not read yet).
+    // Integracje i AI → Gdzie skończyłeś: mission/location & stats replacing the description when present.
+    const save_resume::Entry* save_resume = nullptr;
     bool album_slanted = true;    // Album's seam and poster: slanted or straight.
     bool strips = false, strips_slanted = true; // The Strips home (strips_renderer.cpp), and the focused tile's line of facts.
     std::wstring strips_facts;

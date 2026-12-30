@@ -241,7 +241,7 @@ private:
 class Image;
 
 // The effect shaders built into the renderer (src/linux/impeller/shaders, effects.cpp).
-enum class Program { point_specular, premultiplied_matrix, arithmetic, upscale };
+enum class Program { point_specular, premultiplied_matrix, arithmetic, upscale, crt };
 
 struct Shader {
     enum class Kind { linear, radial, conical, image, program };
@@ -383,6 +383,10 @@ public:
     ImpellerDisplayList finish();
     // What was recorded so far, rendered on the GPU.
     std::shared_ptr<Image> snapshot();
+#ifdef __linux__
+    // Discard the scene after snapshotting it for a full-frame effect.
+    bool restart();
+#endif
 
     // Frosted glass without rendering the scene to a texture first. frostCapture remembers what
     // was recorded so far (balanced saves required); frostDraw lays it over, blurred by `sigma`

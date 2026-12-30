@@ -55,7 +55,9 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
         for (int i = 0; i < static_cast<int>(tools.size()); ++i) if (L.tool(i).contains(x, y)) return {Target::tool, i};
         if (L.sidebarToggle().contains(x, y)) return {Target::sidebar_toggle, 0};
         const bool settings = desktopSearchesSettings();
-        if (!(settings ? settings_search_query_ : desktop_query_).empty() && L.searchClear().contains(x, y)) return {Target::search_clear, 0};
+        const bool has_query = !(settings ? settings_search_query_ : desktop_query_).empty();
+        if (has_query && L.searchClear().contains(x, y)) return {Target::search_clear, 0};
+        if (!settings && L.searchInstalled(has_query).contains(x, y)) return {Target::search_installed, 0};
         if (L.search().contains(x, y)) {
             const auto scope = settings ? std::wstring{} : desktopSearchScope();
             if (!scope.empty() && L.searchScope(scope.size()).contains(x, y)) return {Target::search_scope, 0};
@@ -98,6 +100,7 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
         const float s = desktop_pane_scroll_;
         if (y < L.paneTop(s) + L.bannerHeight()) return {};
         if (L.panePrimary(s).contains(x, y)) return {Target::pane_primary, 0};
+        if (L.stream && L.paneStream(s).contains(x, y)) return {Target::pane_stream, 0};
         if (L.versions && L.paneVersions(s).contains(x, y)) return {Target::pane_versions, 0};
         if (L.favorite && L.paneFavorite(s).contains(x, y)) return {Target::pane_favorite, 0};
         if (L.paneMore(s).contains(x, y)) return {Target::pane_more, 0};
@@ -120,6 +123,7 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
     }
     if (L.sortButton().contains(x, y)) return {Target::sort, 0};
     if (L.viewButton().contains(x, y)) return {Target::view_mode, 0};
+    if (L.installedToggle().contains(x, y)) return {Target::installed_toggle, 0};
     if (L.installedChip().contains(x, y)) return {Target::filters, 0};
     if (L.sizeSlider().contains(x, y)) return {Target::size_slider, 0};
     const auto& filter_chips = renderer_.desktopFilterChips();
@@ -177,7 +181,7 @@ void Launcher::desktopClick(float mouse_x, float mouse_y, bool double_click) {
     desktop_pressed_ = hit;
     desktop_drag_ = {};
     desktop_drag_.x0 = desktop_drag_.x = x; desktop_drag_.y0 = desktop_drag_.y = y;
-    if (hit.target != Target::search && hit.target != Target::search_clear && desktop_search_focus_) desktopSearchFocus(false);
+    if (hit.target != Target::search && hit.target != Target::search_clear && hit.target != Target::search_installed && desktop_search_focus_) desktopSearchFocus(false);
     switch (hit.target) {
     case Target::card: {
         const auto index = static_cast<size_t>(hit.index);
@@ -407,7 +411,7 @@ void Launcher::desktopContextClick(float mouse_x, float mouse_y) {
         }
         return;
     }
-    case Target::pane_primary: case Target::pane_favorite: case Target::pane_versions: case Target::pane_more: case Target::pane_quick: case Target::pane_chip:
+    case Target::pane_primary: case Target::pane_stream: case Target::pane_favorite: case Target::pane_versions: case Target::pane_more: case Target::pane_quick: case Target::pane_chip:
     case Target::pane_plugin: case Target::pane_chip_add: case Target::pane_rating: case Target::pane_studio: case Target::pane_achievements: case Target::pane_cloud:
     case Target::pane_backup: case Target::pane_auto_backup: case Target::pane_protondb: case Target::pane_hardware:
         desktopOpenGameMenu(x, y, false);
@@ -566,6 +570,9 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
         return {};
     case Target::search_scope: return tr(L"Szukaj we wszystkich grach");
     case Target::search_clear: return tr(L"Wyczyść");
+    case Target::search_installed:
+    case Target::installed_toggle:
+        return desktopInstalledOnly() ? tr(L"Tylko zainstalowane · kliknij, aby pokazać wszystkie") : tr(L"Wszystkie gry · kliknij, aby pokazać tylko zainstalowane");
     case Target::sidebar_add: return tr(L"Nowa kolekcja");
     case Target::library_add: return tr(L"Dodaj grę z dysku");
     case Target::library_refresh: return tr(L"Odśwież biblioteki (F5)");
@@ -593,6 +600,7 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
         return !cards_.empty() && isFavorite(cards_[selected_].game) ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
     case Target::pane_more: return tr(L"Więcej opcji");
     case Target::pane_versions: return tr(L"Zmień wersję");
+    case Target::pane_stream: return tr(L"Streamuj przez Moonlight");
     case Target::pane_quick:
         if (hit.index == 2 && !cards_.empty() && gameFolder(cards_[selected_].game).empty()) return tr(L"Gra nie jest zainstalowana");
         return {};
@@ -620,6 +628,7 @@ desktop_ui::Rect Launcher::desktopTooltipAnchor(const desktop_ui::Hit& hit) cons
     case Target::tool: return L.tool(hit.index);
     case Target::search_scope: return L.searchScope(desktopSearchScope().size());
     case Target::search_clear: return L.searchClear();
+    case Target::search_installed: return L.searchInstalled(!desktop_query_.empty());
     case Target::sidebar_add: {
         const auto rows = desktopRows();
         return hit.index >= 0 && hit.index < static_cast<int>(rows.size()) ? L.headingAdd(rows[static_cast<size_t>(hit.index)], desktop_sidebar_scroll_) : Rect{};
@@ -645,6 +654,7 @@ desktop_ui::Rect Launcher::desktopTooltipAnchor(const desktop_ui::Hit& hit) cons
     }
     case Target::sort: return L.sortButton();
     case Target::view_mode: return L.viewButton();
+    case Target::installed_toggle: return L.installedToggle();
     case Target::filters: return L.installedChip();
     case Target::filter_chip: {
         const auto& chips = renderer_.desktopFilterChips();
@@ -653,6 +663,7 @@ desktop_ui::Rect Launcher::desktopTooltipAnchor(const desktop_ui::Hit& hit) cons
     case Target::size_slider: return L.sizeSlider();
     case Target::pane_favorite: return L.paneFavorite(desktop_pane_scroll_);
     case Target::pane_versions: return L.paneVersions(desktop_pane_scroll_);
+    case Target::pane_stream: return L.paneStream(desktop_pane_scroll_);
     case Target::pane_more: return L.paneMore(desktop_pane_scroll_);
     case Target::pane_quick: return L.paneQuick(hit.index, desktop_pane_scroll_);
     case Target::pane_chip_add: return renderer_.desktopChipAdd();

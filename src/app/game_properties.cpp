@@ -427,10 +427,10 @@ void Launcher::propsExtraAccept(int row) {
         if (add) settings_.sunshine_games.insert(key);
         else settings_.sunshine_games.erase(key);
         settingsChanged();
-        sunshineSyncGameShortcut(game, add);
         propsRefreshExtras();
         ui.note = add ? tr(L"Dodawanie do Sunshine / Apollo…") : tr(L"Usuwanie z Sunshine / Apollo…");
         ui.note_failed = false;
+        sunshineSyncGameShortcut(game, add);
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;

@@ -8,6 +8,12 @@
 #include <Windows.h>
 
 int main() {
+#ifdef __linux__
+    const auto legacy_hud = parseAppSettings("hud_pins=cpu,gpu\nhud_cpu_load=0\nhud_gpu_load=0\n");
+    if (!legacy_hud.hud_cpu_load || !legacy_hud.hud_gpu_load) return 415;
+    const auto loads = parseAppSettings("hud_pins=\nhud_cpu_load=1\nhud_gpu_load=0\n");
+    if (!loads.hud_cpu_load || loads.hud_gpu_load || !loads.hud_pins.empty()) return 416;
+#endif
     // Themes are saved by id; the old numbered list maps "Brak" (10) and Horizons (11), and its
     // never-shipped themes fall back to the default (Horizons).
     if (AppSettings{}.music_theme != 1 ||

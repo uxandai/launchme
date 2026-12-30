@@ -761,6 +761,7 @@ private:
     void drawBoxInRound(const GameCard& card, const BoxShape& shape, D2D1_RECT_F front, float yaw, float pitch, float alpha);
     void drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, const big_box::State& state, float alpha, float showcase = 0, float share = 1);
     void drawGameManual();
+    void drawStreamDialog();
     bool caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height, float yaw);
     Cover* manualPage(int page);
     // The renderer's Direct3D device: the swap chain's, a GPU capture's (tests), else none.
@@ -1078,3 +1079,6 @@ private:
     // from its constructor to the end of the drawing).
     float dialog_motion_ = 1;
     void dialogScrim(D2D1_COLOR_F color);
+    // Integracje i AI → Gdzie skończyłeś: compact heading + mission/location + optional subtitle + stats row.
+    float drawSaveResume(const save_resume::Entry& entry, float left, float top, float width, float alpha, bool with_heading, bool shadow = false, bool draw = true);
+    float drawDesktopSaveResume(const save_resume::Entry& entry, float left, float top, float width, bool with_heading = true);

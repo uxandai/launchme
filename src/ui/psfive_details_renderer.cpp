@@ -174,6 +174,11 @@ void Renderer::drawPsfiveDetails() {
             break;
         }
         case psfive_details::Card::description: {
+            if (context_->save_resume && !context_->save_resume->empty()) {
+                card(r, tr(L"Gdzie skończyłeś"), alpha, 2, hv);
+                drawSaveResume(*context_->save_resume, r.left + 24, r.top + 56, r.right - r.left - 48, alpha, false, false, true);
+                break;
+            }
             card(r, tr(L"Opis"), alpha, 2, hv);
             const auto metrics = typeMetrics(details_body_font_.Get());
             const int lines = std::max(1, static_cast<int>((r.bottom - r.top - 56 - 20) / std::max(1.0f, metrics.line)));

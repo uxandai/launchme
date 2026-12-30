@@ -79,10 +79,12 @@ void Renderer::drawDetails() {
     const auto* info = context_->game_details;
     const details_layout::Layout layout{width, height, media ? media->scroll : 0.0f};
     details_layout::Actions actions;
+    actions.more = context_->detail_more;
     actions.identify = context_->detail_identify;
     actions.favorite = context_->detail_favorite_action;
     actions.collections = context_->detail_collections_action;
     actions.versions = context_->detail_versions_action;
+    actions.stream = context_->detail_stream_action;
     actions.achievements = context_->detail_achievements;
     actions.rating = context_->rating_label.empty() ? -2 : context_->detail_rating;
     actions.plugin = context_->detail_comparison ? context_->detail_comparison_action : -2;
@@ -195,6 +197,24 @@ void Renderer::drawDetails() {
     const auto row = layout.buttons(actions);
     { const auto r = box(layout.back()); drawButtonGlass(r); btnHover(-1, r); }
     for (const auto& item : row) {
+        if (item.kind == details_layout::Kind::primary && actions.stream >= 0) {
+            // Combined pill: draw one continuous glass + accent background across primary + stream.
+            const auto* stream_item = layout.find(row, actions.stream);
+            const auto full = stream_item ? D2D1::RectF(item.rect.left, item.rect.top, stream_item->rect.right, item.rect.bottom) : box(item.rect);
+            drawButtonGlass(full, 1, true, false, context_->primary_enabled);
+            if (context_->primary_enabled) {
+                brush(uiAccent(.32f));
+                target_->FillRoundedRectangle(corners::rect(full, 26, 26), solid_.Get());
+            }
+            // Subtle vertical divider between primary and Moonlight segments.
+            line(item.rect.right, item.rect.top + 10, item.rect.right, item.rect.bottom - 10, gray(1, 0.24f), 1.2f);
+            btnHover(item.action, box(item.rect));
+            continue;
+        }
+        if (item.kind == details_layout::Kind::stream) {
+            btnHover(item.action, box(item.rect));
+            continue;
+        }
         const auto r = box(item.rect);
         drawButtonGlass(r, 1, true, false, item.kind != details_layout::Kind::primary || context_->primary_enabled);
         if (item.kind == details_layout::Kind::primary && context_->primary_enabled) {
@@ -260,6 +280,12 @@ void Renderer::drawDetails() {
         const auto& r = item.rect;
         const float inset = std::min(22.0f, (r.bottom - r.top) * 0.5f - 4);
         const bool enabled = item.kind != Kind::primary || context_->primary_enabled;
+        if (item.kind == Kind::stream) {
+            const auto ink = buttonInk(focused(item.action), true);
+            if (!desktopBrand("app:moonlight", (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, 20.0f, ink))
+                desktopGlyph(0xE7F4, (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, 19, ink);
+            continue;
+        }
         if (item.kind == Kind::close) { // ✕: two strokes on the button's centre.
             const auto ink = buttonInk(focused(item.action), enabled);
             const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f, d = 7.5f;
@@ -374,17 +400,22 @@ void Renderer::drawDetails() {
     const auto endCard = [&](float reveal = 1.0f) {
         if (cards_alpha * reveal < 0.999f) target_->PopLayer();
     };
-    // Description.
+    // Description (replaced by "Gdzie skończyłeś" when save progress is available for this game).
     if (cards_shown && actions.description >= 0) {
         const auto r = layout.description(actions);
-        card(r, tr(L"Opis"), 2, cardHover(0x6202u, actions.description));
-        const auto description = context_->details_loading ? std::wstring(tr(L"Pobieranie opisu gry…")) :
-            info && !info->description.empty() ? info->description :
-            info && !info->error.empty() ? info->error : std::wstring(tr(L"Opis gry nie jest dostępny."));
-        const auto metrics = typeMetrics(details_body_font_.Get());
-        const int lines = std::max(1, static_cast<int>((r.bottom - r.top - 56 - 20) / std::max(1.0f, metrics.line)));
-        if (context_->details_loading) drawSkeleton(D2D1::RectF(r.left + 24, r.top + 52, r.right - 24, r.bottom - 20), std::min(lines, 5), metrics.line);
-        else paragraph(description, r.left + 24, r.top + 52, r.right - r.left - 48, details_body_font_.Get(), D2D1::ColorF(0.80f, 0.82f, 0.85f), lines);
+        if (context_->save_resume && !context_->save_resume->empty()) {
+            card(r, tr(L"Gdzie skończyłeś"), 2, cardHover(0x6202u, actions.description));
+            drawSaveResume(*context_->save_resume, r.left + 24, r.top + 56, r.right - r.left - 48, 1.0f, false, false, true);
+        } else {
+            card(r, tr(L"Opis"), 2, cardHover(0x6202u, actions.description));
+            const auto description = context_->details_loading ? std::wstring(tr(L"Pobieranie opisu gry…")) :
+                info && !info->description.empty() ? info->description :
+                info && !info->error.empty() ? info->error : std::wstring(tr(L"Opis gry nie jest dostępny."));
+            const auto metrics = typeMetrics(details_body_font_.Get());
+            const int lines = std::max(1, static_cast<int>((r.bottom - r.top - 56 - 20) / std::max(1.0f, metrics.line)));
+            if (context_->details_loading) drawSkeleton(D2D1::RectF(r.left + 24, r.top + 52, r.right - 24, r.bottom - 20), std::min(lines, 5), metrics.line);
+            else paragraph(description, r.left + 24, r.top + 52, r.right - r.left - 48, details_body_font_.Get(), D2D1::ColorF(0.80f, 0.82f, 0.85f), lines);
+        }
         endCard();
     }
     // Facts table: optional PCGamingWiki / Anti-Cheat chips at the top, then label/value rows; opens metadata modal.
@@ -551,4 +582,118 @@ float Renderer::drawModBadges(const std::vector<GameBadge>& badges, float x, flo
         x += draw(chip) + 8;
     }
     return x;
+}
+
+float Renderer::drawSaveResume(const save_resume::Entry& entry, float left, float top, float width, float alpha, bool with_heading, bool shadow, bool draw) {
+    auto putLine = [&](const std::wstring& line, float x, float y, float w, IDWriteTextFormat* fmt, D2D1_COLOR_F ink, float h) {
+        if (draw) {
+            const float cy = y + h * 0.5f;
+            if (shadow) textLine(line, x + 1.0f, cy + 1.6f, w, fmt, D2D1::ColorF(0, 0, 0, 0.62f * alpha));
+            textLine(line, x, cy, w, fmt, ink);
+        }
+    };
+    float y = top;
+    if (with_heading) {
+        if (draw) {
+            const float dy = y + 9.0f;
+            if (shadow) {
+                brush(D2D1::ColorF(0, 0, 0, 0.55f * alpha));
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 4.2f, dy + 1.2f), 3.2f, 3.2f), solid_.Get());
+            }
+            brush(uiAccent(0.95f * alpha));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 3.2f, dy), 3.2f, 3.2f), solid_.Get());
+        }
+        putLine(upper(tr(L"Gdzie skończyłeś")), left + 13.0f, y, std::max(1.0f, width - 13.0f), friend_section_font_.Get(), gray(0.76f, alpha), 18.0f);
+        y += 23.0f;
+    }
+    if (!entry.title.empty()) {
+        putLine(entry.title, left, y, width, menu_font_.Get(), gray(0.98f, alpha), 28.0f);
+        y += 30.0f;
+    }
+    if (!entry.detail.empty()) {
+        putLine(entry.detail, left, y, width, settings_body_font_.Get(), gray(0.80f, alpha), 20.0f);
+        y += 23.0f;
+    }
+    if (!entry.stats.empty()) {
+        y += 6.0f;
+        constexpr float pill_h = 26.0f, pad_x = 11.0f, gap_x = 8.0f, gap_y = 7.0f;
+        const float max_x = left + width;
+        float x = left;
+        int lines = 1;
+        for (size_t i = 0; i < entry.stats.size(); ++i) {
+            const auto& stat = entry.stats[i];
+            const float adv = std::ceil(textAdvance(stat, settings_body_font_.Get()));
+            const float pill_w = std::min(width, adv + pad_x * 2.0f);
+            if (x > left && x + pill_w > max_x) {
+                if (lines >= 2) break;
+                x = left;
+                y += pill_h + gap_y;
+                ++lines;
+            }
+            if (draw) {
+                const auto r = D2D1::RectF(x, y, x + pill_w, y + pill_h);
+                const auto rr = corners::rect(r, pill_h * 0.5f, pill_h * 0.5f);
+                if (shadow) {
+                    brush(D2D1::ColorF(0, 0, 0, 0.34f * alpha));
+                    target_->FillRoundedRectangle(rr, solid_.Get());
+                }
+                brush(i == 0 ? uiAccent(0.18f * alpha) : gray(1, 0.085f * alpha));
+                target_->FillRoundedRectangle(rr, solid_.Get());
+                brush(i == 0 ? uiAccent(0.46f * alpha) : gray(1, 0.16f * alpha));
+                target_->DrawRoundedRectangle(rr, solid_.Get(), 1.0f);
+                textLine(stat, r.left + 4.0f, (r.top + r.bottom) * 0.5f, pill_w - 8.0f, settings_body_font_.Get(),
+                         i == 0 ? gray(0.98f, alpha) : gray(0.92f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            x += pill_w + gap_x;
+        }
+        y += pill_h;
+    }
+    return y - top;
+}
+
+float Renderer::drawDesktopSaveResume(const save_resume::Entry& entry, float left, float top, float width, bool with_heading) {
+    float y = top;
+    if (with_heading) {
+        brush(uiAccent(0.92f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 3.0f, y + 7.5f), 2.6f, 2.6f), solid_.Get());
+        textLine(tr(L"Gdzie skończyłeś"), left + 11.0f, y + 7.5f, std::max(1.0f, width - 11.0f), desktop_label_font_.Get(), palette::muted());
+        y += 22.0f;
+    }
+    if (!entry.title.empty()) {
+        textLine(entry.title, left, y + 10.0f, width, desktop_strong_font_.Get(), palette::text());
+        y += 24.0f;
+    }
+    if (!entry.detail.empty()) {
+        textLine(entry.detail, left, y + 8.0f, width, desktop_small_font_.Get(), gray(0.76f));
+        y += 20.0f;
+    }
+    if (!entry.stats.empty()) {
+        y += 6.0f;
+        constexpr float pill_h = 22.0f, pad_x = 9.0f, gap_x = 6.0f, gap_y = 6.0f;
+        const float max_x = left + width;
+        float x = left;
+        int lines = 1;
+        for (size_t i = 0; i < entry.stats.size(); ++i) {
+            const auto& stat = entry.stats[i];
+            const float adv = std::ceil(textAdvance(stat, desktop_small_font_.Get()));
+            const float pill_w = std::min(width, adv + pad_x * 2.0f);
+            if (x > left && x + pill_w > max_x) {
+                if (lines >= 2) break;
+                x = left;
+                y += pill_h + gap_y;
+                ++lines;
+            }
+            const auto r = D2D1::RectF(x, y, x + pill_w, y + pill_h);
+            const auto rr = corners::rect(r, pill_h * 0.5f, pill_h * 0.5f);
+            brush(i == 0 ? uiAccent(0.14f) : gray(1, 0.055f));
+            target_->FillRoundedRectangle(rr, solid_.Get());
+            brush(i == 0 ? uiAccent(0.36f) : gray(1, 0.13f));
+            target_->DrawRoundedRectangle(rr, solid_.Get(), 1.0f);
+            textLine(stat, r.left + 3.0f, (r.top + r.bottom) * 0.5f, pill_w - 6.0f, desktop_small_font_.Get(),
+                     i == 0 ? palette::text() : gray(0.88f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            x += pill_w + gap_x;
+        }
+        y += pill_h;
+    }
+    return y - top;
 }

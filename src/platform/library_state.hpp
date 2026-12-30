@@ -1,4 +1,5 @@
 #pragma once
+#include "cooling.hpp"
 #include "../library/view_options.hpp"
 #include "../library/organization.hpp"
 #include "../model/launch_sets.hpp"
@@ -86,7 +87,8 @@ struct LibraryState {
     // time of a game, by gameKey; watts 0: the firmware's own, -1: as it is. Row: game-power "<key>" "<mode>" <watts>.
     struct GamePower {
         std::string mode; int watts = -1;
-        bool empty() const { return mode.empty() && watts < 0; }
+        cooling::Choice fan;
+        bool empty() const { return mode.empty() && watts < 0 && fan.during.empty(); }
         bool operator==(const GamePower&) const = default;
     };
     std::map<std::string, GamePower> game_power;

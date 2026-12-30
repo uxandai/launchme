@@ -157,6 +157,10 @@ HttpResponse httpService(const std::wstring& url, const std::wstring& headers, c
     return request(url, headers, max_bytes, true, body, timeout_ms, {}, static_cast<int>(std::min<uint32_t>(timeout_ms, 180000)), 2, false, true);
 }
 
+HttpResponse httpLanService(const wchar_t* method, const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms) {
+    return request(url, headers, max_bytes, true, body, timeout_ms, {}, static_cast<int>(std::min<uint32_t>(timeout_ms, 30000)), 2, false, true, false, method, true);
+}
+
 HttpResponse httpApi(const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms) {
     return request(url, headers, max_bytes, true, body, timeout_ms, {}, static_cast<int>(std::min<uint32_t>(timeout_ms, 120000)), 0, false, true);
 }

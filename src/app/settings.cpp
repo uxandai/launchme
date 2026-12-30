@@ -769,7 +769,7 @@ void Launcher::settingsActivate() {
             showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), userConfigDirectory().wstring(), 0, {NoticeTarget::Action::temporary});
         return;
     }
-    if (row.id == Id::discord) { // The community server, in the browser.
+    if (row.id == Id::discord || row.id == Id::save_resume_discord) { // The community server, in the browser.
         constexpr wchar_t invite[] = L"https://discord.gg/JrEwvwAMKu";
         if (execute_(hwnd_, GameAction{invite, {}, {}, ActionKind::open_client}) <= 32)
             showNotification(NotificationKind::error, tr(L"Nie można otworzyć strony"), invite);

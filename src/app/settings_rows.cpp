@@ -101,6 +101,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::sunshine: return L"Moonlight";
     case Page::discord: return L"Discord";
     case Page::browser: return tr(L"Przeglądarka");
+    case Page::save_resume: return tr(L"Gdzie skończyłeś");
     case Page::romm: return tr(L"Serwer RomM");
     case Page::service_keys: return tr(L"Klucze usług");
     case Page::sounds: return tr(L"Dźwięki interfejsu");
@@ -115,6 +116,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::dualsense: return L"DualSense";
     case Page::transfer: return tr(L"Kopia i przenoszenie");
     case Page::transfer_import: return tr(L"Wczytaj kopię");
+    case Page::transfer_lan: return tr(L"Przenieś dane po sieci");
     case Page::playnite: return tr(L"Import z Playnite");
     case Page::saves_list: return tr(L"Gry i ich kopie");
     case Page::save_game: {
@@ -360,7 +362,7 @@ void Launcher::buildSettingsRows() {
         }
         if (settings_state_.at(Page::library_visibility)) {
             add({Id::uninstalled, Control::toggle, tr(L"Niezainstalowane gry"),
-                tr(L"Pokazuj je w kolekcjach i bibliotekach sklepów."), {}, settings_.show_uninstalled});
+                tr(L"Pokazuj je w kolekcjach i bibliotekach sklepów."), {}, desktop_mode_ ? !desktopInstalledOnly() : settings_.show_uninstalled});
             add({Id::recent_uninstalled, Control::toggle, tr(L"Niezainstalowane w Ostatnio granych"),
                 tr(L"Także gry bez instalacji, według daty dodania."), {}, settings_.recent_uninstalled});
             add({Id::show_private, Control::toggle, tr(L"Pokaż ukryte/prywatne gry"),
@@ -411,7 +413,8 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::tile_visibility, tr(L"Widoczność platform"),
                 tr(L"Gdzie widać platformy PC i konsole: ekran główny TV, zakładki i pasek boczny na pulpicie."), {});
         {
-            std::wstring summary = settings_.show_uninstalled ? tr(L"Wszystkie gry") : tr(L"Tylko zainstalowane");
+            const bool show_uninstalled = desktop_mode_ ? !desktopInstalledOnly() : settings_.show_uninstalled;
+            std::wstring summary = show_uninstalled ? tr(L"Wszystkie gry") : tr(L"Tylko zainstalowane");
             if (!library_state_.excluded_games.empty()) summary += L" · " + (tr(L"Wykluczone: ") + std::to_wstring(library_state_.excluded_games.size()));
             pageRow(Page::library_visibility, tr(L"Widoczność gier"), tr(L"Niezainstalowane gry, ukryte i prywatne gry Steam, wykluczone gry."), std::move(summary));
         }
@@ -1026,6 +1029,12 @@ void Launcher::buildSettingsRows() {
             break;
         }
         if (settings_state_.at(Page::quick_resume)) {
+#ifdef __linux__
+            std::vector<Game> frozen;
+            for (const auto& [key, session] : game_sessions_)
+                if (session.frozen()) frozen.push_back(trackedGame(key));
+            measureGames(frozen);
+#endif
             for (auto& row : quickResumeRows()) add(std::move(row));
             break;
         }
@@ -1144,21 +1153,12 @@ void Launcher::buildSettingsRows() {
         if (settings_state_.at(Page::phone)) { phoneSettingsRows(); break; }
         if (settings_state_.at(Page::discord)) { discordSettingsRows(add); break; } // web_panel.cpp
         if (settings_state_.at(Page::browser)) { browserSettingsRows(add); break; }
+        if (settings_state_.at(Page::save_resume)) {
+            for (auto& row : saveResumeSettingsRows()) add(std::move(row));
+            break;
+        }
         if (settings_state_.at(Page::sunshine)) {
-            add({Id::sunshine_enabled, Control::toggle, tr(L"Integracja Sunshine / Apollo"),
-                sunshine_syncing_ ? std::wstring(tr(L"Synchronizacja z hostem…"))
-                                  : (!sunshine_status_.empty() ? sunshine_status_
-                                                               : std::wstring(tr(L"Dodaje Launchme do Sunshine, Apollo, Vibepollo lub innego forka. Gry dodasz we Właściwościach gry."))),
-                {}, settings_.sunshine_enabled});
-            add({Id::sunshine_url, Control::text, tr(L"Adres Sunshine / Apollo"),
-                tr(L"Np. https://127.0.0.1:47990."),
-                settings_.sunshine_url.empty() ? std::wstring(L"https://127.0.0.1:47990") : settings_.sunshine_url});
-            add({Id::sunshine_user, Control::text, tr(L"Użytkownik Sunshine / Apollo"),
-                tr(L"Nazwa konta w panelu webowym Sunshine lub Apollo."),
-                settings_.sunshine_user.empty() ? std::wstring(tr(L"Brak")) : settings_.sunshine_user});
-            add({Id::sunshine_password, Control::secret, tr(L"Hasło Sunshine / Apollo"),
-                tr(L"Zapisywane w postaci zaszyfrowanej."),
-                userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt").empty() ? std::wstring(tr(L"Brak")) : std::wstring(tr(L"Zapisane"))});
+            moonlightSettingsRows(settings_rows_);
             break;
         }
         if (!settings_state_.subpage()) { // Two big tiles with pages of their own, then what comes to the player by itself.
@@ -1177,7 +1177,7 @@ void Launcher::buildSettingsRows() {
                 row.section = tr(L"Integracje");
                 add(std::move(row));
             }
-            add(appRow(Page::sunshine, "moonlight", L"Moonlight", tr(L"Granie na innym urządzeniu. Działa z Sunshine, Apollo, Vibepollo i innymi forkami."), settings_.sunshine_enabled ? tr(L"Włączone") : tr(L"Wyłączone")));
+            add(appRow(Page::sunshine, "moonlight", L"Moonlight", tr(L"Granie na innym urządzeniu. Działa z Sunshine, Apollo, Vibepollo i innymi forkami."), (settings_.sunshine_enabled || settings_.moonlight_button) ? tr(L"Włączone") : tr(L"Wyłączone")));
             if (webOffered()) {
                 auto row = appRow(Page::browser, "", tr(L"Przeglądarka"), tr(L"Strony na cały ekran, sterowane padem."), {});
                 row.icon = 0xE774;
@@ -1194,6 +1194,13 @@ void Launcher::buildSettingsRows() {
                 Row row{Id::store_hub, Control::toggle, tr(L"Launchery, promocje i recompy w Sklepach"),
                         tr(L"Launchery, promocje i darmowe gry oraz porty gier z konsol."), {}, settings_.store_hub};
                 row.icon = 0xE719;
+                add(std::move(row));
+            }
+            {
+                auto row = appRow(Page::save_resume, "", tr(L"Gdzie skończyłeś"),
+                                  tr(L"Pokazuje misję, lokację i statystyki z lokalnego zapisu zamiast opisu gry."),
+                                  settings_.save_resume ? tr(L"Włączone") : tr(L"Wyłączone"));
+                row.icon = 0xE823;
                 add(std::move(row));
             }
             break;

@@ -7,6 +7,9 @@
 #include <psapi.h>
 #else
 #include "proc_fs.hpp"
+#ifdef __linux__
+#include "memory_linux.hpp"
+#endif
 #include <cerrno>
 #include <csignal>
 #include <unistd.h>
@@ -257,7 +260,18 @@ bool alive(const std::vector<GameProcess>& processes) {
     return std::any_of(processes.begin(), processes.end(), [](const GameProcess& process) { return open(process) != Open::gone; });
 }
 
+#ifdef __linux__
+uint64_t memory(const std::vector<GameProcess>& processes) {
+    uint64_t total = 0;
+    std::set<uint32_t> seen;
+    for (const auto& process : processes)
+        if (open(process) == Open::ok && seen.insert(process.pid).second)
+            total += linux_memory::resident(std::filesystem::path("/proc") / std::to_string(process.pid));
+    return total;
+}
+#else
 uint64_t memory(const std::vector<GameProcess>&) { return 0; }
+#endif
 bool trim(const std::vector<GameProcess>&) { return false; }
 
 // focus() is in window_focus_linux.cpp and src/mac/window_focus_mac.mm.

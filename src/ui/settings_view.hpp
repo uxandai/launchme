@@ -202,6 +202,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    // status; Playnite: where its library is, found on its own, an option (Row::key), import.
                    transfer_part, transfer_password, transfer_export, transfer_import, transfer_mode, transfer_paths, transfer_apply,
                    transfer_status, playnite_source, playnite_find, playnite_option, playnite_apply, foreign_add,
+                   lan_receive, lan_target, lan_pin, lan_part, lan_send,
                    // Profile (src/app/profiles.cpp): the people, one person's page, a child's rules (Row::key which).
                    profile_person, profile_add, profile_switch, profile_sign_in, profile_name, profile_avatar, profile_kind, profile_admin, profile_pin,
                    profile_pin_missing, profile_steam, profile_rule, profile_collection, profile_collection_page, profile_time_page,
@@ -229,8 +230,11 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    achievement_gog, achievement_epic, achievement_xbox, achievement_retro, achievement_trophies, keep_achievements,
                    // Emulacja: BIOS verifier rescan.
                    emulation_bios_rescan,
-                   // Integracje i AI → Moonlight: Sunshine / Apollo integration (src/net/sunshine.hpp).
-                   sunshine_enabled, sunshine_url, sunshine_user, sunshine_password,
+                   // Integracje i AI → Moonlight: client + Sunshine / Apollo integration (src/net/sunshine.hpp, src/platform/moonlight.hpp).
+                   moonlight_button, moonlight_path, moonlight_host, moonlight_host_mac, moonlight_wol,
+                   moonlight_resolution, moonlight_fps, moonlight_bitrate, moonlight_codec, moonlight_audio,
+                   moonlight_display, moonlight_hdr, moonlight_audio_on_host, moonlight_virtual_display,
+                   sunshine_enabled, sunshine_url, sunshine_user, sunshine_password, sunshine_test, sunshine_pair_pin,
                    // Media i dane → PCGamingWiki: technical facts lookup and badges toggle.
                    pcgw_enabled, pcgw_badges, protondb_enabled,
                    // Biblioteka → Platformy: itch.io (src/store/itch.hpp).
@@ -240,7 +244,9 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    // Pasek dolny / Nakładka: Kontrolery and Dźwięk as a compact menu over the bar or full screen.
                    device_menu,
                    // Odtwarzacz soundtracków (src/app/music_player.cpp): visibility and playback rules.
-                   music_tile, music_bar, friends_bar, sidebar_music, music_mute_on_game, music_resume_tv, music_resume_desktop, music_player_volume };
+                   music_tile, music_bar, friends_bar, sidebar_music, music_mute_on_game, music_resume_tv, music_resume_desktop, music_player_volume,
+                   // Integracje i AI → Gdzie skończyłeś (src/app/save_resume.cpp): toggle, supported games list, rescan and Discord request.
+                   save_resume, save_resume_game, save_resume_refresh, save_resume_discord };
 inline bool hasOptionsButton(Id id) { return id == Id::plugin_enabled || id == Id::pc_platform; }
 // layout: drawn preview tiles in the row (one per home layout); Row::choice is the active one.
 // count: Row::value as a large number with a chevron; activating opens a sub-list.
@@ -286,15 +292,15 @@ enum class Page {
     drm_roots, // DRM-free → Katalogi: adding a folder and every folder with its removal.
     settings_search, // Search in every category's settings: the field and the settings found (src/app/settings_search.cpp).
     system_help, system_updates, interface_keys, interface_details,
-    // System → Kopia i przenoszenie: export and its parts; a picked backup's import; Playnite's library read.
-    transfer, transfer_import, playnite,
+    // System → Kopia i przenoszenie: export and its parts; a picked backup's import; Playnite's library read; LAN transfer.
+    transfer, transfer_import, transfer_lan, playnite,
     // System → Pamięć masowa: overview and drill-down library sorted by size or last played.
     storage, storage_games,
     // Profile: one person (key: their id), a child's collections, and the hours and minutes of play (key: the id).
     profile, profile_collections, profile_time,
     // What is set once, behind one row: Media i dane → Opcje muzyki z gier, Dźwięk → Odtwarzacz soundtracków,
     // System → Wydajność and Sunshine / Apollo.
-    discord, browser, // Integracje i AI (web_panel.cpp).
+    discord, browser, save_resume, // Integracje i AI (web_panel.cpp, save_resume.cpp).
     game_music, soundtracks, performance, sunshine,
     // Media i dane → Zrzuty ekranu: save folder, format, shortcuts and TV visibility.
     screenshots,
@@ -556,7 +562,7 @@ struct Tile {
     devices::ReportTiming timing;
 };
 // A big tile with a picture at its left, what is chosen in a pill and one button (Renderer::drawFeaturedTile).
-enum class Featured { none, studio, companion, phone };
+enum class Featured { none, studio, companion, phone, lan_transfer };
 struct Row {
     Id id;
     Control control;

@@ -1,6 +1,6 @@
 // Linux side of memory_usage.hpp: /proc/self/status and the DRM clients' fdinfo
 // (Documentation/gpu/drm-usage-stats.rst). memory_usage.cpp is the Windows one.
-#include "memory_usage.hpp"
+#include "memory_linux.hpp"
 #include "ascii_text.hpp"
 
 #include <charconv>
@@ -42,9 +42,14 @@ std::optional<size_t> bytes(std::string_view value) {
 }
 std::string readSmall(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
+    if (!input) return {};
     std::string text;
-    if (input) text.assign(std::istreambuf_iterator<char>(input), {});
-    return text.size() > 65536 ? std::string{} : text;
+    char buffer[4096];
+    while (input.read(buffer, sizeof(buffer)) || input.gcount()) {
+        text.append(buffer, static_cast<size_t>(input.gcount()));
+        if (text.size() > 65536) return {};
+    }
+    return text;
 }
 } // namespace
 
@@ -71,7 +76,7 @@ std::optional<DrmClientMemory> drmClientMemory(std::string_view fdinfo) {
         if (key == "drm-pdev") client.pdev = std::string(value);
         else if (key == "drm-client-id") {
             const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), client.client);
-            identified = error == std::errc{} && end != value.data();
+            identified = error == std::errc{} && end == value.data() + value.size();
         }
         for (const auto& [prefix, rank] : {std::pair{std::string_view("drm-resident-"), 0}, {"drm-memory-", 1}, {"drm-total-", 2}}) {
             if (!key.starts_with(prefix)) continue;
@@ -95,18 +100,36 @@ std::optional<DrmClientMemory> drmClientMemory(std::string_view fdinfo) {
     return client;
 }
 
-MemoryUsage currentMemoryUsage() {
-    auto usage = memoryFromProcStatus(readSmall("/proc/self/status"));
+uint64_t linux_memory::resident(const std::filesystem::path& process) {
+    // PSS apportions shared pages between the game and its helpers. Some kernels restrict smaps.
+    std::optional<size_t> pss;
+    fields(readSmall(process / "smaps_rollup"), [&](std::string_view key, std::string_view value) {
+        if (key == "Pss") pss = bytes(value);
+    });
+    if (pss) return *pss;
+    return memoryFromProcStatus(readSmall(process / "status")).working_set;
+}
+
+void linux_memory::addDrm(const std::filesystem::path& process, Clients& seen, MemoryUsage& usage) {
     // Every descriptor of one DRM client (dup'ed, or the card and its render node) reports the
     // same client: count each pdev/client-id once.
-    std::set<std::pair<std::string, uint64_t>> seen;
     std::error_code error;
-    for (std::filesystem::directory_iterator entry("/proc/self/fdinfo", error), end; !error && entry != end; entry.increment(error)) {
+    for (std::filesystem::directory_iterator entry(process / "fdinfo", error), end; !error && entry != end; entry.increment(error)) {
+        // Avoid asking every eventpoll or ordinary file for its fdinfo.
+        std::error_code ec;
+        const auto link = std::filesystem::read_symlink(process / "fd" / entry->path().filename(), ec);
+        if (!ec && !link.native().starts_with("/dev/dri/")) continue;
         const auto client = drmClientMemory(readSmall(entry->path()));
         if (!client || !seen.emplace(client->pdev, client->client).second) continue;
         usage.gpu_local += client->local;
         usage.gpu_shared += client->shared;
     }
+}
+
+MemoryUsage currentMemoryUsage() {
+    auto usage = memoryFromProcStatus(readSmall("/proc/self/status"));
+    linux_memory::Clients seen;
+    linux_memory::addDrm("/proc/self", seen, usage);
     return usage;
 }
 

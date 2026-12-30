@@ -13,7 +13,7 @@
 // Windows each call joins the thread's COM apartment (or starts a multithreaded one).
 namespace image_codec {
 // Only PNG and JPEG are told apart on Windows (the callers' rules need no more); WebP, GIF, BMP
-// and the rest WIC decodes are `other`. Linux decodes PNG, JPEG, WebP and BMP (`other`).
+// and the rest WIC decodes are `other`. Linux also identifies WebP separately.
 enum class Format { unknown, png, jpeg, webp, other };
 struct Size { uint32_t width = 0, height = 0; };
 struct Info { Format format = Format::unknown; uint32_t width = 0, height = 0; };

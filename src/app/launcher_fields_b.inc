@@ -170,12 +170,48 @@
         std::array<int, finder::group_count> counts{};
         std::vector<Row> rows;
         int group = 0, focus = 0, action = -1;
+        bool installed_focus = false; // Top bar toggle beside the search field.
         int covers = 0; // Okładki: the first rows, as large covers.
         float scroll = 0, scroll_target = 0;
         finder::State view; // Drawn.
     } finder_;
     float details_window_progress_ = 0; // Szczegóły w oknie: the card on its way in.
     uint64_t panel_shot_at_ = 0; // Zrób zrzut ekranu: when the panel is off the game.
+    struct ProfileSelection {
+        cooling::Choice fan;
+        LibraryState::GpuProfile gpu;
+        bool operator==(const ProfileSelection&) const = default;
+    };
+    struct CoolingState {
+        cooling::Catalog catalog;
+        ProfileSelection draft, applied;
+        std::string key;
+        bool initialized = false, looking = false, busy = false, remember = false;
+        uint64_t refresh = 0;
+        struct Job {
+            ProfileSelection selection;
+            std::string key;
+            bool manual = false, remember = false, restore = false;
+        };
+        std::vector<Job> pending;
+        std::map<std::string, cooling::Choice> sessions;
+        std::vector<std::string> order;
+        std::string original;
+#ifndef LAUNCHME_UI_TEST
+        std::function<cooling::Catalog()> find = cooling::discover;
+        std::function<cooling::Result(const cooling::Choice&, const std::string&)> set = cooling::apply;
+#else
+        std::function<cooling::Catalog()> find;
+        std::function<cooling::Result(const cooling::Choice&, const std::string&)> set;
+#endif
+    } cooling_;
+    void coolingFind();
+    bool coolingOffered() const;
+    void coolingRows(std::vector<drawer_page::Row>& rows);
+    bool coolingStep(const drawer_page::Row& row, int by);
+    void coolingPump();
+    void coolingStart(const std::string& key);
+    void coolingEnd(const std::string& key);
     std::optional<power_plan::Status> power_status_;
     std::optional<radios::Status> radio_status_;
 #ifdef LAUNCHME_UI_TEST
@@ -452,7 +488,7 @@
     bool friends_back_ = false; // Friends list: Back (top left) has the keyboard/pad focus.
     // Search and Store: Back (top left) has the focus (Up from the first row; with no results the only target).
     bool grid_back_focus_ = false;
-    bool searchBackFocused() const { return grid_back_focus_ && (screen_ == ScreenMode::search || screen_ == ScreenMode::store); }
+    bool searchBackFocused() const { return grid_back_focus_ && !finder_.installed_focus && (screen_ == ScreenMode::search || screen_ == ScreenMode::store); }
     std::function<void()> boundary_feedback_ = [this] { controller_input_.pulseBoundary(); };
     WORD controller_buttons_ = 0;
     ULONGLONG controller_repeat_ = 0;
@@ -583,6 +619,13 @@
     const desktop_ui::Entry* desktopEntry() const;
     std::vector<Game> desktopSource() const;
     std::vector<Game> desktopGames() const;
+    bool desktopInstalledOnly() const;
+    void setDesktopInstalledOnly(bool on);
+    void toggleDesktopInstalled();
+    std::vector<Game> allOwnedLibrary() const;
+    bool libraryInstalledOnly() const;
+    void toggleLibraryInstalled();
+    void toggleFinderInstalled();
     void desktopReorderSidebar(const std::string& id, int before);
     bool desktopSideTooltip() const { return settings_.desktop_narrow && desktop_hover_.target == desktop_ui::Target::sidebar_row; }
     bool desktop_sidebar_installed_ = false; // Zainstalowane as the sidebar's counts were made ("150/500").
@@ -919,3 +962,5 @@
     void rememberDesktopWindow();
     RECT desktopWindowRect() const;
     void toggleMaximized();
+    // Integracje i AI → Gdzie skończyłeś (src/app/save_resume.cpp).
+    SaveResumeState save_resume_;

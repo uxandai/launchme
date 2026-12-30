@@ -576,6 +576,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (modal == Launcher::Modal::custom_editor && app->customEditorLimitOpen()) app->customEditorLimitWheel(raw > 0 ? 1 : -1);
             else if (modal == Launcher::Modal::custom_editor && app->customEditorDropdownOpen()) app->customEditorDropdownWheel(raw > 0 ? -1 : 1);
             else if (modal == Launcher::Modal::notifications) app->notificationsScroll(-static_cast<float>(raw) / WHEEL_DELTA * 84.0f);
+            else if (modal == Launcher::Modal::stream_dialog) app->streamDialogWheel(raw);
             else if (modal == Launcher::Modal::profile) app->profileScroll(-static_cast<float>(raw) / WHEEL_DELTA * 96.0f); // Smooth, as a page.
             else if (modal == Launcher::Modal::aurelia) app->aureliaScroll(raw > 0 ? -2 : 2);
             else if (modal == Launcher::Modal::theme_studio) app->themeStudioWheel(-static_cast<float>(raw) / WHEEL_DELTA * 90.0f);

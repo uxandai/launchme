@@ -11,6 +11,7 @@ struct SteamCollection {
     std::wstring name;
     std::vector<uint32_t> app_ids; // Steam AppIDs and non-Steam shortcut IDs (steamShortcutId).
     std::string id;
+    bool personal_stars = false; // Child profile only. The original collection still decides access.
 };
 // Non-Steam shortcut app IDs (shortcuts.vdf "appid") have the top bit set; Steam AppIDs never do.
 inline bool steamShortcutId(uint32_t id) { return (id & 0x80000000u) != 0; }

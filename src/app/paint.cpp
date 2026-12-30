@@ -141,6 +141,11 @@ void Launcher::paint(bool overlay) {
     context.detail_favorite_action = favoriteDetailAction();
     context.detail_collections_action = collectionsDetailAction();
     context.detail_versions_action = versionsDetailAction();
+    context.detail_stream_action = streamDetailAction();
+    if (moonlight_.dialog.open) {
+        context.stream_dialog = &moonlight_.dialog;
+        context.stream_dialog_rows = moonlight_.rows;
+    }
     if (screen_ == ScreenMode::details && !cards_.empty()) {
         context.detail_favorite = isFavorite(cards_[0].game);
         int collections = 0;
@@ -171,6 +176,7 @@ void Launcher::paint(bool overlay) {
         context.detail_cloud = found == aurelia_cloud_.end() ? aurelia::CloudState::unknown : found->second.state;
     }
     // The board of logos has no order, filter or view of its own: what it is says a line under its tabs.
+    library_controls_.installed_only = libraryInstalledOnly();
     context.library_controls = libraryControls() && !studioBoard() ? &library_controls_ : nullptr;
     if (studioBoard()) context.library_note = settings_.show_companies ?
         tr(L"Wybierz logo, aby zobaczyć gry tej firmy.") :
@@ -503,8 +509,11 @@ void Launcher::paint(bool overlay) {
     context.crop_hover = cropOpen() ? crop_hover_ : -2;
     context.downloads_hover = downloadsOpen() ? downloads_hover_ : -2;
     context.custom_editor_hover = customEditorOpen() ? custom_editor_hover_ : std::nullopt;
+    if (screen_ == ScreenMode::details && !cards_.empty()) context.save_resume = saveResumeFor(cards_[0].game);
+    else if (!desktop && !cards_.empty() && selected_ < cards_.size()) context.save_resume = saveResumeFor(cards_[selected_].game);
     if (screen_ == ScreenMode::details) {
         const auto shown = detailsActions();
+        context.detail_more = shown.more;
         context.detail_description_card = shown.description >= 0; context.detail_facts_card = shown.facts >= 0;
     }
     context.details_loading = details_loading_ && context.game_details && context.game_details->description.empty() && context.game_details->error.empty();
@@ -994,7 +1003,7 @@ void Launcher::paint(bool overlay) {
         if (psfiveTopFocused() && psfive_top_ >= tab_count) context.psfive_top = psfive_top_ - tab_count; // An icon (a tab: it is the bold one).
         context.psfive_clock_shown = settings_.psfive_clock;
         context.psfive_dim = settings_.psfive_dim;
-        context.psfive_summary_shown = settings_.psfive_summary;
+        context.psfive_summary_shown = settings_.psfive_summary || (context.save_resume != nullptr);
         if (psfiveSummaryShown()) context.psfive_summary = gameSummary(cards_[selected_].game);
         context.psfive_visible_tabs = psfiveVisibleTabs();
         if (settings_.psfive_clock) {
@@ -1161,7 +1170,7 @@ void Launcher::paint(bool overlay) {
             dashboard_tile_ = board.focus = board.layout.items.front().source; // Its widget is gone, as the game's once it is closed.
         board.volume = volume_initialized_ ? last_volume_.level : -1;
         board.muted = volume_initialized_ && last_volume_.muted;
-        board.show_uninstalled = settings_.show_uninstalled;
+        board.show_uninstalled = desktop_mode_ ? !desktopInstalledOnly() : (settings_.show_uninstalled && !(libraryControls() && library_controls_.options.installed_only));
         board.show_private = settings_.show_private;
     }
     panelContext(context);
@@ -1343,6 +1352,7 @@ void Launcher::paint(bool overlay) {
     desktop_ui::View chrome_view;
     if (desktop) {
         desktopView(desktop_view);
+        if (desktop_view.pane.game && selected_ < cards_.size()) context.save_resume = saveResumeFor(cards_[selected_].game);
         context.desktop = &desktop_view;
         context.hints.clear(); // Its own buttons say what they do; tooltips explain the rest.
         if (profileDocked()) {

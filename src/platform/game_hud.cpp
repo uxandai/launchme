@@ -70,13 +70,14 @@ Variables mango(const Look& look, const std::filesystem::path& folder) {
         return result;
     }
     // Everything off first: the user's own MangoHud.conf is another widget.
-    add(L"legacy_layout=0"); add(L"no_display=" + std::wstring(look.shown && !look.pins.empty() ? L"0" : L"1"));
+    add(L"legacy_layout=0"); add(L"no_display=" + std::wstring(look.shown && (!look.pins.empty() || look.cpu_load || look.gpu_load) ? L"0" : L"1"));
     const auto put = [&](const wchar_t* name, bool on) { add(std::wstring(name) + (on ? L"" : L"=0")); };
     put(L"fps", pinned(look, "fps"));
     put(L"frametime", pinned(look, "fps") && look.frametime);
     put(L"frame_timing", pinned(look, "fps") && look.graph);
-    put(L"cpu_stats", pinned(look, "cpu")); if (pinned(look, "cpu")) add(L"cpu_temp");
-    put(L"gpu_stats", pinned(look, "gpu")); if (pinned(look, "gpu")) add(L"gpu_temp");
+    // MangoHud draws the temperature inside the load row. Old pins keep both readings.
+    put(L"cpu_stats", look.cpu_load || pinned(look, "cpu")); if (pinned(look, "cpu")) add(L"cpu_temp");
+    put(L"gpu_stats", look.gpu_load || pinned(look, "gpu")); if (pinned(look, "gpu")) add(L"gpu_temp");
     if (pinned(look, "ram")) add(L"ram");
     if (pinned(look, "vram")) add(L"vram");
     if (look.strip) add(L"horizontal");

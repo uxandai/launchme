@@ -291,6 +291,7 @@ void Launcher::desktopMove(int dx, int dy, bool extend) {
         int focus = desktop_pane_focus_;
         // The buttons' line: Graj, Zmień wersję, the star, "…" (the ones shown); the quick actions below.
         std::vector<int> line{0};
+        if (L.stream) line.push_back(Layout::pane_stream_focus);
         if (L.versions) line.push_back(Layout::pane_versions_focus);
         if (L.favorite) line.push_back(1);
         line.push_back(2);
@@ -373,6 +374,7 @@ void Launcher::desktopAccept() {
         else if (focus == 1) desktopActivate({Target::pane_favorite, 0});
         else if (focus == 2) desktopActivate({Target::pane_more, 0});
         else if (focus == Layout::pane_versions_focus) desktopActivate({Target::pane_versions, 0});
+        else if (focus == Layout::pane_stream_focus) desktopActivate({Target::pane_stream, 0});
         else desktopActivate({Target::pane_quick, focus - 3});
         break;
     }

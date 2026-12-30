@@ -3,6 +3,7 @@
 #include "../platform/text_encoding.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <sstream>
 
 namespace sunshine {
@@ -30,11 +31,13 @@ std::wstring trimSlash(std::wstring url) {
 }
 
 Reply defaultTransport(const Request& req) {
-    const std::string* body_ptr = req.method == "POST" ? &req.body : nullptr;
-    const auto resp = httpService(req.url, req.headers, body_ptr, 2u * 1024 * 1024, 8000);
+    const std::wstring method_w = text_encoding::wideLenient(req.method.empty() ? "GET" : req.method);
+    const std::string* body_ptr = (req.method == "POST" || req.method == "PUT") ? &req.body : nullptr;
+    const auto resp = httpLanService(method_w.c_str(), req.url, req.headers, body_ptr, 2u * 1024 * 1024, 10000);
     Reply out;
     out.status = resp.status;
     out.body.assign(reinterpret_cast<const char*>(resp.body.data()), resp.body.size());
+    out.set_cookie = resp.set_cookie;
     return out;
 }
 
@@ -68,6 +71,9 @@ std::string base64Encode(std::string_view bytes) {
 Session connect(const std::wstring& base_url, const Login& login, Transport transport) {
     Session s;
     s.base_url = trimSlash(base_url);
+    if (!s.base_url.empty() && s.base_url.find(L"://") == std::wstring::npos) {
+        s.base_url = L"https://" + s.base_url;
+    }
     s.login = login;
     if (s.base_url.empty()) { s.error = "Empty Sunshine/Apollo URL"; return s; }
     const auto send = transport ? transport : Transport(defaultTransport);
@@ -76,6 +82,17 @@ Session connect(const std::wstring& base_url, const Login& login, Transport tran
     s.kind = HostKind::sunshine;
     const auto probe = send({"GET", s.base_url + L"/api/apps", authHeader(s), {}});
     if (probe.status == 200) {
+        // Newer Apollo builds also accept Basic auth; detect via UUIDs in /api/apps if present.
+        if (const auto root = json::parse(probe.body)) {
+            if (const auto* apps = root->get("apps"); apps && apps->type == json::Value::Type::array) {
+                for (const auto& item : apps->elements) {
+                    if (const auto* u = item.get("uuid"); u && u->type == json::Value::Type::string && !u->text.empty()) {
+                        s.kind = HostKind::apollo;
+                        break;
+                    }
+                }
+            }
+        }
         return s;
     }
 
@@ -121,6 +138,11 @@ std::optional<std::vector<AppEntry>> listApps(const Session& session, Transport 
         if (const auto* w = item.get("working-dir"); w && w->type == json::Value::Type::string) app.working_dir = text_encoding::wideLenient(w->text);
         if (const auto* img = item.get("image-path"); img && img->type == json::Value::Type::string) app.image_path = text_encoding::wideLenient(img->text);
         if (const auto* u = item.get("uuid"); u && u->type == json::Value::Type::string) app.uuid = u->text;
+        if (const auto* d = item.get("detached"); d && d->type == json::Value::Type::array) {
+            for (const auto& entry : d->elements)
+                if (entry.type == json::Value::Type::string) app.detached.push_back(text_encoding::wideLenient(entry.text));
+        }
+        if (const auto* vd = item.get("virtual-display"); vd && vd->type == json::Value::Type::boolean) app.virtual_display = vd->flag;
         out.push_back(std::move(app));
     }
     return out;
@@ -138,7 +160,8 @@ SyncPlan buildSyncPlan(const std::vector<AppEntry>& existing,
         if (it != existing.end()) {
             app.index = it->index;
             app.uuid = it->uuid;
-            if (it->cmd == app.cmd && it->working_dir == app.working_dir && it->image_path == app.image_path) {
+            if (it->cmd == app.cmd && it->working_dir == app.working_dir && it->image_path == app.image_path &&
+                it->detached == app.detached && it->virtual_display == app.virtual_display) {
                 continue; // Already up to date.
             }
         } else {
@@ -167,8 +190,16 @@ std::string serializeAppPayload(const AppEntry& app, HostKind kind) {
         << "\"working-dir\":\"" << jsonEscape(text_encoding::utf8Lenient(app.working_dir)) << "\","
         << "\"image-path\":\"" << jsonEscape(text_encoding::utf8Lenient(app.image_path)) << "\","
         << "\"output\":\"\","
-        << "\"detached\":[]"
-        << "}";
+        << "\"detached\":[";
+    for (size_t i = 0; i < app.detached.size(); ++i) {
+        if (i) out << ",";
+        out << "\"" << jsonEscape(text_encoding::utf8Lenient(app.detached[i])) << "\"";
+    }
+    out << "]";
+    if (kind == HostKind::apollo || app.virtual_display) {
+        out << ",\"virtual-display\":" << (app.virtual_display ? "true" : "false");
+    }
+    out << "}";
     return out.str();
 }
 
@@ -185,10 +216,16 @@ int applySyncPlan(const Session& session, const SyncPlan& plan, Transport transp
         ++applied;
     }
     for (const auto& app : plan.to_remove) {
-        const std::wstring target = session.kind == HostKind::apollo && !app.uuid.empty()
-            ? (session.base_url + L"/api/apps/" + text_encoding::wideLenient(app.uuid))
-            : (session.base_url + L"/api/apps/" + std::to_wstring(app.index));
-        const auto reply = send({"DELETE", target, authHeader(session), {}});
+        Reply reply;
+        if (session.kind == HostKind::apollo && !app.uuid.empty()) {
+            const std::string body = "{\"uuid\":\"" + jsonEscape(app.uuid) + "\"}";
+            reply = send({"POST", session.base_url + L"/api/apps/delete", authHeader(session), body});
+            if (reply.status == 404 || reply.status == 405) {
+                reply = send({"DELETE", session.base_url + L"/api/apps/" + text_encoding::wideLenient(app.uuid), authHeader(session), {}});
+            }
+        } else {
+            reply = send({"DELETE", session.base_url + L"/api/apps/" + std::to_wstring(app.index), authHeader(session), {}});
+        }
         if (reply.status < 200 || reply.status >= 300) {
             if (error) *error = "Failed to delete app (HTTP " + std::to_string(reply.status) + ")";
             return -1;
@@ -196,6 +233,65 @@ int applySyncPlan(const Session& session, const SyncPlan& plan, Transport transp
         ++applied;
     }
     return applied;
+}
+
+bool pairPin(const Session& session, const std::string& pin, const std::string& client_name,
+             Transport transport, std::string* error) {
+    if (!session.ok()) { if (error) *error = session.error; return false; }
+    if (pin.size() != 4 || !std::all_of(pin.begin(), pin.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) {
+        if (error) *error = "PIN must be 4 digits";
+        return false;
+    }
+    const auto send = transport ? transport : Transport(defaultTransport);
+    std::string payload = "{\"pin\":\"" + pin + "\"";
+    if (!client_name.empty()) payload += ",\"name\":\"" + jsonEscape(client_name) + "\"";
+    payload += "}";
+    const auto reply = send({"POST", session.base_url + L"/api/pin", authHeader(session), payload});
+    if (reply.status < 200 || reply.status >= 300) {
+        if (error) *error = "PIN pairing failed (HTTP " + std::to_string(reply.status) + ")";
+        return false;
+    }
+    if (const auto root = json::parse(reply.body)) {
+        if (const auto* st = root->get("status"); st && ((st->type == json::Value::Type::boolean && !st->flag) ||
+                                                         (st->type == json::Value::Type::string && st->text == "false"))) {
+            if (error) *error = "Host rejected PIN";
+            return false;
+        }
+    }
+    return true;
+}
+
+std::optional<std::vector<ClientEntry>> listClients(const Session& session, Transport transport) {
+    if (!session.ok()) return std::nullopt;
+    const auto send = transport ? transport : Transport(defaultTransport);
+    const auto reply = send({"GET", session.base_url + L"/api/clients/list", authHeader(session), {}});
+    if (reply.status != 200) return std::nullopt;
+    const auto root = json::parse(reply.body);
+    if (!root) return std::nullopt;
+    const auto* clients = root->get("named_certs");
+    if (!clients || clients->type != json::Value::Type::array) return std::vector<ClientEntry>{};
+    std::vector<ClientEntry> out;
+    for (const auto& item : clients->elements) {
+        if (item.type != json::Value::Type::object) continue;
+        ClientEntry c;
+        if (const auto* u = item.get("uuid"); u && u->type == json::Value::Type::string) c.uuid = u->text;
+        if (const auto* n = item.get("name"); n && n->type == json::Value::Type::string) c.name = text_encoding::wideLenient(n->text);
+        if (!c.uuid.empty()) out.push_back(std::move(c));
+    }
+    return out;
+}
+
+bool unpairClient(const Session& session, const std::string& uuid, Transport transport, std::string* error) {
+    if (!session.ok()) { if (error) *error = session.error; return false; }
+    if (uuid.empty()) { if (error) *error = "Empty client UUID"; return false; }
+    const auto send = transport ? transport : Transport(defaultTransport);
+    const std::string payload = "{\"uuid\":\"" + jsonEscape(uuid) + "\"}";
+    const auto reply = send({"POST", session.base_url + L"/api/clients/unpair", authHeader(session), payload});
+    if (reply.status < 200 || reply.status >= 300) {
+        if (error) *error = "Unpair failed (HTTP " + std::to_string(reply.status) + ")";
+        return false;
+    }
+    return true;
 }
 
 } // namespace sunshine

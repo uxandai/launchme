@@ -1,0 +1,151 @@
+{
+  "apiVersion": 1,
+  "sdk": 6,
+  "architecture": "windows-x64",
+  "id": "launchme.translator",
+  "version": "1.0.0",
+  "entry": "translator.dll",
+  "iconText": "TR",
+  "hostTranslate": true,
+  "network": [
+    "api-free.deepl.com",
+    "api.deepl.com",
+    "generativelanguage.googleapis.com",
+    "api.openai.com"
+  ],
+  "tags": ["widget", "drawer", "integration"],
+  "name": {"pl": "Tłumacz ekranu", "en": "Screen Translator"},
+  "description": {
+    "pl": "Tłumaczy tekst w grach na żywo (OCR + nakładka nad grą), z kluczem DeepL z Launchme lub własnymi kluczami AI.",
+    "en": "Translates on-screen game text in real time (OCR + overlay) using Launchme's DeepL key or custom API keys."
+  },
+  "settings": [
+    {
+      "id": "provider",
+      "type": "choice",
+      "title": {"pl": "Silnik tłumaczenia", "en": "Translation engine"},
+      "default": "host_deepl",
+      "choices": [
+        {"value": "host_deepl", "title": {"pl": "Klucz DeepL z Launchme", "en": "Launchme DeepL key"}},
+        {"value": "custom_deepl", "title": {"pl": "Własny klucz DeepL", "en": "Custom DeepL key"}},
+        {"value": "gemini", "title": {"pl": "Google Gemini (własny klucz)", "en": "Google Gemini (custom key)"}},
+        {"value": "openai", "title": {"pl": "OpenAI / kompatybilny (własny klucz)", "en": "OpenAI-compatible (custom key)"}}
+      ]
+    },
+    {
+      "id": "deepl_key",
+      "type": "secret",
+      "title": {"pl": "Własny klucz DeepL", "en": "Custom DeepL API key"},
+      "default": ""
+    },
+    {
+      "id": "ai_key",
+      "type": "secret",
+      "title": {"pl": "Własny klucz Gemini / OpenAI", "en": "Custom Gemini / OpenAI key"},
+      "default": ""
+    },
+    {
+      "id": "ai_endpoint",
+      "type": "text",
+      "title": {"pl": "Endpoint OpenAI-compatible", "en": "OpenAI-compatible endpoint"},
+      "default": "https://api.openai.com/v1/chat/completions"
+    },
+    {
+      "id": "ai_model",
+      "type": "text",
+      "title": {"pl": "Model AI (Gemini / OpenAI)", "en": "AI model (Gemini / OpenAI)"},
+      "default": "gemini-2.0-flash"
+    },
+    {
+      "id": "source_lang",
+      "type": "choice",
+      "title": {"pl": "Język tekstu w grze (OCR)", "en": "Game text language (OCR)"},
+      "default": "auto",
+      "choices": [
+        {"value": "auto", "title": {"pl": "Automatycznie", "en": "Automatic"}},
+        {"value": "en", "title": {"pl": "Angielski", "en": "English"}},
+        {"value": "ja", "title": {"pl": "Japoński", "en": "Japanese"}},
+        {"value": "zh-hans", "title": {"pl": "Chiński (uproszczony)", "en": "Chinese (Simplified)"}},
+        {"value": "ko", "title": {"pl": "Koreański", "en": "Korean"}},
+        {"value": "de", "title": {"pl": "Niemiecki", "en": "German"}},
+        {"value": "fr", "title": {"pl": "Francuski", "en": "French"}},
+        {"value": "es", "title": {"pl": "Hiszpański", "en": "Spanish"}},
+        {"value": "ru", "title": {"pl": "Rosyjski", "en": "Russian"}}
+      ]
+    },
+    {
+      "id": "target_lang",
+      "type": "choice",
+      "title": {"pl": "Język docelowy", "en": "Target language"},
+      "default": "pl",
+      "choices": [
+        {"value": "pl", "title": {"pl": "Polski", "en": "Polish"}},
+        {"value": "en", "title": {"pl": "Angielski", "en": "English"}},
+        {"value": "de", "title": {"pl": "Niemiecki", "en": "German"}},
+        {"value": "es", "title": {"pl": "Hiszpański", "en": "Spanish"}},
+        {"value": "fr", "title": {"pl": "Francuski", "en": "French"}},
+        {"value": "pt-br", "title": {"pl": "Portugalski (BR)", "en": "Portuguese (BR)"}}
+      ]
+    },
+    {
+      "id": "mode",
+      "type": "choice",
+      "title": {"pl": "Tryb tłumaczenia", "en": "Translation mode"},
+      "default": "screenshot",
+      "choices": [
+        {"value": "screenshot", "title": {"pl": "Na żądanie (Guide / widżet)", "en": "On demand (Guide / widget)"}},
+        {"value": "live", "title": {"pl": "Na żywo (automatycznie)", "en": "Live mode (automatic)"}}
+      ]
+    },
+    {
+      "id": "live_interval",
+      "type": "choice",
+      "title": {"pl": "Odstęp w trybie Na żywo", "en": "Live mode interval"},
+      "default": "sec_3",
+      "choices": [
+        {"value": "sec_2", "title": {"pl": "Co 2 sekundy", "en": "Every 2 seconds"}},
+        {"value": "sec_3", "title": {"pl": "Co 3 sekundy", "en": "Every 3 seconds"}},
+        {"value": "sec_5", "title": {"pl": "Co 5 sekund", "en": "Every 5 seconds"}}
+      ]
+    },
+    {
+      "id": "overlay_style",
+      "type": "choice",
+      "title": {"pl": "Styl nakładki", "en": "Overlay style"},
+      "default": "dark_pill",
+      "choices": [
+        {"value": "dark_pill", "title": {"pl": "Ciemne etykiety nad tekstem", "en": "Dark labels over text"}},
+        {"value": "subtitle", "title": {"pl": "Napisy u dołu ekranu", "en": "Subtitles at bottom"}},
+        {"value": "high_contrast", "title": {"pl": "Wysoki kontrast", "en": "High contrast"}}
+      ]
+    },
+    {
+      "id": "cache_enabled",
+      "type": "boolean",
+      "title": {"pl": "Pamięć podręczna tłumaczeń", "en": "Translation cache"},
+      "default": true
+    }
+  ],
+  "contributions": [
+    {
+      "id": "companion",
+      "kind": "game_companion",
+      "title": {"pl": "Tłumacz ekranu w grze", "en": "In-game Screen Translator"},
+      "command": "translate"
+    },
+    {
+      "id": "active",
+      "kind": "widget",
+      "title": {"pl": "Tłumacz ekranu", "en": "Screen Translator"},
+      "text": {"pl": "Przetłumacz ekran", "en": "Translate screen"},
+      "command": "translate_now",
+      "activeGame": true
+    },
+    {
+      "id": "history",
+      "kind": "page",
+      "title": {"pl": "Historia i pamięć podręczna", "en": "History & cache"},
+      "command": "history"
+    }
+  ]
+}

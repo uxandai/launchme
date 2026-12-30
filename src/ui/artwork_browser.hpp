@@ -119,22 +119,23 @@ struct Layout {
     int provider_count = 3; // Rows of its list (State::choices).
     int rail_count = static_cast<int>(kinds.size()); // Rail entries above "Z dysku…" (State::railCount()).
     bool crop = true;       // "Kadruj" is shown (State::croppable()); off in the wallpaper picker.
-    static constexpr float provider_width = 320, provider_gap = 12, provider_row_step = 54, crop_width = 150;
+    static constexpr float provider_width = 228, provider_gap = 12, provider_row_step = 54, crop_width = 144;
     bool cropping() const { return crop && (kind == ArtworkKind::cover || kind == ArtworkKind::hero); } // State::croppable().
     settings_ui::Layout base() const { return {width, height}; }
     float left() const { return base().contentLeft(); }
     float right() const { return base().contentRight(); }
     static constexpr float top = 260, gap = 18;
-    // The search field starts level with the first rail tab.
-    // Then "Szukaj", "Kadruj" (covers and backgrounds) and, for emulated games, the "Źródło: …" dropdown at the row's right end.
-    float providerWidth() const { return std::clamp((right() - left()) * 0.30f, 160.0f, provider_width); }
-    float cropWidth() const { return std::clamp((right() - left()) * 0.15f, 104.0f, crop_width); }
+    // The search field starts level with the first rail tab (informative magnifier on the left, Enter/A prompt on the right),
+    // followed by a square "×" clear button outside it, "Kadruj" (covers and backgrounds) and the source dropdown.
+    float providerWidth() const { return std::clamp((right() - left()) * 0.24f, 152.0f, provider_width); }
+    float cropWidth() const { return std::clamp((right() - left()) * 0.14f, 118.0f, crop_width); }
     float searchRight() const {
         return right() - (providers ? providerWidth() + provider_gap : 0.0f) - (cropping() ? cropWidth() + provider_gap : 0.0f);
     }
     settings_ui::Rect cropButton() const { return {searchRight() + provider_gap, settings_ui::Layout::rail_top, searchRight() + provider_gap + cropWidth(), settings_ui::Layout::rail_top + 55}; }
-    settings_ui::Rect searchBox() const { return {left(), settings_ui::Layout::rail_top, searchRight() - 124, settings_ui::Layout::rail_top + 55}; }
-    settings_ui::Rect searchButton() const { return {searchRight() - 112, settings_ui::Layout::rail_top, searchRight(), settings_ui::Layout::rail_top + 55}; }
+    settings_ui::Rect clearButton() const { return {searchRight() - 55, settings_ui::Layout::rail_top, searchRight(), settings_ui::Layout::rail_top + 55}; }
+    settings_ui::Rect searchBox() const { return {left(), settings_ui::Layout::rail_top, clearButton().left - provider_gap, settings_ui::Layout::rail_top + 55}; }
+    settings_ui::Rect searchButton() const { const auto s = searchBox(); return {s.right - 68, s.top + 8, s.right - 8, s.bottom - 8}; }
     settings_ui::Rect providerButton() const { return {right() - providerWidth(), settings_ui::Layout::rail_top, right(), settings_ui::Layout::rail_top + 55}; }
     // Its open list under it: one row per offered source (State::choices order).
     settings_ui::Rect providerList() const {
@@ -149,8 +150,6 @@ struct Layout {
         for (int i = 0; i < provider_count; ++i) if (providerRow(i).contains(x, y)) return i;
         return -1;
     }
-    // "Wyczyść" inside the field's right end, shown while it holds text.
-    settings_ui::Rect clearButton() const { const auto s = searchBox(); return {s.right - (s.right - s.left < 390 ? 48.f : 112.f), s.top + 9, s.right - 9, s.bottom - 9}; }
     settings_ui::Rect gameRow(size_t index, float scroll) const { return {left(), top + index * 58 - scroll, right(), top + index * 58 + 50 - scroll}; }
     float bottom() const { return height - 78; }
     int columns() const {

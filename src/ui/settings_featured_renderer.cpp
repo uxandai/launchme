@@ -34,6 +34,33 @@ void Renderer::drawFeaturedPicture(const settings_ui::Row& item, D2D1_RECT_F r, 
             const avatar::Pose pose = view && at < view->previews.size() ? view->previews[at] : avatar::Pose{};
             drawCompanionFigure(look, pose, (r.left + r.right) * 0.5f, r.bottom + h * 0.04f, h * 0.86f, 1, view && at < view->preview_costumes.size() ? view->preview_costumes[at] : 0);
         } else desktopGlyph(0xE8F2, (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, h * 0.34f, gray(1, 0.72f));
+    } else if (item.featured == Featured::lan_transfer) {
+        // Two devices in the local network with an encrypted transfer link between them.
+        const float w = r.right - r.left, cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+        const float dev_w = std::min(w * 0.28f, h * 0.58f), dev_h = dev_w * 0.68f, round = dev_w * 0.14f;
+        const float gap = dev_w * 0.48f, stroke = std::max(2.0f, h * 0.024f);
+        const auto drawDevice = [&](float x) {
+            const auto screen = D2D1::RoundedRect(D2D1::RectF(x - dev_w * 0.5f, cy - dev_h * 0.5f - h * 0.04f,
+                                                              x + dev_w * 0.5f, cy + dev_h * 0.5f - h * 0.04f), round, round);
+            brush(uiAccent(0.16f));
+            target_->FillRoundedRectangle(screen, solid_.Get());
+            brush(gray(0.95f));
+            target_->DrawRoundedRectangle(screen, solid_.Get(), stroke);
+            const float stand_y = screen.rect.bottom + h * 0.08f, half = dev_w * 0.28f, thick = std::max(1.4f, h * 0.014f);
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - half, stand_y - thick, x + half, stand_y + thick), thick, thick), solid_.Get());
+        };
+        const float left_x = cx - dev_w * 0.5f - gap * 0.5f, right_x = cx + dev_w * 0.5f + gap * 0.5f;
+        drawDevice(left_x);
+        drawDevice(right_x);
+        const float line_l = left_x + dev_w * 0.5f + stroke * 2.0f, line_r = right_x - dev_w * 0.5f - stroke * 2.0f;
+        const float line_y = cy - h * 0.04f;
+        brush(uiAccent(0.65f));
+        target_->DrawLine(D2D1::Point2F(line_l, line_y), D2D1::Point2F(line_r, line_y), solid_.Get(), stroke);
+        const float phase = lively ? std::fmod(elapsed_ * 0.9f, 1.0f) : 0.5f;
+        const float dot_x = line_l + (line_r - line_l) * phase;
+        const float dot_r = std::max(3.2f, h * 0.042f);
+        brush(uiAccent(1.0f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, line_y), dot_r, dot_r), solid_.Get());
     } else {
         // A pictogram: the phone's outline, its speaker and the bar at its foot.
         const float tall = h * 0.62f, wide = tall * 0.54f, cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f, round = wide * 0.2f;

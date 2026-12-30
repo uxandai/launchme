@@ -79,6 +79,9 @@ bool Launcher::settingsExtraToggle(const Row& row) {
     if (row.id == Id::hud_load) { // How busy the processor or the graphics card is.
         auto& flag = row.key == "cpu" ? settings_.hud_cpu_load : settings_.hud_gpu_load;
         flag = !flag;
+#ifdef __linux__
+        if (!flag) std::erase(settings_.hud_pins, row.key);
+#endif
         next_hud_at_ = 0;
         settingsChanged(); audio_.context();
         return true;

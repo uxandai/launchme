@@ -1447,7 +1447,6 @@ void Launcher::artworkClick(float x, float y, bool double_click) {
     state.local_focus = state.provider_focus = state.crop_focus = state.back_focus = false;
     if (!state.query.empty() && layout.clearButton().contains(x, y)) { clearArtworkQuery(); return; }
     if (layout.searchBox().contains(x, y)) { state.search_focus = true; state.gallery = false; state.query_selected = true; syncArtworkPreview(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
-    if (layout.searchButton().contains(x, y)) { searchArtwork(); return; }
     for (int i = 0; i < state.railCount(); ++i) if (layout.base().rail(i).contains(x, y)) {
         state.gallery = false;
         syncArtworkPreview();

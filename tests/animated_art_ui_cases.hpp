@@ -17,7 +17,7 @@ int LauncherUiTest::animatedArt(HWND window) {
     };
     auto webp = animatedWebpFixture();
     if (wchar_t file[4096]{}; GetEnvironmentVariableW(L"LAUNCHME_UI_ANIMATED_IMAGE", file, 4096)) {
-        std::ifstream input(file, std::ios::binary); webp.assign(std::istreambuf_iterator<char>{input}, {});
+        std::ifstream input(std::filesystem::path(file), std::ios::binary); webp.assign(std::istreambuf_iterator<char>{input}, {});
     }
     if (!animated_image::animatedWebp(webp)) return 4301;
 

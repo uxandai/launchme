@@ -74,6 +74,8 @@ void Launcher::requestCaseExtras(const Game& source) {
     const auto key = gameKey(game);
     if (case_extras_key_ == key) return; // Asked already (the answers stay with the renderer and case_manuals_).
     case_extras_key_ = key;
+    if (emulated(game) && !case_manuals_.contains(key))
+        if (auto local = gameManualFile(game); !local.empty()) case_manuals_[key] = std::move(local);
     const uint32_t generation = ++case_extras_generation_;
     const bool overridden = hasDisplayPlatform(game);
     if (!runtime_started_ || (!emulated(game) && !settings_.box_scans && !overridden)) return;

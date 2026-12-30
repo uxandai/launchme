@@ -305,6 +305,41 @@ void Canvas::fillOpacityMask(ID2D1Bitmap* mask, ID2D1Brush* brush, const D2D1_RE
     canvas->restoreToCount(restore_to);
 }
 
+#ifdef __linux__
+bool Canvas::screenFilter(const float* constants) {
+    if (!constants || !canvas_ || !gx::program(gx::Program::crt)) return false;
+    auto scene = snapshot();
+    if (!scene) return false;
+    const int w = scene->width(), h = scene->height();
+    auto shader = std::make_shared<gx::Shader>();
+    shader->kind = gx::Shader::Kind::program;
+    shader->program = gx::Program::crt;
+    shader->uniforms.assign(constants, constants + 16);
+    const bool history = constants[13] > 0 && phosphor_ && phosphor_->width() == w && phosphor_->height() == h;
+    shader->uniforms[13] = history ? 1.f : 0.f;
+    shader->uniforms[15] = scene->upsideDown() ? 1.f : 0.f;
+    shader->samplers = {scene, history ? phosphor_ : scene};
+    gx::Paint paint;
+    paint.color = {0, 0, 0, 1};
+    paint.blend = kImpellerBlendModeSource;
+    paint.shader = std::move(shader);
+    const auto bounds = gx::Rect::LTRB(0, 0, static_cast<float>(w), static_cast<float>(h));
+    // Keep only the result for the next frame. Without persistence draw straight to the window.
+    if (constants[12] > 0) {
+        gx::Canvas pass(w, h);
+        pass.drawRect(bounds, paint);
+        phosphor_ = pass.snapshot();
+        if (!phosphor_ || !canvas_->restart()) return false;
+        canvas_->drawImageRect(phosphor_, bounds, bounds, gx::Sampling{true}, nullptr);
+        filtered_ = true;
+    } else {
+        if (!canvas_->restart()) return false;
+        canvas_->drawRect(bounds, paint);
+    }
+    return true;
+}
+#endif
+
 bool Canvas::upscaleDraw(ID2D1Bitmap* bitmap, const D2D1_RECT_F& dest, float opacity) {
     auto* own = Bitmap::from(bitmap);
     if (!own || !(opacity > 0) || !canvas_ || !gx::program(gx::Program::upscale)) return false;
@@ -472,6 +507,10 @@ HRESULT Canvas::endDraw() {
     const bool balanced = stack_.empty() && !unbalanced_;
     unwind();
     if (!canvas_) return D2DERR_RECREATE_TARGET;
+#ifdef __linux__
+    if (!filtered_) phosphor_.reset();
+    filtered_ = false;
+#endif
     finishFrame();
     return balanced ? S_OK : D2DERR_PUSH_POP_UNBALANCED;
 }
@@ -620,11 +659,11 @@ bool LaunchmeDrawBox(const box3d::Pose& pose, ID2D1Bitmap* const (&faces)[3], ui
     if (picture->image() != image) picture->setImage(std::move(image));
     return true;
 }
+#endif
 bool LaunchmeScreenFilter(ID2D1RenderTarget* target, const float* constants) {
     auto* canvas = lm_d2d::Canvas::from(target);
     return canvas && canvas->screenFilter(constants);
 }
-#endif
 
 bool LaunchmeUpscaleDraw(ID2D1RenderTarget* target, ID2D1Bitmap* bitmap, const D2D1_RECT_F& dest, float opacity) {
     auto* canvas = lm_d2d::Canvas::from(target);

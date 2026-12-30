@@ -9,6 +9,7 @@ using library_manager_ui::Page;
 
 // Ulubione off the home screen and out of Wszystkie gry's tabs: off everywhere (the star, the desktop section).
 bool Launcher::favoritesShown() const {
+    if (currentProfile().kind == profiles::Kind::child) return true;
     if (settings_.hidden_collections.empty()) return true;
     const auto favorites = desktopFavorites();
     return !settings_.hidden_collections.contains(collectionKey(account_, favorites)) || !settings_.hidden_library_tabs.contains(favorites.id);
@@ -17,17 +18,14 @@ bool Launcher::isFavorite(const Game& game) const {
     if (!favoritesShown()) return false;
     if (!game.version_group.empty()) if (const auto* copies = versions_.find(game))
         return std::any_of(copies->begin(), copies->end(), [&](const Game& copy) { return isFavorite(copy); });
-    const auto found = std::find_if(settings_collections_.begin(), settings_collections_.end(), favoriteCollection);
-    const SteamCollection fallback{tr(L"Ulubione"), {}, "user-collections.favorite"};
-    return collectionContains(library_state_.collections, account_, found == settings_collections_.end() ? fallback : *found, game, &smart_members_);
+    const auto favorites = desktopFavorites();
+    return collectionContains(library_state_.collections, account_, favorites, game, &smart_members_);
 }
 void Launcher::toggleFavorite(const Game& game) {
     if (!library_state_readable_) return;
     const Game copy = game;
-    const auto found = std::find_if(settings_collections_.begin(), settings_collections_.end(), favoriteCollection);
-    const SteamCollection fallback{tr(L"Ulubione"), {}, "user-collections.favorite"};
+    const auto collection = desktopFavorites();
     const bool member = !isFavorite(copy);
-    const auto& collection = found == settings_collections_.end() ? fallback : *found;
     if (!copy.version_group.empty() && versions_.find(copy)) {
         for (const auto& version : *versions_.find(copy)) setCollectionMember(library_state_.collections, account_, collection, version, member);
     } else setCollectionMember(library_state_.collections, account_, collection, copy, member);

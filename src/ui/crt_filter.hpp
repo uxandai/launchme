@@ -1,18 +1,14 @@
 #pragma once
 // Tryb TV's CRT filter: Timothy Lottes' public domain CRT shader, adapted to a full-resolution interface.
 // Two inputs: the frame and the previous filtered frame (the phosphor's afterglow). On Windows a
-// Direct2D custom effect (crt_filter.cpp), on macOS a pass of the Metal renderer (src/mac/render).
+// Direct2D custom effect (crt_filter.cpp), on macOS a Metal pass, on Linux an Impeller fragment program.
 #ifdef _WIN32
 #include <d2d1_1.h>
 #endif
 
 namespace crt_filter {
 
-#if defined(_WIN32) || defined(__APPLE__)
 inline constexpr bool available = true;
-#else
-inline constexpr bool available = false; // Impeller has no pass over the whole frame.
-#endif
 
 // The shader's constant buffer (16-byte rows).
 struct Constants {

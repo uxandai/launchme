@@ -55,6 +55,8 @@ bool Launcher::drawerHints(ViewContext& context) const {
             if (panel_.asked.empty()) add(HintButton::accept, tr(L"Przytrzymaj: zamknij grę"));
         }
         else if (panel_.rail >= 0) add(HintButton::accept, side_panel::atFoot(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
+        else if (row && row->id == drawer_page::Id::apply_profiles) add(HintButton::accept, tr(L"Zastosuj"));
+        else if (row && row->id >= drawer_page::Id::fan && row->id <= drawer_page::Id::gpu_back) add(HintButton::accept, tr(L"Zmień"));
         else if (row && row->kind == drawer_page::Kind::toggle) add(HintButton::accept, tr(L"Przełącz"));
         else if (row && row->kind == drawer_page::Kind::pad) { if (row->chosen >= 0) add(HintButton::accept, row->options[static_cast<size_t>(row->chosen)]); }
         else if (!row || (row->kind != drawer_page::Kind::slider && row->kind != drawer_page::Kind::achievement)) add(HintButton::accept, tr(L"Wybierz"));
@@ -65,6 +67,8 @@ bool Launcher::drawerHints(ViewContext& context) const {
     if (drawerPageOpen()) {
         const auto* row = drawer_page_.focused();
         if (row && row->kind == drawer_page::Kind::pad) { if (row->chosen >= 0) add(HintButton::accept, row->options[static_cast<size_t>(row->chosen)]); }
+        else if (row && row->id == drawer_page::Id::apply_profiles) add(HintButton::accept, tr(L"Zastosuj"));
+        else if (row && row->id >= drawer_page::Id::fan && row->id <= drawer_page::Id::gpu_back) add(HintButton::accept, tr(L"Zmień"));
         else if (row && row->kind != drawer_page::Kind::slider && row->kind != drawer_page::Kind::achievement)
             add(HintButton::accept, row->kind == drawer_page::Kind::toggle ? tr(L"Przełącz") : row->kind == drawer_page::Kind::choice ? tr(L"Zmień") : row->kind == drawer_page::Kind::tools ? tr(L"Wybierz") : tr(L"Otwórz"));
         add(HintButton::back, tr(L"Wstecz"));
@@ -396,13 +400,18 @@ void Launcher::buttonHints(ViewContext& context) const {
     case ScreenMode::search:
     case ScreenMode::store:
     case ScreenMode::platform_games:
+        if (finderShown() && finder_.installed_focus) { add(HintButton::accept, tr(L"Przełącz")); add(HintButton::back, tr(L"Wstecz")); return; }
         play();
         if (searchBackFocused() || (libraryControls() && library_controls_.focus == library_ui::back_button)) return;
-        if (recentSearchFocused()) { add(HintButton::back, tr(L"Wstecz")); return; }
+        if (recentSearchFocused()) {
+            if (finderShown()) hints.push_back({HintButton::stick_left, tr(L"Zainstalowane"), L"F6"});
+            add(HintButton::back, tr(L"Wstecz")); return;
+        }
         if (finderShown() && !recentSearchesShown() && !finder_.rows.empty()) add(HintButton::shoulders, tr(L"Rodzaj"));
         else if (storeTabsShown() && storeTabCount() > 1) add(HintButton::shoulders, tr(L"Sklepy"));
         else if (mainTabsShown()) add(HintButton::shoulders, tr(L"Zakładki"));
         else if (libraryTabsShown() || catalogShown()) add(HintButton::shoulders, tr(L"Kategorie"));
+        if (finderShown()) hints.push_back({HintButton::stick_left, tr(L"Zainstalowane"), L"F6"});
         if (pad && !searching()) add(HintButton::search, tr(L"Szukaj"));
         else if (!pad && screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
         if (game && isGame(*game) && !finderItem() && !finderActions() && !catalogFocused() && !libraryBandFocused()) {

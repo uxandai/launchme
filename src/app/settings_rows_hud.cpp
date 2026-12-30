@@ -131,11 +131,15 @@ void Launcher::hudSettingsRows() {
         row.key = pin.id;
         row.checked = std::find(settings_.hud_pins.begin(), settings_.hud_pins.end(), pin.id) != settings_.hud_pins.end();
         add(std::move(row));
-#ifdef _WIN32
+#ifndef __APPLE__
         if (const std::string_view id = pin.id; id == "cpu" || id == "gpu") {
             const bool cpu = id == "cpu";
             Row load{Id::hud_load, Control::toggle, cpu ? tr(L"Użycie CPU (%)") : tr(L"Użycie GPU (%)"),
+#ifdef __linux__
+                     tr(L"MangoHud pokazuje temperaturę tylko z obciążeniem. Wyłączenie ukrywa oba odczyty."), {},
+#else
                      cpu ? tr(L"Obciążenie całego procesora, obok temperatury albo samo.") : tr(L"Obciążenie karty graficznej, obok temperatury albo samo."), {},
+#endif
                      cpu ? settings_.hud_cpu_load : settings_.hud_gpu_load};
             load.key = pin.id;
             add(std::move(load));

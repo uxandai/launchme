@@ -168,7 +168,7 @@ void Launcher::losslessWant(const Game& game, uint64_t delay_ms) {
     auto profile = state.profile.value_or(lossless_scaling::Profile{});
     if (idle(profile)) {
         wake(profile, state.version);
-        if (state.profile) { state.profile = profile; state.save_at = GetTickCount64() + 800; }
+        if (state.profile && profileAllows(profiles::Action::game_properties)) { state.profile = profile; state.save_at = GetTickCount64() + 800; }
     }
     if (state.scaled != state.key) state.session.stop();
     state.scaled = state.key;
@@ -392,7 +392,8 @@ void Launcher::losslessPanelRows(std::vector<drawer_page::Row>& rows, const std:
     if (on) if (const auto seen = state.session.seen(); state.session.on() && seen.from_width > 0 && seen.to_width > seen.from_width)
         line = std::to_wstring(seen.from_width) + L"×" + std::to_wstring(seen.from_height) + L" → " + std::to_wstring(seen.to_width) + L"×" + std::to_wstring(seen.to_height);
     add(Id::scaling, Kind::toggle, L"Lossless Scaling", std::move(line)).on = on;
-    losslessLoad(trackedGame(key)); // Also while it is off: chosen first, switched on after.
+    if (!on || !profileAllows(profiles::Action::game_properties)) return;
+    losslessLoad(trackedGame(key));
     if (!state.profile) return;
     using Option = custom_game_ui::Option::Kind; // Left and Right step through them; Left from the first leaves the page.
     auto& frames = add(Id::lossless_frames, Kind::action, tr(L"Generowanie klatek"), frameLabel(*state.profile));
@@ -422,7 +423,7 @@ void Launcher::losslessPanelRows(std::vector<drawer_page::Row>& rows, const std:
 bool Launcher::losslessPanelSet(drawer_page::Id id, int value) {
     using drawer_page::Id;
     if (id < Id::lossless_mode || id > Id::lossless_latency) return false;
-    if (!overlay_target_) return true;
+    if (!overlay_target_ || !profileAllows(profiles::Action::game_properties)) return true;
     losslessLoad(trackedGame(overlay_target_->key));
     if (!lossless_.profile) return true;
     auto now = *lossless_.profile;
@@ -442,6 +443,7 @@ bool Launcher::losslessPanelSet(drawer_page::Id id, int value) {
 }
 
 bool Launcher::losslessPanelStep(const drawer_page::Row& row, int by) {
+    if (!profileAllows(profiles::Action::game_properties)) return false;
     using drawer_page::Id;
     if (row.id == Id::lossless_more) {
         if (by) return false;

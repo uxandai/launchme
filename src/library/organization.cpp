@@ -6,6 +6,7 @@
 
 namespace {
 std::string scope(uint64_t account, const SteamCollection& c, const Game& game) {
+    if (c.personal_stars) return personal_stars_scope;
     return favoriteCollection(c) && game.source != GameSource::steam ? "favorites:local" : collectionKey(account, c);
 }
 bool inherited(const SteamCollection& c, const Game& game) {
@@ -101,7 +102,8 @@ std::vector<SteamShelf> managedShelves(uint64_t account, const std::vector<Steam
                 if (included) members.insert(game->second); else members.erase(game->second);
             }
         };
-        apply(collectionKey(account, c));
+        if (c.personal_stars) apply(personal_stars_scope);
+        else apply(collectionKey(account, c));
         if (favoriteCollection(c)) apply("favorites:local");
         for (const auto index : members) shelf.games.push_back(visible[index]);
         if (!shelf.games.empty()) result.push_back(std::move(shelf));

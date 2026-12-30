@@ -705,9 +705,25 @@ void Launcher::captureScreenshot(bool manual_button) {
 
     const auto game_info = shotGame(in_game ? snapshot.target->key : std::string{});
 
+    auto capture_fn = screenshots_.capture_fn;
     screen_capture::Request req;
 #ifdef _WIN32
     req.target_window = in_game ? snapshot.target->window : (manual_button ? hwnd_ : nullptr);
+#elif defined(__linux__)
+    if (in_game) {
+        req.processes.push_back(snapshot.target->process);
+        // The newest process may be a helper. Resolve the whole game's processes on the worker.
+        const auto& key = snapshot.target->key;
+        if (!capture_fn) capture_fn = [game = libraryGame(key), job = trackedJob(key), find = quick_resume_.find](screen_capture::Request request) {
+            const auto running = find(game);
+            request.processes.insert(request.processes.end(), running.begin(), running.end());
+            if (job) {
+                const auto session = launchJobProcesses(job);
+                request.processes.insert(request.processes.end(), session.begin(), session.end());
+            }
+            return screen_capture::capture(request);
+        };
+    }
 #endif
     req.crop_to_window = in_game;
 
@@ -715,7 +731,6 @@ void Launcher::captureScreenshot(bool manual_button) {
     screenshots_.ui.capturing = true;
     const auto folder = settings_.screenshots_folder;
     const bool use_jpeg = settings_.screenshots_jpeg;
-    const auto capture_fn = screenshots_.capture_fn;
     const uint64_t now_unix = unix_time::now();
     InvalidateRect(hwnd_, nullptr, FALSE);
 

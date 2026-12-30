@@ -16,6 +16,7 @@ struct HttpResponse {
     bool truncated = false;
     std::wstring object_time; // httpStore: X-Object-Meta-LocalLastModified.
     bool gzipped = false;     // httpStore: the body is still gzipped as the server stores it.
+    std::string set_cookie;   // httpLanService: Set-Cookie header (e.g. Apollo session cookie).
 };
 
 HttpResponse httpGet(const std::wstring& url, const std::wstring& headers, size_t max_bytes);
@@ -55,6 +56,9 @@ HttpResponse httpLocal(const std::wstring& url, const std::wstring& headers, con
 // A service the user configured (Ollama): HTTPS anywhere, plain HTTP only to this machine
 // or the home network (private IPv4, one-label names, .local/.lan/.home.arpa); slow like httpPostLong, and a 4xx answer keeps its short body.
 HttpResponse httpService(const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms);
+// A LAN/localhost streaming host (Sunshine, Apollo, Vibepollo): supports GET/POST/DELETE, captures Set-Cookie,
+// and accepts self-signed HTTPS strictly for loopback / lanHost(host) addresses.
+HttpResponse httpLanService(const wchar_t* method, const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms);
 // A private HTTPS API call (GET, or POST when `body` is given), slow like httpPostLong, whose 4xx
 // answers keep their short body (the JSON reason: ElevenLabs' invalid key, quota or plan).
 HttpResponse httpApi(const std::wstring& url, const std::wstring& headers, const std::string* body, size_t max_bytes, uint32_t timeout_ms);

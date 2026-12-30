@@ -230,8 +230,8 @@ inline int stepItem(const std::vector<MenuItem>& items, int from, int direction)
 // ---- Hit targets and the top bar's shortcuts ---------------------------------------------------
 
 enum class Target {
-    none, caption, minimize, maximize, close, search, search_clear, search_scope, tool, sidebar_row, sidebar_add, companion_card, start_card,
-    companion_bubble, card, card_play, card_check, popover_clear, popover_action, scrollbar, sort, filters, size_slider, pane_primary, pane_favorite, pane_versions,
+    none, caption, minimize, maximize, close, search, search_clear, search_scope, search_installed, tool, sidebar_row, sidebar_add, companion_card, start_card,
+    companion_bubble, card, card_play, card_check, popover_clear, popover_action, scrollbar, sort, installed_toggle, filters, size_slider, pane_primary, pane_stream, pane_favorite, pane_versions,
     pane_more, pane_quick, pane_chip, pane_plugin, pane_chip_add, pane_rating, pane_studio, bulk, menu_item, submenu_item, popover_row, popover_all,
     empty_primary, empty_secondary, grid, library_add, library_refresh, companion_more,
     sidebar_toggle, pane_resize, pane_close, pad_tip, pad_dismiss, view_mode, pane_achievements, pane_cloud, pane_backup, pane_auto_backup,
@@ -488,7 +488,7 @@ struct View {
     bool keyboard = false;    // Keys moved the focus: rings show (focus-visible).
     int zone = 1;             // 0 sidebar, 1 grid, 2 pane, 3 search.
     int pane_focus = -1;
-    bool pane_favorite = true, pane_versions = false; // Layout::favorite and Layout::versions (the star, Zmień wersję).
+    bool pane_favorite = true, pane_versions = false, pane_stream = false; // Layout::favorite, versions, stream.
     Pane pane;
     float pane_scroll = 0;
     bool maximized = false, active_window = true;
@@ -571,7 +571,9 @@ struct Layout {
     float pane_width = 0; // Dragged by its left edge; 0: a quarter of the window.
     bool favorite = true; // The pane's star beside Graj (none while Ulubione is switched off).
     bool versions = false; // Zmień wersję beside Graj: the selected game has copies in other stores or consoles.
+    bool stream = false;   // Combined Moonlight streaming segment joined to Graj / Instaluj.
     static constexpr int pane_versions_focus = 10; // desktop_pane_focus_ of Zmień wersję (0 Graj, 1 star, 2 "…", 3+ quick).
+    static constexpr int pane_stream_focus = 11;   // desktop_pane_focus_ of the Moonlight segment.
     float cell_aspect = 1.5f; // A cell's height over its width: 1.5 posters, 1 squares, 430/920 landscape (the capsules' own).
     bool pane_open = true; // No game selected (or its ✕ pressed): no pane, the grid takes its room.
     bool list = false;     // Widok → Lista: one game per row (a small cover, its name and columns).
@@ -633,23 +635,31 @@ struct Layout {
     }
     float searchTextLeft(size_t letters) const { return letters ? searchScope(letters).right + 7 : search().left + 36; }
     Rect searchClear() const { const auto s = search(); return {s.right - 32, s.top + 4, s.right - 4, s.bottom - 4}; }
+    Rect searchInstalled(bool has_query) const {
+        const auto s = search();
+        const float right = has_query ? s.right - 34 : s.right - 4;
+        return {right - 28, s.top + 4, right, s.bottom - 4};
+    }
 
     // The section's heading with its controls; narrow, they move to a second line.
     float mainWidth() const { return gridEdge() - sidebarRight(); }
-    bool compactHeader() const { return mainWidth() < 820; }
+    bool compactHeader() const { return mainWidth() < 920; }
     float filterBarTop() const { return title_h + (compactHeader() ? 106.0f : 68.0f); }
     float headerHeight() const { return (compactHeader() ? 112.0f : 76.0f) + (filter_bar ? 34.0f : 0.0f); }
     float headerTitleY() const { return title_h + 38; }
     float controlsY() const { return compactHeader() ? title_h + 82 : headerTitleY(); }
     // The poster size (none in the list: its rows have one height).
     float sliderWidth() const { return mainWidth() < 580 ? 78.0f : 104.0f; }
-    float filtersWidth() const { return mainWidth() < 580 ? 118.0f : 136.0f; }
-    float sortWidth() const { return mainWidth() < 580 ? 150.0f : 176.0f; }
+    float filtersWidth() const { return mainWidth() < 580 ? 108.0f : 124.0f; }
+    bool installedLabel() const { return mainWidth() >= 680; }
+    float installedToggleWidth() const { return installedLabel() ? 128.0f : 36.0f; }
+    float sortWidth() const { return mainWidth() < 580 ? 150.0f : 168.0f; }
     Rect sizeSlider() const { const float r = main().right - grid_pad, y = controlsY(); return list ? Rect{r + 14, y - 14, r + 14, y + 14} : Rect{r - sliderWidth(), y - 14, r, y + 14}; }
     Rect installedChip() const { const auto s = sizeSlider(); const float gap = mainWidth() < 580 ? 12.0f : 18.0f; return {s.left - gap - filtersWidth(), s.top - 2, s.left - gap, s.bottom + 2}; }
-    Rect sortButton() const { const auto c = installedChip(); return {c.left - 8 - sortWidth(), c.top, c.left - 8, c.bottom}; }
+    Rect installedToggle() const { const auto f = installedChip(); return {f.left - 8 - installedToggleWidth(), f.top, f.left - 8, f.bottom}; }
+    Rect sortButton() const { const auto c = installedToggle(); return {c.left - 8 - sortWidth(), c.top, c.left - 8, c.bottom}; }
     // The cells' shape: a glyph and its chevron; with room, "Widok: Plakaty" between them.
-    bool viewLabel() const { return !compactHeader() && mainWidth() >= 980; }
+    bool viewLabel() const { return !compactHeader() && mainWidth() >= 1100; }
     Rect viewButton() const { const auto s = sortButton(); return {s.left - 8 - (viewLabel() ? 156.0f : 52.0f), s.top, s.left - 8, s.bottom}; }
     float titleRight() const { return compactHeader() ? main().right - grid_pad : viewButton().left - 16; }
 
@@ -809,16 +819,22 @@ struct Layout {
     float paneTop(float scroll) const { return title_h - scroll; }
     Rect banner(float scroll) const { const float t = paneTop(scroll); return {paneLeft(), t, paneRight(), t + bannerHeight()}; }
     float paneY(float offset, float scroll) const { return paneTop(scroll) + bannerHeight() + offset; }
-    // Graj at most 320 wide (a dragged-wide pane stretched it over 600), with version/star/"…" beside it.
+    // Graj at most 320 wide (a dragged-wide pane stretched it over 600), with optional joined Moonlight segment and version/star/"…" beside it.
     Rect panePrimary(float scroll) const {
         const float y = paneY(74, scroll), left = paneLeft() + 20;
         const int aux = (versions ? 1 : 0) + (favorite ? 1 : 0) + 1;
-        return {left, y, left + std::min(320.0f, paneRight() - 20 - aux * 48 - left), y + 42};
+        const float total = std::min(320.0f, paneRight() - 20 - aux * 48 - left);
+        const float w = stream ? std::max(96.0f, total - 44.0f) : total;
+        return {left, y, left + w, y + 42};
     }
-    Rect paneVersions(float scroll) const { const auto p = panePrimary(scroll); return {p.right + 6, p.top, p.right + 48, p.bottom}; }
-    Rect paneFavorite(float scroll) const { const auto p = versions ? paneVersions(scroll) : panePrimary(scroll); return {p.right + 6, p.top, p.right + 48, p.bottom}; }
+    Rect paneStream(float scroll) const {
+        const auto p = panePrimary(scroll);
+        return stream ? Rect{p.right, p.top, p.right + 44.0f, p.bottom} : p;
+    }
+    Rect paneVersions(float scroll) const { const auto p = stream ? paneStream(scroll) : panePrimary(scroll); return {p.right + 6, p.top, p.right + 48, p.bottom}; }
+    Rect paneFavorite(float scroll) const { const auto p = versions ? paneVersions(scroll) : (stream ? paneStream(scroll) : panePrimary(scroll)); return {p.right + 6, p.top, p.right + 48, p.bottom}; }
     Rect paneMore(float scroll) const {
-        const auto f = favorite ? paneFavorite(scroll) : versions ? paneVersions(scroll) : panePrimary(scroll);
+        const auto f = favorite ? paneFavorite(scroll) : versions ? paneVersions(scroll) : (stream ? paneStream(scroll) : panePrimary(scroll));
         return {f.right + 6, f.top, f.right + 48, f.bottom};
     }
     Rect paneStats(float scroll) const { const float y = paneY(132, scroll); return {paneLeft() + 20, y, paneRight() - 20, y + 66}; }

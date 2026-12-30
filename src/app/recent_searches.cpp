@@ -59,13 +59,15 @@ bool Launcher::recentSearchMove(int amount) {
     if (!recentSearchesShown()) return false;
     clear_history_confirm_ = false;
     const int count = static_cast<int>(recent_searches_.size()) + 1;
-    if (grid_back_focus_) {
-        if (amount > 0) { grid_back_focus_ = false; recent_search_focus_ = 0; audio_.navigate(); }
+    if (grid_back_focus_ || finder_.installed_focus) {
+        if (amount > 0) { grid_back_focus_ = false; finder_.installed_focus = false; recent_search_focus_ = 0; audio_.navigate(); }
         else navigationBoundary();
     } else {
         const int next = recent_search_focus_ + amount;
-        if (next < 0) { grid_back_focus_ = true; recent_search_focus_ = -1; audio_.navigate(); }
-        else if (next >= count) navigationBoundary();
+        if (next < 0) {
+            if (finderShown()) finder_.installed_focus = true; else grid_back_focus_ = true;
+            recent_search_focus_ = -1; audio_.navigate();
+        } else if (next >= count) navigationBoundary();
         else { recent_search_focus_ = next; audio_.navigate(); }
     }
     InvalidateRect(hwnd_, nullptr, FALSE);

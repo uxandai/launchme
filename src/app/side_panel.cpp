@@ -289,7 +289,7 @@ bool Launcher::panelMove(int horizontal, int vertical) {
         if (row->kind == Kind::player && row->chosen + horizontal >= 0 && row->chosen + horizontal < row->maximum) return false;
         if (row->kind == Kind::pad && row->chosen + horizontal >= 0 && row->chosen + horizontal < static_cast<int>(row->actions.size())) return false;
         if (row->kind == Kind::choice && ((horizontal > 0) || row->chosen > 0)) return false;
-        if ((row->id == Id::lossless_frames || row->id == Id::lossless_type || row->id == Id::lossless_sync) && (horizontal > 0 || row->chosen > 0)) return false;
+        if (((row->id >= Id::fan && row->id <= Id::gpu_back) || row->id == Id::lossless_frames || row->id == Id::lossless_type || row->id == Id::lossless_sync) && (horizontal > 0 || row->chosen > 0)) return false;
         if (row->kind == Kind::slider) return false;
         if (row->kind == Kind::tools && row->chosen + horizontal >= 0 && row->chosen + horizontal < static_cast<int>(row->actions.size())) return false;
         if (row->kind == Kind::pictures && row->chosen + horizontal >= 0 && row->chosen + horizontal < static_cast<int>(row->images.size())) return false;
@@ -690,6 +690,7 @@ bool Launcher::panelAdjust(const Row& row, int by) {
         return true;
     }
     if (row.id == Id::fps) { panelHudLevel(row.chosen + by); return true; }
+    if (coolingStep(row, by)) return true;
     return losslessPanelStep(row, by);
 }
 void Launcher::panelHudLevel(int level) {
@@ -718,6 +719,7 @@ void Launcher::panelLimitSet(int fps) {
 }
 
 bool Launcher::panelPageAccept(const Row& row) {
+    if (coolingStep(row, 0)) return true;
     if (row.id == Id::tools) { // One of its buttons, as a row of its own would do it.
         if (row.chosen < 0 || row.chosen >= static_cast<int>(row.actions.size())) return true;
         Row one; one.id = row.actions[static_cast<size_t>(row.chosen)];

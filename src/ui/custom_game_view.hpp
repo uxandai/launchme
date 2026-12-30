@@ -215,13 +215,14 @@ inline constexpr float desktop_page = 486; // The desktop window's pages with a 
 // lossless_get: that it is not installed, and its page in the store;
 // lossless_frames, lossless_scaling, lossless_auto: what that program does with the game (its own settings).
 struct Option {
-    enum class Kind { display_platform, emulator, steam_account, epic_account, fps_limit, gpu_profile, gpu_profile_after, aurelia, launch, log, hdr, lossless, lossless_get, lossless_frames, lossless_scaling, lossless_auto, aurelia_log, dualsense, folder, game_file, rom_file, detected_file } kind = Kind::log;
+    enum class Kind { display_platform, emulator, steam_account, epic_account, fps_limit, gpu_profile, gpu_profile_after, aurelia, launch, plugin_companion, log, hdr, lossless, lossless_get, lossless_frames, lossless_scaling, lossless_auto, aurelia_log, dualsense, folder, game_file, rom_file, detected_file } kind = Kind::log;
     std::wstring label;
     std::wstring value; // A choice's current value or a read-only absolute path.
     bool on = false;    // A switch's state.
     bool more = false;  // "…" at the row's end.
     std::wstring blocked;    // fps_limit: why it cannot work for this game here (greyed); empty: it can.
     int limit = -1, own = 0; // fps_limit: the cap (-1 like the global one, 0 none), the own value its last circle keeps (0: none yet).
+    std::string plugin_id;   // plugin_companion: owning plugin ID (SDK 6).
     bool location() const { return kind == Kind::folder || kind == Kind::game_file || kind == Kind::rom_file || kind == Kind::detected_file; }
     bool choice() const { return kind == Kind::display_platform || kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::epic_account || kind == Kind::gpu_profile ||
                                  kind == Kind::gpu_profile_after || kind == Kind::lossless_frames || kind == Kind::lossless_scaling; }

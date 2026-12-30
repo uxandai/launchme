@@ -141,6 +141,16 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const wchar_t g = !pane.installed && !pane.running && !pane.frozen ? glyph::download : pane.frozen ? glyph::play : pane.running ? glyph::open : glyph::play;
         desktopButton(primary, 2, primary_hover, pressed, pane.primary_enabled, g, pane.primary);
     }
+    const auto stream_btn = layout.paneStream(s);
+    if (layout.stream) {
+        const float sh = smoothHover(0xD209, view.hover.target == Target::pane_stream);
+        const bool sp = view.pressed.target == Target::pane_stream;
+        const auto stream_accent = uiAccent();
+        desktopButton(stream_btn, 2, sh, sp, true, 0, {});
+        desktopBrand("app:moonlight", (stream_btn.left + stream_btn.right) * 0.5f, (stream_btn.top + stream_btn.bottom) * 0.5f, 18.0f, inkOn(stream_accent));
+        // Crisp seam separating primary from Moonlight segment.
+        line(primary.right, primary.top + 8, primary.right, primary.bottom - 8, darkInkOnColor(stream_accent) ? gray(0, 0.22f) : gray(1, 0.28f), 1.0f);
+    }
     const auto versions = layout.paneVersions(s);
     if (layout.versions) // Zmień wersję: the copies of this game (stores, consoles).
         desktopButton(versions, 1, smoothHover(0xD202, view.hover.target == Target::pane_versions), view.pressed.target == Target::pane_versions, true, glyph::swap, {});
@@ -159,6 +169,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         else if (view.pane_focus == 1) desktopFocusRing(favorite, 8);
         else if (view.pane_focus == 2) desktopFocusRing(more, 8);
         else if (view.pane_focus == Layout::pane_versions_focus && layout.versions) desktopFocusRing(versions, 8);
+        else if (view.pane_focus == Layout::pane_stream_focus && layout.stream) desktopFocusRing(stream_btn, 8);
     }
     // Numbers.
     const auto stats = layout.paneStats(s);
@@ -362,13 +373,17 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         }
         y += section_gap - 12;
     }
-    fold(trKey(L"Opis"), 0, pane.description_folded);
     const auto& details = pane.details;
-    if (!pane.description_folded) {
-        if (!details.description.empty()) y += paragraph(details.description, left, y - 4, width, desktop_font_.Get(), gray(0.80f), 60);
-        else if (pane.details_loading) { drawSkeleton(D2D1::RectF(left, y - 4, left + width, y + 62), 3, 22); y += 62; }
-        else { textLine(tr(L"Opis gry nie jest dostępny."), left, y + 5, width, desktop_font_.Get(), palette::muted()); y += 20; }
-        y += section_gap;
+    if (context_->save_resume && !context_->save_resume->empty()) {
+        y += drawDesktopSaveResume(*context_->save_resume, left, y - 4, width, true) + section_gap;
+    } else {
+        fold(trKey(L"Opis"), 0, pane.description_folded);
+        if (!pane.description_folded) {
+            if (!details.description.empty()) y += paragraph(details.description, left, y - 4, width, desktop_font_.Get(), gray(0.80f), 60);
+            else if (pane.details_loading) { drawSkeleton(D2D1::RectF(left, y - 4, left + width, y + 62), 3, 22); y += 62; }
+            else { textLine(tr(L"Opis gry nie jest dostępny."), left, y + 5, width, desktop_font_.Get(), palette::muted()); y += 20; }
+            y += section_gap;
+        }
     }
     std::vector<std::pair<const wchar_t*, const std::wstring*>> facts;
     const auto released = render_detail::releaseText(details.release_date);

@@ -36,7 +36,7 @@ cp "$SRC/LICENSE" "$APPDIR/usr/bin/LICENSE.txt"
 mkdir -p "$APPDIR/usr/bin/plugin-packages/licenses"
 cp "$BUILD/plugin-packages/licenses/"{vds,opus}.txt "$APPDIR/usr/bin/plugin-packages/licenses/"
 cp "$BUILD/dualsense-setup.sh" "$APPDIR/usr/bin/"
-for plugin in howlongtobeat achievements; do
+for plugin in howlongtobeat achievements translator; do
   cp "$BUILD/plugin-packages/launchme.$plugin.zip" "$APPDIR/usr/bin/plugin-packages/"
 done
 if [ -d "$BUILD/licenses" ]; then cp -r "$BUILD/licenses" "$APPDIR/usr/bin/licenses"; fi

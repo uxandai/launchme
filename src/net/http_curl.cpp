@@ -266,7 +266,7 @@ std::wstring http_detail::combineUrl(const std::wstring& base, const std::wstrin
 
 HttpResponse http_detail::request(const std::wstring& url, const std::wstring& headers, size_t max_bytes, bool private_request, const std::string* body,
                                   uint32_t cap_ms, const std::function<bool(uint32_t status, const uint8_t*, size_t)>& sink,
-                                  int receive_ms, int plain, bool live, bool refusals, bool page, const wchar_t* method) {
+                                  int receive_ms, int plain, bool live, bool refusals, bool page, const wchar_t* method, bool local_self_signed) {
     const auto deadline = std::min(workerDeadline(), now() + cap_ms);
     const auto remaining = [&]() -> int { const auto current = now(); return httpCancelled() || current >= deadline ? 0 : static_cast<int>(deadline - current); };
     if (!remaining()) return {};
@@ -322,7 +322,11 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, insecure ? "http,https" : "https");
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, ""); // gzip/deflate/br, as the server offers
     if (resolve) curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve.get());
-    if (local) curl_easy_setopt(curl, CURLOPT_NOPROXY, "*"); // Never through a proxy.
+    if (local || (local_self_signed && (loopback || lanHost(host)))) curl_easy_setopt(curl, CURLOPT_NOPROXY, "*"); // Never through a proxy.
+    if (local_self_signed && parts->scheme == L"https" && (loopback || lanHost(host))) {
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    }
     // Credential-bearing requests never follow redirects, even to the same host.
     if (!private_request && headers.find(L"Authorization:") == std::wstring::npos) {
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
@@ -374,6 +378,7 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
         if (transfer.status == 429 || transfer.status == 503)
             if (const auto retry = transfer.header("retry-after")) response.retry_after_seconds = retryAfter(*retry);
         if (method) response.object_time = wide(transfer.header("x-object-meta-locallastmodified").value_or(""));
+        if (local_self_signed) response.set_cookie = transfer.header("set-cookie").value_or("");
         transfer.refusal = refusals && transfer.status >= 400 && transfer.status < 500;
         if (transfer.refusal) transfer.max_bytes = std::min<size_t>(transfer.max_bytes, 64 * 1024);
         transfer.body_wanted = transfer.status == 200 || (sink && transfer.status == 206) || transfer.refusal;

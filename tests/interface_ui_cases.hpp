@@ -200,6 +200,40 @@ int LauncherUiTest::interfacePack(HWND window) {
     if (app.finder_.covers != 1 || !capture(L"search-covers-typo.png")) return 29036;
     app.back();
     app.settings_.search_look = AppSettings::SearchLook::list; app.settings_.search_art = AppSettings::SearchArt::square;
+    // Quick 1-click "Zainstalowane" toggle in TV Szukaj (mouse and pad/keyboard).
+    {
+        Game uninstalled;
+        uninstalled.app_id = 29200; uninstalled.name = L"Niezainstalowana Epicka"; uninstalled.installed = false;
+        app.installed_library_.push_back(uninstalled);
+        app.settings_.show_uninstalled = true;
+        app.buildShelves();
+        app.openSearch(); type(L"epicka"); settle();
+        if (app.cards_.size() != 1) return 29201;
+        if (!capture(L"search-installed-toggle-off.png")) return 29206;
+        const auto layout = app.finderLayout();
+        const auto toggle = layout.installedToggle();
+        const float scale = app.renderer_.viewport().scale;
+        app.mouse_transition_until_ = 0;
+        app.click((toggle.left + toggle.right) * 0.5f * scale, (toggle.top + toggle.bottom) * 0.5f * scale, false);
+        settle();
+        if (app.settings_.show_uninstalled || !app.cards_.empty()) return 29202;
+        if (!capture(L"search-installed-toggle-on.png")) return 29203;
+        // Up from empty results lands straight on the toggle; Accept brings all games back.
+        app.changeCategory(-1);
+        if (!app.finder_.installed_focus || app.grid_back_focus_) return 29204;
+        if (!capture(L"search-installed-toggle-focus.png")) return 29207;
+        app.launch();
+        settle();
+        if (!app.settings_.show_uninstalled || app.cards_.size() != 1) return 29205;
+        // F6 toggles installed-only directly from anywhere in Szukaj.
+        app.focusLibraryControls(); settle();
+        if (app.settings_.show_uninstalled || !app.cards_.empty()) return 29208;
+        app.focusLibraryControls(); settle();
+        if (!app.settings_.show_uninstalled || app.cards_.size() != 1) return 29209;
+        app.installed_library_.pop_back();
+        app.buildShelves();
+        app.back();
+    }
 
     // ---- Szczegóły w oknie --------------------------------------------------------------------------------
     app.showCategory(0); settle();

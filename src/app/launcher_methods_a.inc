@@ -825,6 +825,33 @@ private:
     std::wstring biosStatusSummary(std::wstring_view system) const;
     void sunshineSyncLauncherShortcut(bool add);
     void sunshineSyncGameShortcut(const Game& game, bool add);
+    void sunshineTestConnection();
+    void sunshinePairClientPin(const std::string& pin);
+    moonlight::StreamSettings moonlightDefaults() const;
+    moonlight::StreamSettings moonlightForGame(const Game& game) const;
+    std::wstring moonlightEffectiveHost() const;
+    moonlight::ClientInfo moonlightDetectClient() const;
+    bool moonlightButtonOffered(const Game& game) const;
+    int streamDetailAction() const;
+    void moonlightSettingsRows(std::vector<settings_ui::Row>& out);
+    bool moonlightSettingChoose(const settings_ui::Row& row);
+    bool moonlightSettingToggle(const settings_ui::Row& row);
+    void streamDialogRebuildRows();
+    void streamDialogStepSetting(int row_index, int step);
+    void streamDialogAccept();
+    void launchMoonlightStream();
+    void streamDialogKey(WPARAM key, bool repeated);
+    void streamDialogPad(int dx, int dy, bool accept, bool cancel);
+    void streamDialogClick(float x, float y);
+    void streamDialogHover(float x, float y);
+    // SDK 6 game companion / screen translator host bridge (src/app/translator_overlay.cpp).
+    bool pluginCompanionEnabled(const std::string& game_key, const std::string& plugin_id) const;
+    void setPluginCompanionEnabled(const std::string& game_key, const std::string& plugin_id, bool enabled);
+    void clearTranslationOverlay();
+    void applyTranslationOverlay(const std::vector<translator_overlay::Box>& boxes, const std::wstring& status, const RECT* game_rect = nullptr);
+    void handlePluginTranslateResult(const plugins::Result& message);
+    void triggerScreenTranslation(const std::string& plugin_id, const Game& game, const std::string& mode = "screenshot");
+    void tickScreenTranslator();
     void syncItchLibrary();
     void loadCachedItchLibrary();
     // Its installations, in the shared install dialog (src/app/itch.cpp).

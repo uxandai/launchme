@@ -4,9 +4,9 @@
 #include "d2d1.h"
 #include <cstdint>
 
-#ifdef __APPLE__
 // The frame drawn so far through the CRT shader (crt_filter::Constants, 16 floats); the last call of a frame.
 bool LaunchmeScreenFilter(ID2D1RenderTarget* target, const float* constants);
+#ifdef __APPLE__
 // A game's box in 3D (src/ui/box3d_model.hpp) into `into`, a bitmap of box3d::frame(pose) pixels; `faces`: front, back and
 // spine, `version` changes when they do. False: no GPU.
 namespace box3d { struct Pose; }

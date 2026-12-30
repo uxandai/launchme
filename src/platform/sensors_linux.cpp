@@ -1,6 +1,7 @@
 // Linux side of sensors.hpp: hwmon (Documentation/hwmon/sysfs-interface.rst) and, for NVIDIA's
 // own driver, which has no hwmon device, NVML. sensors.cpp has the shared conversions.
 #include "sensors.hpp"
+#include "memory_linux.hpp"
 
 #include <dlfcn.h>
 
@@ -135,6 +136,9 @@ using NvmlCount = int (*)(unsigned*);
 using NvmlHandle = int (*)(unsigned, NvmlDevice*);
 using NvmlTemperature = int (*)(NvmlDevice, int, unsigned*);
 struct NvmlMemoryInfo { unsigned long long total, free, used; };
+// nvmlProcessInfo_v2_t is the ABI used by both the v2 and v3 graphics queries.
+struct NvmlProcess { unsigned pid; unsigned long long bytes; unsigned gpu_instance, compute_instance; };
+using NvmlGraphics = int (*)(NvmlDevice, unsigned*, NvmlProcess*);
 using NvmlMemory = int (*)(NvmlDevice, NvmlMemoryInfo*);
 constexpr int nvml_success = 0, nvml_temperature_gpu = 0;
 
@@ -151,21 +155,23 @@ bool nvidiaAwake() {
 }
 } // namespace
 
-struct Reader::State {
+namespace {
+struct Nvidia {
     void* nvml = nullptr;
     bool nvml_tried = false, nvml_ready = false;
     NvmlCount count = nullptr;
     NvmlHandle handle = nullptr;
     NvmlTemperature temperature = nullptr;
     NvmlMemory memory = nullptr;
+    NvmlGraphics graphics = nullptr;
     std::optional<std::pair<int, int>> nvidia_vram; // The last nvidia() poll's card with the most memory.
 
-    ~State() {
+    ~Nvidia() {
         if (nvml_ready) if (const auto shutdown = reinterpret_cast<NvmlShutdown>(dlsym(nvml, "nvmlShutdown"))) shutdown();
         if (nvml) dlclose(nvml);
     }
 
-    std::optional<int> nvidia() {
+    std::optional<int> nvidia(linux_memory::Processes* processes = nullptr) {
         if (!nvml_tried) {
             std::error_code error;
             if (!std::filesystem::exists("/proc/driver/nvidia/version", error) || !nvidiaAwake()) return std::nullopt;
@@ -176,7 +182,9 @@ struct Reader::State {
             handle = reinterpret_cast<NvmlHandle>(dlsym(nvml, "nvmlDeviceGetHandleByIndex_v2"));
             temperature = reinterpret_cast<NvmlTemperature>(dlsym(nvml, "nvmlDeviceGetTemperature"));
             memory = reinterpret_cast<NvmlMemory>(dlsym(nvml, "nvmlDeviceGetMemoryInfo"));
-            nvml_ready = init && count && handle && temperature && init() == nvml_success;
+            graphics = reinterpret_cast<NvmlGraphics>(dlsym(nvml, "nvmlDeviceGetGraphicsRunningProcesses_v3"));
+            if (!graphics) graphics = reinterpret_cast<NvmlGraphics>(dlsym(nvml, "nvmlDeviceGetGraphicsRunningProcesses_v2"));
+            nvml_ready = init && count && handle && init() == nvml_success;
         }
         nvidia_vram.reset();
         if (!nvml_ready || !nvidiaAwake()) return std::nullopt;
@@ -187,7 +195,22 @@ struct Reader::State {
             NvmlDevice device = nullptr;
             unsigned celsius = 0;
             if (handle(index, &device) != nvml_success) continue;
-            if (temperature(device, nvml_temperature_gpu, &celsius) == nvml_success) readings.push_back(celsiusFromMilli(int64_t{celsius} * 1000));
+            if (processes) {
+                if (!graphics) continue;
+                constexpr int insufficient_size = 7;
+                unsigned n = 32;
+                std::vector<NvmlProcess> list(n);
+                int rc = graphics(device, &n, list.data());
+                if (rc == insufficient_size && n <= 4096) {
+                    list.resize(n);
+                    rc = graphics(device, &n, list.data());
+                }
+                if (rc == nvml_success && n <= list.size())
+                    for (unsigned i = 0; i < n; ++i)
+                        if (list[i].bytes != UINT64_MAX) (*processes)[list[i].pid] += list[i].bytes;
+                continue;
+            }
+            if (temperature && temperature(device, nvml_temperature_gpu, &celsius) == nvml_success) readings.push_back(celsiusFromMilli(int64_t{celsius} * 1000));
             NvmlMemoryInfo info{};
             if (memory && memory(device, &info) == nvml_success && info.total && info.used <= info.total) {
                 const std::pair reading{static_cast<int>(info.used / (1024 * 1024)), static_cast<int>(info.total / (1024 * 1024))};
@@ -198,6 +221,16 @@ struct Reader::State {
     }
 };
 
+std::optional<std::pair<int, int>> cardMemory(const Nvidia& driver, bool warn) {
+    auto vram = drmVram("/sys/class/drm");
+    // APU firmware (including the Deck's) often reserves only 1–4 GiB. GTT is not dedicated VRAM.
+    if (warn && vram && vram->second <= 4096) vram.reset();
+    if (driver.nvidia_vram && (!vram || driver.nvidia_vram->second > vram->second)) vram = driver.nvidia_vram;
+    return vram;
+}
+} // namespace
+
+struct Reader::State : Nvidia {};
 Reader::Reader() : state_(std::make_unique<State>()) {}
 Reader::~Reader() = default;
 
@@ -211,10 +244,21 @@ Reading Reader::read(bool) { // The loads stay empty: MangoHud reads its own for
     const std::string text((std::istreambuf_iterator<char>(meminfo)), std::istreambuf_iterator<char>());
     if (const auto ram = meminfoUsage(text)) { reading.ram_used = ram->first; reading.ram_total = ram->second; }
     // The card with the most memory of its own: amdgpu's counters, else NVIDIA's (read with the temperature).
-    auto vram = drmVram("/sys/class/drm");
-    if (state_->nvidia_vram && (!vram || state_->nvidia_vram->second > vram->second)) vram = state_->nvidia_vram;
-    if (vram) { reading.vram_used = vram->first; reading.vram_total = vram->second; }
+    if (const auto vram = cardMemory(*state_, false)) { reading.vram_used = vram->first; reading.vram_total = vram->second; }
     return reading;
 }
 
 } // namespace sensors
+
+linux_memory::Processes linux_memory::nvidiaProcesses() {
+    Processes processes;
+    sensors::Nvidia driver;
+    driver.nvidia(&processes);
+    return processes;
+}
+
+std::optional<std::pair<int, int>> linux_memory::warningCard() {
+    sensors::Nvidia driver;
+    driver.nvidia();
+    return sensors::cardMemory(driver, true);
+}

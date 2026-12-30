@@ -135,6 +135,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/storage.cpp
     src/library/game_serials.cpp
     src/library/save_snapshots.cpp
+    src/library/save_resume.cpp
     src/library/emulator_saves.cpp
     src/library/view_options.cpp
     src/library/smart_filter.cpp
@@ -181,8 +182,11 @@ set(LAUNCHME_CORE_SOURCES
     src/net/steam_upcoming.cpp
     src/net/web_search.cpp
     src/platform/hashing.cpp
+    src/platform/moonlight.cpp
+    src/platform/screen_ocr_linux.cpp
     src/platform/library_state.cpp
     src/platform/launch_scripts.cpp
+    src/platform/cooling.cpp
     src/platform/gpu_profiles.cpp
     src/platform/fullscreen_compat.cpp
     src/platform/lossless_scaling.cpp
@@ -318,6 +322,8 @@ set(LAUNCHME_LINUX_FILES_SOURCES
     src/net/phone_access.cpp
     src/net/phone_live.cpp
     src/net/remote_server.cpp
+    src/net/lan_transfer_crypto.cpp
+    src/net/lan_transfer.cpp
     src/net/second_screen.cpp
     src/net/web_socket.cpp
     src/platform/file_listing.cpp
@@ -495,6 +501,7 @@ if(BUILD_TESTING)
     launchme_executable(limit_tunnel_tests TEST download_speed_limit SOURCES tests/limit_tunnel_tests.cpp)
     launchme_executable(cloud_saves_tests TEST store_cloud_saves SOURCES tests/cloud_saves_tests.cpp)
     launchme_executable(save_snapshots_tests TEST save_snapshots SOURCES tests/save_snapshots_tests.cpp)
+    launchme_executable(save_resume_tests TEST save_resume_readers SOURCES tests/save_resume_tests.cpp)
     launchme_executable(plugin_catalogue_tests TEST plugin_catalogue_requests_and_mods SOURCES tests/plugin_catalogue_tests.cpp)
     launchme_executable(description_translation_tests TEST description_translation SOURCES tests/description_translation_tests.cpp)
     launchme_executable(ludusavi_tests TEST ludusavi_save_backups SOURCES tests/ludusavi_tests.cpp src/library/ludusavi.cpp src/platform/helper_process.cpp)
@@ -565,6 +572,8 @@ if(BUILD_TESTING)
     launchme_executable(linux_sandbox_tests TEST linux_sandbox_bwrap_args SOURCES tests/linux_sandbox_tests.cpp)
     launchme_executable(xbox_runtime_tests TEST xbox_nexus_runtime_provisioning SOURCES tests/xbox_runtime_tests.cpp)
     launchme_executable(sunshine_tests TEST sunshine_apollo_sync_and_auth SOURCES tests/sunshine_tests.cpp)
+    launchme_executable(moonlight_tests TEST moonlight_client_cli_and_wol SOURCES tests/moonlight_tests.cpp)
+    launchme_executable(translator_tests TEST screen_translator_plugin_and_sdk6 SOURCES tests/translator_tests.cpp plugins/translator/translator.cpp plugins/translator/service.cpp)
     launchme_executable(itch_tests TEST itch_store_api_and_uploads SOURCES tests/itch_tests.cpp)
     launchme_executable(bulk_covers_tests TEST bulk_covers_missing_only_and_limits SOURCES tests/bulk_covers_tests.cpp)
     # GCC's -Wdangling-pointer misreads braced lists passed by value in these tests' conditions.
@@ -576,6 +585,7 @@ if(BUILD_TESTING)
     launchme_executable(phone_live_tests TEST phone_live_pages SOURCES tests/phone_live_tests.cpp)
     launchme_executable(phone_access_tests TEST phone_pairing_and_keys SOURCES tests/phone_access_tests.cpp)
     launchme_executable(remote_server_tests TEST remote_server_parsing_and_loopback SOURCES tests/remote_server_tests.cpp)
+    launchme_executable(lan_transfer_tests TEST lan_profile_transfer_crypto_and_loopback SOURCES tests/lan_transfer_tests.cpp)
     launchme_executable(second_screen_tests TEST second_screen_frames_and_touches SOURCES tests/second_screen_tests.cpp)
     launchme_executable(file_listing_tests TEST file_browser_listing_and_drives SOURCES tests/file_listing_tests.cpp)
     launchme_executable(change_watch_tests TEST folder_change_notifications SOURCES tests/change_watch_tests.cpp)
@@ -621,6 +631,24 @@ if(BUILD_TESTING)
     launchme_executable(sensors_tests TEST dashboard_temperature_sensors SOURCES tests/sensors_tests.cpp src/platform/sensors.cpp)
     if(NOT APPLE)
         launchme_executable(system_services_linux_tests TEST linux_system_services SOURCES tests/system_services_linux_tests.cpp)
+        launchme_executable(image_codec_linux_tests TEST linux_extra_image_formats SOURCES tests/image_codec_linux_tests.cpp)
+        find_program(LAUNCHME_XVFB_RUN xvfb-run)
+        find_program(LAUNCHME_DBUS_SESSION dbus-run-session)
+        if(LAUNCHME_DBUS_SESSION)
+            launchme_executable(wayland_screenshot_tests SOURCES tests/wayland_screenshot_tests.cpp
+                src/platform/screen_capture_linux.cpp LIBS PkgConfig::LIBSYSTEMD)
+            add_test(NAME linux_wayland_screenshot COMMAND "${LAUNCHME_DBUS_SESSION}" -- "$<TARGET_FILE:wayland_screenshot_tests>")
+            set_tests_properties(linux_wayland_screenshot PROPERTIES TIMEOUT 30)
+        endif()
+        find_library(LAUNCHME_TEST_X11 X11)
+        if(LAUNCHME_XVFB_RUN AND LAUNCHME_TEST_X11)
+            launchme_executable(window_capture_linux_tests SOURCES tests/window_capture_linux_tests.cpp
+                src/platform/screen_capture_linux.cpp LIBS "${LAUNCHME_TEST_X11}" PkgConfig::LIBSYSTEMD)
+            add_test(NAME linux_game_window_capture COMMAND "${LAUNCHME_XVFB_RUN}" -a -s "-screen 0 800x600x24"
+                "${CMAKE_COMMAND}" -E env --unset=WAYLAND_DISPLAY XDG_SESSION_TYPE=x11
+                "$<TARGET_FILE:window_capture_linux_tests>")
+            set_tests_properties(linux_game_window_capture PROPERTIES SKIP_RETURN_CODE 77)
+        endif()
     endif()
     launchme_executable(steam_install_live_test SOURCES tests/steam_install_live_test.cpp)
 

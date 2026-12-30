@@ -111,6 +111,7 @@ const Case cases[] = {
     {"theme-studio", LauncherUiTest::themeStudio},
     {"light-mode", LauncherUiTest::lightMode},
     {"transfer", LauncherUiTest::transferSettings},
+    {"save-resume", LauncherUiTest::saveResume},
     {"language", LauncherUiTest::language},
     {"system", LauncherUiTest::systemScreens},
     {"hud", LauncherUiTest::performanceHud},

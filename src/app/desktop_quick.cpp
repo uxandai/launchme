@@ -48,6 +48,9 @@ void Launcher::desktopQuickUpdate() {
     const auto query = lower(quick.query);
     std::vector<QuickItem> items;
     // Games: the best matches (most recently played first among equals); with no query, the latest played.
+    // Even with "Tylko zainstalowane" on, Ctrl+K finds owned uninstalled games so the player can jump to them.
+    std::vector<Game> owned_pool;
+    const auto& pool = !query.empty() && !settings_.show_uninstalled ? (owned_pool = allOwnedLibrary()) : grouped_library_;
     std::vector<const Game*> games;
     const auto offered = [&](const Game& game) { return isGame(game) && (game.visibility == GameVisibility::public_game || private_shelf_); };
     if (query.empty()) {
@@ -57,7 +60,7 @@ void Launcher::desktopQuickUpdate() {
             return a->last_played != b->last_played ? a->last_played > b->last_played : a < b; // Same vector: the library's order for ties.
         });
         games.resize(shown);
-    } else games = findGames(quick.query, grouped_library_, offered, max_games, true).games;
+    } else games = findGames(quick.query, pool, offered, max_games, true).games;
     for (const auto* found : games) {
         const auto& game = *found;
         QuickItem item;
@@ -176,8 +179,9 @@ void Launcher::desktopQuickRun(int index, bool play) {
         if (!at && desktopFiltered()) {
             // A game the filters hide (one to install while only installed ones show, one without the
             // checked modes): they give way, as "Wyczyść filtry" would, instead of Enter doing nothing.
-            settings_.desktop_installed = false; settings_.desktop_filters = 0; desktop_rules_.clear(); settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
-            rebuildCards(true);
+            settings_.desktop_filters = 0; desktop_rules_.clear();
+            if (desktopInstalledOnly()) setDesktopInstalledOnly(false);
+            else { settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now(); rebuildCards(true); }
             at = shown();
         }
         if (!at) return;
@@ -230,8 +234,13 @@ void Launcher::desktopQuickRun(int index, bool play) {
 void Launcher::desktopQuickAct(int index, int action) {
     if (index < 0 || static_cast<size_t>(index) >= desktop_quick_.items.size() || desktop_quick_.items[static_cast<size_t>(index)].kind != QuickItem::Kind::game) return;
     const auto key = desktop_quick_.items[static_cast<size_t>(index)].target;
-    const auto found = std::find_if(grouped_library_.begin(), grouped_library_.end(), [&](const Game& game) { return gameKey(game) == key; });
-    if (found == grouped_library_.end()) return;
+    auto found = std::find_if(grouped_library_.begin(), grouped_library_.end(), [&](const Game& game) { return gameKey(game) == key; });
+    std::vector<Game> owned_pool;
+    if (found == grouped_library_.end() && !settings_.show_uninstalled) {
+        owned_pool = allOwnedLibrary();
+        found = std::find_if(owned_pool.begin(), owned_pool.end(), [&](const Game& game) { return gameKey(game) == key; });
+        if (found == owned_pool.end()) return;
+    } else if (found == grouped_library_.end()) return;
     const Game game = *found;
     switch (action) {
     case 0: desktopQuickRun(index, true); return;

@@ -185,6 +185,20 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.library_views_progress_ = 1;
         if (!capture(L"library-views-icon-drawer.png")) return 2807;
         app.back(); app.back();
+        // Quick 1-click "Tylko zainstalowane" icon on the TV library top bar (synced globally with Szukaj and Widgets).
+        const auto inst = bar.installed();
+        if (!app.hoverButton((inst.left + 20) * scale, (inst.top + 20) * scale)) return 2980;
+        app.library_controls_.focus = -1;
+        if (!capture(L"library-installed-toggle-off.png")) return 2984;
+        app.mouse_transition_until_ = 0;
+        app.click((inst.left + 20) * scale, (inst.top + 20) * scale, false);
+        if (!app.libraryInstalledOnly() || app.settings_.show_uninstalled || !app.library_controls_.options.installed_only) return 2981;
+        app.library_controls_.focus = -1;
+        if (!capture(L"library-installed-toggle.png")) return 2982;
+        app.mouse_transition_until_ = 0;
+        app.click((inst.left + 20) * scale, (inst.top + 20) * scale, false);
+        if (app.libraryInstalledOnly() || !app.settings_.show_uninstalled || app.library_controls_.options.installed_only) return 2983;
+        app.library_controls_.focus = -1;
         app.grid_scroll_ = 0;
         app.focusCard(at + 1); settle();
     }

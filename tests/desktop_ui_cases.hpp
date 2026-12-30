@@ -863,5 +863,58 @@ int LauncherUiTest::desktop(HWND window) {
             return 7846;
         if (!capture(L"desktop-show-as-result.png")) return 7847;
     }
+    // Unified 1-click "Tylko zainstalowane" toggle: library header, search bar, Ctrl+K and Widgets drawer stay in sync.
+    {
+        app.desktopShowSection("all");
+        app.settings_.enabled_pc_sources.insert("epic");
+        Game epic_uninstalled;
+        epic_uninstalled.kind = GameKind::store;
+        epic_uninstalled.source = GameSource::epic;
+        epic_uninstalled.source_id = "claimed-gift";
+        epic_uninstalled.name = L"Odebrana Z Epic";
+        epic_uninstalled.installed = false;
+        app.store_library_.push_back(epic_uninstalled);
+        app.settings_.show_uninstalled = false;
+        app.settings_.desktop_installed = false;
+        app.buildShelves();
+        app.rebuildDesktop(true);
+        settle();
+        const auto has_gift = [&] {
+            return std::any_of(app.cards_.begin(), app.cards_.end(), [](const GameCard& c) { return c.game.source_id == "claimed-gift"; });
+        };
+        if (!app.desktopInstalledOnly() || has_gift()) return 7850;
+        if (!capture(L"desktop-installed-toggle-on.png")) return 7851;
+        // Ctrl+K finds the uninstalled game even with show_uninstalled == false.
+        app.desktopQuickOpen();
+        for (const wchar_t c : std::wstring(L"odebrana")) app.desktopQuickChar(c);
+        const bool found_in_quick = std::any_of(app.desktop_quick_.items.begin(), app.desktop_quick_.items.end(),
+            [](const desktop_ui::QuickItem& item) { return item.kind == desktop_ui::QuickItem::Kind::game && item.title == L"Odebrana Z Epic"; });
+        app.desktopQuickClose();
+        if (!found_in_quick) return 7852;
+        // Clicking the search bar toggle turns installed-only off (restoring show_uninstalled) and reveals the game.
+        const auto layout = app.desktopLayout();
+        const float scale = app.desktopScale();
+        const auto s_inst = layout.searchInstalled(false);
+        app.mouse_transition_until_ = 0;
+        app.desktopClick((s_inst.left + s_inst.right) * 0.5f * scale, (s_inst.top + s_inst.bottom) * 0.5f * scale, false);
+        app.desktopPointerUp((s_inst.left + s_inst.right) * 0.5f * scale, (s_inst.top + s_inst.bottom) * 0.5f * scale);
+        settle();
+        if (app.desktopInstalledOnly() || !app.settings_.show_uninstalled || !has_gift()) return 7853;
+        if (!capture(L"desktop-installed-toggle-off.png")) return 7854;
+        // Clicking the header toggle turns installed-only back on.
+        const auto h_inst = app.desktopLayout().installedToggle();
+        app.mouse_transition_until_ = 0;
+        app.desktopClick((h_inst.left + h_inst.right) * 0.5f * scale, (h_inst.top + h_inst.bottom) * 0.5f * scale, false);
+        app.desktopPointerUp((h_inst.left + h_inst.right) * 0.5f * scale, (h_inst.top + h_inst.bottom) * 0.5f * scale);
+        settle();
+        if (!app.desktopInstalledOnly() || has_gift()) return 7855;
+        // Widgets drawer's "Pokaż niezainstalowane" toggles the exact same state.
+        app.toggleFriendsDrawer();
+        app.dashboard_tile_ = friends_layout::dashboard::quick_installed;
+        app.friendsAccept();
+        app.closeFriends();
+        settle();
+        if (app.desktopInstalledOnly() || !has_gift()) return 7856;
+    }
     return 0;
 }

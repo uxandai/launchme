@@ -190,6 +190,52 @@ int LauncherUiTest::drawerPages(HWND window) {
     if (!capture(L"drawer-power-game.png")) return 15934;
     app.powerLimitChoose(12); settle(); // Changed again over the game: its own follows.
     if (app.library_state_.game_power[key].watts != 12 || !wait([&] { return limits().back() == 12; })) return 15935;
+    { // Both providers are fakes. Only Apply dispatches, only successful choices are kept.
+        std::vector<std::string> fans;
+        std::vector<std::wstring> commands;
+        app.cooling_.catalog = {"fancontrol", {"Gaming", "Desktop"}};
+        app.cooling_.set = [&](const cooling::Choice& choice, const std::string&) {
+            fans.push_back(choice.during);
+            return cooling::Result{true, {}};
+        };
+        app.gpu_tool_ = {gpu_profiles::Kind::afterburner, L"MSIAfterburner.exe"};
+        app.gpu_choices_ = gpu_profiles::fixedList(app.gpu_tool_.kind);
+        app.launch_script_run_ = [&](std::wstring command, launch_scripts::Context) {
+            commands.push_back(command);
+            launch_scripts::Result result;
+            result.started = result.finished = true; result.exit_code = 0;
+            return result;
+        };
+        app.drawerPageBuild();
+        if (at(Id::fan) != at(Id::watts) + 1 || !focus(Id::fan)) return 15960;
+        accept();
+        if (!focus(Id::fan_back)) return 15961;
+        accept(); accept();
+        if (!focus(Id::gpu)) return 15962;
+        accept(); accept();
+        if (!focus(Id::gpu_back)) return 15963;
+        accept();
+        if (!commands.empty() || !fans.empty() || !focus(Id::apply_profiles) || !row(Id::apply_profiles).enabled) return 15964;
+        app.drawerPageBuild();
+        if (!capture(L"drawer-cooling.png")) return 15965;
+        app.settings_.panel_combined = true;
+        if (app.panelSection() != side_panel::Section::power || !capture(L"panel-cooling.png")) return 15970;
+        app.settings_.panel_combined = false;
+        accept();
+        if (!wait([&] { return !app.cooling_.busy; }) || fans != std::vector<std::string>{"Gaming"} ||
+            commands.size() != 1 || commands.front().find(L"-Profile2") == std::wstring::npos) return 15966;
+        if (app.library_state_.game_power.at(key).fan != cooling::Choice{"fancontrol", "Gaming", "Desktop"} ||
+            app.library_state_.gpu_profiles.at(key) != LibraryState::GpuProfile{"2", "1"}) return 15967;
+        app.coolingEnd(key);
+        if (!wait([&] { return !app.cooling_.busy; }) || fans.back() != "Desktop") return 15968;
+        app.coolingStart(key);
+        app.coolingEnd(key); // Exit while the command is still queued.
+        if (!wait([&] { return !app.cooling_.busy; }) || fans != std::vector<std::string>{"Gaming", "Desktop", "Gaming", "Desktop"}) return 15969;
+        app.cooling_ = {};
+        app.gpu_sessions_.clear(); app.gpu_tool_ = {}; app.gpu_choices_.clear();
+        app.library_state_.gpu_profiles.clear();
+        app.launch_script_run_ = {};
+    }
     app.gamePowerEnded(key); app.game_sessions_.erase(key);
     if (!wait([&] { std::lock_guard hold(machine->lock); return machine->power.mode == Mode::balanced && !machine->power.limit->watts; })) return 15936;
     app.gamePowerStarted(key); app.game_sessions_.try_emplace(key, GetTickCount64()); // The next time it starts.
@@ -243,7 +289,9 @@ int LauncherUiTest::drawerPages(HWND window) {
         child.id = "drawer-child"; child.name = L"Ola"; child.kind = ::profiles::Kind::child;
         app.profiles_.store.people.push_back(child);
         const auto before = std::exchange(app.profiles_.current, child.id);
+        app.cooling_.catalog = {"fancontrol", {"Gaming"}};
         app.dashboardActivate(static_cast<int>(board::Tile::battery));
+        if (at(Id::fan) >= 0 || at(Id::apply_profiles) >= 0) return 15971;
         if (!app.drawerPageOpen() || app.drawer_page_.focus != -1 || row(Id::mode).enabled || at(Id::system) >= 0) return 15952;
         app.friendsMove(1);
         if (app.drawer_page_.focus != -1) return 15953; // Nothing to step on.

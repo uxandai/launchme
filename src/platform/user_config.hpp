@@ -50,6 +50,7 @@ struct AppSettings {
     // browser's search engine (web_address::engines) and the pages on its start page, once they differ from the suggested.
     bool discord_web = false, discord_web_start = false;
     bool discord_presence = false; // The game being played on the player's Discord profile (src/net/discord_presence.hpp).
+    bool save_resume = false;      // Integracje i AI → Gdzie skończyłeś: mission, location & stats from local saves.
     static constexpr size_t discord_channels_kept = 3;
     std::vector<discord_page::Channel> discord_channels; // Opened last, for the panel's section; forgotten on signing out.
     std::string browser_search = "google";
@@ -833,6 +834,24 @@ struct AppSettings {
     std::wstring sunshine_url;
     std::wstring sunshine_user;
     std::set<std::string> sunshine_games; // Game keys with per-game Sunshine / Apollo shortcuts.
+    // Integracje i AI → Moonlight: streaming client, host target, defaults, and combined Play/Stream button.
+    bool moonlight_button = false;
+    std::wstring moonlight_path;
+    std::wstring moonlight_host;
+    std::wstring moonlight_host_mac;
+    int moonlight_width = 0;
+    int moonlight_height = 0;
+    int moonlight_fps = 60;
+    int moonlight_bitrate = 30000;
+    int moonlight_codec = 0;         // 0 auto, 1 H.264, 2 HEVC, 3 AV1
+    int moonlight_audio = 0;         // 0 stereo, 1 5.1, 2 7.1
+    int moonlight_display = 0;       // 0 fullscreen, 1 borderless, 2 window
+    bool moonlight_hdr = false;
+    bool moonlight_audio_on_host = false;
+    bool moonlight_virtual_display = false;
+    std::map<std::string, std::string> moonlight_game_overrides; // gameKey -> serialized StreamSettings
+    // SDK 6 game companion plugins enabled per game (e.g. Screen Translator): gameKey -> plugin IDs.
+    std::map<std::string, std::set<std::string>> plugin_companions;
     // Media i dane → PCGamingWiki: technical facts lookup and badge visibility in game details.
     bool pcgw_enabled = true;
     bool pcgw_badges = true;

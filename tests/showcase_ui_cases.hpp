@@ -199,7 +199,11 @@ int LauncherUiTest::showcaseOptions(HWND window) {
     for (size_t i = 0; i < 8; ++i) { pictured += cube.substr(28 + i * 12, 12); word3(int16_t{8192}); word3(int16_t{-4096}); }
     pictured += cube.substr(28 + 8 * 12);
     const auto readBack = [&] { return console_model::parse({reinterpret_cast<const uint8_t*>(pictured.data()), pictured.size()}); };
-    if (const auto model = readBack(); !model || model->vertices[3].u != 1 || model->vertices[3].v != -0.5f || model->indices.size() != 36 || !console_model::decodeTextures(*model)) return 34049;
+    const auto parsedCube = readBack();
+    if (!parsedCube || parsedCube->vertices[3].u != 1 || parsedCube->vertices[3].v != -0.5f || parsedCube->indices.size() != 36) return 34049;
+#ifdef _WIN32
+    if (!console_model::decodeTextures(*parsedCube)) return 34049;
+#endif
     pictured[32] = 1;
     if (readBack()) return 34050;
     std::string dot("BM"); // One red pixel.

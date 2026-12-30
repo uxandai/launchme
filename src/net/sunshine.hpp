@@ -1,9 +1,10 @@
 #pragma once
 // Sunshine / Apollo streaming host sync client:
 // - Talks to Sunshine (HTTP Basic Auth, index-based /api/apps) or Apollo (/api/login session cookie,
-//   UUID-based apps) over local/LAN HTTPS without Origin/Referer headers.
+//   UUID-based apps) over local/LAN HTTPS (self-signed certs allowed strictly on loopback/LAN).
 // - Computes a non-destructive sync diff (only touches apps tracked as Launchme-managed, leaving
 //   all manual user apps in Sunshine/Apollo untouched).
+// - Supports PIN pairing (/api/pin) and paired client management (/api/clients/list, /api/clients/unpair).
 #include "http.hpp"
 
 #include <cstdint>
@@ -31,6 +32,13 @@ struct AppEntry {
     std::wstring cmd;
     std::wstring working_dir;
     std::wstring image_path;
+    std::vector<std::wstring> detached; // Detached commands (URIs / store clients).
+    bool virtual_display = false;       // Apollo virtual display flag.
+};
+
+struct ClientEntry {
+    std::string uuid;
+    std::wstring name;
 };
 
 struct Request {
@@ -80,5 +88,15 @@ std::string serializeAppPayload(const AppEntry& app, HostKind kind);
 
 // Executes a SyncPlan (upserts then removes managed apps). Returns number of applied operations.
 int applySyncPlan(const Session& session, const SyncPlan& plan, Transport transport = nullptr, std::string* error = nullptr);
+
+// Pairs a Moonlight / Artemis client with the host via POST /api/pin.
+bool pairPin(const Session& session, const std::string& pin, const std::string& client_name = {},
+             Transport transport = nullptr, std::string* error = nullptr);
+
+// Lists currently paired clients (GET /api/clients/list).
+std::optional<std::vector<ClientEntry>> listClients(const Session& session, Transport transport = nullptr);
+
+// Unpairs a client by UUID (POST /api/clients/unpair).
+bool unpairClient(const Session& session, const std::string& uuid, Transport transport = nullptr, std::string* error = nullptr);
 
 } // namespace sunshine

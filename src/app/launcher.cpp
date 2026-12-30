@@ -1230,6 +1230,7 @@ void Launcher::tick() {
     bool music_decorative = false;
     tickMusicPlayer(dt, needs_paint, music_decorative); // Built-in Soundtrack Player (before game music so it holds floor cleanly).
     tickGameMusic();        // Focused game's soundtrack when AppSettings::game_music is active.
+    tickScreenTranslator(); // SDK 6 game companion live screen translation & auto-hide.
     if (runtime_started_ && watched && !screensaverActive()) prefetchDescriptionTranslations(); // Tłumacz opisy gier, ahead.
     tickWallpaper(needs_paint); // A video wallpaper's frames while it is seen (src/app/wallpaper.cpp).
     tickBootVideo(dt, needs_paint); // Startup video in Tryb TV (src/app/boot_video.cpp).

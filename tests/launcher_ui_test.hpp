@@ -235,8 +235,10 @@ public:
     static int aureliaIntegration(HWND window);
     static int amazonGames(HWND window);
     static int transferSettings(HWND window);
+    static int saveResume(HWND window);
     static int screenshots(HWND window);
     static int musicPlayer(HWND window);
+    static int moonlightAndTranslator(HWND window);
     static int gameMusic(HWND window);
     static int xboxAccount(HWND window);
     static int xboxGamePass(HWND window);

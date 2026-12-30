@@ -162,7 +162,7 @@ namespace {
 struct FlagSetting { std::string_view key; bool AppSettings::* field; };
 constexpr FlagSetting flag_settings[] = {
     {"show_emulation", &AppSettings::show_emulation}, {"home_rows_migrated", &AppSettings::home_rows_migrated},
-    {"store_hub", &AppSettings::store_hub}, {"compat_auto_update", &AppSettings::compat_auto_update}, {"show_launchers", &AppSettings::show_launchers},
+    {"store_hub", &AppSettings::store_hub}, {"save_resume", &AppSettings::save_resume}, {"compat_auto_update", &AppSettings::compat_auto_update}, {"show_launchers", &AppSettings::show_launchers},
     {"hide_while_playing", &AppSettings::hide_while_playing},
     {"notifications_dnd", &AppSettings::notifications_dnd},
     {"steam_achievement_toasts", &AppSettings::steam_achievement_toasts},
@@ -831,6 +831,49 @@ AppSettings parseAppSettings(std::string_view text) {
                 settings.sunshine_games.emplace(value);
             continue;
         }
+        if (key == "moonlight_button") { settings.moonlight_button = value == "1"; continue; }
+        if (key == "moonlight_path") {
+            const auto decoded = text_encoding::wideLenient(value);
+            if (decoded.size() <= 512) settings.moonlight_path = decoded;
+            continue;
+        }
+        if (key == "moonlight_host") {
+            const auto decoded = text_encoding::wideLenient(value);
+            if (decoded.size() <= 256) settings.moonlight_host = decoded;
+            continue;
+        }
+        if (key == "moonlight_host_mac") {
+            const auto decoded = text_encoding::wideLenient(value);
+            if (decoded.size() <= 32) settings.moonlight_host_mac = decoded;
+            continue;
+        }
+        const auto readInt = [](std::string_view sv, int lo, int hi, int& dst) {
+            int v = 0;
+            const auto [end, err] = std::from_chars(sv.data(), sv.data() + sv.size(), v);
+            if (err == std::errc{} && end == sv.data() + sv.size() && v >= lo && v <= hi) dst = v;
+        };
+        if (key == "moonlight_width") { readInt(value, 0, 7680, settings.moonlight_width); continue; }
+        if (key == "moonlight_height") { readInt(value, 0, 4320, settings.moonlight_height); continue; }
+        if (key == "moonlight_fps") { readInt(value, 30, 240, settings.moonlight_fps); continue; }
+        if (key == "moonlight_bitrate") { readInt(value, 500, 500000, settings.moonlight_bitrate); continue; }
+        if (key == "moonlight_codec") { readInt(value, 0, 3, settings.moonlight_codec); continue; }
+        if (key == "moonlight_audio") { readInt(value, 0, 2, settings.moonlight_audio); continue; }
+        if (key == "moonlight_display") { readInt(value, 0, 2, settings.moonlight_display); continue; }
+        if (key == "moonlight_hdr") { settings.moonlight_hdr = value == "1"; continue; }
+        if (key == "moonlight_audio_on_host") { settings.moonlight_audio_on_host = value == "1"; continue; }
+        if (key == "moonlight_virtual_display") { settings.moonlight_virtual_display = value == "1"; continue; }
+        if (key == "moonlight_override") { // <game key>=<serialized settings>
+            const auto eq = value.find('=');
+            if (eq != std::string_view::npos && eq > 0 && eq <= 256 && value.size() - eq - 1 <= 128 && settings.moonlight_game_overrides.size() < 2000)
+                settings.moonlight_game_overrides[std::string(value.substr(0, eq))] = std::string(value.substr(eq + 1));
+            continue;
+        }
+        if (key == "plugin_companion") { // <plugin id>|<game key>
+            const auto sep = value.find('|');
+            if (sep != std::string_view::npos && sep > 0 && sep <= 80 && value.size() - sep - 1 > 0 && value.size() - sep - 1 <= 256)
+                settings.plugin_companions[std::string(value.substr(sep + 1))].emplace(value.substr(0, sep));
+            continue;
+        }
         if (key == "pcgw_enabled") { settings.pcgw_enabled = value != "0"; continue; }
         if (key == "pcgw_badges") { settings.pcgw_badges = value != "0"; continue; }
         if (key == "protondb") { settings.protondb = value != "0"; continue; }
@@ -1480,6 +1523,13 @@ AppSettings parseAppSettings(std::string_view text) {
     if (settings.xmb_landscape) settings.xmb_posters = false;
     if (!settings.companion_import_folder.empty()) settings.setCompanionImportFolder(settings.companion_import_folder);
     // A file from before the levels: whoever had it, or the limiter's chips, on the screen keeps that picture.
+#ifdef __linux__
+    // MangoHud temperatures have always included load, even in profiles with both flags off.
+    for (const auto& pin : settings.hud_pins) {
+        if (pin == "cpu") settings.hud_cpu_load = true;
+        if (pin == "gpu") settings.hud_gpu_load = true;
+    }
+#endif
     if (!hud_level_known && (settings.game_fps || (settings.hud_enabled && (!settings.hud_pins.empty() || (settings.fps_limiter && settings.fps_badges)))))
         settings.hud_level = AppSettings::HudLevel::custom;
     // The logo at the start was off until 1.3.6 and nobody was told of it: on once, unless a video or less motion was chosen.

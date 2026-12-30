@@ -51,7 +51,35 @@ void Renderer::drawFinder() {
     const auto back = box(layout.back());
     drawBackArrow(back, drawButton(back, state.back ? 1.0f : 0.0f, 1, false), 6.0f);
     const auto field = layout.field();
-    drawStoreField(field.left, field.top, field.right, field.bottom, state.query, state.placeholder, !state.back && state.action < 0, std::min(state.caret, state.query.size()));
+    drawStoreField(field.left, field.top, field.right, field.bottom, state.query, state.placeholder, !state.back && !state.installed_focus && state.action < 0, std::min(state.caret, state.query.size()));
+    // Glass pill matching Back and the search field: dimmed when off, accent disc around the icon when on (same as library bar), white pill when focused.
+    {
+        const auto toggle = box(layout.installedToggle());
+        drawButtonGlass(toggle, 1.0f, false);
+        if (state.installed_focus) drawButtonFocus(toggle, 1.0f);
+        const float cy = (toggle.top + toggle.bottom) * 0.5f;
+        const std::wstring label = tr(L"Zainstalowane");
+        const float label_w = std::min(toggle.right - toggle.left - 62.0f, std::ceil(textAdvance(label, menu_font_.Get())) + 2.0f);
+        const float icon_slot = 34.0f;
+        const float start = (toggle.left + toggle.right - (icon_slot + label_w)) * 0.5f;
+        const float icx = start + 13.0f;
+        if (state.installed_only) {
+            if (state.installed_focus) {
+                desktopGlyph(desktop_ui::glyph::download, icx, cy, 16.0f, buttonInk(1.0f));
+                brush(uiAccent());
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(icx + 10.5f, cy - 9.5f), 3.2f, 3.2f), solid_.Get());
+            } else {
+                brush(uiAccent());
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(icx, cy), 13.0f, 13.0f), solid_.Get());
+                desktopGlyph(desktop_ui::glyph::download, icx, cy, 14.5f, inkOn(uiAccent()));
+            }
+        } else {
+            const auto off_icon = state.installed_focus ? buttonInk(1.0f) : gray(0.86f, 0.62f);
+            desktopGlyph(desktop_ui::glyph::download, icx, cy, 16.0f, off_icon);
+        }
+        const auto text_ink = state.installed_focus ? buttonInk(1.0f) : state.installed_only ? gray(0.96f) : gray(0.86f, 0.62f);
+        textLine(label, start + icon_slot, cy, label_w, menu_font_.Get(), text_ink);
+    }
     finder_chips_.assign(state.groups.size(), {});
     if (state.groups.empty()) {
         if (!context_->recent_searches.empty()) drawRecentSearches();
@@ -97,7 +125,8 @@ void Renderer::drawFinder() {
         const float middle = viewport_.height * 0.46f;
         desktopGlyph(desktop_ui::glyph::search, viewport_.width * 0.5f, middle - 54, 44, gray(0.40f));
         textLine(tr(L"Nic takiego tu nie ma"), 68, middle, viewport_.width - 136, menu_font_.Get(), gray(0.88f), DWRITE_TEXT_ALIGNMENT_CENTER);
-        textLine(tr(L"Spróbuj innego słowa albo krótszej nazwy."), 68, middle + 30, viewport_.width - 136, settings_body_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(state.installed_only ? tr(L"Włączony jest filtr „Tylko zainstalowane” — przełącz go u góry, aby szukać we wszystkich grach.") : tr(L"Spróbuj innego słowa albo krótszej nazwy."),
+                 68, middle + 30, viewport_.width - 136, settings_body_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
         return;
     }
 

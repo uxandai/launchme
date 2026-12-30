@@ -36,9 +36,10 @@ std::wstring combineUrl(const std::wstring& base, const std::wstring& location);
 // method: instead of GET and POST (httpStore: PUT, DELETE).
 // page: a public link preview (publicWebUrl, resolved to public addresses only, textual bodies;
 // a long page keeps its bounded prefix).
+// local_self_signed: allow self-signed HTTPS strictly on loopback / lanHost(host) and capture Set-Cookie.
 HttpResponse request(const std::wstring& url, const std::wstring& headers, size_t max_bytes, bool private_request,
                      const std::string* body = nullptr, uint32_t cap_ms = 20000,
                      const std::function<bool(uint32_t status, const uint8_t*, size_t)>& sink = {},
                      int receive_ms = 8000, int plain = 0, bool live = false, bool refusals = false, bool page = false,
-                     const wchar_t* method = nullptr);
+                     const wchar_t* method = nullptr, bool local_self_signed = false);
 }

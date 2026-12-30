@@ -358,7 +358,7 @@ void Renderer::drawDrawerPage(float x) {
         }
         case Kind::action: {
             if (row.icon) { // An icon before the words: what acts at once.
-                const auto ink = row.danger ? palette::danger() : gray(focused ? 0.98f : 0.88f);
+                const auto ink = row.danger ? palette::danger() : gray(focused ? 0.98f : 0.88f, dim);
                 if (row.key != L"app:discord" || !desktopBrand("app:discord", left + 11, mid, 23, ink)) desktopGlyph(row.icon, left + 11, mid, 21, ink);
                 if (row.text.empty()) textLine(row.title, left + 38, mid, right - left - 40, menu_font_.Get(), ink);
                 else textGroup(row.title, row.text, left + 38, mid, right - left - 40, menu_font_.Get(), ink, toast_sub_font_.Get(), gray(0.62f), 1);

@@ -145,6 +145,80 @@ int LauncherUiTest::transferSettings(HWND window) {
     activate(find(Id::playnite_apply));
     if (!idle() || !app.transfer_.restart_ready || !profile_transfer::pending(config) || app.transfer_.playnite) return 11022;
     profile_transfer::discardPending(config);
+    app.transfer_.restart_ready = false;
+    app.closeSettingsPage();
+
+    // Direct LAN transfer: featured tile on Page::transfer, send validation, live receive PIN/countdown,
+    // and passwordless import staging of a received LAN transfer.
+    {
+        const auto lan_entry = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
+                                            [](const Row& r) { return r.control == Control::page && r.page == Page::transfer_lan && r.featured == Featured::lan_transfer; });
+        if (lan_entry == app.settings_rows_.end()) return 11023;
+    }
+    app.openSettingsPage(Page::transfer_lan);
+    if (find(Id::lan_receive) < 0 || find(Id::lan_target) < 0 || find(Id::lan_pin) < 0 || find(Id::lan_send) < 0 ||
+        !app.settings_rows_[find(Id::lan_send)].locked) return 11024;
+    if (!capture(L"settings-transfer-lan.png")) return 11025;
+    app.desktop_mode_ = true;
+    if (!capture(L"desktop-settings-transfer-lan.png")) return 11025;
+    app.desktop_mode_ = false;
+
+    // Public IP stays locked; private LAN IP + 6-digit PIN unlocks Send.
+    app.transfer_.lan_target = L"8.8.8.8";
+    app.transfer_.lan_pin = L"482 910";
+    app.buildSettingsRows();
+    if (!app.settings_rows_[find(Id::lan_send)].locked) return 11026;
+    app.transfer_.lan_target = L"192.168.1.42";
+    app.buildSettingsRows();
+    if (app.settings_rows_[find(Id::lan_send)].locked) return 11027;
+
+    // Active listening UI: PIN + IP + countdown bar + Anuluj.
+    app.transfer_.job = TJob::lan_receiving;
+    app.transfer_.lan_receive_phase = lan_transfer::ReceiveProgress::Phase::listening;
+    app.transfer_.lan_receive_ip = L"192.168.1.15";
+    app.transfer_.lan_receive_pin = L"482910";
+    app.transfer_.lan_receive_seconds = 52;
+    app.transfer_.lan_receive_attempts = 3;
+    app.buildSettingsRows();
+    {
+        const int st = find(Id::transfer_status);
+        if (st != 0 || app.settings_rows_[st].title.find(L"482 910") == std::wstring::npos ||
+            app.settings_rows_[st].title.find(L"52 s") == std::wstring::npos ||
+            app.settings_rows_[st].description.find(L"192.168.1.15") == std::wstring::npos) return 11028;
+    }
+    app.settings_state_.selected[app.settings_state_.category] = 0; app.ensureSettingVisible();
+    if (!capture(L"settings-transfer-lan-pin.png")) return 11029;
+    app.desktop_mode_ = true;
+    if (!capture(L"desktop-settings-transfer-lan-pin.png")) return 11029;
+    app.desktop_mode_ = false;
+    app.transfer_.job = TJob::none;
+
+    // Simulated LAN receive completion: opens Page::transfer_import without asking for a password,
+    // stages with the handshake-derived secret, and cleans up the temp ZIP.
+    const auto lan_zip = config / L"lan-test-incoming.zip";
+    std::filesystem::copy_file(zip, lan_zip, std::filesystem::copy_options::overwrite_existing);
+    app.transfer_.generation = 99;
+    app.transfer_.job = TJob::lan_receiving;
+    {
+        lan_transfer::ReceiveResult fake;
+        fake.ok = true;
+        fake.zip = lan_zip;
+        fake.zip_secret = text_encoding::utf8Lenient(app.transfer_.password);
+        fake.manifest = profile_transfer::inspect(lan_zip, error);
+        fake.peer_name = L"MainPC (Windows)";
+        fake.bytes = std::filesystem::file_size(lan_zip);
+        app.transfer_.password.clear(); // No manual backup password entered on receiver!
+        app.transferLanReceiveFinished(99, std::move(fake));
+    }
+    if (!app.settings_state_.at(Page::transfer_import) || find(Id::transfer_password) >= 0 ||
+        app.settings_rows_[find(Id::transfer_apply)].locked ||
+        app.settings_rows_[0].title.find(L"MainPC (Windows)") == std::wstring::npos) return 11030;
+    app.transferStage();
+    if (!idle() || !app.transfer_.restart_ready || !profile_transfer::pending(config) ||
+        std::filesystem::exists(lan_zip) || !app.transfer_.lan_secret.empty()) return 11031;
+    profile_transfer::discardPending(config);
+    app.transfer_.restart_ready = false;
+
     std::error_code ec;
     std::filesystem::remove_all(exports, ec);
     std::filesystem::remove_all(config / L"themes", ec);

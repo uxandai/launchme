@@ -16,6 +16,8 @@ int LauncherUiTest::performanceHud(HWND window) {
     const bool captures = count && count < 4096;
     const auto path = [&](const std::wstring& name) { return std::filesystem::path(folder) / name; };
 
+    auto& settings = app.settings_;
+#ifndef __linux__ // On Linux the game draws its own counter through MangoHud.
     // ---- Over the game.
     OverlayWindow hud;
     if (!hud.create(true, [](HWND w, UINT m, WPARAM p, LPARAM l) { return DefWindowProcW(w, m, p, l); })) return 63001;
@@ -48,7 +50,6 @@ int LauncherUiTest::performanceHud(HWND window) {
         const auto view = context();
         return hud.renderer().captureForTest(path(name), [&] { hud.renderer().paintHud(view); });
     };
-    auto& settings = app.settings_;
     for (const auto& [level, name] : {std::pair{Level::fps, L"fps"}, {Level::compact, L"compact"}, {Level::full, L"full"}}) {
         app.setHudLevel(level);
         const auto view = context();
@@ -77,6 +78,7 @@ int LauncherUiTest::performanceHud(HWND window) {
     app.setHudLevel(Level::off);
     if (context().fps_widget || context().hud_shown || !settings.game_fps || settings.hud_pins.size() != 3) return 63010;
 
+#endif
     // ---- Settings.
     const auto capture = [&](const std::wstring& name) {
         if (!captures) { app.paint(); return true; }
@@ -116,6 +118,25 @@ int LauncherUiTest::performanceHud(HWND window) {
     if (app.settings_rows_[static_cast<size_t>(find(Id::hud_text_color))].choices.back().color != 0x123456) return 63023;
     settings.hud_text_rgb = AppSettings::hud_white; settings.hud_background = 62; settings.hud_size = 100;
     if (!choose(Id::hud_level, static_cast<int>(Level::custom)) || find(Id::game_fps) < 0 || find(Id::hud_pin) < 0 || find(Id::hud_layout) < 0) return 63024;
+#ifdef __linux__
+    if (!app.revealSetting(Id::hud_load)) return 63036;
+    const auto index = find(Id::hud_load);
+    if (index < 0 || std::count_if(app.settings_rows_.begin(), app.settings_rows_.end(),
+            [](const Row& row) { return row.id == Id::hud_load; }) != 2) return 63037;
+    const auto load = app.settings_rows_[index];
+    settings.hud_pins.clear();
+    settings.game_fps = false;
+    if (load.key != "cpu" || !app.settingsExtraToggle(load)) return 63038;
+    const auto look = app.gameHudLook(game, nullptr);
+    if (!look.shown || !look.cpu_load || look.gpu_load || !look.pins.empty()) return 63039;
+    app.toggleHudPin("gpu");
+    app.buildSettingsRows();
+    if (!settings.hud_gpu_load || !capture(L"hud-linux-loads.png")) return 63040;
+    app.toggleHudPin("cpu");
+    if (!app.settingsExtraToggle(load) || settings.hud_cpu_load || settings.hud_pins != std::vector<std::string>{"gpu"}) return 63041;
+    settings.game_fps = true;
+    app.buildSettingsRows();
+#endif
     if (!capture(L"hud-settings-tv-custom.png")) return 63025;
     if (!app.revealSetting(Id::hud_label_colors) || !capture(L"hud-settings-tv-custom-end.png")) return 63026;
     app.desktop_mode_ = true;

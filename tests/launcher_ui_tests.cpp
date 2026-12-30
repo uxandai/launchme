@@ -1273,6 +1273,7 @@ int LauncherUiTest::run(HWND window) {
         app.focusLibraryControls(); app.library_controls_.choice = library_ui::installed_row; app.libraryAccept(); app.saveLibraryPreferences(); // Filtry's first box.
         const auto preferences = loadLibraryState(userConfigDirectory() / L"library-state.ini");
         if (!preferences || !preferences->options.at("1:gog").installed_only || preferences->options.at("1:all").order != library_view::Order::alphabetical) return 89;
+        app.libraryAccept(); // Turn installed-only back off for the following store/install checks.
         app.closeLibraryPanel(); app.library_controls_.focus = -1;
         app.library_state_.bookmark = bookmark; app.library_state_.bookmark->selection = gameKey(private_game);
         app.restore_pending_ = true; app.restorePlace();
@@ -1293,7 +1294,7 @@ int LauncherUiTest::run(HWND window) {
         const auto crop_length = GetEnvironmentVariableW(L"LAUNCHME_UI_CROP_IMAGE", crop_image, 4096);
         if (crop_length && crop_length < 4096) {
             GetEnvironmentVariableW(L"LAUNCHME_UI_CROP_TITLE", crop_title, 512);
-            std::ifstream input(crop_image, std::ios::binary);
+            std::ifstream input(std::filesystem::path(crop_image), std::ios::binary);
             const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{input}, {});
             if (bytes.empty()) return 74;
             const auto metadata = userConfigDirectory() / L"crop-regression.focus";
@@ -2436,11 +2437,13 @@ int LauncherUiTest::language(HWND window) {
 #include "render_layering_ui_cases.hpp"
 #include "modal_layers_ui_cases.hpp"
 #include "transfer_ui_cases.hpp"
+#include "save_resume_ui_cases.hpp"
 #include "clip_fixture.hpp"
 #include "screenshots_ui_cases.hpp"
 #include "music_player_ui_cases.hpp"
 #include "game_music_ui_cases.hpp"
 #include "downloads_dashboard_ui_cases.hpp"
+#include "moonlight_translator_ui_cases.hpp"
 #ifdef _WIN32
 #include "web_ui_cases.hpp"
 #endif
@@ -2694,6 +2697,14 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Tray regression failed at checkpoint " << code << '\n';
         else std::cout << "Tray while playing, background crop, artwork page cache and the empty view passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--power-profiles") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::drawerPages(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Power profiles regression failed at checkpoint " << code << '\n';
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--profiles") {
@@ -3086,6 +3097,15 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Screenshots UI regression failed at checkpoint " << code << '\n';
         else std::cout << "Screenshot gallery TV tile, bottom bar, Desktop sidebar, capture, lightbox and deletion passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--moonlight-translator") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::moonlightAndTranslator(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Moonlight & Translator UI regression failed at checkpoint " << code << '\n';
+        else std::cout << "Moonlight combined button, stream dialog, gray icon, and SDK 6 Translator companion passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--settings-devices") {

@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#elif defined(__linux__)
+#include "memory_linux.hpp"
 #endif
 
 namespace game_memory {
@@ -64,6 +66,12 @@ Card card() {
     if (result.total) for (const auto& one : counters(L"\\GPU Adapter Memory(*)\\Dedicated Usage")) result.used = std::max(result.used, one.second);
     return result;
 }
+#elif defined(__linux__)
+Card card() {
+    const auto reading = linux_memory::warningCard();
+    if (!reading) return {};
+    return {static_cast<uint64_t>(reading->first) << 20, static_cast<uint64_t>(reading->second) << 20};
+}
 #else
 Card card() { return {}; }
 #endif
@@ -87,6 +95,24 @@ std::vector<Usage> of(const std::vector<std::vector<GameProcess>>& games) {
         for (const auto& process : games[i])
             if (const auto found = cards.find(process.pid); found != cards.end()) result[i].vram += found->second;
         if (result[i].vram > most) result[i].vram = 0; // The counter goes wrong for some processes: more than the card has.
+    }
+#elif defined(__linux__)
+    if (games.empty()) return result;
+    const auto nvidia = linux_memory::nvidiaProcesses();
+    for (size_t i = 0; i < games.size(); ++i) {
+        auto& usage = result[i];
+        usage.ram = process_freeze::memory(games[i]);
+        linux_memory::Clients clients;
+        std::set<uint32_t> seen;
+        for (const auto& process : games[i]) {
+            if (!process_freeze::alive({process}) || !seen.insert(process.pid).second) continue;
+            MemoryUsage memory;
+            linux_memory::addDrm(std::filesystem::path("/proc") / std::to_string(process.pid), clients, memory);
+            usage.vram += memory.gpu_local;
+            // Do not count a proprietary driver reporting the same allocation through both interfaces twice.
+            if (!memory.gpu_local)
+                if (const auto found = nvidia.find(process.pid); found != nvidia.end()) usage.vram += found->second;
+        }
     }
 #endif
     return result;

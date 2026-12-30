@@ -21,7 +21,7 @@ Result resume(const std::vector<GameProcess>& processes);
 // Ends the exact processes, suspended or not (like quitting on a console).
 // `denied` if any of them refused; `gone` if all had already exited.
 Result terminate(const std::vector<GameProcess>& processes);
-// What the processes hold in RAM now, and asking Windows to move it to the page file (Windows; 0 and false elsewhere).
+// RAM now (Windows working set, Linux PSS or RSS), and asking Windows to move it to the page file.
 // For suspended ones: a running game would only read it all back.
 uint64_t memory(const std::vector<GameProcess>& processes);
 bool trim(const std::vector<GameProcess>& processes);

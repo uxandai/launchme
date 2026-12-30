@@ -79,6 +79,8 @@ Manifest parseManifest(std::string_view bytes) {
     }
     out.game_files = field(*root, "gameFiles").type == json::Value::Type::boolean && field(*root, "gameFiles").flag;
     require(out.sdk >= 2 || (out.network.empty() && !out.game_files), "network and gameFiles need sdk 2");
+    out.host_translate = field(*root, "hostTranslate").type == json::Value::Type::boolean && field(*root, "hostTranslate").flag;
+    require(out.sdk >= 6 || !out.host_translate, "hostTranslate needs sdk 6");
     out.library = field(*root, "library").type == json::Value::Type::boolean && field(*root, "library").flag;
     out.id = text(*root, "id"); out.version = text(*root, "version"); out.entry = text(*root, "entry");
     require(identifier(out.id), "Invalid plugin ID");
@@ -130,7 +132,7 @@ Manifest parseManifest(std::string_view bytes) {
             require(!c.active_game || c.kind == "widget", "activeGame requires a widget");
         }
         require(identifier(c.id) && ids.insert(c.id).second && identifier(c.command), "Invalid contribution ID or command");
-        require(c.kind == "menu" || c.kind == "context" || c.kind == "catalog" || c.kind == "widget" || c.kind == "details" || c.kind == "library" || c.kind == "downloads" || c.kind == "achievements" || c.kind == "launch" || (out.sdk >= 2 && c.kind == "page") || (out.sdk >= 3 && c.kind == "badges"), "Unknown contribution kind");
+        require(c.kind == "menu" || c.kind == "context" || c.kind == "catalog" || c.kind == "widget" || c.kind == "details" || c.kind == "library" || c.kind == "downloads" || c.kind == "achievements" || c.kind == "launch" || (out.sdk >= 2 && c.kind == "page") || (out.sdk >= 3 && c.kind == "badges") || (out.sdk >= 6 && c.kind == "game_companion"), "Unknown contribution kind");
         c.platform = text(v, "platform");
         require(c.platform.empty() || (out.sdk >= 2 && c.platform.size() <= 60 && (c.kind == "context" || c.kind == "details" || c.kind == "badges")), "Invalid platform filter");
         require(c.kind != "library" || c.source == "steam", "Library supplements require a Steam source");
@@ -146,6 +148,7 @@ Manifest parseManifest(std::string_view bytes) {
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "downloads"; }) <= 1, "One download provider per plugin");
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "achievements"; }) <= 1, "One achievements provider per plugin");
     require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "launch"; }) <= 1, "One launch provider per plugin");
+    require(std::count_if(out.contributions.begin(), out.contributions.end(), [](const auto& c) { return c.kind == "game_companion"; }) <= 1, "One game companion per plugin");
     return out;
 }
 bool matches(const Contribution& c, const Game& game) {

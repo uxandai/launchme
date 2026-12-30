@@ -108,7 +108,7 @@ int LauncherUiTest::lowMemory(HWND window) {
     // LAUNCHME_PERF_COVER_FILE: real covers for the GPU capture (low-memory-shelf-gpu.png).
     std::vector<uint8_t> real_cover;
     if (wchar_t file[4096]{}; GetEnvironmentVariableW(L"LAUNCHME_PERF_COVER_FILE", file, 4096)) {
-        std::ifstream input(file, std::ios::binary); real_cover.assign(std::istreambuf_iterator<char>{input}, {});
+        std::ifstream input(std::filesystem::path(file), std::ios::binary); real_cover.assign(std::istreambuf_iterator<char>{input}, {});
     }
     for (const size_t i : games) {
         deliver(app.cards_[i].game, CoverMessage::Kind::cover, real_cover.empty() ? jpegFixture(600, 900, static_cast<uint32_t>(i)) : real_cover);

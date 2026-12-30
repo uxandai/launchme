@@ -61,6 +61,7 @@ Launcher::Modal Launcher::topDialog() const {
     if (recompOpen()) return Modal::recomp; // Recompy's game screen, over the Stores.
     if (notification_center_.open) return Modal::notifications; // Centrum powiadomień.
     if (profile_.open) return Modal::profile; // Over any screen, from the drawer.
+    if (moonlight_.dialog.open) return Modal::stream_dialog;
     if (manual_.open) return Modal::game_manual;
     return Modal::none;
 }
@@ -116,6 +117,7 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
     case Modal::theme_studio: themeStudioKey(key, repeated); break;
     case Modal::notifications: notificationsKey(key, repeated); break;
     case Modal::profile: profileKey(key, repeated); break;
+    case Modal::stream_dialog: streamDialogKey(key, repeated); break;
     case Modal::game_manual: manualKey(key, repeated); break;
     case Modal::aurelia: aureliaKey(key, repeated); break;
     case Modal::whats_new: if (!repeated || key == VK_UP || key == VK_DOWN) whatsNewKey(key); break;
@@ -610,6 +612,10 @@ void Launcher::controllerInput(const PadReading& state) {
         noteUserInput(); undoLast();
         controller_buttons_ = buttons; controller_direction_ = 0; return;
     }
+    if (pressed(XINPUT_GAMEPAD_LEFT_THUMB) && !(buttons & XINPUT_GAMEPAD_RIGHT_THUMB) && finderShown() && !menu_open_ && !friends_open_ && !quick_open_) { // L3: Szukaj's "Tylko zainstalowane".
+        noteUserInput(); toggleFinderInstalled();
+        controller_buttons_ = buttons; controller_direction_ = 0; return;
+    }
     if (pressed(XINPUT_GAMEPAD_RIGHT_THUMB) && !(buttons & XINPUT_GAMEPAD_LEFT_THUMB) && bigBoxReachable()) { // R3: the box's other side.
         noteUserInput(); bigBoxTurn();
         controller_buttons_ = buttons; controller_direction_ = 0; return;
@@ -868,6 +874,15 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         else if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_BACK)) { noteUserInput(); notificationsKey(VK_ESCAPE, false); }
         else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); notificationsKey(VK_DELETE, false); }
         else if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); toggleNotificationsDnd(); }
+        break;
+    case Modal::stream_dialog:
+        controllerNavigate(0);
+        if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
+            noteUserInput(); streamDialogKey(direction, false);
+            controller_repeat_ = now + (direction != controller_direction_ ? 280 : 130);
+        }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); streamDialogAccept(); }
+        else if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_BACK)) { noteUserInput(); closeStreamDialog(); }
         break;
     case Modal::profile:
         // Profil: D-pad/stick move between its games and platforms, A opens one, B closes it, LB/RB

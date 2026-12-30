@@ -10,8 +10,8 @@
 // Left in the first column also opens that drawer, styled like the shelves' collection menu.
 namespace library_ui {
 enum class Panel { none, filters, views };
-// back_button: the glass circle at the top left.
-constexpr int search_button = 0, filters_button = 1, views_button = 2, back_button = 3;
+// back_button: the glass circle at the top left; installed_button: quick 1-click installed-only toggle.
+constexpr int search_button = 0, filters_button = 1, views_button = 2, back_button = 3, installed_button = 4;
 // The order's menu, two columns: Sortuj (the orders) and Filtry: Tylko zainstalowane, the game's
 // modes (library_view::Filter) as check boxes, then Wyczyść filtry.
 constexpr int installed_row = library_view::order_count;
@@ -47,6 +47,7 @@ inline int filterMove(int row, int dx, int dy) {
 }
 struct State {
     library_view::Options options;
+    bool installed_only = false; // Effective installed-only state (!settings_.show_uninstalled || options.installed_only).
     int advanced_rules = 0;   // Zaawansowany filtr: its rules in force (drawn beside its row, counted on the button).
     int focus = -1;           // Top bar button; -1 = the games have focus.
     int action = -1;          // Inline presentation buttons; -1 = focus is outside the preview.
@@ -73,15 +74,16 @@ struct Layout {
     static constexpr float toggle_gap = 12, filters_width = 300, column_width = 300, column_gap = 12, heading_height = 42;
     // The longer column ends above the hints at the bottom of the lowest screen (900 high).
     static constexpr float row_step = std::min(53.0f, (900.0f - 90 - 74 - 16 - heading_height - toggle_gap) / filter_column_count);
-    settings_ui::Rect views() const { return {width - 48 - 46, 32, width - 48, 78}; }
+    settings_ui::Rect installed() const { return {width - 48 - 46, 32, width - 48, 78}; }
+    settings_ui::Rect views() const { const auto i = installed(); return {i.left - 46, 32, i.left, 78}; }
     settings_ui::Rect search() const { const auto v = views(); return {v.left - 46, 32, v.left, 78}; }
     settings_ui::Rect filters() const { const auto s = search(); return {s.left - library_tabs::filtersWidth(width), 32, s.left, 78}; }
     settings_ui::Rect toolbar(bool with_search) const {
         const auto f = filters();
-        return with_search ? settings_ui::Rect{f.left, f.top, views().right, f.bottom} : f;
+        return with_search ? settings_ui::Rect{f.left, f.top, installed().right, f.bottom} : f;
     }
     settings_ui::Rect back() const { return {16, 35, 52, 71}; }
-    settings_ui::Rect button(int index) const { return index == back_button ? back() : index == search_button ? search() : index == views_button ? views() : filters(); }
+    settings_ui::Rect button(int index) const { return index == back_button ? back() : index == search_button ? search() : index == views_button ? views() : index == installed_button ? installed() : filters(); }
     // The search field unfolds into the free line under the top bar.
     settings_ui::Rect field() const { return {60, 92, filters().left - 24, 172}; }
     // The menu under its button, right-aligned with it: Sortuj on the left, Filtry (the taller) on the right.

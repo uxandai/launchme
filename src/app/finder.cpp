@@ -235,6 +235,18 @@ std::vector<finder::Act> Launcher::finderActionList() const {
     return list;
 }
 
+void Launcher::toggleFinderInstalled() {
+    const bool next_installed_only = settings_.show_uninstalled;
+    settings_.show_uninstalled = !next_installed_only;
+    settings_.desktop_installed = next_installed_only;
+    if (!next_installed_only) library_controls_.options.installed_only = false;
+    settingsChanged();
+    buildShelves();
+    updateSearch(false);
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 void Launcher::finderMove(int amount) {
     const int count = static_cast<int>(finder_.rows.size());
     const int step = amount < 0 ? -1 : 1;
@@ -245,8 +257,13 @@ void Launcher::finderMove(int amount) {
         finder_.action = next; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (grid_back_focus_) {
-        if (step > 0 && count) { grid_back_focus_ = false; finderFocus(0, true); } else navigationBoundary();
+    if (grid_back_focus_ || finder_.installed_focus) {
+        if (step > 0 && count) { grid_back_focus_ = false; finder_.installed_focus = false; finderFocus(0, true); } else navigationBoundary();
+        return;
+    }
+    if (!count) {
+        if (step < 0) { finder_.installed_focus = true; grid_back_focus_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else navigationBoundary();
         return;
     }
     if (layout.grid() && finder_.focus <= finder_.covers && finder_.covers) { // Up and down the rows of covers, and to the rows under them.
@@ -256,17 +273,32 @@ void Launcher::finderMove(int amount) {
         else if (step < 0) next = at < columns ? -1 : at - columns;
         else if (at / columns == (finder_.covers - 1) / columns) next = finder_.covers;
         else next = std::min(at + columns, finder_.covers - 1);
-        if (next < 0) { grid_back_focus_ = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        if (next < 0) { finder_.installed_focus = true; grid_back_focus_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
         else if (next >= count) navigationBoundary();
         else finderFocus(next, true);
         return;
     }
-    if (step < 0 && finder_.focus <= 0) { grid_back_focus_ = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    if (step < 0 && finder_.focus <= 0) { finder_.installed_focus = true; grid_back_focus_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (step > 0 && finder_.focus + 1 >= count) { navigationBoundary(); return; }
     finderFocus(finder_.focus + step, true);
 }
 
 void Launcher::finderSide(int amount) {
+    if (finder_.installed_focus) {
+        if (amount < 0) { finder_.installed_focus = false; grid_back_focus_ = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else navigationBoundary();
+        return;
+    }
+    if (grid_back_focus_) {
+        if (amount > 0) { finder_.installed_focus = true; grid_back_focus_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else navigationBoundary();
+        return;
+    }
+    if (finder_.rows.empty()) {
+        if (amount > 0) { finder_.installed_focus = true; grid_back_focus_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else if (amount < 0) { grid_back_focus_ = true; finder_.installed_focus = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        return;
+    }
     const auto layout = finderLayout();
     if (layout.grid()) {
         if (grid_back_focus_ || !layout.cover(finder_.focus)) { navigationBoundary(); return; }
@@ -302,7 +334,9 @@ void Launcher::finderGroupStep(int amount) {
 
 // A, Enter or a click. False: the focused game's own way (launch(), or its details as Interfejs says).
 bool Launcher::finderAccept() {
-    if (!finderShown() || recentSearchesShown() || grid_back_focus_ || friends_open_ || menu_open_ || quick_open_) return false;
+    if (!finderShown() || friends_open_ || menu_open_ || quick_open_) return false;
+    if (finder_.installed_focus) { toggleFinderInstalled(); return true; }
+    if (recentSearchesShown() || grid_back_focus_) return false;
     const auto actions = finderActionList();
     if (finder_.action >= 0 && finder_.action < static_cast<int>(actions.size())) { finderAct(actions[static_cast<size_t>(finder_.action)]); return true; }
     if (!finderItem()) return false;
@@ -369,6 +403,7 @@ bool Launcher::finderClick(float x, float y, bool double_click) {
     if (!finderShown() || menu_open_) return false;
     const auto layout = finderLayout();
     if (layout.back().contains(x, y)) { back(); return true; }
+    if (!double_click && layout.installedToggle().contains(x, y)) { toggleFinderInstalled(); return true; }
     if (recentSearchesShown() || double_click) return false;
     if (layout.field().contains(x, y)) {
         if (!search_query_.empty() && x > layout.field().right - 52) { search_query_.clear(); search_after_ = 0; updateSearch(true); }
@@ -377,14 +412,14 @@ bool Launcher::finderClick(float x, float y, bool double_click) {
     if (const int chip = renderer_.finderChip(x, y); chip >= 0) { finderGroup(chip); return true; }
     const auto actions = finderActionList();
     if (const int action = layout.hitAction(x, y, static_cast<int>(actions.size())); action >= 0) {
-        grid_back_focus_ = false; finder_.action = action;
+        grid_back_focus_ = false; finder_.installed_focus = false; finder_.action = action;
         finderAct(actions[static_cast<size_t>(action)]);
         return true;
     }
     if (const int row = layout.hitRow(x, y, static_cast<int>(finder_.rows.size()), finder_.scroll); row >= 0) {
         // As the tiles: the first click picks, one on the picked row opens it.
-        const bool same = row == finder_.focus && finder_.action < 0 && !grid_back_focus_;
-        grid_back_focus_ = false; finder_.action = -1;
+        const bool same = row == finder_.focus && finder_.action < 0 && !grid_back_focus_ && !finder_.installed_focus;
+        grid_back_focus_ = false; finder_.installed_focus = false; finder_.action = -1;
         if (same) accept(); else finderFocus(row, true);
         return true;
     }
@@ -393,7 +428,7 @@ bool Launcher::finderClick(float x, float y, bool double_click) {
 bool Launcher::finderHit(float x, float y) const {
     if (!finderShown() || menu_open_) return false;
     const auto layout = finderLayout();
-    if (layout.back().contains(x, y)) return true;
+    if (layout.back().contains(x, y) || layout.installedToggle().contains(x, y)) return true;
     if (recentSearchesShown()) return false;
     return renderer_.finderChip(x, y) >= 0 || layout.field().contains(x, y) || layout.hitAction(x, y, static_cast<int>(finderActionList().size())) >= 0 ||
            layout.hitRow(x, y, static_cast<int>(finder_.rows.size()), finder_.scroll) >= 0;
@@ -463,10 +498,12 @@ void Launcher::finderContext(ViewContext& context) {
     view = {};
     context.finder = &view;
     view.query = search_query_; view.placeholder = tr(L"Gra, kolekcja, ustawienie, znajomy…"); view.caret = searchCaret();
-    view.back = grid_back_focus_;
+    view.back = grid_back_focus_ && !finder_.installed_focus;
+    view.installed_only = !settings_.show_uninstalled;
+    view.installed_focus = finder_.installed_focus;
     if (!recentSearchesShown() && !search_shown_query_.empty()) {
         for (int i = 0; i < finder::group_count; ++i) view.groups.push_back({tr(group_names[i]), finder_.counts[static_cast<size_t>(i)], i <= finder::games && search_total_ > cards_.size()});
-        view.group = finder_.group; view.focus = grid_back_focus_ ? -1 : finder_.focus; view.action = finderActions() ? finder_.action : -1; view.scroll = finder_.scroll;
+        view.group = finder_.group; view.focus = (grid_back_focus_ || finder_.installed_focus) ? -1 : finder_.focus; view.action = finderActions() ? finder_.action : -1; view.scroll = finder_.scroll;
         view.aspect = finderAspect();
         const auto facts = [&](const Game& game) {
             std::wstring text = activePlatformName(game);

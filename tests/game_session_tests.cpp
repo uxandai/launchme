@@ -669,6 +669,10 @@ int realSuspension() {
     for (int i = 0; i < 100 && counter.read() == frozen; ++i) Sleep(10);
     if (counter.read() == frozen) return 28;
     auto reused = processes; reused[0].created += 1;
+#ifdef __linux__
+    const auto usage = game_memory::of({processes, reused});
+    if (usage.size() != 2 || !usage[0].ram || usage[1] != game_memory::Usage{}) return 196;
+#endif
     if (process_freeze::suspend(reused) != process_freeze::Result::gone || process_freeze::alive(reused)) return 29;
     if (process_freeze::suspend(processes) != process_freeze::Result::ok ||
         process_freeze::terminate(processes) != process_freeze::Result::ok) return 31;

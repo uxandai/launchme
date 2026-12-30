@@ -16,6 +16,7 @@ void Launcher::settingsChoose(const Row& row) {
     if (storageChoose(row)) return;
     if (profileSettingsChoose(row)) return; // Profile (profiles.cpp).
     if (saveCenterChoose(row)) return; // Zapisy (save_center.cpp).
+    if (moonlightSettingChoose(row)) return; // Moonlight streaming defaults (moonlight_stream.cpp).
     // Interfejs / Biblioteka → Widoki bibliotek, its choices in the view drawer's order.
     if (row.id == Id::default_grid_art || row.id == Id::default_grid_columns) {
         auto& grid = settings_.default_grids[row.key];
@@ -224,6 +225,7 @@ void Launcher::settingsToggle(const Row& row) {
     if (tileSettingsActivate(row)) return;
     if (webSetting(row)) return; // Discord and the browser (web_panel.cpp).
     if (settingsExtraToggle(row)) return; // 0.4.9's switches (settings_extras.cpp).
+    if (moonlightSettingToggle(row)) return; // Moonlight client/host settings (moonlight_stream.cpp).
     if ((row.id == Id::home_section || row.id == Id::library_tab) && !row.key.empty()) {
         // A row's page (Ekran główny i kolekcje): on the home screen, a tab of Wszystkie gry (home_rows.cpp).
         if (row.locked) navigationBoundary(); else toggleHomeRow(row.key, row.id == Id::library_tab);
@@ -232,10 +234,17 @@ void Launcher::settingsToggle(const Row& row) {
     }
     if (row.id == Id::uninstalled || row.id == Id::installed_only) {
         // At once on the screen that is open (the home, a library, search, the desktop window), as Pokaż ukryte.
-        settings_.show_uninstalled = !settings_.show_uninstalled;
-        settingsChanged();
-        refreshRecentGames();
-        if (desktop_mode_) rebuildDesktop(true);
+        if (desktop_mode_) {
+            toggleDesktopInstalled();
+            if (settingsOpen()) buildSettingsRows();
+        } else {
+            const bool next_show = !settings_.show_uninstalled;
+            settings_.show_uninstalled = next_show;
+            settings_.desktop_installed = !next_show;
+            if (next_show) library_controls_.options.installed_only = false;
+            settingsChanged();
+            refreshRecentGames();
+        }
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
@@ -494,6 +503,18 @@ void Launcher::settingsToggle(const Row& row) {
         store_tab_ = 0;
         settingsChanged(); audio_.context(); return;
     }
+    else if (row.id == Id::save_resume) {
+        settings_.save_resume = !settings_.save_resume;
+        if (settings_.save_resume) saveResumeScanCatalog(false);
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::save_resume_refresh) {
+        saveResumeRefreshAll();
+        audio_.context(); return;
+    }
+    else if (row.id == Id::save_resume_game) {
+        return;
+    }
     else if (row.id == Id::update_check) {
         settings_.update_check = !settings_.update_check;
         if (settings_.update_check) checkForUpdate(true);
@@ -642,43 +663,102 @@ void Launcher::sunshineSyncLauncherShortcut(bool add) {
 }
 
 void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
+    const auto key = gameKey(game);
+    const auto finishEditor = [this, key](const std::wstring& msg, bool failed, std::optional<bool> revert_to = std::nullopt) {
+        if (revert_to) {
+            if (*revert_to) settings_.sunshine_games.insert(key);
+            else settings_.sunshine_games.erase(key);
+            settingsChanged();
+        }
+        if (custom_editor_.open && gameKey(launch_choices_.game) == key) {
+            if (revert_to) propsRefreshExtras();
+            custom_editor_.note = msg;
+            custom_editor_.note_failed = failed;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+    };
     const std::wstring url = settings_.sunshine_url.empty() ? L"https://127.0.0.1:47990" : settings_.sunshine_url;
     const std::string user = text_encoding::utf8Lenient(settings_.sunshine_user);
     const std::string pass = text_encoding::utf8Lenient(userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt"));
     if (user.empty() || pass.empty()) {
-        showNotification(NotificationKind::error, L"Sunshine / Apollo", tr(L"Podaj użytkownika i hasło Sunshine / Apollo przed synchronizacją."));
+        const std::wstring msg = tr(L"Podaj użytkownika i hasło Sunshine / Apollo przed synchronizacją.");
+        showNotification(NotificationKind::error, L"Sunshine / Apollo", msg);
+        finishEditor(msg, true, !add);
         return;
     }
     std::vector<sunshine::AppEntry> desired;
     std::set<std::wstring> managed{game.name};
     if (add) {
-        std::wstring cmd;
-        if (!game.executable.empty()) cmd = L"\"" + game.executable.wstring() + L"\"";
-        else if (!game.play_action->target.empty()) cmd = game.play_action->target;
-        if (cmd.empty()) return;
-        if (!game.play_action->arguments.empty()) cmd += L" " + game.play_action->arguments;
         sunshine::AppEntry entry;
-        entry.id = gameKey(game);
+        entry.id = key;
         entry.name = game.name;
-        entry.cmd = std::move(cmd);
         entry.working_dir = !game.install_directory.empty() ? game.install_directory.wstring()
                           : !game.executable.empty() ? game.executable.parent_path().wstring() : std::wstring{};
+        entry.virtual_display = settings_.moonlight_virtual_display;
+        if (!game.executable.empty()) {
+            entry.cmd = L"\"" + game.executable.wstring() + L"\"";
+            if (!game.play_action->arguments.empty()) entry.cmd += L" " + game.play_action->arguments;
+        } else if (!game.play_action->target.empty()) {
+            const auto& target = game.play_action->target;
+            if (target.find(L"://") != std::wstring::npos) {
+                entry.detached.push_back(target);
+            } else {
+                entry.cmd = L"\"" + target + L"\"";
+                if (!game.play_action->arguments.empty()) entry.cmd += L" " + game.play_action->arguments;
+            }
+        } else if (game.source == GameSource::steam && game.kind == GameKind::steam && game.app_id) {
+            entry.detached.push_back(L"steam://rungameid/" + std::to_wstring(game.app_id));
+        } else if (const auto program = shortcutProgram(true); !program.empty() && !key.empty()) {
+            static constexpr wchar_t hex_digits[] = L"0123456789abcdef";
+            std::wstring hex;
+            hex.reserve(key.size() * 2);
+            for (const unsigned char c : key) { hex += hex_digits[c >> 4]; hex += hex_digits[c & 15]; }
+            entry.cmd = L"\"" + program.wstring() + L"\" --jump=play:" + hex;
+            if (entry.working_dir.empty()) entry.working_dir = program.parent_path().wstring();
+        }
+        if (entry.cmd.empty() && entry.detached.empty()) {
+            const std::wstring msg = tr(L"Nie udało się zbudować polecenia uruchamiania tej gry.");
+            showNotification(NotificationKind::error, L"Sunshine / Apollo", msg);
+            finishEditor(msg, true, false);
+            return;
+        }
         desired.push_back(std::move(entry));
     }
     const std::wstring title = game.name;
     auto post = uiPost();
-    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), managed = std::move(managed), title, add] {
+    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), managed = std::move(managed), key, title, add] {
         if (!alive->load()) return;
         const auto session = sunshine::connect(url, {user, pass});
         if (!session.ok()) {
             const std::wstring msg = text_encoding::wideLenient(session.error.empty() ? "Connection failed" : session.error);
-            post([msg](Launcher& self) { self.showNotification(NotificationKind::error, L"Sunshine / Apollo", msg); });
+            post([msg, key, add](Launcher& self) {
+                if (add) self.settings_.sunshine_games.erase(key);
+                else self.settings_.sunshine_games.insert(key);
+                self.settingsChanged();
+                self.showNotification(NotificationKind::error, L"Sunshine / Apollo", msg);
+                if (self.custom_editor_.open && gameKey(self.launch_choices_.game) == key) {
+                    self.propsRefreshExtras();
+                    self.custom_editor_.note = msg;
+                    self.custom_editor_.note_failed = true;
+                    InvalidateRect(self.hwnd_, nullptr, FALSE);
+                }
+            });
             return;
         }
         const auto existing = sunshine::listApps(session);
         if (!existing) {
-            post([](Launcher& self) {
-                self.showNotification(NotificationKind::error, L"Sunshine / Apollo", tr(L"Nie udało się odczytać listy aplikacji z hosta."));
+            post([key, add](Launcher& self) {
+                if (add) self.settings_.sunshine_games.erase(key);
+                else self.settings_.sunshine_games.insert(key);
+                self.settingsChanged();
+                const std::wstring msg = tr(L"Nie udało się odczytać listy aplikacji z hosta.");
+                self.showNotification(NotificationKind::error, L"Sunshine / Apollo", msg);
+                if (self.custom_editor_.open && gameKey(self.launch_choices_.game) == key) {
+                    self.propsRefreshExtras();
+                    self.custom_editor_.note = msg;
+                    self.custom_editor_.note_failed = true;
+                    InvalidateRect(self.hwnd_, nullptr, FALSE);
+                }
             });
             return;
         }
@@ -686,10 +766,29 @@ void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
         std::string err;
         sunshine::applySyncPlan(session, plan, nullptr, &err);
         const std::wstring kind = session.kind == sunshine::HostKind::apollo ? L"Apollo" : L"Sunshine";
-        post([kind, err, title, add](Launcher& self) {
-            if (!err.empty()) self.showNotification(NotificationKind::error, kind, text_encoding::wideLenient(err));
-            else self.showNotification(NotificationKind::download, kind,
-                                       title + L" · " + std::wstring(add ? tr(L"dodano skrót") : tr(L"usunięto skrót")));
+        post([kind, err, key, title, add](Launcher& self) {
+            if (!err.empty()) {
+                if (add) self.settings_.sunshine_games.erase(key);
+                else self.settings_.sunshine_games.insert(key);
+                self.settingsChanged();
+                const std::wstring msg = text_encoding::wideLenient(err);
+                self.showNotification(NotificationKind::error, kind, msg);
+                if (self.custom_editor_.open && gameKey(self.launch_choices_.game) == key) {
+                    self.propsRefreshExtras();
+                    self.custom_editor_.note = msg;
+                    self.custom_editor_.note_failed = true;
+                    InvalidateRect(self.hwnd_, nullptr, FALSE);
+                }
+            } else {
+                const std::wstring msg = kind + L": " + std::wstring(add ? tr(L"dodano skrót") : tr(L"usunięto skrót"));
+                self.showNotification(NotificationKind::download, kind, title + L" · " + std::wstring(add ? tr(L"dodano skrót") : tr(L"usunięto skrót")));
+                if (self.custom_editor_.open && gameKey(self.launch_choices_.game) == key) {
+                    self.propsRefreshExtras();
+                    self.custom_editor_.note = msg;
+                    self.custom_editor_.note_failed = false;
+                    InvalidateRect(self.hwnd_, nullptr, FALSE);
+                }
+            }
         });
     });
 }

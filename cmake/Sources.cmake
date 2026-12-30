@@ -30,6 +30,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/smart_collections.cpp
     src/app/game_switcher.cpp
     src/app/device_popup.cpp
+    src/app/cooling.cpp
     src/app/drawer_page.cpp
     src/app/install_queue.cpp
     src/app/itch.cpp
@@ -82,6 +83,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/settings_text.cpp
     src/app/settings_search.cpp
     src/app/settings_color.cpp
+    src/app/save_resume.cpp
     src/app/input_hints.cpp
     src/app/tour.cpp
     src/app/platform_settings.cpp
@@ -134,6 +136,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/tile_options.cpp
     src/app/tile_artwork.cpp
     src/app/transfer.cpp
+    src/app/transfer_lan.cpp
     src/app/storage.cpp
     src/app/profiles.cpp
     src/app/profiles_sign_in.cpp
@@ -181,6 +184,8 @@ set(LAUNCHME_APP_SOURCES
     src/net/second_screen.cpp
     src/net/web_socket.cpp
     src/net/remote_server.cpp
+    src/net/lan_transfer_crypto.cpp
+    src/net/lan_transfer.cpp
     src/app/description_translation.cpp
     src/app/desktop.cpp
     src/app/desktop_input.cpp
@@ -454,6 +459,8 @@ set(LAUNCHME_APP_SOURCES
     src/ui/shelf_renderer.cpp
     src/ui/big_box_renderer.cpp
     src/ui/game_manual_renderer.cpp
+    src/ui/stream_dialog_renderer.cpp
+    src/ui/translation_overlay_window.cpp
     src/ui/box3d_windows.cpp
     src/ui/box3d_model.cpp
     src/ui/game_media_renderer.cpp
@@ -550,6 +557,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/ludusavi.cpp
     src/library/game_serials.cpp
     src/library/save_snapshots.cpp
+    src/library/save_resume.cpp
     src/library/emulator_saves.cpp
     src/library/metadata_databases.cpp
     src/library/emulation_scan.cpp
@@ -619,6 +627,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/hashing.cpp
     src/platform/library_state.cpp
     src/platform/launch_scripts.cpp
+    src/platform/cooling.cpp
     src/platform/gpu_profiles.cpp
     src/platform/nfc_reader_windows.cpp
     src/platform/zip_archive.cpp
@@ -667,6 +676,10 @@ set(LAUNCHME_APP_SOURCES
     src/platform/video_player_windows.cpp
     src/platform/pdf_pages_windows.cpp
     src/platform/screen_capture_windows.cpp
+    src/platform/screen_ocr_windows.cpp
+    src/platform/moonlight.cpp
+    src/app/moonlight_stream.cpp
+    src/app/translator_overlay.cpp
     src/platform/clip_encoder_windows.cpp
     src/platform/film_writer_windows.cpp
     src/platform/clip_recorder_windows.cpp

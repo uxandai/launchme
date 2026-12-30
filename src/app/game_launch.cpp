@@ -193,6 +193,7 @@ void Launcher::launch() {
     if (screen_ == ScreenMode::details && detail_action_ == favoriteDetailAction()) { toggleFavorite(active); return; }
     if (screen_ == ScreenMode::details && detail_action_ == collectionsDetailAction()) { openCollectionManager(active); return; }
     if (screen_ == ScreenMode::details && detail_action_ == versionsDetailAction()) { openVersions(active, false); return; }
+    if (screen_ == ScreenMode::details && detail_action_ >= 0 && detail_action_ == streamDetailAction()) { openStreamDialog(active); return; }
     if (screen_ == ScreenMode::details && detail_action_ == identifyDetailAction()) { openIdentify(); return; }
     if (screen_ == ScreenMode::details && detail_action_ == ratingDetailAction()) { openRatingSource(); return; }
     if (screen_ == ScreenMode::details && detail_action_ == achievementsDetailAction()) { openAchievements(); return; }

@@ -4,7 +4,7 @@
 // shuts down or changes a setting: power actions are only listed, never performed.
 #include "../src/platform/discord.hpp"
 #include "../src/platform/hardware_profile.hpp"
-#include "../src/platform/memory_usage.hpp"
+#include "../src/platform/memory_linux.hpp"
 #include "../src/platform/power.hpp"
 #include "../src/platform/sensors.hpp"
 #include "../src/platform/steam_downloads.hpp"
@@ -56,6 +56,22 @@ int main() {
     const auto intel = drmClientMemory("drm-driver:\ti915\ndrm-client-id:\t7\ndrm-total-local0:\t1 MiB\ndrm-total-system0:\t300\n");
     if (!intel || intel->local != 1024u * 1024 || intel->shared != 300) return 2;
     if (drmClientMemory("pos:\t0\nflags:\t0100002\nmnt_id:\t15\n") || drmClientMemory("drm-total-vram:\t5 KiB\n")) return 2;
+
+    const auto process = root / "proc/42";
+    write(process / "status", "VmRSS: 512 kB\n");
+    if (linux_memory::resident(process) != 512 * 1024) return 41;
+    write(process / "smaps_rollup", "Pss_Anon: 128 kB\nPss: 350 kB\n");
+    if (linux_memory::resident(process) != 350 * 1024) return 42;
+    write(process / "smaps_rollup", "Pss: 0 kB\n");
+    if (linux_memory::resident(process) != 0) return 43;
+    for (const auto* file : {"3", "7"}) write(process / "fdinfo" / file, "drm-pdev: A\ndrm-client-id: 9\ndrm-memory-vram: 2 MiB\n");
+    write(root / "proc/43/fdinfo/2", "drm-pdev: A\ndrm-client-id: 9\ndrm-memory-vram: 2 MiB\n");
+    write(root / "proc/43/fdinfo/3", "drm-pdev: B\ndrm-client-id: 9\ndrm-memory-vram: 3 MiB\n");
+    linux_memory::Clients clients;
+    MemoryUsage held;
+    linux_memory::addDrm(process, clients, held);
+    linux_memory::addDrm(root / "proc/43", clients, held);
+    if (held.gpu_local != 5 * 1024 * 1024 || clients.size() != 2) return 44;
 
     // hwmon: Tdie over Tctl, coretemp packages, ACPI zones only without a CPU driver; a placeholder is no sensor.
     const auto hwmon = root / "hwmon";

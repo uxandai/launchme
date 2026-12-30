@@ -445,6 +445,9 @@ void Launcher::buildShelves() {
         categories_.push_back(std::move(row));
     }
     settings_collections_ = managedCollections(account_, collections_source_, library_state_.collections);
+    // Only the visible shelf is personal. profiles_.allowed above keeps the owner's Steam membership.
+    if (currentProfile().kind == profiles::Kind::child)
+        for (auto& c : settings_collections_) if (favoriteCollection(c)) { c.personal_stars = true; c.app_ids.clear(); }
     loadPluginBadges();
     for (auto& list : pluginCollections()) settings_collections_.push_back(std::move(list));
     std::unordered_map<std::string, size_t> positions;
@@ -594,6 +597,49 @@ void Launcher::buildShelves() {
     if (libraryDialogOpen()) rebuildCollectionDialog();
     if (runtime_started_) prefetchLibraryArt();
     if (runtime_started_) prefetchGameMusic();
+}
+
+// Every owned game, installed or not, with the same exclusions and privacy rules as buildShelves():
+// Ctrl+K can still find an uninstalled game while "Tylko zainstalowane" hides it from the shelves.
+std::vector<Game> Launcher::allOwnedLibrary() const {
+    if (settings_.show_uninstalled) return grouped_library_;
+    std::vector<Game> all;
+    const auto skip = [&](const Game& game) { return excludedGame(game) || locallyHidden(game); };
+    const bool steam = settings_.steam_enabled;
+    if (steam) for (const auto& game : installed_library_) if (!skip(game)) all.push_back(game);
+    for (const auto& game : store_library_)
+        if (settings_.enabled_pc_sources.contains(sourceSlug(game.source)) && !skip(game)) all.push_back(game);
+    for (auto& game : giveawayGames()) if (!skip(game)) all.push_back(std::move(game));
+    if (settings_.enabled_pc_sources.contains(sourceSlug(GameSource::itch)))
+        for (const auto& game : itch_library_) if (!skip(game)) all.push_back(game);
+    if (settings_.enabled_pc_sources.contains(sourceSlug(GameSource::drmfree)))
+        for (const auto& game : drm_library_) if (!skip(game)) all.push_back(game);
+    for (const auto& game : custom_library_) if (!skip(game)) all.push_back(game);
+    if (steam) for (const auto& game : uninstalled_library_) if (!skip(game)) all.push_back(game);
+    const bool roms = romLibraryActive();
+    std::unordered_set<std::wstring> listed_roms;
+    for (const auto& game : custom_library_) if (!game.rom.empty()) listed_roms.insert(emulation_scan::romKey(game.rom));
+    if (steam) for (const auto& shortcut : shortcut_library_) {
+        if ((roms && shortcut.platform != L"PC") || skip(shortcut)) continue;
+        all.push_back(shortcut);
+        if (!shortcut.rom.empty()) listed_roms.insert(emulation_scan::romKey(shortcut.rom));
+    }
+    if (roms) for (const auto& game : rom_library_)
+        if (!skip(game) && listed_roms.insert(emulation_scan::romKey(game.rom)).second) all.push_back(game);
+    if (currentProfile().kind == profiles::Kind::child)
+        std::erase_if(all, [&](const Game& game) { return !profileSees(game); });
+    if (private_shelf_)
+        for (const auto& game : private_category_.games) all.push_back(game);
+    applyIdentifiedNames(all);
+    applyMetadataTitles(all);
+    if (!library_state_.display_platform.empty())
+        for (auto& game : all)
+            if (displayPlatformEligible(game))
+                if (const auto found = library_state_.display_platform.find(gameKey(game)); found != library_state_.display_platform.end())
+                    game.display_platform = found->second;
+    recent_games::apply(all, library_state_.last_played, account_, gog_state_.account, epic_state_.account, epic_state_.owners);
+    std::erase_if(all, [](const Game& game) { return !isGame(game); });
+    return versions_.by_game.empty() ? all : versions_.collapse(all, library_state_.preferred_versions, library_state_.first_seen);
 }
 
 void Launcher::onMetadata(std::unique_ptr<MetadataMessage> message) {

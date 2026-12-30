@@ -76,7 +76,7 @@ constexpr Entry entries[] = {
      "Nvidia.GeForceNow", L"", L"", "", L"https://www.nvidia.com/geforce-now/download/",
      {L"%LOCALAPPDATA%\\NVIDIA Corporation\\GeForceNOW\\CEF\\GeForceNOW.exe", L"", L""},
      L"", L"", L"", {L"", L""}},
-    {"moonlight", L"Moonlight", L"", 0x3B4A63, Group::streaming, trKey(L"Obraz gier z Twojego PC"),
+    {"moonlight", L"Moonlight", L"", 0x565C64, Group::streaming, trKey(L"Obraz gier z Twojego PC"),
      "MoonlightGameStreamingProject.Moonlight", L"", L"", "com.moonlight_stream.Moonlight", L"https://moonlight-stream.org/",
      {L"%ProgramFiles%\\Moonlight Game Streaming\\Moonlight.exe", L"", L""},
      L"", L"", L"", {L"moonlight", L"moonlight-qt"}},

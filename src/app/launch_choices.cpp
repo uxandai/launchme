@@ -151,6 +151,13 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
             ui.options.push_back({Kind::launch, label, {}, choices.launch_on});
         }
     }
+    // SDK 6 game companion plugins (e.g. Screen Translator): per-game switch in Game Properties → Uruchamianie.
+    for (const auto& companion : plugins_.contributions("game_companion", &game)) {
+        Option opt{Kind::plugin_companion, companion.item.title.localized(), {}, pluginCompanionEnabled(key, companion.plugin)};
+        if (opt.label.empty()) opt.label = tr(L"Dodatek w grze");
+        opt.plugin_id = companion.plugin;
+        ui.options.push_back(std::move(opt));
+    }
     const unsigned bits = launchFlags(game);
     // Per-game FPS limit right in Launch properties (instead of digging into Limit klatek).
     {
@@ -678,6 +685,11 @@ void Launcher::launchChoicesSave(const std::string& key) {
         if (wanted.during != current.during || wanted.after != current.after) {
             if (wanted.during.empty()) library_state_.gpu_profiles.erase(key);
             else library_state_.gpu_profiles[key] = wanted;
+            if (cooling_.initialized && cooling_.key == key) {
+                cooling_.remember = !wanted.during.empty() || library_state_.game_power.contains(key);
+                if (cooling_.draft.gpu == cooling_.applied.gpu) cooling_.draft.gpu = wanted;
+                cooling_.applied.gpu = wanted;
+            }
             library_state_dirty_ = true;
             saveLibraryPreferences();
         }
@@ -735,6 +747,15 @@ void Launcher::launchChoicesSave(const std::string& key) {
             settings_.fps_game_limits[key] = wanted;
             if (wanted > 0) limiterForOneGame();
             settings_changed = true;
+        }
+    }
+    for (const auto& opt : custom_editor_.options) {
+        if (opt.kind == Kind::plugin_companion && !opt.plugin_id.empty()) {
+            const bool cur = pluginCompanionEnabled(key, opt.plugin_id);
+            if (opt.on != cur) {
+                setPluginCompanionEnabled(key, opt.plugin_id, opt.on);
+                settings_changed = true;
+            }
         }
     }
     if (settings_changed) { settings_dirty_ = true; saveSettings(); }

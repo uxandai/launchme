@@ -535,6 +535,23 @@ A row with `rating` is five stars the player sets in halves: clicked or dragged 
 
 One more [icon](#icons): `star-full`.
 
+## SDK 6
+
+Added for in-game companion plugins (such as Screen Translator). `"sdk": 6` in the manifest; everything of SDK 5 stays.
+
+| Manifest | Meaning |
+| --- | --- |
+| `"sdk": 6` | the features below are used |
+| `"hostTranslate": true` | allows the plugin to ask Launchme to translate strings using the player's saved DeepL key without exposing the secret |
+| `"kind": "game_companion"` | adds a per-game switch in Game Properties → Uruchamianie (at most one per plugin) |
+
+### Screen translation & native overlay
+
+- A `command` response may return `"triggerTranslateScreen": true` (to capture the active game window, run host OCR, and invoke `translateScreen`) or `"clearOverlay": true` (to hide the native translation overlay).
+- `translateScreen` receives `params.game`, `params.mode` (`"screenshot"` or `"live"`), `params.hostDeeplAvailable`, `params.width`, `params.height`, and `params.ocrLines` (`[{"text","x","y","w","h"}]` in normalized `[0..1]` window coordinates).
+- With `"hostTranslate": true`, `translateScreen` may answer with `{"translateRequests":[{"id":"0","text":"...","source":"auto","target":"pl"}],"state":{...}}`; the host performs the DeepL request with its saved key and calls `translateScreen` again with `params.translateResponses` and `params.state`.
+- Returning `{"overlayBoxes":[{"x":0.1,"y":0.7,"w":0.8,"h":0.15,"text":"...","original":"...","style":"dark_pill"}]}` renders click-through Direct2D labels directly over the running game window (styles: `dark_pill`, `subtitle`, `high_contrast`).
+
 ## Compatibility
 
 The plugin's semantic version (`version`) is package metadata; installing the same

@@ -1576,4 +1576,12 @@ private:
     void musicStartStreamWorker(const soundtrack_catalog::Track& track, double start_pos);
     void musicBeginYtDlpDownload();
     void musicOnYtDlpReady(const std::wstring& error);
+    // Integracje i AI → Gdzie skończyłeś (src/app/save_resume.cpp).
+    const save_resume::Entry* saveResumeFor(const Game& game);
+    const save_resume::Entry* saveResumePeek(const Game& game) const;
+    void saveResumeRequest(const std::string& id);
+    void saveResumeRefreshAll();
+    void saveResumeScanCatalog(bool force);
+    void saveResumeSessionEnded(const Game& game);
+    std::vector<settings_ui::Row> saveResumeSettingsRows();
 

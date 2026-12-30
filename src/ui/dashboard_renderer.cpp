@@ -136,12 +136,12 @@ void Renderer::drawDashboard(float x) {
             brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(row, solid_.Get(), 1.0f);
             const float cy = (r.top + r.bottom) / 2;
             const bool toggle = extra.source != dashboard::quick_customize;
-            const std::wstring label = extra.source == dashboard::quick_installed ? tr(L"Pokaż niezainstalowane") :
+            const std::wstring label = extra.source == dashboard::quick_installed ? tr(L"Tylko zainstalowane") :
                                        extra.source == dashboard::quick_hidden ? tr(L"Pokaż ukryte gry") : tr(L"Interfejs");
             textLine(label, r.left + 18, cy, r.right - r.left - 100, friend_status_font_.Get(), gray(focused ? 0.99f : 0.9f));
             if (toggle) {
                 // The settings' own switch: accent track with a dark knob when on, dark track with a light knob off.
-                drawRowSwitch(r.right - 16, cy, extra.source == dashboard::quick_installed ? board.show_uninstalled : board.show_private, rowKey(label, 6));
+                drawRowSwitch(r.right - 16, cy, extra.source == dashboard::quick_installed ? !board.show_uninstalled : board.show_private, rowKey(label, 6));
             } else {
                 line(r.right - 30, cy - 6, r.right - 24, cy, gray(0.85f), 2);
                 line(r.right - 24, cy, r.right - 30, cy + 6, gray(0.85f), 2);

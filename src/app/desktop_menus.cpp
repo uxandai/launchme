@@ -306,7 +306,7 @@ void Launcher::desktopOpenSortMenu() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-bool Launcher::desktopFiltered() const { return settings_.desktop_installed || settings_.desktop_filters || !desktop_rules_.empty(); }
+bool Launcher::desktopFiltered() const { return desktopInstalledOnly() || settings_.desktop_filters || !desktop_rules_.empty(); }
 
 // Filtry under its button: Zainstalowane, the game's modes, Nigdy nie grane, then Wyczyść filtry. A box
 // toggles with the menu still open.
@@ -316,7 +316,7 @@ void Launcher::desktopOpenFiltersMenu() {
     menu.kind = Menu::Kind::filters;
     menu.x = r.left; menu.y = r.bottom + 6;
     MenuItem installed{Action::filter, tr(L"Tylko zainstalowane"), {}, 0};
-    installed.value = -1; installed.checked = settings_.desktop_installed;
+    installed.value = -1; installed.checked = desktopInstalledOnly();
     menu.items.push_back(std::move(installed));
     MenuItem gap; gap.separator = true;
     menu.items.push_back(gap);
@@ -456,12 +456,18 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
         const int hover = desktop_menu_->hover;
         const bool keyboard = desktop_menu_->keyboard;
         if (item.value == desktop_ui::filter_advanced) { desktop_menu_.reset(); openRuleEditor(RuleTarget::desktop); return; }
-        if (item.value == desktop_ui::filter_clear) { settings_.desktop_installed = false; settings_.desktop_filters = 0; desktop_rules_.clear(); }
-        else if (item.value < 0) settings_.desktop_installed = !settings_.desktop_installed;
-        else settings_.desktop_filters ^= library_view::filterBit(static_cast<library_view::Filter>(item.value));
-        settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
-        desktop_scroll_ = desktop_scroll_target_ = 0;
-        rebuildCards(true);
+        if (item.value == desktop_ui::filter_clear) {
+            settings_.desktop_filters = 0; desktop_rules_.clear();
+            if (desktopInstalledOnly()) setDesktopInstalledOnly(false);
+            else { settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now(); desktop_scroll_ = desktop_scroll_target_ = 0; rebuildCards(true); }
+        } else if (item.value < 0) {
+            toggleDesktopInstalled();
+        } else {
+            settings_.desktop_filters ^= library_view::filterBit(static_cast<library_view::Filter>(item.value));
+            settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
+            desktop_scroll_ = desktop_scroll_target_ = 0;
+            rebuildCards(true);
+        }
         desktopOpenFiltersMenu();
         if (desktop_menu_) { desktop_menu_->hover = hover; desktop_menu_->keyboard = keyboard; }
         return;

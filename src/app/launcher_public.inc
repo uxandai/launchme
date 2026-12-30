@@ -200,6 +200,11 @@
     bool notificationCenterOpen() const { return notification_center_.open; }
     void openNotificationCenter();
     void closeNotificationCenter();
+    // Moonlight streaming confirmation & settings dialog (Modal::stream_dialog, src/app/moonlight_stream.cpp).
+    bool streamDialogOpen() const { return moonlight_.dialog.open; }
+    void openStreamDialog(const Game& game);
+    void closeStreamDialog();
+    void streamDialogWheel(int delta);
     void toggleNotificationCenter();
     void notificationsScroll(float delta);
     bool profileAvailable() const;
@@ -651,6 +656,14 @@
     void transferPickBackup();
     void transferReadPlaynite(const std::filesystem::path& source);
     void transferStagePlaynite();
+    std::vector<settings_ui::Row> lanTransferRows() const;
+    void transferLanStartReceive();
+    void transferLanStartSend();
+    void transferLanReceiveProgress(uint32_t generation, const lan_transfer::ReceiveProgress& progress);
+    void transferLanReceiveFinished(uint32_t generation, lan_transfer::ReceiveResult result);
+    void transferLanSendProgress(uint32_t generation, const lan_transfer::SendProgress& progress);
+    void transferLanSendFinished(uint32_t generation, lan_transfer::SendResult result);
+    void transferClearLanTemp();
     void announceImport();   // The first start after an import: a notification.
     bool restartForImport(); // Starts Launchme again (updates.cpp) and closes this one.
     // Her reactions to the launcher (src/app/companion_events.cpp): the game hooks of
@@ -1238,7 +1251,7 @@
     // topmost open one takes keys, pad buttons, the wheel and clicks before any screen, drawer or
     // menu. The on-screen keyboard is not a layer: it types into the field of the layer beneath.
     enum class Modal { none, exit_prompt, power_menu, sign_in, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, recomp, emulator_setup, companion_picker,
-                       whats_new, profile, notifications, metadata, aurelia, theme_studio, game_manual };
+                       whats_new, profile, notifications, metadata, aurelia, theme_studio, game_manual, stream_dialog };
     Modal topModal() const;
     // The topmost of the dialogs under the walkthrough (file picker … installer): Back and typed
     // characters reach it even under the exit prompt or the power menu.

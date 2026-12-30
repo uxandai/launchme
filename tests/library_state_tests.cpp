@@ -57,6 +57,9 @@ int main() {
     state.game_sets["steam:1790600"] = {L"Online \"1\"", {{L"Mody", L"-fileopenlog \"-ścieżka=C:\\Gry\"", {}}, {L"DX11", {}, L"C:\\Gry\\Sparking\\mody.exe"}}, 2};
     state.game_sets["gog:77"] = {{}, {{L"Bez intro", L"-skipintro", {}}}, 0};
     state.display_platform = {{"drmfree:0123456789abcdef", L"N64"}, {"shortcut:12716030611542769664", L"Switch"}};
+    state.game_power["steam:11"] = {"balanced", 18, {"fancontrol", "Gaming quiet", "Desktop"}};
+    state.game_power["steam:12"].fan = {"hhd", "Ally", {}};
+    state.collections.members["profile:stars"]["steam:42"] = true;
     const auto file = root / L"library-state.ini";
     std::filesystem::create_directories(root);
     for (const auto* tail : {"1 0", "2 1 1 1 0 5 0", "0 1 1 1 0 6 0", "0 1 1 1 0 2 -1", "0 1 1 1 0 5 0 2", "0 1 1 1 0 5 0 1 1"}) {
@@ -120,6 +123,7 @@ int main() {
     }
     if (!saveLibraryState(state, file)) return 1;
     const auto restored = loadLibraryState(file);
+    if (!restored || restored->game_power != state.game_power || restored->collections.members != state.collections.members) return 23703;
     if (!restored || restored->dismissed_mod_tips != state.dismissed_mod_tips) return 23702;
     if (restored != state) return 2;
     {

@@ -414,6 +414,7 @@ std::string settingsText(const AppSettings& settings) {
     }
     for (const auto& page : settings.web_pages) output << "web_page=" << text_encoding::utf8Lenient(page.url) << ' ' << text_encoding::utf8Lenient(page.name) << '\n';
     output << "store_hub=" << settings.store_hub << '\n';
+    output << "save_resume=" << settings.save_resume << '\n';
     output << "compat_auto_update=" << settings.compat_auto_update << '\n';
     output << "show_launchers=" << settings.show_launchers << '\n';
     output << "companion=" << settings.companion << '\n';
@@ -494,6 +495,27 @@ std::string settingsText(const AppSettings& settings) {
     if (!settings.sunshine_user.empty()) output << "sunshine_user=" << text_encoding::utf8Lenient(settings.sunshine_user) << '\n';
     for (const auto& key : settings.sunshine_games)
         if (!key.empty()) output << "sunshine_game=" << key << '\n';
+    output << "moonlight_button=" << settings.moonlight_button << '\n';
+    if (!settings.moonlight_path.empty()) output << "moonlight_path=" << text_encoding::utf8Lenient(settings.moonlight_path) << '\n';
+    if (!settings.moonlight_host.empty()) output << "moonlight_host=" << text_encoding::utf8Lenient(settings.moonlight_host) << '\n';
+    if (!settings.moonlight_host_mac.empty()) output << "moonlight_host_mac=" << text_encoding::utf8Lenient(settings.moonlight_host_mac) << '\n';
+    output << "moonlight_width=" << settings.moonlight_width << '\n';
+    output << "moonlight_height=" << settings.moonlight_height << '\n';
+    output << "moonlight_fps=" << settings.moonlight_fps << '\n';
+    output << "moonlight_bitrate=" << settings.moonlight_bitrate << '\n';
+    output << "moonlight_codec=" << settings.moonlight_codec << '\n';
+    output << "moonlight_audio=" << settings.moonlight_audio << '\n';
+    output << "moonlight_display=" << settings.moonlight_display << '\n';
+    output << "moonlight_hdr=" << settings.moonlight_hdr << '\n';
+    output << "moonlight_audio_on_host=" << settings.moonlight_audio_on_host << '\n';
+    output << "moonlight_virtual_display=" << settings.moonlight_virtual_display << '\n';
+    for (const auto& [game, spec] : settings.moonlight_game_overrides)
+        if (!game.empty() && !spec.empty() && game.find_first_of("\r\n=") == std::string::npos)
+            output << "moonlight_override=" << game << '=' << spec << '\n';
+    for (const auto& [game, ids] : settings.plugin_companions)
+        for (const auto& id : ids)
+            if (!game.empty() && !id.empty() && game.find_first_of("\r\n|") == std::string::npos)
+                output << "plugin_companion=" << id << '|' << game << '\n';
     output << "pcgw_enabled=" << settings.pcgw_enabled << '\n';
     output << "pcgw_badges=" << settings.pcgw_badges << '\n';
     output << "protondb=" << settings.protondb << '\n';

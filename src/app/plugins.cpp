@@ -74,6 +74,7 @@ std::filesystem::path bundledPlugins() {
 // plugin_achievements.cpp: the achievements method with its store-request rounds.
 json::Value pluginCommand(plugins::Manager& manager, const plugins::Job& job, const std::filesystem::path& root, plugins::Result& result); // plugin_requests.cpp
 json::Value pluginAchievementRounds(plugins::Manager& manager, const plugins::Job& job, launcher_queues::StoreGateway& gateway);
+json::Value pluginTranslateScreenRounds(plugins::Manager& manager, const plugins::Job& job); // translator_overlay.cpp
 void Launcher::initializePlugins() {
     plugins_busy_ = true;
     const auto bundle = bundledPlugins();
@@ -130,11 +131,14 @@ void Launcher::initializePlugins() {
                     break;
                 case Kind::achievements:
                     result->response = pluginAchievementRounds(manager, job, *gateway); break;
+                case Kind::translate_screen:
+                    result->response = pluginTranslateScreenRounds(manager, job); break;
                 default: break;
                 }
             } catch (const std::exception& error) { result->error = error.what(); }
             // Do not send edited secrets back with the completion payload.
             result->job.value = {};
+            result->job.deepl_key.clear();
             result->snapshot = manager.snapshot();
             if (alive->load() && PostMessageW(hwnd, plugins_message, 0, reinterpret_cast<LPARAM>(result.get()))) result.release();
         }
@@ -425,6 +429,8 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
         for (size_t i = 0; i < plugin_widgets_.size(); ++i)
             if (plugin_widgets_[i].plugin == job.plugin && plugin_widgets_[i].item.id == job.key)
                 plugin_widget_text_[i] = text_encoding::wideLenient(text(message->response, "text")).substr(0, 256);
+    } else if (job.kind == plugins::Job::Kind::translate_screen) {
+        handlePluginTranslateResult(*message);
     } else if (job.kind == plugins::Job::Kind::command) {
         const auto* plugin = plugins_.find(job.plugin);
         if (!plugin || !plugin->enabled || plugins_busy_) { if (job.game.kind == GameKind::catalog) add_requests_.clear(job.game.app_id); return; }
@@ -440,6 +446,12 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
             if (std::any_of(catalogs.begin(), catalogs.end(), [&](const auto& c) { return c.plugin == job.plugin; })) {
                 catalog_plugin_ = job.plugin; openStore();
             }
+        }
+        if (field(message->response, "clearOverlay").flag) clearTranslationOverlay();
+        if (field(message->response, "triggerTranslateScreen").flag) {
+            const Game target_game = !job.game.name.empty() ? job.game
+                : (!cards_.empty() && selected_ < cards_.size() ? cards_[selected_].game : Game{});
+            triggerScreenTranslation(job.plugin, target_game, "screenshot");
         }
         // A periodic refresh only updates the page still shown; it never opens one again.
         const bool page_shown = plugin_drawer_active_ ? friends_open_ : screen_ == ScreenMode::plugin_page;

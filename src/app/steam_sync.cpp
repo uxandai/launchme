@@ -40,7 +40,8 @@ void Launcher::startSteamSync() {
 void Launcher::requestSteamSync(bool force) {
     if (aurelia_active_ && aurelia_library_source_) { if (force) steam_rescan_->wake(); return; }
     if (!library_state_readable_) return;
-    auto pending = steam_sync::pending(library_state_, account_);
+    // Still read the Steam snapshot, never submit the owner's copied edits from a child session.
+    auto pending = currentProfile().kind == profiles::Kind::child ? std::vector<steam_sync::Change>{} : steam_sync::pending(library_state_, account_);
     std::lock_guard lock(steam_sync_queue_->mutex);
     if (!force && steam_sync_queue_->account == account_ && steam_sync_queue_->pending == pending) return;
     steam_sync_queue_->account = account_; steam_sync_queue_->pending = std::move(pending); steam_sync_queue_->dirty = true;

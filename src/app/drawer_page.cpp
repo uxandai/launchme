@@ -44,7 +44,10 @@ std::wstring joined(std::initializer_list<std::wstring> parts) {
 }
 }
 
-bool Launcher::powerWidgetOffered() const { return power_status_ && (power_status_->battery || !power_status_->modes.empty() || power_status_->limit); }
+bool Launcher::powerWidgetOffered() const {
+    return (power_status_ && (power_status_->battery || !power_status_->modes.empty() || power_status_->limit)) ||
+           (coolingOffered() && profileAllows(profiles::Action::settings));
+}
 bool Launcher::networkWidgetOffered() const { return radio_status_ && (radio_status_->wifi.present || radio_status_->bluetooth.present); }
 
 // What their tiles say: one line of the state, one of the details.
@@ -64,6 +67,8 @@ void Launcher::energyTile(DrawerDashboard& board) const {
             if (!mode.empty()) board.power_caption = limit;
         }
     }
+    if (coolingOffered() && profileAllows(profiles::Action::settings) && (board.power_value.empty() || board.power_value == L"—"))
+        board.power_value = cooling_.catalog.names.empty() ? L"MSI Afterburner" : cooling_.catalog.provider == "hhd" ? L"HHD" : L"Fan Control";
     if (radio_status_) {
         const auto& radio = *radio_status_;
         board.wifi_on = radio.wifi.present && radio.wifi.on;
@@ -105,6 +110,7 @@ void Launcher::tickEnergy() {
     if (!runtime_started_ || energy_busy_ || !power_read_ || !radio_read_) return;
     // Once after the start, so that the widgets are in the drawer when it first opens; then only for a limit set here.
     if (!energy_first_at_) energy_first_at_ = now + 4000;
+    if (now >= energy_first_at_) coolingFind();
     const bool first = !power_status_ && now >= energy_first_at_;
     if (!first && (!power_limit_own_ || now < energy_watch_at_)) return;
     energy_busy_ = true;
@@ -194,7 +200,8 @@ void Launcher::powerTouched() {
 void Launcher::gamePowerKeep() {
     const auto key = gamePowerKey();
     if (key.empty() || !library_state_.game_power.contains(key)) return;
-    const auto now = gamePowerNow();
+    auto now = gamePowerNow();
+    now.fan = library_state_.game_power.at(key).fan;
     if (now.empty() || library_state_.game_power[key] == now) return;
     library_state_.game_power[key] = now;
     library_state_dirty_ = true;
@@ -203,12 +210,20 @@ void Launcher::gamePowerKeep() {
 
 void Launcher::gamePowerRemember(bool on) {
     const auto key = gamePowerKey();
-    if (key.empty()) return;
+    if (key.empty() || !profileAllows(profiles::Action::settings)) return;
+    const bool profiles_here = coolingOffered() && cooling_.initialized && cooling_.key == key;
+    if (profiles_here && !cooling_.applied.gpu.during.empty()) {
+        if (on) library_state_.gpu_profiles[key] = cooling_.applied.gpu;
+        else library_state_.gpu_profiles.erase(key);
+        library_state_dirty_ = true;
+    }
     if (on) {
-        const auto now = gamePowerNow();
-        if (now.empty()) return;
-        library_state_.game_power[key] = now;
-        game_power_sessions_.try_emplace(key, now);
+        auto now = gamePowerNow();
+        if (profiles_here) now.fan = cooling_.applied.fan;
+        if (!now.empty()) {
+            library_state_.game_power[key] = now;
+            game_power_sessions_.try_emplace(key, now);
+        }
     } else library_state_.game_power.erase(key);
     library_state_dirty_ = true;
     saveLibraryPreferences();
@@ -230,6 +245,7 @@ void Launcher::gamePowerApply(const LibraryState::GamePower& wanted) {
 void Launcher::gamePowerStarted(const std::string& key) {
     const auto found = library_state_.game_power.find(key);
     if (found == library_state_.game_power.end() || game_power_sessions_.contains(key) || !power_read_) return;
+    if (found->second.mode.empty() && found->second.watts < 0) return;
     launchFlagsNote(key, L"Power for this game: " + text_encoding::wide(found->second.mode) + (found->second.watts > 0 ? L" " + wattsText(found->second.watts) : L""));
     // What is on now is asked afresh: the last reading may be hours old. Another game's own does not become the usual.
     const auto other = std::find_if(game_power_sessions_.begin(), game_power_sessions_.end(), [&](const auto& one) { return library_state_.game_power.contains(one.first); });
@@ -280,8 +296,9 @@ void Launcher::drawerPageBuild() {
     if (!drawer_page_) return;
     std::vector<Row> rows;
     const bool may = profileAllows(profiles::Action::settings); // A child sees, and changes nothing.
-    if (drawer_page_.page == Page::power && power_status_) {
-        const auto& power = *power_status_;
+    if (drawer_page_.page == Page::power && (power_status_ || coolingOffered())) {
+        const power_plan::Status empty;
+        const auto& power = power_status_ ? *power_status_ : empty;
         if (power.battery) {
             Row row{Id::battery, Kind::battery, std::to_wstring(power.battery->percent) + L"%"};
             row.value = power.battery->percent;
@@ -312,12 +329,14 @@ void Launcher::drawerPageBuild() {
                 rows.push_back(std::move(slider));
             }
         }
-        if (const auto key = gamePowerKey(); may && !key.empty() && !gamePowerNow().empty()) {
+        coolingRows(rows);
+        if (const auto key = gamePowerKey(); may && !key.empty() && (!gamePowerNow().empty() || coolingOffered())) {
             Row row{Id::remember, Kind::toggle, tr(L"Tylko dla tej gry")};
             for (const auto* games : {&public_library_, &private_category_.games})
                 if (const auto game = std::find_if(games->begin(), games->end(), [&](const Game& one) { return gameKey(one) == key; }); row.text.empty() && game != games->end())
                     row.text = game->name;
-            row.on = library_state_.game_power.contains(key);
+            row.on = library_state_.game_power.contains(key) || (coolingOffered() && cooling_.remember);
+            row.enabled = !cooling_.busy;
             rows.push_back(std::move(row));
         }
         if (may) rows.push_back({Id::system, Kind::action, tr(L"Ustawienia zasilania systemu")});
@@ -414,7 +433,12 @@ void Launcher::drawerPageAccept() {
         powerLimitChoose(on ? std::nullopt : std::optional<int>((limit.minimum + limit.maximum) / 2));
         break;
     }
-    case Id::remember: gamePowerRemember(!on); audio_.context(); break;
+    case Id::remember:
+        if (!profileAllows(profiles::Action::settings) || cooling_.busy) return;
+        cooling_.remember = !on;
+        gamePowerRemember(!on);
+        audio_.context();
+        break;
     case Id::wifi: if (asked(downloadsMoving() > 0)) return; radioSwitch(radios::Kind::wifi, !on); audio_.context(); break;
     case Id::bluetooth: {
         const bool pad = std::any_of(connected_pads_.begin(), connected_pads_.end(), [](const auto& one) { return one.bluetooth && one.connected; });

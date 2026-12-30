@@ -136,7 +136,8 @@ constexpr bool offered(Item entry, Rows options) {
     case Item::primary: return !options.secondary_only;
     case Item::suspend: return options.suspend;
     case Item::close: return options.session;
-    case Item::details: case Item::more: return true;
+    case Item::details: return true;
+    case Item::more: return !options.restricted || options.manual || options.update || options.recent;
     case Item::uninstall: return options.uninstall && !options.session; // Last and red; never while the game runs.
     default: return false;
     }

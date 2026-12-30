@@ -216,8 +216,9 @@ void Renderer::drawDesktopDetails() {
         };
         // Clean primary row: Właściwości opens the unified Game Properties dialog; secondary actions
         // (Grafika, Folder, Kolekcje, Zidentyfikuj, Ukryj, etc.) live cleanly under "… Więcej".
-        extra(DetailsExtra::properties, desktop_ui::glyph::settings, tr(L"Właściwości"), context_->desktop_sheet->editable && !gameKey(game).empty());
-        extra(DetailsExtra::more, desktop_ui::glyph::more, tr(L"Więcej…"), true);
+        if (context_->desktop_sheet->editable)
+            extra(DetailsExtra::properties, desktop_ui::glyph::settings, tr(L"Właściwości"), !gameKey(game).empty());
+        if (context_->detail_more) extra(DetailsExtra::more, desktop_ui::glyph::more, tr(L"Więcej…"), true);
         // Cloud saves of a game Aurelia manages: its state, a click opens its page.
         outline(context_->detail_cloud_action, 0xE753, context_->aurelia_cloud.empty() ? std::wstring(tr(L"Zapisy w chmurze")) : context_->aurelia_cloud);
         y = row_top + bh + 28;
@@ -240,15 +241,19 @@ void Renderer::drawDesktopDetails() {
     // Two columns: the description and facts; the numbers and cards.
     const float side_w = std::clamp((right - left) * 0.33f, 260.0f, 320.0f), main_right = right - side_w - 28, side_left = main_right + 28;
     float main_y = y, side_y = y;
-    textLine(tr(L"Opis"), left, main_y, main_right - left, desktop_label_font_.Get(), gray(0.52f));
-    main_y += 14;
-    if (details && !details->description.empty())
-        main_y += paragraph(details->description, left, main_y, main_right - left, desktop_font_.Get(), gray(0.82f), 200) + 24;
-    else {
-        if (context_->details_loading) { drawSkeleton(D2D1::RectF(left, main_y, main_right, main_y + 88), 4, 22); main_y += 100; }
+    if (context_->save_resume && !context_->save_resume->empty()) {
+        main_y += drawDesktopSaveResume(*context_->save_resume, left, main_y - 4, main_right - left, true) + 22;
+    } else {
+        textLine(tr(L"Opis"), left, main_y, main_right - left, desktop_label_font_.Get(), gray(0.52f));
+        main_y += 14;
+        if (details && !details->description.empty())
+            main_y += paragraph(details->description, left, main_y, main_right - left, desktop_font_.Get(), gray(0.82f), 200) + 24;
         else {
-            textLine(tr(L"Opis gry nie jest dostępny."), left, main_y + 9, main_right - left, desktop_font_.Get(), palette::muted());
-            main_y += 40;
+            if (context_->details_loading) { drawSkeleton(D2D1::RectF(left, main_y, main_right, main_y + 88), 4, 22); main_y += 100; }
+            else {
+                textLine(tr(L"Opis gry nie jest dostępny."), left, main_y + 9, main_right - left, desktop_font_.Get(), palette::muted());
+                main_y += 40;
+            }
         }
     }
     if (details) {

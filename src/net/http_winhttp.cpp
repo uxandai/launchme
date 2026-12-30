@@ -67,7 +67,7 @@ bool resolvesPublicly(const std::wstring& host) {
 
 HttpResponse http_detail::request(const std::wstring& url, const std::wstring& headers, size_t max_bytes, bool private_request, const std::string* body,
                                   uint32_t cap_ms, const std::function<bool(uint32_t status, const uint8_t*, size_t)>& sink,
-                                  int receive_ms, int plain, bool live, bool refusals, bool page, const wchar_t* method) {
+                                  int receive_ms, int plain, bool live, bool refusals, bool page, const wchar_t* method, bool local_self_signed) {
     const auto deadline = std::min(workerDeadline(), now() + cap_ms);
     const auto remaining = [&]() -> int { const auto current = now(); return httpCancelled() || current >= deadline ? 0 : static_cast<int>(deadline - current); };
     if (!remaining()) return {};
@@ -110,9 +110,14 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
     Handle request(WinHttpOpenRequest(connection.value, method ? method : body ? L"POST" : L"GET", path.c_str(), nullptr,
                                      WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, insecure ? 0 : WINHTTP_FLAG_SECURE));
     if (!request) return {};
-    if (local) { // Never through a proxy.
+    if (local || (local_self_signed && (loopback || lanHost(host)))) { // Never through a proxy.
         WINHTTP_PROXY_INFO direct{WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr};
         WinHttpSetOption(request.value, WINHTTP_OPTION_PROXY, &direct, sizeof(direct));
+    }
+    if (local_self_signed && parts.nScheme == INTERNET_SCHEME_HTTPS && (loopback || lanHost(host))) {
+        DWORD sec_flags = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_CN_INVALID |
+                          SECURITY_FLAG_IGNORE_CERT_DATE_INVALID | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
+        WinHttpSetOption(request.value, WINHTTP_OPTION_SECURITY_FLAGS, &sec_flags, sizeof(sec_flags));
     }
     // Timeouts belong to the request now that the session is shared by every worker. Resolving, connecting
     // and sending get a share of the budget; the wait for the answer gets what is left (within receive_ms):
@@ -164,6 +169,14 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
         };
         response.object_time = header(WINHTTP_QUERY_CUSTOM, L"X-Object-Meta-LocalLastModified");
         response.gzipped = _wcsicmp(header(WINHTTP_QUERY_CONTENT_ENCODING, WINHTTP_HEADER_NAME_BY_INDEX).c_str(), L"gzip") == 0; // WinHTTP leaves it so.
+    }
+    if (local_self_signed) {
+        wchar_t cookie[2048]{}; DWORD bytes = sizeof(cookie);
+        if (WinHttpQueryHeaders(request.value, WINHTTP_QUERY_SET_COOKIE, WINHTTP_HEADER_NAME_BY_INDEX, cookie, &bytes, WINHTTP_NO_HEADER_INDEX)) {
+            std::string utf8;
+            for (const wchar_t* p = cookie; *p; ++p) if (*p >= 0x20 && *p < 0x7F) utf8.push_back(static_cast<char>(*p));
+            response.set_cookie = std::move(utf8);
+        }
     }
     if (status == 429 || status == 503) {
         wchar_t retry[96]{}; DWORD size = sizeof(retry);

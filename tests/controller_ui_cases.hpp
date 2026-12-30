@@ -68,7 +68,7 @@ int LauncherUiTest::controllerFamilies(HWND window) {
     wchar_t image_file[4096]{};
     const auto image_length = GetEnvironmentVariableW(L"LAUNCHME_UI_STEAM_CONTROLLER_IMAGE", image_file, 4096);
     if (image_length && image_length < 4096) {
-        std::ifstream input(image_file, std::ios::binary);
+        std::ifstream input(std::filesystem::path(image_file), std::ios::binary);
         photo.assign(std::istreambuf_iterator<char>{input}, {});
         if (photo.empty()) return 806;
     }
@@ -85,7 +85,7 @@ int LauncherUiTest::controllerFamilies(HWND window) {
     if (!capture(L"controllers-steam-controller2-photo-toast.png", [&] { app.paint(); }, false)) return 808;
     const auto zero_length = GetEnvironmentVariableW(L"LAUNCHME_UI_ZERO2_IMAGE", image_file, 4096);
     if (zero_length && zero_length < 4096) {
-        std::ifstream input(image_file, std::ios::binary);
+        std::ifstream input(std::filesystem::path(image_file), std::ios::binary);
         std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{input}, {});
         if (bytes.empty()) return 809;
         const devices::Controller zero{L"zero2-fixture", L"8BitDo Zero 2", L"Bluetooth", Picture::eightbitdo_zero2};

@@ -137,6 +137,7 @@
 #include "profiles_state.hpp"
 #include "../ui/profiles_view.hpp"
 #include "save_center_state.hpp"
+#include "save_resume_state.hpp"
 #include "companion_state.hpp"
 #include "screenshots_state.hpp"
 #include "library_preview.hpp"
@@ -162,6 +163,8 @@
 #include "emulator_setup_state.hpp"
 #include "fullscreen_state.hpp"
 #include "lossless_state.hpp"
+#include "moonlight_state.hpp"
+#include "translator_state.hpp"
 #include "tray_menu.hpp"
 #include "web_panel_state.hpp"
 

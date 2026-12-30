@@ -514,8 +514,9 @@ void Renderer::drawHero() {
     if (key.empty()) return;
     const float inset = context_->category_rail ? category_rail::Layout{viewport_.width, viewport_.height}.right() : 0;
     const auto& logo = logos_[selected_];
+    const auto* resume = context_->save_resume && !context_->save_resume->empty() ? context_->save_resume : nullptr;
     const bool facts = !context_->hero_facts.empty();
-    const bool has_summary = !context_->mist_summary.empty();
+    const bool has_summary = resume != nullptr || !context_->mist_summary.empty();
     const bool reason = !facts && !has_summary && !context_->pick_reason.empty() && !context_->mist_top;
     const float middle = inset + (viewport_.width - inset) * 0.5f;
     const bool centered = context_->logo_center && !context_->mist_top;
@@ -533,8 +534,10 @@ void Renderer::drawHero() {
     const int summary_lines = !has_summary ? 0 : (avail - facts_h - facts_gap >= 230.0f ? 2 : avail - facts_h - facts_gap >= 185.0f ? 1 : 0);
     std::wstring summary_text;
     float summary_h = 0.0f;
-    const float summary_gap = summary_lines > 0 ? 14.0f : 0.0f;
-    if (summary_lines > 0) {
+    const float summary_gap = resume ? 18.0f : summary_lines > 0 ? 14.0f : 0.0f;
+    if (resume) {
+        summary_h = drawSaveResume(*resume, left, 0, max_block_w, fade, true, true, false);
+    } else if (summary_lines > 0) {
         summary_text = shortSummary(context_->mist_summary, max_block_w, psfive_summary_font_.Get(), summary_lines);
         if (!summary_text.empty()) summary_h = paragraph(summary_text, left, 0, max_block_w, psfive_summary_font_.Get(), palette::gray(0.9f, fade), summary_lines, false);
     }
@@ -586,8 +589,12 @@ void Renderer::drawHero() {
         cursor_y += summary_gap;
         const float sum_x = centered ? std::max(inset + 72.0f, middle - max_block_w * 0.5f) : (context_->mist_top ? 72.0f : inset + 72.0f);
         const float lift = (1.0f - fade) * 6.0f;
-        paragraph(summary_text, sum_x + 1.0f, cursor_y + 1.5f + lift, max_block_w, psfive_summary_font_.Get(), D2D1::ColorF(0, 0, 0, 0.58f * fade), summary_lines);
-        paragraph(summary_text, sum_x, cursor_y + lift, max_block_w, psfive_summary_font_.Get(), D2D1::ColorF(0.91f, 0.94f, 0.96f, 0.92f * fade), summary_lines);
+        if (resume) {
+            drawSaveResume(*resume, sum_x, cursor_y + lift, max_block_w, fade, true, true, true);
+        } else {
+            paragraph(summary_text, sum_x + 1.0f, cursor_y + 1.5f + lift, max_block_w, psfive_summary_font_.Get(), D2D1::ColorF(0, 0, 0, 0.58f * fade), summary_lines);
+            paragraph(summary_text, sum_x, cursor_y + lift, max_block_w, psfive_summary_font_.Get(), D2D1::ColorF(0.91f, 0.94f, 0.96f, 0.92f * fade), summary_lines);
+        }
         cursor_y += summary_h;
     }
     if (facts) {

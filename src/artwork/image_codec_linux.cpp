@@ -1,6 +1,13 @@
 #include "image_codec.hpp"
 #include "../platform/file_io.hpp"
 
+#ifdef __linux__
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libswscale/swscale.h>
+}
+#endif
+
 #include <png.h>
 #include <turbojpeg.h>
 #include <webp/decode.h>
@@ -26,6 +33,11 @@ Format sniff(std::span<const uint8_t> bytes) {
     if (bytes.size() >= 8 && std::equal(png, png + 8, bytes.begin())) return Format::png;
     if (bytes.size() >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) return Format::jpeg;
     if (bytes.size() >= 12 && !std::memcmp(bytes.data(), "RIFF", 4) && !std::memcmp(bytes.data() + 8, "WEBP", 4)) return Format::webp;
+#ifdef __linux__
+    if (bytes.size() >= 8 && (!std::memcmp(bytes.data(), "GIF87a", 6) || !std::memcmp(bytes.data(), "GIF89a", 6) ||
+        !std::memcmp(bytes.data(), "II*\0", 4) || !std::memcmp(bytes.data(), "MM\0*", 4) ||
+        !std::memcmp(bytes.data(), "\0\0\1\0", 4))) return Format::other;
+#endif
     if (bytes.size() >= 26 && bytes[0] == 'B' && bytes[1] == 'M') return Format::other; // BMP.
     return Format::unknown;
 }
@@ -39,7 +51,7 @@ uint32_t little(std::span<const uint8_t> bytes, size_t at, int size) {
 }
 struct Bmp { Info info; uint32_t offset, header, bits, compression, colors; bool bottom_up; };
 std::optional<Bmp> bmpHeader(std::span<const uint8_t> bytes) {
-    if (bytes.size() < 54) return {};
+    if (bytes.size() < 54 || bytes[0] != 'B' || bytes[1] != 'M') return {};
     const uint32_t header = little(bytes, 14, 4);
     if (header < 40 || 14 + size_t{header} > bytes.size()) return {};
     const auto width = static_cast<int32_t>(little(bytes, 18, 4)), height = static_cast<int32_t>(little(bytes, 22, 4));
@@ -156,6 +168,159 @@ std::optional<Image> decodePng(std::span<const uint8_t> bytes, const Fit& fit, s
     if (!pngPixels(reader.png, reader.info, header.width, header.height, image.pixels, rows)) return {};
     return image;
 }
+
+#ifdef __linux__
+// Extra still formats. Inspect dimensions and ask Fit before allocating any decoded frame.
+// Only a single packet goes to the chosen decoder: no demuxer, paths or URL handling.
+struct Extra {
+    Info info;
+    AVCodecID codec;
+    std::span<const uint8_t> data;
+};
+
+std::optional<Extra> extraHeader(std::span<const uint8_t> data) {
+    if (data.size() < 8 || data.size() > max_file) return {};
+    Info info{Format::other};
+    AVCodecID codec = AV_CODEC_ID_NONE;
+    if (data[0] == 'G') {
+        if (data.size() < 13) return {};
+        info.width = little(data, 6, 2);
+        info.height = little(data, 8, 2);
+        codec = AV_CODEC_ID_GIF;
+    } else if (data[0] == 'B') {
+        if (data.size() < 54) return {};
+        const auto compression = little(data, 30, 4), bits = little(data, 28, 2);
+        if (!((compression == 1 && bits == 8) || (compression == 2 && bits == 4)) ||
+            little(data, 14, 4) < 40 || little(data, 26, 2) != 1 || little(data, 10, 4) >= data.size()) return {};
+        info.width = little(data, 18, 4);
+        info.height = little(data, 22, 4);
+        codec = AV_CODEC_ID_BMP;
+    } else if (!data[0]) {
+        // ICO: use the largest entry, preferring higher colour depth for ties.
+        const auto count = little(data, 4, 2);
+        const size_t table = 6 + count * 16;
+        if (table > data.size()) return {};
+        unsigned best = 0;
+        std::span<const uint8_t> entry;
+        for (size_t pos = 6; pos < table; pos += 16) {
+            const size_t offset = little(data, pos + 12, 4), length = little(data, pos + 8, 4);
+            if (offset < table || offset > data.size() || length < 8 || length > data.size() - offset) continue;
+            const unsigned w = data[pos] ? data[pos] : 256, h = data[pos + 1] ? data[pos + 1] : 256;
+            const auto rank = w * h * 64 + std::min(little(data, pos + 6, 2), 32u);
+            if (rank <= best) continue;
+            auto item = data.subspan(offset, length);
+            if (sniff(item) == Format::png) {
+                if (item.size() < 24 || png_get_uint_32(item.data() + 16) != w || png_get_uint_32(item.data() + 20) != h) continue;
+            } else if (item.size() < 40 || little(item, 0, 4) < 40 || little(item, 4, 4) != w || little(item, 8, 4) != h * 2) continue;
+            info.width = w;
+            info.height = h;
+            entry = item;
+            best = rank;
+        }
+        data = entry;
+    } else {
+        // Classic TIFF, first image directory. Width and height are single inline SHORT or LONG values.
+        const auto field = [&](size_t at, int n) {
+            if (data[0] == 'I') return little(data, at, n);
+            uint32_t v = 0;
+            for (int i = 0; i < n; ++i) v = (v << 8) | data[at + i];
+            return v;
+        };
+        const size_t dir = field(4, 4);
+        if (dir < 8 || dir + 2 > data.size()) return {};
+        const size_t end = dir + 2 + field(dir, 2) * 12;
+        if (end > data.size()) return {};
+        for (size_t at = dir + 2; at < end; at += 12) {
+            const auto tag = field(at, 2), type = field(at + 2, 2);
+            if (tag != 256 && tag != 257) continue;
+            if ((type != 3 && type != 4) || field(at + 4, 4) != 1) return {};
+            (tag == 256 ? info.width : info.height) = field(at + 8, type == 3 ? 2 : 4);
+        }
+        codec = AV_CODEC_ID_TIFF;
+    }
+    if (!info.width || !info.height || info.width > max_side || info.height > max_side ||
+        size_t{info.width} * info.height > 32 * 1024 * 1024) return {};
+    return Extra{info, codec, data};
+}
+
+std::optional<Image> decodeIcon(const Extra& icon) {
+    const auto data = icon.data;
+    const auto [format, w, h] = icon.info;
+    std::optional<Size> size;
+    if (sniff(data) == Format::png) {
+        auto image = decodePng(data, original, size);
+        if (image) image->format = format;
+        return image;
+    }
+    // An ICO DIB stores XOR pixels over a 1-bit AND mask, with twice the actual height.
+    const auto header = little(data, 0, 4), bits = little(data, 14, 2), colors = little(data, 32, 4);
+    if (header > data.size() || little(data, 16, 4) || colors > 256 || !bits || bits > 32) return {};
+    const auto palette = colors ? colors : bits <= 8 ? 1u << bits : 0u;
+    const size_t offset = header + palette * 4, stride = (w * bits + 31) / 32 * 4;
+    const size_t mask = offset + stride * h, mask_stride = (w + 31) / 32 * 4;
+    if (mask > data.size()) return {};
+    std::vector<uint8_t> bmp(14 + mask);
+    std::copy_n(data.data(), mask, bmp.data() + 14);
+    bmp[0] = 'B'; bmp[1] = 'M';
+    for (int i = 0; i < 4; ++i) {
+        bmp[10 + i] = static_cast<uint8_t>((offset + 14) >> (8 * i));
+        bmp[22 + i] = static_cast<uint8_t>(h >> (8 * i));
+    }
+    auto image = decodeBmp(bmp, original, size);
+    if (!image) return {};
+    bool alpha = false;
+    if (bits == 32)
+        for (size_t i = offset + 3; i < mask; i += 4) alpha |= data[i] != 0;
+    if (!alpha && mask + mask_stride * h > data.size()) return {};
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x)
+            image->pixels[((h - 1 - y) * w + x) * 4 + 3] = alpha ? data[offset + y * stride + x * 4 + 3] :
+                (data[mask + y * mask_stride + x / 8] & (128 >> (x % 8))) ? 0 : 255;
+    return image;
+}
+
+std::optional<Image> decodeExtra(std::span<const uint8_t> bytes, const Fit& fit, std::optional<Size>& size) {
+    const auto extra = extraHeader(bytes);
+    // The separable resizer also needs an intermediate buffer of output width by source height.
+    if (!extra || !(size = fit(extra->info)) || !size->width || !size->height ||
+        size->width > max_side || size->height > max_side ||
+        size_t{size->width} * std::max(size->height, extra->info.height) > 32 * 1024 * 1024) return {};
+    if (extra->codec == AV_CODEC_ID_NONE) return decodeIcon(*extra);
+    const auto [format, w, h] = extra->info;
+    const auto* decoder = avcodec_find_decoder(extra->codec);
+    if (!decoder) return {};
+    struct Decoder {
+        AVCodecContext* context;
+        AVPacket* packet = av_packet_alloc();
+        AVFrame* frame = av_frame_alloc();
+        SwsContext* conversion = nullptr;
+        ~Decoder() {
+            sws_freeContext(conversion);
+            av_frame_free(&frame);
+            av_packet_free(&packet);
+            avcodec_free_context(&context);
+        }
+    } reader{avcodec_alloc_context3(decoder)};
+    auto* context = reader.context;
+    auto* frame = reader.frame;
+    if (!context || !reader.packet || !frame) return {};
+    context->max_pixels = std::min<int64_t>(32 * 1024 * 1024, int64_t{w + 64} * (h + 64));
+    context->err_recognition = AV_EF_EXPLODE;
+    if (avcodec_open2(context, decoder, nullptr) < 0 || av_new_packet(reader.packet, static_cast<int>(bytes.size())) < 0) return {};
+    std::memcpy(reader.packet->data, bytes.data(), bytes.size());
+    if (avcodec_send_packet(context, reader.packet) < 0 || avcodec_receive_frame(context, frame) < 0 ||
+        frame->width != static_cast<int>(w) || frame->height != static_cast<int>(h) || frame->decode_error_flags) return {};
+    reader.conversion = sws_getContext(w, h, static_cast<AVPixelFormat>(frame->format), w, h, AV_PIX_FMT_BGRA, SWS_POINT, nullptr, nullptr, nullptr);
+    if (!reader.conversion) return {};
+    const size_t length = size_t{w} * h * 4;
+    Image image{format, w, h, std::vector<uint8_t>(length + AV_INPUT_BUFFER_PADDING_SIZE)};
+    uint8_t* out[]{image.pixels.data(), nullptr, nullptr, nullptr};
+    int stride[]{static_cast<int>(w * 4), 0, 0, 0};
+    if (sws_scale(reader.conversion, frame->data, frame->linesize, 0, h, out, stride) != static_cast<int>(h)) return {};
+    image.pixels.resize(length);
+    return image;
+}
+#endif
 
 // JPEG.
 struct Turbo {
@@ -316,7 +481,12 @@ std::optional<Info> probe(std::span<const uint8_t> bytes) {
     case Format::png: return probePng(bytes);
     case Format::jpeg: return probeJpeg(bytes);
     case Format::webp: return probeWebp(bytes);
-    case Format::other: if (const auto bmp = bmpHeader(bytes)) return bmp->info; return {};
+    case Format::other:
+        if (const auto bmp = bmpHeader(bytes)) return bmp->info;
+#ifdef __linux__
+        if (const auto extra = extraHeader(bytes)) return extra->info;
+#endif
+        return {};
     default: return {};
     }
 }
@@ -330,7 +500,13 @@ std::optional<Image> decode(std::span<const uint8_t> bytes, const Fit& fit, Filt
     case Format::png: image = decodePng(bytes, fit, size); break;
     case Format::jpeg: image = decodeJpeg(bytes, fit, size); break;
     case Format::webp: image = decodeWebp(bytes, fit, size); break;
-    case Format::other: image = decodeBmp(bytes, fit, size); break;
+    case Format::other:
+#ifdef __linux__
+        if (!bmpHeader(bytes)) image = decodeExtra(bytes, fit, size);
+        else
+#endif
+            image = decodeBmp(bytes, fit, size);
+        break;
     default: return {};
     }
     if (!image || !size || !size->width || !size->height) return {};

@@ -97,6 +97,7 @@ bool Launcher::launchScriptBefore(const Game& game, std::function<void(Launcher&
 void Launcher::launchScriptsStarted(const Game& game) {
     const auto key = gameKey(game);
     gpuProfileStarted(key, game.name);
+    coolingStart(key);
     gamePowerStarted(key);
     const auto* scripts = launchScripts(key);
     if (!scripts) return;
@@ -106,6 +107,7 @@ void Launcher::launchScriptsStarted(const Game& game) {
 
 void Launcher::launchScriptsEnded(const std::string& key) {
     gpuProfileEnded(key);
+    coolingEnd(key);
     gamePowerEnded(key);
     const auto found = script_sessions_.find(key);
     if (found == script_sessions_.end()) return;
@@ -135,6 +137,14 @@ void Launcher::gpuProfilesFind() {
         auto message = std::make_unique<RemoteMessage>();
         message->run = [tool, choices = std::move(choices)](Launcher& app) {
             app.gpu_tool_ = tool; app.gpu_choices_ = choices;
+            auto& panel = app.cooling_;
+            if (panel.initialized && tool.kind == gpu_profiles::Kind::afterburner) {
+                if (const auto saved = app.library_state_.gpu_profiles.find(panel.key); saved != app.library_state_.gpu_profiles.end()) {
+                    panel.remember = true;
+                    panel.draft.gpu = panel.applied.gpu = saved->second;
+                }
+            }
+            if (app.drawer_page_.page == drawer_page::Page::power) app.drawerPageRepaint();
             if (app.custom_editor_.open) { app.launchChoicesGpu(app.custom_editor_); InvalidateRect(app.hwnd_, nullptr, FALSE); }
         };
         if (PostMessageW(window, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();

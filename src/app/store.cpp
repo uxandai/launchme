@@ -203,9 +203,14 @@ std::filesystem::path Launcher::gameFolder(const Game& game) const {
     return effective.executable.is_absolute() ? effective.executable.parent_path() : std::filesystem::path{};
 }
 
+int Launcher::streamDetailAction() const {
+    if (screen_ != ScreenMode::details || cards_.empty() || !moonlightButtonOffered(cards_[0].game)) return -2;
+    return std::max({1, identifyDetailAction(), collectionsDetailAction(), versionsDetailAction(), closeDetailAction(), cloudDetailAction()}) + 1;
+}
+
 // Details actions: -1 back, 0 primary, 1 options (artwork, folder, hide/show, Epic/GOG exclusion).
 int Launcher::lastDetailAction() const {
-    return std::max({1, identifyDetailAction(), collectionsDetailAction(), versionsDetailAction(), closeDetailAction(), cloudDetailAction()});
+    return std::max({1, identifyDetailAction(), collectionsDetailAction(), versionsDetailAction(), closeDetailAction(), cloudDetailAction(), streamDetailAction()});
 }
 // ✕ beside Wróć while the game runs (or is suspended): Zamknij grę, through closeGame().
 int Launcher::closeDetailAction() const {
@@ -230,16 +235,20 @@ details_layout::Actions Launcher::detailsActions() const {
     actions.favorite = favoriteDetailAction();
     actions.collections = collectionsDetailAction();
     actions.versions = versionsDetailAction();
+    actions.stream = streamDetailAction();
     actions.achievements = achievementsDetailAction();
     actions.rating = ratingDetailAction();
     actions.plugin = pluginDetailAction();
     if (screen_ == ScreenMode::details && !cards_.empty() && isGame(cards_[0].game)) {
         const auto& game = cards_[0].game;
+        if (!profileAllows(profiles::Action::game_properties))
+            actions.more = inRecent(game) || (profileAllows(profiles::Action::install) && gameUpdateAvailable(game)) ||
+                           case_manuals_.contains(gameKey(game));
         // While they are read both stand there; then only what has something in it, and never no card at all.
         const bool reading = !details_requested_ || (details_loading_ && details_.description.empty() && details_.error.empty());
         actions.playtime = game.last_played || game.store_playtime_minutes || (details_.playtime_minutes && *details_.playtime_minutes);
         if (reading || hasFacts(details_)) actions.facts = details_layout::facts_action;
-        if (reading || !details_.description.empty() || (actions.facts < 0 && !actions.playtime)) actions.description = details_layout::description_action;
+        if (reading || !details_.description.empty() || saveResumePeek(game) || (actions.facts < 0 && !actions.playtime)) actions.description = details_layout::description_action;
         actions.mod_tip = !detailTip(game).empty();
         for (size_t i = 0; i < std::min(actions.pills.size(), detail_pills_.size()); ++i) actions.pills[i] = detail_pills_[i].width; // As drawn.
         actions.badges = modBadgesShown(game); // As drawn: the facts above the line of badges.

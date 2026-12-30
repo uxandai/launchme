@@ -345,7 +345,7 @@ int LauncherUiTest::gameHelp([[maybe_unused]] HWND window) {
     app.game_sessions_.try_emplace(target.key, 0).first->second.observe(GameActivity::running, 1);
     if (!app.openGameOverlay(target) || !wait([&] { return app.losslessEngine(); })) return 97670;
     app.drawerPageRepaint();
-    if (rowOf(Id::scaling) < 0 || app.drawer_page_.rows[static_cast<size_t>(rowOf(Id::scaling))].kind != drawer_page::Kind::toggle || !app.drawer_page_.rows[static_cast<size_t>(rowOf(Id::scaling))].apart || rowOf(Id::lossless_frames) < 0 || rowOf(Id::lossless_more) < 0 || rowOf(Id::lossless_flow) >= 0) return 97671; // Also before it is on.
+    if (rowOf(Id::scaling) < 0 || app.drawer_page_.rows[static_cast<size_t>(rowOf(Id::scaling))].kind != drawer_page::Kind::toggle || !app.drawer_page_.rows[static_cast<size_t>(rowOf(Id::scaling))].apart || rowOf(Id::lossless_frames) >= 0 || rowOf(Id::lossless_more) >= 0 || rowOf(Id::lossless_flow) >= 0) return 97671; // Hidden while the toggle is off.
     press(Id::scaling);
     if (!app.lossless_.session.wanted() || !app.gameOverlayOpen() || rowOf(Id::lossless_frames) != rowOf(Id::scaling) + 1) return 97672;
     if (app.drawer_page_.rows[static_cast<size_t>(rowOf(Id::lossless_frames))].text != L"LSFG 3 · do 120 FPS") return 97673; // As in its settings.
@@ -384,7 +384,7 @@ int LauncherUiTest::gameHelp([[maybe_unused]] HWND window) {
     { std::lock_guard lock(fake->mutex); if (fake->starts || !fake->keys.empty()) return 97678; }
     if (!app.openGameOverlay(target)) return 97679;
     app.drawerPageRepaint(); press(Id::scaling);
-    if (app.lossless_.session.wanted() || !fake_dll->closes || rowOf(Id::lossless_frames) < 0) return 97680;
+    if (app.lossless_.session.wanted() || !fake_dll->closes || rowOf(Id::lossless_frames) >= 0) return 97680;
     app.closeGameOverlay(true); animate();
     if (app.lossless_.save_at) { app.lossless_.save_at = 1; app.pollLossless(); }
     app.launchFlagsBegin(game, nullptr);

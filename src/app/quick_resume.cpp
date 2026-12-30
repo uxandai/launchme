@@ -284,6 +284,7 @@ bool Launcher::freezeGame(const std::string& key, bool notify) {
     trackSession(key, game, std::move(processes));
     persistFrozenGames();
     std::erase(suspended_order_, key);
+    coolingEnd(key);
     suspended_order_.push_back(key);
     moveSuspendedToDisk();
     warnCardFull();
@@ -324,6 +325,7 @@ void Launcher::resumeGame(const Game& game) {
     // with a thread that answers nothing (and a game suspended while still in front keeps its grip on it).
     const bool focused = quick_resume_.focus(processes);
     if (settings_.quick_resume) freezeOthers(key);
+    coolingStart(key);
     if (!focused) requestGameFocus(observed);
 }
 

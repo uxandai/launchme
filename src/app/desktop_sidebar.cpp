@@ -250,7 +250,7 @@ bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_clic
             if (!double_click) desktopActivate(hit);
             return true;
         }
-        if (hit.target != Target::tool && hit.target != Target::search && hit.target != Target::search_clear && hit.target != Target::search_scope && hit.target != Target::sidebar_toggle) return false;
+        if (hit.target != Target::tool && hit.target != Target::search && hit.target != Target::search_clear && hit.target != Target::search_scope && hit.target != Target::search_installed && hit.target != Target::sidebar_toggle) return false;
     } else if (x >= L.sidebarRight()) return discord; // Under Discord's page: nothing of the library.
     if (hit.target == Target::none) return true; // The sidebar's empty space.
     if (desktopSearchesSettings() && hit.target == Target::search) { // The one field: here it looks through the settings.
@@ -259,6 +259,7 @@ bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_clic
         return true;
     }
     if (desktopSearchesSettings() && hit.target == Target::search_clear) { desktopSettingsSearchClear(false); return true; }
+    if (hit.target == Target::search_installed) { if (!double_click) toggleDesktopInstalled(); return true; }
     const auto rows = desktopRows();
     const bool row = hit.target == Target::sidebar_row && hit.index >= 0 && hit.index < static_cast<int>(rows.size());
     if ((row && rows[static_cast<size_t>(hit.index)].heading) || hit.target == Target::sidebar_toggle || hit.target == Target::sidebar_settings) {

@@ -19,7 +19,7 @@ Two channels: **stable** ([latest release](../../releases/latest)) and **beta** 
 | System | File | Good to know |
 | --- | --- | --- |
 | **Windows 10/11** | [`win64-setup.exe`](../../releases/latest), or [`win64.zip`](../../releases/latest) to unpack anywhere | Installs for your account, without an admin prompt (`/ALLUSERS` for Program Files, `/VERYSILENT` for silent) |
-| **Linux** (experimental) | [`x86_64.AppImage`](../../releases/latest) | Windows games run through [Proton or Wine](docs/LINUX_WINE.md) |
+| **Linux** (experimental) | [`x86_64.AppImage`](../../releases/latest) | Windows games run through [Proton or Wine](docs/LINUX_WINE.md). See [optional Linux tools](#optional-linux-tools) |
 | **macOS on Apple silicon** (experimental) | [`macos-arm64.zip`](../../releases/latest) | Not signed with an Apple Developer ID: [how to open it](#macos-experimental) |
 
 launchme updates itself on Windows and Linux; on a Mac it tells you when a new version is out. It speaks English, Polish, German, French, Spanish and Brazilian Portuguese. Settings, keys and
@@ -57,18 +57,20 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 - **Interface** saves the layout, colours, wallpaper, controller prompts, interface sounds and local music together in personal styles. In Sound, press A or Enter on a sound set to preview it. Browse AudioLoader sets from DeckThemes.
 - **Video wallpapers** include installed Wallpaper Engine projects. With Aurelia enabled and signed in, choose Steam Workshop in the video wallpaper gallery to search for videos tagged Everyone. Confirm a subscription to install and apply a video.
 - **Dark or light, rounded or square**, a CRT filter and 17 colour themes for the desktop window.
-- **Over the game**: one page for the game (screenshot, clip, pause, volume, achievements left, frame limit), widgets or a side panel, your controllers, temperatures, music, friends, power and Wi-Fi.
+- **Over the game**: one page for the game (screenshot, clip, pause, volume, achievements left, frame limit, screen translation), widgets or a side panel, your controllers, temperatures, cooling and GPU presets ([guide](docs/cooling.md)), music, friends, power and Wi-Fi.
 - **DualSense over Bluetooth as if on a cable**: triggers, haptics, speaker and microphone ([bridge](docs/dualsense.md)).
 - **Discord and a browser inside** (Windows): calls, conversations and recent channels from Discord's official web version in the side panel, or beside the sidebar in the desktop window (experimental, off by default), incoming calls as a notification you can answer, and a full-screen browser driven by the controller.
 - **Even frames**: a frame limiter, for all games or one, and a performance overlay from a plain FPS number to temperatures, load and a frame-time graph. With Lossless Scaling installed, its frame generation and scaling are switched in the side panel, without its window.
 - **Quick resume**: suspend a game, play another and come back, also after closing the launcher. Suspended games can be moved out of RAM.
+- **Where you left off**: optional native offline save reader that shows your current mission, location and key stats right in place of the game's description across TV and desktop views.
+- **Moonlight & Sunshine / Apollo**: pair clients by PIN, wake your host over LAN, sync game shortcuts and stream directly from a combined Moonlight button beside Play / Install.
 - **Your phone** as a remote, keyboard and touchpad, without an account ([how](docs/PHONE.md)), and as a game's second screen when a mod
   draws one ([Balatro first](docs/SECOND_SCREEN.md)).
 
 **Looking after your things**
 - **Saves** backed up by themselves: PC games (Ludusavi) and emulated ones, every backup listed and restorable.
 - **Achievements** of Steam, GOG, Epic, Xbox, RetroAchievements and more, with their own card, look and sounds.
-- **Profiles**, also for children: chosen games only, time limits, no settings.
+- **Profiles**, also for children: chosen games only, time limits, no settings — plus direct encrypted LAN profile transfer between two Launchme devices.
 - **Screenshots, soundtracks, friends** ([one list](docs/FRIENDS.md)), covers from SteamGridDB, HowLongToBeat, ProtonDB.
 - **An AI companion**, if you want one: Gemini, Claude, Grok or a local Ollama. One switch in the settings turns her off.
 - **Light on the PC**: next to nothing is drawn while a game runs.
@@ -118,6 +120,27 @@ A key can also come from an environment variable (e.g. `STEAMGRIDDB_API_KEY`), o
 such as `%LOCALAPPDATA%\Launchme\steamgriddb_api_key.txt`, which launchme encrypts in place the first time it reads it.
 
 </details>
+
+### Optional Linux tools
+
+The AppImage includes most of its libraries. Pick the extras you need below. Package names vary by distribution.
+For graphics drivers and build requirements, see the [Linux port notes](docs/linux-port.md).
+
+| To use | Look for | Without it |
+| --- | --- | --- |
+| Windows games | Proton with `umu-run` (umu-launcher), Proton alone, or Wine | Native Linux games still run. [Choosing a runner](docs/LINUX_WINE.md) |
+| FPS counter, CPU and GPU load, frame limit | MangoHud (`mangohud`), or MangoApp with gamescope | Games start without Launchme’s counter or limit. Games started by the Steam client use Steam’s own launch options. |
+| Per-game scaling and display options | `gamescope` | Games use the desktop compositor. Launchme skips this wrapper inside Steam Game Mode. |
+| GameMode optimisations | GameMode (`gamemoderun`) | Launchme skips the wrapper. |
+| Last 30 seconds as a video clip | `gpu-screen-recorder` | Still screenshots remain available. |
+| X11 and XWayland game windows | `libX11` and a game that reports its process ID | Screenshots fall back to desktop tools. After Quick Resume you may need to switch back to the game manually. |
+| Active-window screenshots on native Wayland | `xdg-desktop-portal` with a desktop backend that offers Screenshot v3’s active-window target. Keep the game in front. | Launchme tries a full-screen capture. |
+| Full-screen screenshots | **Wayland** — `grim`, a screenshot-capable desktop portal, `spectacle` or `gnome-screenshot`. **X11** — `maim`, `scrot` or the portal | Launchme can still capture a readable X11 or XWayland game window via `libX11`. |
+| PDF manuals inside Launchme | Poppler’s `pdfinfo` and `pdftoppm` (often `poppler-utils`) | Manuals open in the desktop PDF viewer. |
+| Articles and videos in the browser helper | GTK 4 and WebKitGTK 6.0 | Links open in the default browser. |
+| Text-aware cover cropping | `tesseract` | Automatic crops skip text recognition. |
+| Direct Steam Controller access | Controller udev rules (often `steam-devices`) | The system may deny access to the controller’s raw input device. |
+| NVIDIA VRAM readings | NVML (`libnvidia-ml.so.1` from the NVIDIA driver) | Launchme uses the DRM statistics the driver provides and hides unavailable readings. |
 
 ### macOS (experimental)
 

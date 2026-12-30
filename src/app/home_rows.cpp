@@ -94,6 +94,7 @@ const bool* Launcher::homeRowMaster(const std::string& id) const {
 }
 
 bool Launcher::homeRowOnHome(const std::string& id) const {
+    if (id == "user-collections.favorite" && currentProfile().kind == profiles::Kind::child) return true;
     if (id == "recent") return true; // The home screen's first row in every layout.
     if (const auto* master = homeRowMaster(id); master && !*master) return false;
     if (const auto* c = homeRowCollection(id)) return !settings_.hidden_collections.contains(collectionKey(account_, *c));
@@ -101,6 +102,7 @@ bool Launcher::homeRowOnHome(const std::string& id) const {
 }
 
 bool Launcher::homeRowTab(const std::string& id) const {
+    if (id == "user-collections.favorite" && currentProfile().kind == profiles::Kind::child) return true;
     if (!homeRowHasTab(id)) return false;
     if (const auto* master = homeRowMaster(id); master && !*master) return false;
     return !settings_.hidden_library_tabs.contains(id);

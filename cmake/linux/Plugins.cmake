@@ -62,9 +62,10 @@ launchme_linux_plugin(howlongtobeat plugins/howlongtobeat/hltb.cpp plugins/howlo
 launchme_linux_plugin(achievements plugins/achievements/common.cpp plugins/achievements/retro.cpp
     plugins/achievements/service.cpp plugins/achievements/stores.cpp plugins/achievements/trophies.cpp)
 target_link_libraries(launchme_achievements PRIVATE OpenSSL::Crypto miniz)
+launchme_linux_plugin(translator plugins/translator/translator.cpp plugins/translator/service.cpp)
 
 if(BUILD_TESTING)
     launchme_executable(linux_plugins_tests SOURCES tests/linux_plugins_tests.cpp)
-    add_dependencies(linux_plugins_tests launchme_howlongtobeat_package launchme_achievements_package)
+    add_dependencies(linux_plugins_tests launchme_howlongtobeat_package launchme_achievements_package launchme_translator_package)
     add_test(NAME linux_bundled_plugins COMMAND linux_plugins_tests "${CMAKE_CURRENT_BINARY_DIR}/plugin-packages")
 endif()

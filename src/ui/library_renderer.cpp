@@ -45,9 +45,10 @@ void Renderer::drawLibraryControls() {
     if (alpha >= 0.01f) {
         drawButtonGlass(box(layout.toolbar(with_search)), alpha);
         if (with_search) {
-            const auto s = layout.search(), v = layout.views();
+            const auto s = layout.search(), v = layout.views(), inst = layout.installed();
             line(s.left, s.top + 11.0f, s.left, s.bottom - 11.0f, gray(1.0f, 0.11f * alpha), 1.0f);
             line(v.left, v.top + 11.0f, v.left, v.bottom - 11.0f, gray(1.0f, 0.11f * alpha), 1.0f);
+            line(inst.left, inst.top + 11.0f, inst.left, inst.bottom - 11.0f, gray(1.0f, 0.11f * alpha), 1.0f);
         }
         const bool bar_focus = state.focus >= 0 && !state.open();
         if (bar_focus) {
@@ -72,6 +73,25 @@ void Renderer::drawLibraryControls() {
             target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - 9.5f, cy - 8.5f, cx - 2.0f, cy + 8.5f), 2, 2), solid_.Get(), 1.8f);
             target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx + 1.0f, cy - 8.5f, cx + 9.5f, cy - 1.5f), 2, 2), solid_.Get(), 1.8f);
             target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx + 1.0f, cy + 1.5f, cx + 9.5f, cy + 8.5f), 2, 2), solid_.Get(), 1.8f);
+            // Quick 1-click "Tylko zainstalowane" toggle: dimmed (62%) when off, accent disc when on.
+            const auto inst = layout.installed();
+            const float icx = (inst.left + inst.right) * 0.5f, icy = (inst.top + inst.bottom) * 0.5f;
+            const bool inst_focused = bar_focus && state.focus == library_ui::installed_button;
+            if (state.installed_only) {
+                if (inst_focused) {
+                    desktopGlyph(desktop_ui::glyph::download, icx, icy, 17, ink(library_ui::installed_button));
+                    brush(uiAccent(alpha));
+                    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(icx + 11.0f, icy - 10.0f), 3.5f, 3.5f), solid_.Get());
+                } else {
+                    brush(uiAccent(alpha));
+                    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(icx, icy), 14.0f, 14.0f), solid_.Get());
+                    desktopGlyph(desktop_ui::glyph::download, icx, icy, 15.5f, inkOn(uiAccent(), alpha));
+                }
+            } else {
+                auto off_ink = ink(library_ui::installed_button);
+                if (!inst_focused) off_ink.a *= 0.62f;
+                desktopGlyph(desktop_ui::glyph::download, icx, icy, 17, off_ink);
+            }
         }
         const auto r = layout.filters();
         const auto filter_ink = ink(library_ui::filters_button);
@@ -84,7 +104,7 @@ void Renderer::drawLibraryControls() {
         // The order by name, and the number of filters in force on an accent badge before the chevron.
         const float chevron = r.right - inset - 6;
         float text_right = r.right - inset - 24;
-        if (const int count = library_view::activeFilters(state.options) + state.advanced_rules) {
+        if (const int count = library_view::activeFilters({.installed_only = state.installed_only, .filters = state.options.filters}) + state.advanced_rules) {
             const float bx = chevron - 22;
             const bool focused = bar_focus && state.focus == library_ui::filters_button;
             brush(focused ? filter_ink : uiAccent(alpha));
@@ -126,7 +146,7 @@ void Renderer::drawFilterMenu() {
         const float x = first.left - library_ui::Layout::column_gap * 0.5f;
         line(x, panel.top + 18, x, panel.bottom - 18, gray(1, 0.08f * alpha), 1);
     }
-    const bool any = library_view::activeFilters(state.options) + state.advanced_rules > 0;
+    const bool any = library_view::activeFilters({.installed_only = state.installed_only, .filters = state.options.filters}) + state.advanced_rules > 0;
     for (int i = 0; i < library_ui::menu_rows; ++i) {
         const auto r = box(layout.choice(i), dy);
         if (state.open() && state.choice == i) {
@@ -157,7 +177,7 @@ void Renderer::drawFilterMenu() {
         const bool order = i < library_view::order_count;
         const auto filter = static_cast<library_view::Filter>(i - library_ui::first_filter_row);
         const bool active = order ? static_cast<int>(state.options.order) == i :
-                            i == library_ui::installed_row ? state.options.installed_only : (state.options.filters & library_view::filterBit(filter)) != 0;
+                            i == library_ui::installed_row ? state.installed_only : (state.options.filters & library_view::filterBit(filter)) != 0;
         const std::wstring label = order ? library_view::label(static_cast<library_view::Order>(i)) :
                                    i == library_ui::installed_row ? tr(L"Tylko zainstalowane") : library_view::label(filter);
         labelLine(label, r.left + 20, cy, r.right - r.left - 70, menu_font_.Get(), gray(0.96f, alpha));
@@ -876,12 +896,17 @@ void Renderer::drawLibraryStageShade() {
 
 void Renderer::drawLibraryStage() {
     if (selected_ >= cards_->size()) return;
-    const stage_layout::Layout layout{viewport_.width, viewport_.height, context_->library_options.stage_summary};
+    const auto* resume = context_->save_resume && !context_->save_resume->empty() ? context_->save_resume : nullptr;
+    const stage_layout::Layout layout{viewport_.width, viewport_.height, context_->library_options.stage_summary || resume != nullptr};
     const auto& game = (*cards_)[selected_].game;
     const float fade = smoothFade(detail_), left = layout.left(), width = layout.right() - left;
     drawLogoOrName(game, box(layout.logo(), 8 * (1 - fade)), fade);
     drawGameFacts(game, gameFactsLine(game, false), left, layout.factsCenter(), width, fade);
-    if (layout.summary && !context_->library_summary.empty()) {
+    if (resume) {
+        const float summary_width = layout.summaryWidth();
+        const float top = layout.summaryTop() - 18.0f + (1.0f - fade) * 6.0f;
+        drawSaveResume(*resume, left, top, summary_width, fade, true, true, true);
+    } else if (layout.summary && !context_->library_summary.empty()) {
         const float summary_width = layout.summaryWidth();
         const auto summary = shortSummary(context_->library_summary, summary_width, psfive_summary_font_.Get(), 2);
         const float top = layout.summaryTop() + (1.0f - fade) * 6.0f;

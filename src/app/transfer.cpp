@@ -71,10 +71,12 @@ static void postToLauncher(HWND hwnd, const std::shared_ptr<std::atomic_bool>& a
 }
 
 bool Launcher::transferPage() const {
-    return settings_state_.at(Page::transfer) || settings_state_.at(Page::transfer_import) || settings_state_.at(Page::playnite);
+    return settings_state_.at(Page::transfer) || settings_state_.at(Page::transfer_import) ||
+           settings_state_.at(Page::transfer_lan) || settings_state_.at(Page::playnite);
 }
 
 std::vector<Row> Launcher::transferSettingsRows() const {
+    if (settings_state_.at(Page::transfer_lan)) return lanTransferRows();
     const auto& t = transfer_;
     std::vector<Row> rows;
     std::wstring section;
@@ -103,7 +105,9 @@ std::vector<Row> Launcher::transferSettingsRows() const {
 
     if (settings_state_.at(Page::transfer_import) && t.manifest) {
         const auto& m = *t.manifest;
-        Row info{Id::transfer_status, Control::action, t.zip.filename().wstring(),
+        const bool from_lan = !t.lan_temp_zip.empty() && t.zip == t.lan_temp_zip && !t.lan_secret.empty();
+        Row info{Id::transfer_status, Control::action,
+                 from_lan ? tr(L"Odebrano z sieci: ") + t.lan_peer : t.zip.filename().wstring(),
                  (m.app_version.empty() ? std::wstring(L"Launchme") : L"Launchme " + text_encoding::wideLenient(m.app_version)) + L" · " + (m.system == "linux" ? L"Linux" : m.system == "macos" ? L"macOS" : L"Windows") + L" · " +
                      text_encoding::wideLenient(m.created.substr(0, 10)), {}};
         info.locked = true;
@@ -118,8 +122,8 @@ std::vector<Row> Launcher::transferSettingsRows() const {
             add(std::move(row));
         }
         section = tr(L"Jak wczytać");
-        if (sealed) add({Id::transfer_password, Control::secret, tr(L"Hasło kopii"), tr(L"To, które podano przy eksporcie."),
-                         t.password.empty() ? tr(L"Wpisz hasło") : tr(L"Hasło wpisane")});
+        if (sealed && !from_lan) add({Id::transfer_password, Control::secret, tr(L"Hasło kopii"), tr(L"To, które podano przy eksporcie."),
+                                      t.password.empty() ? tr(L"Wpisz hasło") : tr(L"Hasło wpisane")});
         add({Id::transfer_mode, Control::toggle, tr(L"Zastąp zamiast łączyć"),
              tr(L"Wyłączone: kopia tylko dopisuje brakujące rzeczy. Włączone: zastępuje obecne, a stare pliki trafią do folderu backups."),
              {}, t.mode == profile_transfer::Mode::replace});
@@ -127,7 +131,7 @@ std::vector<Row> Launcher::transferSettingsRows() const {
              tr(L"Gdy dyski lub system są inne: „D:\\ROMs => /home/deck/ROMs; E:\\Gry => F:\\Gry”. Folder danych Launchme przenosi się sam."),
              t.paths.empty() ? std::wstring(tr(L"Brak")) : t.paths});
         Row apply{Id::transfer_apply, Control::action, tr(L"Importuj"), tr(L"Kopia zostanie sprawdzona i przygotowana; Launchme wczyta ją po ponownym uruchomieniu."), tr(L"Importuj")};
-        apply.locked = busy || t.import_parts.empty() || (sealed && t.password.empty());
+        apply.locked = busy || t.import_parts.empty() || (sealed && !from_lan && t.password.empty());
         add(std::move(apply));
         return rows;
     }
@@ -165,6 +169,15 @@ std::vector<Row> Launcher::transferSettingsRows() const {
         add(std::move(apply));
         return rows;
     }
+
+    Row lan{Id::page, Control::page, tr(L"Przenieś dane po sieci lokalnej"),
+            tr(L"Wyślij wybrane ustawienia, klucze i sesje bezpośrednio na inny komputer lub Steam Deck w tej samej sieci Wi-Fi."),
+            (t.job == TJob::lan_receiving || t.job == TJob::lan_sending) ? std::wstring(tr(L"W toku")) : std::wstring(tr(L"Otwórz"))};
+    lan.page = Page::transfer_lan;
+    lan.key = std::to_string(static_cast<int>(Page::transfer_lan));
+    lan.featured = Featured::lan_transfer;
+    lan.badge = tr(L"Sieć lokalna · PIN");
+    add(std::move(lan));
 
     section = tr(L"Import");
     add({Id::transfer_import, Control::action, tr(L"Wczytaj kopię"),
@@ -258,7 +271,7 @@ void Launcher::foreignAdd() {
 
 void Launcher::transferMeasure() {
     foreignLook();
-    if (!settings_state_.at(Page::transfer) || !transfer_.sizes.empty() || transfer_.job != TJob::none) return;
+    if ((!settings_state_.at(Page::transfer) && !settings_state_.at(Page::transfer_lan)) || !transfer_.sizes.empty() || transfer_.job != TJob::none) return;
     transfer_.job = TJob::measuring;
     const auto generation = ++transfer_.generation;
     work_.start([hwnd = hwnd_, alive = alive_, generation] {
@@ -299,6 +312,7 @@ void Launcher::transferFinished(uint32_t generation, const profile_transfer::Res
     if (result.cancelled) transfer_.status = tr(L"Przerwano.");
     else if (!result.ok) transfer_.status = result.error;
     else if (staged) {
+        if (!transfer_.lan_temp_zip.empty() && transfer_.zip == transfer_.lan_temp_zip) transferClearLanTemp();
         transfer_.status.clear();
         transfer_.restart_ready = true;
         showNotification(NotificationKind::launch, tr(L"Import gotowy"), tr(L"Uruchom ponownie Launchme, aby go wczytać."), 0, {NoticeTarget::Action::history});
@@ -330,7 +344,8 @@ void Launcher::transferExport(const std::filesystem::path& folder) {
     input.config = userConfigDirectory();
     input.folder = folder;
     input.parts = transfer_.export_parts;
-    input.password = text_encoding::utf8Lenient(transfer_.password);
+    const bool from_lan = !transfer_.lan_temp_zip.empty() && transfer_.zip == transfer_.lan_temp_zip && !transfer_.lan_secret.empty();
+    input.password = from_lan ? transfer_.lan_secret : text_encoding::utf8Lenient(transfer_.password);
     input.settings = settings_;
     input.library = library_state_;
     input.app_version = text_encoding::utf8Lenient(diagnostics::version());
@@ -356,7 +371,8 @@ void Launcher::transferStage() {
     input.config = userConfigDirectory();
     input.zip = transfer_.zip;
     input.parts = transfer_.import_parts;
-    input.password = text_encoding::utf8Lenient(transfer_.password);
+    const bool from_lan = !transfer_.lan_temp_zip.empty() && transfer_.zip == transfer_.lan_temp_zip && !transfer_.lan_secret.empty();
+    input.password = from_lan ? transfer_.lan_secret : text_encoding::utf8Lenient(transfer_.password);
     input.mode = transfer_.mode;
     input.paths = profile_transfer::parsePathMap(transfer_.paths);
     transfer_.job = TJob::staging;
@@ -387,6 +403,7 @@ void Launcher::transferPickBackup() {
         std::wstring error;
         auto manifest = profile_transfer::inspect(zip, error);
         if (!manifest) { showNotification(NotificationKind::error, tr(L"To nie jest kopia Launchme"), error, 0, {NoticeTarget::Action::temporary}); return; }
+        transferClearLanTemp();
         transfer_.zip = zip;
         transfer_.import_parts.clear();
         for (const auto& [part, info] : manifest->parts) if (part != Part::artwork_cache) transfer_.import_parts.insert(part);
@@ -521,6 +538,28 @@ bool Launcher::transferSetting(const Row& row) {
     case Id::playnite_apply:
         if (row.locked) { navigationBoundary(); return true; }
         transferStagePlaynite();
+        return true;
+    case Id::lan_receive:
+        if (row.locked) { navigationBoundary(); return true; }
+        transferLanStartReceive();
+        return true;
+    case Id::lan_target:
+        settingsTextRow(t.lan_target, [this](const std::wstring& value) { transfer_.lan_target = value; return true; });
+        if (!settings_state_.editing) buildSettingsRows();
+        return true;
+    case Id::lan_pin:
+        settingsTextRow(t.lan_pin, [this](const std::wstring& value) { transfer_.lan_pin = value; return true; });
+        if (!settings_state_.editing) buildSettingsRows();
+        return true;
+    case Id::lan_part: {
+        const auto part = profile_transfer::partFromSlug(row.key);
+        if (!part) return true;
+        if (!t.lan_parts.erase(*part)) t.lan_parts.insert(*part);
+        break;
+    }
+    case Id::lan_send:
+        if (row.locked) { navigationBoundary(); return true; }
+        transferLanStartSend();
         return true;
     default: return false;
     }

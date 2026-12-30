@@ -31,6 +31,10 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
     case Target::search_clear:
         desktop_query_.clear(); desktop_caret_ = 0; desktopApplyQuery(); desktopSearchFocus(true);
         return;
+    case Target::search_installed:
+    case Target::installed_toggle:
+        toggleDesktopInstalled();
+        return;
     case Target::sidebar_add: desktopNewCollection({}); return;
     case Target::library_add: openCustomEditor({}); return;
     case Target::library_refresh: desktopRefreshLibraries(); return;
@@ -75,11 +79,14 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
         const auto chips = desktopFilterChips();
         if (hit.index < 0 || hit.index >= static_cast<int>(chips.size())) return;
         const int value = chips[static_cast<size_t>(hit.index)].value;
-        if (value == -1) settings_.desktop_installed = false;
-        else if (value >= 0 && value < library_view::filter_count)
+        if (value == -1) { setDesktopInstalledOnly(false); return; }
+        if (value >= 0 && value < library_view::filter_count)
             settings_.desktop_filters &= ~library_view::filterBit(static_cast<library_view::Filter>(value));
         else if (value == desktop_ui::filter_advanced) desktop_rules_.clear();
-        else if (value == desktop_ui::filter_clear) { settings_.desktop_installed = false; settings_.desktop_filters = 0; desktop_rules_.clear(); }
+        else if (value == desktop_ui::filter_clear) {
+            settings_.desktop_filters = 0; desktop_rules_.clear();
+            if (desktopInstalledOnly()) { setDesktopInstalledOnly(false); return; }
+        }
         settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
         rebuildCards(true);
         return;
@@ -87,6 +94,7 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
     case Target::pane_primary: desktopLaunchSelected(); return;
     case Target::pane_favorite: if (!cards_.empty()) toggleFavorite(cards_[selected_].game); return;
     case Target::pane_versions: if (selected_ < cards_.size()) openVersions(cards_[selected_].game, false); return;
+    case Target::pane_stream: if (selected_ < cards_.size()) openStreamDialog(cards_[selected_].game); return;
     case Target::pane_more: {
         const auto r = desktopLayout().paneMore(desktop_pane_scroll_);
         desktopOpenGameMenu(r.right, r.bottom + 6, false, true);
@@ -211,11 +219,18 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
         const bool primary = hit.target == Target::empty_primary;
         const auto* entry = desktopEntry();
         if (!trimmedQuery(desktop_query_).empty()) {
-            if (primary) { desktop_query_.clear(); desktop_caret_ = 0; desktopApplyQuery(); }
-            else { const auto query = desktop_query_; desktopShowSection("all"); desktop_query_ = query; desktopApplyQuery(); }
-        } else if (desktopFiltered() && !desktopSource().empty()) {
-            settings_.desktop_installed = false; settings_.desktop_filters = 0; desktop_rules_.clear(); settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
-            rebuildCards(true);
+            if (desktopInstalledOnly()) {
+                if (primary) setDesktopInstalledOnly(false);
+                else if (desktop_section_ != "all") { const auto query = desktop_query_; desktopShowSection("all"); desktop_query_ = query; desktopApplyQuery(); }
+                else { desktop_query_.clear(); desktop_caret_ = 0; desktopApplyQuery(); }
+            } else {
+                if (primary) { desktop_query_.clear(); desktop_caret_ = 0; desktopApplyQuery(); }
+                else { const auto query = desktop_query_; desktopShowSection("all"); desktop_query_ = query; desktopApplyQuery(); }
+            }
+        } else if (desktopFiltered() && (!desktopSource().empty() || !settings_.show_uninstalled)) {
+            settings_.desktop_filters = 0; desktop_rules_.clear();
+            if (desktopInstalledOnly()) setDesktopInstalledOnly(false);
+            else { settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now(); rebuildCards(true); }
         } else if (entry && entry->kind == EntryKind::collection) desktopCollectionDialog(entry->collection, Page::games);
         else if (public_library_.empty()) {
             if (primary) openCustomEditor({});

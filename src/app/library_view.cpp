@@ -296,7 +296,14 @@ void Launcher::initializeLibraryPreferences() {
     library_state_ = saved ? std::move(*saved) : LibraryState{};
     if (currentProfile().kind == profiles::Kind::child) { // The collections and the hidden games are the owner's: read afresh at every start.
         if (const auto owners = loadLibraryState(userConfigDirectory() / L"library-state.ini")) {
+            auto stars = library_state_.collections.members.extract(personal_stars_scope);
             library_state_.collections = owners->collections;
+            library_state_.collections.members.erase(personal_stars_scope);
+            if (stars) library_state_.collections.members.insert(std::move(stars));
+            library_state_.display_platform = owners->display_platform;
+            // Equipment presets follow the game. A child cannot edit them or supply scripts.
+            library_state_.game_power = owners->game_power;
+            library_state_.gpu_profiles = owners->gpu_profiles;
             library_state_.hidden = owners->hidden;
             library_state_.excluded_games = owners->excluded_games;
             library_state_.steam_hidden_pending = owners->steam_hidden_pending;
@@ -318,7 +325,9 @@ void Launcher::pollLibrarySave() {
     library_state_save_failed_ = !*result;
 }
 // F6 / Y: the filter menu opens at once (and closes again) without losing the focused game.
+// In Szukaj (TV), F6 toggles "Tylko zainstalowane" directly.
 void Launcher::focusLibraryControls() {
+    if (finderShown()) { toggleFinderInstalled(); return; }
     if (!libraryControls()) return;
     dismissMenu(); menu_progress_ = 0; closeFriends(); closeCategoryMenu();
     library_controls_.action = -1;
@@ -852,12 +861,15 @@ bool Launcher::libraryHorizontal(int amount, bool edge_menu) {
         audio_.navigate();
         return true;
     }
-    // Left to right: Back, filters, search, views. Only the library has the last two icons.
-    const auto positionOf = [](int focus) { return focus == library_ui::back_button ? 0 : focus == library_ui::search_button ? 2 : focus == library_ui::views_button ? 3 : 1; };
+    // Left to right: Back, filters, search, views, installed. Only the library has the last three icons.
+    const auto positionOf = [](int focus) {
+        return focus == library_ui::back_button ? 0 : focus == library_ui::search_button ? 2 :
+               focus == library_ui::views_button ? 3 : focus == library_ui::installed_button ? 4 : 1;
+    };
     const int position = positionOf(library_controls_.focus);
-    const int next_position = std::clamp(position + amount, 0, screen_ == ScreenMode::library ? 3 : 1);
+    const int next_position = std::clamp(position + amount, 0, screen_ == ScreenMode::library ? 4 : 1);
     const int next = next_position == 0 ? library_ui::back_button : next_position == 2 ? library_ui::search_button :
-        next_position == 3 ? library_ui::views_button : library_ui::filters_button;
+        next_position == 3 ? library_ui::views_button : next_position == 4 ? library_ui::installed_button : library_ui::filters_button;
     if (next == library_controls_.focus) navigationBoundary();
     if (next != library_controls_.focus) audio_.navigate();
     library_controls_.focus = next;
@@ -929,14 +941,34 @@ bool Launcher::libraryVertical(int amount) {
     else if (!libraryCarousel() && !libraryHorizontalCinematic()) return false;
     InvalidateRect(hwnd_, nullptr, FALSE); return true;
 }
+bool Launcher::libraryInstalledOnly() const { return !settings_.show_uninstalled || library_controls_.options.installed_only; }
+
+void Launcher::toggleLibraryInstalled() {
+    auto& options = library_controls_.options;
+    const bool next_installed_only = !libraryInstalledOnly();
+    settings_.show_uninstalled = !next_installed_only;
+    settings_.desktop_installed = next_installed_only;
+    options.installed_only = next_installed_only;
+    settingsChanged();
+    buildShelves();
+    audio_.context();
+    applyLibraryOptions();
+}
+
 // No games in the library because of its filters: the middle of the screen has "Wyczyść filtry".
 bool Launcher::libraryFilteredEmpty() const {
     return screen_ == ScreenMode::library && !desktop_mode_ && cards_.empty() && !scanning_ && library_controls_.query.empty() &&
-           (library_view::activeFilters(library_controls_.options) || !library_rules_.empty());
+           (libraryInstalledOnly() || library_view::activeFilters(library_controls_.options) || !library_rules_.empty());
 }
 void Launcher::clearLibraryFilters() {
     library_controls_.options.installed_only = false; library_controls_.options.filters = 0;
     library_rules_.clear(); library_controls_.advanced_rules = 0; // The advanced one too.
+    if (!settings_.show_uninstalled || settings_.desktop_installed) {
+        settings_.show_uninstalled = true;
+        settings_.desktop_installed = false;
+        settingsChanged();
+        buildShelves();
+    }
     audio_.context(); applyLibraryOptions();
 }
 bool Launcher::libraryAccept() {
@@ -975,9 +1007,9 @@ bool Launcher::libraryAccept() {
             return true;
         }
         if (choice == library_ui::advanced_row) { closeLibraryPanel(); openRuleEditor(RuleTarget::library); return true; }
-        if (choice == library_ui::installed_row) options.installed_only = !options.installed_only;
+        if (choice == library_ui::installed_row) { toggleLibraryInstalled(); return true; }
         else if (choice == library_ui::clear_row) {
-            if (!library_view::activeFilters(options) && library_rules_.empty()) { navigationBoundary(); return true; }
+            if (!libraryInstalledOnly() && !library_view::activeFilters(options) && library_rules_.empty()) { navigationBoundary(); return true; }
             clearLibraryFilters();
             return true;
         } else options.filters ^= library_view::filterBit(static_cast<library_view::Filter>(choice - library_ui::first_filter_row));
@@ -1008,6 +1040,9 @@ bool Launcher::libraryAccept() {
             library_controls_.focus = -1;
             focusCard(selected_);
         }
+    } else if (library_controls_.focus == library_ui::installed_button) {
+        toggleLibraryInstalled();
+        return true;
     } else openLibraryPanel(library_controls_.focus == library_ui::views_button ? Panel::views : Panel::filters);
     InvalidateRect(hwnd_, nullptr, FALSE); return true;
 }
@@ -1057,7 +1092,7 @@ bool Launcher::libraryClick(float x, float y, bool double_click) {
     }
     // Keep top-bar controls reachable regardless of scroll position so mouse users are never trapped.
     const bool bar = true;
-    if (bar) for (const int i : {library_ui::filters_button, library_ui::search_button, library_ui::views_button}) {
+    if (bar) for (const int i : {library_ui::filters_button, library_ui::search_button, library_ui::views_button, library_ui::installed_button}) {
         if (i != library_ui::filters_button && screen_ != ScreenMode::library) continue;
         if (layout.button(i).contains(x, y)) { library_controls_.action = -1; library_controls_.focus = i; return libraryAccept(); }
     }
@@ -1171,11 +1206,13 @@ std::wstring Launcher::gameSummary(const Game& game) {
     return desktopDetails(game, loading).description;
 }
 bool Launcher::psfiveSummaryShown() const {
-    return settings_.psfive_summary && psfiveActive() && !cards_.empty() && selected_ < cards_.size() && isGame(cards_[selected_].game);
+    return psfiveActive() && !cards_.empty() && selected_ < cards_.size() && isGame(cards_[selected_].game) &&
+           (settings_.psfive_summary || saveResumePeek(cards_[selected_].game) != nullptr);
 }
 bool Launcher::mistSummaryShown() const {
-    return settings_.mist_summary && screen_ == ScreenMode::shelves && settings_.home_layout == AppSettings::HomeLayout::shelves &&
-           !desktopActive() && !cards_.empty() && selected_ < cards_.size() && isGame(cards_[selected_].game);
+    return screen_ == ScreenMode::shelves && settings_.home_layout == AppSettings::HomeLayout::shelves &&
+           !desktopActive() && !cards_.empty() && selected_ < cards_.size() && isGame(cards_[selected_].game) &&
+           (settings_.mist_summary || saveResumePeek(cards_[selected_].game) != nullptr);
 }
 void Launcher::requestPreview() {
     const bool hero = finderShown() || heroFactsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive(); // The focused game alone (a Steam game's store text).

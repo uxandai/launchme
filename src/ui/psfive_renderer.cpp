@@ -429,14 +429,21 @@ std::wstring Renderer::shortSummary(const std::wstring& description, float width
 }
 
 // Krótki opis (Ustawienia → PSfive): between the logo, standing higher, and the buttons, as on the PS5.
+// Replaced by "Gdzie skończyłeś" when save progress is available (even when Krótki opis is off).
 void Renderer::drawPsfiveSummary(float lift) {
-    if (!context_->psfive_summary_shown || context_->psfive_summary.empty() || selected_ >= cards_->size() || !isGame((*cards_)[selected_].game)) return;
+    const auto* resume = context_->save_resume && !context_->save_resume->empty() ? context_->save_resume : nullptr;
+    if ((!context_->psfive_summary_shown && !resume) || (!resume && context_->psfive_summary.empty()) ||
+        selected_ >= cards_->size() || !isGame((*cards_)[selected_].game)) return;
     const float fade = smoothFade(detail_) * (1.0f - smoothFade(context_->quick_progress));
     if (fade < 0.01f) return;
     const float left = psfive_layout::anchorX(context_->psfive_scale);
     const float width = std::min(psfive_layout::summary_width, viewport_.width - left - 64);
-    const auto summary = shortSummary(context_->psfive_summary, width, psfive_summary_font_.Get(), 2);
     const float top = psfive_layout::summaryTop(viewport_.height, lift, context_->psfive_raise, context_->psfive_scale) + (1.0f - fade) * 8.0f;
+    if (resume) {
+        drawSaveResume(*resume, left, top - 24.0f, width, fade, true, true, true);
+        return;
+    }
+    const auto summary = shortSummary(context_->psfive_summary, width, psfive_summary_font_.Get(), 2);
     paragraph(summary, left + 1, top + 1.5f, width, psfive_summary_font_.Get(), D2D1::ColorF(0, 0, 0, 0.55f * fade), 2);
     paragraph(summary, left, top, width, psfive_summary_font_.Get(), gray(0.97f, fade), 2);
 }

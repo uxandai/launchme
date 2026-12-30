@@ -19,6 +19,7 @@ struct CollectionEdits {
 // The games each dynamic collection's rules match now, by collection id: gameKeys. The launcher
 // computes it (it knows the game index); the functions below take it as it is.
 using SmartMembers = std::unordered_map<std::string, std::unordered_set<std::string>>;
+inline constexpr char personal_stars_scope[] = "profile:stars";
 inline bool favoriteCollection(const SteamCollection& c) { return c.id == "user-collections.favorite"; }
 inline bool localCollection(const SteamCollection& c) { return c.id.starts_with("local:"); }
 inline bool smartCollection(const CollectionEdits& edits, const SteamCollection& c) { return localCollection(c) && edits.rules.contains(c.id); }

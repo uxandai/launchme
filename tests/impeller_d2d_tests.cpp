@@ -3,6 +3,7 @@
 #include "linux/gfx/d2d_internal.hpp"
 #include "linux/window/window_system.hpp"
 #include <SDL3/SDL.h>
+#include <launchme_d2d.h>
 #include <d2d1_2helper.h>
 #include <cstdlib>
 #include <cmath>
@@ -212,6 +213,29 @@ int main(int argc, char** argv) {
     if (!near(40, 40, 2, 100) || !near(40, 40, 1, 50) || !near(40, 40, 0, 15)) return 23;
     if (!near(56, 40, 2, 100) || !near(56, 40, 1, 50) || !near(56, 40, 0, 15)) return 24;
     if (const int failed = effectShaders(target.Get())) return failed;
+    // A red patch above centre exercises both render-to-texture orientations. The second frame
+    // sees the first through the transition API, then shows its half-bright afterglow over black.
+    float crt[16]{64, 64, 0, 0, 0, 1, 1, 1, -8, 3, 0, 1, .5f, 0, 0, 0};
+    for (int frame = 0; frame < 3; ++frame) {
+        target->BeginDraw();
+        target->Clear(D2D1::ColorF(0, 0, 0));
+        if (!frame) {
+            target->DrawBitmap(solid_bitmap.Get(), D2D1::RectF(0, 0, 32, 32));
+            if (!LaunchmeFrostCapture(target.Get()) || !LaunchmeFrostDraw(target.Get(), D2D1::RectF(16, 16, 48, 48), 2, 1)) return 71;
+        } else {
+            if (!LaunchmeLastFrame(target.Get(), copy.Get())) return 72;
+            auto last = lm_d2d::Bitmap::from(copy.Get())->image()->pixels();
+            if (!last || std::abs(int{(*last)[(8 * 64 + 8) * 4 + 2]} - 200 / frame) > 6) return 73;
+            crt[13] = 1;
+            if (frame == 2) crt[12] = 0;
+        }
+        if (!LaunchmeScreenFilter(target.Get(), crt) || FAILED(target->EndDraw())) return 74;
+        if (FAILED(copy->CopyFromRenderTarget(nullptr, target.Get(), nullptr))) return 75;
+        auto filtered = lm_d2d::Bitmap::from(copy.Get())->image()->pixels();
+        const int expected = frame == 0 ? 200 : frame == 1 ? 100 : 0;
+        if (!filtered || std::abs(int{(*filtered)[(8 * 64 + 8) * 4 + 2]} - expected) > 6 ||
+            (*filtered)[(55 * 64 + 8) * 4 + 2] > 4) return 76;
+    }
     DestroyWindow(window.handle); window.handle = nullptr;
     target->BeginDraw();
     if (target->EndDraw() != D2DERR_RECREATE_TARGET) return 14;

@@ -79,7 +79,7 @@ void Launcher::buildHudMenu() {
             if (std::string_view(pin.id) == "fps" && !settings_.game_fps) continue; // Its measuring is off.
             const bool shown = std::find(settings_.hud_pins.begin(), settings_.hud_pins.end(), pin.id) != settings_.hud_pins.end();
             add(HudAction::pin, tr(pin.name), pin.icon, false, pin.id, shown);
-#ifdef _WIN32
+#ifndef __APPLE__
             if (const std::string_view id = pin.id; id == "cpu" || id == "gpu")
                 add(HudAction::load, id == "cpu" ? tr(L"Użycie CPU (%)") : tr(L"Użycie GPU (%)"), 0xE9D9, false, pin.id, id == "cpu" ? settings_.hud_cpu_load : settings_.hud_gpu_load);
 #endif
@@ -144,7 +144,7 @@ bool Launcher::tickPowerEntrance() {
 }
 
 void Launcher::openHudMenu() {
-    if (power_menu_) return;
+    if (power_menu_ || !profileAllows(profiles::Action::settings)) return;
     hud_menu_kind_ = MenuKind::hud;
     hud_menu_ = true;
     hud_menu_first_ = 0;
@@ -172,6 +172,7 @@ void Launcher::hudMenuApply(int direction) {
         invalidateGameOverlay();
         return;
     }
+    if (!profileAllows(profiles::Action::settings)) return;
     // A switch: Left off, Right on, Enter flips.
     const auto flip = [&](bool& flag) { const bool next = direction == 0 ? !flag : direction > 0; if (next == flag) return false; flag = next; return true; };
     bool changed = true;
@@ -197,7 +198,14 @@ void Launcher::hudMenuApply(int direction) {
     case HudAction::graph: changed = flip(settings_.fps_graph); break;
     case HudAction::colors: changed = flip(settings_.hud_label_colors); break;
     case HudAction::limiter: changed = flip(settings_.fps_limiter); break;
-    case HudAction::load: changed = flip(item.key == "cpu" ? settings_.hud_cpu_load : settings_.hud_gpu_load); break;
+    case HudAction::load: {
+        auto& load = item.key == "cpu" ? settings_.hud_cpu_load : settings_.hud_gpu_load;
+        changed = flip(load);
+#ifdef __linux__
+        if (!load) std::erase(settings_.hud_pins, item.key);
+#endif
+        break;
+    }
     case HudAction::layout: {
         const int next = direction == 0 ? (settings_.hud_layout + 1) % 3 : std::clamp(settings_.hud_layout + direction, 0, 2);
         changed = next != settings_.hud_layout;

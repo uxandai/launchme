@@ -500,12 +500,15 @@ void Renderer::drawGlassy() {
             line(rb_r.left + 22.0f, rb_r.top + 60.0f, rb_r.right - 22.0f, rb_r.top + 60.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.08f), 1.0f);
 
             const auto desc_r = glassy_layout::descriptionRect(width, height);
+            const auto* resume = context_->save_resume && !context_->save_resume->empty() ? context_->save_resume : nullptr;
             const bool has_desc = !g.description.empty();
-            sectionLabel(has_desc || g.description_loading ? tr(L"Opis") : tr(L"Informacje"),
+            sectionLabel(resume ? tr(L"Gdzie skończyłeś") : (has_desc || g.description_loading ? tr(L"Opis") : tr(L"Informacje")),
                      desc_r.left, rb_r.top + 78.0f, desc_r.right - desc_r.left, gray(0.50f, content_alpha));
 
             target_->PushAxisAlignedClip(box(desc_r), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-            if (has_desc) {
+            if (resume) {
+                drawSaveResume(*resume, desc_r.left, desc_r.top + 6.0f, desc_r.right - desc_r.left, content_alpha, false, false, true);
+            } else if (has_desc) {
                 const float dw = desc_r.right - desc_r.left;
                 paragraph(g.description, desc_r.left, desc_r.top - g.desc_scroll, dw,
                           details_body_font_.Get(), gray(0.88f, content_alpha), 36);

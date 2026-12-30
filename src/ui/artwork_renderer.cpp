@@ -130,9 +130,14 @@ void Renderer::drawArtworkBrowser() {
     const auto center = [](settings_ui::Rect r) { return (r.top + r.bottom) * 0.5f; };
     textGroup(state.game.name, {}, layout.left(), settings_ui::Layout::heading_cap_top, layout.right() - layout.left(),
               settings_heading_font_.Get(), shade(0.95f), settings_body_font_.Get(), shade(0.64f), 1, true);
-    const auto search = layout.searchBox(), search_button = layout.searchButton(), clear = layout.clearButton();
+    const auto search = layout.searchBox(), clear = layout.clearButton();
     draw(ui::Field{.r = search, .focused = state.search_focus});
-    const float text_left = search.left + 16, text_right = (state.query.empty() ? search.right : clear.left) - 12;
+    // Informative magnifier on the left and subtle A/Enter prompt on the right inside the field (not buttons).
+    drawSearchGlyph(search.left + 23.0f, center(search), 7.5f, shade(state.search_focus ? 0.72f : 0.50f), 1.9f);
+    const InputHint submit_hint{HintButton::accept, {}, {}};
+    const float prompt_w = hintGlyphWidth(submit_hint);
+    const float prompt_x = search.right - 14.0f - prompt_w;
+    const float text_left = search.left + 44.0f, text_right = prompt_x - 12.0f;
     // The typed text's extent: a caret after it, or a highlight when the next key replaces it.
     float ink = 0;
     if (!state.query.empty()) {
@@ -148,27 +153,28 @@ void Renderer::drawArtworkBrowser() {
     textLine(state.query.empty() ? placeholder : state.query, text_left, center(search),
              text_right - text_left, menu_font_.Get(), shade(state.query.empty() ? 0.45f : 0.92f));
     if (state.search_focus && !state.query_selected) line(text_left + ink + 2, center(search) - 14, text_left + ink + 2, center(search) + 14, shade(0.92f), 1.6f);
-    if (!state.query.empty()) {
-        const auto clear_ink = drawButton(box(clear), 0, 1, false);
-        textLine(clear.right - clear.left < 68 ? L"×" : tr(L"Wyczyść"), clear.left, center(clear), clear.right - clear.left, button_font_.Get(), clear_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    drawHintGlyph(submit_hint, prompt_x, center(search), state.search_focus ? 0.82f : 0.45f);
+    // Square "×" clear button outside the field (shape follows TV corner style via drawButton).
+    {
+        const float clear_alpha = state.query.empty() ? 0.35f : 1.0f;
+        const auto clear_ink = drawButton(box(clear), 0, clear_alpha, false);
+        desktopGlyph(0xE711, (clear.left + clear.right) * 0.5f, center(clear), 14.0f, clear_ink);
     }
-    const auto search_ink = drawButton(box(search_button), 0, 1, false);
-    textLine(tr(L"Szukaj"), search_button.left, center(search_button), search_button.right - search_button.left, button_font_.Get(), search_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     // "Kadruj" (covers and backgrounds): the crop editor, white with the focus.
     if (state.croppable()) {
         const auto crop = layout.cropButton();
         const auto crop_ink = drawButton(box(crop), state.crop_focus ? 1.0f : 0.0f, 1, false);
         textLine(tr(L"Kadruj"), crop.left, center(crop), crop.right - crop.left, button_font_.Get(), crop_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    // "Źródło: …" at the row's right end (emulated games): a dropdown, white with the focus.
+    // Source dropdown at the row's right end: compact provider name with chevron, white with the focus.
     if (state.providerChoice()) {
         const auto source = layout.providerButton();
         const auto source_ink = drawButton(box(source), state.provider_focus ? 1.0f : 0.0f, 1, false);
-        const float arrow = source.right - 30, cy = center(source), d = state.provider_open ? -1.0f : 1.0f;
-        textLine((source.right - source.left < 300 ? std::wstring{} : std::wstring(tr(L"Źródło")) + L": ") + artwork_ui::providerName(state.activeProvider()), source.left + 22, cy, arrow - source.left - 34,
+        const float arrow = source.right - 24, cy = center(source), d = state.provider_open ? -1.0f : 1.0f;
+        textLine(artwork_ui::providerName(state.activeProvider()), source.left + 18, cy, arrow - source.left - 28,
                  button_font_.Get(), source_ink);
-        line(arrow - 6, cy - 3 * d, arrow, cy + 3 * d, source_ink, 1.8f);
-        line(arrow, cy + 3 * d, arrow + 6, cy - 3 * d, source_ink, 1.8f);
+        line(arrow - 5, cy - 3 * d, arrow, cy + 3 * d, source_ink, 1.8f);
+        line(arrow, cy + 3 * d, arrow + 5, cy - 3 * d, source_ink, 1.8f);
     }
     // The rail: the types, then "Z dysku…" as a glass pill; one white pill glides to the focused entry
     // (ViewContext::artwork_glide). Back: the small circle with a dot at the top left, white with the focus.

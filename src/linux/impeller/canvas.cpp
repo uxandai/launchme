@@ -438,6 +438,18 @@ bool Canvas::frostDraw(const Rect& bounds, float sigma, float opacity) {
     return ok;
 }
 
+bool Canvas::restart() {
+    if (!active() || !stack_.empty()) return false;
+    const ImpellerRect bounds{0, 0, static_cast<float>(width_), static_cast<float>(height_)};
+    auto next = ImpellerDisplayListBuilderNew(&bounds);
+    if (!next) return false;
+    ImpellerDisplayListBuilderRelease(builder_);
+    builder_ = next;
+    resetMatrix();
+    ++drawn_;
+    return true;
+}
+
 std::shared_ptr<Image> Canvas::snapshot() {
     if (!active()) return nullptr;
     const auto list = finish();

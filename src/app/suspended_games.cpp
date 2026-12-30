@@ -43,7 +43,7 @@ void Launcher::moveSuspendedToDisk() {
 
 // A suspended game keeps what it holds on the graphics card, and nothing but closing it frees that. Nearly full: says which one.
 void Launcher::warnCardFull() {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
     if (!runtime_started_) return;
     std::vector<std::wstring> names;
     std::vector<std::vector<GameProcess>> games;
@@ -67,22 +67,31 @@ void Launcher::warnCardFull() {
 // What the games of an open Przełącz grę hold, for its rows and cards; finding the processes of a running one takes a
 // look at every process, so all of it is a worker's.
 void Launcher::measureGames(const std::vector<Game>& games) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
     const auto now = GetTickCount64();
     if (!runtime_started_ || game_memory_busy_ || now < next_game_memory_ || games.empty()) return;
     next_game_memory_ = now + 3000;
-    struct Item { std::string key; Game game; std::vector<GameProcess> processes; };
+    struct Item { std::string key; Game game; std::vector<GameProcess> processes; LaunchJob job; };
     std::vector<Item> items;
     for (const auto& game : games) {
-        Item item{gameKey(game), game, {}};
+        Item item{gameKey(game), game, {}, {}};
         if (const auto session = game_sessions_.find(item.key); session != game_sessions_.end()) item.processes = session->second.frozenProcesses();
+#ifdef __linux__
+        if (item.processes.empty()) item.job = trackedJob(item.key);
+#endif
         items.push_back(std::move(item));
     }
     game_memory_busy_ = true;
     using Result = std::map<std::string, game_memory::Usage>;
     runOnWorker([items = std::move(items), find = quick_resume_.find, usage = quick_resume_.usage]() mutable {
         std::vector<std::vector<GameProcess>> processes;
-        for (auto& item : items) processes.push_back(item.processes.empty() ? find(item.game) : std::move(item.processes));
+        for (auto& item : items) {
+            auto& running = processes.emplace_back(item.processes.empty() ? find(item.game) : std::move(item.processes));
+            if (item.job) {
+                const auto session = launchJobProcesses(item.job);
+                running.insert(running.end(), session.begin(), session.end()); // Linux measurements deduplicate PIDs.
+            }
+        }
         const auto measured = usage(processes);
         Result result;
         for (size_t i = 0; i < items.size() && i < measured.size(); ++i) result[items[i].key] = measured[i];
@@ -91,6 +100,9 @@ void Launcher::measureGames(const std::vector<Game>& games) {
         app.game_memory_busy_ = false;
         if (!result || *result == app.game_memory_) return;
         app.game_memory_ = std::move(*result);
+#ifdef __linux__
+        if (app.settingsOpen() && app.settings_state_.at(Page::quick_resume) && !app.settings_state_.editing) app.buildSettingsRows();
+#endif
         app.invalidateGameOverlay();
     });
 #else
@@ -114,6 +126,16 @@ std::vector<Row> Launcher::quickResumeRows() const {
                tr(L"Wstrzymaj grę w jej menu i wróć później, także po zamknięciu Launchme lub hibernacji. Wyłączenie komputera kończy wstrzymane gry, a gry online mogą się rozłączyć."),
                {}, settings_.quick_resume};
     resume.lines = 3;
+#ifdef __linux__
+    uint64_t bytes = 0;
+    for (const auto& [key, session] : game_sessions_) {
+        if (!session.frozen()) continue;
+        const auto found = game_memory_.find(key);
+        if (found == game_memory_.end() || !found->second.ram) { bytes = 0; break; }
+        bytes += found->second.ram;
+    }
+    if (bytes) resume.description = tr(L"Wstrzymane gry zajmują teraz w RAM-ie: ") + memoryText(bytes);
+#endif
     rows.push_back(std::move(resume));
     if (!settings_.quick_resume) return rows;
     static constexpr std::array<const wchar_t*, 3> exits{trKey(L"Pytaj"), trKey(L"Zostaw wstrzymane"), trKey(L"Wznów gry")};

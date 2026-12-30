@@ -1040,9 +1040,11 @@
     emulation_bios::Index bios_index_;
     bool bios_scanned_ = false;
     bool bios_scanning_ = false;
-    // Sunshine / Apollo sync state (src/app/settings_actions.cpp).
+    // Sunshine / Apollo & Moonlight streaming state (src/app/settings_actions.cpp, src/app/moonlight_stream.cpp).
     bool sunshine_syncing_ = false;
     std::wstring sunshine_status_;
+    MoonlightState moonlight_;
+    TranslatorState translator_;
     // itch.io: the library and its installations (src/app/itch.cpp).
     bool itch_syncing_ = false;
     std::wstring itch_status_;

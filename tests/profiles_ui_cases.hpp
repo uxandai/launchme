@@ -248,6 +248,25 @@ int LauncherUiTest::profiles(HWND window) {
     // ---- The child ---------------------------------------------------------------------------------
     while (app.settingsOpen()) app.back();
     app.profiles_.current = child;
+    { // A restart uses the owner's presentation and access rules, but keeps this child's stars.
+        LibraryState parental = app.library_state_;
+        parental.display_platform["shortcut:42"] = L"Switch";
+        parental.game_power["shortcut:42"].fan = {"fancontrol", "Gaming", "Desktop"};
+        LibraryState personal;
+        personal.collections.members[personal_stars_scope]["steam:620"] = true;
+        const auto folder = ::profiles::folder(root, child);
+        if (!saveLibraryState(parental, root / L"library-state.ini") || !saveLibraryState(personal, folder / L"library-state.ini")) return 99109;
+        auto reopened = std::make_unique<Launcher>();
+        reopened->profiles_.current = child;
+        reopened->profiles_.store = app.profiles_.store;
+        const auto before = profileDirectory();
+        setProfileDirectory(folder);
+        reopened->initializeLibraryPreferences();
+        setProfileDirectory(before);
+        if (reopened->library_state_.display_platform != parental.display_platform ||
+            reopened->library_state_.game_power != parental.game_power || !reopened->isFavorite(Game{620, L"Portal 2"}) ||
+            reopened->library_state_.collections.names != parental.collections.names) return 99110;
+    }
     app.settings_.companion = false; // As their start does.
     app.local_time_ = [] { SYSTEMTIME now{}; now.wYear = 2026; now.wMonth = 12; now.wDay = 22; now.wDayOfWeek = 2; now.wHour = 15; return now; };
     app.loadPlayTime();
@@ -255,6 +274,37 @@ int LauncherUiTest::profiles(HWND window) {
     // Two games are in the collection and not hidden; the Witcher is not theirs, Celeste is hidden by the owner.
     if (app.public_library_.size() != 2 || !app.private_category_.games.empty()) return 9940;
     for (const auto& game : app.public_library_) if (game.app_id == 292030 || game.app_id == 504230) return 9941;
+    {
+        const auto game = app.public_library_.front();
+        const auto owner = app.library_state_.collections;
+        const auto count = app.public_library_.size();
+        if (!app.favoritesShown() || app.isFavorite(game)) return 99101;
+        app.toggleFavorite(game);
+        if (!app.isFavorite(game) || app.desktopFavoriteGames().size() != 1 || !app.profileSees(game)) return 99102;
+        if (!capture(L"profiles-child-star.png")) return 99103;
+        app.toggleFavorite(game);
+        auto unchanged = app.library_state_.collections;
+        unchanged.members.erase(personal_stars_scope);
+        if (app.isFavorite(game) || unchanged != owner || app.public_library_.size() != count) return 99104;
+        app.openHudMenu();
+        if (app.hud_menu_ || app.power_menu_) return 99105;
+        app.lossless_.version = "3.3.0.0";
+        app.lossless_.program = L"mock.exe";
+        app.lossless_.key = gameKey(game);
+        app.lossless_.profile.emplace();
+        std::vector<drawer_page::Row> rows;
+        app.losslessPanelRows(rows, gameKey(game));
+        if (rows.size() != 1 || rows.front().id != drawer_page::Id::scaling) return 99106;
+        auto fresh = game;
+        fresh.last_played = 0;
+        app.library_state_.recent_hidden[gameKey(fresh)] = 1;
+        app.openDetails(fresh);
+        if (app.detailsActions().more || app.favoriteDetailAction() < 0) return 99107;
+        if (!capture(L"profiles-child-details.png")) return 99108;
+        app.back();
+        app.library_state_.recent_hidden.erase(gameKey(fresh));
+        app.lossless_.program.clear(); app.lossless_.version.clear();
+    }
     if (!capture(L"profiles-child-home.png")) return 9942;
     app.pending_launch_ = false;
     app.launchGame(Game{292030, L"The Witcher 3"}); // A link to a game that is not theirs.

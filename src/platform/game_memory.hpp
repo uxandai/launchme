@@ -6,7 +6,7 @@
 #include <vector>
 
 // What running and suspended games hold in RAM and in the graphics card's own memory, as Task Manager counts them
-// (Windows; zeros elsewhere). Slow enough for a worker.
+// (Windows) or from Linux process and driver statistics (zero when unavailable). Slow enough for a worker.
 namespace game_memory {
 struct Usage {
     uint64_t ram = 0, vram = 0;

@@ -175,6 +175,8 @@ public:
     bool upscaleDraw(ID2D1Bitmap* bitmap, const D2D1_RECT_F& dest, float opacity);
 #ifdef __APPLE__
     bool screenFilter(const float* constants) { return canvas_ && canvas_->screenFilter(constants); }
+#else
+    bool screenFilter(const float* constants);
 #endif
 
     HRESULT createBitmap(D2D1_SIZE_U size, const void* data, UINT32 pitch, const D2D1_BITMAP_PROPERTIES* properties, ID2D1Bitmap** bitmap);
@@ -258,6 +260,10 @@ private:
     void unwind();
 
     std::shared_ptr<gx::Canvas> canvas_;
+#ifdef __linux__
+    std::shared_ptr<gx::Image> phosphor_;
+    bool filtered_ = false;
+#endif
     int width_ = 0, height_ = 0;
     D2D1_PIXEL_FORMAT format_;
     float dpi_;

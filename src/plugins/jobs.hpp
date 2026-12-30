@@ -2,14 +2,16 @@
 #include "manager.hpp"
 #include "downloads.hpp"
 #include "../library/emulator_saves.hpp"
+#include "../net/http.hpp"
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <mutex>
 
 namespace plugins {
 struct Job {
-    enum class Kind { initialize, install, enable, setting, remove, search, command, widget, details, playtime, library, downloads, achievements, launch, badges } kind = Kind::initialize;
+    enum class Kind { initialize, install, enable, setting, remove, search, command, widget, details, playtime, library, downloads, achievements, launch, badges, translate_screen } kind = Kind::initialize;
     std::string plugin, key;
     json::Value value;
     std::filesystem::path file;
@@ -27,6 +29,11 @@ struct Job {
     std::optional<emulator_saves::GameQuery> emulated;
     bool playing = false;
     int round = 0;
+    // translate_screen, SDK 6: host DeepL translation proxy (key stays in host, never passed to plugin).
+    bool host_translate = false;
+    std::wstring deepl_key;
+    std::function<HttpResponse(const std::wstring&, const std::wstring&, const std::string&)> deepl_transport;
+    struct OverlayRect { long left = 0, top = 0, right = 0, bottom = 0; } overlay_rect{};
     bool management() const { return kind <= Kind::remove; }
 };
 struct Queue {

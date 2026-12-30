@@ -58,6 +58,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     case Modal::companion_picker: if (!double_click) companionPickerClick(x, y); return;
     case Modal::theme_studio: if (!double_click) { themeStudioClick(x, y); if (theme_.dragging) SetCapture(hwnd_); } return;
     case Modal::notifications: if (!double_click) notificationsClick(x, y); return;
+    case Modal::stream_dialog: if (!double_click) streamDialogClick(x, y); return;
     case Modal::profile: if (recap_.open) { if (!double_click) recapClick(x, y); return; } if (!double_click) { const auto [px, py] = profilePoint(mouse_x, mouse_y); profileClick(px, py); } return;
     case Modal::game_manual: if (!double_click) manualClick(x, y); return;
     case Modal::aurelia: if (!double_click) aureliaClick(x, y); return;
@@ -213,7 +214,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         friendsListClick(drawer_left, px, py, !frame.docked); // The page has no Back.
         return;
     }
-    if (!recentSearchesShown() && finderClick(x, y, double_click)) return;
+    if (finderClick(x, y, double_click)) return;
     if (finderShown() ? finderLayout().back().contains(x, y) : gridScreen(screen_) && gridBackHit(x, y)) { back(); return; }
     if (recentSearchesShown()) {
         const grid_layout::RecentSearchLayout history{view.width, view.height, static_cast<int>(recent_searches_.size())};
@@ -419,6 +420,12 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         const auto layout = notificationsLayout();
         return layout.hitButton(x, y) >= 0 || layout.hitRow(x, y, notification_center_.items.size(), notification_center_.scroll) >= 0;
     }
+    case Modal::stream_dialog: {
+        const auto vp = renderer_.viewport();
+        const int rows = moonlight_.dialog.expanded ? static_cast<int>(moonlight_.rows.size()) : 0;
+        const stream_dialog_ui::Layout layout{vp.width, vp.height, moonlight_.dialog.expanded, rows, moonlight_.dialog.scroll};
+        return layout.hit(x, y) >= 0;
+    }
     case Modal::profile: if (recap_.open) return true; else { const auto [px, py] = profilePoint(mouse_x, mouse_y); return profilePointerOver(px, py); }
     case Modal::game_manual: return true;
     case Modal::aurelia: return aurelia_ui::layoutFor(aurelia_ui_, view.width, view.height).hit(aurelia_ui_, x, y) != -9;
@@ -526,7 +533,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         return category_menu::hit(y, view.height, categories_.size(), category_menu_scroll_) >= 0;
     }
     if (recentSearchesShown() && grid_layout::RecentSearchLayout{view.width, view.height, static_cast<int>(recent_searches_.size())}.hit(x, y) >= 0) return true;
-    if (finderShown() && !menu_open_ && !recentSearchesShown()) return finderHit(x, y);
+    if (finderShown() && !menu_open_ && finderHit(x, y)) return true;
     if (finderShown() ? finderLayout().back().contains(x, y) : gridScreen(screen_) && gridBackHit(x, y) && !(libraryControls() && library_controls_.open())) return true;
     if (screen_ == ScreenMode::store && !catalog_plugin_.empty() && plugin_ui::Layout::storeSettingsBox(view.width).contains(x, y)) return true;
     if (libraryControls()) {
@@ -539,7 +546,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         }
         if (library_controls_.search && layout.field().contains(x, y)) return true;
         if (grid_scroll_ < 80 || screen_ == ScreenMode::platform_games || library_controls_.search || library_view::pinnedHeader(libraryView()))
-            for (const int i : {library_ui::filters_button, library_ui::search_button, library_ui::views_button})
+            for (const int i : {library_ui::filters_button, library_ui::search_button, library_ui::views_button, library_ui::installed_button})
                 if ((i == library_ui::filters_button || screen_ == ScreenMode::library) && layout.button(i).contains(x, y)) return true;
         if (libraryBandHit(x, y) >= 0 || catalogHit(x, y) >= 0) return true; // Siatka's collection tiles, Katalog's list.
         if (!menu_open_ && libraryActions() && !cards_.empty()) {
@@ -685,6 +692,11 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         notificationsHover(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
+    if (topModal() == Modal::stream_dialog) {
+        const auto view = dialogViewport();
+        streamDialogHover(mouse_x / view.scale, mouse_y / view.scale);
+        return;
+    }
     if (topModal() == Modal::profile) {
         if (desktopChromeMove(mouse_x, mouse_y)) { profilePointer(-1e6f, -1e6f); return; } // The sidebar's hover; the page's goes.
         const auto [px, py] = profilePoint(mouse_x, mouse_y);
@@ -743,7 +755,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
             const grid_layout::RecentSearchLayout history{glance_view.width, glance_view.height, static_cast<int>(recent_searches_.size())};
             const int hit = history.hit(mouse_x / glance_view.scale, mouse_y / glance_view.scale);
             if (hit >= 0 && hit != recent_search_focus_) {
-                grid_back_focus_ = false; recent_search_focus_ = hit; clear_history_confirm_ = false;
+                grid_back_focus_ = false; finder_.installed_focus = false; recent_search_focus_ = hit; clear_history_confirm_ = false;
                 InvalidateRect(hwnd_, nullptr, FALSE);
             }
         }

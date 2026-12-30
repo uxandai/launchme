@@ -27,6 +27,19 @@ int main() {
         value(metal(look), L"MTL_HUD_OPACITY") != L"(none)") return 4;
     if (const auto config = value(mango(look, {}), L"MANGOHUD_CONFIG"); config.find(L"no_display=0") == std::wstring::npos || config.find(L"fps_limit=60") == std::wstring::npos ||
         config.find(L"font_size=12") == std::wstring::npos || config.find(L"output_folder") != std::wstring::npos || config.find(L"gpu_stats=0") == std::wstring::npos) return 5;
+    {
+        Look loads;
+        loads.shown = loads.cpu_load = true;
+        auto config = value(mango(loads, {}), L"MANGOHUD_CONFIG");
+        if (config.find(L"no_display=0") == config.npos || config.find(L"cpu_stats,gpu_stats=0") == config.npos ||
+            config.find(L"cpu_temp") != config.npos) return 31;
+        loads.cpu_load = false; loads.gpu_load = true;
+        config = value(mango(loads, {}), L"MANGOHUD_CONFIG");
+        if (config.find(L"cpu_stats=0,gpu_stats,") == config.npos || config.find(L"gpu_temp") != config.npos) return 32;
+        loads.gpu_load = false; loads.pins = {"cpu", "gpu"};
+        config = value(mango(loads, {}), L"MANGOHUD_CONFIG");
+        if (config.find(L"cpu_stats,cpu_temp,gpu_stats,gpu_temp") == config.npos) return 33;
+    }
     // The corner, the background and the text's colour; the default background is MangoHud's 0.45.
     if (value(metal(look), L"MTL_HUD_ALIGNMENT") != L"topleft" || value(mango(look, {}), L"MANGOHUD_CONFIG").find(L"position=top-left,") == std::wstring::npos ||
         value(mango(look, {}), L"MANGOHUD_CONFIG").find(L"background_alpha=0.45,") == std::wstring::npos || value(mango(look, {}), L"MANGOHUD_CONFIG").find(L"text_color") != std::wstring::npos) return 15;

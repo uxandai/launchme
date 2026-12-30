@@ -263,7 +263,14 @@ bool parseRow(const std::string& line, LibraryState& result) {
         } else if (kind == "game-power") {
             std::string key; LibraryState::GamePower power;
             if (!field(row, key) || !field(row, power.mode) || !(row >> power.watts) || key.empty() || power.empty() || power.watts > 500) return {};
-            result.game_power[std::move(key)] = std::move(power);
+            auto& target = result.game_power[key];
+            target.mode = std::move(power.mode); target.watts = power.watts;
+        } else if (kind == "game-fan") {
+            std::string key;
+            cooling::Choice fan;
+            if (!field(row, key) || !field(row, fan.provider) || !field(row, fan.during) || !field(row, fan.after) ||
+                key.empty() || fan.during.empty() || (fan.provider != "fancontrol" && fan.provider != "hhd")) return {};
+            result.game_power[key].fan = std::move(fan);
         } else if (kind == "mod-folder") {
             std::string key, folder;
             if (!field(row, key) || !field(row, folder) || key.empty() || folder.empty()) return {};
@@ -452,7 +459,13 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
     }
     for (const auto& [key, power] : state.game_power) {
         if (key.empty() || !validField(key) || !validField(power.mode) || power.empty()) return false;
-        output << "game-power " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(power.mode)) << ' ' << power.watts << '\n';
+        if (!power.fan.during.empty()) {
+            const auto& fan = power.fan;
+            if (!validField(fan.during) || !validField(fan.after) || (fan.provider != "fancontrol" && fan.provider != "hhd")) return false;
+            output << "game-fan " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(fan.provider)) << ' '
+                   << std::quoted(encoded(fan.during)) << ' ' << std::quoted(encoded(fan.after)) << '\n';
+        }
+        if (!power.mode.empty() || power.watts >= 0) output << "game-power " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(power.mode)) << ' ' << power.watts << '\n';
         if (!bounded()) return false;
     }
     for (const auto& [key, folder] : state.mod_folders) {
