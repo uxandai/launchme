@@ -131,7 +131,7 @@ void Launcher::saveResumeRequestSynopsis(const std::string& id, const save_resum
             const std::wstring text = **result;
             app.save_resume_.synopsis_cache.put(cache_key, text, unix_time::now());
 #ifndef LAUNCHME_UI_TEST
-            app.save_resume_.synopsis_cache.save(app.profileDirectory() / L"save_resume_cache.json");
+            app.save_resume_.synopsis_cache.save(profileDirectory() / L"save_resume_cache.json");
 #endif
             if (const auto it = app.save_resume_.entries.find(id); it != app.save_resume_.entries.end() && it->second) {
                 if (it->second->saved_at == cache_key.saved_at && it->second->save_size == cache_key.save_size) {
@@ -210,64 +210,25 @@ std::vector<settings_ui::Row> Launcher::saveResumeSettingsRows() {
     rows.push_back({Id::save_resume, Control::toggle, tr(L"Gdzie skończyłeś"),
         tr(L"Zastępuje opis gry misją, lokacją i statystykami z lokalnego zapisu (nawet gdy opis gry jest wyłączony)."),
         {}, settings_.save_resume});
-    rows.push_back({Id::save_resume_ai, Control::toggle, tr(L"Streszczenie fabuły AI"),
-        tr(L"Generuje 1–2 zdania podsumowania („co zrobiłeś i co teraz”) przez skonfigurowane AI. Zapisywane w pamięci podręcznej do kolejnej zmiany zapisu."),
-        {}, settings_.save_resume_ai});
-
-    // Build a quick lookup of supported games present in the player's library.
-    std::set<std::string> in_library;
-    for (const auto& game : grouped_library_) {
-        if (!isGame(game)) continue;
-        if (const auto* spec = save_resume::match(game)) in_library.insert(spec->id);
+    if (settings_.save_resume) {
+        rows.push_back({Id::save_resume_ai, Control::toggle, tr(L"Streszczenie fabuły AI"),
+            tr(L"Generuje 1–2 zdania podsumowania („co zrobiłeś i co teraz”) przez skonfigurowane AI. Zapisywane w pamięci podręcznej do kolejnej zmiany zapisu."),
+            {}, settings_.save_resume_ai});
     }
 
-    // Order games: local save found first, then owned in library, then other supported games.
-    const auto all_games = save_resume::catalog();
-    struct OrderedGame { const save_resume::SupportedGame* spec; int rank; };
-    std::vector<OrderedGame> ordered;
-    ordered.reserve(all_games.size());
-    for (const auto& spec : all_games) {
-        const auto found = save_resume_.entries.find(spec.id);
-        int rank = 2;
-        if (found != save_resume_.entries.end() && found->second && !found->second->empty()) rank = 0;
-        else if (in_library.contains(spec.id)) rank = 1;
-        ordered.push_back({&spec, rank});
+    const size_t total_games = save_resume::catalog().size();
+    size_t found_saves = 0;
+    for (const auto& [_, entry] : save_resume_.entries) {
+        if (entry && !entry->empty()) ++found_saves;
     }
-    std::stable_sort(ordered.begin(), ordered.end(), [](const OrderedGame& a, const OrderedGame& b) {
-        return a.rank < b.rank;
-    });
-
-    const std::wstring section_title = std::wstring(tr(L"Rozpoznane gry")) + L" (" + std::to_wstring(ordered.size()) + L")";
-    bool first_game = true;
-    for (const auto& item : ordered) {
-        const auto& spec = *item.spec;
-        std::wstring value;
-        std::wstring desc;
-        const auto found = save_resume_.entries.find(spec.id);
-        if (save_resume_.catalog_scanning && found == save_resume_.entries.end()) {
-            value = tr(L"Sprawdzanie…");
-        } else if (found != save_resume_.entries.end() && found->second && !found->second->empty()) {
-            value = tr(L"Zapis znaleziony");
-            desc = found->second->title;
-            const auto& sub = !found->second->synopsis.empty() ? found->second->synopsis : found->second->detail;
-            if (!sub.empty()) desc += L" \u00B7 " + sub;
-            for (const auto& stat : found->second->stats) desc += L" \u00B7 " + stat;
-        } else if (in_library.contains(spec.id)) {
-            value = tr(L"Brak zapisu");
-            desc = tr(L"Gra w bibliotece — nie znaleziono jeszcze zapisu na dysku.");
-        } else {
-            value = tr(L"Obsługiwana");
-            desc = tr(L"Obsługiwany format zapisu gry.");
-        }
-        Row row{Id::save_resume_game, Control::action, spec.name, std::move(desc), std::move(value)};
-        row.key = spec.id;
-        if (first_game) { row.section = section_title; first_game = false; }
-        rows.push_back(std::move(row));
+    std::wstring refresh_desc = std::wstring(tr(L"Ponownie sprawdza lokalne zapisy obsługiwanych gier."));
+    if (total_games > 0) {
+        refresh_desc += L" (" + std::to_wstring(total_games) + L" · " +
+                        std::wstring(tr(L"Zapis znaleziony")) + L": " + std::to_wstring(found_saves) + L")";
     }
-
     {
         Row refresh{Id::save_resume_refresh, Control::action, tr(L"Odśwież zapisy"),
-            tr(L"Ponownie sprawdza lokalne zapisy obsługiwanych gier."),
+            std::move(refresh_desc),
             save_resume_.catalog_scanning ? tr(L"Sprawdzanie…") : tr(L"Odśwież")};
         rows.push_back(std::move(refresh));
     }

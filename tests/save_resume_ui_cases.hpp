@@ -101,21 +101,20 @@ int LauncherUiTest::saveResume(HWND window) {
         return it == app.settings_rows_.end() ? -1 : static_cast<int>(it - app.settings_rows_.begin());
     };
     const int toggle_row = findRow(Id::save_resume);
-    const int ai_row = findRow(Id::save_resume_ai);
-    const int hk_row = findRow(Id::save_resume_game, "hollow_knight");
-    const int ss_row = findRow(Id::save_resume_game, "silksong");
-    const int eb_row = findRow(Id::save_resume_game, "esoteric_ebb");
+    const int refresh_row = findRow(Id::save_resume_refresh);
     const int discord_row = findRow(Id::save_resume_discord);
-    if (toggle_row < 0 || ai_row < 0 || hk_row < 0 || ss_row < 0 || eb_row < 0 || discord_row < 0) return 14103;
-    if (app.settings_rows_[hk_row].value != tr(L"Zapis znaleziony")) return 14104;
-    if (app.settings_rows_[ss_row].value != tr(L"Brak zapisu")) return 14105;
-    if (app.settings_rows_[eb_row].value != tr(L"Zapis znaleziony")) return 14106;
+    if (toggle_row < 0 || refresh_row < 0 || discord_row < 0) return 14103;
+    if (findRow(Id::save_resume_ai) >= 0) return 14104; // Hidden until save_resume is enabled.
+    if (findRow(Id::save_resume_game) >= 0) return 14105; // Long per-game list removed.
 
-    // Toggle on (both save_resume and AI synopsis) and capture the settings page.
+    // Toggle on save_resume, then AI synopsis, and capture the settings page.
     app.settings_state_.options = true;
     app.settings_state_.selected[app.settings_state_.category] = toggle_row;
     app.settingsActivate();
     if (!app.settings_.save_resume) return 14107;
+    app.buildSettingsRows();
+    const int ai_row = findRow(Id::save_resume_ai);
+    if (ai_row < 0) return 14106;
     app.settings_state_.selected[app.settings_state_.category] = ai_row;
     app.settingsActivate();
     if (!app.settings_.save_resume_ai) return 14125;
