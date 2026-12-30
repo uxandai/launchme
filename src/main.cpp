@@ -575,6 +575,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (app->musicPlayerOpen() && !app->friendsOpen() && !app->desktopMode() && modal == Launcher::Modal::none) app->musicWheel(static_cast<float>(point.x), static_cast<float>(point.y), raw);
             else if (modal == Launcher::Modal::custom_editor && app->customEditorLimitOpen()) app->customEditorLimitWheel(raw > 0 ? 1 : -1);
             else if (modal == Launcher::Modal::custom_editor && app->customEditorDropdownOpen()) app->customEditorDropdownWheel(raw > 0 ? -1 : 1);
+            else if (modal == Launcher::Modal::custom_editor) {} // Non-scrollable tabs (Gra, Media) absorb wheel instead of stepping tabs.
             else if (modal == Launcher::Modal::notifications) app->notificationsScroll(-static_cast<float>(raw) / WHEEL_DELTA * 84.0f);
             else if (modal == Launcher::Modal::stream_dialog) app->streamDialogWheel(raw);
             else if (modal == Launcher::Modal::profile) app->profileScroll(-static_cast<float>(raw) / WHEEL_DELTA * 96.0f); // Smooth, as a page.

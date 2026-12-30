@@ -73,12 +73,15 @@ void Launcher::customEditorFocus(Item item) {
     }
     if (item == Item::option && !ui.optionOn(ui.option)) return;
     if (item == Item::option_more && (!ui.optionOn(ui.option) || !ui.options[static_cast<size_t>(ui.option)].more)) return;
+    if (item == Item::option_reset && (!ui.optionOn(ui.option) || !ui.options[static_cast<size_t>(ui.option)].overridden)) return;
     if (((item == Item::pick_file || item == Item::pick_installer) && !ui.pills()) || (item == Item::pick_folder && !ui.pills() && !ui.folderButton())) return;
     if (item == Item::file_browse && !ui.browses(custom_game_ui::file_field)) return;
     if (item == Item::identify) ui.identify_from = ui.focus;
     if (const int row = custom_game_ui::row(item); row < custom_game_ui::field_count && !ui.shows(row)) return;
     ui.focus = item;
     ui.selected = ui.field_editing = ui.confirm_remove = ui.meta_confirm_restore = ui.confirm_discard = false;
+    ui.suggestions_dismissed = false;
+    customEditorClearSuggestions();
     if (const int index = custom_game_ui::field(item); index >= 0) ui.caret = ui.fields[index].size();
     customEditorReveal();
     audio_.navigate();
@@ -93,7 +96,7 @@ void Launcher::customEditorSpot(Item item, int sub) {
     const bool mod = custom_game_ui::modItem(item);
     if (mod && other) modsPanelAskNothing();
     if (item == Item::option && sub == ui.limitRow() && (other || ui.focus != item)) ui.ring = custom_game_ui::ringOf(ui.options[static_cast<size_t>(sub)].limit); // Onto the chosen circle.
-    if (item == Item::option || item == Item::option_more) ui.option = sub;
+    if (item == Item::option || item == Item::option_more || item == Item::option_reset) ui.option = sub;
     else if (item == Item::extra_row) ui.extra_row = sub;
     else if (mod) ui.mod_row = sub;
     else if (item == Item::music_row || item == Item::music_use) ui.music_row = sub;
@@ -169,10 +172,16 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    // An option's "…" lies within its own row.
-    if (horizontal && (ui.focus == Item::option || ui.focus == Item::option_more)) {
-        const auto other = horizontal > 0 ? Item::option_more : Item::option;
-        if (ui.focus != other && std::any_of(spots.begin(), spots.end(), [&](const auto& spot) { return spot.item == other && spot.sub == sub; })) { customEditorSpot(other, sub); return; }
+    // An option's secondary buttons ("…", Otwórz, ↺) lie within its own row.
+    if (horizontal && (ui.focus == Item::option || ui.focus == Item::option_more || ui.focus == Item::option_reset)) {
+        std::vector<Item> row_items{Item::option};
+        for (const auto cand : {Item::option_more, Item::option_reset})
+            if (std::any_of(spots.begin(), spots.end(), [&](const auto& spot) { return spot.item == cand && spot.sub == sub; })) row_items.push_back(cand);
+        const auto pos = std::find(row_items.begin(), row_items.end(), ui.focus);
+        if (pos != row_items.end()) {
+            const int idx = static_cast<int>(pos - row_items.begin()) + (horizontal > 0 ? 1 : -1);
+            if (idx >= 0 && idx < static_cast<int>(row_items.size())) { customEditorSpot(row_items[static_cast<size_t>(idx)], sub); return; }
+        }
     }
     const auto from = at->r;
     const float x = (from.left + from.right) * 0.5f, y = (from.top + from.bottom) * 0.5f;
@@ -271,8 +280,15 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
         return;
     }
     if (key == VK_ESCAPE) {
+        if (!ui.suggestions.empty() && !keyboard_.open) {
+            customEditorClearSuggestions();
+            ui.suggestions_dismissed = true;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
         if (!desktop_mode_ && ui.field_editing) {
             ui.field_editing = false; ui.selected = false;
+            customEditorClearSuggestions();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
@@ -296,7 +312,43 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
     } else if (editing_field) {
         auto& text = ui.fields[index];
         ui.caret = std::min(ui.caret, text.size());
-        const auto edited = [&] { ui.error.clear(); ui.dirty |= index != custom_game_ui::music_query_field; ui.confirm_discard = false; if (index == custom_game_ui::wine_field) varsFill(); changesRefresh(); InvalidateRect(hwnd_, nullptr, FALSE); };
+        const bool autocomplete_field = index == custom_game_ui::wine_field || index == custom_game_ui::dll_field;
+        const bool popup_open = autocomplete_field && !ui.suggestions.empty() && !keyboard_.open;
+        const auto edited = [&] {
+            ui.error.clear(); ui.dirty |= index != custom_game_ui::music_query_field; ui.confirm_discard = false;
+            if (index == custom_game_ui::wine_field) varsFill();
+            if (autocomplete_field) { ui.suggestions_dismissed = false; customEditorUpdateSuggestions(); }
+            changesRefresh(); InvalidateRect(hwnd_, nullptr, FALSE);
+        };
+        if (autocomplete_field && key == VK_SPACE && control) {
+            ui.suggestions_dismissed = false;
+            customEditorUpdateSuggestions(true);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        if (popup_open) {
+            const int count = static_cast<int>(ui.suggestions.size());
+            if (key == VK_DOWN) {
+                ui.suggestion = (ui.suggestion + 1) % count;
+                ui.suggestion_picked = true;
+                audio_.navigate();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return;
+            }
+            if (key == VK_UP) {
+                ui.suggestion = (ui.suggestion + count - 1) % count;
+                ui.suggestion_picked = true;
+                audio_.navigate();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return;
+            }
+            if (key == VK_TAB && !control && !(GetKeyState(VK_SHIFT) & 0x8000)) {
+                if (customEditorAcceptSuggestion()) return;
+            }
+            if (key == VK_RETURN && ui.suggestion_picked && !repeated) {
+                if (customEditorAcceptSuggestion()) return;
+            }
+        }
         switch (key) {
         case 'V': if (control) { customEditorPaste(); return; } break;
         case 'A':
@@ -311,17 +363,20 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
             ui.selected = false; edited(); return;
         case VK_HOME: case VK_END:
             ui.caret = key == VK_HOME ? 0 : text.size(); ui.selected = false;
+            if (autocomplete_field) customEditorUpdateSuggestions();
             InvalidateRect(hwnd_, nullptr, FALSE); return;
         case VK_LEFT:
             if (!desktop_mode_) {
                 if (ui.selected || ui.caret > 0) {
                     ui.caret = ui.selected ? 0 : previousStop(text, ui.caret); ui.selected = false;
+                    if (autocomplete_field) customEditorUpdateSuggestions();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                 }
                 return;
             }
             if (!pad_input_ && (ui.selected || ui.caret > 0)) {
                 ui.caret = ui.selected ? 0 : previousStop(text, ui.caret); ui.selected = false;
+                if (autocomplete_field) customEditorUpdateSuggestions();
                 InvalidateRect(hwnd_, nullptr, FALSE); return;
             }
             break;
@@ -329,12 +384,14 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
             if (!desktop_mode_) {
                 if (ui.selected || ui.caret < text.size()) {
                     ui.caret = ui.selected ? text.size() : nextStop(text, ui.caret); ui.selected = false;
+                    if (autocomplete_field) customEditorUpdateSuggestions();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                 }
                 return;
             }
             if (!pad_input_ && (ui.selected || ui.caret < text.size())) {
                 ui.caret = ui.selected ? text.size() : nextStop(text, ui.caret); ui.selected = false;
+                if (autocomplete_field) customEditorUpdateSuggestions();
                 InvalidateRect(hwnd_, nullptr, FALSE); return;
             }
             break;
@@ -346,6 +403,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
             if (!desktop_mode_) {
                 if (!repeated) {
                     ui.field_editing = false; ui.selected = false;
+                    customEditorClearSuggestions();
                     InvalidateRect(hwnd_, nullptr, FALSE);
                 }
                 return;
@@ -441,6 +499,7 @@ void Launcher::customEditorAccept() {
     case Item::test_before: case Item::test_started: case Item::test_exited: customEditorTestScript(custom_game_ui::row(ui.focus)); break;
     case Item::option: customEditorOptionAccept(); break;
     case Item::option_more: customEditorOptionMore(); break;
+    case Item::option_reset: clearLaunchProgram(); break;
     case Item::save: customEditorSave(); break;
     case Item::cancel: customEditorDiscard(); break;
     case Item::identify: customEditorIdentify(); break;
@@ -481,6 +540,16 @@ void Launcher::customEditorClick(float x, float y) {
         const int item = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).dropdownAt(x, y);
         if (item >= 0) customEditorDropdownChoose(item); else customEditorDropdownClose();
         return;
+    }
+    if (!custom_editor_.suggestions.empty() && !keyboard_.open && custom_editor_.suggestion_field >= 0) {
+        const auto layout = custom_game_ui::Layout::of(custom_editor_, view.width, view.height);
+        const int count = static_cast<int>(custom_editor_.suggestions.size());
+        if (const int item = layout.suggestAt(custom_editor_.suggestion_field, count, x, y); item >= 0) {
+            customEditorAcceptSuggestion(item);
+            return;
+        }
+        if (layout.suggestBox(custom_editor_.suggestion_field, count).contains(x, y)) return;
+        customEditorClearSuggestions();
     }
     const auto hit = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(x, y);
     if (!hit) return;
@@ -530,7 +599,7 @@ void Launcher::customEditorClick(float x, float y) {
         customEditorAccept();
         return;
     }
-    if (*hit == custom_game_ui::Item::option || *hit == custom_game_ui::Item::option_more) { // An option: a switch flips, a choice opens its list.
+    if (*hit == custom_game_ui::Item::option || *hit == custom_game_ui::Item::option_more || *hit == custom_game_ui::Item::option_reset) { // An option: a switch flips, a choice opens its list.
         const auto layout = custom_game_ui::Layout::of(custom_editor_, view.width, view.height);
         const int index = layout.optionAt(x, y);
         if (index < 0) return;
@@ -540,6 +609,7 @@ void Launcher::customEditorClick(float x, float y) {
             return;
         }
         if (*hit == custom_game_ui::Item::option_more) { customEditorFocus(*hit); customEditorOptionMore(); }
+        else if (*hit == custom_game_ui::Item::option_reset) { customEditorFocus(*hit); clearLaunchProgram(); }
         else customEditorOptionAccept();
         return;
     }

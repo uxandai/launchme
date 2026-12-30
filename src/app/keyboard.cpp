@@ -49,6 +49,7 @@ void Launcher::openKeyboard() {
     if (customEditorOpen() && custom_editor_.fieldEditable()) custom_editor_.field_editing = true;
     osk::open(keyboard_);
     keyboard_erase_repeat_ = UINT64_MAX; // A button still held from before erases nothing.
+    if (customEditorOpen()) { custom_editor_.suggestions_dismissed = false; customEditorUpdateSuggestions(true); }
     audio_.drawer();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -56,18 +57,31 @@ void Launcher::openKeyboard() {
 void Launcher::closeKeyboard() {
     if (!keyboard_.open) return;
     keyboard_.open = false;
-    if (customEditorOpen()) custom_editor_.field_editing = false;
+    if (customEditorOpen()) {
+        custom_editor_.field_editing = false;
+        customEditorClearSuggestions();
+    }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::keyboardMove(int dx, int dy) {
-    if (!osk::move(keyboard_, dx, dy)) { navigationBoundary(); return; }
+    const int suggestions = customEditorOpen() && custom_editor_.suggestion_field >= 0
+        ? std::min<int>(4, static_cast<int>(custom_editor_.suggestions.size())) : 0;
+    if (!osk::move(keyboard_, dx, dy, suggestions)) { navigationBoundary(); return; }
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::keyboardPress(const osk::Key& key) {
     using key_sound::Key;
+    if (key.kind == osk::Kind::suggestion) {
+        if (customEditorAcceptSuggestion(keyboard_.key)) {
+            if (custom_editor_.suggestions.empty()) osk::focus(keyboard_, 0, 0);
+            else keyboard_.key = std::clamp(keyboard_.key, 0, std::min<int>(4, static_cast<int>(custom_editor_.suggestions.size())) - 1);
+        }
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (key.kind != osk::Kind::backspace && key.kind != osk::Kind::done)
         audio_.key(key.kind == osk::Kind::space ? Key::space : key.kind == osk::Kind::character ? Key::letter : Key::shift);
     switch (key.kind) {
@@ -83,6 +97,7 @@ void Launcher::keyboardPress(const osk::Key& key) {
         break;
     case osk::Kind::backspace: keyboardBackspace(); break;
     case osk::Kind::done: keyboardDone(); return;
+    case osk::Kind::suggestion: break;
     }
     if (keyboard_.open && !textFieldActive()) closeKeyboard();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -195,8 +210,16 @@ std::wstring Launcher::keyboardPreview() const {
 bool Launcher::keyboardClick(float x, float y) {
     if (!keyboard_.open) return false;
     const auto view = dialogViewport();
-    const osk::Layout layout{view.width, view.height};
+    const int suggestions = customEditorOpen() && custom_editor_.suggestion_field >= 0
+        ? std::min<int>(4, static_cast<int>(custom_editor_.suggestions.size())) : 0;
+    const osk::Layout layout{view.width, view.height, suggestions};
     const auto [row, index] = layout.hit(keyboard_, x, y);
+    if (row == -1) {
+        keyboard_.row = -1;
+        keyboard_.key = index;
+        keyboardPress({osk::Kind::suggestion});
+        return true;
+    }
     if (row >= 0) {
         osk::focus(keyboard_, row, index);
         keyboardPress(osk::focused(keyboard_));

@@ -105,6 +105,10 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
             customEditorAccept();
             return true;
         }
+        if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::suggestion) {
+            customEditorAcceptSuggestion(hit.sub);
+            return true;
+        }
         if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::limit_ring) { customEditorLimitChoose(hit.sub); return true; }
         if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::option && hit.sub == ui.limitRow()) { customEditorOption(hit.sub); return true; }
         if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::option) { // A switch flips, a choice opens its list.
@@ -112,10 +116,15 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
             customEditorOptionAccept();
             return true;
         }
-        if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::option_more) { // Aurelia's "…".
+        if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::option_more) { // Aurelia's "…" or editable exe "Otwórz".
             customEditorOption(hit.sub);
             customEditorFocus(Item::option_more);
             customEditorOptionMore();
+            return true;
+        }
+        if (hit.kind == K::action && static_cast<Item>(hit.index) == Item::option_reset) { // Editable exe reset.
+            customEditorOption(hit.sub);
+            clearLaunchProgram();
             return true;
         }
         if (hit.kind == K::action) {

@@ -10,7 +10,8 @@ void Renderer::drawKeyboard() {
     const auto* state = context_->keyboard;
     const float progress = context_->keyboard_progress;
     if (!state || progress <= 0.001f) return;
-    const osk::Layout layout{viewport_.width, viewport_.height};
+    const int suggestions = static_cast<int>(context_->keyboard_suggestions.size());
+    const osk::Layout layout{viewport_.width, viewport_.height, suggestions};
     const auto shape = [](settings_ui::Rect r, float radius) { return corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius); };
     const float fade = std::clamp(progress, 0.0f, 1.0f);
     const auto panel = layout.panel(progress);
@@ -36,6 +37,17 @@ void Renderer::drawKeyboard() {
     const float line = typeMetrics(menu_font_.Get()).line;
     fieldText(shown, shown_caret, std::fmod(elapsed_, 1.0f) < 0.6f, preview.left + 14, (preview.top + preview.bottom - line) * 0.5f,
               preview.right - preview.left - 28, line + 4, menu_font_.Get(), D2D1::ColorF(0.95f, 0.96f, 0.97f, fade));
+    // Optional autocomplete suggestion pills between preview and keys (Launch Options / DLL overrides).
+    for (int i = 0; i < suggestions; ++i) {
+        const auto r = layout.suggestionRect(i, progress);
+        const bool focused = state->row == -1 && state->key == i;
+        brush(focused ? uiAccent(0.32f * fade) : palette::gray(1, 0.11f * fade));
+        target_->FillRoundedRectangle(shape(r, 10.0f), solid_.Get());
+        brush(focused ? uiAccent(0.70f * fade) : palette::gray(1, 0.14f * fade));
+        target_->DrawRoundedRectangle(shape(r, 10.0f), solid_.Get(), 1.0f);
+        textLine(context_->keyboard_suggestions[static_cast<size_t>(i)], r.left + 10.0f, (r.top + r.bottom) * 0.5f,
+                 r.right - r.left - 20.0f, settings_body_font_.Get(), palette::gray(focused ? 1.0f : 0.90f, fade), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
     constexpr float key_radius = 11;
     for (int row = 0; row < osk::rows; ++row) {
         const auto keys = osk::row(*state, row);
@@ -76,10 +88,11 @@ void Renderer::drawKeyboard() {
         }
     }
     // Above every key, so that a neighbour never covers the halo.
-    const auto keys = osk::row(*state, state->row);
-    const auto r = layout.key(*state, state->row, std::clamp(state->key, 0, static_cast<int>(keys.size()) - 1), progress);
+    const bool on_strip = state->row < 0 && suggestions > 0;
+    const auto r = on_strip ? layout.suggestionRect(std::clamp(state->key, 0, suggestions - 1), progress) :
+                   layout.key(*state, state->row, std::clamp(state->key, 0, static_cast<int>(osk::row(*state, state->row).size()) - 1), progress);
     constexpr float out = 3.6f;
     ComPtr<ID2D1RoundedRectangleGeometry> ring;
-    if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape({r.left - out, r.top - out, r.right + out, r.bottom + out}, key_radius + out), ring.GetAddressOf())))
+    if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape({r.left - out, r.top - out, r.right + out, r.bottom + out}, (on_strip ? 10.0f : key_radius) + out), ring.GetAddressOf())))
         drawCoverOutline(ring.Get(), uiAccent(), fade, true);
 }

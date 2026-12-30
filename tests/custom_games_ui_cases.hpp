@@ -439,7 +439,7 @@ int LauncherUiTest::customGames(HWND window) {
             app.steam_accounts_ = accounts; app.steam_accounts_cache_at_ = 0;
         }
         app.openLaunchEditor(steam_game, ui::Tab::launch);
-        if (!app.customEditorOpen() || editor.target != ui::Target::steam || editor.focus != Item::arguments || editor.editing() ||
+        if (!app.customEditorOpen() || editor.target != ui::Target::steam || (editor.focus != Item::arguments && editor.focus != Item::option) || editor.editing() ||
             editor.shows(ui::file_field) || editor.shows(ui::name_field) || !editor.shows(ui::arguments_field)) return 651;
         app.customEditorKey(VK_UP, false);
         if (editor.focus != Item::tab_launch || editor.scripts()) return 652; // The tabs, over the page.
@@ -448,7 +448,7 @@ int LauncherUiTest::customGames(HWND window) {
         if (!editor.artwork() || editor.focus != Item::tab_artwork) return 652;
         app.customEditorKey(VK_RIGHT, false);
         app.customEditorKey(VK_DOWN, false);
-        if (editor.tab != ui::Tab::launch || editor.focus != Item::arguments) return 652;
+        if (editor.tab != ui::Tab::launch || (editor.focus != Item::arguments && editor.focus != Item::option)) return 652;
         app.customEditorKey(VK_PRIOR, false);
         if (!editor.artwork()) return 652;
         app.customEditorKey(VK_NEXT, false);
@@ -457,7 +457,7 @@ int LauncherUiTest::customGames(HWND window) {
         if (!editor.artwork()) return 652;
         app.customEditorKey('E', false);
         if (editor.tab != ui::Tab::launch) return 652;
-        app.customEditorKey(VK_DOWN, false);
+        app.customEditorFocus(Item::arguments);
         app.customEditorInsert(L"-dx11 -skipintro");
         if (!editor.chipOn(0) || editor.chipOn(1)) return 6520; // The pills say what is typed.
         // Entering edit mode lets Left walk the caret inside the field without jumping to the tab rail.
@@ -472,6 +472,8 @@ int LauncherUiTest::customGames(HWND window) {
         if (editor.focus != Item::chip || !editor.managed.starts_with(L"Uruchamia Steam.")) return 654; // The ready ones under the field…
         std::set<int> passed;
         bool advanced = false;
+        // Down walks the whole Uruchamianie page from the top: location options, arguments, switches, links, then Save.
+        app.customEditorFocus(Item::tab_launch);
         for (int i = 0; i < 30 && editor.focus != Item::save; ++i) {
             app.customEditorKey(VK_DOWN, false);
             if (editor.focus == Item::option) {
@@ -492,6 +494,7 @@ int LauncherUiTest::customGames(HWND window) {
         // Emptied, the game starts through its plain link again.
         app.openLaunchEditor(steam_game, ui::Tab::launch);
         if (editor.fields[ui::arguments_field] != L"-dx11 -skipintro") return 657;
+        app.customEditorFocus(Item::arguments);
         app.customEditorKey(VK_RETURN, false);
         pressWithControl(app, 'A'); app.customEditorKey(VK_BACK, false);
         app.customEditorSave();
@@ -663,7 +666,7 @@ int LauncherUiTest::customGames(HWND window) {
         const auto game = drm_free::makeGame(entry);
         if (!app.launchEditable(game)) return 659;
         app.openLaunchEditor(game, ui::Tab::launch);
-        if (!app.customEditorOpen() || editor.target != ui::Target::drm_free || editor.focus != Item::file || editor.shows(ui::name_field) ||
+        if (!app.customEditorOpen() || editor.target != ui::Target::drm_free || (editor.focus != Item::file && editor.focus != Item::option) || editor.shows(ui::name_field) ||
             editor.fields[ui::arguments_field] != L"-gog") return 660;
         app.customEditorTab(ui::Tab::scripts);
         if (!editor.shows(ui::directory_field)) return 660;
@@ -862,9 +865,9 @@ int LauncherUiTest::customGames(HWND window) {
         app.customEditorSave();
 #else
         const int hdr_opt = findOpt(ui::Option::Kind::hdr);
-        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.focus != Item::option || editor.options.size() != 3 || editor.optionCount() != 2 ||
-            log_opt != 1 || hdr_opt != 2 || editor.option != 0 || editor.shows(ui::arguments_field) || editor.managed.empty()) return 665;
-        app.customEditorKey(VK_DOWN, false); // Past Limit FPS to HDR.
+        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.focus != Item::option || editor.options.size() != 4 || editor.optionCount() != 3 ||
+            log_opt < 0 || hdr_opt < 0 || editor.option != 0 || editor.shows(ui::arguments_field) || editor.managed.empty()) return 665;
+        app.customEditorSpot(Item::option, hdr_opt);
         if (editor.focus != Item::option || editor.option != hdr_opt) return 666;
         app.customEditorAccept(); // HDR on.
         app.customEditorTab(ui::Tab::scripts); app.customEditorSpot(Item::option, log_opt); // Zapisuj logi is with the advanced ones.

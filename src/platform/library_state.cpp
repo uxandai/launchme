@@ -233,6 +233,12 @@ bool parseRow(const std::string& line, LibraryState& result) {
             auto text = text_encoding::wide(options);
             if (text.empty()) return {};
             result.launch_arguments[std::move(key)] = std::move(text);
+        } else if (kind == "launch-program") {
+            std::string key, program;
+            if (!field(row, key) || !field(row, program) || key.empty() || program.empty()) return {};
+            auto text = text_encoding::wide(program);
+            if (text.empty()) return {};
+            result.launch_programs[std::move(key)] = std::move(text);
         } else if (kind == "launch-flags") {
             std::string key; unsigned bits = 0;
             if (!field(row, key) || key.empty() || !(row >> bits) || !bits || (bits & ~launch_flag::all)) return {};
@@ -423,6 +429,12 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
         const auto text = text_encoding::utf8(options);
         if (key.empty() || !validField(key) || text.empty() || !validField(text)) return false;
         output << "launch-arguments " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(text)) << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& [key, program] : state.launch_programs) {
+        const auto text = text_encoding::utf8(program);
+        if (key.empty() || !validField(key) || text.empty() || !validField(text)) return false;
+        output << "launch-program " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(text)) << '\n';
         if (!bounded()) return false;
     }
     for (const auto& [key, sets] : state.game_sets) {

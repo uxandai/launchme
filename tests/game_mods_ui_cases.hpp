@@ -130,7 +130,7 @@ int LauncherUiTest::gameMods(HWND window) {
     unfold(ui::ModGroup::graphics); unfold(ui::ModGroup::scaling);
     if (editor.modCount() != offered + 2) return 23005;
     if (editor.mod_folder != binaries.wstring()) return 23007; // The Shipping program's folder, not the installation's.
-    if (location(OptionKind::folder) != install || location(OptionKind::detected_file) != binaries / L"CmaNocna-Win64-Shipping.exe") return 23401;
+    if (location(OptionKind::folder) != install || location(OptionKind::game_file) != binaries / L"CmaNocna-Win64-Shipping.exe") return 23401;
     Game epic = steam;
     epic.kind = GameKind::store; epic.source = GameSource::epic; epic.source_id = "Fixture";
     epic.executable = install / L"CmaNocna.exe";

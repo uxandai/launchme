@@ -566,6 +566,7 @@ struct ViewContext {
     const osk::State* keyboard = nullptr;
     float keyboard_progress = 0;
     std::wstring keyboard_text;
+    std::vector<std::wstring> keyboard_suggestions; // Launch options / DLL autocomplete pills over the OSK.
     bool keyboard_pad = false; // The keys show the pad button that does the same (X erases, Y a space, Start done).
     size_t keyboard_caret = 0; // Insertion point within keyboard_text.
     size_t search_caret = 0;   // Insertion point within search_query.

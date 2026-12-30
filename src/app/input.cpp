@@ -839,6 +839,10 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         else if (pressed(XINPUT_GAMEPAD_LEFT_THUMB)) { noteUserInput(); keyboardPress({osk::Kind::shift}); }
         else if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) { noteUserInput(); keyboardCaret(-1); }
         else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) { noteUserInput(); keyboardCaret(1); }
+        else if (pressed(pad_right_trigger) && customEditorOpen() && !custom_editor_.suggestions.empty()) {
+            noteUserInput();
+            customEditorAcceptSuggestion(keyboard_.row == -1 ? keyboard_.key : 0);
+        }
         controller_direction_ = direction; controller_buttons_ = buttons;
         return true;
     }

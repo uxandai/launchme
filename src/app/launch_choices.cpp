@@ -8,6 +8,7 @@
 #include "../library/openbnet.hpp"
 #include "../platform/display_mode.hpp"
 #include "../platform/file_io.hpp"
+#include "../platform/program_files.hpp"
 #include "../platform/unicode_text.hpp"
 #include <shellapi.h>
 #include "../library/custom_games.hpp"
@@ -106,9 +107,19 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
             folder = file.parent_path();
         if (folder.is_absolute()) ui.options.push_back({Kind::folder, tr(L"Folder gry"), folder.wstring()});
         // User-added and DRM-free games already have an editable file field.
-        if (file.is_absolute() && (!ui.shows(custom_game_ui::file_field) || file.wstring() != ui.fields[custom_game_ui::file_field]))
+        if (!emulated && ui.target != custom_game_ui::Target::custom && ui.target != custom_game_ui::Target::drm_free) {
+            const auto custom_exe = launchProgram(game);
+            const bool overridden = !custom_exe.empty();
+            const std::wstring shown = overridden ? custom_exe : file.is_absolute() ? file.wstring() : std::wstring{};
+            Option exe{Kind::game_file, switcher && !overridden ? tr(L"Plik startowy") : tr(L"Plik wykonywalny"), shown};
+            exe.editable = true;
+            exe.overridden = overridden;
+            exe.more = !shown.empty();
+            ui.options.push_back(std::move(exe));
+        } else if (file.is_absolute() && (!ui.shows(custom_game_ui::file_field) || file.wstring() != ui.fields[custom_game_ui::file_field])) {
             ui.options.push_back({emulated ? Kind::rom_file : Kind::game_file,
                                   emulated ? tr(L"Plik ROM lub obraz płyty") : switcher ? tr(L"Plik startowy") : tr(L"Plik wykonywalny"), file.wstring()});
+        }
     }
     if (game.source == GameSource::epic && (game.epic_managed || !game.installed)) {
         const auto owners = epic_state_.owners.find(game.source_id);
@@ -242,7 +253,8 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
     losslessShow(ui);
     const bool aurelia = choices.aurelia_shown ? ui.switchOn(Kind::aurelia) : choices.aurelia;
     std::wstring line;
-    if (game.source == GameSource::steam && game.kind == GameKind::steam)
+    if (!launchProgram(game).empty()) line = tr(L"Uruchamia wskazany plik wykonywalny.");
+    else if (game.source == GameSource::steam && game.kind == GameKind::steam)
 #ifdef _WIN32
         line = aurelia ? tr(L"Uruchamia Aurelia. Czas gry i osiągnięcia liczą się tylko przy włączonym Steamie; opcje niżej działają tylko przez Steam.") :
 #else
@@ -336,6 +348,10 @@ void Launcher::customEditorOptionAccept() {
     auto& ui = custom_editor_;
     if (!ui.optionOn(ui.option)) return;
     const auto& option = ui.options[static_cast<size_t>(ui.option)];
+    if (option.location() && option.editable) {
+        pickLaunchProgram();
+        return;
+    }
     if (option.location()) {
         std::filesystem::path folder(option.value);
         if (option.kind != Kind::folder) folder = folder.parent_path();
@@ -596,7 +612,15 @@ void Launcher::customEditorDropdownChoose(int item) {
 void Launcher::customEditorOptionMore() {
     auto& ui = custom_editor_;
     if (!ui.open || !ui.optionOn(ui.option)) return;
-    const auto kind = ui.options[static_cast<size_t>(ui.option)].kind;
+    const auto& opt = ui.options[static_cast<size_t>(ui.option)];
+    const auto kind = opt.kind;
+    if (opt.location() && opt.editable && !opt.value.empty()) {
+        std::filesystem::path folder = std::filesystem::path(opt.value).parent_path();
+        if (!folder.is_absolute() || !file_io::isFolder(folder) ||
+            execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
+        return;
+    }
     const auto game = launch_choices_.game;
     if (kind == Kind::log || kind == Kind::aurelia_log) { // The logs' folder (made when there are none yet).
         const auto key = gameKey(game);
@@ -760,6 +784,105 @@ void Launcher::launchChoicesSave(const std::string& key) {
     }
     if (settings_changed) { settings_dirty_ = true; saveSettings(); }
     if (custom_editor_.open) changesRefresh();
+}
+
+std::wstring Launcher::launchProgram(const Game& game) const {
+    const auto key = gameKey(game);
+    if (key.empty()) return {};
+    const auto found = library_state_.launch_programs.find(key);
+    return found == library_state_.launch_programs.end() ? std::wstring{} : found->second;
+}
+
+void Launcher::pickLaunchProgram() {
+    auto& ui = custom_editor_;
+    if (!ui.open || ui.flags_key.empty()) return;
+    const auto key = ui.flags_key;
+    std::filesystem::path initial;
+    for (const auto& opt : ui.options) {
+        if (opt.kind == Kind::game_file && !opt.value.empty()) { initial = opt.value; break; }
+    }
+    if (initial.empty()) {
+        for (const auto& opt : ui.options) {
+            if (opt.kind == Kind::folder && !opt.value.empty()) { initial = opt.value; break; }
+        }
+    }
+    const auto apply = [this, key](const std::filesystem::path& picked) {
+        auto& ui = custom_editor_;
+        if (!ui.open || ui.flags_key != key || picked.empty()) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        library_state_.launch_programs[key] = picked.wstring();
+        library_state_dirty_ = true;
+        saveLibraryPreferences();
+        for (auto& opt : ui.options) {
+            if (opt.kind == Kind::game_file && opt.editable) {
+                opt.label = tr(L"Plik wykonywalny");
+                opt.value = picked.wstring();
+                opt.overridden = true;
+                opt.more = true;
+                break;
+            }
+        }
+        launchChoicesShow(ui);
+        changesRefresh();
+        ui.error.clear();
+        ui.note = tr(L"Zapisano");
+        ui.note_failed = false;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    };
+    if (pick_path_) {
+        const auto picked = pick_path_(hwnd_, false, initial.is_absolute() ? (file_io::isFolder(initial) ? initial : initial.parent_path()) : std::filesystem::path{});
+        mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();
+        apply(picked);
+        return;
+    }
+    file_browser::Request request;
+    request.mode = file_browser::Mode::file;
+    request.title = tr(L"Wybierz plik wykonywalny gry");
+    request.extensions = program_files::extensions();
+    request.programs = true;
+    request.all_files_option = true;
+    request.filter_label = tr(L"Programy i skróty");
+    request.initial = initial;
+    const auto native_dir = initial.is_absolute() ? (file_io::isFolder(initial) ? initial : initial.parent_path()) : std::filesystem::path{};
+    request.native = [this, native_dir, extensions = request.extensions, label = request.filter_label] {
+        return pickPath(hwnd_, false, tr(L"Wybierz plik wykonywalny gry"), extensions, label, true, native_dir);
+    };
+    openFileBrowser(std::move(request), apply);
+}
+
+void Launcher::clearLaunchProgram() {
+    auto& ui = custom_editor_;
+    if (!ui.open || ui.flags_key.empty()) return;
+    const auto key = ui.flags_key;
+    library_state_.launch_programs.erase(key);
+    library_state_dirty_ = true;
+    saveLibraryPreferences();
+    const auto& game = launch_choices_.game;
+    auto file = game.executable;
+    if (game.source == GameSource::battlenet && !file.is_absolute()) file = openbnet::installedProgram(game);
+    const bool switcher = game.source == GameSource::battlenet && !openbnet::runtimeForSwitcher(file).empty();
+    if (!file.is_absolute()) {
+        if (const auto scanned = mods_.scanned.find(key); scanned != mods_.scanned.end() && !scanned->second.emulator && scanned->second.target.exe.is_absolute())
+            file = scanned->second.target.exe;
+    }
+    for (auto& opt : ui.options) {
+        if (opt.kind == Kind::game_file && opt.editable) {
+            opt.label = switcher ? tr(L"Plik startowy") : tr(L"Plik wykonywalny");
+            opt.value = file.is_absolute() ? file.wstring() : std::wstring{};
+            opt.overridden = false;
+            opt.more = !opt.value.empty();
+            break;
+        }
+    }
+    if (ui.focus == Item::option_reset || (ui.focus == Item::option_more && ui.optionOn(ui.option) && !ui.options[static_cast<size_t>(ui.option)].more))
+        ui.focus = Item::option;
+    launchChoicesShow(ui);
+    changesRefresh();
+    ui.error.clear();
+    ui.note = tr(L"Przywrócono domyślny plik wykonywalny");
+    ui.note_failed = false;
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::applyDisplayPlatformChange(const std::string& key) {

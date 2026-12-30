@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.5.6 LANGUAGES C CXX)
+project(launchme VERSION 1.5.7 LANGUAGES C CXX)
 # Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
 set(LAUNCHME_PRERELEASE "")
 set(LAUNCHME_VERSION "${PROJECT_VERSION}")
@@ -391,6 +391,8 @@ if(BUILD_TESTING)
     launchme_executable(remote_server_tests TEST remote_server_parsing_and_loopback SOURCES tests/remote_server_tests.cpp)
     launchme_executable(lan_transfer_tests TEST lan_profile_transfer_crypto_and_loopback SOURCES tests/lan_transfer_tests.cpp)
     launchme_executable(save_resume_tests TEST save_resume_readers SOURCES tests/save_resume_tests.cpp)
+    launchme_executable(launch_autocomplete_tests TEST launch_options_autocomplete_and_dll_toggles
+        SOURCES tests/launch_autocomplete_tests.cpp src/model/launch_autocomplete.cpp src/model/launch_variables.cpp src/model/launch_options_catalog.cpp)
     add_test(NAME save_resume_settings_and_layouts COMMAND launcher_ui_tests --save-resume)
     launchme_executable(second_screen_tests TEST second_screen_frames_and_touches SOURCES tests/second_screen_tests.cpp)
     launchme_executable(companion_backup_tests TEST companion_portable_backup SOURCES tests/companion_backup_tests.cpp)

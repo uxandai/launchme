@@ -149,7 +149,7 @@ int LauncherUiTest::moonlightAndTranslator(HWND window) {
     tr_plugin.manifest.contributions.push_back(comp);
     app.plugins_.plugins.push_back(tr_plugin);
 
-    app.openLaunchEditor(g_installed, custom_game_ui::Tab::launch);
+    app.openLaunchEditor(g_installed, custom_game_ui::Tab::extras);
     int comp_idx = -1;
     for (int i = 0; i < static_cast<int>(app.custom_editor_.options.size()); ++i) {
         if (app.custom_editor_.options[static_cast<size_t>(i)].kind == custom_game_ui::Option::Kind::plugin_companion &&
@@ -164,6 +164,9 @@ int LauncherUiTest::moonlightAndTranslator(HWND window) {
     app.customEditorOptionAccept();
     if (!app.pluginCompanionEnabled(gameKey(g_installed), "launchme.translator")) return 9132;
     if (!capturePng(L"translator-game-properties.png")) return 9133;
+    // Scroll on Media (Tab::artwork) must stay on Media and never jump to Uruchamianie.
+    app.customEditorTab(custom_game_ui::Tab::artwork);
+    if (!app.desktopWheel(400, 400, -WHEEL_DELTA, false) || app.custom_editor_.tab != custom_game_ui::Tab::artwork) return 9145;
     app.closeCustomEditor();
 
     // 7. Combined side-panel Game page: Screen Translator toggle, live status, and options hidden while OFF.
@@ -214,6 +217,73 @@ int LauncherUiTest::moonlightAndTranslator(HWND window) {
         rows.clear();
         app.translatorPanelRows(rows, gk);
         if (rows.size() != 1 || rows.front().id != drawer_page::Id::translator_toggle) return 9144;
+    }
+
+    // 8. Visual showcase & interaction test: Linux Launch Options autocomplete (TV popup without OSK,
+    // Desktop popup, OSK suggestion strip) + quick WINEDLLOVERRIDES toggles with detected DLLs.
+    {
+        app.openLaunchEditor(g_installed, custom_game_ui::Tab::launch);
+        auto& ui = app.custom_editor_;
+        ui.vars_offered = true;
+        ui.vars_ready = true;
+        ui.vars_title = tr(L"Proton i zmienne");
+        ui.vars_about = tr(L"Wersja Protona, HDR, FSR 4, DLSS i poprawki, gdy gra nie działa");
+        ui.vars_label = tr(L"Opcje Protona i Wine (jak w Steamie)");
+        ui.vars_tool_title = tr(L"Wersja Protona");
+        ui.vars_tool = L"Proton-CachyOS 11.0";
+        ui.vars_tool_note = tr(L"Warstwa zgodności, której Steam używa dla tej gry.");
+        ui.detected_dlls = {"winhttp", "dxgi"};
+        ui.var_rows = {
+            {tr(L"Obraz i skalowanie"), tr(L"Natywny Wayland"), tr(L"Okno gry bez XWaylanda."), L"PROTON_ENABLE_WAYLAND", {}, 0xE770, true, false, true},
+            {{}, tr(L"Ulepsz do FSR 4"), tr(L"Gry z FSR 3.1, karty AMD."), L"PROTON_FSR4_UPGRADE", {}, 0xE945, false, false, true},
+            {tr(L"Wydajność"), L"game-performance", tr(L"CachyOS: tryb wydajności na czas gry. Zamiast GameMode."), L"game-performance", {}, 0xEC4A, true, false, true},
+            {tr(L"Biblioteki DLL (WINEDLLOVERRIDES)"), L"BepInEx (mody gier Unity)", std::wstring(tr(L"Wykryto w folderze gry")) + L" · WINEDLLOVERRIDES", L"winhttp=n,b", {}, 0xEA86, true, false, true},
+            {{}, L"ReShade, Special K (DirectX 10–12)", std::wstring(tr(L"Wykryto w folderze gry")) + L" · WINEDLLOVERRIDES", L"dxgi=n,b", {}, 0xEA86, false, false, true},
+            {{}, L"Ultimate ASI Loader, Script Hook", tr(L"Nadpisanie DLL w WINEDLLOVERRIDES"), L"dinput8=n,b", {}, 0xEA86, false, false, true},
+            {{}, L"ładowarki modów (Cyber Engine Tweaks, RED4ext)", tr(L"Nadpisanie DLL w WINEDLLOVERRIDES"), L"version=n,b", {}, 0xEA86, false, false, true},
+        };
+        app.customEditorTab(custom_game_ui::Tab::variables);
+        // Capture WINEDLLOVERRIDES toggles section in TV mode (clean, without popup).
+        ui.fields[custom_game_ui::wine_field] = L"PROTON_ENABLE_WAYLAND=1 WINEDLLOVERRIDES=\"winhttp=n,b\" game-performance %command%";
+        ui.focus = custom_game_ui::Item::var_card;
+        ui.var_row = 3;
+        app.customEditorReveal();
+        if (!capturePng(L"winedlloverrides-toggles-tv.png")) return 9146;
+
+        // TV mode WITHOUT OSK: typing "fsr4" opens floating autocomplete popup; Tab accepts it.
+        app.customEditorFocus(custom_game_ui::Item::wine);
+        ui.field_editing = true;
+        ui.fields[custom_game_ui::wine_field] = L"PROTON_ENABLE_WAYLAND=1 fsr4 %command%";
+        ui.caret = 28;
+        app.customEditorUpdateSuggestions(false);
+        if (ui.suggestions.empty() || ui.suggestion_field != custom_game_ui::wine_field) return 9147;
+        if (!capturePng(L"autocomplete-tv-popup.png")) return 9148;
+        app.customEditorKey(VK_TAB, false);
+        if (ui.fields[custom_game_ui::wine_field].find(L"PROTON_FSR4") == std::wstring::npos) return 9149;
+
+        // TV mode WITH OSK: open OSK on WINEDLLOVERRIDES="" and focus suggestion strip.
+        ui.fields[custom_game_ui::wine_field] = L"WINEDLLOVERRIDES=\"\" %command%";
+        ui.caret = 18;
+        app.openKeyboard();
+        app.keyboard_progress_ = 1.0f;
+        app.customEditorUpdateSuggestions(true);
+        app.keyboardMove(0, -1); // Move from row 1 -> row 0.
+        app.keyboardMove(0, -1); // Move from row 0 -> row -1 (suggestion strip).
+        if (app.keyboard_.row != -1) return 9150;
+        if (!capturePng(L"autocomplete-osk-strip.png")) return 9151;
+        app.closeKeyboard();
+        app.keyboard_progress_ = 0.0f;
+
+        // Desktop mode: floating autocomplete popup + WINEDLLOVERRIDES quick toggles visible underneath.
+        app.desktop_mode_ = ui.desktop = true;
+        ui.fields[custom_game_ui::wine_field] = L"PROTON_ENABLE_WAYLAND=1 fsr4 %command%";
+        ui.caret = 28;
+        ui.suggestions_dismissed = false;
+        app.customEditorUpdateSuggestions(false);
+        if (ui.suggestions.empty()) return 9152;
+        if (!capturePng(L"autocomplete-desktop-popup.png")) return 9153;
+        app.desktop_mode_ = ui.desktop = false;
+        app.closeCustomEditor();
     }
 
     return 0;

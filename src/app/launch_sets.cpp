@@ -277,11 +277,17 @@ void Launcher::launchSetChosen(int index) {
 
 GameAction Launcher::launchSetAction(const Game& game, const launch_sets::Set* set) {
     auto action = primaryGameAction(game);
-    if (!set) return action;
-    if (!set->program.empty()) {
+    if (set && !set->program.empty()) {
         const std::filesystem::path program(set->program);
         return {program.wstring(), set->options, program.parent_path(), ActionKind::play};
     }
+    if (const auto custom_exe = launchProgram(game); !custom_exe.empty() && action.kind == ActionKind::play) {
+        const std::filesystem::path program(custom_exe);
+        const auto args = set ? set->options : launchArguments(game);
+        const auto workdir = game.install_directory.is_absolute() ? game.install_directory.get() : program.parent_path();
+        return {program.wstring(), args, workdir, ActionKind::play};
+    }
+    if (!set) return action;
     if (action.kind != ActionKind::play || (game.source == GameSource::steam && game.kind == GameKind::steam)) return action; // Steam's go through steam.exe.
     if (localFileGame(game.source)) action.arguments = set->options;
     else if (set->options.empty()) return action;

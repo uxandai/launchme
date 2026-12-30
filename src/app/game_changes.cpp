@@ -27,6 +27,7 @@ const Described described[] = { // In the list's order. `copied`: it means the s
     {Change::metadata, game_section, trKey(L"Dane gry"), 0xE70F, false},
     {Change::display, game_section, trKey(L"Pokazuj jako"), 0xE7F4, false},
     {Change::music, game_section, trKey(L"Muzyka"), 0xE8D6, false},
+    {Change::program, launch_section, trKey(L"Plik wykonywalny"), 0xE8B7, false},
     {Change::arguments, launch_section, trKey(L"Opcje uruchamiania"), 0xE756, true},
     {Change::variables, launch_section, nullptr, 0xE90F, true},
     {Change::tool, launch_section, nullptr, 0xE770, true},
@@ -102,6 +103,8 @@ std::wstring Launcher::changeValue(Change change) const {
     case Change::display:
         return choices.display_platform > 0 && choices.display_platform < static_cast<int>(choices.display_platforms.size()) ?
             choices.display_platforms[static_cast<size_t>(choices.display_platform)].value : std::wstring{};
+    case Change::program:
+        return launchProgram(choices.game);
     case Change::emulator: {
         if (choices.emulator <= 0 || choices.emulator >= static_cast<int>(choices.emulators.size())) return {};
         const auto& choice = choices.emulators[static_cast<size_t>(choices.emulator)];
@@ -291,6 +294,23 @@ bool Launcher::changeSet(Change change, const std::wstring& value, [[maybe_unuse
         if (at == choices.display_platforms.end()) return false;
         choices.display_platform = static_cast<int>(at - choices.display_platforms.begin());
         return saveOptions();
+    }
+    case Change::program: {
+        if (value.empty()) { clearLaunchProgram(); return true; }
+        library_state_.launch_programs[ui.flags_key] = value;
+        library_state_dirty_ = true;
+        saveLibraryPreferences();
+        for (auto& opt : ui.options) {
+            if (opt.kind == Option::Kind::game_file && opt.editable) {
+                opt.label = tr(L"Plik wykonywalny");
+                opt.value = value;
+                opt.overridden = true;
+                opt.more = true;
+                break;
+            }
+        }
+        launchChoicesShow(ui);
+        return true;
     }
     case Change::emulator: {
         if (choices.emulators.empty()) return false;

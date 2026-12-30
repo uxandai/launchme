@@ -134,16 +134,22 @@ void Launcher::modsPanelRefresh(bool scan) {
         const auto folder = std::find_if(ui.options.begin(), ui.options.end(), [](const auto& o) { return o.kind == Kind::folder; });
         auto pos = folder;
         if (pos != ui.options.end()) ++pos;
-        // A Blizzard switcher starts the versioned game binary. Keep both paths visible.
-        if (pos != ui.options.end() && pos->kind == Kind::game_file && mods_game_.source == GameSource::battlenet) {
-            const auto name = openbnet::runtimeForSwitcher(pos->value);
-            if (!name.empty() && unicode_text::equalIgnoreCase(name, scanned->target.exe.filename().wstring())) ++pos;
-        }
-        if (folder != ui.options.end() && (pos == ui.options.end() || !pos->location())) {
-            const int index = static_cast<int>(pos - ui.options.begin());
-            ui.options.insert(pos, custom_game_ui::Option{Kind::detected_file, tr(L"Wykryty plik wykonywalny"), scanned->target.exe.wstring()});
-            if (ui.option >= index) ++ui.option;
-            if (ui.dropdown.open && ui.dropdown.owner == Item::option && ui.dropdown.index >= index) ++ui.dropdown.index;
+        // Reuse the editable game_file row if it has no detected path yet (and is not user-overridden).
+        if (pos != ui.options.end() && pos->kind == Kind::game_file && pos->editable && !pos->overridden && pos->value.empty()) {
+            pos->value = scanned->target.exe.wstring();
+            pos->more = true;
+        } else {
+            // A Blizzard switcher starts the versioned game binary. Keep both paths visible.
+            if (pos != ui.options.end() && pos->kind == Kind::game_file && mods_game_.source == GameSource::battlenet) {
+                const auto name = openbnet::runtimeForSwitcher(pos->value);
+                if (!name.empty() && unicode_text::equalIgnoreCase(name, scanned->target.exe.filename().wstring())) ++pos;
+            }
+            if (folder != ui.options.end() && (pos == ui.options.end() || !pos->location())) {
+                const int index = static_cast<int>(pos - ui.options.begin());
+                ui.options.insert(pos, custom_game_ui::Option{Kind::detected_file, tr(L"Wykryty plik wykonywalny"), scanned->target.exe.wstring()});
+                if (ui.option >= index) ++ui.option;
+                if (ui.dropdown.open && ui.dropdown.owner == Item::option && ui.dropdown.index >= index) ++ui.dropdown.index;
+            }
         }
     }
     if (!scanned && !mods_.scanning.contains(mods_.key)) requestModScan(mods_game_);

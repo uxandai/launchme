@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace launcher_state {
-enum class GameChange { metadata, display, music, arguments, variables, tool, compat, emulator, account, aurelia, provider,
+enum class GameChange { metadata, display, music, program, arguments, variables, tool, compat, emulator, account, aurelia, provider,
                         limit, gpu, hdr, lossless, dualsense, dll, before, started, exited, log, aurelia_log };
 struct GameChanges {
     std::vector<GameChange> rows;               // By row of the page.

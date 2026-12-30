@@ -6,11 +6,13 @@
 
 #ifndef _WIN32
 #include "compat_internal.hpp"
+#include "../model/launch_options_catalog.hpp"
 #include "../model/launch_variables.hpp"
 #include "../platform/wine_runner.hpp"
 #endif
 
 #include <algorithm>
+#include <cctype>
 
 using custom_game_ui::Item;
 
@@ -62,6 +64,22 @@ void Launcher::varsShow() {
         if (!context.gamemoderun.empty()) vars_.programs.insert("gamemoderun");
         if (!context.mangohud.empty()) vars_.programs.insert("mangohud");
         if (!context.game_performance.empty()) vars_.programs.insert("game-performance");
+    }
+    if (ui.detected_dlls.empty()) {
+        const auto folder = gameFolder(launch_choices_.game);
+        if (!folder.empty()) {
+            std::error_code ec;
+            for (const auto& entry : std::filesystem::directory_iterator(folder, std::filesystem::directory_options::skip_permission_denied, ec)) {
+                if (ec) break;
+                if (!entry.is_regular_file(ec)) continue;
+                auto ext = entry.path().extension().string();
+                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+                if (ext != ".dll") continue;
+                auto stem = entry.path().stem().string();
+                std::transform(stem.begin(), stem.end(), stem.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+                if (!stem.empty()) ui.detected_dlls.push_back(std::move(stem));
+            }
+        }
     }
     if (ui.vars_steam && !vars_.loaded) {
         const auto& game = launch_choices_.game;
@@ -145,6 +163,41 @@ void Launcher::varsFill() {
         vars_.cards.emplace_back(card.id);
         ui.var_rows.push_back(std::move(row));
     }
+    // Quick WINEDLLOVERRIDES toggles (BepInEx, ReShade, ASI Loader, UE4SS, etc.) right over the same options text.
+    if (vars_proton_) {
+        const auto presets = launch_options_catalog::dllPresets();
+        const auto presetDetected = [&](std::string_view dlls) {
+            while (!dlls.empty()) {
+                const auto comma = std::min(dlls.find(','), dlls.size());
+                const auto name = dlls.substr(0, comma);
+                if (std::find(ui.detected_dlls.begin(), ui.detected_dlls.end(), name) != ui.detected_dlls.end()) return true;
+                dlls.remove_prefix(std::min(comma + 1, dlls.size()));
+            }
+            return false;
+        };
+        std::vector<size_t> order;
+        order.reserve(presets.size());
+        for (size_t i = 0; i < presets.size(); ++i) if (presetDetected(presets[i].dlls)) order.push_back(i);
+        for (size_t i = 0; i < presets.size(); ++i) if (!presetDetected(presets[i].dlls)) order.push_back(i);
+        bool first_dll = true;
+        for (const size_t idx : order) {
+            const auto& preset = presets[idx];
+            const bool detected = presetDetected(preset.dlls);
+            custom_game_ui::VarRow row;
+            if (first_dll) { row.heading = tr(variables::title(variables::Section::dll)); first_dll = false; }
+            row.icon = 0xEA86;
+            const std::wstring full = launch_options_catalog::text(preset.label);
+            const auto colon = full.find(L": ");
+            row.title = colon == std::wstring::npos ? full : full.substr(colon + 2);
+            row.variable = wide(std::string(preset.dlls) + "=" + preset.mode);
+            row.on = variables::dllOn(text, preset.dlls, preset.mode);
+            row.known = true;
+            row.detail = detected ? (std::wstring(tr(L"Wykryto w folderze gry")) + L" · WINEDLLOVERRIDES")
+                                  : std::wstring(tr(L"Nadpisanie DLL w WINEDLLOVERRIDES"));
+            vars_.cards.emplace_back(std::string("dll:") + preset.dlls);
+            ui.var_rows.push_back(std::move(row));
+        }
+    }
     ui.var_row = std::clamp(ui.var_row, 0, std::max(0, static_cast<int>(ui.var_rows.size()) - 1));
     for (auto& option : ui.options) if (option.kind == custom_game_ui::Option::Kind::fps_limit) option.blocked = launchLimitBlocked(ui); // By the engine chosen.
     changesRefresh();
@@ -182,7 +235,18 @@ void Launcher::varsAccept() {
     if (!ui.variables() || ui.var_row < 0 || ui.var_row >= static_cast<int>(vars_.cards.size())) return;
     if (!ui.vars_ready) { navigationBoundary(); return; }
     const auto& row = ui.var_rows[static_cast<size_t>(ui.var_row)];
-    const auto* card = cardOf(vars_proton_, vars_.cards[static_cast<size_t>(ui.var_row)]);
+    const auto& card_id = vars_.cards[static_cast<size_t>(ui.var_row)];
+    if (card_id.starts_with("dll:")) {
+        const std::string_view dlls = std::string_view(card_id).substr(4);
+        for (const auto& preset : launch_options_catalog::dllPresets()) {
+            if (dlls == preset.dlls) {
+                varsWrite(variables::toggleDll(narrow(ui.fields[custom_game_ui::wine_field]), preset.dlls, preset.mode, !row.on));
+                return;
+            }
+        }
+        return;
+    }
+    const auto* card = cardOf(vars_proton_, card_id);
     if (!card) return;
     if (!row.known && !row.on) { // Nothing to gain; one already set can go.
         ui.note = row.detail;

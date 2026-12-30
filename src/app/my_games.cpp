@@ -5,6 +5,8 @@
 #include "../artwork/cover_cache.hpp"
 #include "../library/recent_games.hpp"
 #include "../library/view_options.hpp"
+#include "../model/launch_autocomplete.hpp"
+#include "../model/launch_variables.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../library/emulation_scan.hpp"
 
@@ -425,7 +427,78 @@ void Launcher::customEditorInsert(std::wstring_view text) {
     ui.caret += clean.size();
     if (index == custom_game_ui::wine_field) varsFill();
     if (!clean.empty()) { ui.error.clear(); ui.dirty |= custom_game_ui::field(ui.focus) != custom_game_ui::music_query_field; ui.confirm_discard = false; }
+    if (index == custom_game_ui::wine_field || index == custom_game_ui::dll_field) {
+        ui.suggestions_dismissed = false;
+        customEditorUpdateSuggestions();
+    }
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::customEditorClearSuggestions() {
+    auto& ui = custom_editor_;
+    ui.suggestions.clear();
+    ui.suggestion = 0;
+    ui.suggestion_field = -1;
+    ui.suggestion_picked = false;
+}
+
+void Launcher::customEditorUpdateSuggestions(bool force) {
+    auto& ui = custom_editor_;
+    if (!ui.open) { customEditorClearSuggestions(); return; }
+    const int index = custom_game_ui::field(ui.focus);
+    const bool eligible = index == custom_game_ui::wine_field || index == custom_game_ui::dll_field;
+    const bool active = desktop_mode_ || ui.field_editing || keyboard_.open;
+    if (!eligible || !active || (!force && !keyboard_.open && ui.suggestions_dismissed)) {
+        customEditorClearSuggestions();
+        return;
+    }
+    launch_autocomplete::Context ctx;
+    ctx.mode = index == custom_game_ui::dll_field ? launch_autocomplete::Mode::dll_overrides : launch_autocomplete::Mode::wine_options;
+    ctx.runner = launch_variables::runner(text_encoding::utf8(ui.vars_tool));
+#ifdef __APPLE__
+    ctx.mac = !vars_proton_;
+#endif
+    ctx.force_empty = force || keyboard_.open;
+    ctx.detected_dlls = ui.detected_dlls;
+    const auto found = launch_autocomplete::suggest(ui.fields[static_cast<size_t>(index)], ui.caret, ctx, 6);
+    ui.suggestions.clear();
+    ui.suggestions.reserve(found.size());
+    for (const auto& s : found)
+        ui.suggestions.push_back({s.insert, s.label, s.detail, s.tag, s.is_variable, s.add_space, s.caret_back});
+    ui.suggestion_field = ui.suggestions.empty() ? -1 : index;
+    ui.suggestion = std::clamp(ui.suggestion, 0, std::max(0, static_cast<int>(ui.suggestions.size()) - 1));
+    ui.suggestion_picked = false;
+    if (keyboard_.open && keyboard_.row == -1) {
+        const int cap = std::min<int>(4, static_cast<int>(ui.suggestions.size()));
+        if (cap <= 0) osk::focus(keyboard_, 0, 0);
+        else keyboard_.key = std::clamp(keyboard_.key, 0, cap - 1);
+    }
+}
+
+bool Launcher::customEditorAcceptSuggestion(int index) {
+    auto& ui = custom_editor_;
+    if (!ui.open || ui.suggestions.empty()) return false;
+    const int field_index = ui.suggestion_field >= 0 ? ui.suggestion_field : custom_game_ui::field(ui.focus);
+    if (field_index != custom_game_ui::wine_field && field_index != custom_game_ui::dll_field) return false;
+    const int pick = index >= 0 ? index : ui.suggestion;
+    if (pick < 0 || pick >= static_cast<int>(ui.suggestions.size())) return false;
+    const auto& chosen = ui.suggestions[static_cast<size_t>(pick)];
+    launch_autocomplete::Suggestion s{chosen.insert, chosen.label, chosen.detail, chosen.tag, chosen.is_variable, chosen.add_space, chosen.caret_back};
+    const auto mode = field_index == custom_game_ui::dll_field ? launch_autocomplete::Mode::dll_overrides : launch_autocomplete::Mode::wine_options;
+    const auto applied = launch_autocomplete::apply(ui.fields[static_cast<size_t>(field_index)], ui.caret, s, mode);
+    ui.fields[static_cast<size_t>(field_index)] = applied.text;
+    ui.caret = applied.caret;
+    ui.selected = false;
+    ui.error.clear();
+    ui.dirty = true;
+    ui.confirm_discard = false;
+    ui.suggestions_dismissed = false;
+    if (field_index == custom_game_ui::wine_field) varsFill();
+    changesRefresh();
+    customEditorUpdateSuggestions(false);
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
 }
 
 void Launcher::customEditorPaste() {

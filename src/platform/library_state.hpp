@@ -64,6 +64,9 @@ struct LibraryState {
     // A Steam game's own launch options ("Opcje uruchamiania…"), by gameKey; passed through
     // steam.exe -applaunch. Row: launch-arguments "<key>" "<options>".
     std::map<std::string, std::wstring> launch_arguments;
+    // A store game's custom executable override ("Właściwości gry → Uruchamianie → Plik wykonywalny"),
+    // by gameKey: starts this file directly instead of the store client. Row: launch-program "<key>" "<program>".
+    std::map<std::string, std::wstring> launch_programs;
     // Opcje uruchamiania → Wersje, by gameKey. Rows: launch-sets "<key>" "<the original's name>" <last>, then
     // launch-set "<key>" "<name>" "<options>" "<program>" for each.
     std::map<std::string, launch_sets::Sets> game_sets;

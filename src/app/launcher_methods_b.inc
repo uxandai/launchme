@@ -422,11 +422,17 @@ private:
     void launchChoicesSave(const std::string& key); // The switches, the scripts, the choices.
     void launchEditorSave();
     std::wstring launchArguments(const Game& game) const; // A Steam game's own launch options; empty: none.
+    std::wstring launchProgram(const Game& game) const;   // A store game's custom executable override; empty: none.
+    void pickLaunchProgram();
+    void clearLaunchProgram();
     void closeCustomEditor();
     void customEditorFocus(custom_game_ui::Item item);
     void customEditorMove(int horizontal, int vertical);
     void customEditorAccept();
     void customEditorInsert(std::wstring_view text);
+    void customEditorUpdateSuggestions(bool force = false);
+    bool customEditorAcceptSuggestion(int index = -1);
+    void customEditorClearSuggestions();
     void customEditorBrowse(bool folder);
     // File picker (src/app/file_browser.cpp). `done` runs once with the chosen path; cancelling
     // never calls it.

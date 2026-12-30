@@ -300,6 +300,7 @@ void Renderer::drawDesktopCustomEditor() {
         trKey(L"Tytuł"), trKey(L"Opis"), trKey(L"Developer"), trKey(L"Wydawca"), trKey(L"Premiera"), trKey(L"Gatunek"), trKey(L"Czas gry"),
         trKey(L"Szukaj na YouTube")};
     const int focused_field = custom_game_ui::field(ui.focus);
+    std::optional<Rect> suggest_anchor;
     float y = p.top + header + 14;
     if (tabbed) {
         bindCustomPoster();
@@ -578,6 +579,7 @@ void Renderer::drawDesktopCustomEditor() {
         desktopTextField(f, ui.fields[static_cast<size_t>(index)], placeholder,
                          ui.caret, focused_field == index, ui.selected, hover == SheetHit{Kind::field, index} ? 1.0f : 0.0f);
         desktopModalHot({Kind::field, index}, f);
+        if (index == ui.suggestion_field && !ui.suggestions.empty()) suggest_anchor = f;
         if (browse) {
             const Rect b{field_right + 10, f.top, fields_right, f.bottom};
             const Item item = custom_game_ui::browseItem(index);
@@ -807,27 +809,10 @@ void Renderer::drawDesktopCustomEditor() {
         desktop_modal_clip_ = Rect{page_view.left - 4, page_view.top - 3, page_view.right + 4, page_view.bottom + 1};
     }
     if (ui.extras()) {
-        // Pliki i dodatki: the game's folder and file, its saves, the shortcuts, the NFC cards.
+        // Zapisy i dodatki: saves, shortcuts, NFC cards, then companion add-ons (e.g. Screen Translator) at the bottom.
         for (int first = 0; const auto& section : sections) {
             heading(y + (custom_game_ui::placeOf(sections, first).top - custom_game_ui::heading_high * 0.5f) * line_step - page_scroll, section.title);
             first += section.count;
-        }
-        for (int index = 0; index < static_cast<int>(ui.options.size()); ++index) {
-            if (!ui.optionOn(index)) continue;
-            const auto& option = ui.options[static_cast<size_t>(index)];
-            const Rect r = halfCard();
-            const SheetHit hit{Kind::action, static_cast<int>(Item::option), index};
-            const float hv = hover == hit ? 1.0f : 0.0f;
-            const bool focused = ui.focus == Item::option && ui.option == index;
-            draw(ui::Plate{.r = r, .hover = hv});
-            const Rect open{r.right - 10 - 110, r.top + 7, r.right - 10, r.bottom - 7};
-            desktopButton(open, 1, hv, false, true, glyph::folder_open, tr(L"Otwórz"));
-            const float width = open.left - 12 - r.left - 12;
-            textLine(option.label, r.left + 12, r.top + 17, width, desktop_strong_font_.Get(), palette::text());
-            if (focused || hv > 0) fadingLine(option.value, r.left + 12, r.top + 36, width, desktop_small_font_.Get(), palette::muted(), true);
-            else textLine(elideStart(option.value, width, desktop_small_font_.Get()), r.left + 12, r.top + 36, width, desktop_small_font_.Get(), palette::muted());
-            if (focused) desktopFocusRing(r, 8);
-            desktopModalHot(hit, r);
         }
         const int saves = ui.savesCount();
         if (saves) { // The saves in one row: when the last copy was made, what can be done.
@@ -912,6 +897,22 @@ void Renderer::drawDesktopCustomEditor() {
                 desktopModalHot(suspend_hit, r_suspend);
             }
         }
+        for (int index = 0; index < static_cast<int>(ui.options.size()); ++index) {
+            if (!ui.optionOn(index)) continue;
+            const auto& option = ui.options[static_cast<size_t>(index)];
+            const Rect r = halfCard();
+            const SheetHit hit{Kind::action, static_cast<int>(Item::option), index};
+            const float hv = hover == hit ? 1.0f : 0.0f;
+            const bool focused = ui.focus == Item::option && ui.option == index;
+            draw(ui::Plate{.r = r, .hover = hv});
+            desktopSwitch({r.right - 50, middle(r) - 11, r.right - 10, middle(r) + 11}, option.on ? 1.0f : 0.0f, false, hv, rowKey(option.label, 8));
+            const float tw = r.right - 64 - (r.left + 12);
+            const auto dot = option.label.find(L" · ");
+            textLine(option.label.substr(0, dot), r.left + 12, middle(r) - (dot == std::wstring::npos ? 0.0f : 9.0f), tw, desktop_strong_font_.Get(), palette::text());
+            if (dot != std::wstring::npos) textLine(option.label.substr(dot + 3), r.left + 12, middle(r) + 10, tw, desktop_small_font_.Get(), palette::muted());
+            if (focused) desktopFocusRing(r, 8);
+            desktopModalHot(hit, r);
+        }
     }
     if (ui.lined()) {
         // Uruchamianie and "Dla zaawansowanych": State::pageLines, as Tryb TV has them. A choice opens its list, a click
@@ -946,6 +947,7 @@ void Renderer::drawDesktopCustomEditor() {
                                  page ? tr(L"Np. PROTON_USE_WINED3D=1 gamemoderun %command% -dx11") : test ? custom_game_ui::scriptHint(index) : L"",
                                  ui.caret, focused_field == index, ui.selected, hover == SheetHit{Kind::field, index} ? 1.0f : 0.0f);
                 desktopModalHot({Kind::field, index}, f);
+                if (index == ui.suggestion_field && !ui.suggestions.empty()) suggest_anchor = f;
                 if (browse) {
                     const Rect b{f.right + 8, f.top, r.right - 10, f.bottom};
                     desktopButton(b, 1, hover == SheetHit{Kind::tile_action, index} ? 1.0f : 0.0f, false, true, page ? glyph::settings : test ? glyph::play : glyph::folder_open,
@@ -974,6 +976,56 @@ void Renderer::drawDesktopCustomEditor() {
             const bool focused = ui.focus == Item::option && ui.option == index;
             draw(ui::Plate{.r = r, .hover = limit ? 0.0f : hv});
             icon(custom_game_ui::optionIcon(option.kind), middle(r), able);
+            if (option.location()) {
+                float right = r.right - 10;
+                if (option.editable) {
+                    const bool multi = option.more || option.overridden;
+                    if (multi) desktopModalHot(hit, r);
+                    if (option.overridden) {
+                        const SheetHit reset_hit{Kind::action, static_cast<int>(Item::option_reset), index};
+                        const Rect reset{right - 38, r.top + 7, right, r.bottom - 7};
+                        desktopButton(reset, 1, hover == reset_hit ? 1.0f : 0.0f, false, true, glyph::refresh, {});
+                        if (ui.focus == Item::option_reset && ui.option == index) desktopFocusRing(reset, 8);
+                        desktopModalHot(reset_hit, reset);
+                        right = reset.left - 8;
+                    }
+                    if (option.more) {
+                        const SheetHit more_hit{Kind::action, static_cast<int>(Item::option_more), index};
+                        const Rect open{right - 104, r.top + 7, right, r.bottom - 7};
+                        desktopButton(open, 1, hover == more_hit ? 1.0f : 0.0f, false, true, glyph::folder_open, tr(L"Otwórz"));
+                        if (ui.focus == Item::option_more && ui.option == index) desktopFocusRing(open, 8);
+                        desktopModalHot(more_hit, open);
+                        right = open.left - 8;
+                    }
+                    const Rect change{right - 110, r.top + 7, right, r.bottom - 7};
+                    desktopButton(change, 1, hv, false, true, glyph::edit, tr(L"Zmień…"));
+                    const float width = change.left - 12 - (r.left + inset);
+                    const std::wstring shown = option.value.empty() ? std::wstring(tr(L"Domyślny (klient sklepu)")) : option.value;
+                    const float lbl_w = std::min(width, textAdvance(option.label, desktop_strong_font_.Get()) + 4.0f);
+                    textLine(option.label, r.left + inset, r.top + 17, lbl_w, desktop_strong_font_.Get(), palette::text());
+                    if (option.overridden && width - lbl_w > 64.0f) {
+                        const std::wstring tag = tr(L"Własny");
+                        const float tw = textAdvance(tag, desktop_small_font_.Get()) + 12.0f;
+                        const Rect badge{r.left + inset + lbl_w + 8.0f, r.top + 8.0f, r.left + inset + lbl_w + 8.0f + tw, r.top + 26.0f};
+                        desktopFill(badge, 6.0f, uiAccent(0.20f));
+                        textLine(tag, badge.left + 3.0f, r.top + 17.0f, tw - 6.0f, desktop_small_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+                    }
+                    if ((focused || hv > 0) && !option.value.empty()) fadingLine(shown, r.left + inset, r.top + 36, width, desktop_small_font_.Get(), palette::muted(), true);
+                    else textLine(option.value.empty() ? shown : elideStart(shown, width, desktop_small_font_.Get()), r.left + inset, r.top + 36, width, desktop_small_font_.Get(), palette::muted());
+                    if (focused) desktopFocusRing(r, 8);
+                    if (!multi) desktopModalHot(hit, r);
+                } else {
+                    const Rect open{right - 110, r.top + 7, right, r.bottom - 7};
+                    desktopButton(open, 1, hv, false, true, glyph::folder_open, tr(L"Otwórz"));
+                    const float width = open.left - 12 - (r.left + inset);
+                    textLine(option.label, r.left + inset, r.top + 17, width, desktop_strong_font_.Get(), palette::text());
+                    if (focused || hv > 0) fadingLine(option.value, r.left + inset, r.top + 36, width, desktop_small_font_.Get(), palette::muted(), true);
+                    else textLine(elideStart(option.value, width, desktop_small_font_.Get()), r.left + inset, r.top + 36, width, desktop_small_font_.Get(), palette::muted());
+                    if (focused) desktopFocusRing(r, 8);
+                    desktopModalHot(hit, r);
+                }
+                continue;
+            }
             if (limit) { // "Jak globalny" and the circles; one's own value is typed in the last one.
                 desktopModalHot(hit, r);
                 constexpr float size = 52;
@@ -1099,6 +1151,42 @@ void Renderer::drawDesktopCustomEditor() {
             desktopModalHot(item, row);
         }
         draw(ui::Scrollbar{.x = box.right - 7, .top = box.top + 8, .bottom = box.top + h - 8, .offset = static_cast<float>(first), .range = static_cast<float>(count - shown), .page = static_cast<float>(shown)});
+    }
+    if (suggest_anchor && !ui.suggestions.empty() && !ui.dropdown.open) {
+        const int count = std::min(6, static_cast<int>(ui.suggestions.size()));
+        const float row_h = 34.0f, foot_h = 22.0f;
+        const float w = std::max(suggest_anchor->right - suggest_anchor->left, 480.0f);
+        const float h = 8.0f + row_h * static_cast<float>(count) + foot_h;
+        const float left = std::min(suggest_anchor->left, std::max(8.0f, view.width - 8.0f - w));
+        float top = suggest_anchor->bottom + 4.0f;
+        if (top + h > view.height - 8.0f) top = std::max(8.0f, suggest_anchor->top - 4.0f - h);
+        const Rect box{left, top, left + w, top + h};
+        draw(ui::Popover{.r = box});
+        desktopModalHot({Kind::dialog}, box);
+        for (int i = 0; i < count; ++i) {
+            const auto& entry = ui.suggestions[static_cast<size_t>(i)];
+            const Rect row{box.left + 4.0f, box.top + 4.0f + row_h * static_cast<float>(i), box.right - 4.0f, box.top + 4.0f + row_h * static_cast<float>(i + 1)};
+            const SheetHit hit{Kind::action, static_cast<int>(Item::suggestion), i};
+            const bool active = hover == hit || i == ui.suggestion;
+            draw(ui::Entry{.r = row, .focused = active});
+            float right = row.right - 10.0f;
+            if (!entry.tag.empty()) {
+                const float tw = std::min(100.0f, textAdvance(entry.tag, desktop_small_font_.Get()) + 14.0f);
+                const Rect pill{right - tw, middle(row) - 9.0f, right, middle(row) + 9.0f};
+                desktopFill(pill, 7.0f, uiAccent(0.18f));
+                textLine(entry.tag, pill.left + 3.0f, middle(row), tw - 6.0f, desktop_small_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+                right = pill.left - 8.0f;
+            }
+            const float label_w = std::min((right - row.left - 20.0f) * 0.56f, textAdvance(entry.label, desktop_strong_font_.Get()) + 4.0f);
+            textLine(entry.label, row.left + 10.0f, middle(row), label_w, desktop_strong_font_.Get(), palette::text());
+            const float dx = row.left + 10.0f + label_w + 10.0f;
+            if (right - dx > 36.0f)
+                textLine(entry.detail, dx, middle(row), right - dx, desktop_small_font_.Get(), palette::muted());
+            desktopModalHot(hit, row);
+        }
+        const float fy = box.bottom - foot_h;
+        desktopFill({box.left + 8.0f, fy, box.right - 8.0f, fy + 1.0f}, 0, gray(1, 0.08f));
+        textLine(tr(L"Tab: wstaw  ·  ↑↓: wybierz  ·  Esc: zamknij"), box.left + 12.0f, fy + foot_h * 0.5f, box.right - box.left - 24.0f, desktop_small_font_.Get(), palette::muted());
     }
     desktop_modal_ = DialogKind::custom_editor;
     motion.reset(); // Its layer closes under the window's own transform.

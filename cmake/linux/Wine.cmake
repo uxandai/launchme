@@ -7,9 +7,7 @@ pkg_check_modules(LIBARCHIVE REQUIRED IMPORTED_TARGET libarchive)
 target_sources(launchme_core PRIVATE
     src/library/compat_tools.cpp
     src/library/launch_options_store.cpp
-    src/model/launch_options_catalog.cpp
     src/model/launch_machine.cpp
-    src/model/launch_variables.cpp
     src/platform/steam_patch.cpp
     src/platform/wine_runner.cpp)
 target_link_libraries(launchme_core PUBLIC PkgConfig::LIBARCHIVE)

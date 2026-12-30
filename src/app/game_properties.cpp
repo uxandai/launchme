@@ -59,7 +59,7 @@ void Launcher::propsPanelOpen(const Game& game, Tab initial_tab) {
         if (collectionContains(library_state_.collections, account_, collection, game, &smart_members_)) ui.collections += (ui.collections.empty() ? L"" : L", ") + collection.name;
     if (initial_tab == Tab::mods && !ui.mods_offered) initial_tab = Tab::general;
     if (initial_tab == Tab::music && !ui.music_offered) initial_tab = Tab::general;
-    if (initial_tab == Tab::extras && !ui.nfc_offered && ui.extra_rows.empty()) initial_tab = Tab::general;
+    if (initial_tab == Tab::extras && !ui.nfc_offered && ui.extra_rows.empty() && ui.optionCount(Tab::extras) == 0) initial_tab = Tab::general;
     ui.tab = initial_tab;
     ui.dirty = false;
     ui.confirm_discard = false;

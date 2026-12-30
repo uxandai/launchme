@@ -136,6 +136,9 @@ set(LAUNCHME_CORE_SOURCES
     src/library/game_serials.cpp
     src/library/save_snapshots.cpp
     src/library/save_resume.cpp
+    src/model/launch_options_catalog.cpp
+    src/model/launch_variables.cpp
+    src/model/launch_autocomplete.cpp
     src/library/emulator_saves.cpp
     src/library/view_options.cpp
     src/library/smart_filter.cpp
@@ -502,6 +505,7 @@ if(BUILD_TESTING)
     launchme_executable(cloud_saves_tests TEST store_cloud_saves SOURCES tests/cloud_saves_tests.cpp)
     launchme_executable(save_snapshots_tests TEST save_snapshots SOURCES tests/save_snapshots_tests.cpp)
     launchme_executable(save_resume_tests TEST save_resume_readers SOURCES tests/save_resume_tests.cpp)
+    launchme_executable(launch_autocomplete_tests TEST launch_options_autocomplete_and_dll_toggles SOURCES tests/launch_autocomplete_tests.cpp)
     launchme_executable(plugin_catalogue_tests TEST plugin_catalogue_requests_and_mods SOURCES tests/plugin_catalogue_tests.cpp)
     launchme_executable(description_translation_tests TEST description_translation SOURCES tests/description_translation_tests.cpp)
     launchme_executable(ludusavi_tests TEST ludusavi_save_backups SOURCES tests/ludusavi_tests.cpp src/library/ludusavi.cpp src/platform/helper_process.cpp)

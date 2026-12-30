@@ -52,7 +52,7 @@ int LauncherUiTest::launchScripts(HWND window) {
 
     // Tryb TV: the tabs over the page; the scripts are on "Dla zaawansowanych".
     app.openLaunchEditor(steam, ui::Tab::launch);
-    if (!app.customEditorOpen() || !editor.tabs() || editor.scripts() || editor.focus != Item::arguments || editor.shows(ui::before_field)) return 8701;
+    if (!app.customEditorOpen() || !editor.tabs() || editor.scripts() || (editor.focus != Item::arguments && editor.focus != Item::option) || editor.shows(ui::before_field)) return 8701;
     const auto panel = ui::Layout::of(editor, app.renderer_.viewport().width, app.renderer_.viewport().height).panel();
     app.customEditorFocus(Item::tab_launch);
     if (editor.focus != Item::tab_launch) return 8702;

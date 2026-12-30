@@ -1,4 +1,5 @@
 #include "launch_variables.hpp"
+#include "launch_options_catalog.hpp"
 
 #include "../i18n/i18n.hpp"
 
@@ -146,6 +147,7 @@ const wchar_t* title(Section section) {
     case Section::picture: return trKey(L"Obraz i skalowanie");
     case Section::speed: return trKey(L"Wydajność");
     case Section::trouble: return trKey(L"Gdy gra nie działa");
+    case Section::dll: return trKey(L"Biblioteki DLL (WINEDLLOVERRIDES)");
     default: return trKey(L"Szukanie błędów");
     }
 }
@@ -220,6 +222,32 @@ std::string picked(const Card& card, std::string_view text, int pick) {
     for (const auto& item : card.picks) if (item.variable) put(parts, item.variable, std::nullopt);
     if (pick > 0 && pick < static_cast<int>(card.picks.size())) put(parts, card.picks[static_cast<size_t>(pick)].variable, std::string(card.picks[static_cast<size_t>(pick)].value));
     return joined(parts);
+}
+
+bool dllOn(std::string_view text, std::string_view dlls, std::string_view mode) {
+    const auto current = value(text, "WINEDLLOVERRIDES");
+    if (!current) return false;
+    const launch_options_catalog::DllPreset probe{dlls.data(), mode.data(), {L"", L""}};
+    // Compare each comma-separated DLL name against current WINEDLLOVERRIDES.
+    std::string_view rest = dlls;
+    bool any = false;
+    while (!rest.empty()) {
+        const auto comma = std::min(rest.find(','), rest.size());
+        const auto part = rest.substr(0, comma);
+        rest.remove_prefix(std::min(comma + 1, rest.size()));
+        if (part.empty()) continue;
+        any = true;
+        const auto got = launch_options_catalog::dllOverride(*current, part);
+        if (!got || *got != mode) return false;
+    }
+    (void)probe;
+    return any;
+}
+
+std::string toggleDll(std::string_view text, std::string_view dlls, std::string_view mode, bool on) {
+    const auto current = value(text, "WINEDLLOVERRIDES").value_or(std::string{});
+    const auto updated = launch_options_catalog::withDllOverride(current, dlls, on ? std::optional<std::string_view>(mode) : std::nullopt);
+    return with(text, "WINEDLLOVERRIDES", updated.empty() ? std::nullopt : std::optional<std::string>(updated));
 }
 
 namespace {

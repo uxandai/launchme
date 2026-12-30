@@ -123,7 +123,7 @@ std::wstring tabLabel(const State& ui, Tab tab) {
     case Group::media: return tr(L"Media");
     case Group::launch: return tr(L"Uruchamianie");
     case Group::mods: return tr(L"Mody");
-    default: return tr(L"Pliki i dodatki");
+    default: return tr(L"Zapisy i dodatki");
     }
 }
 wchar_t tabIcon(const State& ui, Tab tab) {
@@ -134,7 +134,7 @@ wchar_t tabIcon(const State& ui, Tab tab) {
     case Group::media: return glyph::picture;
     case Group::launch: return glyph::play;
     case Group::mods: return wchar_t{0xEA86}; // A puzzle piece.
-    default: return glyph::folder_open;
+    default: return wchar_t{0xE74E}; // Save: floppy disk for Zapisy i dodatki.
     }
 }
 std::wstring pageTitle(const State& ui) {
@@ -437,14 +437,48 @@ void Renderer::drawCustomGameEditor() {
         const float y = middle(r);
         float right = r.right - 24;
         if (option.location()) {
-            const auto open = layout.control(r, 0, layout.extras ? 160 : 204);
-            const float width = open.left - r.left - 44;
+            const bool lined = ui.lined();
+            if (lined) rowIcon(r, optionIcon(option.kind), 0.94f);
+            const float left = r.left + (lined ? layout.labelInset() : 24.0f);
             const bool active = ui.focus == Item::option && ui.option == index;
-            const float apart = std::min(14.0f, (r.bottom - r.top) * 0.22f); // As the cards beside it: the name, what it is under it.
-            textLine(option.label, r.left + 24, y - apart, width, title_font, gray(0.95f));
-            if (active) fadingLine(option.value, r.left + 24, y + apart, width, body, gray(0.90f), true);
-            else textLine(elideStart(option.value, width, body), r.left + 24, y + apart, width, body, gray(0.55f));
-            button(open, layout.extras ? tr(L"Otwórz") : tr(L"Otwórz folder"));
+            const float apart = std::min(14.0f, (r.bottom - r.top) * 0.22f);
+            if (option.editable) {
+                float btn_right = 0.0f;
+                if (option.overridden) {
+                    const auto reset = layout.optionReset(index);
+                    drawButton(rect(reset), 0, 1, false);
+                    desktopGlyph(0xE72C, (reset.left + reset.right) * 0.5f, middle(reset), 17.0f, gray(0.86f));
+                    btn_right = Layout::more_width + Layout::gap;
+                }
+                if (option.more) {
+                    const auto open = layout.optionMore(index);
+                    button(open, tr(L"Otwórz"));
+                    btn_right += 130.0f + Layout::gap;
+                }
+                const auto change = layout.control(r, btn_right, 150.0f);
+                const float width = change.left - left - 16.0f;
+                const std::wstring shown = option.value.empty() ? std::wstring(tr(L"Domyślny (klient sklepu)")) : option.value;
+                const float lbl_w = std::min(width, textAdvance(option.label, title_font) + 4.0f);
+                textLine(option.label, left, y - apart, lbl_w, title_font, gray(0.95f));
+                if (option.overridden && width - lbl_w > 78.0f) {
+                    const std::wstring tag = tr(L"Własny");
+                    const float tw = textAdvance(tag, body) + 16.0f;
+                    const Rect badge{left + lbl_w + 10.0f, y - apart - 10.0f, left + lbl_w + 10.0f + tw, y - apart + 10.0f};
+                    fill(badge, uiAccent(0.22f), 7.0f);
+                    textLine(tag, badge.left + 4.0f, y - apart, tw - 8.0f, body, gray(0.96f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                }
+                const auto value_ink = option.value.empty() ? gray(0.45f) : active ? gray(0.90f) : gray(0.58f);
+                if (active && !option.value.empty()) fadingLine(shown, left, y + apart, width, body, value_ink, true);
+                else textLine(option.value.empty() ? shown : elideStart(shown, width, body), left, y + apart, width, body, value_ink);
+                button(change, tr(L"Zmień…"));
+            } else {
+                const auto open = layout.control(r, 0, layout.extras ? 160 : 204);
+                const float width = open.left - left - 16;
+                textLine(option.label, left, y - apart, width, title_font, gray(0.95f));
+                if (active) fadingLine(option.value, left, y + apart, width, body, gray(0.90f), true);
+                else textLine(elideStart(option.value, width, body), left, y + apart, width, body, gray(0.55f));
+                button(open, layout.extras ? tr(L"Otwórz") : tr(L"Otwórz folder"));
+            }
             continue;
         }
         if (option.kind == Option::Kind::fps_limit) {
@@ -846,6 +880,39 @@ void Renderer::drawCustomGameEditor() {
             }
         }
         draw(ui::Scrollbar{.x = box.right - 7, .top = box.top + 10, .bottom = box.bottom - 10, .offset = static_cast<float>(first), .range = static_cast<float>(count - shown), .page = static_cast<float>(shown)});
+    }
+
+    // Autocomplete popup under wine_field / dll_field when typing without the on-screen keyboard.
+    if (!ui.suggestions.empty() && !ui.dropdown.open && !(context_->keyboard && context_->keyboard->open) && ui.suggestion_field >= 0) {
+        const int count = std::min(6, static_cast<int>(ui.suggestions.size()));
+        const auto box = layout.suggestBox(ui.suggestion_field, count);
+        for (int ring = 3; ring >= 1; --ring) {
+            const float spread = 4.0f * static_cast<float>(ring);
+            fill({box.left - spread, box.top - spread + 6.0f, box.right + spread, box.bottom + spread + 6.0f}, gray(0, 0.12f), 14.0f + spread);
+        }
+        fill(box, gray(0.11f), 14.0f);
+        outline(box, gray(1, 0.14f), 1.0f, 14.0f);
+        for (int i = 0; i < count; ++i) {
+            const auto& item = ui.suggestions[static_cast<size_t>(i)];
+            const auto r = layout.suggestRow(ui.suggestion_field, count, i);
+            const bool active = i == ui.suggestion;
+            if (active) fill(r, uiAccent(0.22f), 10.0f);
+            float right = r.right - 14.0f;
+            if (!item.tag.empty()) {
+                const float tw = std::min(120.0f, textAdvance(item.tag, body) + 18.0f);
+                const Rect badge{right - tw, middle(r) - 11.0f, right, middle(r) + 11.0f};
+                fill(badge, uiAccent(0.18f), 8.0f);
+                textLine(item.tag, badge.left + 4.0f, middle(r), tw - 8.0f, body, gray(0.92f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                right = badge.left - 12.0f;
+            }
+            const float label_w = std::min((right - r.left - 24.0f) * 0.56f, textAdvance(item.label, control_font) + 6.0f);
+            textLine(item.label, r.left + 14.0f, middle(r), label_w, control_font, active ? gray(0.99f) : gray(0.90f));
+            const float detail_x = r.left + 14.0f + label_w + 12.0f;
+            if (right - detail_x > 40.0f)
+                textLine(item.detail, detail_x, middle(r), right - detail_x, body, gray(active ? 0.80f : 0.58f));
+        }
+        line(box.left + 12.0f, box.bottom - 24.0f, box.right - 12.0f, box.bottom - 24.0f, gray(1, 0.08f), 1.0f);
+        textLine(tr(L"Tab: wstaw  ·  ↑↓: wybierz  ·  Esc: zamknij"), box.left + 14.0f, box.bottom - 12.0f, box.right - box.left - 28.0f, body, gray(0.50f));
     }
 
     // One's own frame limit: the number large, a step to each side.

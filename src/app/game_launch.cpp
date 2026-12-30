@@ -257,7 +257,9 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     if (askLaunchSet(active, via_steam)) return;
     const auto choice = std::exchange(launch_set_choice_, {});
     const auto* set = launchSet(choice.key, choice.index);
-    const bool own_program = set && !set->program.empty();
+    const auto custom_exe = launchProgram(active);
+    const std::wstring own_path = set && !set->program.empty() ? set->program : custom_exe;
+    const bool own_program = !own_path.empty();
     // A game Aurelia is downloading: its card with the progress.
     if (aurelia_active_ && aurelia::validGame(active) && !active.installed && aurelia_downloads_.contains(active.app_id) && openAureliaInstall(active)) return;
     if (aurelia_active_ && aurelia::validGame(active) && (aurelia_operations_.contains(active.app_id) || aurelia_playing_.contains(active.app_id))) {
@@ -314,8 +316,8 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     }
     const auto action = launchSetAction(active, set);
     std::error_code missing;
-    if (own_program && !std::filesystem::is_regular_file(set->program, missing)) {
-        showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry"), set->program); navigationBoundary(); return;
+    if (own_program && !std::filesystem::is_regular_file(own_path, missing)) {
+        showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry"), own_path); navigationBoundary(); return;
     }
     if (!action) {
         if (localFileGame(active.source))

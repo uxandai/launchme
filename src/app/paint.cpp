@@ -583,13 +583,18 @@ void Launcher::paint(bool overlay) {
         [](const auto& entry) { return entry.second.frozen(); }));
     if (settings_.quick_resume || settings_.guide_overlay || context.frozen_games) context.sessions = &game_sessions_;
     context.sessions_frozen_only = !settings_.quick_resume && !settings_.guide_overlay;
-    if (keyboard_progress_ > 0) {
+    if (keyboard_progress_ > 0 && !desktop_mode_) {
         context.keyboard = &keyboard_;
         context.keyboard_progress = keyboard_progress_;
         context.keyboard_pad = settings_.input_hints && pad_input_ && pad_connected_;
         context.hint_device = hintDevice();
         context.keyboard_text = keyboardPreview();
         context.keyboard_caret = std::min(keyboardPreviewCaret(), context.keyboard_text.size());
+        if (customEditorOpen() && custom_editor_.suggestion_field >= 0 && !custom_editor_.suggestions.empty()) {
+            const size_t cap = std::min<size_t>(4, custom_editor_.suggestions.size());
+            context.keyboard_suggestions.reserve(cap);
+            for (size_t i = 0; i < cap; ++i) context.keyboard_suggestions.push_back(custom_editor_.suggestions[i].label);
+        }
     }
     context.exit_prompt = exit_prompt_.value_or(-1);
     if (exit_prompt_ && prompt_kind_ == PromptKind::uninstall) {

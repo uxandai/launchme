@@ -14,7 +14,7 @@
 #include <vector>
 
 namespace launch_variables {
-enum class Section : uint8_t { picture, speed, trouble, diagnostics };
+enum class Section : uint8_t { picture, speed, trouble, diagnostics, dll };
 const wchar_t* title(Section section); // Polish key.
 
 // Which Proton knows a variable.
@@ -58,6 +58,10 @@ struct Shown {
 Shown shown(const Card& card, std::string_view text);
 std::string toggled(const Card& card, std::string_view text, bool on, const std::string& custom = {});
 std::string picked(const Card& card, std::string_view text, int pick);
+
+// Quick WINEDLLOVERRIDES toggle inside Steam-style launch options text ("WINEDLLOVERRIDES=\"...\" %command%").
+bool dllOn(std::string_view text, std::string_view dlls, std::string_view mode);
+std::string toggleDll(std::string_view text, std::string_view dlls, std::string_view mode, bool on);
 
 // The settings that have a field of their own in LaunchOptions, as the variables they stand for, and back: the
 // page and the full Proton / Wine settings show the same thing. A value of the user's own stays a variable.
