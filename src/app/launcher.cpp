@@ -843,6 +843,33 @@ void Launcher::tick() {
         details_window_progress_ = !wanted || !settings_.screen_transitions ? wanted : std::min(1.0f, details_window_progress_ + ui_motion::part(dt, 0.22f));
         needs_paint = true;
     }
+    if (screen_ == ScreenMode::details) {
+        for (size_t i = 0; i < detail_pill_expand_.size(); ++i) {
+            const int act = details_layout::pill_action + static_cast<int>(i);
+            const float wanted = (detail_action_ == act || detail_hover_ == act) ? 1.0f : 0.0f;
+            if (detail_pill_expand_[i] != wanted) {
+                const float step = !settings_.screen_transitions ? 1.0f : ui_motion::part(dt, 0.16f);
+                detail_pill_expand_[i] = wanted > detail_pill_expand_[i]
+                    ? std::min(wanted, detail_pill_expand_[i] + step)
+                    : std::max(wanted, detail_pill_expand_[i] - step);
+                needs_paint = true;
+            }
+        }
+    } else {
+        detail_pill_expand_.fill(0.0f);
+    }
+    if (psfiveActive() && psfiveButtons()) {
+        const float wanted = (psfive_action_ == psfive_layout::action_count || psfive_action_hover_ == psfive_layout::action_count) ? 1.0f : 0.0f;
+        if (psfive_pill_expand_ != wanted) {
+            const float step = !settings_.screen_transitions ? 1.0f : ui_motion::part(dt, 0.16f);
+            psfive_pill_expand_ = wanted > psfive_pill_expand_
+                ? std::min(wanted, psfive_pill_expand_ + step)
+                : std::max(wanted, psfive_pill_expand_ - step);
+            needs_paint = true;
+        }
+    } else {
+        psfive_pill_expand_ = 0.0f;
+    }
     needs_paint |= refreshPlaces();
     if (metro) { // The Metro tab strip glides with the pages.
         const float page = static_cast<float>(metro_page_);

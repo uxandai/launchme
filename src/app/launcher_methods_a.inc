@@ -852,6 +852,12 @@ private:
     void handlePluginTranslateResult(const plugins::Result& message);
     void triggerScreenTranslation(const std::string& plugin_id, const Game& game, const std::string& mode = "screenshot");
     void tickScreenTranslator();
+    std::string translatorCompanionId() const;
+    bool translatorConfigured(const plugins::Plugin& plugin) const;
+    void translatorPanelRows(std::vector<drawer_page::Row>& rows, const std::string& key);
+    bool translatorPanelActivate(const drawer_page::Row& row, const std::string& key);
+    bool translatorPanelStep(const drawer_page::Row& row, int by);
+    bool translatorPanelSet(drawer_page::Id id, int value);
     void syncItchLibrary();
     void loadCachedItchLibrary();
     // Its installations, in the shared install dialog (src/app/itch.cpp).

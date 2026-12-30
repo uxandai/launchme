@@ -232,12 +232,13 @@ int LauncherUiTest::newViews(HWND window) {
         app.plugins_.plugins.back().enabled = true;
         const auto shown = app.modBadges(app.public_library_[0]);
         if (shown.empty() || shown.front().text != L"Backlog: Gram" || shown.front().icon != plugins::icons::find("play")) return 26048;
-        app.paint(); // A pill among the page's buttons: right of Kolekcje, and not a badge as well.
+        app.paint(); // A pill among the page's buttons: collapsed to icon while idle, expands on focus or hover.
         const auto actions = app.detailsActions();
         const auto pill = app.detailsLayout().rect(actions, details_layout::pill_action);
-        if (app.detail_pills_.size() != 1 || pill.right - pill.left < 120 || actions.badges) return 26055;
-        app.detail_action_ = app.collectionsDetailAction(); app.detailsMove(1, 0); settle();
-        if (app.detail_action_ != details_layout::pill_action || !capture(L"details-backlog-focus.png")) return 26056;
+        if (app.detail_pills_.size() != 1 || pill.right - pill.left > 56 || actions.badges) return 26055;
+        app.detail_action_ = app.collectionsDetailAction(); app.detailsMove(1, 0); settle(); app.paint();
+        const auto expanded_pill = app.detailsLayout().rect(app.detailsActions(), details_layout::pill_action);
+        if (app.detail_action_ != details_layout::pill_action || expanded_pill.right - expanded_pill.left < 120 || !capture(L"details-backlog-focus.png")) return 26056;
         app.launch(); // Pressed: the plugin's choice, and back to this page with the focus where it was.
         if (!app.plugin_command_pending_) return 26058;
         answer(plugins::Job::Kind::command, R"({"page":{"title":"Backlog","dialog":true,"sections":[{"title":"ELDEN RING","items":[{"title":"Ukończone","command":"set.done","icon":"check"}]}]}})"); settle();
@@ -261,9 +262,9 @@ int LauncherUiTest::newViews(HWND window) {
         const auto at = static_cast<size_t>(std::find_if(app.cards_.begin(), app.cards_.end(), [&](const auto& card) { return gameKey(card.game) == key; }) - app.cards_.begin());
         if (!app.psfiveActive() || at >= app.cards_.size()) return 26061;
         app.focusCard(at); settle(); pictures(); app.paint();
-        if (app.psfive_pill_.width < 120 || app.psfiveActionCount() != 3) return 26062;
-        app.psfiveFocusAction(0); app.psfiveHorizontal(1); app.psfiveHorizontal(1); settle();
-        if (app.psfive_action_ != 2 || !capture(L"psfive-backlog.png")) return 26063;
+        if (app.psfive_pill_.width <= 0 || app.psfive_pill_.width > 64 || app.psfiveActionCount() != 3) return 26062;
+        app.psfiveFocusAction(0); app.psfiveHorizontal(1); app.psfiveHorizontal(1); settle(); app.paint();
+        if (app.psfive_action_ != 2 || app.psfive_pill_.width < 120 || !capture(L"psfive-backlog.png")) return 26063;
         const auto r = psfive_layout::action(2, view.height, app.psfiveScale(), 0, app.psfiveRaise(), app.psfive_pill_.width);
         if (psfive_layout::hitAction((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, view.height, app.psfiveScale(), app.psfiveRaise(), app.psfive_pill_.width) != 2) return 26064;
         app.psfiveActivate();

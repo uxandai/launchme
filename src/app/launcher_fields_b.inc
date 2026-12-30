@@ -43,6 +43,8 @@
     bool metro_tabs_ = false;
     uint64_t metro_slots_ = ~uint64_t{0}; // As flix_slots_.
     ViewContext::PluginPill psfive_pill_; // As last drawn.
+    float psfive_pill_expand_ = 0;
+    int psfive_action_hover_ = -1;
     int psfive_action_ = -1; // PSfive: 0 "Graj", 1 "…" under the row; -1 the tiles have the focus.
     int psfive_top_ = -1;    // PSfive: the focused tab, then the Widgets/Menu icons; -1 none.
     bool psfive_more_hover_ = false; // Open overflow once on pointer entry, not again after Esc.

@@ -416,10 +416,18 @@ void Launcher::paint(bool overlay) {
     if (screen_ == ScreenMode::details && !cards_.empty()) {
         for (auto& badge : xboxBadges(cards_[0].game)) context.mod_badges.emplace_back(std::move(badge)); // Game Pass, Offline do, Aktualizacja first.
         for (auto& badge : modBadges(cards_[0].game)) context.mod_badges.push_back(std::move(badge)); // Asks for its folder's scan the first time.
-        detail_pills_.clear(); // Buttons beside Kolekcje instead of badges.
-        for (const auto& one : pluginPills(cards_[0].game)) {
+        detail_pills_.clear(); // Buttons beside Kolekcje instead of badges (collapsed to icons until focused/hovered).
+        const auto pills = pluginPills(cards_[0].game);
+        for (size_t i = 0; i < pills.size(); ++i) {
+            const auto& one = pills[i];
             const auto icon = plugins::icons::find(one.badge->icon);
-            detail_pills_.push_back({one.badge->label, icon, renderer_.detailPillWidth(one.badge->label, icon != 0)});
+            const int act = details_layout::pill_action + static_cast<int>(i);
+            const bool want = (detail_action_ == act || detail_hover_ == act);
+            const float expand = icon == 0 ? 1.0f : ((!runtime_started_ || !settings_.screen_transitions) ? (want ? 1.0f : 0.0f) : detail_pill_expand_[i]);
+            const float eased = expand * expand * (3.0f - 2.0f * expand);
+            const float full_w = renderer_.detailPillWidth(one.badge->label, icon != 0);
+            const float width = icon == 0 ? full_w : std::lerp(details_layout::Layout::button_height, full_w, eased);
+            detail_pills_.push_back({one.badge->label, icon, width, expand});
             if (one.badge->installed) std::erase_if(context.mod_badges, [&](const GameBadge& badge) { return badge.mark == GameBadge::Mark::plugin && badge.text == one.badge->label; });
         }
         if (details_layout::pillAction(detail_action_) && detail_action_ - details_layout::pill_action >= static_cast<int>(detail_pills_.size())) detail_action_ = 0;
@@ -967,7 +975,12 @@ void Launcher::paint(bool overlay) {
         if (psfiveButtons() && !appEntry(cards_[selected_].game))
             if (const auto pills = pluginPills(cards_[selected_].game); !pills.empty()) {
                 const auto icon = plugins::icons::find(pills.front().badge->icon);
-                psfive_pill_ = {pills.front().badge->label, icon, renderer_.detailPillWidth(pills.front().badge->label, icon != 0)};
+                const bool want = (psfive_action_ == psfive_layout::action_count || psfive_action_hover_ == psfive_layout::action_count);
+                const float expand = icon == 0 ? 1.0f : ((!runtime_started_ || !settings_.screen_transitions) ? (want ? 1.0f : 0.0f) : psfive_pill_expand_);
+                const float eased = expand * expand * (3.0f - 2.0f * expand);
+                const float full_w = renderer_.detailPillWidth(pills.front().badge->label, icon != 0);
+                const float width = icon == 0 ? full_w : std::lerp(psfive_layout::button_height, full_w, eased);
+                psfive_pill_ = {pills.front().badge->label, icon, width, expand};
             }
         if (psfive_action_ >= psfiveActionCount()) psfive_action_ = psfiveActionCount() - 1;
         context.psfive_pill = psfive_pill_;

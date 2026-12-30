@@ -528,6 +528,7 @@ void Launcher::drawerPageClick(float x, float y) {
             if (row.id == Id::fps_limit) panelLimit(i);
             else if (row.id == Id::fps) panelHudLevel(i);
             else if (losslessPanelSet(row.id, i)) audio_.navigate();
+            else if (translatorPanelSet(row.id, i)) audio_.navigate();
             else drawerPageChoose(i);
             return;
         }

@@ -691,6 +691,7 @@ bool Launcher::panelAdjust(const Row& row, int by) {
     }
     if (row.id == Id::fps) { panelHudLevel(row.chosen + by); return true; }
     if (coolingStep(row, by)) return true;
+    if (translatorPanelStep(row, by)) return true;
     return losslessPanelStep(row, by);
 }
 void Launcher::panelHudLevel(int level) {
@@ -781,6 +782,8 @@ bool Launcher::panelPageAccept(const Row& row) {
     case Id::scaling: if (losslessEngine()) losslessToggle(); else losslessScale(); return true;
     case Id::lossless_frames: case Id::lossless_type: case Id::lossless_more: case Id::lossless_mode: case Id::lossless_amount: case Id::lossless_flow:
     case Id::lossless_light: case Id::lossless_sync: case Id::lossless_latency: return losslessPanelStep(row, 0);
+    case Id::translator_toggle: case Id::translator_now: case Id::translator_clear: case Id::translator_mode: case Id::translator_style:
+        return translatorPanelActivate(row, key);
     case Id::counter: openHudMenu(); return true;
     case Id::achievements: openDrawerPage(Page::achievements); return true;
     case Id::achievement: navigationBoundary(); return true;

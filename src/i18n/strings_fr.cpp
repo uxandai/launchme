@@ -6324,6 +6324,19 @@ constexpr Entry entries[] = {
     {L"Nie udało się uruchomić klienta Moonlight.", L"Impossible de lancer le client Moonlight."},
     {L"Tłumacz ekranu", L"Traducteur d'écran"},
     {L"Dodatek w grze", L"Compagnon en jeu"},
+    {L"Tłumaczenie ekranu…", L"Traduction de l'écran…"},
+    {L"Aktywne napisy", L"Sous-titres actifs"},
+    {L"Na żywo", L"En direct"},
+    {L"Gotowy (na żądanie)", L"Prêt (à la demande)"},
+    {L"Przetłumacz ekran teraz", L"Traduire l'écran maintenant"},
+    {L"Ukrywa panel i tłumaczy bieżącą klatkę gry.", L"Masque le panneau et traduit l'image actuelle du jeu."},
+    {L"Ukryj napisy", L"Masquer les sous-titres"},
+    {L"Tryb tłumaczenia", L"Mode de traduction"},
+    {L"Na żądanie", L"À la demande"},
+    {L"Styl nakładki", L"Style de superposition"},
+    {L"Etykiety", L"Étiquettes"},
+    {L"Napisy", L"Sous-titres"},
+    {L"Kontrast", L"Contraste"},
 };
 } // namespace
 

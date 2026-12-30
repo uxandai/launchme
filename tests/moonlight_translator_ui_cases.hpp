@@ -166,5 +166,55 @@ int LauncherUiTest::moonlightAndTranslator(HWND window) {
     if (!capturePng(L"translator-game-properties.png")) return 9133;
     app.closeCustomEditor();
 
+    // 7. Combined side-panel Game page: Screen Translator toggle, live status, and options hidden while OFF.
+    {
+        const auto gk = gameKey(g_installed);
+        app.setPluginCompanionEnabled(gk, "launchme.translator", false);
+        app.translator_.deepl_key_override = [] { return std::wstring{}; };
+        std::vector<drawer_page::Row> rows;
+        app.translatorPanelRows(rows, gk);
+        if (!rows.empty()) return 9134; // Unconfigured and OFF -> hidden from the game panel.
+
+        // Configured (host DeepL key available) and OFF -> only the toggle row appears.
+        app.translator_.deepl_key_override = [] { return std::wstring(L"test-deepl:fx"); };
+        rows.clear();
+        app.translatorPanelRows(rows, gk);
+        if (rows.size() != 1 || rows.front().id != drawer_page::Id::translator_toggle || rows.front().on) return 9135;
+
+        // Toggle ON -> shows Translate now, Mode, and Overlay style (and Hide subtitles when boxes exist).
+        app.translatorPanelActivate(rows.front(), gk);
+        if (!app.pluginCompanionEnabled(gk, "launchme.translator")) return 9136;
+        rows.clear();
+        app.translatorPanelRows(rows, gk);
+        const auto findPanelRow = [&](drawer_page::Id id) -> const drawer_page::Row* {
+            for (const auto& r : rows) if (r.id == id) return &r;
+            return nullptr;
+        };
+        if (!findPanelRow(drawer_page::Id::translator_toggle) || !findPanelRow(drawer_page::Id::translator_toggle)->on) return 9137;
+        if (!findPanelRow(drawer_page::Id::translator_now) || !findPanelRow(drawer_page::Id::translator_mode) || !findPanelRow(drawer_page::Id::translator_style)) return 9138;
+        if (findPanelRow(drawer_page::Id::translator_clear)) return 9139;
+
+        // Switch mode to Live and overlay style to Subtitles.
+        app.translatorPanelSet(drawer_page::Id::translator_mode, 1);
+        app.translatorPanelSet(drawer_page::Id::translator_style, 1);
+        rows.clear();
+        app.translatorPanelRows(rows, gk);
+        if (findPanelRow(drawer_page::Id::translator_mode)->chosen != 1) return 9140;
+        if (findPanelRow(drawer_page::Id::translator_style)->chosen != 1) return 9141;
+
+        // Active boxes -> shows Hide subtitles action and updates status.
+        app.translator_.boxes.push_back({0.1f, 0.8f, 0.4f, 0.08f, L"Nowa gra", L"New Game", translator_overlay::Style::subtitle});
+        rows.clear();
+        app.translatorPanelRows(rows, gk);
+        if (!findPanelRow(drawer_page::Id::translator_clear)) return 9142;
+
+        // Toggle OFF again -> clears overlay and hides all sub-options.
+        app.translatorPanelActivate(*findPanelRow(drawer_page::Id::translator_toggle), gk);
+        if (app.pluginCompanionEnabled(gk, "launchme.translator") || !app.translator_.boxes.empty()) return 9143;
+        rows.clear();
+        app.translatorPanelRows(rows, gk);
+        if (rows.size() != 1 || rows.front().id != drawer_page::Id::translator_toggle) return 9144;
+    }
+
     return 0;
 }

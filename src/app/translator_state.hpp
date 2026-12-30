@@ -19,12 +19,16 @@ struct TranslatorState {
     std::unique_ptr<translator_overlay::Window> window;
     std::vector<translator_overlay::Box> boxes;
     std::wstring status;
+    std::wstring last_error;
     std::string active_plugin;
     std::string active_game_key;
     bool busy = false;
     bool live_enabled = false;
     uint64_t generation = 0;
     uint64_t last_live_ms = 0;
+    uint64_t pending_translate_at = 0;
+    std::string pending_plugin;
+    std::string pending_game_key;
     // Injectable hooks for tests (empty in production).
     std::function<screen_capture::Result()> capture_override;
     std::function<screen_ocr::Result(const image_codec::Image&, std::string_view)> ocr_override;

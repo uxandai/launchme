@@ -285,6 +285,13 @@ void Launcher::psfiveHover(float x, float y) {
         psfive_details_hover_index_ = hover_idx;
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
+    const int next_action_hover = (psfiveActive() && psfiveButtons() && !psfiveDetailsShown() && !menu_open_ && !friends_open_ && topModal() == Modal::none)
+        ? psfive_layout::hitAction(x, y, renderer_.viewport().height, psfiveScale(), psfiveRaise(), psfive_pill_.width)
+        : -1;
+    if (next_action_hover != psfive_action_hover_) {
+        psfive_action_hover_ = next_action_hover;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
     if (!psfiveTopAvailable()) {
         psfive_more_hover_ = psfive_top_hover_ = false;
         return;

@@ -512,13 +512,25 @@ void Renderer::drawPsfiveButtons(bool frost) {
     const float cx = (more.left + more.right) * 0.5f, cy = (more.top + more.bottom) * 0.5f;
     for (int dot = -1; dot <= 1; ++dot)
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + dot * 14.0f, cy), 3.3f, 3.3f), solid_.Get());
-    if (count > psfive_layout::action_count) { // Its icon, what the plugin says, and the arrow of a list.
+    if (count > psfive_layout::action_count) { // Icon when idle; expands on focus or hover to show status + list arrow.
         const auto r = psfive_layout::action(psfive_layout::action_count, height, scale, lift, raise, extra.width);
         const auto tint = ink(psfive_layout::action_count, true);
         const float y = (r.top + r.bottom) * 0.5f;
-        if (extra.icon) desktopGlyph(extra.icon, r.left + 31, y, 21, tint);
-        textLine(extra.text, r.left + (extra.icon ? 50 : 22), y, r.right - r.left - (extra.icon ? 90 : 62), action_font_.Get(), tint);
-        desktopGlyph(desktop_ui::glyph::chevron_down, r.right - 28, y, 15, tint);
+        if (extra.icon && extra.expand < 0.02f) {
+            desktopGlyph(extra.icon, (r.left + r.right) * 0.5f, y, 21, tint);
+        } else {
+            const float text_alpha = extra.icon ? smoothFade((extra.expand - 0.15f) / 0.85f) : 1.0f;
+            const float icon_x = std::lerp(r.left + (r.bottom - r.top) * 0.5f, r.left + 31.0f, extra.expand);
+            target_->PushAxisAlignedClip(box(r), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            if (extra.icon) desktopGlyph(extra.icon, icon_x, y, 21, tint);
+            if (text_alpha > 0.01f) {
+                auto faded = tint;
+                faded.a *= text_alpha;
+                textLine(extra.text, r.left + (extra.icon ? 50 : 22), y, std::max(1.0f, r.right - r.left - (extra.icon ? 90 : 62)), action_font_.Get(), faded);
+                desktopGlyph(desktop_ui::glyph::chevron_down, r.right - 28, y, 15, faded);
+            }
+            target_->PopAxisAlignedClip();
+        }
     }
 }
 

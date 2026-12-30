@@ -127,6 +127,8 @@ void Launcher::panelGameRows(std::vector<Row>& rows) {
     group();
     if (here) losslessPanelRows(rows, key);
     group();
+    if (here) translatorPanelRows(rows, key);
+    group();
 #ifndef __APPLE__
     if (here && profileAllows(profiles::Action::settings)) {
         auto& limit = add(rows, Id::fps_limit, Kind::choice, tr(L"Limit klatek"));

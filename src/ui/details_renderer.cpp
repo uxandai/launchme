@@ -292,13 +292,25 @@ void Renderer::drawDetails() {
             line(cx - d, cy - d, cx + d, cy + d, ink, 2.4f); line(cx - d, cy + d, cx + d, cy - d, ink, 2.4f);
             continue;
         }
-        if (item.kind == Kind::pill) { // Its icon, what the plugin says, and the arrow of a list.
+        if (item.kind == Kind::pill) { // Icon when idle; expands smoothly on focus or hover to show status + list arrow.
             const auto& pill = context_->plugin_pills[static_cast<size_t>(item.action - details_layout::pill_action)];
             const auto ink = buttonInk(focused(item.action), enabled);
             const float cy = (r.top + r.bottom) * 0.5f;
-            if (pill.icon) desktopGlyph(pill.icon, r.left + 31, cy, 21, ink);
-            textLine(pill.text, r.left + (pill.icon ? 50 : 22), cy, r.right - r.left - (pill.icon ? 90 : 62), action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_LEADING);
-            desktopGlyph(0xE70D, r.right - 26, cy, 13, ink);
+            if (pill.icon && pill.expand < 0.02f) {
+                desktopGlyph(pill.icon, (r.left + r.right) * 0.5f, cy, 21, ink);
+            } else {
+                const float text_alpha = pill.icon ? render_detail::smoothFade((pill.expand - 0.15f) / 0.85f) : 1.0f;
+                const float icon_x = std::lerp(r.left + (r.bottom - r.top) * 0.5f, r.left + 31.0f, pill.expand);
+                target_->PushAxisAlignedClip(box(r), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                if (pill.icon) desktopGlyph(pill.icon, icon_x, cy, 21, ink);
+                if (text_alpha > 0.01f) {
+                    auto faded = ink;
+                    faded.a *= text_alpha;
+                    textLine(pill.text, r.left + (pill.icon ? 50 : 22), cy, std::max(1.0f, r.right - r.left - (pill.icon ? 90 : 62)), action_font_.Get(), faded, DWRITE_TEXT_ALIGNMENT_LEADING);
+                    desktopGlyph(0xE70D, r.right - 26, cy, 13, faded);
+                }
+                target_->PopAxisAlignedClip();
+            }
             continue;
         }
         if (item.kind == Kind::cloud) { drawCloudGlyph((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, buttonInk(focused(item.action), enabled), context_->detail_cloud); continue; }

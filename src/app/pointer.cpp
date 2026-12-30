@@ -925,12 +925,13 @@ void Launcher::mouseLeave() {
     if (glance_hover_) { glance_hover_ = false; InvalidateRect(hwnd_, nullptr, FALSE); }
     if (companion_.hover || companion_.chat.hover != companion_ui::no_hit) { companion_.hover = false; companion_.chat.hover = companion_ui::no_hit; InvalidateRect(hwnd_, nullptr, FALSE); }
     psfive_more_hover_ = false;
-    if (psfive_top_hover_ || psfive_details_hover_section_ >= 0 || detail_hover_ != -3 ||
+    if (psfive_top_hover_ || psfive_details_hover_section_ >= 0 || psfive_action_hover_ >= 0 || detail_hover_ != -3 ||
         glassy_top_hover_ >= 0 || glassy_action_hover_ >= 0 || glassy_row_hover_ >= 0 || glassy_chip_hover_ >= 0 ||
         artwork_hover_cell_ >= 0 || crop_hover_ != -2 || downloads_hover_ != -2 || custom_editor_hover_.has_value() ||
         achievements_.hover_back || achievements_.hover_filter >= 0 || achievements_.hover_row >= 0) {
         psfive_top_hover_ = false;
         psfive_details_hover_section_ = psfive_details_hover_index_ = -1;
+        psfive_action_hover_ = -1;
         glassy_top_hover_ = glassy_action_hover_ = glassy_row_hover_ = glassy_chip_hover_ = -1;
         detail_hover_ = -3;
         artwork_hover_cell_ = -1;
