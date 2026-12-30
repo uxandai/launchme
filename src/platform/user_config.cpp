@@ -162,7 +162,7 @@ namespace {
 struct FlagSetting { std::string_view key; bool AppSettings::* field; };
 constexpr FlagSetting flag_settings[] = {
     {"show_emulation", &AppSettings::show_emulation}, {"home_rows_migrated", &AppSettings::home_rows_migrated},
-    {"store_hub", &AppSettings::store_hub}, {"save_resume", &AppSettings::save_resume}, {"compat_auto_update", &AppSettings::compat_auto_update}, {"show_launchers", &AppSettings::show_launchers},
+    {"store_hub", &AppSettings::store_hub}, {"save_resume", &AppSettings::save_resume}, {"save_resume_ai", &AppSettings::save_resume_ai}, {"compat_auto_update", &AppSettings::compat_auto_update}, {"show_launchers", &AppSettings::show_launchers},
     {"hide_while_playing", &AppSettings::hide_while_playing},
     {"notifications_dnd", &AppSettings::notifications_dnd},
     {"steam_achievement_toasts", &AppSettings::steam_achievement_toasts},

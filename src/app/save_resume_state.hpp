@@ -1,5 +1,6 @@
 #pragma once
 #include "../library/save_resume.hpp"
+#include "../library/save_resume_synopsis.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -10,17 +11,27 @@
 #include <vector>
 
 struct SaveResumeState {
-    // Supported game id ("hollow_knight", "silksong", "esoteric_ebb") -> parsed progress (nullopt: checked, no save).
+    // Supported game id ("hollow_knight", "disco_elysium", ...) -> parsed progress (nullopt: checked, no save).
     std::map<std::string, std::optional<save_resume::Entry>> entries;
     std::set<std::string> pending;
+    std::set<std::string> synopsis_pending;
+    save_resume::synopsis::Cache synopsis_cache;
+    bool synopsis_cache_loaded = false;
+    bool catalog_user_loaded = false;
     uint32_t generation = 0;
     bool catalog_scanned = false;
     bool catalog_scanning = false;
-    // Injectable reader: tests leave this empty (never touching the real user's disk) or provide a stand-in.
+
+    // Injectable save reader: tests leave this empty (never touching the real user's disk) or provide a stand-in.
     using Reader = std::function<std::optional<save_resume::Entry>(std::string_view)>;
+    // Injectable AI synopsis generator: receives (game_name, entry, language), returns 1-2 sentence recap.
+    using SynopsisGenerator = std::function<std::optional<std::wstring>(
+        const std::wstring&, const save_resume::Entry&, i18n::Language)>;
 #ifdef LAUNCHME_UI_TEST
     Reader reader;
+    SynopsisGenerator synopsis_generator;
 #else
     Reader reader = [](std::string_view id) { return save_resume::readForGame(id); };
+    SynopsisGenerator synopsis_generator;
 #endif
 };

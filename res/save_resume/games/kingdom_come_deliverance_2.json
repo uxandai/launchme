@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "kingdom_come_deliverance_2",
+  "name": "Kingdom Come: Deliverance II",
+  "steam_app_ids": [1771300],
+  "aliases": ["Kingdom Come: Deliverance II", "Kingdom Come: Deliverance 2"],
+  "format": "xml",
+  "xml_root_tag": "C_SaveGameDescription",
+  "paths": {
+    "win": ["{saved_games}/kingdomcome2/saves"],
+    "linux": ["{proton}/Saved Games/kingdomcome2/saves"]
+  },
+  "glob": "*.whs",
+  "max_depth": 2,
+  "title": [
+    { "path": "C_SaveGameDescription.@LevelName", "map": "regions", "fallback_humanize": true }
+  ],
+  "detail": [
+    {
+      "expr": "pipe:C_SaveGameDescription.@UIDescription:2",
+      "strip_prefix": "@qname_",
+      "strip_last_segment": "_",
+      "map": "quests",
+      "fallback_humanize": true
+    }
+  ],
+  "stats": [
+    { "expr": "pipe:C_SaveGameDescription.@UIDescription:7", "min": 0.01, "scale": 86400, "format": "duration_sec" },
+    { "path": "C_SaveGameDescription.@GameMode", "map": "modes", "fallback_humanize": true }
+  ],
+  "facts": [
+    { "label": "Region", "path": "C_SaveGameDescription.@LevelName", "map": "regions", "fallback_humanize": true },
+    { "label": "Active quest key", "expr": "pipe:C_SaveGameDescription.@UIDescription:2", "strip_prefix": "@qname_", "strip_last_segment": "_", "humanize": true },
+    { "label": "Objective key", "expr": "pipe:C_SaveGameDescription.@UIDescription:3", "strip_prefix": "@jmena_obj_", "strip_last_segment": "_", "humanize": true }
+  ],
+  "maps": {
+    "regions": {
+      "trosecko": "Trosky Region",
+      "kutna_hora": "Kuttenberg Region",
+      "kutnohorsko": "Kuttenberg Region",
+      "kuttenberg": "Kuttenberg Region"
+    },
+    "modes": {
+      "normal": "Normal",
+      "hardcore": "Hardcore"
+    },
+    "quests": {
+      "prepadeni": "Easy Riders (Ambush)",
+      "svatba": "Wedding Crashers",
+      "poslednipomazani": "Last Rites"
+    }
+  }
+}

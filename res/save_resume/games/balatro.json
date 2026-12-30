@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "balatro",
+  "name": "Balatro",
+  "steam_app_ids": [2379780],
+  "aliases": ["Balatro"],
+  "format": "deflate_lua",
+  "paths": {
+    "win": ["{roaming}/Balatro"],
+    "linux": [
+      "{proton}/AppData/Roaming/Balatro",
+      "{home}/.local/share/love/Balatro"
+    ],
+    "mac": ["{home}/Library/Application Support/Balatro"]
+  },
+  "glob": "save.jkr",
+  "max_depth": 2,
+  "title": [
+    { "path": "BLIND.name" },
+    { "path": "BACK.name" }
+  ],
+  "detail": [
+    { "path": "BACK.name" }
+  ],
+  "stats": [
+    { "expr": "pair:GAME.round_resets.ante|GAME.win_ante", "prefix": "Ante " },
+    { "path": "GAME.round", "min": 1, "i18n_prefix": "Runda", "sep": " " },
+    { "path": "GAME.dollars", "min": 0, "prefix": "$" },
+    { "path": "cardAreas.jokers.config.card_count", "min": 1, "suffix": " Jokers" }
+  ],
+  "facts": [
+    { "label": "Deck", "path": "BACK.name" },
+    { "label": "Current blind", "path": "BLIND.name" },
+    { "label": "Ante", "expr": "pair:GAME.round_resets.ante|GAME.win_ante" },
+    { "label": "Money", "path": "GAME.dollars", "prefix": "$" }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "silent_hill_2",
+  "name": "SILENT HILL 2",
+  "steam_app_ids": [2124490],
+  "aliases": ["Silent Hill 2", "SILENT HILL 2", "Silent Hill 2 Remake"],
+  "format": "gvas",
+  "paths": {
+    "win": ["{local}/SilentHill2/Saved/SaveGames"],
+    "linux": ["{proton}/AppData/Local/SilentHill2/Saved/SaveGames"]
+  },
+  "glob": "SaveGameData_*.sav",
+  "exclude": ["PlayerProfile.sav", "*settings*", "*options*"],
+  "max_depth": 2,
+  "title": [
+    { "path": "SavePoint", "strip_suffix": "_M", "map": "areas", "fallback_humanize": true }
+  ],
+  "facts": [
+    { "label": "Last save point", "path": "SavePoint", "strip_suffix": "_M", "humanize": true }
+  ],
+  "maps": {
+    "areas": {
+      "EastCity_MartinsStreet": "East South Vale — Martin Street",
+      "EastCity_SaulStreet": "East South Vale — Saul Street",
+      "WoodSide_Lobby": "Wood Side Apartments",
+      "BlueCreek_Lobby": "Blue Creek Apartments",
+      "Hospital_Lobby": "Brookhaven Hospital",
+      "Prison_Lobby": "Toluca Prison",
+      "Hotel_Lobby": "Lakeview Hotel"
+    }
+  }
+}

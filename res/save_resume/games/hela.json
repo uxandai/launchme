@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "hela",
+  "name": "Hela",
+  "steam_app_ids": [3140740],
+  "aliases": ["Hela"],
+  "format": "gvas",
+  "paths": {
+    "win": ["{local}/Hela/Saved/SaveGames"],
+    "linux": ["{proton}/AppData/Local/Hela/Saved/SaveGames"]
+  },
+  "glob": "SaveGame*.sav",
+  "exclude": ["*settings*", "*options*"],
+  "max_depth": 2,
+  "title": [
+    { "path": "TrackedQuest", "strip_prefix": "Quests.", "humanize": true },
+    { "path": "SpawnPoint", "humanize": true }
+  ],
+  "detail": [
+    { "path": "SpawnPoint", "humanize": true },
+    { "path": "TrackedObjective", "strip_prefix": "Quests.", "humanize": true }
+  ],
+  "stats": [
+    { "path": "PlayedTime", "min": 600000000, "format": "duration_ticks" },
+    { "path": "SaveGameIteration", "min": 1, "i18n_prefix": "Zapis", "sep": " #" }
+  ],
+  "facts": [
+    { "label": "Tracked quest", "path": "TrackedQuest", "strip_prefix": "Quests.", "humanize": true },
+    { "label": "Tracked objective", "path": "TrackedObjective", "strip_prefix": "Quests.", "humanize": true },
+    { "label": "Spawn point", "path": "SpawnPoint", "humanize": true }
+  ]
+}

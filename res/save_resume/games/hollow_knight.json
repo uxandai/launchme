@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "id": "hollow_knight",
+  "name": "Hollow Knight",
+  "steam_app_ids": [367520],
+  "aliases": ["Hollow Knight"],
+  "format": "team_cherry",
+  "paths": {
+    "win": ["{local_low}/Team Cherry/Hollow Knight"],
+    "linux": [
+      "{home}/.config/unity3d/Team Cherry/Hollow Knight",
+      "{proton}/AppData/LocalLow/Team Cherry/Hollow Knight"
+    ],
+    "mac": ["{home}/Library/Application Support/unity.Team Cherry.Hollow Knight"]
+  },
+  "glob": "user?.dat",
+  "max_depth": 1,
+  "title": [
+    { "path": "playerData.mapZone", "map": "zones", "fallback_humanize": false },
+    { "path": "playerData.respawnScene", "prefix_map": "scenes", "fallback_humanize": true }
+  ],
+  "detail": [
+    {
+      "when_true": "playerData.soulLimited",
+      "when_not_eq": ["playerData.shadeScene", "None"],
+      "join": "",
+      "parts": [
+        { "literal": "Cień czeka", "i18n_value": true },
+        { "path": "playerData.shadeMapZone", "map": "zones", "prefix": ": " },
+        { "path": "playerData.geoPool", "min": 1, "format": "grouped", "prefix": " (", "suffix": " Geo)" }
+      ]
+    },
+    { "when_eq": ["playerData.permadeathMode", "1"], "literal": "Steel Soul" }
+  ],
+  "stats": [
+    { "path": "playerData.completionPercent", "min": 1, "format": "percent" },
+    { "path": "playerData.geo", "min": 0, "format": "grouped", "suffix": " Geo" },
+    { "path": "playerData.maxHealthBase", "min": 1, "i18n_prefix": "Maski", "sep": ": " },
+    { "path": "playerData.nailSmithUpgrades", "min": 1, "i18n_prefix": "Ostrze", "sep": " +" },
+    { "path": "playerData.playTime", "min": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Bench scene", "path": "playerData.respawnScene", "humanize": true },
+    { "label": "Waiting Shade", "when_true": "playerData.soulLimited", "path": "playerData.shadeMapZone", "map": "zones", "fallback_humanize": true },
+    { "label": "Dreamers awakened", "path": "playerData.guardiansDefeated", "min": 1 },
+    { "label": "Steel Soul", "when_eq": ["playerData.permadeathMode", "1"], "literal": "Permadeath mode active" }
+  ],
+  "maps": {
+    "zones": {
+      "2": "King's Pass",
+      "3": "Dirtmouth",
+      "4": "Forgotten Crossroads",
+      "5": "Crystal Peak",
+      "6": "Greenpath",
+      "7": "City of Tears",
+      "8": "Fungal Wastes",
+      "9": "Deepnest",
+      "10": "Howling Cliffs",
+      "11": "Resting Grounds",
+      "12": "Royal Waterways",
+      "13": "Ancient Basin",
+      "14": "Kingdom's Edge",
+      "15": "Fog Canyon",
+      "16": "Queen's Gardens",
+      "17": "The Hive",
+      "18": "The Abyss",
+      "19": "White Palace",
+      "20": "Colosseum of Fools",
+      "21": "Godhome",
+      "22": "Black Egg Temple",
+      "TOWN": "Dirtmouth",
+      "CROSSROADS": "Forgotten Crossroads",
+      "GREEN_PATH": "Greenpath",
+      "FUNGAL_WASTES": "Fungal Wastes",
+      "MANTIS_VILLAGE": "Fungal Wastes",
+      "CITY": "City of Tears",
+      "SOUL_SOCIETY": "City of Tears",
+      "LURIENS_TOWER": "City of Tears",
+      "MINES": "Crystal Peak",
+      "PEAK": "Crystal Peak",
+      "RESTING_GROUNDS": "Resting Grounds",
+      "WATERWAYS": "Royal Waterways",
+      "ABYSS": "Ancient Basin",
+      "ANCIENT_BASIN": "Ancient Basin",
+      "DEEPNEST": "Deepnest",
+      "DISTANT_VILLAGE": "Deepnest",
+      "OUTSKIRTS": "Kingdom's Edge",
+      "COLOSSEUM": "Kingdom's Edge",
+      "FOG_CANYON": "Fog Canyon",
+      "ROYAL_GARDENS": "Queen's Gardens",
+      "CLIFFS": "Howling Cliffs",
+      "HIVE": "The Hive",
+      "WHITE_PALACE": "White Palace",
+      "GODS_GLORY": "Godhome"
+    }
+  },
+  "prefix_maps": {
+    "scenes": [
+      ["Town", "Dirtmouth"],
+      ["Crossroads_", "Forgotten Crossroads"],
+      ["Fungus1_", "Greenpath"],
+      ["Fungus2_", "Fungal Wastes"],
+      ["Fungus3_", "Fog Canyon"],
+      ["Ruins1_", "City of Tears"],
+      ["Ruins2_", "City of Tears"],
+      ["Mines_", "Crystal Peak"],
+      ["RestingGrounds_", "Resting Grounds"],
+      ["Waterways_", "Royal Waterways"],
+      ["Abyss_", "Ancient Basin"],
+      ["Deepnest_East_", "Kingdom's Edge"],
+      ["Deepnest_", "Deepnest"],
+      ["Cliffs_", "Howling Cliffs"],
+      ["Hive_", "The Hive"],
+      ["White_Palace_", "White Palace"],
+      ["GG_", "Godhome"]
+    ]
+  }
+}

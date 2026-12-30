@@ -135,9 +135,11 @@ set(LAUNCHME_FONTS "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/launchme-icons.ttf" "$
     ${LAUNCHME_LEXEND} "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/Lexend-OFL.txt" # Lexend: Google Fonts, SIL OFL.
     "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/phosphor-LICENSE.txt" # The line icons compiled in (src/ui/phosphor_icons.cpp), MIT.
     "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/controllercons-LICENSE.txt") # The controllers (src/ui/controller_icons.cpp), SIL OFL.
+file(GLOB LAUNCHME_SAVE_RESUME_GAMES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/save_resume/games/*.json")
 add_custom_target(launchme_assets ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/studios" "${CMAKE_CURRENT_BINARY_DIR}/assets/platforms" "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts"
             "${CMAKE_CURRENT_BINARY_DIR}/assets/cases" "${CMAKE_CURRENT_BINARY_DIR}/assets/systems" "${CMAKE_CURRENT_BINARY_DIR}/assets/avatars" "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/minimal"
+            "${CMAKE_CURRENT_BINARY_DIR}/assets/save_resume"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_THEMES} "${CMAKE_CURRENT_BINARY_DIR}/assets/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_UISFX} "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/minimal/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/res/uisfx/LICENSE.txt" "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/"
@@ -147,7 +149,8 @@ add_custom_target(launchme_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_SYSTEM_LOGOS} "${CMAKE_CURRENT_SOURCE_DIR}/res/systems/README.txt" "${CMAKE_CURRENT_BINARY_DIR}/assets/systems/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_AVATARS} "${CMAKE_CURRENT_SOURCE_DIR}/res/avatars/LICENSE.txt" "${CMAKE_CURRENT_BINARY_DIR}/assets/avatars/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_FONTS} "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts/"
-    DEPENDS ${LAUNCHME_THEMES} ${LAUNCHME_UISFX} "${CMAKE_CURRENT_SOURCE_DIR}/res/uisfx/LICENSE.txt" ${LAUNCHME_STUDIO_LOGOS} ${LAUNCHME_PLATFORM_LOGOS} ${LAUNCHME_CASE_FRONTS} ${LAUNCHME_SYSTEM_LOGOS} ${LAUNCHME_AVATARS} ${LAUNCHME_FONTS} VERBATIM)
+    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/res/save_resume/games" "-DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/assets/save_resume/catalog.json" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildSaveResumeCatalog.cmake"
+    DEPENDS ${LAUNCHME_THEMES} ${LAUNCHME_UISFX} "${CMAKE_CURRENT_SOURCE_DIR}/res/uisfx/LICENSE.txt" ${LAUNCHME_STUDIO_LOGOS} ${LAUNCHME_PLATFORM_LOGOS} ${LAUNCHME_CASE_FRONTS} ${LAUNCHME_SYSTEM_LOGOS} ${LAUNCHME_AVATARS} ${LAUNCHME_FONTS} ${LAUNCHME_SAVE_RESUME_GAMES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildSaveResumeCatalog.cmake" VERBATIM)
 add_dependencies(launchme launchme_assets)
 if(APPLE)
     include(cmake/OpenBNet.cmake) # Battle.net, with a Rust of 1.92 or newer.

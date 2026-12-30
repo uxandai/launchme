@@ -1,0 +1,35 @@
+# Bundles every res/save_resume/games/*.json into a single deterministic assets/save_resume/catalog.json.
+# Pure CMake script (cmake -DSOURCE_DIR=... -DOUTPUT_FILE=... -P cmake/BuildSaveResumeCatalog.cmake)
+# so Windows, Linux and macOS builds work with zero Python or shell dependencies.
+if(NOT DEFINED SOURCE_DIR OR NOT DEFINED OUTPUT_FILE)
+    message(FATAL_ERROR "BuildSaveResumeCatalog.cmake requires SOURCE_DIR and OUTPUT_FILE")
+endif()
+
+file(GLOB _game_files "${SOURCE_DIR}/*.json")
+list(SORT _game_files)
+
+get_filename_component(_out_dir "${OUTPUT_FILE}" DIRECTORY)
+file(MAKE_DIRECTORY "${_out_dir}")
+
+set(_payload "{\"schema\":1,\"games\":[\n")
+set(_first TRUE)
+foreach(_f IN LISTS _game_files)
+    file(READ "${_f}" _content)
+    string(STRIP "${_content}" _content)
+    if(NOT _content STREQUAL "")
+        if(NOT _first)
+            string(APPEND _payload ",\n")
+        endif()
+        set(_first FALSE)
+        string(APPEND _payload "${_content}")
+    endif()
+endforeach()
+string(APPEND _payload "\n]}\n")
+
+set(_existing "")
+if(EXISTS "${OUTPUT_FILE}")
+    file(READ "${OUTPUT_FILE}" _existing)
+endif()
+if(NOT _existing STREQUAL _payload)
+    file(WRITE "${OUTPUT_FILE}" "${_payload}")
+endif()

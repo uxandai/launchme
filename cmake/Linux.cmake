@@ -136,6 +136,8 @@ set(LAUNCHME_CORE_SOURCES
     src/library/game_serials.cpp
     src/library/save_snapshots.cpp
     src/library/save_resume.cpp
+    src/library/save_resume_decoders.cpp
+    src/library/save_resume_synopsis.cpp
     src/model/launch_options_catalog.cpp
     src/model/launch_variables.cpp
     src/model/launch_autocomplete.cpp
@@ -451,6 +453,7 @@ if(APPLE)
 endif()
 add_library(launchme_core STATIC ${LAUNCHME_CORE_SOURCES})
 launchme_target_defaults(launchme_core)
+target_compile_definitions(launchme_core PRIVATE LAUNCHME_SAVE_RESUME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res/save_resume/games")
 target_include_directories(launchme_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(launchme_core PUBLIC ${LAUNCHME_CORE_LIBS})
 get_target_property(miniz_includes miniz INTERFACE_INCLUDE_DIRECTORIES)

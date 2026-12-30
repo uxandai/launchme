@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "hades_2",
+  "name": "Hades II",
+  "steam_app_ids": [1145350],
+  "aliases": ["Hades II", "Hades 2"],
+  "format": "hades2_sgb1",
+  "paths": {
+    "win": ["{saved_games}/Hades II"],
+    "linux": ["{proton}/Saved Games/Hades II"],
+    "mac": ["{home}/Library/Application Support/Supergiant Games/Hades II"]
+  },
+  "glob": "Profile*.sav",
+  "exclude": ["*temp*", "*backup*"],
+  "max_depth": 1,
+  "title": [
+    { "path": "area", "map": "areas", "fallback_humanize": false },
+    { "path": "location", "map": "areas", "fallback_humanize": true }
+  ],
+  "detail": [
+    { "path": "weapon", "map": "weapons", "fallback_humanize": true }
+  ],
+  "stats": [
+    { "path": "run", "min": 1, "i18n_prefix": "Noc", "sep": " " },
+    { "path": "state", "map": "states" }
+  ],
+  "facts": [
+    { "label": "Area", "path": "area", "map": "areas", "fallback_humanize": true },
+    { "label": "Run number", "path": "run", "min": 1 },
+    { "label": "Equipped Nocturnal Arm", "path": "weapon", "map": "weapons", "fallback_humanize": true },
+    { "label": "Run state", "path": "state" }
+  ],
+  "maps": {
+    "areas": {
+      "Hub_Main": "The Crossroads",
+      "Location_Home": "The Crossroads",
+      "F_Opening01": "Erebus",
+      "G_Intro": "Oceanus",
+      "H_Intro": "Fields of Mourning",
+      "I_Intro": "Tartarus",
+      "N_Opening01": "City of Ephyra",
+      "O_Intro": "Rift of Thessaly",
+      "P_Intro": "Mount Olympus"
+    },
+    "weapons": {
+      "WeaponStaffSwing": "Witch's Staff",
+      "WeaponDagger": "Sister Blades",
+      "WeaponTorch": "Umbral Flames",
+      "WeaponAxe": "Moonstone Axe",
+      "WeaponLob": "Argent Skull",
+      "WeaponSuit": "Black Coat"
+    },
+    "states": {
+      "Alive": "Active run"
+    }
+  }
+}

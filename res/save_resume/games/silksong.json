@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "silksong",
+  "name": "Hollow Knight: Silksong",
+  "steam_app_ids": [1030300],
+  "aliases": ["Hollow Knight: Silksong", "Silksong"],
+  "format": "team_cherry",
+  "paths": {
+    "win": ["{local_low}/Team Cherry/Hollow Knight Silksong"],
+    "linux": [
+      "{home}/.config/unity3d/Team Cherry/Hollow Knight Silksong",
+      "{proton}/AppData/LocalLow/Team Cherry/Hollow Knight Silksong"
+    ],
+    "mac": ["{home}/Library/Application Support/unity.Team Cherry.Hollow Knight Silksong"]
+  },
+  "globs": ["user?.dat", "user?_*.dat"],
+  "exclude": ["shared*.dat", "*backup*"],
+  "max_depth": 2,
+  "title": [
+    { "path": "playerData.currentArea", "when_not_eq": ["playerData.currentArea", "NONE"], "map": "areas", "fallback_humanize": true },
+    { "path": "playerData.respawnScene", "prefix_map": "scenes", "fallback_humanize": true },
+    { "expr": "last_where:playerData.QuestCompletionData.savedData|Data.IsAccepted=true&Data.IsCompleted=false|Name", "humanize": true }
+  ],
+  "detail": [
+    {
+      "join": " · ",
+      "parts": [
+        { "expr": "last_where:playerData.QuestCompletionData.savedData|Data.IsAccepted=true&Data.IsCompleted=false|Name", "humanize": true },
+        { "when_true": "playerData.act3MapUpdated", "literal": "Akt III", "i18n_value": true }
+      ]
+    }
+  ],
+  "stats": [
+    { "path": "playerData.completionPercentage", "min": 1, "format": "percent" },
+    { "path": "playerData.geo", "min": 1, "format": "grouped", "suffix": " Rosaries" },
+    { "path": "playerData.ShellShards", "min": 1, "format": "grouped", "suffix": " Shards" },
+    { "path": "playerData.maxHealthBase", "min": 1, "i18n_prefix": "Maski", "sep": ": " },
+    { "path": "playerData.silkMax", "min": 1, "i18n_prefix": "Jedwab", "sep": ": " },
+    { "path": "playerData.nailUpgrades", "min": 1, "i18n_prefix": "Igła", "sep": " +" },
+    { "path": "playerData.playTime", "min": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Active quests", "expr": "list_where:playerData.QuestCompletionData.savedData|Data.IsAccepted=true&Data.IsCompleted=false|Name", "humanize": true, "limit": 5 },
+    { "label": "Completed quests", "expr": "list_where:playerData.QuestCompletionData.savedData|Data.IsCompleted=true|Name", "humanize": true, "limit": 5 },
+    { "label": "Act", "when_true": "playerData.act3MapUpdated", "literal": "Act III" }
+  ],
+  "maps": {
+    "areas": {
+      "WILDS": "Far Fields",
+      "BONETOWN": "The Marrow",
+      "BONE_FOREST": "The Marrow",
+      "MARROW": "The Marrow",
+      "MOSS_GROTTO": "Moss Grotto",
+      "MOSS": "Moss Grotto",
+      "DEEP_DOCKS": "Deep Docks",
+      "DOCKS": "Deep Docks",
+      "GREYMOOR": "Greymoor",
+      "BELLHART": "Bellhart",
+      "SHELLWOOD": "Shellwood",
+      "CITADEL": "The Citadel",
+      "CHORAL_CHAMBERS": "Choral Chambers",
+      "BLASTED_STEPS": "Blasted Steps",
+      "SINNER_ROAD": "Sinner's Road",
+      "SINNERS_ROAD": "Sinner's Road",
+      "BILEWATER": "Bilewater",
+      "UNDERWORKS": "Underworks",
+      "COGWORK_CORE": "Cogwork Core",
+      "WHISPERING_VAULTS": "Whispering Vaults",
+      "MOUNT_FAY": "Mount Fay",
+      "CRADLE": "The Cradle"
+    }
+  },
+  "prefix_maps": {
+    "scenes": [
+      ["Bellshrine_", "Bellshrine"],
+      ["Bone_", "The Marrow"],
+      ["Tut_", "Moss Grotto"]
+    ]
+  }
+}

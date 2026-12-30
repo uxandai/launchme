@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "alabaster_dawn",
+  "name": "Alabaster Dawn",
+  "steam_app_ids": [3110760],
+  "aliases": ["Alabaster Dawn"],
+  "format": "json",
+  "paths": {
+    "win": ["{local}/Alabaster Dawn/Saves"],
+    "linux": ["{proton}/AppData/Local/Alabaster Dawn/Saves"]
+  },
+  "glob": "Save_ID_*.save",
+  "exclude": ["System.save", "*backup*"],
+  "max_depth": 2,
+  "title": [
+    { "path": "meta.world.map", "humanize": true },
+    { "path": "meta.world.area", "humanize": true }
+  ],
+  "detail": [
+    { "path": "meta.plot.chapter", "min": 1, "i18n_prefix": "Rozdział", "sep": " " }
+  ],
+  "stats": [
+    { "path": "meta.player.level", "min": 1, "i18n_prefix": "Poz.", "sep": " " },
+    { "path": "meta.track.playtime", "min": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Current map", "path": "meta.world.map", "humanize": true },
+    { "label": "Chapter", "path": "meta.plot.chapter" },
+    { "label": "Level", "path": "meta.player.level" }
+  ]
+}

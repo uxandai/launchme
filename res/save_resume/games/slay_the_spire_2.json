@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "slay_the_spire_2",
+  "name": "Slay the Spire 2",
+  "steam_app_ids": [2868840],
+  "aliases": ["Slay the Spire 2", "Slay the Spire II"],
+  "format": "json",
+  "paths": {
+    "win": ["{roaming}/SlayTheSpire2"],
+    "linux": [
+      "{home}/.local/share/SlayTheSpire2",
+      "{proton}/AppData/Roaming/SlayTheSpire2"
+    ]
+  },
+  "glob": "progress.save",
+  "exclude": ["settings.save", "prefs.save", "profile.save"],
+  "max_depth": 4,
+  "title": [
+    { "path": "character_stats[0].id", "strip_prefix": "CHARACTER.", "map": "characters", "fallback_humanize": true },
+    { "literal": "The Spire" }
+  ],
+  "detail": [
+    { "path": "character_stats[0].max_ascension", "min": 1, "i18n_prefix": "Ascension", "sep": " " }
+  ],
+  "stats": [
+    { "path": "character_stats[0].total_wins", "min": 0, "i18n_prefix": "Wygrane", "sep": ": " },
+    { "path": "character_stats[0].total_losses", "min": 0, "i18n_prefix": "Porażki", "sep": ": " },
+    { "expr": "count:discovered_cards", "min": 1, "i18n_prefix": "Karty", "sep": ": " },
+    { "path": "character_stats[0].playtime", "min": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Last character", "path": "character_stats[0].id", "strip_prefix": "CHARACTER.", "humanize": true },
+    { "label": "Discovered cards", "expr": "count:discovered_cards" },
+    { "label": "Wins", "path": "character_stats[0].total_wins" }
+  ],
+  "maps": {
+    "characters": {
+      "IRONCLAD": "The Ironclad",
+      "SILENT": "The Silent",
+      "REGENT": "The Regent",
+      "NECROBINDER": "The Necrobinder",
+      "DEFECT": "The Defect"
+    }
+  }
+}

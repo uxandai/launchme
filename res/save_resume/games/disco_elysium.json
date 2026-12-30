@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "disco_elysium",
+  "name": "Disco Elysium",
+  "steam_app_ids": [632470],
+  "aliases": ["Disco Elysium", "Disco Elysium - The Final Cut", "Disco Elysium: The Final Cut"],
+  "format": "zip_json",
+  "paths": {
+    "win": ["{local_low}/ZAUM Studio/Disco Elysium/SaveGames"],
+    "linux": [
+      "{proton}/AppData/LocalLow/ZAUM Studio/Disco Elysium/SaveGames",
+      "{home}/.config/unity3d/ZAUM Studio/Disco Elysium/SaveGames"
+    ],
+    "mac": ["{home}/Library/Application Support/com.zaumstudio.discoelysium/SaveGames"]
+  },
+  "glob": "*.ntwtf.zip",
+  "exclude": ["*settings*"],
+  "max_depth": 1,
+  "zip_entries": {
+    "first": "*.1st.ntwtf.json",
+    "second": "*.2nd.ntwtf.json"
+  },
+  "title": [
+    { "path": "first.areaId", "map": "areas", "fallback_humanize": false },
+    { "path": "@filename_csv:1" },
+    { "path": "first.areaId", "humanize": true }
+  ],
+  "detail": [
+    { "expr": "tasks_active_first:second.aquiredJournalTasks.TaskAquisitions|second.aquiredJournalTasks.TaskResolutions", "strip_prefix": "TASK.", "humanize": true },
+    { "expr": "clock_day_min:second.sunshineClockTimeHolder.time.dayCounter|second.sunshineClockTimeHolder.time.dayMinutes" }
+  ],
+  "stats": [
+    { "expr": "clock_day_min:second.sunshineClockTimeHolder.time.dayCounter|second.sunshineClockTimeHolder.time.dayMinutes" },
+    { "path": "second.playerCharacter.Level", "min": 1, "i18n_prefix": "Poz.", "sep": " " },
+    { "path": "second.playerCharacter.Money", "min": 1, "scale": 0.01, "decimals": 2, "suffix": " réal" },
+    { "path": "first.partyState.isKimInParty", "when_true_value": "Kim w drużynie", "i18n_value": true }
+  ],
+  "facts": [
+    { "label": "Active tasks", "expr": "tasks_active_list:second.aquiredJournalTasks.TaskAquisitions|second.aquiredJournalTasks.TaskResolutions", "strip_prefix": "TASK.", "humanize": true, "limit": 5 },
+    { "label": "Completed tasks", "expr": "tasks_done_list:second.aquiredJournalTasks.TaskAquisitions|second.aquiredJournalTasks.TaskResolutions", "strip_prefix": "TASK.", "humanize": true, "limit": 5 },
+    { "label": "Companion", "path": "first.partyState.isKimInParty", "when_true_value": "Lieutenant Kim Kitsuragi is in the party" },
+    { "label": "Time", "expr": "clock_day_min:second.sunshineClockTimeHolder.time.dayCounter|second.sunshineClockTimeHolder.time.dayMinutes" }
+  ],
+  "maps": {
+    "areas": {
+      "Whirling-int-f1": "Whirling-in-Rags",
+      "Whirling-int-f2": "Whirling-in-Rags (2F)",
+      "Whirling-int-f3": "Whirling-in-Rags (3F)",
+      "Martinaise-ext": "Martinaise",
+      "Martinaise-ext-pier": "Martinaise Pier",
+      "Church-int": "Dolorian Church of Humanity",
+      "Bookstore-int": "Crime, Romance, and Biographies",
+      "Pawnshop-int": "Roy's Pawnshop",
+      "Frittte-int": "Frittte",
+      "Harbour-ext": "Martinaise Harbour",
+      "FishingVillage-ext": "Fishing Village",
+      "Seafort-ext": "Sea Fortress"
+    }
+  }
+}

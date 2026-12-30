@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "dungeonbound",
+  "name": "Dungeonbound",
+  "steam_app_ids": [5200620],
+  "aliases": ["Dungeonbound"],
+  "format": "gzip_json",
+  "paths": {
+    "win": ["{steam_remote}"],
+    "linux": ["{steam_remote}"]
+  },
+  "glob": "save.json.gz",
+  "max_depth": 1,
+  "title": [
+    { "path": "campaign_character_id", "humanize": true }
+  ],
+  "stats": [
+    { "expr": "sum_obj:character_currency", "min": 1, "format": "grouped", "i18n_suffix": "złota" },
+    { "expr": "max_obj:character_deepest_floor", "min": 1, "i18n_prefix": "Piętro", "sep": " " }
+  ],
+  "facts": [
+    { "label": "Active hero class", "path": "campaign_character_id", "humanize": true },
+    { "label": "Total currency", "expr": "sum_obj:character_currency", "min": 1 }
+  ]
+}
