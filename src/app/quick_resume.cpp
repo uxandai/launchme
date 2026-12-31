@@ -168,6 +168,8 @@ context_menu::Rows Launcher::gameMenuRows() const {
         rows.shortcuts = shortcutAvailable(game, ShortcutPlace::desktop) || shortcutAvailable(game, ShortcutPlace::menu) ||
                          shortcutAvailable(game, ShortcutPlace::steam);
         rows.metadata = isGame(game) && game.kind != GameKind::catalog && !gameKey(game).empty(); // Not a store's offer.
+        rows.sunshine = settings_.sunshine_enabled && rows.metadata && game.installed && !appEntry(game);
+        rows.sunshine_added = rows.sunshine && settings_.sunshine_games.contains(gameKey(game));
         rows.saves = rows.metadata;
         rows.manual = menu_manual_;
         rows.merge = versions::linkable(game) && game.visibility == GameVisibility::public_game;
@@ -207,6 +209,8 @@ context_menu::Rows Launcher::gameMenuRows() const {
         rows.shortcuts = shortcutAvailable(game, ShortcutPlace::desktop) || shortcutAvailable(game, ShortcutPlace::menu) ||
                          shortcutAvailable(game, ShortcutPlace::steam);
         rows.metadata = !gameKey(game).empty();
+        rows.sunshine = settings_.sunshine_enabled && rows.metadata && game.installed;
+        rows.sunshine_added = rows.sunshine && settings_.sunshine_games.contains(gameKey(game));
         rows.saves = rows.metadata;
         rows.manual = menu_manual_;
         rows.collections = rows.metadata;

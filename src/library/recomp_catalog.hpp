@@ -51,6 +51,7 @@ struct App {
     std::wstring game;   // The game it runs: "Sonic Unleashed".
     std::wstring author;
     std::string origin;  // "x360", "n64"…
+    std::string title_id, achievements_folder; // Xbox 360 title ID (8 hex) and where ReXGlue writes unlocks.
     std::string repo, host; // "owner/name"; host empty: GitHub.
     std::string version, size;
     std::string updated, added; // ISO dates (…T…), comparable as text.

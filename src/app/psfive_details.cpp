@@ -96,6 +96,24 @@ std::vector<psfive_details::Card> Launcher::psfiveCards() {
 
 // Unlocked and total: Steam's or the game index's, else a DRM-free game's local list or an
 // achievements plugin's (requested with the hub, as on Szczegóły).
+int Launcher::achievementPercent(const Game& game) const {
+    const auto percent = [](uint32_t done, uint32_t total) {
+        return total ? static_cast<int>(100ULL * std::min(done, total) / total) : -1;
+    };
+    if (const auto* details = preview_.find(game); details && details->achievements_total)
+        return percent(details->achievements_unlocked, details->achievements_total);
+    if (const auto* local = localAchievements(game); local && local->list.total)
+        return percent(local->list.unlocked, local->list.total);
+    if (const auto* plugin = pluginAchievements(game); plugin && plugin->list.total)
+        return percent(plugin->list.unlocked, plugin->list.total);
+    if (!game_index_) return -1;
+    const auto key = gameKey(game);
+    return game_index_->read([&](const game_index::Index& index) {
+        const auto* record = index.get(key);
+        return record ? percent(record->achievements_unlocked, record->achievements_total) : -1;
+    });
+}
+
 std::pair<uint32_t, uint32_t> Launcher::psfiveAchievements() {
     if (selected_ >= cards_.size() || !isGame(cards_[selected_].game)) return {0, 0};
     const auto& game = cards_[selected_].game;

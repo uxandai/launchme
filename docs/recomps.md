@@ -29,6 +29,18 @@ launchme includes no game data. You need your own copy of the game.
 - Uninstalling deletes the port's folder after copying the saves its setup description declares. Your disc image
   is not touched unless you put it inside that folder.
 
+## Achievements
+
+launchme supports **Recomp Achievements** locally (Recomp Achievements License v1.1, section 3):
+
+- **Xbox 360 / ReXGlue ports**: reads the game's achievement list directly from your own copy's `default.xex`
+  (`XDBF`/`XACH`/`XSTR`, uncompressed, basic or LZX) and watches ReXGlue's `achievements/<TITLE_ID>.toml`.
+- **`RL_SESSION` channel (SPEC v1)**: exposes a local named pipe (Windows) or Unix socket (Linux/macOS) when
+  starting a port, handles `hello`, `native_list`, `native`, `event` and `unlock`, sends `quiet` and memory rule
+  lists (`list`), and saves unlocks in `recomps/achievements-store.json`.
+- **Lists**: reads optional `"achievements"` sections from `recomplauncher.json` and local SPEC v1 JSON files placed
+  in `<config>/recomps/lists/<id>.json`.
+
 ## Code
 
 | Part | Files |
@@ -37,7 +49,8 @@ launchme includes no game data. You need your own copy of the game.
 | Disc and cartridge recognition | `src/library/recomp_media.*` |
 | Setup descriptions, file checks | `src/library/recomp_manifest.*` |
 | Download, unpack, update, uninstall | `src/library/recomp_install.*` |
+| Xbox 360 `default.xex` & Recomp Achievements | `src/library/xex_achievements.*`, `src/library/recomp_achievements.*`, `src/platform/recomp_channel*`, `src/app/recomp_achievements.cpp` |
 | Tab, screen and queue | `src/app/recomps.cpp`, `src/app/recomps_state.hpp` |
 | Geometry and drawing | `src/ui/recomps_view.hpp`, `src/ui/recomps_renderer.cpp` |
 
-Tests: `recomps_tests` (offline).
+Tests: `recomps_tests`, `recomp_achievements_tests` (offline).

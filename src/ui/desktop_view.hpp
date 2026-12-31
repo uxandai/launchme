@@ -139,11 +139,13 @@ enum class Action {
     compat_options, // Linux: the game's Proton / Wine options (Launcher::openGameCompatSettings).
     shortcuts,      // Skróty ▸: the game's shortcuts outside Launchme (Launcher::setGameShortcut).
     shortcut_toggle, // One of them (value: ShortcutPlace), checked when it exists.
+    sunshine_toggle, // Dodatki i narzędzia: add/remove this game on the Sunshine / Apollo host.
     saves,          // Zapisy ▸: Ludusavi's backup and restore of the game's saves.
     save_backup, save_restore, save_ludusavi, save_center, // save_center: the game's page in Ustawienia → Zapisy.
     manual,         // Instrukcja: the game's manual (Launcher::openGameManual).
     group,          // The game menu's groups (submenus; value: 0 Dane i grafika, 1 Opcje gry, 2 Więcej).
     tool,           // A title bar tool from the "…" menu (value: Tool).
+    table_column,
     view_mode,      // The grid's cells (value: 0 posters, 1 squares, 2 landscape, 3 list).
     start_step,     // "Jak zacząć": one of its steps (value: the step).
     start_hide,     // "Jak zacząć": hide the card.
@@ -439,7 +441,33 @@ struct FilterChip {
 };
 
 enum class PadTip { none, dualsense, steam };
+struct Table {
+    enum Field { title, stars, progress, collections, time, last, platform, installed, count };
+    static constexpr int default_width[count] = {295, 148, 166, 218, 125, 152, 145, 148};
+    std::array<int, count> order{0,1,2,3,4,5,6,7};
+    std::array<int, count> widths{295,148,166,218,125,152,145,148}; // Negative: hidden.
+    int sort = -1;
+    bool descending = false;
+    float scroll = 0;
+    struct Row {
+        std::wstring groups, played, hours, store;
+        int rating = 0, percent = -1;
+        uint32_t minutes = 0;
+    };
+    float pinned(float width) const { return std::min(float(widths[0]), std::max(120.f, width * .50f)); }
+    float total() const {
+        float result = 0;
+        for (int i = 1; i < count; ++i) result += std::max(widths[i], 0);
+        return result;
+    }
+    float limit(float width) const { return std::max(0.f, total() + pinned(width) - width); }
+    float offset(float width) const { return std::clamp(scroll, 0.f, limit(width)); }
+    static const wchar_t* label(int column);
+};
+
 struct View {
+    const Table* table = nullptr;
+    const std::vector<Table::Row>* records = nullptr;
     PadTip pad_tip = PadTip::none;
     bool web_page = false; // Discord's page stands over the library (a window of its own): only its ground is drawn.
     const std::vector<Entry>* entries = nullptr;
@@ -576,6 +604,7 @@ struct Layout {
     static constexpr int pane_stream_focus = 11;   // desktop_pane_focus_ of the Moonlight segment.
     float cell_aspect = 1.5f; // A cell's height over its width: 1.5 posters, 1 squares, 430/920 landscape (the capsules' own).
     bool pane_open = true; // No game selected (or its ✕ pressed): no pane, the grid takes its room.
+    bool table = false;
     bool list = false;     // Widok → Lista: one game per row (a small cover, its name and columns).
     int continue_count = 0; // Kontynuuj grę: the first cards drawn as wide tiles above the grid (0: none), scrolling with it.
     float pane_t = 1;      // The pane sliding in (0 … 1) over the grid, which takes its final width at once.
@@ -666,8 +695,9 @@ struct Layout {
     // The poster grid: columns around `poster` wide (down to 88% of it), stretched to the row; a
     // strict minimum left narrow windows with a few oversized posters. The list: one row per game.
     static constexpr float list_row = 56, list_gap = 2;
-    float gridTop() const { return title_h + headerHeight() + (pad_tip == PadTip::none ? 0.f : 54.f); }
-    Rect padTip() const { return {gridLeft(), gridTop() - 52, gridRight(), gridTop() - 6}; }
+    float tableTop() const { return title_h + headerHeight() + (pad_tip == PadTip::none ? 0.f : 54.f); }
+    float gridTop() const { return tableTop() + (table ? 46.f : 0.f); }
+    Rect padTip() const { return {gridLeft(), tableTop() - 52, gridRight(), tableTop() - 6}; }
     Rect padDismiss() const { auto r = padTip(); r.left = r.right - 42; return r; }
     float gridLeft() const { return main().left + grid_pad; }
     float gridRight() const { return main().right - grid_pad; }
@@ -677,9 +707,9 @@ struct Layout {
         return std::max(1, static_cast<int>(std::floor((w + gap_x) / (poster_width * 0.88f + gap_x))));
     }
     float cellWidth() const { const int c = columns(); return (gridRight() - gridLeft() - gap_x * (c - 1)) / c; }
-    float posterHeight() const { return list ? list_row : std::round(cellWidth() * cell_aspect); }
+    float posterHeight() const { return table ? 40.f : list ? list_row : std::round(cellWidth() * cell_aspect); }
     float captionHeight() const { return list ? 0.0f : caption_h; }
-    float gapY() const { return list ? list_gap : gap_y; }
+    float gapY() const { return table ? 1.f : list ? list_gap : gap_y; }
     float rowStep() const { return posterHeight() + captionHeight() + gapY(); }
     // Kontynuuj grę: its label, then up to three wide tiles above the first row (in the grid's scroll).
     static constexpr float continue_label = 34, continue_gap = 30;

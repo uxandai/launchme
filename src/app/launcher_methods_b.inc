@@ -265,6 +265,19 @@ private:
     void pollGogInstall();
     // Kolejka instalacji (src/app/install_queue.cpp): GOG, Epic, Amazon and Xbox games waiting for the one
     // installer slot, started in turn with the dialog's default folders.
+    std::unordered_set<std::string> queued_updates_;
+    bool starting_update_ = false, updates_restarting_ = false;
+    std::vector<Game> pendingGameUpdates() const;
+    void appendUpdates(std::vector<Game>& games, std::vector<downloads_ui::Row>& rows) const;
+    void showUpdates(bool enabled, size_t steam = 0);
+    void updateAction(size_t index, downloads_ui::Act act);
+    void openSteamUpdates(bool restart);
+    std::function<bool()> restart_for_updates_ = [] {
+        const auto exe = steamExecutable(findSteamRoot());
+        if (exe.empty()) return false;
+        if (steam_accounts::runningSteamProcess() && !steam_accounts::shutdownSteam(exe, std::chrono::seconds(45))) return false;
+        return steam_accounts::startSteam(exe);
+    };
     std::deque<Game> install_queue_;
     std::optional<std::string> queue_starting_; // The queued game the slot was just prepared for.
     bool storeInstallBusy() const;

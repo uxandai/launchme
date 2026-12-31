@@ -197,7 +197,58 @@ fs::path fetchedList(Format format, const fs::path& lists) {
 }
 bool noneOf(const std::vector<fs::path>& archives) { return std::none_of(archives.begin(), archives.end(), [](const auto& file) { return file_io::isFile(file); }); }
 
+// PCSX2's GLCE v34 index covers compressed discs too. Reject stale entries and unknown layouts.
+std::string cachedDisc(const fs::path& base, const fs::path& rom, std::wstring& serial) {
+    std::error_code ec;
+    const auto size = fs::file_size(rom, ec);
+    if (ec || !size) return {};
+    const auto stamp = fs::last_write_time(rom, ec);
+    if (ec) return {};
+#ifdef _WIN32
+    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::clock_cast<std::chrono::system_clock>(stamp).time_since_epoch()).count();
+#else
+    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
+        decltype(stamp)::clock::to_sys(stamp).time_since_epoch()).count();
+#endif
+    const auto data = file_io::readText(base / "cache" / "gamelist.cache", list_limit);
+    if (data.size() < 8 || data.compare(0, 4, "GLCE") != 0) return {};
+    auto u32 = [&](size_t at) {
+        uint32_t n;
+        std::memcpy(&n, data.data() + at, 4);
+        return n;
+    };
+    if (u32(4) != 34) return {};
+    auto path = rom.lexically_normal();
+    const auto name = utf8Lenient(path.make_preferred().wstring());
+    if (name.empty()) return {};
+    for (auto pos = data.find(name, 12); pos != data.npos; pos = data.find(name, pos + 1)) {
+        if (u32(pos - 4) != name.size()) continue;
+        size_t at = pos + name.size();
+        if (data.size() - at < 18 || u32(at) != 10) continue;
+        const auto id = data.substr(at + 4, 10);
+        at += 14;
+        const auto title = u32(at);
+        at += 4;
+        if (title > data.size() - at || data.size() - at - title < 30) continue;
+        at += title + 10;
+        uint64_t bytes, modified;
+        std::memcpy(&bytes, data.data() + at, 8);
+        std::memcpy(&modified, data.data() + at + 8, 8);
+        if (bytes != size || modified != static_cast<uint64_t>(seconds)) continue;
+        const auto found = game_serials::serialHead(wideLenient(id));
+        if (found.empty() || dashed(found) != id || (!serial.empty() && found != serial)) continue;
+        serial = found;
+        const auto crc = u32(at + 16);
+        return crc ? upperHex(crc) : std::string{};
+    }
+    return {};
+}
+
 void readPcsx2(Profile& profile, const fs::path& base, const emulator_saves::GameQuery& game, const fs::path& own) {
+    auto crc = discCrc(game.rom);
+    if (crc.empty()) crc = cachedDisc(base, game.rom, profile.serial);
+    if (profile.serial.empty()) return;
     const auto settings = file_io::readText(base / "inis" / "PCSX2.ini", limit);
     const auto serial = dashed(profile.serial);
     profile.folder = configured(base, settings, "Patches", "patches");
@@ -210,7 +261,6 @@ void readPcsx2(Profile& profile, const fs::path& base, const emulator_saves::Gam
         const auto from = serial.size() + 1;
         return name.size() >= from + 8 && number(name.substr(from, 8), 16) ? upper(name.substr(from, 8)) : std::string{};
     };
-    auto crc = discCrc(game.rom);
     if (crc.empty()) {
         std::set<std::string> known;
         for (const auto& file : filesOf(games))

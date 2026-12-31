@@ -141,6 +141,7 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
     const int card = L.hitCard(cards_.size(), desktop_scroll_, x, y);
     if (card >= 0) {
         const auto poster = L.poster(static_cast<size_t>(card), desktop_scroll_);
+        if (L.table) return {Target::card, card};
         // Kontynuuj grę's tiles: Graj in the corner (it grows in under the pointer).
         if (L.continueCard(static_cast<size_t>(card)) && Layout::playButton(poster).contains(x, y)) return {Target::card_play, card};
         const float hover = static_cast<size_t>(card) < desktop_card_hover_.size() ? desktop_card_hover_[static_cast<size_t>(card)] : 0.0f;
@@ -173,6 +174,7 @@ void Launcher::desktopClick(float mouse_x, float mouse_y, bool double_click) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         if (own || hit.target != Target::card) return; // Its own shortcut toggles; a card may still be picked.
     }
+    if (settings_.desktop_view == 4 && desktopTableClick(x, y, false, double_click)) return;
     if (hit.target == Target::companion_bubble && !renderer_.companionLinkAt(x, y).empty()) {
         desktop_pressed_ = {};
         if (!double_click) companionLinkClick(x, y);
@@ -266,6 +268,7 @@ void Launcher::desktopClick(float mouse_x, float mouse_y, bool double_click) {
 }
 
 void Launcher::desktopPointerUp(float mouse_x, float mouse_y) {
+    if (table_drag_ >= 0) { table_drag_ = -1; desktopSaveTable(false); if (GetCapture() == hwnd_) ReleaseCapture(); return; }
     if (!desktop_mode_) return;
     musicUp();
     musicDesktopBarUp();
@@ -298,6 +301,7 @@ void Launcher::desktopPointerUp(float mouse_x, float mouse_y) {
 }
 
 void Launcher::desktopMouseMove(float mouse_x, float mouse_y) {
+    if (table_drag_ >= 0 && desktopTableDrag(mouse_x / desktopScale())) return;
     if (desktop_meta_.open && desktopActive()) { desktopMetaPointer(mouse_x, mouse_y, false); return; }
     if (desktop_quick_.open && desktopActive()) { desktopQuickPointer(mouse_x, mouse_y, false); return; }
     const float scale = desktopScale(), x = mouse_x / scale, y = mouse_y / scale;
@@ -383,6 +387,7 @@ void Launcher::desktopContextClick(float mouse_x, float mouse_y) {
     desktop_keyboard_ = false;
     if (desktop_menu_) desktopCloseMenu();
     desktop_downloads_open_ = false;
+    if (settings_.desktop_view == 4 && desktopTableClick(x, y, true)) return;
     const auto hit = desktopHit(x, y);
     switch (hit.target) {
     case Target::card: case Target::card_play: case Target::card_check: {
@@ -452,6 +457,9 @@ bool Launcher::desktopWheel(float mouse_x, float mouse_y, int delta, bool contro
     if (desktop_downloads_open_) { desktop_downloads_open_ = false; InvalidateRect(hwnd_, nullptr, FALSE); }
     const float notches = static_cast<float>(delta) / WHEEL_DELTA;
     const auto L = desktopLayout();
+    if (L.table && x >= L.gridLeft() && y >= L.tableTop() && (keyDown(VK_SHIFT) || y < L.gridTop())) {
+        desktopTableScroll(-notches * 96); return true;
+    }
     if (control) { desktopSetPoster(static_cast<float>(settings_.desktop_poster) + notches * 12); return true; }
     if (y < title_h) return true;
     if (x < L.sidebarRight()) {

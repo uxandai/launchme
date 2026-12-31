@@ -785,6 +785,11 @@
     // Library screen: a typed character opens its search field (so A/D do not navigate there
     // and Space does not pick a game).
     bool libraryScreen() const { return screen_ == ScreenMode::library; }
+    bool libraryCanSearch() const {
+        return screen_ == ScreenMode::library && !libraryTyping() && !library_controls_.open() && topModal() == Modal::none &&
+               !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_ && !pending_launch_ && !power_menu_ && !exit_prompt_;
+    }
+    void openLibrarySearch();
     bool libraryTypeAhead() const;
     bool editingSecret() const;
     bool editingArtworkSearch() const { return artworkOpen() && artwork_state_.search_focus; }

@@ -78,7 +78,12 @@ struct AppSettings {
     // only, the section shown, its selected game (library_view::selectionKey) and collapsed groups.
     int desktop_poster = 156;
     int stage_dim = 0; // Scena (every library in that view): the game's background darkened by this percent (0-80, steps of 10).
-    int desktop_view = 0; // The grid's cells: 0 posters (2:3), 1 squares (covers), 2 landscape (capsules), 3 a list.
+    bool shelves_achievements = false, xmb_achievements = false;
+    std::array<int, 4> flix_fields{}; // None, playtime, last played, year, platform, rating, achievements.
+    int flix_summary = 0; // None, description, save progress with description fallback.
+    std::string desktop_columns; // Ordered column IDs, widths, visibility and sort.
+    std::map<std::string, int> desktop_stars;
+    int desktop_view = 0; // The grid's cells: 0 posters (2:3), 1 squares (covers), 2 landscape (capsules), 3 a list, 4 a table.
     // The desktop window's panes: the right one's width (dragged by its edge; 0 a quarter of the
     // window) and the left one narrow, its icons only (the toggle by the logo).
     int desktop_pane = 0;
@@ -376,7 +381,7 @@ struct AppSettings {
     AchievementSound achievement_sound = AchievementSound::set;
     enum class AchievementPlace { bottom_right, bottom, bottom_left, top_right, top, top_left };
     AchievementPlace achievement_place = AchievementPlace::bottom_right;
-    bool achievement_local = true, achievement_gog = true, achievement_epic = true, achievement_aurelia = true;
+    bool achievement_local = true, achievement_recomp = true, achievement_gog = true, achievement_epic = true, achievement_aurelia = true;
     bool steam_achievement_toasts = false, achievement_xbox = false, achievement_retro = false, achievement_trophies = false;
     bool notifications_dnd = false; // Do Not Disturb during gameplay: archive toasts/achievements quietly.
     // The window's ✕, Alt+F4 and the taskbar hide the launcher in the notification area, whose icon
@@ -396,6 +401,10 @@ struct AppSettings {
     // Installing a Steam game: Launchme's dialog picks the library (with its free space) instead of
     // Steam's install window.
     bool steam_install_dialog = true;
+    // Also show uninstalled Steam games listed in collections when SteamOwnedGames does not report them as licensed.
+    bool steam_collection_fallback = false;
+    // Background low-priority Steam ownership refresh on window focus and every 60 s while Steam runs (settings.ini only).
+    bool steam_owned_live_refresh = true;
     // A GOG game started here gets comet (an open GOG Galaxy service) with the linked account:
     // achievements, stats and leaderboards without Galaxy (src/store/gog_comet.hpp).
     bool gog_comet = true;

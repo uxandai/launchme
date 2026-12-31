@@ -51,6 +51,8 @@ const wchar_t* themeHelp(Id id, int current) {
     case Id::shelves_lift: return trKey(L"O ile wyżej na ekranie stoi rząd kafli.");
     case Id::show_categories: return trKey(L"Stała lista po lewej stronie zamiast wysuwanej szuflady.");
     case Id::shelves_category_all: case Id::flix_category_all: return trKey(L"Pierwszy w rzędzie; otwiera bibliotekę kategorii.");
+    case Id::flix_summary: return trKey(L"Gdy brakuje danych zapisu, pokaż opis gry.");
+    case Id::xmb_achievements: return trKey(L"Gdy nie znamy postępu osiągnięć, pozostaje platforma.");
     case Id::shelves_hero_facts: return trKey(L"Czas gry, data wydania i platforma pod logo zaznaczonej gry.");
     case Id::xmb_posters: return trKey(L"Zamiast kwadratowych okładek.");
     case Id::xmb_landscape: return trKey(L"Zamiast kwadratowych okładek lub plakatów.");
@@ -299,6 +301,7 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
                     toggle(Id::mist_compact, L"Mniejsze odstępy", s.mist_compact);
                 }
                 toggle(Id::shelves_hero_facts, L"Informacje pod logo", s.shelves_hero_facts);
+                if (s.shelves_hero_facts) toggle(Id::shelves_achievements, L"Procent osiągnięć", s.shelves_achievements);
                 toggle(Id::mist_summary, L"Opis gry pod logo", s.mist_summary);
                 toggle(Id::mist_text, L"Tekst zamiast logo", s.mist_text);
                 toggle(Id::shelves_category_all, L"Kafel „Wszystkie” w rzędach", s.shelves_category_all);
@@ -306,11 +309,19 @@ std::vector<theme_ui::Option> Launcher::themeOptions(theme_ui::Tab tab, bool adv
                 toggle(Id::xmb_recent_icon, L"„Ostatnio grane” jako ikona", s.xmb_recent_icon);
                 toggle(Id::xmb_favorites_icon, L"„Ulubione” jako ikona gwiazdki", s.xmb_favorites_icon);
                 toggle(Id::xmb_title_glow, L"Pulsująca poświata tytułu", s.xmb_title_glow);
-                toggle(Id::xmb_platform_badge, L"Platforma jako logo", s.xmb_platform_badge);
+                const wchar_t* labels[] = {trKey(L"Nazwa platformy"), trKey(L"Logo platformy"), trKey(L"Pasek osiągnięć")};
+                cards(Id::xmb_achievements, Look::text, L"Pod tytułem gry", s.xmb_achievements ? 2 : int(s.xmb_platform_badge), names(labels, 3));
                 toggle(Id::xmb_icons_only, L"Przygaszone ikony", s.xmb_icons_only);
                 for (const auto& opt : layout_options::switches)
                     if (layout_options::visible(opt, s)) toggle(opt.id, opt.label, s.*opt.field);
             } else if (s.home_layout == HomeLayout::flix) {
+                const wchar_t* fields[] = {trKey(L"Brak"), trKey(L"Czas gry"), trKey(L"Ostatnio grane"), trKey(L"Rok"),
+                    trKey(L"Platforma"), trKey(L"Ocena"), trKey(L"Osiągnięcia")};
+                const wchar_t* slots[] = {trKey(L"Informacja 1"), trKey(L"Informacja 2"), trKey(L"Informacja 3"), trKey(L"Informacja 4")};
+                for (int i = 0; i < 4; ++i)
+                    cards(static_cast<Id>(static_cast<int>(Id::flix_field1) + i), Look::text, slots[i], s.flix_fields[i], names(fields, 7));
+                const wchar_t* summary[] = {trKey(L"Brak"), trKey(L"Opis gry"), trKey(L"Gdzie skończyłeś")};
+                cards(Id::flix_summary, Look::text, L"Tekst pod logo", s.flix_summary, names(summary, 3));
                 toggle(Id::flix_category_all, L"Kafel „Wszystkie” w rzędach", s.flix_category_all);
             } else if (s.home_layout == HomeLayout::metro) {
                 toggle(Id::metro_title_corner, L"Tytuł w lewym dolnym rogu", s.metro_title_corner);

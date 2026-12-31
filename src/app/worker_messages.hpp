@@ -222,7 +222,7 @@ struct AchievementsMessage {
     std::vector<uint8_t> bytes;
     // Local achievements (AchievementsJob::local): the game, whether its folder has them, and the
     // game's Steam AppID (0: unknown).
-    bool local = false, found = false;
+    bool local = false, found = false, recomp = false;
     std::string key;
     uint32_t app_id = 0;
 };

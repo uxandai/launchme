@@ -294,4 +294,66 @@ bool unpairClient(const Session& session, const std::string& uuid, Transport tra
     return true;
 }
 
+std::optional<std::wstring> uploadCover(const Session& session, const std::string& key,
+                                        std::span<const uint8_t> png_bytes,
+                                        Transport transport, std::string* error) {
+    if (!session.ok()) { if (error) *error = session.error; return std::nullopt; }
+    if (png_bytes.empty()) { if (error) *error = "Empty cover image"; return std::nullopt; }
+    std::string safe_key;
+    safe_key.reserve(key.size());
+    for (unsigned char c : key) {
+        if (std::isalnum(c) || c == '_' || c == '-') safe_key.push_back(static_cast<char>(c));
+        else if (!safe_key.empty() && safe_key.back() != '_') safe_key.push_back('_');
+    }
+    while (!safe_key.empty() && safe_key.back() == '_') safe_key.pop_back();
+    if (safe_key.empty()) { if (error) *error = "Empty cover key"; return std::nullopt; }
+
+    const auto send = transport ? transport : Transport(defaultTransport);
+    const std::string encoded = base64Encode(std::string_view(reinterpret_cast<const char*>(png_bytes.data()), png_bytes.size()));
+    const std::string payload = "{\"key\":\"" + jsonEscape(safe_key) + "\",\"data\":\"" + encoded + "\"}";
+    const auto reply = send({"POST", session.base_url + L"/api/covers/upload", authHeader(session), payload});
+    if (reply.status < 200 || reply.status >= 300) {
+        if (error) *error = "Cover upload failed (HTTP " + std::to_string(reply.status) + ")";
+        return std::nullopt;
+    }
+    const auto root = json::parse(reply.body);
+    if (!root) {
+        if (error) *error = "Invalid cover upload response";
+        return std::nullopt;
+    }
+    if (const auto* st = root->get("status"); st && ((st->type == json::Value::Type::boolean && !st->flag) ||
+                                                     (st->type == json::Value::Type::string && st->text == "false"))) {
+        if (error) *error = "Host rejected cover upload";
+        return std::nullopt;
+    }
+    const auto* path = root->get("path");
+    if (!path || path->type != json::Value::Type::string || path->text.empty()) {
+        if (error) *error = "Missing cover path in host response";
+        return std::nullopt;
+    }
+    return text_encoding::wideLenient(path->text);
+}
+
+bool isLocalHostUrl(std::wstring_view base_url) {
+    if (const size_t scheme = base_url.find(L"://"); scheme != std::wstring_view::npos) {
+        base_url.remove_prefix(scheme + 3);
+    }
+    if (const size_t slash = base_url.find(L'/'); slash != std::wstring_view::npos) {
+        base_url = base_url.substr(0, slash);
+    }
+    if (base_url.empty()) return true;
+    std::wstring host;
+    if (base_url.front() == L'[') {
+        const size_t close = base_url.find(L']');
+        host = std::wstring(close != std::wstring_view::npos ? base_url.substr(1, close - 1) : base_url.substr(1));
+    } else {
+        const size_t colon = base_url.find(L':');
+        host = std::wstring(colon != std::wstring_view::npos ? base_url.substr(0, colon) : base_url);
+    }
+    for (wchar_t& c : host) {
+        if (c >= L'A' && c <= L'Z') c = static_cast<wchar_t>(c - L'A' + L'a');
+    }
+    return host == L"localhost" || host == L"127.0.0.1" || host == L"::1";
+}
+
 } // namespace sunshine

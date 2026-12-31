@@ -87,6 +87,37 @@ std::string extensionOf(const fs::path& path) {
     auto extension = ascii_text::lower(text_encoding::utf8Lenient(path.extension().wstring()));
     return extension.empty() ? extension : extension.substr(1);
 }
+uint32_t positiveId(const Value* value) {
+    if (!value) return 0;
+    if (value->type == Value::Type::number && value->numeric >= 1.0 && value->numeric <= 2147483647.0) {
+        const auto whole = static_cast<uint32_t>(value->numeric);
+        return static_cast<double>(whole) == value->numeric ? whole : 0;
+    }
+    return 0;
+}
+std::vector<Achievement> parseAchievementsSection(const Value* value) {
+    std::vector<Achievement> out;
+    if (!value || value->type != Value::Type::array) return out;
+    std::set<uint32_t> seen;
+    for (const auto& item : value->elements) {
+        if (item.type != Value::Type::object || out.size() >= 300) continue;
+        Achievement one;
+        one.id = positiveId(item.get("id"));
+        if (!one.id || !seen.insert(one.id).second) continue;
+        one.title = wideLenient(str(item, "title"));
+        one.description = wideLenient(str(item, "description"));
+        one.event = str(item, "event");
+        one.trigger = str(item, "trigger");
+        one.type = str(item, "type");
+        one.icon = str(item, "icon");
+        one.native_id = positiveId(item.get("native"));
+        if (const auto pts = positiveId(item.get("points")); pts == 5 || pts == 10 || pts == 25 || pts == 50) one.points = pts;
+        if (const auto* bonus = item.get("bonus"); bonus && bonus->type == Value::Type::boolean) one.bonus = bonus->flag;
+        if (one.title.empty() && !one.native_id && one.event.empty() && one.trigger.empty()) continue;
+        out.push_back(std::move(one));
+    }
+    return out;
+}
 }
 
 const Input* Manifest::input(std::string_view id) const {
@@ -111,7 +142,7 @@ std::optional<Manifest> parseManifest(std::string_view text, System system) {
         if (!option.id.empty() && !option.label.empty()) manifest.options.push_back(std::move(option));
     }
     if (const auto* games = root->get("games")) for (const auto& item : games->elements) {
-        PackGame game{str(item, "id"), wideLenient(str(item, "name")), strings(item.get("args")), strings(item.get("inputs"))};
+        PackGame game{str(item, "id"), wideLenient(str(item, "name")), strings(item.get("args")), strings(item.get("inputs")), parseAchievementsSection(item.get("achievements"))};
         if (!game.id.empty() && !game.name.empty()) manifest.games.push_back(std::move(game));
     }
     if (manifest.games.size() < 2) manifest.games.clear();
@@ -191,7 +222,24 @@ std::optional<Manifest> parseManifest(std::string_view text, System system) {
         manifest.config.push_back(std::move(entry));
     }
     manifest.saves = strings(root->get("saves"));
+    manifest.achievements = parseAchievementsSection(root->get("achievements"));
     return manifest;
+}
+
+std::optional<AchievementList> parseAchievementList(std::string_view text) {
+    const auto root = json::parse(text, 2 * 1024 * 1024);
+    if (!root || root->type != Value::Type::object) return {};
+    if (const auto* format = root->get("format"); format && format->intOr() != 1) return {};
+    AchievementList list;
+    list.game = str(*root, "game");
+    list.source = str(*root, "source");
+    list.console = str(*root, "console");
+    list.versions = str(*root, "versions");
+    list.rich_presence = str(*root, "rich_presence");
+    list.voids = strings(root->get("voids"));
+    list.achievements = parseAchievementsSection(root->get("achievements"));
+    if (list.achievements.empty() && list.source != "native") return {};
+    return list;
 }
 
 void fillUserFolders(Context& context) {

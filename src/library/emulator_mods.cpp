@@ -142,7 +142,7 @@ Profile read(const emulator_saves::GameQuery& game, const emulator_saves::Enviro
         result.format = id == L"ryujinx" ? Format::ryujinx : Format::yuzu;
         result.serial = game_serials::switchTitleId(game.rom);
     }
-    if (result.serial.empty() && result.format != Format::cemu) return result;
+    if (result.serial.empty() && result.format != Format::cemu && result.format != Format::pcsx2) return result;
     if (!load_options) return result;
     const auto base = emulator_saves::dataFolder(id, game.program, environment);
     if (!base.is_absolute()) return result;

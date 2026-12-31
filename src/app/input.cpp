@@ -510,6 +510,7 @@ void Launcher::controllerInput(const PadReading& state) {
             if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls the widgets.
             if (pressed(XINPUT_GAMEPAD_A) && !dashboardPress(2, true, now)) overlayKey(VK_RETURN);
             else if (pressed(XINPUT_GAMEPAD_B)) overlayKey(VK_ESCAPE);
+            else if (pressed(XINPUT_GAMEPAD_BACK) && !power_menu_ && !device_popup_ && !friendChatOpen()) { overlayDashboard(); swallow(); return; }
             else if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) overlayKey(VK_PRIOR);
             else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) overlayKey(VK_NEXT);
             else if (pressed(XINPUT_GAMEPAD_X) && (friendsJoinFocused() || dashboardSecondary())) invalidateGameOverlay();

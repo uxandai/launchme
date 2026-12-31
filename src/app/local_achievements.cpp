@@ -26,9 +26,10 @@ const Launcher::LocalAchievements* Launcher::localAchievements(const Game& game)
 
 void Launcher::requestLocalAchievements(const Game& game, bool force) {
     if (!runtime_started_) return;
+    auto recomp_target = recompAchievementTarget(game);
     const auto folder = localAchievementsFolder(game);
     const auto key = gameKey(game);
-    if (folder.empty() || key.empty()) return;
+    if ((!recomp_target && folder.empty()) || key.empty()) return;
     auto& cache = local_achievements_[key];
     const auto now = GetTickCount64();
     if (!force && ((cache.pending && now - cache.checked_at < lost_ms) || (!cache.pending && cache.answered && now - cache.checked_at < fresh_ms))) return;
@@ -42,6 +43,7 @@ void Launcher::requestLocalAchievements(const Game& game, bool force) {
         job.game_folder = folder;
         job.key = key;
         job.folder = text_encoding::wideLenient(gameCacheKey(game));
+        job.recomp = std::move(recomp_target);
         std::erase_if(achievement_jobs_->jobs, [&](const AchievementsJob& queued) { return queued.local && queued.key == key; });
         achievement_jobs_->jobs.push_back(std::move(job));
     }
@@ -55,6 +57,7 @@ void Launcher::receiveLocalAchievements(std::unique_ptr<AchievementsMessage> mes
     cache.answered = true;
     cache.checked_at = GetTickCount64();
     cache.found = message->found;
+    cache.recomp = message->recomp;
     cache.app_id = message->app_id;
     const bool shown = screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key;
     if (cache.found) {
@@ -72,6 +75,7 @@ void Launcher::receiveLocalAchievements(std::unique_ptr<AchievementsMessage> mes
         desktop_details_key_.clear(); // The desktop pane reads them again.
     }
     if (shown && achievementsOpen() && achievements_.key == key) {
+        if (cache.recomp) achievements_.source = L"Recomp Achievements";
         if (cache.found && cache.list.total) showAchievementList(cache.list, message->final);
         else if (message->final) { achievements_.loading = false; achievements_.message = tr(L"Ta gra nie ma osiągnięć."); }
     }

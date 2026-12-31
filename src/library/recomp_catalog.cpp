@@ -152,6 +152,12 @@ std::optional<Catalog> parseCatalog(std::string_view bytes) {
         app.game = wstr(entry, "game", 300);
         app.author = wstr(entry, "author", 200);
         app.origin = str(entry, "origin", 32);
+        if (auto tid = str(entry, "title_id", 16); tid.size() == 8 && std::all_of(tid.begin(), tid.end(), [](unsigned char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); })) {
+            for (char& c : tid) if (c >= 'a' && c <= 'f') c = static_cast<char>(c - 'a' + 'A');
+            app.title_id = std::move(tid);
+        }
+        app.achievements_folder = str(entry, "achievements_folder", 260);
         app.version = str(entry, "version", 80);
         app.size = str(entry, "size", 40);
         app.updated = str(entry, "released_at", 40);

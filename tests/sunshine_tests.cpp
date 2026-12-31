@@ -102,6 +102,36 @@ int main() {
         if (!s.ok() || s.kind != HostKind::apollo) return 17;
     }
 
-    std::cout << "Sunshine/Apollo sync, PIN pairing, and client list tests passed\n";
+    // 5. Cover upload (POST /api/covers/upload) and localhost URL detection.
+    {
+        if (!isLocalHostUrl(L"https://127.0.0.1:47990") || !isLocalHostUrl(L"https://LOCALHOST:47990/") ||
+            !isLocalHostUrl(L"https://[::1]:47990") || isLocalHostUrl(L"https://192.168.1.50:47990")) return 18;
+
+        Session s;
+        s.base_url = L"https://192.168.1.50:47990";
+        s.kind = HostKind::apollo;
+        s.cookie = "apollo_sid=xyz";
+
+        const uint8_t fake_png[] = {0x89, 'P', 'N', 'G'};
+        std::string captured_body;
+        auto upload_mock = [&](const Request& req) -> Reply {
+            if (req.method == "POST" && req.url == L"https://192.168.1.50:47990/api/covers/upload" &&
+                req.headers.find(L"Cookie: apollo_sid=xyz") != std::wstring::npos) {
+                captured_body = req.body;
+                return {200, R"({"path":"C:\\Program Files\\Apollo\\config/covers/launchme_steam_42.png","status":true})", {}};
+            }
+            return {400, {}, {}};
+        };
+        std::string err;
+        const auto uploaded = uploadCover(s, "launchme:steam/42", fake_png, upload_mock, &err);
+        if (!uploaded || *uploaded != L"C:\\Program Files\\Apollo\\config/covers/launchme_steam_42.png") return 19;
+        if (captured_body.find("\"key\":\"launchme_steam_42\"") == std::string::npos ||
+            captured_body.find("\"data\":\"" + base64Encode(std::string_view("\x89PNG", 4)) + "\"") == std::string::npos) return 20;
+
+        auto reject_mock = [](const Request&) -> Reply { return {200, R"({"status":false})", {}}; };
+        if (uploadCover(s, "launchme_test", fake_png, reject_mock, &err).has_value()) return 21;
+    }
+
+    std::cout << "Sunshine/Apollo sync, cover upload, PIN pairing, and client list tests passed\n";
     return 0;
 }

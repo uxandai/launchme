@@ -39,7 +39,7 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         const float vh = smoothHover(0xD102, view.hover.target == Target::view_mode || (view.menu && view.menu->kind == Menu::Kind::view));
         draw(ui::Select{.r = shape, .hover = vh});
         const float vy = (shape.top + shape.bottom) * 0.5f, vx = shape.left + 16;
-        if (view.cell_view == 3) { // The list: three lines, each with its dot.
+        if (view.cell_view >= 3) { // The list: three lines, each with its dot.
             for (int line = -1; line <= 1; ++line) {
                 const float ly = vy + static_cast<float>(line) * 4.5f;
                 desktopFill({vx - 7, ly - 1, vx - 5, ly + 1}, 1, gray(0.78f + 0.14f * vh));
@@ -50,8 +50,8 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
             desktopStroke({vx - w * 0.5f, vy - h * 0.5f, vx + w * 0.5f, vy + h * 0.5f}, 2, gray(0.78f + 0.14f * vh), 1.6f); // The cell itself, drawn to its proportions.
         }
         if (layout.viewLabel()) {
-            constexpr const wchar_t* names[] = {trKey(L"Plakaty"), trKey(L"Kwadraty"), trKey(L"Poziome"), trKey(L"Lista")};
-            const std::wstring name = tr(names[std::clamp(view.cell_view, 0, 3)]);
+            constexpr const wchar_t* names[] = {trKey(L"Plakaty"), trKey(L"Kwadraty"), trKey(L"Poziome"), trKey(L"Lista"), trKey(L"Szczegóły")};
+            const std::wstring name = tr(names[std::clamp(view.cell_view, 0, 4)]);
             const auto full = std::wstring(tr(L"Widok:")) + L" " + name;
             const float room = shape.right - shape.left - 56;
             textLine(textAdvance(full, desktop_font_.Get()) <= room ? full : name, shape.left + 32, vy, room, desktop_font_.Get(), gray(0.9f + 0.07f * vh));
@@ -184,8 +184,10 @@ void Renderer::drawDesktopEmpty(const Layout& layout, const View& view) {
 void Renderer::drawDesktopGrid(const Layout& layout, const View& view) {
     const auto m = layout.main();
     drawDesktopHeader(layout, view);
+    if (layout.table && view.table) drawDesktopTable(layout, view);
     target_->PushAxisAlignedClip(D2D1::RectF(m.left, layout.gridTop(), m.right, m.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     if (!cards_ || cards_->empty()) drawDesktopEmpty(layout, view);
+    else if (layout.table) { /* Drawn with the fixed header above. */ }
     else if (layout.list) {
         if (layout.continue_count > 0) drawDesktopContinue(layout, view);
         const auto [first, end] = layout.visibleRange(cards_->size(), view.scroll, 1);

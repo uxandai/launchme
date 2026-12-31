@@ -64,5 +64,10 @@ int LauncherUiTest::pluginLibrarySupplements(HWND window) {
     app.onLibrary(std::move(authoritative));
     receive(R"({"steamAppIds":[1234567]})", 2, 0, app.plugin_library_generation_);
     if (count(620) != 1 || count(400) != 0 || count(1234567) != 1 || app.uninstalled_library_.size() != 1) return 1113;
+    app.settings_.steam_collection_fallback = true;
+    app.rebuildUninstalledSteamGames();
+    app.buildShelves();
+    if (count(400) != 1 || count(1234567) != 1) return 1114;
+    app.settings_.steam_collection_fallback = false;
     return 0;
 }

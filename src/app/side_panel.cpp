@@ -55,6 +55,7 @@ std::string Launcher::panelGameKey() const {
 
 std::vector<side_panel::Item> Launcher::panelItems() const {
     std::vector<side_panel::Item> items;
+    if (gameOverlayOpen()) items.push_back({Section::home, tr(L"Ekran główny"), 0});
     if (!panelGameKey().empty()) items.push_back({Section::game, tr(L"Gra"), 0xE768});
     items.push_back({Section::widgets, tr(L"Widżety"), 0xE7B3, static_cast<int>(notification_center_.unreadCount())});
     items.push_back({Section::controllers, tr(L"Kontrolery"), 0xE7FC});
@@ -145,7 +146,7 @@ void Launcher::panelStep(int amount) {
     int at = 0;
     for (size_t i = 0; i < items.size(); ++i) if (items[i].section == open) at = static_cast<int>(i);
     const int next = at + (amount < 0 ? -1 : 1);
-    if (next < 0 || next >= static_cast<int>(items.size()) || side_panel::atFoot(items[static_cast<size_t>(next)].section)) { navigationBoundary(); return; }
+    if (next < 0 || next >= static_cast<int>(items.size()) || side_panel::isAction(items[static_cast<size_t>(next)].section)) { navigationBoundary(); return; }
     const bool rail = panel_.rail >= 0;
     panelShow(items[static_cast<size_t>(next)].section);
     panel_.rail = rail ? next : -1;
@@ -156,7 +157,7 @@ void Launcher::panelRail(int index, bool act) {
     const auto items = panelItems();
     if (index < 0 || index >= static_cast<int>(items.size())) { navigationBoundary(); return; }
     const auto section = items[static_cast<size_t>(index)].section;
-    if (!side_panel::atFoot(section)) {
+    if (!side_panel::isAction(section)) {
         if (section != panelSection() || plugin_drawer_active_) panelShow(section);
         panel_.rail = act ? -1 : index;
         audio_.navigate();
@@ -165,6 +166,7 @@ void Launcher::panelRail(int index, bool act) {
     }
     panel_.rail = index;
     if (!act) { audio_.navigate(); panelRepaint(); return; }
+    if (section == Section::home) { overlayDashboard(); return; }
     if (section == Section::leave) { openPowerMenu(); panelRepaint(); return; }
     const auto target = overlay_target_;
     if (gameOverlayOpen()) overlayDashboard(); else closeFriends();
@@ -231,8 +233,9 @@ bool Launcher::panelMove(int horizontal, int vertical) {
     };
     if (panel_.rail >= 0) {
         if (vertical) {
-            const int next = std::clamp(panel_.rail + (vertical > 0 ? 1 : -1), 0, static_cast<int>(items.size()) - 1);
-            if (next == panel_.rail) navigationBoundary(); else panelRail(next, false);
+            const int count = static_cast<int>(items.size());
+            if (count > 1) panelRail((panel_.rail + (vertical > 0 ? 1 : -1) + count) % count, false);
+            else navigationBoundary();
             return true;
         }
         if (horizontal == -outwards) { panel_.rail = -1; audio_.navigate(); panelRepaint(); }

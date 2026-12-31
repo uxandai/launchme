@@ -66,7 +66,22 @@ void Launcher::initializeAchievements() {
             if (queue->generation.load() != job.generation) continue;
             auto message = std::make_unique<AchievementsMessage>();
             message->generation = job.generation;
-            if (job.local) { // A DRM-free game's local achievements (local_achievements.cpp).
+            if (job.local) { // A DRM-free game's local achievements (local_achievements.cpp) or Recomp Achievements.
+                if (job.recomp) {
+                    const auto store = recomp_achievements::loadStore(job.recomp->config_dir / L"achievements-store.json");
+                    auto resolved = recomp_achievements::resolve(*job.recomp, &store);
+                    if (resolved.found) {
+                        message->local = true; message->recomp = true; message->key = job.key; message->found = true;
+                        message->list = std::move(resolved.achievements); message->final = true;
+                        post(std::move(message));
+                        continue;
+                    }
+                    if (job.game_folder.empty()) {
+                        message->local = true; message->key = job.key; message->found = false; message->final = true;
+                        post(std::move(message));
+                        continue;
+                    }
+                }
                 namespace saves = local_achievements;
                 const auto language = text_encoding::utf8Lenient(i18n::steamLanguage());
                 const auto found = saves::find(job.game_folder, places);
@@ -221,6 +236,7 @@ void Launcher::openAchievements() {
             achievement_jobs_->jobs.clear();
         }
         achievements_.app_id = local->app_id;
+        if (local->recomp) achievements_.source = L"Recomp Achievements";
         if (local->list.total) showAchievementList(local->list, false);
         achievements_.loading = true;
         requestLocalAchievements(game, true);

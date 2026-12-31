@@ -10,6 +10,7 @@
 #include <memory>
 
 namespace launcher_state {
+struct RecompSession;
 struct Recomps {
     // The catalogue, shared with nobody's worker: replaced whole when a newer one arrives.
     std::shared_ptr<const recomp::Catalog> catalog;
@@ -61,5 +62,9 @@ struct Recomps {
         std::vector<nxnative::Setting> settings;      // The open game's, on its settings card.
         bool settings_changed = false;
     } nx;
+
+    // Active Recomp Achievements sessions (src/app/recomp_achievements.cpp): game key → RL_SESSION + ReXGlue watcher.
+    std::map<std::string, std::shared_ptr<RecompSession>> sessions;
+    uint64_t session_generation = 0;
 };
 }

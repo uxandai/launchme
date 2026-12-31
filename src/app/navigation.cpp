@@ -244,6 +244,9 @@ void Launcher::openSearch() {
 void Launcher::back(bool escape) {
     audio_.back(); // UI SFX's back cue (once for Back repeated to leave several levels).
     const auto dialog = topDialog();
+    if (downloadsOpen() && downloads_state_.updates && dialog == Modal::none && !friends_open_ && !quick_open_ && !menu_open_) {
+        showUpdates(false); return;
+    }
     if (dialog == Modal::none && !friends_open_ && !quick_open_ && !menu_open_ && !achievementsOpen() && detailsMediaBack()) return; // The viewer, a strip.
     if (desktopActive() && dialog == Modal::none && !friends_open_ && !quick_open_ && !menu_open_) { desktopBack(); return; }
     if (dialog == Modal::bulk_covers) { bulkCoversClose(); return; }

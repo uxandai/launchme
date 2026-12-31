@@ -174,7 +174,7 @@ void Launcher::rebuildUninstalledSteamGames(const std::unordered_map<uint32_t, s
     std::vector<uint32_t> member_ids;
     // Collection AppIDs are only a fallback before SteamOwnedGames supplies an authoritative
     // subscription list; otherwise removed/unsubscribed games left in collections would reappear.
-    if (!steam_owned_authoritative_) {
+    if (!steam_owned_authoritative_ || settings_.steam_collection_fallback) {
         member_ids = localSteamMembers(library_state_.collections, account_);
         for (const auto& collection : collections_source_) member_ids.insert(member_ids.end(), collection.app_ids.begin(), collection.app_ids.end());
     }

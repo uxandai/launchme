@@ -196,6 +196,10 @@ void Launcher::windowActivated(bool active, HWND other) {
     desktop_window_active_ = active;
     giveawayFocus(active);
     if (active && GetTickCount64() - drm_looked_at_ > 20000 && !drm_look_at_) drm_look_at_ = GetTickCount64(); // Something new in the game folders? (drm_free.cpp)
+    if (active && settings_.steam_owned_live_refresh && steam_owned_check_) {
+        steam_owned_check_->store(true);
+        steam_rescan_->wake();
+    }
     if (!active) { desktop_hover_ = {}; desktop_strip_hover_ = -1; desktop_max_hover_ = false; }
     if (desktop_mode_) InvalidateRect(hwnd_, nullptr, FALSE);
 }

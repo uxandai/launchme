@@ -34,6 +34,7 @@
     void drawXmb();
     void drawBackdropDirectionFade(float strength);
     void drawXmbCaption();
+    void drawXmbProgress(float x, float y, float width, float alpha);
     void drawXmbLabels();
     void drawXmbGlowText(const std::wstring& value, float x, float y, float width, float height, IDWriteTextFormat* format,
                          D2D1_COLOR_F ink, float glow_alpha, std::optional<DWRITE_TEXT_ALIGNMENT> alignment = std::nullopt);

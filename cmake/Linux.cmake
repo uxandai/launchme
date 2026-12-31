@@ -93,10 +93,13 @@ set(LAUNCHME_CORE_SOURCES
     src/library/recomp_catalog.cpp
     src/library/recomp_media.cpp
     src/library/recomp_manifest.cpp
+    src/library/xex_achievements.cpp
+    src/library/recomp_achievements.cpp
     src/library/nxnative.cpp
     src/library/mac_build.cpp
     src/library/unpack.cpp
     src/platform/helper_process.cpp
+    src/platform/recomp_channel_unix.cpp
     src/library/game_mods_sources.cpp
     src/library/game_index_service.cpp
     src/library/game_index_sources.cpp
@@ -529,6 +532,7 @@ if(BUILD_TESTING)
     launchme_executable(dualsense_bridge_tests TEST dualsense_bridge_plan_protocol_and_offer SOURCES tests/dualsense_bridge_tests.cpp src/dualsense_bridge/bridge_protocol.cpp)
     launchme_executable(profile_data_tests TEST play_journal_achievement_history_and_playtime SOURCES tests/profile_data_tests.cpp)
     launchme_executable(local_achievements_tests TEST local_achievements SOURCES tests/local_achievements_tests.cpp)
+    launchme_executable(recomp_achievements_tests TEST recomp_achievements_xex_toml_and_channel SOURCES tests/recomp_achievements_tests.cpp src/library/recomp_install.cpp src/library/nxnative_build.cpp src/platform/helper_process.cpp)
     launchme_executable(earned_achievements_tests TEST earned_achievements_lasting_copy SOURCES tests/earned_achievements_tests.cpp)
     launchme_executable(visibility_tests TEST steam_visibility SOURCES tests/visibility_tests.cpp)
     launchme_executable(scheme_tests TEST light_interface_colours SOURCES tests/scheme_tests.cpp)

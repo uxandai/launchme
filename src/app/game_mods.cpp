@@ -9,6 +9,7 @@
 // the user chose ("Zmień…", LibraryState::mod_folders). Emulator profiles belong to the selected game.
 // ReShade still targets the shared emulator executable.
 #include "launcher.hpp"
+#include "pcsx2_patches.hpp"
 #include "../library/emulators.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unicode_text.hpp"
@@ -89,8 +90,9 @@ void Launcher::requestModScan(const Game& game) {
     const auto data = modsData();
     const auto alive = alive_;
     const auto window = hwnd_;
-    // Badges and recommendations only need the game ID. Enumerate packs when opening Mods.
-    const bool load_options = custom_editor_.open && custom_editor_.mods() && key == mods_.key;
+    // The PS2 detail shortcut needs the edition and the actual patch list.
+    const bool load_options = target->query.emulator == L"pcsx2" ||
+        (custom_editor_.open && custom_editor_.mods() && key == mods_.key);
     const bool started = work_.start([alive, window, key, generation, data, load_options, scanned = std::move(*target)]() mutable {
         auto& target = scanned.target;
         // The largest executable can be a launcher. Prefer the actual supported PhysX game.
@@ -313,7 +315,25 @@ std::wstring Launcher::modTip(const Game& game) const {
     const auto key = gameKey(game);
     if (!game.installed || library_state_.dismissed_mod_tips.contains(key) || !launchEditable(game)) return {};
     const auto found = mods_.scanned.find(key);
-    if (found == mods_.scanned.end() || found->second.recommendations.empty() ||
+    if (found == mods_.scanned.end()) return {};
+    const auto& profile = found->second.profile;
+    if (profile.format == emulator_mods::Format::pcsx2) {
+        if (profile.list_missing) return tr(L"Pobierz listę łatek");
+        if (profile.options.empty()) return {};
+        bool wide = false, fps = false;
+        int enabled = 0;
+        for (const auto& option : profile.options) {
+            const auto kind = pcsx2_ui::kind(option);
+            wide |= kind == pcsx2_ui::Kind::wide;
+            fps |= kind == pcsx2_ui::Kind::fps;
+            if (option.enabled) ++enabled;
+        }
+        std::wstring summary;
+        if (wide) summary += L"16:9 · ";
+        if (fps) summary += L"60 FPS · ";
+        return summary + tr(L"Włączone") + L" " + std::to_wstring(enabled) + L"/" + std::to_wstring(profile.options.size());
+    }
+    if (found->second.recommendations.empty() ||
         found->second.state[game_mods::Mod::unhobblex].ours) return {};
     return std::wstring(found->second.recommendations.front()->label);
 }

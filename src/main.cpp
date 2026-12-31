@@ -502,6 +502,11 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                     app->openSearch();
                     app->swallowNextChar();
                 }
+                else if (wparam == 'F' && !app->desktopMode() && app->libraryCanSearch() && !(lparam & (1LL << 30)) &&
+                         !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000)) {
+                    app->openLibrarySearch();
+                    app->swallowNextChar();
+                }
                 else if (wparam == VK_DELETE && app->searching() && !(lparam & (1LL << 30))) app->recentSearchDelete();
                 else if (wparam == VK_BACK && app->searching()) app->eraseSearchCharacter((lparam & (1LL << 30)) != 0);
                 // Back takes one step per press: a held Backspace that just emptied a search must not

@@ -42,7 +42,20 @@ struct Config {
     std::string game_path;
     std::vector<std::pair<std::string, std::string>> ensure, always, fresh; // Missing keys, every time, a new file's.
 };
-struct PackGame { std::string id; std::wstring name; std::vector<std::string> arguments, inputs; };
+struct Achievement {
+    uint32_t id = 0;
+    std::wstring title, description;
+    std::string event, trigger, type, icon;
+    uint32_t points = 5;
+    uint32_t native_id = 0;
+    bool bonus = false;
+};
+struct AchievementList {
+    std::string game, source, console, versions, rich_presence;
+    std::vector<std::string> voids;
+    std::vector<Achievement> achievements;
+};
+struct PackGame { std::string id; std::wstring name; std::vector<std::string> arguments, inputs; std::vector<Achievement> achievements; };
 struct Manifest {
     std::vector<Input> inputs;
     Command start, prepare;
@@ -50,9 +63,12 @@ struct Manifest {
     std::vector<Config> config;
     std::vector<std::string> saves;
     std::vector<PackGame> games; // More than one game in one release.
+    std::vector<Achievement> achievements; // Optional Recomp Achievements list (SPEC v1).
     const Input* input(std::string_view id) const;
 };
 std::optional<Manifest> parseManifest(std::string_view text, System system);
+// Standalone Recomp Achievements SPEC v1 list JSON (<config>/recomps/lists/<id>.json).
+std::optional<AchievementList> parseAchievementList(std::string_view text);
 
 // What the variables of a manifest stand for.
 struct Context {

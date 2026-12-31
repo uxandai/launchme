@@ -158,6 +158,7 @@ State loadState(const fs::path& folder) {
     if (games) for (const auto& item : games->elements) {
         Installed game;
         game.id = str(item, "id"); game.name = wstr(item, "name"); game.version = str(item, "version"); game.tag = str(item, "tag");
+        game.origin = str(item, "origin"); game.title_id = str(item, "title_id"); game.achievements_folder = str(item, "achievements_folder");
         game.system = str(item, "system") == "linux" ? System::gnu_linux : str(item, "system") == "macos" ? System::mac : System::windows;
         game.folder = wstr(item, "folder"); game.program = wstr(item, "program"); game.arguments = wstr(item, "arguments");
         game.manifest = str(item, "manifest");
@@ -183,6 +184,9 @@ bool saveState(const State& state, const fs::path& folder) {
         auto item = json::object();
         auto& p = item.properties;
         p["id"] = json::string(game.id); p["name"] = textOf(game.name); p["version"] = json::string(game.version); p["tag"] = json::string(game.tag);
+        if (!game.origin.empty()) p["origin"] = json::string(game.origin);
+        if (!game.title_id.empty()) p["title_id"] = json::string(game.title_id);
+        if (!game.achievements_folder.empty()) p["achievements_folder"] = json::string(game.achievements_folder);
         p["system"] = json::string(game.system == System::windows ? "windows" : game.system == System::mac ? "macos" : "linux");
         if (game.foreign) p["foreign"] = json::boolean(true);
         p["folder"] = pathText(game.folder); p["program"] = pathText(game.program); p["arguments"] = textOf(game.arguments);
@@ -317,6 +321,9 @@ Outcome install(const Request& request, const Services& services) {
     auto& game = outcome.game;
     if (request.previous) game = *request.previous;
     game.id = app.id; game.name = app.title(); game.system = request.system; game.folder = folder;
+    if (!app.origin.empty()) game.origin = app.origin;
+    if (!app.title_id.empty()) game.title_id = app.title_id;
+    if (!app.achievements_folder.empty()) game.achievements_folder = app.achievements_folder;
     game.inputs = request.inputs; game.options = request.options;
     const auto staging = folder.parent_path() / (L".launchme-" + wideLenient(app.id) + L".new"), backup = folder.parent_path() / (L".launchme-" + wideLenient(app.id) + L".old");
     struct Clean { fs::path a, b; ~Clean() { std::error_code ec; fs::remove_all(a, ec); fs::remove_all(b, ec); } };

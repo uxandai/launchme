@@ -58,7 +58,7 @@ std::string settingsText(const AppSettings& settings) {
            << "desktop_maximized=" << settings.desktop_maximized << '\n'
            << "desktop_poster=" << std::clamp(settings.desktop_poster, 112, 240) << '\n'
            << "stage_dim=" << std::clamp(settings.stage_dim, 0, 80) << '\n'
-           << "desktop_view=" << std::clamp(settings.desktop_view, 0, 3) << '\n'
+           << "desktop_view=" << std::clamp(settings.desktop_view, 0, 4) << '\n'
            << "desktop_sort=" << std::clamp(settings.desktop_sort, 1, 10) << '\n'
            << "desktop_installed=" << settings.desktop_installed << '\n'
            << "desktop_filters=" << (settings.desktop_filters & 0x3FFu) << '\n'
@@ -207,6 +207,13 @@ std::string settingsText(const AppSettings& settings) {
     output << "shelves_category_all=" << settings.shelves_category_all << '\n';
     output << "xmb_size=" << settings.xmb_size << '\n';
     output << "flix_size=" << settings.flix_size << '\n';
+    output << "shelves_achievements=" << settings.shelves_achievements << '\n'
+           << "xmb_achievements=" << settings.xmb_achievements << '\n'
+           << "flix_summary=" << settings.flix_summary << '\n' << "flix_fields=";
+    for (int field : settings.flix_fields) output << field;
+    output << '\n' << "desktop_columns=" << settings.desktop_columns << '\n';
+    for (const auto& [key, stars] : settings.desktop_stars)
+        if (key.find_first_of("\r\n") == std::string::npos) output << "desktop_star=" << stars << ':' << key << '\n';
     output << "flix_category_all=" << settings.flix_category_all << '\n';
     for (const auto& path : settings.gacha_pins)
         output << "gacha_pin=" << text_encoding::utf8Lenient(path.wstring()) << '\n';
@@ -484,6 +491,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "achievement_cards=" << settings.achievement_cards << '\n';
     output << "achievement_sound=" << achievement_sounds[static_cast<size_t>(settings.achievement_sound)] << '\n';
     output << "achievement_local=" << settings.achievement_local << '\n';
+    output << "achievement_recomp=" << settings.achievement_recomp << '\n';
     output << "achievement_gog=" << settings.achievement_gog << '\n';
     output << "achievement_epic=" << settings.achievement_epic << '\n';
     output << "achievement_aurelia=" << settings.achievement_aurelia << '\n';
@@ -525,6 +533,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "close_to_tray_told=" << settings.close_to_tray_told << '\n';
     output << "steam_account_switch=" << settings.steam_account_switch << '\n';
     output << "steam_install_dialog=" << settings.steam_install_dialog << '\n';
+    output << "steam_collection_fallback=" << settings.steam_collection_fallback << '\n';
+    output << "steam_owned_live_refresh=" << settings.steam_owned_live_refresh << '\n';
     output << "gog_comet=" << settings.gog_comet << '\n';
     output << "store_cloud=" << settings.store_cloud << '\n' << "download_limit=" << settings.download_limit << '\n';
     for (const auto& game : settings.store_cloud_skip) if (game.find_first_of("\r\n") == std::string::npos) output << "store_cloud_skip=" << game << '\n';

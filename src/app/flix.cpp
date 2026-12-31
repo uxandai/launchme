@@ -4,6 +4,10 @@
 // follows the focused row and each category's `selected` is its position in that row, so
 // bookmarks, the category menu and returning from a platform behave as on the shelves.
 #include "launcher.hpp"
+#include "../library/steam_stats.hpp"
+#include "launcher_internal.hpp"
+
+std::wstring desktopPlayedWhen(uint64_t seconds);
 #include "../ui/flix_layout.hpp"
 #include "../ui/ui_motion.hpp"
 
@@ -309,4 +313,29 @@ void Launcher::flixRequestArt() {
     renderer_.usedCards(used_cards_);
     for (const size_t i : used_cards_)
         if (i < nearby.size() && !nearby[i] && i != selected_) { renderer_.releaseCover(i); renderer_.releasePoster(i); }
+}
+
+void Launcher::flixHero(ViewContext& context) {
+    const auto& game = cards_[selected_].game;
+    bool loading = false;
+    const auto& details = desktopDetails(game, loading);
+    context.flix_resume = settings_.flix_summary == 2 && context.save_resume && !context.save_resume->empty();
+    if (settings_.flix_summary && !context.flix_resume) context.flix_summary = gameSummary(game);
+    for (const int field : settings_.flix_fields) {
+        std::wstring value;
+        switch (field) {
+        case 1:
+            if (details.playtime_minutes && *details.playtime_minutes) value = formatPlaytime(*details.playtime_minutes);
+            break;
+        case 2: value = desktopPlayedWhen(game.last_played); break;
+        case 3: value = gameReleaseYear(details.release_date); break;
+        case 4: value = activePlatformName(game); break;
+        case 5: value = ratingLabel(); break;
+        case 6:
+            if (const int progress = achievementPercent(game); progress >= 0)
+                value = std::wstring(tr(L"Osiągnięcia")) + L" " + std::to_wstring(progress) + L"%";
+            break;
+        }
+        if (!value.empty()) context.flix_facts.push_back(std::move(value));
+    }
 }

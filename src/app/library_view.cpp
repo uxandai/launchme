@@ -1157,6 +1157,13 @@ void Launcher::applyLibraryQuery() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 // The default home's facts under the logo (Opcje układu → Informacje pod logo).
+bool Launcher::extraPreviewShown() const {
+    if (desktopActive() || selected_ >= cards_.size() || !isGame(cards_[selected_].game)) return false;
+    if (xmbActive()) return settings_.xmb_achievements;
+    return flixActive() && flix_row_ == 0 && (settings_.flix_summary ||
+        std::any_of(settings_.flix_fields.begin(), settings_.flix_fields.end(), [](int field) { return field != 0; }));
+}
+
 bool Launcher::heroFactsShown() const {
     return settings_.shelves_hero_facts && screen_ == ScreenMode::shelves && settings_.home_layout == AppSettings::HomeLayout::shelves &&
            !desktopActive() && !cards_.empty() && selected_ < cards_.size() && isGame(cards_[selected_].game);
@@ -1215,10 +1222,13 @@ bool Launcher::mistSummaryShown() const {
            (settings_.mist_summary || saveResumePeek(cards_[selected_].game) != nullptr);
 }
 void Launcher::requestPreview() {
-    const bool hero = finderShown() || heroFactsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive(); // The focused game alone (a Steam game's store text).
+    const bool hero = finderShown() || extraPreviewShown() || heroFactsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive(); // The focused game alone (a Steam game's store text).
     if (!runtime_started_ || (!library_view::metadata(libraryPresentation()) && !hero) || cards_.empty()) return;
     const auto& selected = cards_[selected_].game;
     preview_.request(selected, account_);
+    if (preview_.settled() && ((heroFactsShown() && settings_.shelves_achievements) || (xmbActive() && settings_.xmb_achievements) ||
+        (flixActive() && std::find(settings_.flix_fields.begin(), settings_.flix_fields.end(), 6) != settings_.flix_fields.end())))
+        requestFocusedAchievements(selected);
     if (hero) return; // Only the focused game: its playtime and release date.
     if ((libraryView() != library_view::View::list && !libraryListPlus()) || (steamArtwork(selected) && !preview_.find(selected))) return;
     if (libraryView() == library_view::View::list && !libraryPresentation().list_year && !libraryPresentation().list_playtime) return;
@@ -1237,7 +1247,7 @@ void Launcher::requestPreview() {
 }
 void Launcher::onPreview(std::unique_ptr<PreviewMessage> message) {
     if (message->app_id) gameIndexTouch({"steam:" + std::to_string(message->app_id)}); // Its store page is cached now.
-    if (preview_.accept(std::move(*message)) && (library_view::metadata(libraryPresentation()) || finderShown() || heroFactsShown() || psfiveDetailsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive()))
+    if (preview_.accept(std::move(*message)) && (library_view::metadata(libraryPresentation()) || finderShown() || extraPreviewShown() || heroFactsShown() || psfiveDetailsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive()))
         InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::noteFastScroll() {

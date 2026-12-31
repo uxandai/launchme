@@ -17,7 +17,7 @@ using namespace render_detail;
 
 namespace {
 // The desktop window's game menu icons (desktop_menus.cpp), Segoe Fluent / MDL2 code points.
-wchar_t icon(context_menu::Item item, bool hidden, bool priv) {
+wchar_t icon(context_menu::Item item, bool hidden, bool priv, bool sunshine_added) {
     namespace glyph = desktop_ui::glyph;
     switch (item) {
     case context_menu::Item::primary: return glyph::play;
@@ -42,6 +42,7 @@ wchar_t icon(context_menu::Item item, bool hidden, bool priv) {
     case context_menu::Item::remove: return glyph::remove;
     case context_menu::Item::compat: return glyph::settings;
     case context_menu::Item::shortcuts: return glyph::open;
+    case context_menu::Item::sunshine: return sunshine_added ? glyph::remove : glyph::tv;
     case context_menu::Item::identify: return glyph::search;
     case context_menu::Item::forget_recent: return glyph::history;
     case context_menu::Item::collections: return glyph::folder;
@@ -209,6 +210,7 @@ void Renderer::drawContextMenuDialog() {
         case context_menu::Item::steam_account: return account_label;
         case context_menu::Item::compat: return tr(L"Proton / Wine");
         case context_menu::Item::shortcuts: return tr(L"Skróty");
+        case context_menu::Item::sunshine: return rows.sunshine_added ? tr(L"Usuń z Sunshine / Apollo") : tr(L"Dodaj do Sunshine / Apollo");
         case context_menu::Item::identify: return rows.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę…");
         case context_menu::Item::more: return tr(L"Więcej opcji");
         case context_menu::Item::group_data: return tr(L"Dane i grafika");
@@ -245,7 +247,8 @@ void Renderer::drawContextMenuDialog() {
         const auto box = rowBox(static_cast<float>(row));
         const auto entry = context_menu::item(row, rows);
         const float focus = std::clamp(1.0f - std::abs(static_cast<float>(row) - glide), 0.0f, 1.0f);
-        const bool destructive = entry == context_menu::Item::close || entry == context_menu::Item::exclude || entry == context_menu::Item::uninstall || entry == context_menu::Item::remove;
+        const bool destructive = entry == context_menu::Item::close || entry == context_menu::Item::exclude || entry == context_menu::Item::uninstall || entry == context_menu::Item::remove ||
+                                 (entry == context_menu::Item::sunshine && rows.sunshine_added);
         const bool enabled = entry != context_menu::Item::primary || context_->primary_enabled;
         // The others: a faint glass row, fading where the button passes.
         if (focus < 0.999f) {
@@ -262,7 +265,7 @@ void Renderer::drawContextMenuDialog() {
         brush(focus > 0.5f ? color(0, 0, 0, 0.08f * alpha) : color(1, 1, 1, 0.07f * alpha));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 23, 23), solid_.Get());
         const auto* option = context_->tile_menu ? &context_->tile_menu->at(static_cast<size_t>(row)) : nullptr;
-        desktopGlyph(option ? option->icon : icon(entry, context_->menu_hidden, context_->menu_private), cx, cy, 20, tone);
+        desktopGlyph(option ? option->icon : icon(entry, context_->menu_hidden, context_->menu_private, rows.sunshine_added), cx, cy, 20, tone);
         textLine(option ? option->label : label(entry, row), box.left + 88, cy, box.right - box.left - 110, category_font_.Get(), tone);
         if (!option && context_menu::opens(entry) >= 0) desktopGlyph(desktop_ui::glyph::chevron_right, box.right - 34, cy, 18, tone);
     }

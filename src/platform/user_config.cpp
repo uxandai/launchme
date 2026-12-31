@@ -168,6 +168,7 @@ constexpr FlagSetting flag_settings[] = {
     {"steam_achievement_toasts", &AppSettings::steam_achievement_toasts},
     {"achievement_cards", &AppSettings::achievement_cards},
     {"achievement_local", &AppSettings::achievement_local},
+    {"achievement_recomp", &AppSettings::achievement_recomp},
     {"achievement_gog", &AppSettings::achievement_gog},
     {"achievement_epic", &AppSettings::achievement_epic},
     {"achievement_aurelia", &AppSettings::achievement_aurelia},
@@ -213,6 +214,8 @@ constexpr FlagSetting flag_settings[] = {
     {"psfive_lower", &AppSettings::psfive_lower},
     {"psfive_compact", &AppSettings::psfive_compact},
     {"psfive_hide_meta", &AppSettings::psfive_hide_meta},
+    {"shelves_achievements", &AppSettings::shelves_achievements},
+    {"xmb_achievements", &AppSettings::xmb_achievements},
     {"shelves_hero_facts", &AppSettings::shelves_hero_facts},
     {"shelves_logo_center", &AppSettings::shelves_logo_center},
     {"wallpaper_menus", &AppSettings::wallpaper_menus},
@@ -369,6 +372,8 @@ constexpr FlagSetting flag_settings[] = {
     {"steam_hide_launch_window", &AppSettings::steam_hide_launch_window},
     {"steam_account_switch", &AppSettings::steam_account_switch},
     {"steam_install_dialog", &AppSettings::steam_install_dialog},
+    {"steam_collection_fallback", &AppSettings::steam_collection_fallback},
+    {"steam_owned_live_refresh", &AppSettings::steam_owned_live_refresh},
     {"gog_comet", &AppSettings::gog_comet},
     {"store_cloud", &AppSettings::store_cloud},
     {"epic_free_games", &AppSettings::epic_free_games},
@@ -877,7 +882,17 @@ AppSettings parseAppSettings(std::string_view text) {
         if (key == "pcgw_enabled") { settings.pcgw_enabled = value != "0"; continue; }
         if (key == "pcgw_badges") { settings.pcgw_badges = value != "0"; continue; }
         if (key == "protondb") { settings.protondb = value != "0"; continue; }
-        if (key == "desktop_view") { if (value == "0" || value == "1" || value == "2" || value == "3") settings.desktop_view = value[0] - '0'; continue; }
+        if (key == "flix_fields" && value.size() == 4 && value.find_first_not_of("0123456") == std::string_view::npos) {
+            for (size_t i = 0; i < 4; ++i) settings.flix_fields[i] = value[i] - '0';
+            continue;
+        }
+        if (key == "flix_summary" && value.size() == 1 && value[0] >= '0' && value[0] <= '2') { settings.flix_summary = value[0] - '0'; continue; }
+        if (key == "desktop_columns" && value.size() < 256) { settings.desktop_columns = value; continue; }
+        if (key == "desktop_star" && value.size() > 2 && value[1] == ':' && value[0] >= '1' && value[0] <= '5') {
+            settings.desktop_stars[std::string(value.substr(2))] = value[0] - '0';
+            continue;
+        }
+        if (key == "desktop_view") { if (value.size() == 1 && value[0] >= '0' && value[0] <= '4') settings.desktop_view = value[0] - '0'; continue; }
         if (key == "start_done") {
             if (!value.empty() && value.size() <= 3 && value.find_first_not_of("0123456789") == std::string_view::npos)
                 settings.start_done = static_cast<uint32_t>(std::stoul(std::string(value))) & 0xFFu;

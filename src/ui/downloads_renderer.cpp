@@ -39,6 +39,7 @@ std::wstring rowMetricsLine(const downloads_ui::Row& row, bool comma) {
 
 // Over the rows under the tall one: what they are.
 std::wstring Renderer::downloadsHeading(const downloads_ui::State& state) {
+    if (state.updates) return tr(L"Wybierz gry");
     bool waiting = false, done = false;
     for (size_t i = 1; i < state.rows.size(); ++i) (state.rows[i].done ? done : waiting) = true;
     return waiting && done ? tr(L"Następne i ostatnio zainstalowane") : done ? tr(L"Ostatnio zainstalowane") : tr(L"Następne");
@@ -229,6 +230,20 @@ void Renderer::drawDownloadHero(const downloads_ui::State& state, size_t index, 
         brush(flipped() ? cardFill(alpha) : gray(1, 0.05f * alpha)); target_->FillRoundedRectangle(corners::rect(area, corner, corner), solid_.Get());
         brush(gray(1, 0.10f * alpha)); target_->DrawRoundedRectangle(corners::rect(area, corner, corner), solid_.Get(), 1);
     } else desktopCard({area.left, area.top, area.right, area.bottom}, corner, 0, 0.55f * alpha);
+    if (row.update_card) {
+        const float cx = hero.centre(), cy = (area.top + area.bottom) / 2, radius = hero.radius() * .75f;
+        const auto disc = D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius);
+        brush(uiAccent(.12f * alpha)); target_->FillEllipse(disc, solid_.Get());
+        brush(uiAccent(.65f * alpha)); target_->DrawEllipse(disc, solid_.Get(), 3.f);
+        textLine(std::to_wstring(row.pending), cx - radius, cy, 2 * radius, tv ? hero_font_.Get() : settings_heading_font_.Get(),
+                 palette::text(alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+        const float x = hero.textLeft(), w = area.right - x - 20;
+        textLine(row.status, x, area.top + 44, w, tv ? settings_body_font_.Get() : desktop_font_.Get(), palette::muted(alpha));
+        textLine(state.steam_prompt ? tr(L"Uruchomić Steam ponownie?") : tr(L"Aktualizacje gier"), x, area.top + 89, w,
+                 tv ? settings_heading_font_.Get() : desktop_heading_font_.Get(), palette::text(alpha));
+        textLine(row.amount, x, area.top + 136, w, tv ? category_font_.Get() : desktop_font_.Get(), palette::text(alpha));
+        return;
+    }
     const std::optional<float> share = row.fraction ? std::optional<float>(state.bar(index, row)) : std::nullopt;
     const auto name = cards_ && index < cards_->size() ? (*cards_)[index].game.name.get() : row.store;
     recomps_ui::Medal medal{cards_ && index < cards_->size() ? gameKey((*cards_)[index].game) : std::string{}, recomps_ui::Medium::disc, row.tone, true, true, row.moving, done, false,
@@ -350,7 +365,7 @@ void Renderer::drawDownloads() {
     const float head_cy = (back.top + back.bottom) * 0.5f;
     if (on_storage) drawButtonFocus(glide(layout.storage(true)));
     const float storage_left = drawDownloadStorage(layout.right(), head_cy, state, true);
-    textLine(tr(L"Pobieranie i instalacja"), back.right + 26, head_cy, storage_left - back.right - 60, settings_heading_font_.Get(), gray(0.96f));
+    textLine(state.updates ? tr(L"Aktualizacje gier") : tr(L"Pobieranie i instalacja"), back.right + 26, head_cy, storage_left - back.right - 60, settings_heading_font_.Get(), gray(0.96f));
 
     if (!count) { // Nothing under way: centred vertically in the content area.
         const float cx = (layout.left + layout.right()) * 0.5f, cy = layout.emptyCenterY(state.store);
@@ -412,6 +427,14 @@ void Renderer::drawDownloads() {
             brush(flipped() ? gray(1, 0.10f * vis) : D2D1::ColorF(0.13f, 0.17f, 0.2f, vis));
             target_->FillGeometry(shape.Get(), solid_.Get());
             if (static_cast<size_t>(i) < covers_.size()) fillImage(covers_[i], cover, 12, reveal(covers_[i]) * vis, false, shape.Get());
+        }
+        if (row.update_card)
+            textLine(std::to_wstring(row.pending), cover.left, (cover.top + cover.bottom) / 2, size, category_font_.Get(), palette::text(vis), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (row.update_choice) {
+            const float cx = cover.right - 5, cy = cover.bottom - 5;
+            brush(gray(.08f, vis)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 13, 13), solid_.Get());
+            brush(gray(.85f, vis)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 12, 12), solid_.Get(), 1);
+            if (row.checked) draw(ui::Check{.x = cx, .y = cy, .radius = 12, .tone = ui::Tone::good, .alpha = vis});
         }
         // Its buttons while it is focused or under the pointer, else its share or its check mark.
         const bool acting = is_sel || context_->downloads_hover == i;

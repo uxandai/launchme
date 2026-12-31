@@ -64,7 +64,8 @@ void Launcher::startLibraryWorker() {
         };
     };
     const auto library_error = failure(false);
-    work_.start([hwnd, alive, library_error, rescan = steam_rescan_] {
+    const bool live_refresh = settings_.steam_owned_live_refresh;
+    work_.start([hwnd, alive, library_error, rescan = steam_rescan_, owned_check = steam_owned_check_, live_refresh] {
         // Nothing here polls Steam's files. The worker sleeps in ChangeWatch::wait() on the
         // folders and registry key it reads, and rescans only what a change can affect:
         //   <steam>/config (loginusers.vdf: account; libraryfolders.vdf), every steamapps
@@ -211,12 +212,27 @@ void Launcher::startLibraryWorker() {
         uint64_t previous = account;
         uint64_t last_process = steamProcess();
         bool owned_due = true;
+        bool owned_followup = (last_process >> 32) != 0;
         int owned_attempts = 0; // Unanswered asks since Steam (re)started; bounded retries.
         auto next_owned = std::chrono::steady_clock::time_point{};
         const auto ownedAsked = [&] {
             ++owned_attempts;
-            owned_due = !owned.answered() && (last_process >> 32) && owned_attempts < 5; // Steam still starting.
-            next_owned = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+            if (!owned.answered()) {
+                owned_due = (last_process >> 32) && owned_attempts < 5; // Steam still starting.
+                next_owned = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+            } else if (owned_followup) {
+                // One delayed follow-up pass: Steam Family Sharing and deferred license updates can
+                // settle a few seconds after the first IPC answer without touching appinfo.vdf.
+                owned_followup = false;
+                owned_due = true;
+                next_owned = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+            } else if (live_refresh && (last_process >> 32)) {
+                // Low-priority periodic check while Steam is running (in-memory subscription changes).
+                owned_due = true;
+                next_owned = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+            } else {
+                owned_due = false;
+            }
         };
         SteamDownloads downloads(steam);
         const auto activeDownload = [&] {
@@ -251,16 +267,23 @@ void Launcher::startLibraryWorker() {
                 // A settings change (hidden/private games), Steam sync or F5 asks for the whole snapshot
                 // again. Taken after settling: a request made meanwhile is not lost.
                 const bool requested = rescan->take();
-                const bool changed = result != ChangeWatch::Result::timeout || requested || watch.empty() || reload;
+                const bool focus_check = live_refresh && owned_check->exchange(false);
+                const bool changed = result != ChangeWatch::Result::timeout || requested || focus_check || watch.empty() || reload;
                 const uint64_t next = changed ? activeSteamId(steam) : previous;
                 const Stamps now_stamps = changed ? stamps(next) : last;
                 if (next != watched_account || now_stamps.libraries != watched_libraries || watch.empty()) rewatch(next, now_stamps.libraries);
                 if (const auto process = changed ? steamProcess() : last_process; process != last_process) {
-                    if ((process >> 32) != (last_process >> 32)) owned_attempts = 0;
+                    if ((process >> 32) != (last_process >> 32)) {
+                        owned_attempts = 0;
+                        owned_followup = (process >> 32) != 0;
+                    }
                     last_process = process; owned_due = true; // Steam started, closed or signed in.
                 }
-                if (now_stamps.appinfo != last.appinfo) { owned_due = true; owned_attempts = 0; } // A purchase, a free game, a removed licence.
-                const bool fetch_owned = requested || (owned_due && std::chrono::steady_clock::now() >= next_owned);
+                if (now_stamps.appinfo != last.appinfo || now_stamps.user != last.user) {
+                    owned_due = true; owned_attempts = 0; // A purchase, a free game, a removed licence, or updated collections.
+                }
+                const bool fetch_owned = requested || (focus_check && (last_process >> 32)) ||
+                                         (owned_due && std::chrono::steady_clock::now() >= next_owned);
                 if (next == previous && !reload && !requested && now_stamps.user == last.user) {
                     const bool games_changed = now_stamps.manifests != last.manifests || now_stamps.folders != last.folders;
                     last = now_stamps;
@@ -269,6 +292,21 @@ void Launcher::startLibraryWorker() {
                         if (downloading) postUpdate(previous_scan, next, owned.answered() || !owned.cached(next).empty());
                         continue;
                     }
+                    struct LowPriority {
+#ifdef _WIN32
+                        int previous = THREAD_PRIORITY_NORMAL;
+                        bool active = false;
+                        explicit LowPriority(bool enable) : active(enable) {
+                            if (active) {
+                                previous = GetThreadPriority(GetCurrentThread());
+                                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+                            }
+                        }
+                        ~LowPriority() { if (active) SetThreadPriority(GetCurrentThread(), previous); }
+#else
+                        explicit LowPriority(bool) {}
+#endif
+                    } low_priority(fetch_owned && !games_changed);
                     bool authoritative = false;
                     auto scan = scanAccount(next, fetch_owned ? Owned::fetch : Owned::cached, authoritative, &previous_scan);
                     if (fetch_owned) ownedAsked();

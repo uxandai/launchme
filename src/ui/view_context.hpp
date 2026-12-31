@@ -627,6 +627,10 @@ struct ViewContext {
     std::wstring pick_reason; // Zagraj w to: why the focused game is in the row.
     std::wstring xmb_caption, xmb_subcaption;
     // Personalizacja → XMB → Platforma jako logo: the platform as PSfive's white badge instead of its name.
+    int xmb_progress = -1;
+    std::vector<std::wstring> flix_facts;
+    std::wstring flix_summary;
+    bool flix_resume = false;
     bool xmb_platform_badge = false;
     bool metro_title_corner = false; // Metro: the focused game's name and platform bottom left, not on its tile.
     std::wstring xmb_subcaption_platform; // The subcaption is this platform's name (the badge's).

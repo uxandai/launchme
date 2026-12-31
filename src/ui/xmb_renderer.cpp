@@ -293,12 +293,25 @@ void Renderer::drawXmbCaption() {
         drawXmbGlowText(context_->xmb_caption, center - 180, caption_y + 11 - (tm.baseline - tm.cap * 0.5f), 360, tm.line,
                         toast_font_.Get(), gray(0.96f, caption_alpha), glow, DWRITE_TEXT_ALIGNMENT_CENTER);
     } else textLine(context_->xmb_caption, center - 180, caption_y + 11, 360, toast_font_.Get(), gray(0.96f, caption_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
-    if (context_->xmb_platform_badge && !context_->xmb_subcaption_platform.empty()) {
+    if (context_->xmb_row < 0 && context_->xmb_progress >= 0 && !context_->hide_meta && !context_->xmb_subcaption_platform.empty())
+        drawXmbProgress(center - 80, caption_y + 35, 160, caption_alpha);
+    else if (context_->xmb_platform_badge && !context_->xmb_subcaption_platform.empty()) {
         const auto& platform = context_->xmb_subcaption_platform;
         const float width = drawPsfiveBadge(platform, 0, 0, caption_alpha, false);
         drawPsfiveBadge(platform, center - width * 0.5f, caption_y + 41, caption_alpha);
     } else if (!context_->xmb_subcaption.empty())
         textLine(context_->xmb_subcaption, center - 180, caption_y + 33, 360, settings_body_font_.Get(), gray(0.64f, caption_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+}
+
+void Renderer::drawXmbProgress(float x, float y, float width, float alpha) {
+    const float track = width - 58;
+    const auto bar = [&](float w, float opacity) {
+        brush(gray(0.98f, opacity * alpha));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y - 2, x + w, y + 2), 2, 2), solid_.Get());
+    };
+    bar(track, 0.24f);
+    if (context_->xmb_progress > 0) bar(track * context_->xmb_progress / 100.0f, 0.95f);
+    textLine(std::to_wstring(context_->xmb_progress) + L"%", x + track + 8, y, 52, settings_body_font_.Get(), gray(0.90f, alpha));
 }
 
 void Renderer::drawXmbLabels() {
@@ -333,7 +346,8 @@ void Renderer::drawXmbLabels() {
         else text(game.name, label_x, middle - 31, width, 32, category_font_.Get(), gray(0.97f, alpha));
         if (identifyingGame(game)) identifyingMark(game, label_x + std::min(width, textAdvance(game.name, category_font_.Get())) + 12, middle - 15, 7, gray(0.97f, alpha));
         if (platform_line && context_->hide_meta) continue;
-        if (platform_line && context_->xmb_platform_badge && !status.empty()) drawPsfiveBadge(status, label_x, middle + 17, alpha);
+        if (platform_line && context_->xmb_progress >= 0) drawXmbProgress(label_x, middle + 17, std::min(190.0f, width), alpha);
+        else if (platform_line && context_->xmb_platform_badge && !status.empty()) drawPsfiveBadge(status, label_x, middle + 17, alpha);
         else text(status, label_x, middle + 5, width, 24, settings_body_font_.Get(), gray(0.62f, alpha));
     }
 }

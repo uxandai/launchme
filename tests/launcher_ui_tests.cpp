@@ -1739,8 +1739,9 @@ int LauncherUiTest::xmb(HWND window) {
             studioOption(app, settings_ui::Id::xmb_landscape) != size_row + 2 || app.settings_.xmb_posters || app.settings_.xmb_landscape ||
             app.settings_.xmb_size != AppSettings::XmbSize::normal) return 219;
         for (const auto id : {settings_ui::Id::xmb_recent_icon, settings_ui::Id::xmb_favorites_icon, settings_ui::Id::xmb_title_glow,
-                              settings_ui::Id::xmb_icons_only, settings_ui::Id::xmb_platform_badge})
-            if (studioOption(app, id) < size_row + 3 || (option().on && id != settings_ui::Id::xmb_platform_badge)) return 219;
+                              settings_ui::Id::xmb_icons_only})
+            if (studioOption(app, id) < size_row + 3 || option().on) return 219;
+        if (studioOption(app, settings_ui::Id::xmb_achievements) < size_row + 3 || option().current != 1) return 219;
         app.themeToggle(studioOption(app, settings_ui::Id::xmb_landscape)); // Poziome kafle on.
         if (!app.settings_.xmb_landscape || app.settings_.xmb_posters) return 219;
         app.themeToggle(studioOption(app, settings_ui::Id::xmb_posters)); // Pionowe plakaty clears Poziome kafle.

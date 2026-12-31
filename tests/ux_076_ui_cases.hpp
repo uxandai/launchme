@@ -45,7 +45,7 @@ int LauncherUiTest::ux076(HWND window) {
 
     // ---- The cells: a dropdown of three shapes and the list; squares are as high as wide.
     app.desktopOpenViewMenu();
-    if (!app.desktop_menu_ || app.desktop_menu_->kind != Menu::Kind::view || app.desktop_menu_->items.size() != 4) return 12010;
+    if (!app.desktop_menu_ || app.desktop_menu_->kind != Menu::Kind::view || app.desktop_menu_->items.size() != 5) return 12010;
     app.desktopMenuPick(app.desktop_menu_->items[1], false);
     if (app.settings_.desktop_view != 1 || std::abs(app.desktopLayout().cell_aspect - 1.0f) > 0.01f) return 12011;
     settle();

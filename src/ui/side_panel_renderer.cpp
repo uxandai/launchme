@@ -31,7 +31,8 @@ void Renderer::drawPanelRail(float x, float alpha) {
         const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
         auto ink = gray(0.72f, alpha);
         if (current) ink = panel.rail_focus ? inkOn(uiAccent(), alpha) : gray(0.98f, alpha);
-        if (!item.mark || !desktopBrand(item.mark, cx, cy, 27, ink)) desktopGlyph(item.icon, cx, cy, 25, ink);
+        if (item.section == side_panel::Section::home) drawLaunchmeLogo(cx, cy, 24.0f, ink, true, true);
+        else if (!item.mark || !desktopBrand(item.mark, cx, cy, 27, ink)) desktopGlyph(item.icon, cx, cy, 25, ink);
         if (item.badge > 0) {
             brush(uiAccent(alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 8.5f, 8.5f), solid_.Get());
             textLine(std::to_wstring(std::min(item.badge, 9)), r.right - 17, r.top + 8, 18, friend_section_font_.Get(), inkOn(uiAccent(), alpha), DWRITE_TEXT_ALIGNMENT_CENTER);

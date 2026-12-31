@@ -863,6 +863,8 @@
     // Asks the Steam worker for a fresh snapshot of the same account (LibraryMessage::refresh).
     // Otherwise the worker sleeps until Steam's files or registry really change.
     std::shared_ptr<WakeSignal> steam_rescan_ = std::make_shared<WakeSignal>();
+    // Silent low-priority Steam ownership re-check (e.g. window focus return) without spinning the refresh icon.
+    std::shared_ptr<std::atomic_bool> steam_owned_check_ = std::make_shared<std::atomic_bool>(false);
     // Wakes the PC store watcher (shutdown); it rescans only after a store's data changed.
     std::shared_ptr<WakeSignal> pc_watch_wake_ = std::make_shared<WakeSignal>();
     static constexpr size_t search_most = 500; // Games listed; a letter alone finds most of a library.

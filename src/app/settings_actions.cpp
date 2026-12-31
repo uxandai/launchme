@@ -1,8 +1,12 @@
 // Settings choice and toggle handlers (split from settings.cpp).
 #include "launcher.hpp"
 #include "layout_options.hpp"
+#include "../artwork/cover_cache.hpp"
+#include "../artwork/image_codec.hpp"
 #include "../library/description_translation.hpp"
+#include "../platform/atomic_file.hpp"
 #include "../platform/flac.hpp"
+#include "../platform/game_shortcuts.hpp"
 #include "../platform/music_themes.hpp"
 #include "../platform/sound_cues.hpp"
 #include "../platform/text_encoding.hpp"
@@ -363,6 +367,10 @@ void Launcher::settingsToggle(const Row& row) {
         settings_.focus_spring = !settings_.focus_spring;
         settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
     }
+    else if (row.id == Id::shelves_achievements) {
+        settings_.shelves_achievements = !settings_.shelves_achievements;
+        settingsChanged(); audio_.context(); return;
+    }
     else if (row.id == Id::shelves_hero_facts) {
         settings_.shelves_hero_facts = !settings_.shelves_hero_facts;
         settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
@@ -377,6 +385,10 @@ void Launcher::settingsToggle(const Row& row) {
                      row.id == Id::hide_while_playing ? settings_.hide_while_playing : settings_.steam_install_dialog;
         flag = !flag;
         settingsChanged(); audio_.context(); return; // Read at the next launch or install: no shelf rebuild.
+    }
+    else if (row.id == Id::steam_collection_fallback) {
+        settings_.steam_collection_fallback = !settings_.steam_collection_fallback;
+        rebuildUninstalledSteamGames();
     }
     else if (row.id == Id::flix_category_all) settings_.flix_category_all = !settings_.flix_category_all; // Rebuild: the rows change.
     else if (row.id == Id::shelves_category_all) settings_.shelves_category_all = !settings_.shelves_category_all; // Rebuild: the shelves change.
@@ -609,6 +621,37 @@ std::filesystem::path currentLauncherExe() {
     return ec ? std::filesystem::path{} : p;
 #endif
 }
+
+std::vector<uint8_t> sunshinePosterPng(const std::filesystem::path& source) {
+    static constexpr uint32_t max_w = 600, max_h = 900;
+    const auto image = image_codec::decodeFile(source, [](const image_codec::Info& info) -> std::optional<image_codec::Size> {
+        if (!info.width || !info.height || info.width > 16384 || info.height > 16384) return std::nullopt;
+        const double scale = std::min({1.0, static_cast<double>(max_w) / info.width, static_cast<double>(max_h) / info.height});
+        return image_codec::Size{
+            std::max<uint32_t>(1, static_cast<uint32_t>(info.width * scale)),
+            std::max<uint32_t>(1, static_cast<uint32_t>(info.height * scale))
+        };
+    }, image_codec::Filter::cubic);
+    return image ? image_codec::encodePng(*image) : std::vector<uint8_t>{};
+}
+
+std::wstring resolveSunshineCover(const sunshine::Session& session, const std::wstring& url, const std::string& slug,
+                                  const std::filesystem::path& source_image, const std::filesystem::path& fallback_dir) {
+    if (source_image.empty() || slug.empty()) return {};
+    const auto png = sunshinePosterPng(source_image);
+    if (png.empty()) return {};
+    const std::string cover_key = "launchme_" + slug;
+    // Prefer a local binary PNG on localhost: Apollo/Sunshine on Windows opens /api/covers/upload
+    // output in text mode, turning 0x0A bytes into 0x0D 0x0A and corrupting PNGs.
+    if (sunshine::isLocalHostUrl(url) && !fallback_dir.empty()) {
+        const auto file = fallback_dir / text_encoding::wideLenient(cover_key + ".png");
+        if (atomic_file::write(file, std::span<const uint8_t>(png.data(), png.size()))) return file.wstring();
+    }
+    if (const auto remote_path = sunshine::uploadCover(session, cover_key, png); remote_path && !remote_path->empty()) {
+        return *remote_path;
+    }
+    return {};
+}
 } // namespace
 
 void Launcher::sunshineSyncLauncherShortcut(bool add) {
@@ -678,6 +721,19 @@ void Launcher::sunshineSyncLauncherShortcut(bool add) {
     });
 }
 
+void Launcher::toggleSunshineShortcut(const Game& game) {
+    const auto key = gameKey(game);
+    if (key.empty() || !game.installed) return;
+    const bool add = !settings_.sunshine_games.contains(key);
+    if (add) settings_.sunshine_games.insert(key);
+    else settings_.sunshine_games.erase(key);
+    settingsChanged();
+    showNotification(NotificationKind::download, L"Sunshine / Apollo",
+                     game.name + L" · " + std::wstring(add ? tr(L"Dodawanie do Sunshine / Apollo…") : tr(L"Usuwanie z Sunshine / Apollo…")));
+    audio_.context();
+    sunshineSyncGameShortcut(game, add);
+}
+
 void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
     const auto key = gameKey(game);
     const auto finishEditor = [this, key](const std::wstring& msg, bool failed, std::optional<bool> revert_to = std::nullopt) {
@@ -740,9 +796,19 @@ void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
         }
         desired.push_back(std::move(entry));
     }
+    const auto cache = coverCacheDirectory();
+    const bool rom_first = settings_.emulation_rom_art;
+    std::filesystem::path poster_source;
+    if (add) {
+        poster_source = cachedArtworkFile(game, ArtworkKind::poster, cache, rom_first);
+        if (poster_source.empty()) poster_source = cachedArtworkFile(game, ArtworkKind::cover, cache, rom_first);
+    }
+    const std::string cover_slug = game_shortcuts::slug(key.empty() ? text_encoding::utf8Lenient(game.name) : key);
+    const auto fallback_dir = userConfigDirectory() / L"sunshine-covers";
     const std::wstring title = game.name;
     auto post = uiPost();
-    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), managed = std::move(managed), key, title, add] {
+    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), managed = std::move(managed),
+                 key, title, add, poster_source = std::move(poster_source), cover_slug, fallback_dir]() mutable {
         if (!alive->load()) return;
         const auto session = sunshine::connect(url, {user, pass});
         if (!session.ok()) {
@@ -760,6 +826,12 @@ void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
                 }
             });
             return;
+        }
+        if (add && !desired.empty() && !poster_source.empty()) {
+            desired[0].image_path = resolveSunshineCover(session, url, cover_slug, poster_source, fallback_dir);
+        } else if (!add && !cover_slug.empty()) {
+            std::error_code ec;
+            std::filesystem::remove(fallback_dir / text_encoding::wideLenient("launchme_" + cover_slug + ".png"), ec);
         }
         const auto existing = sunshine::listApps(session);
         if (!existing) {

@@ -42,6 +42,7 @@ bool Launcher::unqueueInstall(const Game& game) {
     const auto before = install_queue_.size();
     std::erase_if(install_queue_, [&](const Game& queued) { return gameKey(queued) == key; });
     if (install_queue_.size() == before) return false;
+    queued_updates_.erase(key);
     showNotification(NotificationKind::launch, tr(L"Usunięto z kolejki instalacji"), game.name);
     refreshDownloads();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -73,6 +74,14 @@ void Launcher::pumpInstallQueue() {
             showNotification(NotificationKind::error, tr(L"Nie można zainstalować z kolejki"), ui.game.name);
             return;
         }
+        if (starting_update_ && (!ui.update || !profileAllows(profiles::Action::install) ||
+            sessionState(ui.game) != SessionState::none || !gameUpdateAvailable(ui.game) ||
+            ui.request.install_directory != ui.game.install_directory)) {
+            showNotification(NotificationKind::error, tr(L"Pominięto aktualizację"), ui.game.name);
+            ui = {};
+            refreshDownloads();
+            return;
+        }
         const bool was_open = ui.open;
         ui.open = true; ui.row = 3;
         gogInstallAccept();
@@ -84,12 +93,28 @@ void Launcher::pumpInstallQueue() {
     // The player is choosing something in the dialog for another game: that comes first.
     if (gogInstallOpen() && !ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed &&
         ui.snapshot.state != gog::InstallState::cancelled && ui.snapshot.state != gog::InstallState::error) return;
-    const auto game = install_queue_.front();
+    auto game = install_queue_.front();
     install_queue_.pop_front();
+    const auto key = gameKey(game);
+    starting_update_ = queued_updates_.erase(key) != 0;
+    if (starting_update_) {
+        const auto current = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& item) { return gameKey(item) == key; });
+        if (current == public_library_.end() || current->install_directory != game.install_directory ||
+            !profileAllows(profiles::Action::install) || !gameUpdateAvailable(*current) || current->installation.active() ||
+            current->client_update_waiting || sessionState(*current) != SessionState::none) {
+            showNotification(NotificationKind::launch, tr(L"Pominięto aktualizację"), game.name);
+            refreshDownloads();
+            return;
+        }
+        game = *current;
+    }
     const bool was_open = gogInstallOpen();
     ui.open = false;
     queue_starting_ = gameKey(game);
-    openStoreInstall(game);
+    if (starting_update_) {
+        ui = {}; // Do not reuse the previous request's variant, extras or target directory.
+        openGameUpdate(game);
+    } else openStoreInstall(game);
     if (!was_open) ui.open = false; // Prepared behind the scenes; Pobierania and the tile show its progress.
     if (gameKey(ui.game) != *queue_starting_) { queue_starting_.reset(); return; } // Its store went away (signed out).
     pumpInstallQueue(); // Epic, Amazon and Xbox are ready at once.

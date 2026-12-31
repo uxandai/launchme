@@ -171,7 +171,7 @@ std::vector<Game> Launcher::collectDownloads(std::vector<downloads_ui::Row>& row
         if (std::any_of(found.begin(), found.end(), [&](const auto& item) { return gameKey(item.first) == gameKey(game); })) continue;
         downloads_ui::Row row;
         row.store = sourceName(game.source);
-        row.status = std::wstring(tr(L"W kolejce instalacji")) + L" · " + std::to_wstring(i + 1);
+        row.status = std::wstring(queued_updates_.contains(gameKey(game)) ? tr(L"W kolejce aktualizacji") : tr(L"W kolejce instalacji")) + L" · " + std::to_wstring(i + 1);
         row.tone = install_card::tone(game.source);
         found.emplace_back(game, std::move(row));
     }
@@ -367,6 +367,11 @@ bool sameButtons(const downloads_ui::Row& a, const downloads_ui::Row& b) {
 
 // The screen's rows: the transfers, then what this session installed; each with its buttons.
 std::vector<Game> Launcher::downloadRows(std::vector<downloads_ui::Row>& rows) const {
+    if (downloads_state_.updates) {
+        std::vector<Game> updates;
+        appendUpdates(updates, rows);
+        return updates;
+    }
     auto games = collectDownloads(rows);
     std::unordered_set<std::string> present;
     for (const auto& game : games) present.insert(gameKey(game));
@@ -379,6 +384,7 @@ std::vector<Game> Launcher::downloadRows(std::vector<downloads_ui::Row>& rows) c
         rows.push_back(std::move(row)); games.push_back(game);
     }
     for (size_t i = 0; i < rows.size(); ++i) downloadButtons(games[i], rows[i]);
+    appendUpdates(games, rows);
     return games;
 }
 
@@ -478,6 +484,7 @@ void Launcher::refreshDownloads() {
         const auto key = gameKey(downloads_games_[i]);
         if (present.contains(key)) continue;
         const auto& old = downloads_state_.rows[i];
+        if (downloads_state_.updates || old.updateItem()) continue;
         const bool stopped = std::erase(downloads_state_.stopped, key) > 0; // Told once: the same game may be installed again.
         if (old.finishing) {
             if (old.exit_progress < 1.0f) {
@@ -592,6 +599,7 @@ void Launcher::tickDownloadBars(float dt, bool& needs_paint) {
 
 void Launcher::requestDownloadsArt() {
     for (size_t i = 0; i < downloads_games_.size() && i < cards_.size(); ++i) {
+        if (i < downloads_state_.rows.size() && downloads_state_.rows[i].update_card) continue;
         requestDownloadArt(downloads_games_[i]);
         const auto key = downloadArtTarget(downloads_games_[i]).key();
         if (const auto* art = art_.find(key); art && art->cover) { renderer_.setCover(i, art->cover, art->focus); cards_[i].cover_opacity = 1; }
@@ -823,6 +831,8 @@ void Launcher::downloadAct(size_t index, downloads_ui::Act act) {
     downloads_state_.confirm.clear();
     switch (act) {
     case Act::open: openDownloadSource(game, row); return;
+    case Act::updates: case Act::mark: case Act::apply: case Act::all: case Act::steam_open: case Act::steam_restart: case Act::leave_updates:
+        updateAction(index, act); return;
     case Act::unqueue:
         audio_.context();
         downloads_state_.stopped.push_back(key);
@@ -916,6 +926,9 @@ void Launcher::downloadsClick(float x, float y) {
     const int button = layout.hitButton(state.rows[static_cast<size_t>(row)], row, x, y, state.scroll);
     state.back = false; state.storage_focus = false; selected_ = static_cast<size_t>(row);
     if (button >= 0) { state.button = button; downloadsAccept(); return; }
+    if (state.rows[selected_].update_choice || (state.rows[selected_].update_card && !state.updates)) {
+        state.button = 0; downloadsAccept(); return;
+    }
     // Beside its buttons: only the focus moves here.
     state.button = 0; state.confirm.clear();
     refreshDownloads();

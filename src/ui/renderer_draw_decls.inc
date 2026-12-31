@@ -968,6 +968,7 @@ private:
     float sheetDock() const { return context_ && context_->desktop_sheet ? context_->desktop_sheet->dock : 0.0f; } // SheetView::dock.
     void drawDesktopStart(const desktop_ui::Layout& layout, const desktop_ui::View& view);
     void drawDesktopCompanion(const desktop_ui::Layout& layout, const desktop_ui::View& view);
+    void drawDesktopTable(const desktop_ui::Layout& layout, const desktop_ui::View& view);
     void drawDesktopGrid(const desktop_ui::Layout& layout, const desktop_ui::View& view);
     void drawDesktopHeader(const desktop_ui::Layout& layout, const desktop_ui::View& view);
     void drawDesktopEmpty(const desktop_ui::Layout& layout, const desktop_ui::View& view);

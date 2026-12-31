@@ -166,11 +166,13 @@ void Launcher::launch() {
             key = "plugin:" + tip.plugin + ":" + key;
         }
         if (open && tip.plugin.empty()) {
+            const bool patches = mods_.scanned.at(key).profile.format == emulator_mods::Format::pcsx2;
             openLaunchEditor(active);
             if (!custom_editor_.open || !custom_editor_.mods_offered) return;
             custom_editor_.openMods(custom_game_ui::ModGroup::recommended, true);
             modsPanelRefresh(false);
             customEditorTab(custom_game_ui::Tab::mods);
+            if (patches) return; // Keep the shortcut for changing the selection later.
         }
         library_state_.dismissed_mod_tips.insert(key);
         details_glide_.valid = false;
@@ -420,6 +422,7 @@ void Launcher::finishLaunch() {
     // Opcje uruchamiania's switches: the game's log begins, HDR goes on.
     const auto flags_key = gameKey(pending_game_);
     if (action.kind == ActionKind::play) launchFlagsBegin(pending_game_, &action);
+    if (action.kind == ActionKind::play) startRecompSession(pending_game_, action);
 #ifndef _WIN32
     if (action.compat && !launchLog(flags_key).empty())
         launchFlagsNote(flags_key, std::wstring(tr(L"Proton / Wine")) + L": " + (wine_runner::logFolder(userConfigDirectory()) / wine_runner::logName(*action.compat)).wstring() + L"(.log)");
@@ -454,7 +457,10 @@ void Launcher::finishLaunch() {
         launch_reports_[flags_key] = {problems.runner, problems.prefix, problems.client, skipped, {}};
     }
 #endif
-    if (result <= 32) launchFlagsEnd(flags_key, L"Not started (error " + std::to_wstring(static_cast<long long>(result)) + L")");
+    if (result <= 32) {
+        stopRecompSession(flags_key);
+        launchFlagsEnd(flags_key, L"Not started (error " + std::to_wstring(static_cast<long long>(result)) + L")");
+    }
     // Not started after its script before the launch ran: the script after the exit undoes what it did.
     if (const auto* scripts = launchScripts(flags_key); result <= 32 && action.kind == ActionKind::play && scripts && !scripts->before.empty())
         runLaunchScript(flags_key, pending_game_.name, launch_scripts::Phase::exited);

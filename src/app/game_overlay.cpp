@@ -593,6 +593,10 @@ void Launcher::overlayKey(WPARAM key, bool repeated) {
         dismissGameOverlay();
         return;
     }
+    if (key == 'H' && !repeated && !power_menu_ && !game_switcher_ && !device_popup_ && !friendChatOpen()) {
+        overlayDashboard();
+        return;
+    }
     if (power_menu_) { powerMenuKey(key, repeated); invalidateGameOverlay(); return; }
     if (game_switcher_) { if (!repeated || key == VK_UP || key == VK_DOWN) gameSwitcherKey(key); invalidateGameOverlay(); return; }
     if (device_popup_) { devicePopupKey(key, repeated); invalidateGameOverlay(); return; }

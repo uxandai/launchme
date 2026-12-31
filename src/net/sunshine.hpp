@@ -12,7 +12,9 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sunshine {
@@ -98,5 +100,13 @@ std::optional<std::vector<ClientEntry>> listClients(const Session& session, Tran
 
 // Unpairs a client by UUID (POST /api/clients/unpair).
 bool unpairClient(const Session& session, const std::string& uuid, Transport transport = nullptr, std::string* error = nullptr);
+
+// Uploads a PNG cover to the host via POST /api/covers/upload and returns the host-side file path.
+std::optional<std::wstring> uploadCover(const Session& session, const std::string& key,
+                                        std::span<const uint8_t> png_bytes,
+                                        Transport transport = nullptr, std::string* error = nullptr);
+
+// True when base_url targets the local machine (127.0.0.1, localhost, ::1).
+bool isLocalHostUrl(std::wstring_view base_url);
 
 } // namespace sunshine

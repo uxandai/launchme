@@ -10,6 +10,7 @@ namespace {
 struct SourceRow { Id id; bool AppSettings::* on; const wchar_t* title; const wchar_t* description; };
 constexpr SourceRow sources[] = {
     {Id::achievement_local, &AppSettings::achievement_local, trKey(L"Gry DRM-free"), trKey(L"Z zapisów osiągnięć w folderze gry.")},
+    {Id::achievement_recomp, &AppSettings::achievement_recomp, trKey(L"Recompy"), trKey(L"Porty konsolowe (Recomp Achievements i Xbox 360).")},
     {Id::steam_achievement_toasts, &AppSettings::steam_achievement_toasts, L"Steam", trKey(L"Steam pokazuje własną kartę. Wyłączysz ją w jego ustawieniach powiadomień.")},
     {Id::achievement_aurelia, &AppSettings::achievement_aurelia, trKey(L"Steam przez Aurelię"), trKey(L"Gry uruchomione bez klienta Steam. Karta do 20 sekund po zdobyciu.")},
     {Id::achievement_gog, &AppSettings::achievement_gog, L"GOG", trKey(L"Gry uruchomione bez GOG Galaxy.")},

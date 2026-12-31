@@ -353,13 +353,26 @@ private:
         SteamAchievements list;
         uint32_t app_id = 0;    // The game's Steam AppID; 0 unknown.
         uint64_t checked_at = 0;
-        bool pending = false, answered = false, found = false; // found: the folder has local achievements.
+        bool pending = false, answered = false, found = false, recomp = false; // found: the folder has local achievements.
     };
     std::map<std::string, LocalAchievements> local_achievements_;
     std::filesystem::path localAchievementsFolder(const Game& game) const; // Empty: not a local game.
     const LocalAchievements* localAchievements(const Game& game) const; // Answered, with local achievements found.
     void requestLocalAchievements(const Game& game, bool force = false);
     void receiveLocalAchievements(std::unique_ptr<AchievementsMessage> message);
+    // Recomp Achievements (src/app/recomp_achievements.cpp): RL_SESSION channel, default.xex & ReXGlue .toml.
+    std::optional<recomp_achievements::Target> recompAchievementTarget(const Game& game) const;
+    void startRecompSession(const Game& game, GameAction& action);
+    void stopRecompSession(const std::string& key);
+    void endRecompSession(const std::string& key);
+    void stopAllRecompSessions();
+    void pollRecompSessions(const std::vector<std::pair<std::string, Game>>& running);
+    void onRecompSessionResolved(const std::string& key, uint64_t generation, recomp_achievements::Resolved resolved);
+    void onRecompChannelMessage(const std::string& key, uint64_t generation, recomp_achievements::Message message);
+    void onRecompRexUnlocks(const std::string& key, uint64_t generation, std::map<uint32_t, uint64_t> unlocks, bool final_check);
+    void recordRecompUnlock(launcher_state::RecompSession& session, const std::string& ach_key, const std::wstring& title,
+                            const std::wstring& description, uint64_t at, std::string_view source, bool toast);
+    void applyRecompListToUi(const std::string& key, const Game& game, SteamAchievements list);
     // Unlocks while such a game runs (src/app/achievement_toasts.cpp): its saves are looked at every
     // few seconds; each new one slides in as a card at the bottom right of the game's screen.
 public:
@@ -825,6 +838,7 @@ private:
     std::wstring biosStatusSummary(std::wstring_view system) const;
     void sunshineSyncLauncherShortcut(bool add);
     void sunshineSyncGameShortcut(const Game& game, bool add);
+    void toggleSunshineShortcut(const Game& game);
     void sunshineTestConnection();
     void sunshinePairClientPin(const std::string& pin);
     moonlight::StreamSettings moonlightDefaults() const;
@@ -970,7 +984,6 @@ private:
     void openLibraryPanel(library_ui::Panel panel);
     void closeLibraryPanel();
     // The library's own search field (src/app/library_view.cpp): filters the games in place.
-    void openLibrarySearch();
     void closeLibrarySearch();
     void applyLibraryQuery();
     // Hit test of a card as drawn: list rows, Flix posters, square cards.
@@ -981,6 +994,9 @@ private:
     bool library_menu_from_action_ = false;
     // Focused game's description in the list view (worker, debounced).
     void requestPreview();
+    bool extraPreviewShown() const;
+    int achievementPercent(const Game& game) const; // -1 when the game has no known achievement total.
+    void flixHero(ViewContext& context);
     bool heroFactsShown() const; // Default home: the focused game's facts under its logo.
     bool psfiveSummaryShown() const; // PSfive: the focused game's short summary over Graj / … (Krótki opis).
     bool mistSummaryShown() const;   // Mist: short description under the logo/stats (Opis gry pod logo).

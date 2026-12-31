@@ -231,6 +231,7 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::steam_account: return account_label.c_str();
         case context_menu::Item::compat: return tr(L"Proton / Wine");
         case context_menu::Item::shortcuts: return tr(L"Skróty");
+        case context_menu::Item::sunshine: return rows.sunshine_added ? tr(L"Usuń z Sunshine / Apollo") : tr(L"Dodaj do Sunshine / Apollo");
         case context_menu::Item::identify: return rows.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę…");
         case context_menu::Item::forget_recent: return tr(L"Usuń z ostatnio granych");
         case context_menu::Item::collections: return tr(L"Kolekcje");
@@ -257,7 +258,8 @@ void Renderer::drawContextMenu() {
         const float row_y = y + context_menu::rowTop(row, rows);
         const auto entry = context_menu::item(row, rows);
         // "Zamknij grę" and "Odinstaluj" are destructive: a soft red, as used for save errors in Settings.
-        const bool destructive = entry == context_menu::Item::close || entry == context_menu::Item::exclude || entry == context_menu::Item::uninstall || entry == context_menu::Item::remove;
+        const bool destructive = entry == context_menu::Item::close || entry == context_menu::Item::exclude || entry == context_menu::Item::uninstall || entry == context_menu::Item::remove ||
+                                 (entry == context_menu::Item::sunshine && rows.sunshine_added);
         text(entry == context_menu::Item::plugin ? context_->menu_plugins[row - context_menu::row(context_menu::Item::plugin, rows)].c_str() : label(entry), x + 32, row_y + 11, width - 50, 35,
              menu_font_.Get(), destructive ? palette::danger(alpha) :
              (entry != context_menu::Item::primary || context_->primary_enabled) ? color(0.96f, 0.96f, 0.96f, alpha) :

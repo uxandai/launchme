@@ -30,7 +30,7 @@ namespace context_menu {
 // "manual": Instrukcja, the game's own manual, once one has been found.
 // "group_*": Dane i grafika, Dodatki i narzędzia, Widoczność gry: the long menu's rows behind three (Rows::submenus), as on the desktop;
 // a group of one row stands in the menu itself.
-enum class Item { primary, suspend, plugin, details, artwork, crop_cover, find_covers, retry, close, folder, hide, steam_private, exclude, uninstall, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify,
+enum class Item { primary, suspend, plugin, details, artwork, crop_cover, find_covers, retry, close, folder, hide, steam_private, exclude, uninstall, launch, merge, aurelia, steam_account, remove, compat, shortcuts, sunshine, identify,
                   studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves, manual, extras,
                   group_data, group_options, group_more };
 struct Rows {
@@ -50,6 +50,8 @@ struct Rows {
     bool identify = false;       // Details' "…": a game the identify dialog takes (not Steam's).
     bool identified = false;     // ...already identified: the row reads Zidentyfikuj ponownie….
     bool shortcuts = false;      // Details' "…": the game can have shortcuts (Launcher::shortcutAvailable).
+    bool sunshine = false;       // Dodatki i narzędzia: Sunshine / Apollo integration enabled for this installed game.
+    bool sunshine_added = false; // True when the game is currently synced to Sunshine / Apollo (shown in red as Remove).
     bool studio = false;         // A studio's logo tile: only its three rows.
     bool recent = false;         // The game stands in the recent rows (Launcher::inRecent): Usuń z ostatnio granych.
     bool full = false;           // The game's menu with every row (Details' "…" ones too) instead of Więcej opcji.
@@ -71,24 +73,24 @@ constexpr auto order(Rows options) {
     using enum Item;
     if (options.submenus) return options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, launch, favorite, collections, versions,
-                   artwork, crop_cover, find_covers, retry, merge, identify, group_data, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
+                   artwork, crop_cover, find_covers, retry, merge, identify, group_data, sunshine, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
                    forget_recent, hide, steam_private, exclude, group_more, uninstall, remove, more} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, launch, favorite, collections, versions,
-                   artwork, crop_cover, find_covers, retry, merge, identify, group_data, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
+                   artwork, crop_cover, find_covers, retry, merge, identify, group_data, sunshine, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
                    forget_recent, hide, steam_private, exclude, group_more, uninstall, remove, more};
     return options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, forget_recent, more, uninstall,
-                   plugin, artwork, crop_cover, find_covers, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual, extras,
+                   plugin, artwork, crop_cover, find_covers, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, sunshine, identify, collections, favorite, versions, saves, manual, extras,
                    group_data, group_options, group_more} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, forget_recent, more, uninstall,
-                   plugin, artwork, crop_cover, find_covers, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual, extras,
+                   plugin, artwork, crop_cover, find_covers, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, sunshine, identify, collections, favorite, versions, saves, manual, extras,
                    group_data, group_options, group_more};
 }
 // The group a row belongs to, or the group a group's own row opens; -1: neither.
 constexpr int submenu(Item entry) {
     switch (entry) {
     case Item::artwork: case Item::crop_cover: case Item::find_covers: case Item::retry: case Item::merge: case Item::identify: return 0;
-    case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: case Item::shortcuts: case Item::manual: case Item::plugin: return 1;
+    case Item::sunshine: case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: case Item::shortcuts: case Item::manual: case Item::plugin: return 1;
     case Item::forget_recent: case Item::hide: case Item::steam_private: case Item::exclude: return 2;
     default: return -1;
     }
@@ -128,7 +130,7 @@ constexpr bool offered(Item entry, Rows options) {
         (entry == Item::steam_account && options.steam_account) ||
         (entry == Item::plugin && options.plugins > 0) || entry == Item::artwork || ((entry == Item::crop_cover || entry == Item::find_covers) && options.metadata && !options.app) || (entry == Item::retry && options.detail_options && options.metadata) ||
         (entry == Item::launch && options.launch) ||
-        (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) || (entry == Item::saves && options.saves) ||
+        (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) || (entry == Item::sunshine && options.sunshine) || (entry == Item::saves && options.saves) ||
         (entry == Item::merge && options.merge) || (entry == Item::folder && options.folder) ||
         (entry == Item::hide && options.hide) || (entry == Item::steam_private && options.steam_private) || (entry == Item::exclude && options.exclude) || (entry == Item::uninstall && options.uninstall) ||
         (entry == Item::remove && options.remove);
@@ -191,7 +193,7 @@ inline constexpr float row_step = 53.0f, group_gap = 10.0f;
 constexpr int group(Item entry) {
     switch (entry) {
     case Item::group_data: case Item::group_options: case Item::group_more: return 6;
-    case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: return 1;
+    case Item::sunshine: case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: return 1;
     case Item::crop_cover: case Item::find_covers: case Item::artwork: case Item::merge: case Item::identify: case Item::retry: return 2;
     case Item::folder: case Item::shortcuts: case Item::saves: case Item::manual: case Item::plugin: return 3;
     case Item::hide: case Item::steam_private: case Item::exclude: case Item::uninstall: case Item::remove: return 4;

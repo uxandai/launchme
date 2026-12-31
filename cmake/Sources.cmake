@@ -130,6 +130,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/plugin_page.cpp
     src/ui/plugin_page_renderer.cpp
     src/app/downloads.cpp
+    src/app/game_updates.cpp
     src/app/screenshots.cpp
     src/app/glance.cpp
     src/app/home_rows.cpp
@@ -188,6 +189,8 @@ set(LAUNCHME_APP_SOURCES
     src/net/lan_transfer.cpp
     src/app/description_translation.cpp
     src/app/desktop.cpp
+    src/app/desktop_table.cpp
+    src/ui/desktop_table_renderer.cpp
     src/app/desktop_input.cpp
     src/app/desktop_actions.cpp
     src/app/desktop_keys.cpp
@@ -331,6 +334,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/add_game.cpp
     src/app/drm_free.cpp
     src/app/local_achievements.cpp
+    src/app/recomp_achievements.cpp
     src/app/achievement_toasts.cpp
     src/app/achievement_sources.cpp
     src/app/achievement_settings.cpp
@@ -506,6 +510,8 @@ set(LAUNCHME_APP_SOURCES
     src/library/recomp_catalog.cpp
     src/library/recomp_media.cpp
     src/library/recomp_manifest.cpp
+    src/library/xex_achievements.cpp
+    src/library/recomp_achievements.cpp
     src/library/nxnative.cpp
     src/library/recomp_install.cpp
     src/library/unpack.cpp
@@ -646,6 +652,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/game_log.cpp
     src/library/launch_diagnosis.cpp
     src/platform/helper_process.cpp
+    src/platform/recomp_channel_windows.cpp
     src/platform/file_dialog.cpp
     src/platform/file_listing.cpp
     src/platform/game_shortcuts.cpp

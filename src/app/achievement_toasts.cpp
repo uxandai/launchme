@@ -177,6 +177,7 @@ void Launcher::watchLocalAchievements() {
         if (!plays && lists && now - watch.ended_at < last_look_ms) { ++entry; continue; } // Its last answer is on the way.
         entry = achievement_watch_.erase(entry);
     }
+    pollRecompSessions(running);
     for (const auto& [key, game] : running) {
         auto [found, added] = achievement_watch_.try_emplace(key);
         auto& watch = found->second;

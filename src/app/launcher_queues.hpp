@@ -3,6 +3,7 @@
 // takes under the queue's mutex, and generations that let late answers to older requests drop.
 // Launcher keeps them under their old names (Launcher::JobQueue, …).
 #include "worker_messages.hpp"
+#include "../library/recomp_achievements.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -189,6 +190,7 @@ struct AchievementsJob {
     bool local = false;
     std::filesystem::path game_folder;
     std::string key;
+    std::optional<recomp_achievements::Target> recomp;
 };
 // The store accounts the plugin worker may call for a plugin (achievements' store requests,
 // src/app/plugin_achievements.cpp). The Launcher fills it as its services start and empties it

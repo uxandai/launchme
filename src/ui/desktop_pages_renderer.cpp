@@ -39,7 +39,7 @@ void Renderer::drawDesktopDownloadsPage() {
     for (size_t i = 0; i < state->rows.size(); ++i) {
         if (hidden(i)) continue;
         ++visible_count;
-        if (!state->rows[i].moving) clearable = true;
+        if (!state->rows[i].moving && !state->rows[i].updateItem()) clearable = true;
     }
     // Wyczyść listę, beside ✕: puts away what is not moving. The drive's line at its left.
     float header_right = sheet.actionsRight() - 4;
@@ -109,6 +109,14 @@ void Renderer::drawDesktopDownloadsPage() {
             const Rect cover{r.left + 9, r.top + 9, r.left + height - 9, r.bottom - 9};
             desktopFill(cover, 8, rgb(0.12f, 0.13f, 0.15f, vis));
             if (i < covers_.size() && covers_[i].bitmap) fillImage(covers_[i], box(cover), 8, reveal(covers_[i]) * vis);
+            if (row.update_card)
+                textLine(std::to_wstring(row.pending), cover.left, middle(cover), cover.right - cover.left, desktop_title_font_.Get(), palette::text(vis), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (row.update_choice) {
+                const Rect mark{cover.right - 17, cover.bottom - 17, cover.right + 3, cover.bottom + 3};
+                desktopFill(mark, 5, row.checked ? uiAccent(vis) : gray(.12f, vis));
+                desktopStroke(mark, 5, gray(.85f, vis), 1);
+                if (row.checked) desktopGlyph(glyph::check, mark.left + 10, mark.top + 10, 11, palette::text(vis));
+            }
             float text_right = r.right - 18;
             if (!row.buttons.empty()) {
                 text_right = downloads_ui::buttonRect(row, 0, r, false, false).left - 16;

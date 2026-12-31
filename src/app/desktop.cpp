@@ -76,7 +76,8 @@ desktop_ui::Layout Launcher::desktopLayout() const {
     layout.pane_t = desktop_pane_anim_;
     layout.pane_leaving = !desktopPaneOpen();
     layout.cell_aspect = settings_.desktop_view == 1 ? 1.0f : settings_.desktop_view == 2 ? 430.0f / 920.0f : 1.5f; // Landscape: the 920x430 capsules, uncropped.
-    layout.list = settings_.desktop_view == 3;
+    layout.table = settings_.desktop_view == 4;
+    layout.list = settings_.desktop_view >= 3;
     layout.continue_count = static_cast<int>(std::min(desktop_continue_count_, cards_.size())); // rebuildDesktop put them first.
     layout.filter_bar = desktopFiltered();
     layout.pad_tip = controllerTip();
@@ -457,7 +458,9 @@ void Launcher::rebuildDesktop(bool preserve_background) {
     auto games = desktopGames();
     // Kontynuuj grę: the last played lead as wide tiles, not again among the posters below.
     desktop_continue_count_ = 0;
-    if (desktopContinueShown())
+    desktop_records_.clear();
+    if (settings_.desktop_view == 4) desktopBuildTable(games);
+    else if (desktopContinueShown())
         for (const auto& recent : desktop_recent_games_) {
             const auto key = library_view::selectionKey(recent);
             const auto found = std::find_if(games.begin() + static_cast<std::ptrdiff_t>(desktop_continue_count_), games.end(),
@@ -861,6 +864,20 @@ bool Launcher::tickDesktop(float dt) {
     if (runtime_started_ && !cards_.empty()) preview_.request(cards_[selected_].game, account_);
     // Its achievements outside Steam (GOG, Epic, RetroAchievements…) once the selection rests.
     if (runtime_started_ && !cards_.empty() && preview_.settled()) requestFocusedAchievements(cards_[selected_].game);
+    // A row can gain its first progress count after the table was built.
+    if (settings_.desktop_view == 4 && selected_ < desktop_records_.size() && selected_ < cards_.size() && preview_.settled()) {
+        auto& current = desktop_records_[selected_];
+        const auto& game = cards_[selected_].game;
+        const int percent = achievementPercent(game);
+        if (percent >= 0 && current.percent != percent) { current.percent = percent; paint = true; }
+        if (const auto* info = preview_.find(game); info && info->playtime_minutes) {
+            const auto minutes = gamePlaytime(game, info->playtime_minutes).value_or(0);
+            if (minutes != current.minutes) {
+                current.minutes = minutes; current.hours = minutes ? formatPlaytime(minutes) : std::wstring{};
+                paint = true;
+            }
+        }
+    }
     // Pobierania: the shortcut's ring and the open list follow the sources.
     if (ms - desktop_downloads_at_ >= (desktop_downloads_open_ ? 400u : 1500u)) {
         desktop_downloads_at_ = ms;
@@ -984,6 +1001,7 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
     view.pane_t = desktop_pane_anim_;
     view.pane_leaving = !desktopPaneOpen();
     view.cell_view = settings_.desktop_view;
+    if (view.cell_view == 4) { view.table = &desktop_table_; view.records = &desktop_records_; }
     view.companion_bubble = settings_.companion && companion_.bubble.alpha > 0.003f && (companion_.bubble.waiting || !companion_.bubble.text.empty());
     const auto& active_dl = downloadsOpen() ? downloads_state_.rows : desktop_download_rows_;
     view.downloads_total = static_cast<int>(active_dl.size());
@@ -1047,6 +1065,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
     view.count = cards_.size();
     view.total = desktopFiltered() && desktop_unfiltered_ > cards_.size() ? desktop_unfiltered_ : 0;
     view.sort_label = library_view::label(library_view::orderFromPersisted(settings_.desktop_sort));
+    if (view.table && desktop_table_.sort >= 0) view.sort_label = desktop_ui::Table::label(desktop_table_.sort);
     view.installed_only = desktopInstalledOnly();
     view.filter_count = library_view::activeFilters(library_view::Options{.installed_only = desktopInstalledOnly(), .filters = settings_.desktop_filters}) + static_cast<int>(desktop_rules_.size());
     if (view.filter_count) view.filter_chips = desktopFilterChips();
@@ -1159,6 +1178,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
         }
     }
     // The pane: the selected game, or the marked ones.
+    if (view.cell_view == 4) return;
     auto& pane = view.pane;
     pane.marked = view.marked_count;
     pane.unhide = pane.marked > 1 && desktop_section_ == "hidden";

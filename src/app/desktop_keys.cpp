@@ -224,6 +224,7 @@ bool Launcher::desktopKey(WPARAM key, bool repeated) {
         constexpr int order[] = {0, 1, 2, 3};
         int at = desktop_zone_;
         at = (at + (shift ? 3 : 1)) % 4;
+        if (settings_.desktop_view == 4 && at == 2) at = shift ? 1 : 3;
         if (order[at] == 3) desktopSearchFocus(true);
         else {
             desktop_zone_ = order[at];
@@ -335,6 +336,9 @@ void Launcher::desktopMove(int dx, int dy, bool extend) {
         }
         return best;
     };
+    if (settings_.desktop_view == 4 && dx && !extend && (dx > 0 || desktop_table_.scroll > 0)) {
+        desktopTableScroll(150.0f * dx); return;
+    }
     if (dx < 0 && column == 0 && !extend) {
         desktop_zone_ = 0;
         const auto rows = desktopRows();

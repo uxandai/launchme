@@ -150,6 +150,14 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
         // Not for a Steam game: Steam knows what it is.
         if (!steamArtwork(game) && !gameKey(game).empty()) items.push_back({Action::identify, tr(L"Zidentyfikuj grę…"), {}, glyph::search});
     } else if (group == 1) {
+        if (settings_.sunshine_enabled && isGame(game) && game.installed && !appEntry(game) && !gameKey(game).empty()) {
+            const bool added = settings_.sunshine_games.contains(gameKey(game));
+            MenuItem item{Action::sunshine_toggle,
+                          added ? tr(L"Usuń z Sunshine / Apollo") : tr(L"Dodaj do Sunshine / Apollo"),
+                          {}, added ? glyph::remove : glyph::tv};
+            item.danger = added;
+            items.push_back(std::move(item));
+        }
         if (gameManualAvailable(game)) items.push_back({Action::manual, tr(L"Instrukcja"), {}, glyph::manual});
         // Właściwości gry… lives at the top level of the menu now; keep Proton / Wine… on Linux.
         if (extrasAvailable(game) && sessionState(game) == SessionState::none) items.push_back({Action::game_extras, tr(L"Dodatki gry…"), {}, glyph::add});
@@ -371,8 +379,8 @@ void Launcher::desktopOpenViewMenu() {
     Menu menu;
     menu.kind = Menu::Kind::view;
     menu.x = r.left; menu.y = r.bottom + 6;
-    const wchar_t* names[] = {trKey(L"Plakaty"), trKey(L"Kwadraty"), trKey(L"Poziome"), trKey(L"Lista")};
-    for (int i = 0; i < 4; ++i) {
+    const wchar_t* names[] = {trKey(L"Plakaty"), trKey(L"Kwadraty"), trKey(L"Poziome"), trKey(L"Lista"), trKey(L"Szczegóły")};
+    for (int i = 0; i < 5; ++i) {
         MenuItem item{Action::view_mode, tr(names[i]), {}, 0};
         item.value = i;
         item.checked = settings_.desktop_view == i;
@@ -383,9 +391,10 @@ void Launcher::desktopOpenViewMenu() {
 }
 
 void Launcher::desktopSetView(int view) {
-    view = std::clamp(view, 0, 3);
+    view = std::clamp(view, 0, 4);
     if (view == settings_.desktop_view) return;
     settings_.desktop_view = view;
+    if (view == 4 && desktop_zone_ == 2) desktop_zone_ = 1;
     settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
     desktop_poster_missing_.clear();
     rebuildCards(true); // The cells take their new art from scratch.
@@ -489,6 +498,7 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
         settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
+    case Action::table_column: desktopColumnAction(item.value); return;
     case Action::view_mode: desktopSetView(item.value); return;
     case Action::companion_change: companionPicker(true); return;
     case Action::companion_mind:
@@ -542,6 +552,7 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
     case Action::save_center: if (game) openSaveCenter(game); return;
     case Action::manual: if (game) openGameManual(*game); return;
     case Action::shortcut_toggle: if (game) setShortcut(*game, static_cast<ShortcutPlace>(item.value), !item.checked); return;
+    case Action::sunshine_toggle: if (game) toggleSunshineShortcut(*game); return;
     case Action::folder:
         if (game) if (const auto folder = gameFolder(*game); !folder.empty())
             if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
@@ -568,6 +579,7 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
     case Action::xbox_update: if (game) openGameUpdate(*game); return;
     case Action::remove_game: if (game) askRemoveFromLibrary(*game); return;
     case Action::sort:
+        if (settings_.desktop_view == 4) { desktop_table_.sort = -1; desktopSaveTable(false); }
         settings_.desktop_sort = std::clamp(item.value, 1, library_view::persisted_order_count - 1);
         settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
         desktop_scroll_ = desktop_scroll_target_ = 0;

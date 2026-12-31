@@ -46,6 +46,7 @@ Source Launcher::achievementSource(const Game& game) const {
         return aurelia ? Source::aurelia : Source::steam;
     }
     if (const auto console = emulation_intros::slugForGame(game); !console.empty()) return console == L"ps3" || console == L"ps4" ? Source::trophies : Source::retro;
+    if (recompAchievementTarget(game).has_value()) return Source::recomp;
     if (!localAchievementsFolder(game).empty()) return Source::local;
     if (game.source == GameSource::gog) return Source::gog;
     if (game.source == GameSource::epic) return Source::epic;
@@ -56,6 +57,7 @@ bool Launcher::achievementCardsFor(Source source) const {
     if (!settings_.achievement_cards) return false;
     switch (source) {
     case Source::local: return settings_.achievement_local;
+    case Source::recomp: return settings_.achievement_recomp;
     case Source::steam: return settings_.steam_achievement_toasts;
     case Source::aurelia: return settings_.achievement_aurelia;
     case Source::gog: return settings_.achievement_gog;

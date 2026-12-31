@@ -1,4 +1,5 @@
 #include "steam_owned.hpp"
+#include "collections.hpp"
 #include "../platform/file_io.hpp"
 #include "visibility.hpp"
 #include "../model/library_time.hpp"
@@ -219,8 +220,18 @@ std::optional<std::vector<Game>> clientSteamOwnedGames(const std::filesystem::pa
     const auto pid = activeValue(L"pid");
     if (!root.is_absolute() || !sameAccount(account, pid) || activeSteamId(root) != account) return {};
     if (!processRunning(pid)) return {};
-    const auto candidates = readSteamAppInfoIds(root);
+    auto candidates = readSteamAppInfoIds(root);
     if (!candidates) return {};
+    // Also probe AppIDs from the account's Steam collections: a freshly added or in-memory
+    // licensed app (e.g. Steam Family Sharing or deferred license publish) may not be flushed
+    // to appinfo.vdf on disk yet.
+    for (const auto& collection : readSteamCollections(root)) {
+        for (const uint32_t id : collection.app_ids) {
+            if (id && id < 0x80000000u && !steamShortcutId(id)) candidates->push_back(id);
+        }
+    }
+    std::sort(candidates->begin(), candidates->end());
+    candidates->erase(std::unique(candidates->begin(), candidates->end()), candidates->end());
     Connection connection;
 #ifdef _WIN32
     connection.module = LoadLibraryExW((root / L"steamclient64.dll").c_str(), nullptr,
@@ -254,10 +265,10 @@ std::optional<std::vector<Game>> clientSteamOwnedGames(const std::filesystem::pa
         if (type_size <= 0 || type_size >= static_cast<int>(sizeof(type))) continue;
         if (!gameType(type)) continue;
         const int name_size = invoke<int>(metadata, 0, id, "common/name", name, static_cast<int>(sizeof(name)));
-        if (name_size <= 0 || name_size >= static_cast<int>(sizeof(name))) return {};
+        if (name_size <= 0 || name_size >= static_cast<int>(sizeof(name))) continue;
         Game game; game.app_id = id; game.name = text_encoding::wide(name); game.installed = false;
         game.added_at = library_time::seconds(invoke<uint32_t>(apps, 8, id));
-        if (game.name.empty()) return {};
+        if (game.name.empty()) continue;
         if (!steamTool(game)) result.push_back(std::move(game));
     }
     if (!sameAccount(account, pid) || activeSteamId(root) != account) return {};
@@ -272,8 +283,18 @@ std::optional<std::unordered_set<uint32_t>> clientSteamOwnedMusic(const std::fil
     const auto pid = activeValue(L"pid");
     if (!root.is_absolute() || !sameAccount(account, pid) || activeSteamId(root) != account) return {};
     if (!processRunning(pid)) return {};
-    const auto candidates = readSteamAppInfoIds(root);
+    auto candidates = readSteamAppInfoIds(root);
     if (!candidates) return {};
+    // Also probe AppIDs from the account's Steam collections: a freshly added or in-memory
+    // licensed app (e.g. Steam Family Sharing or deferred license publish) may not be flushed
+    // to appinfo.vdf on disk yet.
+    for (const auto& collection : readSteamCollections(root)) {
+        for (const uint32_t id : collection.app_ids) {
+            if (id && id < 0x80000000u && !steamShortcutId(id)) candidates->push_back(id);
+        }
+    }
+    std::sort(candidates->begin(), candidates->end());
+    candidates->erase(std::unique(candidates->begin(), candidates->end()), candidates->end());
     Connection connection;
 #ifdef _WIN32
     connection.module = LoadLibraryExW((root / L"steamclient64.dll").c_str(), nullptr,

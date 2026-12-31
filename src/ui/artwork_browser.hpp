@@ -109,7 +109,7 @@ struct State {
     }
     // "Kadruj": the cover's square or the background's crop focus (src/app/crop.cpp).
     bool whole_backgrounds = false;
-    bool croppable() const { return tile_key.empty() && !picker() && (kind() == ArtworkKind::cover || kind() == ArtworkKind::hero); }
+    bool croppable() const { return tile_key.empty() && !picker() && (kind() == ArtworkKind::cover || (kind() == ArtworkKind::hero && !whole_backgrounds)); }
     Layout layout(float width, float height) const;
 };
 struct Layout {
@@ -232,7 +232,6 @@ struct Layout {
     }
 };
 inline Layout State::layout(float width, float height) const {
-    return {width, height, kind(), providerChoice(), static_cast<int>(shown().size()), railCount(),
-            tile_key.empty() && !picker() && !(kind() == ArtworkKind::hero && whole_backgrounds)};
+    return {width, height, kind(), providerChoice(), static_cast<int>(shown().size()), railCount(), croppable()};
 }
 }

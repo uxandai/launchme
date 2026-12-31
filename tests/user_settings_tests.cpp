@@ -662,10 +662,10 @@ int main() {
     // Background dot grid: 50% by default, clamped to 0-100%.
     {   // The cards: on where nothing else shows them, off where the store or the emulator does; the place by name.
         const AppSettings usual;
-        const auto read = parseAppSettings("achievement_place=top_left\nachievement_xbox=1\nachievement_epic=0\nachievement_sound=classic\n");
-        if (!usual.achievement_cards || !usual.achievement_local || !usual.achievement_gog || !usual.achievement_epic || !usual.achievement_aurelia || usual.achievement_xbox ||
+        const auto read = parseAppSettings("achievement_place=top_left\nachievement_xbox=1\nachievement_epic=0\nachievement_recomp=0\nachievement_sound=classic\n");
+        if (!usual.achievement_cards || !usual.achievement_local || !usual.achievement_recomp || !usual.achievement_gog || !usual.achievement_epic || !usual.achievement_aurelia || usual.achievement_xbox ||
             usual.achievement_retro || usual.achievement_trophies || usual.achievement_place != AppSettings::AchievementPlace::bottom_right ||
-            read.achievement_place != AppSettings::AchievementPlace::top_left || !read.achievement_xbox || read.achievement_epic || usual.achievement_sound != AppSettings::AchievementSound::set ||
+            read.achievement_place != AppSettings::AchievementPlace::top_left || !read.achievement_xbox || read.achievement_epic || read.achievement_recomp || usual.achievement_sound != AppSettings::AchievementSound::set ||
             read.achievement_sound != AppSettings::AchievementSound::classic ||
             parseAppSettings("achievement_place=middle\n").achievement_place != usual.achievement_place) return 59;
     }

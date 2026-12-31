@@ -798,6 +798,10 @@ void Launcher::paint(bool overlay) {
         std::wstring released = info ? info->release_date : std::wstring{};
         if (const auto* own = metadataOverride(game); own && !own->release_date.empty()) released = own->release_date;
         if (!released.empty()) context.hero_facts.push_back({tr(L"Data wydania"), game_index::releaseLabel(released, i18n::english())});
+        if (settings_.shelves_achievements) {
+            const int percent = achievementPercent(game);
+            if (percent >= 0) context.hero_facts.push_back({tr(L"Osiągnięcia"), std::wstring(tr(L"Osiągnięcia")) + L" " + std::to_wstring(percent) + L"%"});
+        }
         context.hero_platform = activePlatformName(game);
         if (!context.hero_platform.empty()) context.hero_facts.push_back({tr(L"Platforma"), context.hero_platform});
     }
@@ -824,6 +828,8 @@ void Launcher::paint(bool overlay) {
         const auto& tile = xmb_top_[xmb_column_];
         context.xmb_caption = tile.name;
         context.xmb_platform_badge = settings_.xmb_platform_badge;
+        if (settings_.xmb_achievements && selected_ < cards_.size() && isGame(cards_[selected_].game))
+            context.xmb_progress = achievementPercent(cards_[selected_].game);
         if (const auto* column = xmbColumn(tile))
             // A PC platform's column ends in "Zobacz wszystkie", which holds the count of all its games.
             context.xmb_subcaption = column->back().kind == GameKind::all ? column->back().platform : gamesLabel(column->size());
@@ -849,6 +855,7 @@ void Launcher::paint(bool overlay) {
     }
     if (flixActive() && !flix_rows_.empty()) {
         context.flix = true;
+        if (extraPreviewShown()) flixHero(context);
         context.flix_row = flix_row_;
         context.flix_scale = flix_layout::sizeScale(static_cast<int>(settings_.flix_size));
         for (size_t i = 0; i < flix_rows_.size(); ++i) {

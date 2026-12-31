@@ -31,13 +31,49 @@ void Renderer::drawFlix() {
     const float rest_alpha = (1.0f - smoothFade(lift * 3.0f)) * (1.0f - smoothFade(context_->quick_progress)) * smoothFade(detail_) *
                              (1.0f - smoothFade(context_->category_menu_progress));
     if (rest_alpha > 0.01f && selected_ < cards.size() && !gameKey(cards[selected_].game).empty()) {
-        const float bottom = first_top - 34;
+        const float left = flix_layout::leftEdge(), block = std::min(780.0f, width - 2 * left);
+        float bottom = first_top - 34;
+        // Reserve room from the row upwards. Keep the top navigation and the logo clear on short screens.
+        const float budget = std::max(0.0f, bottom - 215.0f);
+        const bool facts = !context_->flix_facts.empty() && budget >= 42;
+        const float available = budget - (facts ? 42.0f : 0.0f);
+        if (context_->flix_resume && context_->save_resume) {
+            const auto& entry = *context_->save_resume;
+            const float h = drawSaveResume(entry, left, 0, block, rest_alpha, true, true, false);
+            if (h + 12 <= available) {
+                drawSaveResume(entry, left, bottom - h, block, rest_alpha, true, true);
+                bottom -= h + 12;
+            } else if (available >= 40) {
+                textLine(std::wstring(tr(L"Gdzie skończyłeś")) + L"  ·  " + (entry.title.empty() ? entry.detail : entry.title),
+                         left, bottom - 16, block, settings_body_font_.Get(), gray(0.94f, rest_alpha));
+                bottom -= 40;
+            }
+        } else if (available >= 45 && !context_->flix_summary.empty()) {
+            const int lines = available >= 108 ? 3 : available >= 78 ? 2 : 1;
+            const auto summary = shortSummary(context_->flix_summary, block, psfive_summary_font_.Get(), lines);
+            const auto ink = gray(0.93f, rest_alpha);
+            const float h = paragraph(summary, left, 0, block, psfive_summary_font_.Get(), ink, lines, false);
+            paragraph(summary, left + 1, bottom - h + 2, block, psfive_summary_font_.Get(), D2D1::ColorF(0, 0, 0, rest_alpha * 0.7f), lines);
+            paragraph(summary, left, bottom - h, block, psfive_summary_font_.Get(), ink, lines);
+            bottom -= h + 12;
+        }
+        if (facts) {
+            std::wstring line;
+            for (const auto& value : context_->flix_facts) {
+                auto next = line.empty() ? value : line + L"   ·   " + value;
+                if (!line.empty() && textAdvance(next, category_font_.Get()) > block) break;
+                line = std::move(next);
+            }
+            textLine(line, left + 1, bottom - 14, block, category_font_.Get(), D2D1::ColorF(0, 0, 0, 0.8f * rest_alpha));
+            textLine(line, left, bottom - 16, block, category_font_.Get(), gray(0.98f, rest_alpha));
+            bottom -= 42;
+        }
         const auto& logo = logos_[selected_];
         if (logo.bitmap) {
             const auto size = logo.bitmap->GetPixelSize();
             const auto source = logo.has_ink_bounds ? logo.ink_bounds : D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
             const float ink_w = source.right - source.left, ink_h = source.bottom - source.top;
-            const float factor = std::min(520.0f / ink_w, 170.0f / ink_h);
+            const float factor = std::min(520.0f / ink_w, std::clamp(bottom - 120.0f, 65.0f, 170.0f) / ink_h);
             drawLogo(logo, D2D1::RectF(flix_layout::leftEdge(), bottom - ink_h * factor, flix_layout::leftEdge() + ink_w * factor, bottom),
                                 rest_alpha * reveal(logo), source);
         } else if (!context_->logo_pending && !logo.decoding)

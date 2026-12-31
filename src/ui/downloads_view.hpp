@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // Pobierania (the quick bar's tab after the plugins' pages, and the desktop sidebar's Downloads
@@ -18,9 +19,12 @@
 // src/ui/desktop_pages_renderer.cpp).
 namespace downloads_ui {
 // What a row's button does (Launcher::downloadAct).
-enum class Act { open, stop, unqueue, first, play, details };
+enum class Act { open, stop, unqueue, first, play, details, updates, mark, apply, all, steam_open, steam_restart, leave_updates };
 struct Button { Act act = Act::open; std::wstring label; bool primary = false, danger = false; };
 struct Row {
+    bool update_card = false, update_choice = false, checked = false;
+    int pending = 0;
+    bool updateItem() const { return update_card || update_choice; }
     std::wstring store;   // "Steam", "GOG"…
     std::wstring status;  // "Pobieranie", "W kolejce", "Aktualizacja · Pobieranie"…
     std::wstring amount;  // "1,2 / 3,4 GB"; empty when the store gives no sizes.
@@ -282,6 +286,9 @@ inline std::wstring formatLeft(uint64_t seconds) {
 }
 
 struct State {
+    bool updates = false, steam_prompt = false;
+    std::unordered_set<std::string> picked;
+    size_t steam_count = 0;
     std::vector<Row> rows;
     // The bar each row draws: its fraction eased (the stores report in steps), same order as rows;
     // a negative value or a missing entry: the row's own fraction.

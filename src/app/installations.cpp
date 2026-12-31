@@ -120,7 +120,7 @@ void Launcher::updateSteamInstallations(const LibraryMessage& library) {
         std::erase_if(shortcut_library_, [&](const Game& game) { return excluded_ids_.contains(game.app_id); });
         // Keep collection names and offline membership, replacing only installed
         // facts. Progress-only snapshots never recreate bitmaps or move focus.
-        if (!steam_owned_authoritative_) {
+        if (!steam_owned_authoritative_ || settings_.steam_collection_fallback) {
             for (const auto& [id, old] : previous) {
                 if (current.contains(id) || old.visibility != GameVisibility::public_game) continue;
                 bool member = false;

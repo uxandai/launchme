@@ -177,6 +177,9 @@ void Launcher::pcSettingsRows() {
         add({Id::steam_install_dialog, Control::toggle, tr(L"Instalacja Steam w launcherze"),
             tr(L"Wybór biblioteki z wolnym miejscem. Steam pobiera grę po restarcie w tle."),
             {}, settings_.steam_install_dialog});
+        add({Id::steam_collection_fallback, Control::toggle, tr(L"Pokaż gry z kolekcji spoza licencji Steam"),
+            tr(L"Wyświetla niezainstalowane gry zapisane w kolekcjach Steam, nawet jeśli klient Steam nie zgłasza dla nich licencji."),
+            {}, settings_.steam_collection_fallback});
         if (aurelia_authenticated_) {
             Row integration{Id::aurelia, Control::toggle, tr(L"Rozszerzona integracja Aurelia"),
                 tr(L"Instalacja, aktualizacje, zapisy w chmurze, DLC i Warsztat bez klienta Steam."), {}, settings_.aurelia};

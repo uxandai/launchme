@@ -177,7 +177,10 @@ void Launcher::openPluginBadge(const Game& game, const std::string& plugin) {
 
 // The line under the buttons: the recommended mods first, then what a plugin has and the game does not.
 Launcher::DetailTip Launcher::detailTip(const Game& game) const {
-    if (auto mods = modTip(game); !mods.empty()) return {tr(L"Polecane mody"), std::move(mods), {}};
+    if (auto mods = modTip(game); !mods.empty()) {
+        const auto& profile = mods_.scanned.at(gameKey(game)).profile;
+        return {profile.format == emulator_mods::Format::pcsx2 ? tr(L"Łatki PCSX2") : tr(L"Polecane mody"), std::move(mods), {}};
+    }
     if (!game.installed) return {};
     for (const auto& one : pluginBadges(game)) {
         if (one.badge->installed || library_state_.dismissed_mod_tips.contains("plugin:" + one.plugin + ":" + gameKey(game))) continue;

@@ -10,6 +10,7 @@ namespace achievement_watch {
 enum class Source {
     none,
     local,    // A DRM-free game's saves on this computer (local_achievements.hpp).
+    recomp,   // Recomp Achievements: RL_SESSION channel, recomplauncher.json lists, default.xex & ReXGlue .toml.
     steam,    // The Steam client's own file.
     aurelia,  // A game Aurelia runs without the Steam client: Steam's list, asked for.
     gog,      // comet says the name the moment it is earned; the list only gives its picture and description.

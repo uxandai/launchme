@@ -601,8 +601,8 @@
     }
     void desktopOpenViewMenu();
     void desktopSetView(int view);
-    bool desktopPaneOpen() const { return !cards_.empty() && !desktop_pane_closed_; }
-    bool desktopPaneShown() const { return !cards_.empty() && (!desktop_pane_closed_ || desktop_pane_anim_ > 0.01f); } // Also while it slides out.
+    bool desktopPaneOpen() const { return settings_.desktop_view != 4 && !cards_.empty() && !desktop_pane_closed_; }
+    bool desktopPaneShown() const { return settings_.desktop_view != 4 && !cards_.empty() && (!desktop_pane_closed_ || desktop_pane_anim_ > 0.01f); } // Also while it slides out.
     void desktopOpenToolsMenu();
     // "Jak zacząć" (src/app/getting_started.cpp).
     static int desktopStartCount();
@@ -645,6 +645,16 @@
     int desktopActiveEntry() const;
     bool desktopContinueShown() const;
     void desktopRestoreGroups(); // desktop_collapsed_ from settings_ (a start in the desktop window, a switch to it).
+    desktop_ui::Table desktop_table_;
+    std::vector<desktop_ui::Table::Row> desktop_records_;
+    int table_drag_ = -1;
+    float table_origin_ = 0, table_width_ = 0;
+    void desktopBuildTable(std::vector<Game>& games);
+    void desktopSaveTable(bool rebuild);
+    bool desktopTableClick(float x, float y, bool context, bool twice = false);
+    bool desktopTableDrag(float x);
+    void desktopColumnAction(int action);
+    void desktopTableScroll(float delta);
     size_t desktop_continue_count_ = 0; // Kontynuuj grę: how many of cards_ lead as its wide tiles (rebuildDesktop).
     void desktopBindRecentArt();
     void desktopRecentArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image, CropFocus focus = {});

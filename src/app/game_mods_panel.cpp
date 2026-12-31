@@ -2,6 +2,7 @@
 // method chosen per row, and the one install or removal at a time on a worker (src/library/game_mods_install.hpp),
 // whose progress is the panel's note and whose outcome is a toast too (the panel may be closed by then).
 #include "launcher.hpp"
+#include "pcsx2_patches.hpp"
 #include "../library/game_mods_sources.hpp"
 #include "../library/openbnet.hpp"
 #include "../platform/text_encoding.hpp"
@@ -198,6 +199,12 @@ void Launcher::modsPanelRefresh(bool scan) {
             ui.note_failed = true;
         }
         ui.mod_target = scanned->emulator ? std::wstring(tr(L"Emulator: ")) + scanned->emulator_name + tr(L" · ReShade dotyczy wszystkich gier") : std::wstring{};
+        const auto& profile = scanned->profile;
+        if (profile.format == emulator_mods::Format::pcsx2 && !profile.list_missing && profile.options.empty()) {
+            ui.mod_target = profile.serial.empty() ? tr(L"PCSX2 · Nie rozpoznano numeru seryjnego gry") :
+                profile.file.empty() ? tr(L"PCSX2 · Nie ustalono CRC wydania gry") :
+                std::wstring(tr(L"PCSX2 · Brak łatek dla wydania ")) + profile.file.stem().wstring();
+        }
         std::wstring names;
         for (const auto& name : scanned->state.anticheat) names += (names.empty() ? L"" : L", ") + name;
         ui.mod_warning = names.empty() ? std::wstring{} : names + tr(L" w tej grze: mody tylko w trybie offline, online grozi blokada konta.");
@@ -222,9 +229,12 @@ void Launcher::modsPanelRows(const GameModsState::Scanned* scanned) {
     ui.mod_rows.clear();
     const bool game = !mods_.emulator;
     const auto confirms = [&](const custom_game_ui::ModRow& line) { return !line.id.empty() && mods_.confirm_row == line.id; };
+    const bool ps2 = scanned && scanned->profile.format == emulator_mods::Format::pcsx2;
+    const auto edition = ps2 ? scanned->profile.file.stem().wstring() : std::wstring{};
     std::vector<custom_game_ui::ModRow> recommended;
     if (scanned) for (const auto* item : scanned->recommendations) {
         const auto& rec = *item;
+        if (ps2 && rec.url.ends_with(L".pnach") && (edition.empty() || !rec.url.ends_with(L"/" + edition + L".pnach"))) continue;
         if (scanned->direct && rec.category == game_mods::Category::physx) continue;
         custom_game_ui::ModRow line;
         line.id = "link:" + text_encoding::utf8Lenient(rec.url);
@@ -240,7 +250,7 @@ void Launcher::modsPanelRows(const GameModsState::Scanned* scanned) {
         line.url = rec.url;
         line.icon = 0xE734;
         line.detail = line.status;
-        (game ? recommended : ui.mod_rows).push_back(std::move(line));
+        ((game || ps2) ? recommended : ui.mod_rows).push_back(std::move(line));
     }
     const auto group = [&](ModGroup id, std::wstring name, std::wstring summary, bool installed) {
         custom_game_ui::ModRow header;
@@ -255,22 +265,27 @@ void Launcher::modsPanelRows(const GameModsState::Scanned* scanned) {
     if (scanned && !scanned->profile.options.empty()) {
         const auto& options = scanned->profile.options;
         const auto count = std::count_if(options.begin(), options.end(), [](const auto& o) { return o.enabled; });
-        group(ModGroup::emulator, scanned->profile.format == emulator_mods::Format::cemu ?
+        group(ModGroup::emulator, ps2 ? tr(L"Łatki PCSX2") : scanned->profile.format == emulator_mods::Format::cemu ?
               tr(L"Pakiety graficzne Cemu") : emulator_mods::patches(scanned->profile) ? tr(L"Łatki emulatora") : tr(L"Mody tej gry"), std::wstring(tr(L"Włączone")) + L"   " + std::to_wstring(count) +
-              L" / " + std::to_wstring(options.size()) + L"   ·   " + scanned->profile.serial, count != 0);
+              L" / " + std::to_wstring(options.size()) + L"   ·   " + (ps2 ? edition : scanned->profile.serial), count != 0);
     }
     if (scanned && scanned->profile.list_missing) {
         custom_game_ui::ModRow line;
         line.id = "patches";
         line.fetch_patches = true;
-        line.name = tr(L"Łatki emulatora");
+        line.name = ps2 ? tr(L"Łatki PCSX2") : tr(L"Łatki emulatora");
         line.status = tr(L"60 FPS, obraz panoramiczny i poprawki od twórców emulatora.");
         line.action = tr(L"Pobierz listę");
         ui.mod_rows.push_back(std::move(line));
     }
     if (scanned && !scanned->profile.options.empty() && ui.modOpen(ModGroup::emulator)) {
         const auto& options = scanned->profile.options;
-        for (size_t i = 0; i < options.size(); ++i) {
+        std::vector<size_t> order;
+        for (size_t i = 0; i < options.size(); ++i) order.push_back(i);
+        if (ps2) std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+            return pcsx2_ui::kind(options[a]) < pcsx2_ui::kind(options[b]);
+        });
+        for (const auto i : order) {
             const auto& option = options[i];
             custom_game_ui::ModRow line;
             line.id = "profile:" + std::to_string(i);
@@ -278,6 +293,14 @@ void Launcher::modsPanelRows(const GameModsState::Scanned* scanned) {
             line.profile_index = static_cast<int>(i);
             line.name = option.name;
             line.status = text_encoding::wideLenient(option.group);
+            if (ps2) {
+                const auto kind = pcsx2_ui::kind(option);
+                if (kind != pcsx2_ui::Kind::other) {
+                    const std::wstring effect = kind == pcsx2_ui::Kind::wide ? tr(L"Obraz panoramiczny 16:9") :
+                        tr(L"Płynniejszy obraz, może zmienić tempo gry");
+                    line.status = line.status.empty() ? effect : effect + L" · " + line.status;
+                }
+            }
             if (option.shared) line.status += std::wstring(L" · ") + tr(L"Kilka wydań");
             line.installed = option.enabled;
             line.method = option.enabled ? tr(L"Włączony") : tr(L"Wyłączony");
@@ -285,6 +308,7 @@ void Launcher::modsPanelRows(const GameModsState::Scanned* scanned) {
             ui.mod_rows.push_back(std::move(line));
         }
     }
+    if (ps2) for (auto& link : recommended) ui.mod_rows.push_back(std::move(link));
     // One mod's row, wherever it goes.
     std::vector<custom_game_ui::ModRow> active, graphics, scaling;
     const auto mods = modsPanelMods();

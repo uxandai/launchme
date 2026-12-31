@@ -73,6 +73,7 @@ inline void reset(AppSettings& s) {
         s.shelves_posters = defaults.shelves_posters;
         s.shelves_steam = defaults.shelves_steam;
         s.shelves_category_all = defaults.shelves_category_all;
+        s.shelves_achievements = defaults.shelves_achievements;
         s.shelves_hero_facts = defaults.shelves_hero_facts;
         s.shelves_size = defaults.shelves_size;
         s.shelves_lift = defaults.shelves_lift;
@@ -83,6 +84,7 @@ inline void reset(AppSettings& s) {
         s.xmb_posters = defaults.xmb_posters;
         s.xmb_recent_icon = defaults.xmb_recent_icon;
         s.xmb_favorites_icon = defaults.xmb_favorites_icon;
+        s.xmb_achievements = defaults.xmb_achievements;
         s.xmb_platform_badge = defaults.xmb_platform_badge;
         s.xmb_icons_only = defaults.xmb_icons_only;
         s.xmb_title_glow = defaults.xmb_title_glow;
@@ -97,6 +99,8 @@ inline void reset(AppSettings& s) {
         break;
     case Home::flix:
         s.flix_size = defaults.flix_size;
+        s.flix_fields = defaults.flix_fields;
+        s.flix_summary = defaults.flix_summary;
         s.flix_category_all = defaults.flix_category_all;
         s.flix_category_tabs = defaults.flix_category_tabs;
         s.flix_rail = defaults.flix_rail;

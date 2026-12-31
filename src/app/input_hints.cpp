@@ -54,13 +54,14 @@ bool Launcher::drawerHints(ViewContext& context) const {
             add(HintButton::accept, !panel_.asked.empty() ? tr(L"Zamknij grę") : own ? tr(L"Wróć do gry") : tr(L"Przejdź do gry"));
             if (panel_.asked.empty()) add(HintButton::accept, tr(L"Przytrzymaj: zamknij grę"));
         }
-        else if (panel_.rail >= 0) add(HintButton::accept, side_panel::atFoot(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
+        else if (panel_.rail >= 0) add(HintButton::accept, side_panel::isAction(items[static_cast<size_t>(panelIndex(items))].section) ? tr(L"Otwórz") : tr(L"Wybierz"));
         else if (row && row->id == drawer_page::Id::apply_profiles) add(HintButton::accept, tr(L"Zastosuj"));
         else if (row && row->id >= drawer_page::Id::fan && row->id <= drawer_page::Id::gpu_back) add(HintButton::accept, tr(L"Zmień"));
         else if (row && row->kind == drawer_page::Kind::toggle) add(HintButton::accept, tr(L"Przełącz"));
         else if (row && row->kind == drawer_page::Kind::pad) { if (row->chosen >= 0) add(HintButton::accept, row->options[static_cast<size_t>(row->chosen)]); }
         else if (!row || (row->kind != drawer_page::Kind::slider && row->kind != drawer_page::Kind::achievement)) add(HintButton::accept, tr(L"Wybierz"));
         if (pad_input_) hints.push_back({HintButton::shoulders, tr(L"Sekcje"), {}});
+        if (gameOverlayOpen() && panel_.asked.empty()) hints.push_back({HintButton::home, tr(L"Ekran główny"), L"H"});
         add(HintButton::back, panel_.recent >= 0 && !panel_.asked.empty() ? tr(L"Anuluj") : panel_.recent >= 0 || drawer_page_.page == drawer_page::Page::achievements ? tr(L"Wstecz") : gameOverlayOpen() ? tr(L"Wróć do gry") : tr(L"Zamknij"));
         return true;
     }

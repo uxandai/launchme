@@ -202,7 +202,7 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
         if (hit.kind == K::action && hit.index == 1) {
             // Wyczyść listę: what is not moving now (finished, paused, queued) until its state changes.
             for (size_t i = 0; i < downloads_state_.rows.size() && i < downloads_games_.size(); ++i)
-                if (!downloads_state_.rows[i].moving) desktop_cleared_downloads_[gameKey(downloads_games_[i])] = downloads_state_.rows[i].status;
+                if (!downloads_state_.rows[i].moving && !downloads_state_.rows[i].updateItem()) desktop_cleared_downloads_[gameKey(downloads_games_[i])] = downloads_state_.rows[i].status;
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
@@ -220,6 +220,8 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
             downloads_state_.back = false;
             selected_ = static_cast<size_t>(hit.index);
             downloads_state_.button = 0; downloads_state_.confirm.clear();
+            const auto& row = downloads_state_.rows[selected_];
+            if (row.update_choice || (row.update_card && !downloads_state_.updates)) { downloadsAccept(); return; }
             refreshDownloads();
             InvalidateRect(hwnd_, nullptr, FALSE);
         }
@@ -889,7 +891,7 @@ void Launcher::desktopSheetView(SheetView& view) const {
     if (screen_ == ScreenMode::downloads) {
         for (size_t i = 0; i < downloads_state_.rows.size(); ++i) {
             bool hidden = false;
-            if (i < downloads_games_.size() && !downloads_state_.rows[i].moving)
+            if (i < downloads_games_.size() && !downloads_state_.rows[i].moving && !downloads_state_.rows[i].updateItem())
                 if (const auto found = desktop_cleared_downloads_.find(gameKey(downloads_games_[i])); found != desktop_cleared_downloads_.end())
                     hidden = found->second == downloads_state_.rows[i].status;
             view.download_hidden.push_back(hidden ? 1 : 0);

@@ -35,7 +35,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                  glow_level, cover_art_glow, glass_sweep, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, identify_in_background, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
                  // Settings 2.0.
                   glass, input_hints, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
-                  steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, screen_bend, glance,
+                  steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, steam_collection_fallback, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, screen_bend, glance,
                   // Towarzyszka (Asystent).
                   companion, companion_assets, companion_look, companion_model, companion_token, companion_host, companion_test,
                   companion_voice, companion_voice_key, companion_voice_model, companion_voice_style, companion_voice_test,
@@ -82,7 +82,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
                    theme_studio, theme_music_file, ready_look, theme_advanced, theme_focus_preset, theme_glass_preset, theme_transition_mode, theme_backdrop_preset, theme_hints_preset,
                    // Opcje układu: the default home's facts under the logo.
-                   shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, mist_summary, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, blades_shape, blades_art,
+                   shelves_achievements, xmb_achievements, flix_field1, flix_field2, flix_field3, flix_field4, flix_summary, shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, mist_summary, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, blades_shape, blades_art,
                    blades_library, blades_stores, blades_downloads, blades_shots, blades_glance, blades_assistant, blades_music, blades_achievements, blades_longest, blades_gallery, blades_phone,
                    strips_slanted, showcase_ground, showcase_letters, showcase_colour, showcase_order, showcase_across, showcase_timeline, showcase_consoles, showcase_pack, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // Integracje i AI: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
@@ -226,7 +226,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    // Powiadomienia (src/app/notifications.cpp): Do Not Disturb while playing + open Notification Center.
                    notifications_dnd, notifications_open,
                    // System → Osiągnięcia (src/app/achievement_settings.cpp): the card over a game and whose achievements get it.
-                   achievement_cards, achievement_place, achievement_sound, achievement_try, achievement_local, steam_achievement_toasts, achievement_aurelia,
+                   achievement_cards, achievement_place, achievement_sound, achievement_try, achievement_local, achievement_recomp, steam_achievement_toasts, achievement_aurelia,
                    achievement_gog, achievement_epic, achievement_xbox, achievement_retro, achievement_trophies, keep_achievements,
                    // Emulacja: BIOS verifier rescan.
                    emulation_bios_rescan,

@@ -17,6 +17,7 @@ struct Installed {
     std::string id;           // App::id.
     std::wstring name;        // Shown and used in the library.
     std::string version, tag;
+    std::string origin, title_id, achievements_folder; // From the catalogue at install time.
     System system = System::windows;
     std::filesystem::path folder, program;
     std::wstring arguments;

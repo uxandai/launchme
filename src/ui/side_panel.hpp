@@ -10,9 +10,10 @@
 
 namespace side_panel {
 using friends_layout::Rect;
-enum class Section { game, widgets, music, power, screenshots, audio, network, controllers, friends, discord, settings, leave };
+enum class Section { home, game, widgets, music, power, screenshots, audio, network, controllers, friends, discord, settings, leave };
 struct Item { Section section = Section::widgets; std::wstring title; wchar_t icon = 0; int badge = 0; const char* mark = nullptr; }; // mark: an app's own, in place of the icon.
 inline bool atFoot(Section section) { return section == Section::settings || section == Section::leave; }
+inline bool isAction(Section section) { return section == Section::home || atFoot(section); }
 
 constexpr float rail_width = 76, cell = 52, step = 62, head = 62;
 constexpr float shortcuts_room = 104; // What the square shortcuts over the widgets push them down by.
