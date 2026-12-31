@@ -1226,7 +1226,7 @@
     void controllerDeviceChanged(HANDLE device) { controller_input_.deviceChanged(device); controller_rescan_->request(); }
 #endif
     // WM_DEVICECHANGE: a device arrived or left (a Bluetooth headset, a pad Raw Input misses).
-    void devicesChanged() { controller_rescan_->request(); headphones_rescan_->request(); }
+    void devicesChanged() { controller_rescan_->request(); headphones_rescan_->request(); noteFrozenDevicesChanged(); }
     bool devicesOpen() const { return screen_ == ScreenMode::devices; }
     // Dźwięk systemowy: the focus rests on a volume slider (Left/Right change the volume).
     bool volumeSliderFocused() const {

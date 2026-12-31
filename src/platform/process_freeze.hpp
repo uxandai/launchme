@@ -35,6 +35,8 @@ bool alive(const std::vector<GameProcess>& processes);
 bool focus(const std::vector<GameProcess>& processes);
 // Brings a window to the foreground even when this process is not in front (Windows; false elsewhere).
 bool bringForward(void* window); // An HWND.
+// Tells a freshly resumed game's visible top-level windows that devices changed (Windows; no-op elsewhere).
+void notifyDevicesChanged(const std::vector<GameProcess>& processes);
 
 // Missing file = empty list; unreadable/invalid file = nullopt, never an empty journal.
 std::optional<std::vector<FrozenGame>> load(const std::filesystem::path& file);

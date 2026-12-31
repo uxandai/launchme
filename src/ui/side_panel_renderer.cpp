@@ -93,16 +93,28 @@ void Renderer::drawRecentApps(float room, float alpha) {
             for (const float dx : {-8.0f, 3.0f}) target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx + dx, my - 11, cx + dx + 5, my + 11), 2, 2), solid_.Get());
         }
         const float cy = (frame.top + frame.bottom) * 0.5f;
-        const auto mark = D2D1::RectF(picture.right + 24, cy - 30, picture.right + 84, cy + 30);
-        if (auto* image = placeImage(covers_at + static_cast<size_t>(i), app.cover)) fillImage(*image, mark, corners::square ? 0.0f : 11.0f, shown * reveal(*image));
-        if (asked) textGroup(tr(L"Zamknąć grę?"), tr(L"Niezapisane postępy przepadną."), mark.right + 18, cy, r.right - mark.right - 40, friend_name_font_.Get(), palette::danger(shown), friend_status_font_.Get(), gray(0.8f, shown), 1);
+        const float from = picture.right + 26, room_for = r.right - from - 28;
+        if (asked) textGroup(tr(L"Zamknąć grę?"), tr(L"Niezapisane postępy przepadną."), from, cy, room_for, friend_name_font_.Get(), palette::danger(shown), friend_status_font_.Get(), gray(0.8f, shown), 1);
         else {
-            const float from = mark.right + 18, room_for = r.right - mark.right - 40;
             textLine(app.name, from, cy - 18, room_for, friend_name_font_.Get(), gray(0.98f, shown));
-            // What it does now, in its own colour: green the one being played, gold a suspended one.
-            const float chip = draw(ui::Chip{.text = app.status, .left = from, .y = cy + 20, .tone = app.frozen ? ui::Tone::gold : app.current ? ui::Tone::good : ui::Tone::neutral,
-                                             .solid = app.current || app.frozen, .alpha = shown, .height = 28, .max_width = room_for, .icon = app.frozen ? wchar_t{0xE769} : app.current ? wchar_t{0xE768} : wchar_t{0}});
-            if (room_for > chip + 90) textLine(app.memory, from + chip + 14, cy + 20, room_for - chip - 14, friend_status_font_.Get(), gray(0.72f, shown));
+            // Frosted glass pill (like tabs), with only the status icon coloured: green when active, gold when suspended, gray when inactive.
+            const float pill_h = 28.0f, pill_y = cy + 20.0f;
+            const float text_w = std::min(std::max(0.0f, room_for - 38.0f), textAdvance(app.status, friend_status_font_.Get()));
+            const float pill_w = std::min(room_for, text_w + 38.0f);
+            const auto pill_rect = D2D1::RectF(from, pill_y - pill_h * 0.5f, from + pill_w, pill_y + pill_h * 0.5f);
+            const auto pill_shape = corners::rect(pill_rect, pill_h * 0.5f, pill_h * 0.5f);
+            brush(gray(1, (focused ? 0.11f : 0.075f) * shown));
+            target_->FillRoundedRectangle(pill_shape, solid_.Get());
+            brush(gray(1, (focused ? 0.22f : 0.15f) * shown));
+            target_->DrawRoundedRectangle(pill_shape, solid_.Get(), 1.0f);
+            const D2D1_COLOR_F icon_col = app.current ? palette::good(shown)
+                                        : app.frozen  ? palette::gold(shown)
+                                                      : gray(0.62f, shown);
+            const wchar_t glyph = app.frozen ? wchar_t{0xE769} : app.current ? wchar_t{0xE768} : wchar_t{0xE915};
+            desktopGlyph(glyph, from + 15.0f, pill_y, 11.5f, icon_col);
+            textLine(app.status, from + 27.0f, pill_y, std::max(0.0f, pill_w - 36.0f), friend_status_font_.Get(), gray(0.92f, shown));
+            if (room_for > pill_w + 90.0f)
+                textLine(app.memory, from + pill_w + 14.0f, pill_y, room_for - pill_w - 14.0f, friend_status_font_.Get(), gray(0.72f, shown));
         }
         if (ComPtr<ID2D1RoundedRectangleGeometry> rim; !focused && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, rim.GetAddressOf()))) glassRim(rim.Get(), 0.6f * alpha);
     }

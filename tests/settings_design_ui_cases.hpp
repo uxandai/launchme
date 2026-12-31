@@ -25,8 +25,9 @@ int LauncherUiTest::settingsDesign(HWND window) {
         if (app.settings_rows_.empty()) return 1816;
         const auto& first = app.settings_rows_.front();
         if (category == settings_ui::Category::system) {
-            if (first.id != settings_ui::Id::language || !first.section.empty() || app.settings_rows_.size() < 2 ||
-                app.settings_rows_[1].page != settings_ui::Page::system_updates) return 31816;
+            if (first.id != settings_ui::Id::language || !first.section.empty() || app.settings_rows_.size() < 3 ||
+                app.settings_rows_[1].id != settings_ui::Id::startup_monitor ||
+                app.settings_rows_[2].page != settings_ui::Page::system_updates) return 31816;
         } else if (category == settings_ui::Category::companion) {
             if (first.featured != settings_ui::Featured::companion) return 31821;
         } else if (first.section.empty()) return 31820 + static_cast<int>(category);

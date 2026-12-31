@@ -352,9 +352,21 @@ BOOL SetWindowPos(HWND handle, HWND insert_after, int x, int y, int width, int h
         // A popup that fills a display is the launcher's full-screen TV mode.
         const SDL_DisplayID display = (target->style & WS_POPUP) ? displayFilledBy(wanted) : 0;
         if (display) {
+            const SDL_DisplayID current_display = SDL_GetDisplayForWindow(target->sdl);
+            if (target->fullscreen && current_display && current_display != display) {
+                SDL_SetWindowFullscreen(target->sdl, false);
+                target->fullscreen = false;
+                SDL_SyncWindow(target->sdl);
+            }
+            // On X11 this moves the window onto `display`; on Wayland SDL3 records `display` as
+            // the target wl_output for xdg_toplevel_set_fullscreen (KWin, Mutter, Hyprland, Sway).
+            if (!target->fullscreen || current_display != display) {
+                SDL_SetWindowPosition(target->sdl, SDL_WINDOWPOS_CENTERED_DISPLAY(display), SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+            }
             target->fullscreen = true;
             SDL_SetWindowFullscreenMode(target->sdl, nullptr); // Borderless, at the desktop's mode.
             SDL_SetWindowFullscreen(target->sdl, true);
+            SDL_SyncWindow(target->sdl);
         } else {
             // Leaving full screen or a maximized state completes asynchronously on X11 and Wayland, and
             // then restores the window's earlier size: wait for it, or that restore undoes the new size.

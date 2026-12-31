@@ -45,6 +45,7 @@ std::string settingsText(const AppSettings& settings) {
            << "desktop_pane_description_folded=" << settings.desktop_pane_description_folded << '\n'
            << "desktop_pane_info_folded=" << settings.desktop_pane_info_folded << '\n'
            << "tv_monitor=" << (settings.tv_monitor.find_first_of(L"\r\n") == std::wstring::npos ? text_encoding::utf8(settings.tv_monitor) : std::string()) << '\n'
+           << "startup_monitor=" << (settings.startup_monitor.find_first_of(L"\r\n") == std::wstring::npos ? text_encoding::utf8(settings.startup_monitor) : std::string()) << '\n'
          << "desktop_platform_badges=" << settings.desktop_platform_badges << '\n'
          << "desktop_gray_uninstalled=" << settings.desktop_gray_uninstalled << '\n'
          << "desktop_sidebar_store=" << settings.desktop_sidebar_store << '\n'

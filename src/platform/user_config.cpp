@@ -1080,6 +1080,7 @@ AppSettings parseAppSettings(std::string_view text) {
             continue;
         }
         if (key == "tv_monitor" && value.size() < 64 && value.starts_with("\\\\.\\")) settings.tv_monitor = text_encoding::wideLenient(value);
+        else if (key == "startup_monitor" && value.size() < 128 && value.find_first_of("\r\n") == std::string::npos) settings.startup_monitor = text_encoding::wideLenient(value);
         else if (key == "desktop_pane") {
             int width = 0;
             const auto parsed = std::from_chars(value.data(), value.data() + value.size(), width);

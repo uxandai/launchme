@@ -24,7 +24,7 @@ constexpr std::string_view computer_keys[] = {
     "overlay_pad", "overlay_pauses_game", "pad_cursor", "pc_platforms", "pc_sources_detected", "pcgw_enabled", "plugin_companion", "plugin_launch", "protondb", "quick_resume", "reshade_key",
     "save_backup_after_game", "save_backup_before_game", "save_backup_game", "save_backup_keep", "save_backup_limit_gb", "screenshot_custom_mods", "screenshot_custom_pad",
     "screenshot_custom_pad_lt", "screenshot_custom_vk", "screenshot_key", "screenshot_pad", "screenshots_extra", "screenshots_folder", "screenshots_jpeg",
-    "screenshots_outside_games", "screenshots_steam", "shortcuts_direct", "sound_folder", "start_done", "start_hidden", "steam_account",
+    "screenshots_outside_games", "screenshots_steam", "shortcuts_direct", "sound_folder", "start_done", "start_hidden", "startup_monitor", "steam_account",
     "steam_account_switch", "steam_controller", "steam_controller_prompt_dismissed", "steam_enabled", "steam_hide_launch_window", "steam_install_dialog",
     "steam_silent_launch", "steam_windows_mode", "store_cloud", "store_cloud_skip", "store_hub", "sunshine_enabled", "sunshine_game", "sunshine_url", "sunshine_user", "suspended_on_exit", "suspended_ram_gb", "suspended_to_disk", "texture_compression",
     "tour_done", "trailer_space_mb", "tv_monitor", "update_channel", "update_check", "update_skipped", "video_folder", "wallpaper_upscale", "windowed", "xbox_install_folder", "xbox_own_install",

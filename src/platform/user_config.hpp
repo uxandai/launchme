@@ -623,6 +623,8 @@ struct AppSettings {
     bool pc_sources_detected = false;
     // Tryb TV on several monitors: the display it covered last (\\.\DISPLAY2); empty = primary.
     std::wstring tv_monitor;
+    // Preferred startup monitor chosen in Settings -> System (\\.\DISPLAY2 on Windows, SDL display name on Linux); empty = automatic.
+    std::wstring startup_monitor;
     // Start with Windows (HKCU Run entry, written by Launcher::applyAutostart), minimized.
     bool autostart = false;
     // System → Wydajność → Tryb niskiego zużycia RAM: artwork decoded at its size on screen, encoded

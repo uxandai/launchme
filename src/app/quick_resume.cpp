@@ -286,6 +286,7 @@ bool Launcher::freezeGame(const std::string& key, bool notify) {
     std::erase(suspended_order_, key);
     coolingEnd(key);
     suspended_order_.push_back(key);
+    frozen_trim_at_ = GetTickCount64() + 30000;
     moveSuspendedToDisk();
     warnCardFull();
     if (!anyActiveSession() && !pending_launch_) audio_.resumeMusic();
@@ -326,7 +327,25 @@ void Launcher::resumeGame(const Game& game) {
     const bool focused = quick_resume_.focus(processes);
     if (settings_.quick_resume) freezeOthers(key);
     coolingStart(key);
+    if (frozen_missed_devices_.erase(key) > 0 && runtime_started_)
+        work_.start([processes] { process_freeze::notifyDevicesChanged(processes); });
     if (!focused) requestGameFocus(observed);
+}
+
+void Launcher::noteFrozenDevicesChanged() {
+    for (const auto& [key, session] : game_sessions_)
+        if (session.frozen()) frozen_missed_devices_.insert(key);
+}
+
+void Launcher::tickFrozenMemory() {
+    if (!settings_.suspended_to_disk || !runtime_started_) return;
+    const bool any_frozen = std::any_of(game_sessions_.begin(), game_sessions_.end(), [](const auto& entry) { return entry.second.frozen(); });
+    if (!any_frozen) { frozen_trim_at_ = 0; return; }
+    const ULONGLONG now = GetTickCount64();
+    if (!frozen_trim_at_) { frozen_trim_at_ = now + 30000; return; }
+    if (now < frozen_trim_at_) return;
+    frozen_trim_at_ = now + 30000;
+    moveSuspendedToDisk();
 }
 
 // "Zamknij grę": ends the game's processes at once, like quitting on a console.
@@ -373,6 +392,7 @@ void Launcher::closeGame(const Game& game) {
         return;
     }
     // An explicit close ends the session now, without the exit debounce.
+    frozen_missed_devices_.erase(key);
     game_sessions_.erase(session);
     {
         std::lock_guard lock(game_activity_jobs_->mutex);
@@ -437,6 +457,7 @@ void Launcher::resumeFrozenGames() {
         if (!session.frozen()) continue;
         const auto processes = session.frozenProcesses();
         if (quick_resume_.resume(processes) == process_freeze::Result::denied) { denied = true; continue; }
+        frozen_missed_devices_.erase(key);
         session.thaw();
         const auto tracked = trackedGame(key);
         trackSession(key, tracked, observable(tracked) ? std::vector<GameProcess>{} : processes);

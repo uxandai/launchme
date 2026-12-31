@@ -41,12 +41,92 @@ HMONITOR monitorNamed(const std::wstring& name) {
     }, reinterpret_cast<LPARAM>(&search));
     return search.found;
 }
+std::wstring monitorFriendlyName(const MONITORINFOEXW& info, int index) {
+    std::wstring label;
+#ifdef _WIN32
+    DISPLAY_DEVICEW dd{}; dd.cb = sizeof(dd);
+    if (EnumDisplayDevicesW(info.szDevice, 0, &dd, 0) && dd.DeviceString[0]) {
+        std::wstring s(dd.DeviceString);
+        if (s != L"Generic PnP Monitor" && s != L"Rodzajowy monitor PnP") label = std::move(s);
+    }
+    if (label.empty()) {
+        std::wstring dev(info.szDevice);
+        if (dev.starts_with(L"\\\\.\\")) dev.erase(0, 4);
+        label = dev.empty() ? (L"Monitor " + std::to_wstring(index)) : std::move(dev);
+    }
+#else
+    label = info.szDevice[0] ? std::wstring(info.szDevice) : (L"Monitor " + std::to_wstring(index));
+#endif
+    const int w = static_cast<int>(info.rcMonitor.right - info.rcMonitor.left);
+    const int h = static_cast<int>(info.rcMonitor.bottom - info.rcMonitor.top);
+    std::wstring out = std::to_wstring(index) + L" · " + label;
+    if (w > 0 && h > 0) out += L" (" + std::to_wstring(w) + L"×" + std::to_wstring(h);
+    if (info.dwFlags & MONITORINFOF_PRIMARY) out += (w > 0 && h > 0 ? L", " : L" (") + std::wstring(tr(L"główny"));
+    if ((w > 0 && h > 0) || (info.dwFlags & MONITORINFOF_PRIMARY)) out += L")";
+    return out;
+}
 }
 
-// Tryb TV covers the monitor it covered last time (a TV beside the desk monitor), when present.
+HMONITOR Launcher::preferredStartupMonitor() const {
+    if (!settings_.startup_monitor.empty())
+        if (const HMONITOR chosen = monitorNamed(settings_.startup_monitor)) return chosen;
+    return monitorNamed(settings_.tv_monitor);
+}
+
+std::vector<std::pair<std::wstring, std::wstring>> Launcher::startupMonitorChoices() const {
+    std::vector<std::pair<std::wstring, std::wstring>> choices;
+    choices.emplace_back(L"", tr(L"Automatyczny"));
+    struct Collect {
+        std::vector<std::pair<std::wstring, std::wstring>>* choices;
+        int index = 0;
+    } collect{&choices, 0};
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM data) -> BOOL {
+        auto* c = reinterpret_cast<Collect*>(data);
+        MONITORINFOEXW info{}; info.cbSize = sizeof(info);
+        if (!GetMonitorInfoW(monitor, &info) || !info.szDevice[0]) return TRUE;
+        ++c->index;
+        c->choices->emplace_back(info.szDevice, monitorFriendlyName(info, c->index));
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&collect));
+    if (!settings_.startup_monitor.empty() &&
+        std::none_of(choices.begin(), choices.end(), [&](const auto& p) { return p.first == settings_.startup_monitor; })) {
+        std::wstring label = settings_.startup_monitor;
+        if (label.starts_with(L"\\\\.\\")) label.erase(0, 4);
+        choices.emplace_back(settings_.startup_monitor, label + L" (" + std::wstring(tr(L"odłączony")) + L")");
+    }
+    return choices;
+}
+
+void Launcher::applyStartupMonitor() {
+    if (!hwnd_ || settings_.startup_monitor.empty()) return;
+    const HMONITOR monitor = monitorNamed(settings_.startup_monitor);
+    MONITORINFO info{sizeof(info)};
+    if (!monitor || !GetMonitorInfoW(monitor, &info)) return;
+    if (coversMonitor()) {
+        const RECT& r = info.rcMonitor;
+        SetWindowPos(hwnd_, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        resize();
+    } else if (desktop_mode_) {
+        const bool zoomed = IsZoomed(hwnd_) != FALSE;
+        if (zoomed) ShowWindow(hwnd_, SW_RESTORE);
+        RECT current{};
+        GetWindowRect(hwnd_, &current);
+        const auto& work = info.rcWork;
+        const LONG width = std::min(std::max<LONG>(640, current.right - current.left), work.right - work.left);
+        const LONG height = std::min(std::max<LONG>(480, current.bottom - current.top), work.bottom - work.top);
+        const LONG x = work.left + (work.right - work.left - width) / 2;
+        const LONG y = work.top + (work.bottom - work.top - height) / 2;
+        SetWindowPos(hwnd_, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (zoomed) ShowWindow(hwnd_, SW_MAXIMIZE);
+        rememberDesktopWindow();
+        resize();
+    }
+}
+
+// Tryb TV covers the chosen startup monitor (or the one it covered last time), when present.
 void Launcher::placeOnTvMonitor() {
     if (!coversMonitor()) return;
-    const HMONITOR monitor = monitorNamed(settings_.tv_monitor);
+    const HMONITOR monitor = preferredStartupMonitor();
     MONITORINFO info{sizeof(info)};
     if (!monitor || !GetMonitorInfoW(monitor, &info)) return;
     const RECT& r = info.rcMonitor;
@@ -119,7 +199,7 @@ bool Launcher::applyAutostart(bool enabled) {
 }
 
 void Launcher::rememberTvMonitor() {
-    if (!coversMonitor() || !hwnd_ || IsIconic(hwnd_)) return;
+    if (!coversMonitor() || !hwnd_ || IsIconic(hwnd_) || !settings_.startup_monitor.empty()) return;
     const auto name = monitorName(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST));
     if (name.empty() || name == settings_.tv_monitor) return;
     settings_.tv_monitor = name;
@@ -412,8 +492,8 @@ void Launcher::displayChanged() {
     if (closing_ || !hwnd_) return;
     if (coversMonitor()) {
         // Cover the monitor the window is on now (it may have a new size, or be another one); the
-        // remembered TV when it has just come back.
-        const HMONITOR remembered = monitorNamed(settings_.tv_monitor);
+        // chosen startup monitor or remembered TV when it has just come back.
+        const HMONITOR remembered = preferredStartupMonitor();
         MONITORINFO monitor{sizeof(monitor)};
         if (!GetMonitorInfoW(remembered ? remembered : MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor)) return;
         const RECT& r = monitor.rcMonitor;
@@ -443,6 +523,8 @@ void Launcher::resumedFromSleep() {
     diagnostics::log("info", "Resumed from sleep");
     audio_.recover();                // An output device that went away meanwhile.
     controller_input_.deviceChanged(nullptr); // Pads are probed again.
+    noteFrozenDevicesChanged();      // Suspended games missed device changes during standby.
+    moveSuspendedToDisk();           // Windows/GPU can page frozen games back into RAM after sleep.
     displayChanged();                // A TV may have come back in another mode.
     pokeRunningScan();
     // Woken by who knows whom: the PIN again, unless a game was left running.
@@ -630,6 +712,7 @@ void Launcher::tick() {
     pollLossless();
     pollCancelledLaunch(GetTickCount64());
     pollStillGames();
+    tickFrozenMemory();
     pollJumpList();
     rememberPlace();
     if (library_state_dirty_ && !restore_pending_ && GetTickCount64() >= next_library_save_) {

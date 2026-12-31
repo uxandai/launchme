@@ -67,8 +67,8 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    companion_user_name, companion_user_gender,
                    // Towarzyszka: her chat and Launchfeed in a phone's browser (companion_remote.cpp).
                    companion_remote, companion_remote_address,
-                   // System: start with Windows; the version and the data folder (logs, crash reports).
-                   autostart, about, logs, discord,
+                   // System: start with Windows; startup monitor; the version and the data folder (logs, crash reports).
+                   autostart, startup_monitor, about, logs, discord,
                    // A tile grouping related settings on a page of their own (Control::page, Row::page).
                    page,
                    // Interfejs → Zaznaczona okładka: the glow's animation (still, pulsing or a travelling outline).

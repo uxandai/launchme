@@ -124,7 +124,8 @@ void Launcher::applyWindowMode() {
             DwmSetWindowAttribute(hwnd_, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
             SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | (visible ? WS_VISIBLE : 0));
             MONITORINFO monitor{sizeof(monitor)};
-            GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor);
+            const HMONITOR preferred = preferredStartupMonitor();
+            GetMonitorInfoW(preferred ? preferred : MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor);
             const RECT& r = monitor.rcMonitor;
             SetWindowPos(hwnd_, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | show);
             fullscreen_ = true;
@@ -137,14 +138,16 @@ void Launcher::applyWindowMode() {
 // The last restored position while it is still on a monitor, else a large window centred on the
 // work area (about 1480 × 920 DIPs).
 RECT Launcher::desktopWindowRect() const {
+    const HMONITOR preferred = !settings_.startup_monitor.empty() ? preferredStartupMonitor() : nullptr;
     const auto& saved = settings_.desktop_window;
     if (saved[2] > 0 && saved[3] > 0) {
         const RECT r{saved[0], saved[1], saved[0] + saved[2], saved[1] + saved[3]};
-        // Kept only when its top bar (where it is dragged from) is on a monitor's work area: a
-        // monitor that went away must not leave the window off screen or with only a sliver showing.
+        // Kept only when its top bar (where it is dragged from) is on a monitor's work area
+        // (and matches the explicit startup monitor when set).
         MONITORINFO info{sizeof(info)};
         const RECT bar{r.left + 64, r.top, r.right - 64, r.top + 32};
-        if (const HMONITOR monitor = MonitorFromRect(&bar, MONITOR_DEFAULTTONULL); monitor && GetMonitorInfoW(monitor, &info)) {
+        if (const HMONITOR monitor = MonitorFromRect(&bar, MONITOR_DEFAULTTONULL);
+            monitor && (!preferred || monitor == preferred) && GetMonitorInfoW(monitor, &info)) {
             RECT visible{};
             if (IntersectRect(&visible, &bar, &info.rcWork) && visible.bottom - visible.top >= 16 && visible.right - visible.left >= 160) {
                 // Larger than this work area (another monitor, another scale): it fits again.
@@ -158,7 +161,7 @@ RECT Launcher::desktopWindowRect() const {
         }
     }
     MONITORINFO info{sizeof(info)};
-    GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &info);
+    GetMonitorInfoW(preferred ? preferred : MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &info);
     const auto& work = info.rcWork;
     const float dpi = windowDpi();
     const int w = std::min(static_cast<int>(std::lround(1480 * dpi)), static_cast<int>((work.right - work.left) * 92 / 100));

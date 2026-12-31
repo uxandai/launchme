@@ -232,6 +232,41 @@ bool focus(const std::vector<GameProcess>& processes) {
     if (IsIconic(search.best)) ShowWindowAsync(search.best, SW_RESTORE);
     return bringForward(search.best);
 }
+
+void notifyDevicesChanged(const std::vector<GameProcess>& processes) {
+    if (processes.empty()) return;
+    std::vector<GameProcess> live;
+    for (const auto& process : processes) {
+        Handle handle;
+        if (open(process, 0, handle) == Open::ok && WaitForSingleObject(handle.value, 0) == WAIT_TIMEOUT) live.push_back(process);
+    }
+    if (live.empty()) return;
+    struct Collect { const std::vector<GameProcess>* processes; std::vector<HWND> windows; } collect{&live, {}};
+    EnumWindows([](HWND window, LPARAM parameter) -> BOOL {
+        auto& c = *reinterpret_cast<Collect*>(parameter);
+        DWORD pid = 0;
+        GetWindowThreadProcessId(window, &pid);
+        if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) || (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) ||
+            std::none_of(c.processes->begin(), c.processes->end(), [&](const GameProcess& process) { return process.pid == pid; }))
+            return TRUE;
+        c.windows.push_back(window);
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&collect));
+    if (collect.windows.empty()) return;
+    // A game paged out to disk can take a few seconds to answer messages again after thaw.
+    bool responded = false;
+    for (int attempt = 0; attempt < 32 && !responded; ++attempt) {
+        for (HWND w : collect.windows) {
+            if (!IsWindow(w)) continue;
+            if (SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 300, nullptr)) { responded = true; break; }
+        }
+        if (!responded) Sleep(250);
+    }
+    // Give the game a short moment to settle before replaying DBT_DEVNODES_CHANGED (0x0007).
+    Sleep(500);
+    for (HWND w : collect.windows)
+        if (IsWindow(w)) PostMessageW(w, WM_DEVICECHANGE, 0x0007, 0);
+}
 #else
 // SIGSTOP stops every thread of a process; it cannot be caught or ignored.
 Result suspend(std::vector<GameProcess>& processes) {
@@ -276,6 +311,7 @@ bool trim(const std::vector<GameProcess>&) { return false; }
 
 // focus() is in window_focus_linux.cpp and src/mac/window_focus_mac.mm.
 bool bringForward(void*) { return false; }
+void notifyDevicesChanged(const std::vector<GameProcess>&) {}
 #endif
 
 void expectStill(bool still) {

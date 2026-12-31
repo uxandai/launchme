@@ -965,6 +965,11 @@ private:
     bool gamingSettingActivate(const settings_ui::Row& row);
     std::vector<std::vector<GameProcess>> suspendedGames() const;
     void moveSuspendedToDisk();
+    void noteFrozenDevicesChanged();
+    void tickFrozenMemory();
+    std::vector<std::pair<std::wstring, std::wstring>> startupMonitorChoices() const;
+    void applyStartupMonitor();
+    HMONITOR preferredStartupMonitor() const;
     void warnCardFull();
     void measureGames(const std::vector<Game>& games);
     std::wstring gameMemoryText(const std::string& key) const;

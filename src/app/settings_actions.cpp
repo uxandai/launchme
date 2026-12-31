@@ -105,6 +105,13 @@ void Launcher::settingsChoose(const Row& row) {
         settings_.language = static_cast<AppSettings::LanguageChoice>(std::clamp(settings_state_.choice, 0, 6));
         relabel = applyLanguage();
     }
+    else if (row.id == Id::startup_monitor) {
+        const auto choices = startupMonitorChoices();
+        if (settings_state_.choice >= 0 && static_cast<size_t>(settings_state_.choice) < choices.size()) {
+            settings_.startup_monitor = choices[static_cast<size_t>(settings_state_.choice)].first;
+            applyStartupMonitor();
+        }
+    }
     else if (row.id == Id::music_theme) {
         // Built-in themes first, then the sound folder's files, then Własny plik… (a file picked anywhere).
         const int builtin = static_cast<int>(music_themes.size());

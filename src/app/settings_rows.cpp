@@ -1284,6 +1284,17 @@ void Launcher::buildSettingsRows() {
             language.value = language.choices[language.choice].label;
             add(std::move(language));
         }
+        {
+            Row mon{Id::startup_monitor, Control::choice, tr(L"Ekran startowy"),
+                    tr(L"Monitor, na którym Launchme otwiera się po uruchomieniu.")};
+            const auto choices = startupMonitorChoices();
+            for (size_t i = 0; i < choices.size(); ++i) {
+                if (choices[i].first == settings_.startup_monitor) mon.choice = static_cast<int>(i);
+                mon.choices.push_back({choices[i].second});
+            }
+            if (!mon.choices.empty()) mon.value = mon.choices[static_cast<size_t>(mon.choice)].label;
+            add(std::move(mon));
+        }
         pageRow(Page::system_updates, tr(L"Aktualizacje"), {}, diagnostics::version());
         add(storageSummaryRow());
         {

@@ -170,6 +170,7 @@ void Launcher::startAureliaLibraryWorker() {
                     if (!games) { valid = false; health.error = reply.error.empty() ? tr(L"Nieprawidłowa odpowiedź Aurelii") : reply.error; }
                     else {
                         message->games = std::move(*games);
+                        message->steam_owned_authoritative = true;
                         if (cached) for (auto& game : message->games) {
                             std::error_code error;
                             game.installed = game.installed && game.install_directory.is_absolute() && std::filesystem::is_directory(game.install_directory, error);
@@ -411,6 +412,7 @@ void Launcher::aureliaPoll(uint64_t now) {
 void Launcher::aureliaSyncInstallations(const std::set<uint32_t>& released) {
     if (!aurelia_active_ || !account_) return;
     LibraryMessage snapshot; snapshot.account = account_; snapshot.installation_update = true; snapshot.excluded = excluded_ids_;
+    snapshot.steam_owned_authoritative = steam_owned_authoritative_;
     snapshot.games = installed_library_;
     for (const auto& g : private_category_.games) if (aurelia::validGame(g) && g.visibility == GameVisibility::private_game) snapshot.private_games.push_back(g);
     for (auto* games : {&snapshot.games, &snapshot.private_games}) for (auto& game : *games) {

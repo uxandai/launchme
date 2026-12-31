@@ -105,6 +105,13 @@ bool SwapChainTarget::createComposition(ID2D1Factory* factory, HWND window, UINT
         FAILED(dcomp_device_->CreateVisual(dcomp_visual_.GetAddressOf())) ||
         FAILED(dcomp_target_->SetRoot(dcomp_visual_.Get())) ||
         !createCanvas(std::max(1u, width), std::max(1u, height))) { reset(); return false; }
+    // Keep the overlay in DWM's alpha-correct shader composition instead of a hardware MPO plane:
+    // over full-screen Independent Flip games, MPO promotion can drop premultiplied alpha for
+    // moments (additive blending / flicker). 254/255 is visually identical to 1.0.
+    ComPtr<IDCompositionEffectGroup> effect;
+    if (SUCCEEDED(dcomp_device_->CreateEffectGroup(effect.GetAddressOf())) &&
+        SUCCEEDED(effect->SetOpacity(254.0f / 255.0f)))
+        dcomp_visual_->SetEffect(effect.Get());
     return true;
 }
 
