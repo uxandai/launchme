@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "castlevania_belmonts_curse",
+  "name": "Castlevania: Belmont's Curse",
+  "steam_app_ids": [4231820],
+  "aliases": ["Castlevania: Belmont's Curse", "Castlevania Belmont's Curse"],
+  "format": "json",
+  "paths": {
+    "win": ["{local_low}/KONAMI/Castlevania Belmont's Curse"],
+    "linux": ["{proton}/AppData/LocalLow/KONAMI/Castlevania Belmont's Curse"]
+  },
+  "glob": "BuildSave_*.sav",
+  "max_depth": 2,
+  "title": [
+    { "literal": "Belmont's Curse" }
+  ],
+  "stats": [
+    { "path": "playerSave.playTimeInSeconds", "min": 60, "format": "duration_sec" },
+    { "expr": "count:playerSave.subBiomeHistory", "min": 1, "i18n_prefix": "Biom", "sep": ": " }
+  ],
+  "facts": [
+    { "label": "Visited sub-biomes", "expr": "count:playerSave.subBiomeHistory" },
+    { "label": "Playtime", "path": "playerSave.playTimeInSeconds", "format": "duration_sec" }
+  ]
+}

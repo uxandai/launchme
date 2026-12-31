@@ -521,7 +521,7 @@ void Renderer::drawHero() {
     const float middle = inset + (viewport_.width - inset) * 0.5f;
     const bool centered = context_->logo_center && !context_->mist_top;
     float left = context_->mist_top ? 72.0f : inset + 72.0f;
-    const float max_block_w = std::min(viewport_.width - left - 96.0f, 680.0f);
+    const float max_block_w = std::min(viewport_.width - left - 96.0f, 720.0f);
     const float max_logo_w = std::min(max_block_w, 640.0f);
 
     // Measure available vertical room so Mist fits logo + summary + stats cleanly even with tall vertical posters.
@@ -530,11 +530,11 @@ void Renderer::drawHero() {
                                                  : (context_->shelf_top > 0 ? context_->shelf_top - 22.0f : 440.0f);
     const float avail = std::max(120.0f, zone_bottom - zone_top);
     const float facts_h = facts ? 34.0f : reason ? 34.0f : 0.0f;
-    const float facts_gap = facts ? 14.0f : reason ? 14.0f : 0.0f;
+    const float facts_gap = facts ? (resume ? 24.0f : 14.0f) : reason ? 14.0f : 0.0f;
     const int summary_lines = !has_summary ? 0 : (avail - facts_h - facts_gap >= 230.0f ? 2 : avail - facts_h - facts_gap >= 185.0f ? 1 : 0);
     std::wstring summary_text;
     float summary_h = 0.0f;
-    const float summary_gap = resume ? 18.0f : summary_lines > 0 ? 14.0f : 0.0f;
+    const float summary_gap = resume ? 26.0f : summary_lines > 0 ? 14.0f : 0.0f;
     if (resume) {
         summary_h = drawSaveResume(*resume, left, 0, max_block_w, fade, true, true, false);
     } else if (summary_lines > 0) {

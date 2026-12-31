@@ -54,5 +54,15 @@ int LauncherUiTest::pluginLibrarySupplements(HWND window) {
     auto other = std::make_unique<LibraryMessage>(); other->account = 2;
     app.onLibrary(std::move(other));
     if (!app.plugin_library_ids_.empty() || count(1234567)) return 1112;
+    // Once SteamOwnedGames supplies an authoritative ownership list, collection-only AppIDs
+    // (e.g. removed/unsubscribed games) must not resurrect as uninstalled games, while plugin hints stay.
+    auto authoritative = std::make_unique<LibraryMessage>();
+    authoritative->account = 2;
+    authoritative->steam_owned_authoritative = true;
+    authoritative->games = {Game{620, L"Portal 2"}};
+    authoritative->collections = {{L"Collection", {400}, "collection"}};
+    app.onLibrary(std::move(authoritative));
+    receive(R"({"steamAppIds":[1234567]})", 2, 0, app.plugin_library_generation_);
+    if (count(620) != 1 || count(400) != 0 || count(1234567) != 1 || app.uninstalled_library_.size() != 1) return 1113;
     return 0;
 }

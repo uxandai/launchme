@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "stellar_blade",
+  "name": "Stellar Blade™",
+  "steam_app_ids": [3489700],
+  "aliases": ["Stellar Blade", "Stellar Blade™"],
+  "format": "gvas",
+  "paths": {
+    "win": ["{local}/SB/Saved/SaveGames"],
+    "linux": ["{proton}/AppData/Local/SB/Saved/SaveGames"]
+  },
+  "glob": "StellarBladeSave*.sav",
+  "exclude": ["*System*", "*Option*"],
+  "max_depth": 2,
+  "title": [
+    { "path": "CampEnvSpawnAlias", "prefix_map": "zones", "fallback_humanize": true },
+    { "path": "QuestAlias", "humanize": true }
+  ],
+  "detail": [
+    { "path": "QuestAlias", "strip_prefix": "CQ_", "humanize": true }
+  ],
+  "stats": [
+    { "path": "SPLevel", "min": 1, "prefix": "SP Lv. " },
+    { "path": "SPExp", "min": 1, "format": "grouped", "prefix": "SP XP " }
+  ],
+  "facts": [
+    { "label": "Last camp zone", "path": "CampEnvSpawnAlias", "prefix_map": "zones", "fallback_humanize": true },
+    { "label": "Quest", "path": "QuestAlias", "strip_prefix": "CQ_", "humanize": true }
+  ],
+  "prefix_maps": {
+    "zones": [
+      ["DED20", "Great Desert"],
+      ["WST", "Wasteland"],
+      ["Eidos7", "Eidos 7"],
+      ["Eidos9", "Eidos 9"],
+      ["Xion", "Xion"],
+      ["Matrix11", "Matrix 11"],
+      ["Spire4", "Spire 4"]
+    ]
+  }
+}

@@ -51,6 +51,7 @@ void Launcher::onLibrary(std::unique_ptr<LibraryMessage> library) {
         plugin_library_pending_names_.clear();
         plugin_library_poll_until_ = plugin_library_poll_at_ = 0;
         uninstalled_library_.clear();
+        steam_owned_authoritative_ = false;
         ++plugin_library_generation_;
         library_dialog_ = {}; // Never edit the previous account's Steam overlays.
         preview_.clear(); // Play time and achievements belong to the signed-in account.
@@ -101,6 +102,7 @@ void Launcher::onLibrary(std::unique_ptr<LibraryMessage> library) {
         }
     }
     installed_library_ = std::move(library->games);
+    steam_owned_authoritative_ = library->steam_owned_authoritative;
     collections_source_ = steam_sync_snapshot_ && steam_sync_snapshot_->account == account_ ? steam_sync_snapshot_->collections : std::move(library->collections);
     excluded_ids_ = std::move(library->excluded);
     shortcut_library_.clear();
@@ -169,8 +171,13 @@ void Launcher::rebuildUninstalledSteamGames(const std::unordered_map<uint32_t, s
     std::unordered_set<uint32_t> included;
     for (const auto& game : installed_library_) included.insert(game.app_id);
     for (const auto& shortcut : shortcut_library_) included.insert(shortcut.app_id);
-    auto member_ids = localSteamMembers(library_state_.collections, account_);
-    for (const auto& collection : collections_source_) member_ids.insert(member_ids.end(), collection.app_ids.begin(), collection.app_ids.end());
+    std::vector<uint32_t> member_ids;
+    // Collection AppIDs are only a fallback before SteamOwnedGames supplies an authoritative
+    // subscription list; otherwise removed/unsubscribed games left in collections would reappear.
+    if (!steam_owned_authoritative_) {
+        member_ids = localSteamMembers(library_state_.collections, account_);
+        for (const auto& collection : collections_source_) member_ids.insert(member_ids.end(), collection.app_ids.begin(), collection.app_ids.end());
+    }
     for (const auto& [plugin, ids] : plugin_library_ids_) member_ids.insert(member_ids.end(), ids.begin(), ids.end());
     for (uint32_t id : member_ids) {
         // Supplements add identities only; manifests and visibility always win.

@@ -376,6 +376,7 @@ struct UiPost {
 struct LibraryMessage {
     bool installation_update = false;
     bool refresh = false; // Full snapshot of the unchanged account, asked for by the UI (steam_rescan_).
+    bool steam_owned_authoritative = false; // True when SteamOwnedGames supplied an authoritative (live or cached) ownership list.
     uint64_t account = 0;
     std::vector<Game> games;
     std::vector<Game> private_games;

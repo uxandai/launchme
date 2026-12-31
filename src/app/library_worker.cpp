@@ -76,16 +76,20 @@ void Launcher::startLibraryWorker() {
         const auto metadata = coverCacheDirectory().parent_path() / L"metadata";
         SteamOwnedGames owned(steam, metadata / L"steam-owned");
         enum class Owned { cached, fetch, force };
-        const auto scanAccount = [&](uint64_t id, Owned mode, const SteamLibrary* previous = nullptr) {
+        const auto scanAccount = [&](uint64_t id, Owned mode, bool& authoritative, const SteamLibrary* previous = nullptr) {
             auto scan = scanSteamLibrary(steam);
             if (previous) scan = retainUnavailableSteamGames(std::move(scan), *previous);
-            mergeSteamOwnedGames(scan, mode == Owned::cached ? owned.cached(id) : owned.read(id, mode == Owned::force));
+            const auto& owned_games = mode == Owned::cached ? owned.cached(id) : owned.read(id, mode == Owned::force);
+            authoritative = owned.answered() || !owned_games.empty();
+            mergeSteamOwnedGames(scan, owned_games);
             return scan;
         };
         const auto snapshot = [&](uint64_t id, Owned mode, bool refresh) {
-            auto scan = scanAccount(id, mode);
+            bool authoritative = false;
+            auto scan = scanAccount(id, mode, authoritative);
             auto library = std::make_unique<LibraryMessage>();
             library->refresh = refresh;
+            library->steam_owned_authoritative = authoritative;
             library->games = std::move(scan.visible);
             library->private_games = std::move(scan.private_games);
             library->account = id;
@@ -164,6 +168,7 @@ void Launcher::startLibraryWorker() {
             std::vector<uint32_t> excluded(message.excluded.begin(), message.excluded.end());
             std::sort(excluded.begin(), excluded.end());
             mix(excluded.size()); for (const auto app : excluded) mix(app);
+            mix(message.steam_owned_authoritative);
             return hash;
         };
         ChangeWatch watch;
@@ -218,12 +223,13 @@ void Launcher::startLibraryWorker() {
             const auto active = [](const auto& list) { return std::any_of(list.begin(), list.end(), [](const Game& game) { return game.installation.active(); }); };
             return active(previous_scan.visible) || active(previous_scan.private_games);
         };
-        const auto postUpdate = [&](SteamLibrary scan, uint64_t id) {
+        const auto postUpdate = [&](SteamLibrary scan, uint64_t id, bool authoritative) {
             for (auto* games : {&scan.visible, &scan.private_games}) for (auto& game : *games)
                 if (game.installation.active()) applyLiveDownload(game.installation, downloads.read(game.app_id));
             previous_scan = scan;
             auto update = std::make_unique<LibraryMessage>();
             update->account = id; update->installation_update = true;
+            update->steam_owned_authoritative = authoritative;
             update->games = std::move(scan.visible); update->private_games = std::move(scan.private_games);
             update->excluded.insert(scan.excluded.begin(), scan.excluded.end());
             if (PostMessageW(hwnd, library_message, 0, reinterpret_cast<LPARAM>(update.get()))) update.release();
@@ -260,13 +266,14 @@ void Launcher::startLibraryWorker() {
                     last = now_stamps;
                     if (!games_changed && !fetch_owned) {
                         // Only the live progress of a running download: no file is read for it.
-                        if (downloading) postUpdate(previous_scan, next);
+                        if (downloading) postUpdate(previous_scan, next, owned.answered() || !owned.cached(next).empty());
                         continue;
                     }
-                    auto scan = scanAccount(next, fetch_owned ? Owned::fetch : Owned::cached, &previous_scan);
+                    bool authoritative = false;
+                    auto scan = scanAccount(next, fetch_owned ? Owned::fetch : Owned::cached, authoritative, &previous_scan);
                     if (fetch_owned) ownedAsked();
                     if (!alive->load() || activeSteamId(steam) != next) continue;
-                    postUpdate(std::move(scan), next);
+                    postUpdate(std::move(scan), next, authoritative);
                     continue;
                 }
                 last = now_stamps;

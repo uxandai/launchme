@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "beacon_pines",
+  "name": "Beacon Pines",
+  "steam_app_ids": [1269640],
+  "aliases": ["Beacon Pines"],
+  "format": "json",
+  "paths": {
+    "win": ["{local_low}/Hiding Spot/Beacon Pines"],
+    "linux": ["{proton}/AppData/LocalLow/Hiding Spot/Beacon Pines"]
+  },
+  "glob": "save.json",
+  "max_depth": 1,
+  "title": [
+    { "path": "runningState.currentStory", "strip_prefix": "root/", "humanize": true },
+    { "path": "runningState.currentBranch", "humanize": true }
+  ],
+  "stats": [
+    { "expr": "count_where:runningState.storyStates|isComplete=true", "min": 1, "i18n_prefix": "Rozdział", "sep": ": " }
+  ],
+  "facts": [
+    { "label": "Story branch", "path": "runningState.currentStory", "strip_prefix": "root/", "humanize": true },
+    { "label": "Completed story nodes", "expr": "count_where:runningState.storyStates|isComplete=true", "min": 1 }
+  ]
+}

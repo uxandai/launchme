@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "paw_patrol_world",
+  "name": "PAW Patrol World",
+  "steam_app_ids": [1954250],
+  "aliases": ["PAW Patrol World"],
+  "format": "gvas",
+  "paths": {
+    "win": ["{local}/PDW/Saved/SaveGames"],
+    "linux": ["{proton}/AppData/Local/PDW/Saved/SaveGames"]
+  },
+  "glob": "PDWGameProgression.sav",
+  "max_depth": 2,
+  "title": [
+    { "path": "LastVisitedAreaId", "strip_prefix": "Map_", "humanize": true }
+  ],
+  "stats": [
+    { "path": "ExpPoints", "min": 1, "format": "grouped", "prefix": "XP " }
+  ],
+  "facts": [
+    { "label": "Last area", "path": "LastVisitedAreaId", "strip_prefix": "Map_", "humanize": true }
+  ]
+}

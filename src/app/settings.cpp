@@ -1083,8 +1083,10 @@ bool Launcher::applyLanguage() {
                       settings_.language == LanguageChoice::fr ? i18n::Language::fr : i18n::Language::pl;
     if (next == i18n::language()) return false;
     i18n::setLanguage(next);
-    // Store descriptions are localized: the list view asks again in the new language.
+    // Store descriptions and save-resume labels are localized: refresh in the new language.
     preview_.clear();
+    if (settings_.save_resume) saveResumeRefreshAll();
+    else { ++save_resume_.generation; save_resume_.entries.clear(); save_resume_.pending.clear(); save_resume_.catalog_scanned = false; }
     // Stand-in names are stored in the game list that buildShelves() copies from.
     for (auto& game : uninstalled_library_) {
         if (i18n::matches(game.name, loading_game_name)) game.name = tr(loading_game_name);

@@ -46,7 +46,8 @@ void Launcher::updateSteamInstallations(const LibraryMessage& library) {
     for (const auto* list : {&installed_library_, &private_category_.games}) for (const auto& game : *list)
         if (game.source == GameSource::steam && game.kind == GameKind::steam && game.visibility != GameVisibility::hidden)
             previous.emplace(game.app_id, game); // Compare Steam's source snapshot, not our derived hidden copies.
-    bool structure = current.size() != previous.size() || library.excluded != excluded_ids_;
+    bool structure = current.size() != previous.size() || library.excluded != excluded_ids_ ||
+                     library.steam_owned_authoritative != steam_owned_authoritative_;
     bool changed = structure;
     for (const auto& [id, game] : current) {
         const auto found = previous.find(id);
@@ -102,6 +103,7 @@ void Launcher::updateSteamInstallations(const LibraryMessage& library) {
     for (auto& card : cards_) update(card.game);
     if (pending_launch_) update(pending_game_);
     installed_library_ = library.games;
+    steam_owned_authoritative_ = library.steam_owned_authoritative;
     if (structure) {
         std::erase_if(private_category_.games, [](const Game& game) { return game.source == GameSource::steam && game.kind == GameKind::steam; });
         private_category_.games.insert(private_category_.games.end(), library.private_games.begin(), library.private_games.end());
@@ -118,13 +120,15 @@ void Launcher::updateSteamInstallations(const LibraryMessage& library) {
         std::erase_if(shortcut_library_, [&](const Game& game) { return excluded_ids_.contains(game.app_id); });
         // Keep collection names and offline membership, replacing only installed
         // facts. Progress-only snapshots never recreate bitmaps or move focus.
-        for (const auto& [id, old] : previous) {
-            if (current.contains(id) || old.visibility != GameVisibility::public_game) continue;
-            bool member = false;
-            for (const auto& collection : settings_collections_)
-                if (collectionContains(library_state_.collections, account_, collection, old)) member = true; // Kept by hand, not by a rule.
-            if (member && !excluded_ids_.contains(id)) {
-                Game game = old; game.installed = false; game.installation = {}; uninstalled_library_.push_back(std::move(game));
+        if (!steam_owned_authoritative_) {
+            for (const auto& [id, old] : previous) {
+                if (current.contains(id) || old.visibility != GameVisibility::public_game) continue;
+                bool member = false;
+                for (const auto& collection : settings_collections_)
+                    if (collectionContains(library_state_.collections, account_, collection, old)) member = true; // Kept by hand, not by a rule.
+                if (member && !excluded_ids_.contains(id)) {
+                    Game game = old; game.installed = false; game.installation = {}; uninstalled_library_.push_back(std::move(game));
+                }
             }
         }
         std::erase_if(uninstalled_library_, [&](const Game& game) { return current.contains(game.app_id) || excluded_ids_.contains(game.app_id); });

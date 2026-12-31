@@ -904,7 +904,9 @@ void Renderer::drawLibraryStage() {
     drawGameFacts(game, gameFactsLine(game, false), left, layout.factsCenter(), width, fade);
     if (resume) {
         const float summary_width = layout.summaryWidth();
-        const float top = layout.summaryTop() - 18.0f + (1.0f - fade) * 6.0f;
+        const float block_h = drawSaveResume(*resume, left, 0, summary_width, fade, true, true, false);
+        const float btn_top = layout.action(0).top;
+        const float top = std::min(layout.summaryTop() - 18.0f, btn_top - block_h - 26.0f) + (1.0f - fade) * 6.0f;
         drawSaveResume(*resume, left, top, summary_width, fade, true, true, true);
     } else if (layout.summary && !context_->library_summary.empty()) {
         const float summary_width = layout.summaryWidth();

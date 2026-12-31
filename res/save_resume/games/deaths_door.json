@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "deaths_door",
+  "name": "Death's Door",
+  "steam_app_ids": [894020],
+  "aliases": ["Death's Door", "Deaths Door"],
+  "format": "deaths_door_bf",
+  "paths": {
+    "win": ["{local_low}/Acid Nerve/DeathsDoor/SAVEDATA"],
+    "linux": ["{proton}/AppData/LocalLow/Acid Nerve/DeathsDoor/SAVEDATA"]
+  },
+  "glob": "Save_slot*.sav",
+  "max_depth": 1,
+  "title": [
+    { "path": "spawnScene", "strip_prefix": "lvl_", "map": "scenes", "fallback_humanize": true }
+  ],
+  "detail": [
+    { "path": "weapon", "map": "weapons", "fallback_humanize": true }
+  ],
+  "stats": [
+    { "path": "gameTime", "min": 60, "format": "duration_sec" },
+    { "path": "night", "when_true_value": "Noc", "i18n_value": true }
+  ],
+  "facts": [
+    { "label": "Area", "path": "spawnScene", "strip_prefix": "lvl_", "map": "scenes", "fallback_humanize": true },
+    { "label": "Weapon", "path": "weapon", "map": "weapons", "fallback_humanize": true },
+    { "label": "Night state", "path": "night", "when_true_value": "Post-game night active" }
+  ],
+  "maps": {
+    "scenes": {
+      "Tutorial": "Hall of Doors",
+      "HallOfDoors": "Hall of Doors",
+      "Connect_ Cemetery": "Lost Cemetery",
+      "Graveyard": "Lost Cemetery",
+      "Grandma_Mansion": "Ceramic Manor",
+      "Grandma_Garden": "Estate of the Urn Witch",
+      "Frog_Swamp": "Flooded Fortress",
+      "OvergrownRuins": "Overgrown Ruins",
+      "Yeti_Mountain": "Old Watchtowers",
+      "CastleLockstone": "Castle Lockstone",
+      "CampOfTheFreeCrows": "Camp of the Free Crows"
+    },
+    "weapons": {
+      "sword": "Reaper's Sword",
+      "daggers": "Rogue Daggers",
+      "hammer": "Thunder Hammer",
+      "greatsword": "Reaper's Greatsword",
+      "umbrella": "Discarded Umbrella"
+    }
+  }
+}

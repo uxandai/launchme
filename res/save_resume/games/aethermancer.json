@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "aethermancer",
+  "name": "Aethermancer",
+  "steam_app_ids": [2288470],
+  "aliases": ["Aethermancer"],
+  "format": "json",
+  "paths": {
+    "win": ["{local_low}/moi rai games/Aethermancer", "{steam_remote}"],
+    "linux": ["{proton}/AppData/LocalLow/moi rai games/Aethermancer", "{steam_remote}"]
+  },
+  "glob": "*aethermancer.game",
+  "max_depth": 3,
+  "title": [
+    { "path": "CurrentArea", "map": "areas", "fallback_humanize": true }
+  ],
+  "stats": [
+    { "path": "Gold", "min": 0, "format": "grouped", "i18n_suffix": "złota" },
+    { "path": "TotalCombatsFoughtThisRun", "min": 0, "prefix": "Walki: " },
+    { "path": "MapBubbleTier", "min": 1, "prefix": "Tier " }
+  ],
+  "facts": [
+    { "label": "Area index", "path": "CurrentArea", "map": "areas", "fallback_humanize": true },
+    { "label": "Combats fought this run", "path": "TotalCombatsFoughtThisRun" },
+    { "label": "Gold", "path": "Gold" }
+  ],
+  "maps": {
+    "areas": {
+      "0": "Pilgrim's Rest",
+      "1": "Pilgrimage Path",
+      "2": "Forbidden Fortress",
+      "3": "Garden Districts",
+      "4": "Pilgrim's Rest"
+    }
+  }
+}

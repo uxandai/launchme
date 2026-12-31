@@ -147,7 +147,8 @@ void Renderer::drawSignIn() {
         const float rx = view->ring_valid ? view->ring_x : (r.left + r.right) * 0.5f;
         const float ry = view->ring_valid ? view->ring_y : (r.top + r.bottom) * 0.5f;
         const float ring_r = layout.keySize() * 0.5f + 3.0f;
+        const auto ring_box = D2D1::RectF(rx - ring_r, ry - ring_r, rx + ring_r, ry + ring_r);
         brush(uiAccent(alpha));
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(rx, ry), ring_r, ring_r), solid_.Get(), 2.5f);
+        target_->DrawRoundedRectangle(corners::rect(ring_box, ring_r, ring_r), solid_.Get(), 2.5f);
     }
 }

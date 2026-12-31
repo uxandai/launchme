@@ -95,7 +95,8 @@ int main(int argc, char** argv) {
     std::set<uint32_t> seen_app_ids;
     const std::set<std::string> valid_formats = {
         "json", "es3", "gzip_json", "zip_json", "xml",
-        "deflate_lua", "gvas", "bnd4_elden_ring", "hades2_sgb1", "team_cherry"
+        "deflate_lua", "gvas", "bnd4_elden_ring", "hades2_sgb1", "team_cherry",
+        "deaths_door_bf", "spiritfarer_odin", "yacht_club_yc"
     };
     for (const auto& g : games) {
         if (g.id.empty() || g.name.empty() || !seen_ids.insert(g.id).second) return 2;

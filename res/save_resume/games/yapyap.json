@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "yapyap",
+  "name": "YAPYAP",
+  "steam_app_ids": [3115620],
+  "aliases": ["YAPYAP"],
+  "format": "json",
+  "paths": {
+    "win": ["{local_low}/maisonbap/YAPYAP/saves"],
+    "linux": ["{proton}/AppData/LocalLow/maisonbap/YAPYAP/saves"]
+  },
+  "glob": "save_slot_*.json",
+  "max_depth": 2,
+  "title": [
+    { "expr": "find_field:_intData|Key=GAME.QUOTA_CURRENT|Data", "min": 1, "format": "grouped", "prefix": "Quota " }
+  ],
+  "stats": [
+    { "expr": "find_field:_intData|Key=GAME.ROUND_CURRENT|Data", "min": 0, "i18n_prefix": "Runda", "sep": " " },
+    { "expr": "find_field:_intData|Key=GAME.GOLD|Data", "min": 0, "format": "grouped", "i18n_suffix": "złota" }
+  ],
+  "facts": [
+    { "label": "Current quota", "expr": "find_field:_intData|Key=GAME.QUOTA_CURRENT|Data" },
+    { "label": "Gold", "expr": "find_field:_intData|Key=GAME.GOLD|Data" }
+  ]
+}

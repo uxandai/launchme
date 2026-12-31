@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "hellraiser",
+  "name": "Clive Barker's Hellraiser: Revival",
+  "steam_app_ids": [3457010],
+  "aliases": ["Hellraiser", "Clive Barker's Hellraiser: Revival", "Hellraiser: Revival"],
+  "format": "gvas",
+  "paths": {
+    "win": ["{local}/Hellraiser/Saved/SaveGames"],
+    "linux": ["{proton}/AppData/Local/Hellraiser/Saved/SaveGames"]
+  },
+  "glob": "MAP_*.sav",
+  "max_depth": 2,
+  "title": [
+    { "path": "@stem", "strip_prefix": "MAP_", "strip_last_segment": "(", "humanize": true }
+  ],
+  "facts": [
+    { "label": "Current episode save", "path": "@stem", "strip_prefix": "MAP_", "strip_last_segment": "(", "humanize": true }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "heroes_olden_era",
+  "name": "Heroes of Might and Magic: Olden Era",
+  "steam_app_ids": [3105440],
+  "aliases": ["Heroes of Might and Magic: Olden Era", "Heroes of Might & Magic: Olden Era", "Olden Era"],
+  "format": "json",
+  "paths": {
+    "win": ["{local_low}/Unfrozen/HeroesOldenEra/users"],
+    "linux": ["{proton}/AppData/LocalLow/Unfrozen/HeroesOldenEra/users"]
+  },
+  "glob": "profile.json",
+  "max_depth": 4,
+  "title": [
+    { "path": "campaignSid", "map": "campaigns", "fallback_humanize": true },
+    { "path": "name" }
+  ],
+  "detail": [
+    { "path": "name" }
+  ],
+  "stats": [
+    { "path": "completedMissionsCount", "min": 0, "i18n_prefix": "Poziomy", "sep": ": " },
+    { "path": "timeSpentInSeconds", "min": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Campaign", "path": "campaignSid", "map": "campaigns", "fallback_humanize": true },
+    { "label": "Profile", "path": "name" },
+    { "label": "Completed missions", "path": "completedMissionsCount" }
+  ],
+  "maps": {
+    "campaigns": {
+      "mainStory": "Main Story"
+    }
+  }
+}

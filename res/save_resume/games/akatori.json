@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "akatori",
+  "name": "Akatori",
+  "steam_app_ids": [1442520],
+  "aliases": ["Akatori"],
+  "format": "json",
+  "paths": {
+    "win": ["{local_low}/ContrastGames/Akatori"],
+    "linux": ["{proton}/AppData/LocalLow/ContrastGames/Akatori"]
+  },
+  "glob": "GameData_dump_slot*.json",
+  "max_depth": 1,
+  "title": [
+    { "path": "PlayerLocation.SaveSceneName", "humanize": true }
+  ],
+  "detail": [
+    { "path": "SelectedQuestId", "humanize": true }
+  ],
+  "stats": [
+    { "path": "PlayerData.Currency", "min": 0, "format": "grouped", "i18n_suffix": "złota" },
+    { "path": "BeadUpgradesData.MaxHealth", "min": 1, "prefix": "HP " },
+    { "path": "PlayTime", "min": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Location", "path": "PlayerLocation.SaveSceneName", "humanize": true },
+    { "label": "Active quest", "path": "SelectedQuestId", "humanize": true }
+  ]
+}

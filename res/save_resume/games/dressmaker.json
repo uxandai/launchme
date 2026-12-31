@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "dressmaker",
+  "name": "Dressmaker",
+  "steam_app_ids": [2948950],
+  "aliases": ["Dressmaker"],
+  "format": "json",
+  "paths": {
+    "win": ["{local_low}/Cozy Lives/Dressmaker"],
+    "linux": ["{proton}/AppData/LocalLow/Cozy Lives/Dressmaker"]
+  },
+  "glob": "player.json",
+  "max_depth": 1,
+  "title": [
+    { "path": "playerName" }
+  ],
+  "stats": [
+    { "path": "gold", "min": 0, "format": "grouped", "i18n_suffix": "złota" },
+    { "expr": "count:unlockedPatterns", "min": 1, "suffix": " patterns" },
+    { "expr": "count:completedQuests", "min": 1, "i18n_prefix": "Poziomy", "sep": ": " }
+  ],
+  "facts": [
+    { "label": "Player", "path": "playerName" },
+    { "label": "Gold", "path": "gold" },
+    { "label": "Unlocked patterns", "expr": "count:unlockedPatterns" }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "nunholy",
+  "name": "Nunholy",
+  "steam_app_ids": [2854740],
+  "aliases": ["Nunholy"],
+  "format": "es3",
+  "paths": {
+    "win": ["{local_low}/Chowbie/Nunholy", "{steam_remote}"],
+    "linux": ["{proton}/AppData/LocalLow/Chowbie/Nunholy", "{steam_remote}"]
+  },
+  "glob": "GameData.es3",
+  "max_depth": 2,
+  "title": [
+    { "literal": "Nunholy" }
+  ],
+  "stats": [
+    { "path": "EnemiesKilled", "min": 1, "format": "grouped", "suffix": " kills" },
+    { "path": "BackstabCount", "min": 1, "format": "grouped", "suffix": " backstabs" },
+    { "path": "CriticalCount", "min": 1, "format": "grouped", "suffix": " crits" }
+  ],
+  "facts": [
+    { "label": "Enemies killed", "path": "EnemiesKilled" },
+    { "label": "Backstabs", "path": "BackstabCount" }
+  ]
+}

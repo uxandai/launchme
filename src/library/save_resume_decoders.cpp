@@ -755,6 +755,160 @@ std::optional<json::Value> decodeHades2Bytes(std::string_view bytes) {
     return out;
 }
 
+// ---- Death's Door (.NET BinaryFormatter) -------------------------------------------------------
+
+std::optional<json::Value> decodeDeathsDoorBytes(std::string_view bytes) {
+    static constexpr uint8_t kBfHeader[17] = {
+        0x00, 0x01, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+        0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    };
+    if (bytes.size() < 64 || std::memcmp(bytes.data(), kBfHeader, 17) != 0) return std::nullopt;
+    const auto marker = bytes.find("GameSave+GameSaveData");
+    if (marker == std::string_view::npos) return std::nullopt;
+
+    auto readBfStringAt = [&](size_t& pos) -> std::optional<std::string> {
+        if (pos + 6 > bytes.size() || static_cast<uint8_t>(bytes[pos]) != 0x06) return std::nullopt;
+        size_t p = pos + 5; // skip tag (1) + ObjectId (4)
+        size_t len = 0;
+        int shift = 0;
+        for (int i = 0; i < 5; ++i) {
+            if (p >= bytes.size()) return std::nullopt;
+            const uint8_t b = static_cast<uint8_t>(bytes[p++]);
+            len |= static_cast<size_t>(b & 0x7Fu) << shift;
+            if ((b & 0x80u) == 0) break;
+            shift += 7;
+        }
+        if (len > 256 || p + len > bytes.size()) return std::nullopt;
+        std::string s(bytes.substr(p, len));
+        pos = p + len;
+        return s;
+    };
+
+    // Locate the first BinaryObjectString (0x06) after the field type declarations (spawnScene).
+    const auto list_end = bytes.find("GameSave+IntKey", marker);
+    size_t pos = list_end == std::string_view::npos ? marker + 21 : list_end + 15;
+    size_t found_pos = std::string_view::npos;
+    for (size_t i = pos; i + 8 < bytes.size(); ++i) {
+        if (static_cast<uint8_t>(bytes[i]) == 0x06 &&
+            bytes[i + 2] == 0x00 && bytes[i + 3] == 0x00 && bytes[i + 4] == 0x00) {
+            const uint8_t slen = static_cast<uint8_t>(bytes[i + 5]);
+            if (slen >= 3 && slen < 80 && i + 6 + slen <= bytes.size()) {
+                bool ok = true;
+                for (size_t k = 0; k < slen; ++k) {
+                    const unsigned char c = static_cast<unsigned char>(bytes[i + 6 + k]);
+                    if (c < 32 || c > 126) { ok = false; break; }
+                }
+                if (ok) { found_pos = i; break; }
+            }
+        }
+    }
+    if (found_pos == std::string_view::npos) return std::nullopt;
+
+    size_t cur = found_pos;
+    auto spawn_scene = readBfStringAt(cur);
+    if (!spawn_scene || spawn_scene->empty()) return std::nullopt;
+    auto spawn_door = readBfStringAt(cur);
+
+    json::Value out = json::object();
+    out.properties["spawnScene"] = json::string(*spawn_scene);
+    if (spawn_door && !spawn_door->empty()) out.properties["spawnDoor"] = json::string(*spawn_door);
+    if (cur + 4 <= bytes.size()) {
+        float gt = 0.0f;
+        std::memcpy(&gt, bytes.data() + cur, 4);
+        cur += 4;
+        if (std::isfinite(gt) && gt >= 0.0f && gt < 3.6e7f) out.properties["gameTime"] = json::number(static_cast<double>(gt));
+    }
+    if (auto weapon = readBfStringAt(cur); weapon && !weapon->empty()) out.properties["weapon"] = json::string(*weapon);
+    if (auto arrows = readBfStringAt(cur); arrows && !arrows->empty()) out.properties["arrows"] = json::string(*arrows);
+    if (cur < bytes.size() && (bytes[cur] == 0 || bytes[cur] == 1)) {
+        out.properties["night"] = json::boolean(bytes[cur] != 0);
+    }
+    return out;
+}
+
+// ---- Spiritfarer (OdinSerializer UTF-16LE USER_INFO.sav) ---------------------------------------
+
+std::optional<json::Value> decodeSpiritfarerBytes(std::string_view bytes) {
+    if (bytes.size() < 64) return std::nullopt;
+    auto findUtf16 = [&](std::string_view ascii) -> size_t {
+        std::string pat;
+        pat.reserve(ascii.size() * 2);
+        for (char c : ascii) { pat.push_back(c); pat.push_back('\0'); }
+        return bytes.find(pat);
+    };
+
+    const size_t name_at = findUtf16("_playerName");
+    if (name_at == std::string_view::npos) return std::nullopt;
+    json::Value out = json::object();
+
+    // After "_playerName" (22B): [0x01][u32 char_count][UTF-16LE chars].
+    size_t p = name_at + 22;
+    if (p + 5 <= bytes.size() && static_cast<uint8_t>(bytes[p]) == 0x01) {
+        const uint32_t chars = readU32LE(reinterpret_cast<const uint8_t*>(bytes.data() + p + 1));
+        if (chars > 0 && chars <= 64 && p + 5 + chars * 2 <= bytes.size()) {
+            std::wstring w;
+            w.reserve(chars);
+            for (uint32_t i = 0; i < chars; ++i) {
+                const uint16_t ch = static_cast<uint16_t>(static_cast<unsigned char>(bytes[p + 5 + i * 2])) |
+                                    (static_cast<uint16_t>(static_cast<unsigned char>(bytes[p + 5 + i * 2 + 1])) << 8u);
+                if (ch >= 32) w.push_back(static_cast<wchar_t>(ch));
+            }
+            if (!w.empty()) out.properties["playerName"] = json::string(text_encoding::utf8(w));
+        }
+    }
+    if (const size_t prog_at = findUtf16("_progression"); prog_at != std::string_view::npos && prog_at + 24 + 4 <= bytes.size()) {
+        float prog = 0.0f;
+        std::memcpy(&prog, bytes.data() + prog_at + 24, 4);
+        if (std::isfinite(prog) && prog >= 0.0f && prog <= 100.0f) {
+            out.properties["progression"] = json::number(static_cast<double>(prog));
+        }
+    }
+    if (const size_t time_at = findUtf16("_timePlayed"); time_at != std::string_view::npos && time_at + 22 + 4 <= bytes.size()) {
+        float secs = 0.0f;
+        std::memcpy(&secs, bytes.data() + time_at + 22, 4);
+        if (std::isfinite(secs) && secs >= 0.0f && secs < 3.6e7f) {
+            out.properties["timePlayed"] = json::number(static_cast<double>(secs));
+        }
+    }
+    if (out.properties.empty()) return std::nullopt;
+    return out;
+}
+
+// ---- Yacht Club Games text save (Mina the Hollower saveData.yc) --------------------------------
+
+std::optional<json::Value> decodeYachtClubYcBytes(std::string_view bytes) {
+    if (bytes.size() < 24 || bytes.find("SaveMasterData") == std::string_view::npos) return std::nullopt;
+    json::Value out = json::object();
+    size_t pos = 0;
+    while (pos < bytes.size()) {
+        const size_t eol = bytes.find('\n', pos);
+        std::string_view line = eol == std::string_view::npos ? bytes.substr(pos) : bytes.substr(pos, eol - pos);
+        pos = eol == std::string_view::npos ? bytes.size() : eol + 1;
+        line = ascii_text::trim(line);
+        const size_t colon = line.find(':');
+        if (colon == std::string_view::npos || colon == 0) continue;
+        const std::string key(ascii_text::trim(line.substr(0, colon)));
+        if (out.properties.contains(key)) continue; // Keep first (primary/active) slot occurrence.
+        std::string_view val = ascii_text::trim(line.substr(colon + 1));
+        if (!val.empty() && val.back() == ',') val.remove_suffix(1);
+        val = ascii_text::trim(val);
+        if (val.empty() || val == "[" || val == "{") continue;
+        if (val.size() >= 2 && val.front() == '"' && val.back() == '"') {
+            out.properties[key] = json::string(std::string(val.substr(1, val.size() - 2)));
+        } else if (val == "true" || val == "false") {
+            out.properties[key] = json::boolean(val == "true");
+        } else {
+            try {
+                size_t idx = 0;
+                const double d = std::stod(std::string(val), &idx);
+                if (idx == val.size() && std::isfinite(d)) out.properties[key] = json::number(d);
+            } catch (...) {}
+        }
+    }
+    if (out.properties.empty()) return std::nullopt;
+    return out;
+}
+
 } // namespace
 
 // ---- Safe file helpers -------------------------------------------------------------------------
@@ -1220,6 +1374,30 @@ std::optional<DecodedSave> decodeFile(std::string_view format,
         const auto raw = readSafeBytes(file, max_text_save_bytes);
         if (!raw) return std::nullopt;
         auto doc = decodeHades2Bytes(*raw);
+        if (!doc) return std::nullopt;
+        result.root = std::move(*doc);
+        return result;
+    }
+    if (format == "deaths_door_bf") {
+        const auto raw = readSafeBytes(file, max_text_save_bytes);
+        if (!raw) return std::nullopt;
+        auto doc = decodeDeathsDoorBytes(*raw);
+        if (!doc) return std::nullopt;
+        result.root = std::move(*doc);
+        return result;
+    }
+    if (format == "spiritfarer_odin") {
+        const auto raw = readSafeBytes(file, max_text_save_bytes);
+        if (!raw) return std::nullopt;
+        auto doc = decodeSpiritfarerBytes(*raw);
+        if (!doc) return std::nullopt;
+        result.root = std::move(*doc);
+        return result;
+    }
+    if (format == "yacht_club_yc") {
+        const auto raw = readSafeBytes(file, max_text_save_bytes);
+        if (!raw) return std::nullopt;
+        auto doc = decodeYachtClubYcBytes(*raw);
         if (!doc) return std::nullopt;
         result.root = std::move(*doc);
         return result;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 1.5.8 LANGUAGES C CXX)
+project(launchme VERSION 1.5.9 LANGUAGES C CXX)
 # Empty: a stable release (branch main). "beta", "beta.2"…: a pre-release of that version (branch beta), 1.3.0-beta.
 set(LAUNCHME_PRERELEASE "")
 set(LAUNCHME_VERSION "${PROJECT_VERSION}")

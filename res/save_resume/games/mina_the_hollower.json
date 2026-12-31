@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "mina_the_hollower",
+  "name": "Mina the Hollower",
+  "steam_app_ids": [1875580],
+  "aliases": ["Mina the Hollower"],
+  "format": "yacht_club_yc",
+  "paths": {
+    "win": ["{steam_remote}"],
+    "linux": ["{steam_remote}"]
+  },
+  "glob": "saveData.yc",
+  "max_depth": 1,
+  "title": [
+    { "path": "playerName" }
+  ],
+  "stats": [
+    { "path": "fPlayTime", "min": 60, "format": "duration_sec" },
+    { "path": "sLifeSparks", "min": 0, "suffix": " Sparks" }
+  ],
+  "facts": [
+    { "label": "Slot name", "path": "playerName" },
+    { "label": "Playtime", "path": "fPlayTime", "format": "duration_sec" }
+  ]
+}

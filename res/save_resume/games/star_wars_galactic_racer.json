@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "star_wars_galactic_racer",
+  "name": "Star Wars: Galactic Racer",
+  "steam_app_ids": [2816290],
+  "aliases": ["Star Wars: Galactic Racer", "Star Wars Galactic Racer"],
+  "format": "gvas",
+  "paths": {
+    "win": ["{local}/StarWarsGalacticRacer/Saved/SaveGames"],
+    "linux": ["{proton}/AppData/Local/StarWarsGalacticRacer/Saved/SaveGames"]
+  },
+  "glob": "GriffinSave.*.sav",
+  "max_depth": 2,
+  "title": [
+    { "path": "HighestRankSeen", "min": 1, "i18n_prefix": "Ranga", "sep": " " },
+    { "literal": "Galactic Racer" }
+  ],
+  "stats": [
+    { "path": "NumWins", "min": 0, "i18n_prefix": "Wygrane", "sep": ": " },
+    { "path": "NumRunsFinished", "min": 0, "i18n_prefix": "Runda", "sep": ": " },
+    { "path": "CarryoverCredits", "min": 1, "format": "grouped", "suffix": " Cr" }
+  ],
+  "facts": [
+    { "label": "Wins", "path": "NumWins" },
+    { "label": "Runs finished", "path": "NumRunsFinished" }
+  ]
+}

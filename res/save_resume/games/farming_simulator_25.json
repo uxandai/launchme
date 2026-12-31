@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "farming_simulator_25",
+  "name": "Farming Simulator 25",
+  "steam_app_ids": [2300320],
+  "aliases": ["Farming Simulator 25"],
+  "format": "xml",
+  "xml_root_tag": "careerSavegame",
+  "paths": {
+    "win": ["{my_games}/FarmingSimulator2025"],
+    "linux": ["{proton}/Documents/My Games/FarmingSimulator2025"]
+  },
+  "glob": "careerSavegame.xml",
+  "max_depth": 2,
+  "title": [
+    { "path": "careerSavegame.settings.mapTitle" },
+    { "path": "careerSavegame.settings.savegameName" }
+  ],
+  "detail": [
+    { "path": "careerSavegame.settings.savegameName" }
+  ],
+  "stats": [
+    { "path": "careerSavegame.statistics.money", "min": 0, "format": "grouped", "prefix": "$" },
+    { "path": "careerSavegame.statistics.playTime", "min": 1, "scale": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Map", "path": "careerSavegame.settings.mapTitle" },
+    { "label": "Farm", "path": "careerSavegame.settings.savegameName" },
+    { "label": "Money", "path": "careerSavegame.statistics.money", "prefix": "$" }
+  ]
+}

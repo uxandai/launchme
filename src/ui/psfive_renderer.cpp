@@ -371,8 +371,14 @@ void Renderer::drawPsfiveMoreMenu() {
 void Renderer::drawPsfiveLogo(float lift) {
     if (selected_ >= cards_->size() || !isGame((*cards_)[selected_].game)) return;
     const float width = viewport_.width, scale = context_->psfive_scale;
-    const float bottom = psfive_layout::logoBottom(viewport_.height, lift, context_->psfive_raise, context_->psfive_summary_shown, scale);
     const float left = psfive_layout::anchorX(scale);
+    float bottom = psfive_layout::logoBottom(viewport_.height, lift, context_->psfive_raise, context_->psfive_summary_shown, scale);
+    if (const auto* resume = context_->save_resume && !context_->save_resume->empty() ? context_->save_resume : nullptr) {
+        const float sum_w = std::min(psfive_layout::summary_width, width - left - 64);
+        const float resume_h = drawSaveResume(*resume, left, 0, sum_w, 1.0f, true, true, false);
+        const float btn_top = psfive_layout::action(0, viewport_.height, scale, lift, context_->psfive_raise).top;
+        bottom = std::min(bottom, btn_top - resume_h - 34.0f - 28.0f);
+    }
     const float tile_clear = context_->psfive_raise < 1.0f ? psfive_layout::row_top + psfive_layout::focus_tile * scale + (scale > 1.01f ? 76.0f : 56.0f) : 0.0f;
     const float max_h = tile_clear > 0.0f ? std::min(psfive_layout::logo_height, std::max(72.0f, bottom - tile_clear)) : psfive_layout::logo_height;
     const float fade = smoothFade(detail_) * (1.0f - smoothFade(context_->quick_progress));
@@ -440,7 +446,10 @@ void Renderer::drawPsfiveSummary(float lift) {
     const float width = std::min(psfive_layout::summary_width, viewport_.width - left - 64);
     const float top = psfive_layout::summaryTop(viewport_.height, lift, context_->psfive_raise, context_->psfive_scale) + (1.0f - fade) * 8.0f;
     if (resume) {
-        drawSaveResume(*resume, left, top - 24.0f, width, fade, true, true, true);
+        const float block_h = drawSaveResume(*resume, left, 0, width, fade, true, true, false);
+        const float btn_top = psfive_layout::action(0, viewport_.height, context_->psfive_scale, lift, context_->psfive_raise).top;
+        const float draw_top = std::min(top - 22.0f, btn_top - block_h - 34.0f) + (1.0f - fade) * 8.0f;
+        drawSaveResume(*resume, left, draw_top, width, fade, true, true, true);
         return;
     }
     const auto summary = shortSummary(context_->psfive_summary, width, psfive_summary_font_.Get(), 2);

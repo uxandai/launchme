@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "spiritfarer",
+  "name": "Spiritfarer®: Farewell Edition",
+  "steam_app_ids": [972660],
+  "aliases": ["Spiritfarer", "Spiritfarer: Farewell Edition", "Spiritfarer®: Farewell Edition"],
+  "format": "spiritfarer_odin",
+  "paths": {
+    "win": ["{local_low}/Thunder Lotus Games/Spiritfarer"],
+    "linux": [
+      "{home}/.config/unity3d/Thunder Lotus Games/Spiritfarer",
+      "{proton}/AppData/LocalLow/Thunder Lotus Games/Spiritfarer"
+    ],
+    "mac": ["{home}/Library/Application Support/Thunder Lotus Games/Spiritfarer"]
+  },
+  "glob": "USER_INFO.sav",
+  "max_depth": 1,
+  "title": [
+    { "path": "playerName" }
+  ],
+  "stats": [
+    { "path": "progression", "min": 1, "format": "percent" },
+    { "path": "timePlayed", "min": 60, "format": "duration_sec" }
+  ],
+  "facts": [
+    { "label": "Captain", "path": "playerName" },
+    { "label": "Completion", "path": "progression", "min": 1, "format": "percent" }
+  ]
+}

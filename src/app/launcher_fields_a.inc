@@ -507,6 +507,7 @@
     std::vector<Game> public_library_;
     std::map<GameSource, size_t> pc_source_counts_;
     std::vector<Game> installed_library_, uninstalled_library_;
+    bool steam_owned_authoritative_ = false;
     bulk_covers_ui::State bulk_ui_;
     DualSenseBtState dualsense_;
     bool steam_offer_shown_ = false; // Obsługa DualSense przez Bluetooth (dualsense_bt.cpp).

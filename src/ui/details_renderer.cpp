@@ -605,7 +605,7 @@ float Renderer::drawSaveResume(const save_resume::Entry& entry, float left, floa
         }
     };
     auto drawWrapped = [&](const std::wstring& body, float x, float y, float w, IDWriteTextFormat* fmt, D2D1_COLOR_F ink, int max_lines) -> float {
-        const float line_h = std::max(18.0f, typeMetrics(fmt).line);
+        const float line_h = std::max(21.0f, typeMetrics(fmt).line + 3.0f);
         const float cap_h = line_h * static_cast<float>(max_lines) + 2.0f;
         ComPtr<IDWriteTextLayout> layout;
         if (!dwrite_ || w <= 1.0f || FAILED(dwrite_->CreateTextLayout(body.c_str(), static_cast<UINT32>(body.size()), fmt, w, cap_h, layout.GetAddressOf()))) {
@@ -633,33 +633,22 @@ float Renderer::drawSaveResume(const save_resume::Entry& entry, float left, floa
         return h;
     };
     float y = top;
-    if (with_heading) {
-        if (draw) {
-            const float dy = y + 9.0f;
-            if (shadow) {
-                brush(D2D1::ColorF(0, 0, 0, 0.55f * alpha));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 4.2f, dy + 1.2f), 3.4f, 3.4f), solid_.Get());
-            }
-            brush(uiAccent(0.95f * alpha));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 3.4f, dy), 3.4f, 3.4f), solid_.Get());
-        }
-        putLine(upper(tr(L"Gdzie skończyłeś")), left + 14.0f, y, std::max(1.0f, width - 14.0f), friend_section_font_.Get(), gray(0.76f, alpha), 19.0f);
-        y += 24.0f;
-    }
     if (!entry.title.empty()) {
-        putLine(entry.title, left, y, width, category_font_.Get(), gray(0.98f, alpha), 31.0f);
-        y += 33.0f;
+        IDWriteTextFormat* title_fmt = with_heading ? psfive_tab_font_.Get() : category_font_.Get();
+        const float title_h = with_heading ? 40.0f : 31.0f;
+        putLine(entry.title, left, y, width, title_fmt, gray(0.99f, alpha), title_h);
+        y += with_heading ? 46.0f : 34.0f;
     }
     const std::wstring& body = !entry.synopsis.empty() ? entry.synopsis : entry.detail;
     if (!body.empty()) {
         const int max_lines = entry.synopsis.empty() ? 2 : 3;
-        y += drawWrapped(body, left, y, width, details_body_font_.Get(), gray(0.84f, alpha), max_lines) + 4.0f;
+        y += drawWrapped(body, left, y, width, details_body_font_.Get(), gray(0.84f, alpha), max_lines) + (with_heading ? 8.0f : 4.0f);
     }
     if (!entry.stats.empty()) {
-        y += 6.0f;
-        const std::wstring sep = L"  \u2022  ";
+        y += with_heading ? 6.0f : 4.0f;
+        const std::wstring sep = L"   \u2022   ";
         const float sep_w = std::ceil(textAdvance(sep, prompt_body_font_.Get()));
-        const float row_h = 24.0f;
+        const float row_h = 25.0f;
         const float max_x = left + width;
         float x = left;
         int lines = 1;
@@ -671,14 +660,14 @@ float Renderer::drawSaveResume(const save_resume::Entry& entry, float left, floa
             if (need_sep && x + needed > max_x) {
                 if (lines >= 2) break;
                 x = left;
-                y += row_h + 3.0f;
+                y += row_h + 4.0f;
                 ++lines;
             }
             if (x > left) {
-                putLine(sep, x, y, sep_w + 2.0f, prompt_body_font_.Get(), uiAccent(0.72f * alpha), row_h);
+                putLine(sep, x, y, sep_w + 2.0f, prompt_body_font_.Get(), uiAccent(0.76f * alpha), row_h);
                 x += sep_w;
             }
-            const D2D1_COLOR_F stat_ink = i == 0 ? gray(0.98f, alpha) : gray(0.86f, alpha);
+            const D2D1_COLOR_F stat_ink = i == 0 ? gray(0.96f, alpha) : gray(0.78f, alpha);
             putLine(stat, x, y, std::min(adv, std::max(1.0f, max_x - x)), prompt_body_font_.Get(), stat_ink, row_h);
             x += adv;
         }
@@ -688,8 +677,9 @@ float Renderer::drawSaveResume(const save_resume::Entry& entry, float left, floa
 }
 
 float Renderer::drawDesktopSaveResume(const save_resume::Entry& entry, float left, float top, float width, bool with_heading) {
+    (void)with_heading;
     auto drawWrapped = [&](const std::wstring& body, float x, float y, float w, IDWriteTextFormat* fmt, D2D1_COLOR_F ink, int max_lines) -> float {
-        const float line_h = std::max(16.0f, typeMetrics(fmt).line);
+        const float line_h = std::max(18.0f, typeMetrics(fmt).line + 2.0f);
         const float cap_h = line_h * static_cast<float>(max_lines) + 2.0f;
         ComPtr<IDWriteTextLayout> layout;
         if (!dwrite_ || w <= 1.0f || FAILED(dwrite_->CreateTextLayout(body.c_str(), static_cast<UINT32>(body.size()), fmt, w, cap_h, layout.GetAddressOf()))) {
@@ -711,23 +701,17 @@ float Renderer::drawDesktopSaveResume(const save_resume::Entry& entry, float lef
         return h;
     };
     float y = top;
-    if (with_heading) {
-        brush(uiAccent(0.92f));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 3.0f, y + 8.0f), 2.8f, 2.8f), solid_.Get());
-        textLine(upper(tr(L"Gdzie skończyłeś")), left + 12.0f, y + 8.0f, std::max(1.0f, width - 12.0f), desktop_label_font_.Get(), palette::muted());
-        y += 22.0f;
-    }
     if (!entry.title.empty()) {
-        textLine(entry.title, left, y + 11.0f, width, desktop_button_font_.Get(), palette::text());
-        y += 26.0f;
+        textLine(entry.title, left, y + 14.0f, width, desktop_title_font_.Get(), palette::text());
+        y += 32.0f;
     }
     const std::wstring& body = !entry.synopsis.empty() ? entry.synopsis : entry.detail;
     if (!body.empty()) {
         const int max_lines = entry.synopsis.empty() ? 2 : 3;
-        y += drawWrapped(body, left, y, width, desktop_font_.Get(), gray(0.80f), max_lines) + 4.0f;
+        y += drawWrapped(body, left, y, width, desktop_font_.Get(), gray(0.80f), max_lines) + 6.0f;
     }
     if (!entry.stats.empty()) {
-        y += 5.0f;
+        y += 4.0f;
         const std::wstring sep = L"  \u2022  ";
         const float sep_w = std::ceil(textAdvance(sep, desktop_font_.Get()));
         const float row_h = 20.0f;
@@ -746,11 +730,11 @@ float Renderer::drawDesktopSaveResume(const save_resume::Entry& entry, float lef
                 ++lines;
             }
             if (x > left) {
-                textLine(sep, x, y + row_h * 0.5f, sep_w + 2.0f, desktop_font_.Get(), uiAccent(0.70f));
+                textLine(sep, x, y + row_h * 0.5f, sep_w + 2.0f, desktop_font_.Get(), uiAccent(0.75f));
                 x += sep_w;
             }
             textLine(stat, x, y + row_h * 0.5f, std::min(adv, std::max(1.0f, max_x - x)), desktop_font_.Get(),
-                     i == 0 ? palette::text() : gray(0.82f));
+                     i == 0 ? palette::text() : gray(0.78f));
             x += adv;
         }
         y += row_h;

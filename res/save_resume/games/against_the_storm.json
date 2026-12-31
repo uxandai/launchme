@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "against_the_storm",
+  "name": "Against the Storm",
+  "steam_app_ids": [1336490],
+  "aliases": ["Against the Storm"],
+  "format": "json",
+  "paths": {
+    "win": ["{local_low}/Eremite Games/Against the Storm"],
+    "linux": ["{proton}/AppData/LocalLow/Eremite Games/Against the Storm"]
+  },
+  "globs": ["WorldSave.save", "WorldSave_Backup.save"],
+  "max_depth": 2,
+  "title": [
+    { "path": "cycle.year", "min": 0, "prefix": "Cycle Year " }
+  ],
+  "stats": [
+    { "path": "cycle.gamesWonInCycle", "min": 0, "i18n_prefix": "Wygrane", "sep": ": " },
+    { "path": "cycle.totalSealFragments", "min": 0, "suffix": " Seals" },
+    { "path": "cycle.yearsInCycle", "min": 1, "prefix": "Limit ", "suffix": "y" }
+  ],
+  "facts": [
+    { "label": "Cycle year", "path": "cycle.year" },
+    { "label": "Settlements won this cycle", "path": "cycle.gamesWonInCycle" },
+    { "label": "Total seal fragments", "path": "cycle.totalSealFragments" }
+  ]
+}
