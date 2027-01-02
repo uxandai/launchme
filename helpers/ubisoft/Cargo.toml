@@ -1,0 +1,22 @@
+[package]
+name = "launchme-ubisoft"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+[dependencies]
+tempfile="3"
+tokio = { version = "1", features = ["macros","rt-multi-thread","net","io-util","time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring","tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["ring","std","tls12"] }
+webpki-roots = "1"
+serde = {version="1", features=["derive"]}
+serde_json="1"
+sha1="0.10"
+futures="0.3"
+reqwest={version="0.12",default-features=false,features=["rustls-tls","stream","json"]}
+flate2="1"
+zstd="0.13"
+zeroize="1"
+windows-sys={version="0.59",features=["Win32_Foundation","Win32_Security_Cryptography","Win32_System_Diagnostics_ToolHelp"]}
+[profile.release]
+strip=true
