@@ -24,7 +24,7 @@ std::wstring locale() {
 }
 
 void Launcher::openBnetInstall(const Game& game) {
-    if (!settings_.openbnet_enabled || !game.openbnet_managed || (game.installed && sessionState(game) != SessionState::none)) return;
+    if (!settings_.openbnet_enabled || !game.openbnet_managed || (game.installed && gameInUse(game))) return;
     const auto code = openbnet::product(game);
     if (code.empty()) return;
     auto& ui = gog_install_ui_;
@@ -69,7 +69,7 @@ void Launcher::bnetInstallAccept() {
     }
     if (ui.snapshot.state == completed) { gogInstallKey(VK_ESCAPE, false); return; }
     if (!settings_.openbnet_enabled || !ui.game.openbnet_managed || openbnet_pause_) return;
-    if (sessionState(ui.game) != SessionState::none) {
+    if (gameInUse(ui.game)) {
         showNotification(NotificationKind::launch, ui.game.name, tr(L"Zamknij grę przed wznowieniem instalacji."));
         return;
     }

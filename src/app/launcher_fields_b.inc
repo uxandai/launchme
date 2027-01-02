@@ -105,6 +105,12 @@
     std::vector<HudMenuRow> hud_menu_rows_;
     // Injectable so UI tests never sleep or shut down the machine.
     std::function<std::vector<PowerAction>()> power_actions_ = availablePowerActions;
+#ifdef _WIN32
+    std::function<windows_hibernation::State()> hibernation_read_ = windows_hibernation::read;
+    std::function<windows_hibernation::Result(windows_hibernation::State)> hibernation_change_ = windows_hibernation::change;
+    bool hibernation_busy_ = false;
+    void changeHibernation(const settings_ui::Row& row);
+#endif
     std::function<bool(PowerAction)> power_ = performPowerAction;
     bool friends_open_ = false;
     bool friends_loading_ = false;
@@ -650,6 +656,9 @@
     int table_drag_ = -1;
     float table_origin_ = 0, table_width_ = 0;
     void desktopBuildTable(std::vector<Game>& games);
+    bool desktop_table_resort_ = false;
+    bool desktopRefreshTableRow(size_t index);
+    void desktopTableDataArrived(const std::string& key);
     void desktopSaveTable(bool rebuild);
     bool desktopTableClick(float x, float y, bool context, bool twice = false);
     bool desktopTableDrag(float x);

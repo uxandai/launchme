@@ -35,8 +35,16 @@ void Renderer::drawFlix() {
         float bottom = first_top - 34;
         // Reserve room from the row upwards. Keep the top navigation and the logo clear on short screens.
         const float budget = std::max(0.0f, bottom - 215.0f);
-        const bool facts = !context_->flix_facts.empty() && budget >= 42;
-        const float available = budget - (facts ? 42.0f : 0.0f);
+        std::vector<std::wstring> facts;
+        for (const auto& value : context_->flix_facts) {
+            if (budget < 42) break;
+            auto next = facts.empty() ? value : facts.back() + L"   ·   " + value;
+            if (facts.empty() || textAdvance(next, category_font_.Get()) > block) {
+                if (budget < (facts.size() + 1) * 42.0f) break;
+                facts.push_back(value);
+            } else facts.back() = std::move(next);
+        }
+        const float available = budget - static_cast<float>(facts.size()) * 42;
         if (context_->flix_resume && context_->save_resume) {
             const auto& entry = *context_->save_resume;
             const float h = drawSaveResume(entry, left, 0, block, rest_alpha, true, true, false);
@@ -57,13 +65,8 @@ void Renderer::drawFlix() {
             paragraph(summary, left, bottom - h, block, psfive_summary_font_.Get(), ink, lines);
             bottom -= h + 12;
         }
-        if (facts) {
-            std::wstring line;
-            for (const auto& value : context_->flix_facts) {
-                auto next = line.empty() ? value : line + L"   ·   " + value;
-                if (!line.empty() && textAdvance(next, category_font_.Get()) > block) break;
-                line = std::move(next);
-            }
+        for (auto it = facts.rbegin(); it != facts.rend(); ++it) {
+            const auto& line = *it;
             textLine(line, left + 1, bottom - 14, block, category_font_.Get(), D2D1::ColorF(0, 0, 0, 0.8f * rest_alpha));
             textLine(line, left, bottom - 16, block, category_font_.Get(), gray(0.98f, rest_alpha));
             bottom -= 42;

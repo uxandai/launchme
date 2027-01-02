@@ -337,7 +337,7 @@ void Launcher::propsRefreshExtras() {
                       saves_.loading ? std::wstring(tr(L"Sprawdzanie kopii…")) : std::wstring(tr(L"Tej gry nie ma jeszcze w kopiach."));
     ui.extra_rows.push_back({ExtraRow::Kind::save_backup, tr(L"Kopia zapisów"), {}, ready ? tr(L"Utwórz kopię") : tr(L"Pobierz Ludusavi")});
     if (ready) ui.extra_rows.push_back({ExtraRow::Kind::save_restore, tr(L"Przywróć zapisy"), {}, tr(L"Przywróć…"), false, false,
-                                        sessionState(game) == SessionState::none && (copies || !saves_.loaded)});
+                                        !gameInUse(game) && (copies || !saves_.loaded)});
     ui.extra_rows.push_back({ExtraRow::Kind::save_center, tr(L"Wszystkie kopie zapisów"), {}, tr(L"Wszystkie kopie")});
     if (aureliaCloudFor(game)) ui.extra_rows.push_back({ExtraRow::Kind::aurelia_cloud, tr(L"Zapisy w chmurze · Aurelia"), {}, tr(L"Chmura")});
     const struct { ShortcutPlace place; ExtraRow::Kind kind; } places[] = {

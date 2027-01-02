@@ -185,7 +185,7 @@ void Launcher::autoKeyboard() {
 }
 
 std::wstring Launcher::keyboardPreview() const {
-    if (aureliaTyping()) return aurelia_ui_.input;
+    if (aureliaTyping()) return aurelia_ui_.input_secret ? std::wstring(aurelia_ui_.input.size(), L'•') : aurelia_ui_.input;
     if (friendChatTyping()) return friend_chat_.input;
     if (libraryDialogOpen()) return library_dialog_.input;
     if (identifyOpen()) return identify_state_.query;

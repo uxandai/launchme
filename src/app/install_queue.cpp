@@ -8,7 +8,7 @@
 namespace {
 bool queuedSource(GameSource source) {
     return source == GameSource::gog || source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox ||
-           source == GameSource::battlenet || source == GameSource::itch;
+           source == GameSource::battlenet || source == GameSource::itch || source == GameSource::ubisoft;
 }
 }
 
@@ -31,7 +31,10 @@ void Launcher::queueInstall(const Game& game) {
         return;
     }
     install_queue_.push_back(game);
-    showNotification(NotificationKind::launch, tr(L"Dodano do kolejki instalacji"),
+    // Individual updates can enter through the same busy-store path as fresh installs.
+    const bool update = game.installed && gameUpdateAvailable(game);
+    if (update) queued_updates_.insert(gameKey(game));
+    showNotification(NotificationKind::launch, update ? tr(L"W kolejce aktualizacji") : tr(L"Dodano do kolejki instalacji"),
                      game.name + L" · " + std::to_wstring(install_queue_.size()) + L". " + tr(L"w kolejce"));
     refreshDownloads();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -56,6 +59,9 @@ void Launcher::openStoreInstall(const Game& game) {
     case GameSource::epic: openEpicInstall(game); break;
     case GameSource::amazon: openAmazonInstall(game); break;
     case GameSource::xbox: openXboxInstall(game); break;
+#ifdef _WIN32
+    case GameSource::ubisoft: ubiInstall(game); break;
+#endif
     case GameSource::itch: openItchInstall(game); break;
     case GameSource::battlenet: openBnetInstall(game); break;
     default: break;
@@ -75,7 +81,7 @@ void Launcher::pumpInstallQueue() {
             return;
         }
         if (starting_update_ && (!ui.update || !profileAllows(profiles::Action::install) ||
-            sessionState(ui.game) != SessionState::none || !gameUpdateAvailable(ui.game) ||
+            gameInUse(ui.game) || !gameUpdateAvailable(ui.game) ||
             ui.request.install_directory != ui.game.install_directory)) {
             showNotification(NotificationKind::error, tr(L"Pominięto aktualizację"), ui.game.name);
             ui = {};
@@ -101,7 +107,7 @@ void Launcher::pumpInstallQueue() {
         const auto current = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& item) { return gameKey(item) == key; });
         if (current == public_library_.end() || current->install_directory != game.install_directory ||
             !profileAllows(profiles::Action::install) || !gameUpdateAvailable(*current) || current->installation.active() ||
-            current->client_update_waiting || sessionState(*current) != SessionState::none) {
+            current->client_update_waiting || gameInUse(*current)) {
             showNotification(NotificationKind::launch, tr(L"Pominięto aktualizację"), game.name);
             refreshDownloads();
             return;

@@ -2,10 +2,17 @@
 
 #ifdef _WIN32
 #include <Windows.h>
+#include <objbase.h>
 #include <powrprof.h>
+#include <shellapi.h>
+#include <string>
 #endif
 
 namespace {
+windows_hibernation::State hibernationState(const SYSTEM_POWER_CAPABILITIES& caps) {
+    return windows_hibernation::classify(caps.SystemS4, caps.HiberFilePresent, caps.HiberFileType == HIBERFILE_TYPE_REDUCED);
+}
+
 bool enableShutdownPrivilege() {
     HANDLE token = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token)) return false;
@@ -26,10 +33,43 @@ std::vector<PowerAction> availablePowerActions() {
     const bool known = GetPwrCapabilities(&capabilities);
     // Modern Standby (S0 low power idle) machines sleep through SetSuspendState too.
     if (!known || capabilities.SystemS3 || capabilities.AoAc) actions.push_back(PowerAction::sleep);
-    if (known && capabilities.SystemS4 && capabilities.HiberFilePresent) actions.push_back(PowerAction::hibernate);
+    if (known && hibernationState(capabilities) == windows_hibernation::State::on) actions.push_back(PowerAction::hibernate);
     actions.push_back(PowerAction::restart);
     actions.push_back(PowerAction::shutdown);
     return actions;
+}
+
+namespace windows_hibernation {
+State read() {
+    SYSTEM_POWER_CAPABILITIES caps{};
+    return GetPwrCapabilities(&caps) ? hibernationState(caps) : State::unknown;
+}
+
+Result change(State confirmed) {
+    if (confirmed == State::unsupported || confirmed == State::unknown || read() != confirmed) return Result::failed;
+    wchar_t system[MAX_PATH]{};
+    const UINT length = GetSystemDirectoryW(system, MAX_PATH);
+    if (!length || length >= MAX_PATH) return Result::failed;
+    const std::wstring path = std::wstring(system) + L"\\powercfg.exe";
+    SHELLEXECUTEINFOW info{sizeof(info)};
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = L"runas";
+    info.lpFile = path.c_str();
+    info.lpDirectory = system;
+    info.lpParameters = confirmed == State::on ? L"/hibernate off" :
+                        confirmed == State::reduced ? L"/hibernate /type full" : L"/hibernate on";
+    info.nShow = SW_HIDE;
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const BOOL started = ShellExecuteExW(&info);
+    const bool cancelled = !started && GetLastError() == ERROR_CANCELLED;
+    if (SUCCEEDED(com)) CoUninitialize();
+    if (!started || !info.hProcess) return cancelled ? Result::cancelled : Result::failed;
+    DWORD code = 1;
+    const bool ok = WaitForSingleObject(info.hProcess, 60000) == WAIT_OBJECT_0 && GetExitCodeProcess(info.hProcess, &code) && !code;
+    CloseHandle(info.hProcess);
+    const State expected = confirmed == State::on ? State::off : State::on;
+    return ok && read() == expected ? Result::changed : Result::failed;
+}
 }
 
 bool performPowerAction(PowerAction action) {

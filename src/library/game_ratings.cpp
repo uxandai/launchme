@@ -2,6 +2,8 @@
 #include "../platform/file_io.hpp"
 #include "../platform/unix_time.hpp"
 #include "../net/json.hpp"
+#include "rawg_names.hpp"
+#include "identification_title.hpp"
 #include "../net/url_encoding.hpp"
 #include "../platform/unicode_text.hpp"
 #include "../platform/atomic_file.hpp"
@@ -92,7 +94,7 @@ bool coolingDown(const std::filesystem::path& cache, size_t provider, uint64_t n
 std::wstring requestUrl(const Game& game, const std::wstring& key) {
     if (source(game) == Source::steam) return L"https://store.steampowered.com/appreviews/" + std::to_wstring(game.app_id) +
         L"?json=1&language=all&purchase_type=steam&review_type=all&num_per_page=0";
-    auto result = L"https://api.rawg.io/api/games?key=" + url_encoding::component(key) + L"&search=" + url_encoding::component(game.name) +
+    auto result = L"https://api.rawg.io/api/games?key=" + url_encoding::component(key) + L"&search=" + url_encoding::component(identification::searchTitle(game.name)) +
         L"&search_precise=true&search_exact=true&page_size=10";
     if (const int platform = rawgPlatform(game)) result += L"&platforms=" + std::to_wstring(platform);
     return result;
@@ -136,12 +138,17 @@ Result parseRawg(const Game& game, std::string_view body) {
     const auto root = json::parse(body);
     const auto* results = root ? root->get("results") : nullptr;
     if (!results || results->type != json::Value::Type::array) return {};
-    const auto title = normalizedTitle(game.name);
+    const auto title = normalizedTitle(identification::searchTitle(game.name));
     if (title.empty()) return {true, {}};
     const json::Value* match = nullptr;
     for (const auto& item : results->elements) {
         const auto* name = item.get("name");
-        if (!name || normalizedTitle(text_encoding::wide(name->stringOr())) != title) continue;
+        const auto canonical = name ? text_encoding::wide(name->stringOr()) : std::wstring{};
+        if (canonical.empty()) continue;
+        if (normalizedTitle(canonical) != title) {
+            const auto aliases = rawg::alternateNames(item, canonical);
+            if (std::none_of(aliases.begin(), aliases.end(), [&](const auto& alias) { return normalizedTitle(alias) == title; })) continue;
+        }
         if (const int platform = rawgPlatform(game)) {
             const auto* list = item.get("platforms");
             if (!list || list->type != json::Value::Type::array || !std::any_of(list->elements.begin(), list->elements.end(), [&](const auto& entry) {

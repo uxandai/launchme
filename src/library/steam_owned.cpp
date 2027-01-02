@@ -404,7 +404,7 @@ const std::vector<Game>& SteamOwnedGames::read(uint64_t account, bool force) {
 
 const std::vector<Game>& SteamOwnedGames::cached(uint64_t account) {
     if (account_ != account) {
-        account_ = account; games_.clear(); next_ = {};
+        account_ = account; games_.clear(); next_ = {}; answered_ = false;
         if (account > steam_id_offset) {
             const auto content = bytes(cache_ / (std::to_wstring(account) + L".txt"), 8 * 1024 * 1024);
             std::istringstream input(std::string(content.begin(), content.end()));

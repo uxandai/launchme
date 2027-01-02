@@ -136,6 +136,7 @@ void Launcher::achievementsArrived(const std::string& key) {
     const auto found = plugin_achievements_.find(key);
     if (found == plugin_achievements_.end()) return;
     const auto& cache = found->second;
+    desktopTableDataArrived(key);
     if (cache.answered && cache.message.empty()) achievementListSeen(key, cache.list); // The game runs: what is new in it.
     const bool shown = screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key;
     if (shown && cache.answered) {

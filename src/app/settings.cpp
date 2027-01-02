@@ -507,6 +507,9 @@ void Launcher::settingsActivate() {
         settings_confirm_id_.reset();
         settings_confirm_key_.clear();
     }
+#ifdef _WIN32
+    if (row.id == Id::windows_hibernate) { changeHibernation(row); return; }
+#endif
     if (row.id == Id::settings_search) { // Search in Settings: A types, A again goes down to the first result.
         settingsTextRow(settings_search_query_, [this](const std::wstring& value) {
             settings_search_query_ = value;
@@ -578,21 +581,7 @@ void Launcher::settingsActivate() {
     if (tileSettingsActivate(row)) return;
     if (homeRowActivate(row)) return; // Ekran główny i kolekcje: a collection's games, name, place (home_rows.cpp).
     if (row.id == Id::steam_sync) {
-#ifndef LAUNCHME_UI_TEST
-        if (steam_sync_error_ == "unavailable") {
-            std::error_code ec;
-            const auto root = findSteamRoot();
-            const auto flag = root.empty() ? std::filesystem::path{} : root / L".cef-enable-remote-debugging";
-            if (!flag.empty() && std::filesystem::is_directory(root, ec) && !std::filesystem::exists(flag, ec)) {
-                std::ofstream out(flag, std::ios::binary);
-                if (out) {
-                    out.close();
-                    showNotification(NotificationKind::launch, L"Steam", tr(L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację."), 0, {NoticeTarget::Action::history});
-                    buildSettingsRows();
-                }
-            }
-        }
-#endif
+        // Refresh never opts the user into CEF debugging. Only the bridge switch changes the flag.
         if (aurelia_active_ && aurelia_library_source_) { // Its library is read again in the background, with no answer to wait for.
             requestSteamSync(true); audio_.context();
             showNotification(NotificationKind::download, L"Steam", tr(L"Odświeżanie…"), 0, {NoticeTarget::Action::temporary});
@@ -610,13 +599,13 @@ void Launcher::settingsActivate() {
         if (!flag.empty() && std::filesystem::is_directory(root, ec)) {
             if (std::filesystem::exists(flag, ec)) {
                 std::filesystem::remove(flag, ec);
-                if (!ec) showNotification(NotificationKind::launch, L"Steam", tr(L"Usunięto .cef-enable-remote-debugging — wyłączy się po restarcie Steam."));
+                if (!ec) showNotification(NotificationKind::launch, L"Steam", tr(L"Mostek wyłączy się po ponownym uruchomieniu Steam."));
                 else showNotification(NotificationKind::error, L"Steam", tr(L"Nie można usunąć pliku .cef-enable-remote-debugging."));
             } else {
                 std::ofstream out(flag, std::ios::binary);
                 if (out) {
                     out.close();
-                    showNotification(NotificationKind::launch, L"Steam", tr(L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację."), 0, {NoticeTarget::Action::history});
+                    showNotification(NotificationKind::launch, L"Steam", tr(L"Uruchom Steam ponownie, aby połączyć mostek."), 0, {NoticeTarget::Action::history});
                 } else {
                     showNotification(NotificationKind::error, L"Steam", tr(L"Nie można utworzyć pliku .cef-enable-remote-debugging."));
                 }
@@ -882,6 +871,8 @@ void Launcher::pickMusicFile() {
 bool Launcher::settingsNeedsConfirm(const settings_ui::Row& row) const {
     if (row.locked) return false;
     switch (row.id) {
+    case Id::ubi_logout:
+    case Id::windows_hibernate: return true;
     case Id::companion_forget:
     case Id::screenshots_extra:
     case Id::emulation_folder_extra:
@@ -1086,7 +1077,7 @@ bool Launcher::applyLanguage() {
     // Store descriptions and save-resume labels are localized: refresh in the new language.
     preview_.clear();
     if (settings_.save_resume) saveResumeRefreshAll();
-    else { ++save_resume_.generation; save_resume_.entries.clear(); save_resume_.pending.clear(); save_resume_.catalog_scanned = false; }
+    else save_resume_.resetReads();
     // Stand-in names are stored in the game list that buildShelves() copies from.
     for (auto& game : uninstalled_library_) {
         if (i18n::matches(game.name, loading_game_name)) game.name = tr(loading_game_name);

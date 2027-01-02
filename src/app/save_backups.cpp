@@ -109,7 +109,7 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::
     if (!quiet && !profileMay(profiles::Action::settings)) return; // The quiet ones, around a game, are Launchme's own.
     const auto key = gameKey(game);
     if (key.empty() || !isGame(game) || saves_.busy.contains(key)) return;
-    if (restore && sessionState(game) != SessionState::none) { // Started since the question was asked, from the phone say.
+    if (restore && gameInUse(game)) { // Started since the question was asked, from the phone say.
         showNotification(NotificationKind::error, game.name, tr(L"Zamknij grę przed przywróceniem zapisów."), 0, {NoticeTarget::Action::temporary});
         return;
     }
@@ -285,7 +285,7 @@ void Launcher::emulatorGameSaves(const Game& game, bool restore, bool quiet, con
 
 void Launcher::askRestoreSaves(const Game& game) {
     if (!profileMay(profiles::Action::settings)) return;
-    if (sessionState(game) != SessionState::none) { // Never under a running game.
+    if (gameInUse(game)) { // Never under a running game.
         showNotification(NotificationKind::error, game.name, tr(L"Zamknij grę przed przywróceniem zapisów."), 0, {NoticeTarget::Action::temporary});
         return;
     }

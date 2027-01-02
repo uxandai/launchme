@@ -173,6 +173,7 @@ uint32_t Book::apply(const std::string& game, std::string_view account, SteamAch
             if (!item.achieved)
                 if (const auto found = known->earned.find(item.id); found != known->earned.end()) {
                     item.achieved = item.kept = true;
+                    item.unknown = false;
                     item.unlocked_at = found->second;
                     if (!item.earned_icon.empty()) item.icon = item.earned_icon;
                     ++kept;
@@ -181,7 +182,8 @@ uint32_t Book::apply(const std::string& game, std::string_view account, SteamAch
         }
         if (!list.total) list.total = std::max(known->total, static_cast<uint32_t>(known->earned.size()));
         // The whole list says how many; a part of it, or none, at least as many as are remembered.
-        if (list.items.size() >= list.total) list.unlocked = achieved;
+        if (list.items.size() >= list.total && std::none_of(list.items.begin(), list.items.end(),
+                [](const auto& item) { return item.unknown; })) list.unlocked = achieved;
         else list.unlocked = std::min(list.total, std::max({list.unlocked, achieved, static_cast<uint32_t>(known->earned.size())}));
     }
     if (kept) sortAchievements(list.items);

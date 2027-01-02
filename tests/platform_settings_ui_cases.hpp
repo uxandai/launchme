@@ -136,3 +136,82 @@ int LauncherUiTest::pcSettings(HWND window) {
     if (app.settings_state_.platform() || app.settings_state_.category != static_cast<int>(settings_ui::Category::library)) return 2023;
     return 0;
 }
+
+// Screenshot-only fixture. The harness redirects both the settings and Steam directories.
+int LauncherUiTest::captureStoreSettings(HWND window) {
+    wchar_t folder[4096]{};
+    const auto length = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
+    if (!length || length >= 4096) return 1;
+    std::filesystem::create_directories(folder);
+    Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
+    if (!app.renderer_.initialize(window)) return 2;
+    auto library = std::make_unique<LibraryMessage>(); library->account = 1; library->games = {Game{620, L"Portal 2"}};
+    app.onLibrary(std::move(library));
+    for (const auto source : pc_sources) {
+        Game game; game.kind = GameKind::store; game.source = source; game.source_id = "fixture"; game.name = L"Local game";
+        app.store_library_.push_back(game); app.settings_.enabled_pc_sources.insert(sourceSlug(source));
+    }
+    app.gog_state_.state = gog::State::connected; app.gog_state_.account = "Player";
+    app.gog_state_.games = {app.store_library_[0]}; app.gog_state_.synced_at = 1790000000;
+    app.settings_.tour_done = true;
+    app.openSettings(); app.pc_scanning_ = false;
+    const auto capture = [&](std::wstring name) {
+        app.settings_motion_.valid = false;
+        app.notifications_.clear();
+        for (bool desktop : {false, true}) {
+            app.desktop_mode_ = desktop;
+#ifdef _WIN32
+            if (app.aurelia_ui_.ubisoft) app.ubiForm();
+#endif
+            const auto path = std::filesystem::path(folder) / (name + (desktop ? L"-desktop.png" : L"-tv.png"));
+            if (!app.renderer_.captureForTest(path, [&] { app.paint(); })) return false;
+        }
+        app.desktop_mode_ = false;
+        return true;
+    };
+    const auto page = [&](GameSource source, std::wstring name) {
+        app.openPlatformSettings(source);
+        app.settings_state_.options = true;
+        app.settingsPreviewFocus();
+        return capture(name);
+    };
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::library));
+    app.buildSettingsRows();
+    if (!capture(L"platforms")) return 3;
+    for (auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::amazon,
+                        GameSource::xbox, GameSource::ea, GameSource::battlenet, GameSource::itch, GameSource::gacha})
+        if (!page(source, text_encoding::wideLenient(sourceSlug(source)))) return 4;
+    app.aurelia_authenticated_ = app.settings_.aurelia = true;
+    if (!page(GameSource::steam, L"steam-connected")) return 5;
+#ifdef _WIN32
+    using Method = AppSettings::UbisoftMethod;
+    app.settings_.ubisoft_method = Method::ask;
+    if (!page(GameSource::ubisoft, L"ubi-choose")) return 6;
+    app.settings_.ubisoft_method = Method::connect;
+    if (!page(GameSource::ubisoft, L"ubi-connect")) return 7;
+    app.settingsActivate();
+    if (!capture(L"ubi-picker")) return 11;
+    app.settings_state_.editing = false;
+    app.settings_.ubisoft_method = Method::direct;
+    if (!page(GameSource::ubisoft, L"ubi-direct")) return 8;
+    for (const auto& row : app.settings_rows_) if (row.id == settings_ui::Id::ubi_login) {
+        auto copy = row;
+        app.ubiActivate(copy);
+        break;
+    }
+    if (!capture(L"ubi-login")) return 9;
+    app.aurelia_ui_.login_account = L"player@example.invalid";
+    if (!capture(L"ubi-password")) return 12;
+    app.aurelia_ui_.login = aurelia_ui::State::Login::guard;
+    if (!capture(L"ubi-verification")) return 13;
+    app.ubiClose();
+    const auto data = userConfigDirectory() / L"ubisoft-direct";
+    std::filesystem::create_directories(data);
+    std::ofstream(data / L"session.bin") << "fixture";
+    for (auto& game : app.store_library_) if (game.source == GameSource::ubisoft) {
+        game.account_id = "ubisoft-direct"; game.name = L"Prince of Persia: The Lost Crown"; game.installed = true;
+    }
+    if (!page(GameSource::ubisoft, L"ubi-linked")) return 10;
+#endif
+    return 0;
+}

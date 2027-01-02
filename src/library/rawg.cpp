@@ -1,4 +1,5 @@
 #include "rawg.hpp"
+#include "rawg_names.hpp"
 #include "../net/json.hpp"
 #include "../net/url_encoding.hpp"
 #include "../platform/atomic_file.hpp"
@@ -50,7 +51,10 @@ Search parseSearch(std::string_view body) {
     Search search;
     for (const auto& item : results->elements) {
         Candidate game{id(item), field(item, "name"), field(item, "released"), names(item, "platforms", true), field(item, "background_image", 600)};
-        if (game.id && !game.name.empty()) search.games.push_back(std::move(game));
+        if (game.id && !game.name.empty()) {
+            game.aliases = alternateNames(item, game.name);
+            search.games.push_back(std::move(game));
+        }
         if (search.games.size() >= 10) break;
     }
     return search;
@@ -68,6 +72,7 @@ std::optional<Metadata> parseDetails(std::string_view body) {
     if (!root || !id(*root)) return {};
     Metadata result; result.id = id(*root); result.name = field(*root, "name");
     if (result.name.empty()) return {};
+    result.aliases = alternateNames(*root, result.name);
     result.details.description = field(*root, "description_raw", 1800);
     result.details.developer = names(*root, "developers"); result.details.publisher = names(*root, "publishers");
     result.details.genres = names(*root, "genres"); result.details.release_date = field(*root, "released");

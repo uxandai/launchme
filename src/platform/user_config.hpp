@@ -79,7 +79,7 @@ struct AppSettings {
     int desktop_poster = 156;
     int stage_dim = 0; // Scena (every library in that view): the game's background darkened by this percent (0-80, steps of 10).
     bool shelves_achievements = false, xmb_achievements = false;
-    std::array<int, 4> flix_fields{}; // None, playtime, last played, year, platform, rating, achievements.
+    std::array<int, 6> flix_fields{}; // Visible facts in display order, zero-padded. Legacy styles stored four slots.
     int flix_summary = 0; // None, description, save progress with description fallback.
     std::string desktop_columns; // Ordered column IDs, widths, visibility and sort.
     std::map<std::string, int> desktop_stars;
@@ -122,7 +122,7 @@ struct AppSettings {
     std::filesystem::path multimc_path;
     bool openbnet_enabled = false;
     std::filesystem::path openbnet_folder; // Optional Windows games root or one installation.
-    std::filesystem::path gog_install_folder, epic_install_folder, amazon_install_folder, xbox_install_folder, itch_install_folder;
+    std::filesystem::path gog_install_folder, epic_install_folder, amazon_install_folder, xbox_install_folder, itch_install_folder, ubisoft_install_folder;
     std::filesystem::path gacha_folder, gacha_hoyo, gacha_kuro;
     std::vector<std::filesystem::path> gacha_pins;
     float music_volume = 0.075f;
@@ -369,6 +369,8 @@ struct AppSettings {
     bool steam_hide_launch_window = true;
     // Xbox account games: Instaluj downloads a GDK title with Launchme's Xodus-based helper into a
     // chosen folder (experimental) instead of handing it to the Xbox app (store/xbox_account.hpp).
+    enum class UbisoftMethod { ask, direct, connect };
+    UbisoftMethod ubisoft_method = UbisoftMethod::ask;
     bool xbox_own_install = false;
     // While a game started here runs, the window is hidden (no taskbar button, no Alt+Tab) and an
     // icon in the notification area stands in for it; it comes back when the game closes.

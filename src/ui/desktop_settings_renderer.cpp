@@ -293,6 +293,9 @@ void Renderer::drawDesktopSettings() {
         desktopGlyph(glyph::chevron_left, (b.left + b.right) * 0.5f, middle(b), 13, palette::text());
         if (view.keyboard && state.pageBackFocused()) desktopFocusRing(b, 15);
         heading_left = b.right + 10;
+        if (state.at(settings_ui::Page::platform) && desktopBrand(brand_icons::sourceKey(*state.platform()),
+                heading_left + 13, L.headingY(), 26, palette::text()))
+            heading_left += 36;
     }
     if (L.headed) textLine(inline_search ? std::wstring(tr(L"Wyniki wyszukiwania")) : page_title, heading_left, L.headingY(), right - heading_left, desktop_heading_font_.Get(), palette::text());
     if (inline_search)

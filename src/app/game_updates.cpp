@@ -23,7 +23,7 @@ std::vector<Game> Launcher::pendingGameUpdates() const {
     // Use individual store copies before version grouping, after profile and visibility filtering.
     for (const auto& game : public_library_) {
         if (!game.installed || game.installation.active() || !gameUpdateAvailable(game) ||
-            sessionState(game) != SessionState::none || !seen.insert(gameKey(game)).second) continue;
+            gameInUse(game) || !seen.insert(gameKey(game)).second) continue;
         result.push_back(game);
     }
     std::sort(result.begin(), result.end(), [](const Game& a, const Game& b) {

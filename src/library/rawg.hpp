@@ -8,6 +8,7 @@ struct Candidate {
     uint32_t id = 0;
     std::wstring name, released, platforms;
     std::wstring image; // background_image: a screenshot of the game, for the list.
+    std::vector<std::wstring> aliases;
 };
 struct Search { std::vector<Candidate> games; std::wstring error; };
 struct Metadata {
@@ -16,6 +17,7 @@ struct Metadata {
     GameDetails details;
     ratings::Rating rating; // Also provides the RAWG source link when the game has no votes.
     uint32_t steam_app_id = 0; // Artwork lookup only; never replaces the local game's identity/actions.
+    std::vector<std::wstring> aliases;
 };
 struct Details { std::optional<Metadata> data; std::string json; std::wstring error; };
 using Get = std::function<HttpResponse(const std::wstring&, const std::wstring&, size_t)>;

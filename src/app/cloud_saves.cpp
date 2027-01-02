@@ -220,7 +220,7 @@ void Launcher::storeCloudAnswer(int choice) { // 0 the cloud's, 1 this computer'
     if (choice != 0 && choice != 1) return;
     const auto state = store_cloud_.find(gameKey(game));
     if (state == store_cloud_.end() || state->second.running || state->second.account != game.epic_player.get() || state->second.outcome != Outcome::conflict) return;
-    if (sessionState(game) != SessionState::none) { // Started since.
+    if (gameInUse(game)) { // Started since.
         showNotification(NotificationKind::error, game.name, tr(L"Zamknij grę przed przywróceniem zapisów."), 0, {NoticeTarget::Action::temporary});
         return;
     }
@@ -264,8 +264,8 @@ std::wstring Launcher::storeCloudLabel(const Game& game) const {
 void Launcher::storeCloudActivate(const Game& original) {
     Game game = original;
     if (const auto state = store_cloud_.find(gameKey(game)); state != store_cloud_.end() && state->second.running) { navigationBoundary(); return; }
-    if (sessionState(game) != SessionState::none || (game.source == GameSource::epic && epic_service_->busy())) {
-        showNotification(NotificationKind::error, game.name, sessionState(game) != SessionState::none ? tr(L"Gra jest uruchomiona") : tr(L"Najpierw dokończ lub anuluj bieżące pobieranie."), 0, {NoticeTarget::Action::temporary});
+    if (gameInUse(game) || (game.source == GameSource::epic && epic_service_->busy())) {
+        showNotification(NotificationKind::error, game.name, gameInUse(game) ? tr(L"Gra jest uruchomiona") : tr(L"Najpierw dokończ lub anuluj bieżące pobieranie."), 0, {NoticeTarget::Action::temporary});
         return;
     }
     if (chooseEpicAccount(game, library_manager_ui::EpicPick::saves)) return;

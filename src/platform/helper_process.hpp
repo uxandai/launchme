@@ -19,6 +19,15 @@ struct Result {
     std::string output;     // Standard output.
 };
 using Environment = std::vector<std::pair<std::wstring, std::wstring>>;
+#ifdef _WIN32
+// The worker polls for bounded input chunks. Only this child inherits the read end.
+using Write = std::function<bool(std::string_view)>;
+using Pump = std::function<bool(const Write&)>;
+Result runInteractive(const std::filesystem::path& executable, const std::filesystem::path& working_directory,
+                      const std::vector<std::wstring>& arguments, const Environment& environment,
+                      const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line,
+                      const std::function<void(std::string_view)>& output_line, const Pump& pump);
+#endif
 // `grace` (ms): how long a cancelled helper gets to end by itself what it started (SIGTERM; not on Windows).
 // Inherits Launchme's environment; `environment` replaces or adds variables (names compared
 // case-insensitively on Windows, exactly on Linux). Worker threads only: it waits for the helper.

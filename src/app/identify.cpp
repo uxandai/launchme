@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "rawg_identification.hpp"
 #include "launcher_internal.hpp"
 #include "../artwork/esde_art.hpp"
 #include "../artwork/failure_cache.hpp"
@@ -110,11 +111,12 @@ void Launcher::identifySearch() {
     if (!state.open || state.busy || state.query.empty()) return;
     state.busy = true; state.status = tr(L"Szukanie gry…"); state.games.clear(); state.found.clear(); state.offers.clear(); state.selected = 0;
     const auto token = identify_token_; const auto generation = ++*token;
-    const auto alive = alive_; const auto hwnd = hwnd_; const auto query = state.query;
+    const auto alive = alive_; const auto hwnd = hwnd_; const auto query = rawg_identification::titleFor(state.query, rawg_metadata_);
+    const bool own_title = state.query == state.game.name;
     const auto mode = state.source; const bool emulated = state.emulated;
     const bool automatic = !state.manual; // Nobody chooses: the stores' text details are the last resort.
     const auto game = state.game;
-    if (runtime_started_) work_.start([token, generation, alive, hwnd, query, mode, emulated, automatic, game] {
+    if (runtime_started_) work_.start([token, generation, alive, hwnd, query, mode, emulated, automatic, game, own_title] {
         auto message = std::make_unique<IdentifyMessage>(); message->generation = generation;
         namespace ss = screenscraper;
         const auto searchScreenscraper = [&] {
@@ -152,7 +154,6 @@ void Launcher::identifySearch() {
             lookup.title = query; lookup.steam_language = i18n::steamLanguage(); lookup.locale = i18n::localeName();
             lookup.platform = game.platform;
             metadata_sources::addKeys(lookup); // This worker runs only outside UI tests (runtime_started_).
-            const bool own_title = query == game.name; // The game's own ids only for its own title.
             if (own_title && !game.rom.empty()) {
                 lookup.switch_id = metadata_sources::titleId(game.rom.filename().wstring());
                 if (lookup.switch_id.empty()) lookup.switch_id = metadata_sources::titleId(game.rom.parent_path().filename().wstring());
@@ -188,7 +189,7 @@ void Launcher::identifySearch() {
             message->screenscraper = !message->search.games.empty();
         }
         if (!store_only && !message->screenscraper && mode != Source::screenscraper) {
-            message->search = rawg::search(query, userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt"));
+            message->search = rawg_identification::search(query, userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt"), !automatic);
             message->found.clear();
         }
         // Wszyscy dostawcy: also the stores' descriptions (Nintendo eShop, Steam, GOG, Microsoft Store, TitleDB), below the

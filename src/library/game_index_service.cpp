@@ -6,6 +6,8 @@
 #include "metadata_sources.hpp"
 #include "../artwork/steamgriddb_search.hpp"
 #include "../net/json.hpp"
+#include "rawg_names.hpp"
+#include "identification_title.hpp"
 #include "../net/url_encoding.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/text_encoding.hpp"
@@ -338,20 +340,27 @@ bool Service::fillStep() {
     case Kind::rawg: {
         // Only an unambiguous match of the very title: a wrong game is worse than none.
         const auto key = url_encoding::component(config_.rawg_key);
-        auto response = fetch(L"https://api.rawg.io/api/games?key=" + key + L"&search=" + url_encoding::component(item.title) +
+        const auto title = identification::searchTitle(item.title);
+        auto response = fetch(L"https://api.rawg.io/api/games?key=" + key + L"&search=" + url_encoding::component(title) +
                               L"&search_precise=true&page_size=8", 256 * 1024, true);
         if (response.status == 401) { config_.rawg_key.clear(); return true; } // A rejected key: no more RAWG this start.
         if (throttled(response.status)) return true;
         const auto results = response.status == 200 ? json::parse(text(response)) : std::nullopt;
         const auto* list = results ? results->get("results") : nullptr;
         if (!list || list->type != json::Value::Type::array) { if (response.status == 200) markMissed(item.cache_key, "rawg"); return true; }
-        const auto wanted = fold(item.title);
+        const auto wanted = fold(title);
         std::string id;
         int matches = 0;
         for (const auto& entry : list->elements) {
             const auto* name = entry.get("name");
             const auto* number = entry.get("id");
-            if (!name || !number || number->type != json::Value::Type::number || fold(text_encoding::wideLenient(name->stringOr())) != wanted) continue;
+            if (!name || !number || number->type != json::Value::Type::number || wanted.empty()) continue;
+            const auto canonical = text_encoding::wideLenient(name->stringOr());
+            if (canonical.empty()) continue;
+            if (fold(canonical) != wanted) {
+                const auto aliases = rawg::alternateNames(entry, canonical);
+                if (std::none_of(aliases.begin(), aliases.end(), [&](const auto& alias) { return fold(alias) == wanted; })) continue;
+            }
             ++matches;
             id = number->text.empty() ? std::to_string(static_cast<uint64_t>(number->numeric)) : number->text;
         }

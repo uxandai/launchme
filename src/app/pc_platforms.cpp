@@ -1,4 +1,7 @@
 #include "launcher.hpp"
+#ifdef _WIN32
+#include "ubisoft.hpp"
+#endif
 #include "../ui/grid_layout.hpp"
 #include "../store/epic_legendary.hpp"
 #include "../store/amazon.hpp"
@@ -28,7 +31,7 @@ bool sameAction(const GameAction& a, const GameAction& b) {
 bool sameStructure(const Game& a, const Game& b) {
     return gameKey(a) == gameKey(b) && a.name == b.name && a.installed == b.installed && a.openbnet_managed == b.openbnet_managed &&
         a.installation.active() == b.installation.active() && a.visibility == b.visibility &&
-        a.last_played == b.last_played && a.last_updated == b.last_updated && a.added_at == b.added_at && a.account_id == b.account_id && a.epic_installer == b.epic_installer &&
+        a.client_update_waiting == b.client_update_waiting && a.last_played == b.last_played && a.last_updated == b.last_updated && a.added_at == b.added_at && a.account_id == b.account_id && a.epic_installer == b.epic_installer &&
         a.install_directory == b.install_directory && a.executable == b.executable &&
         sameAction(a.play_action, b.play_action) && sameAction(a.install_action, b.install_action);
 }
@@ -54,6 +57,9 @@ PcLibraryMessage readPcLibrary(const PcLibraryRequest& request, const std::funct
     // Owned Ubisoft products are listed by title only; new titles come from the public catalogue.
     if (!cancel() && !message.library.ubisoft_unnamed.empty() && ubisoft::refreshNames(root / L"ubisoft", message.library.ubisoft_unnamed))
         message.library = scan();
+#ifdef _WIN32
+    ubisoft_direct::merge(message.library.visible, root, request.ubisoft_direct);
+#endif
     return message;
 }
 }
@@ -113,6 +119,7 @@ void Launcher::refreshPcLibraries() {
     request.gacha_hoyo = settings_.gacha_hoyo;
     request.gacha_kuro = settings_.gacha_kuro;
     request.gacha_pins = settings_.gacha_pins;
+    request.ubisoft_direct = settings_.ubisoft_method == AppSettings::UbisoftMethod::direct;
     request.openbnet_enabled = settings_.openbnet_enabled && settings_.enabled_pc_sources.contains("battlenet");
     request.openbnet_folder = settings_.openbnet_folder;
     if (!settings_.multimc_path.empty()) request.multimc.push_back(settings_.multimc_path);
@@ -246,7 +253,7 @@ bool Launcher::askUninstallPrefix(const Game&, const GameAction&) { return false
 #endif
 
 bool Launcher::canUninstall(const Game& game) const {
-    if (!profileAllows(profiles::Action::uninstall)) return false;
+    if (!profileAllows(profiles::Action::uninstall) || gameInUse(game)) return false;
     if (!isGame(game) || !game.installed || game.installation.active() || game.kind == GameKind::catalog || game.kind == GameKind::nonsteam) return false;
     if (game.source == GameSource::steam) return game.kind == GameKind::steam && game.app_id;
     if (localFileGame(game.source) || game.source == GameSource::multimc || game.source == GameSource::gacha) return false; // Removing an entry from the list is not uninstalling.
@@ -255,7 +262,7 @@ bool Launcher::canUninstall(const Game& game) const {
 
 void Launcher::uninstallGame(const Game& game) {
     if (!profileMay(profiles::Action::uninstall)) return;
-    if (!canUninstall(game) || sessionState(game) != SessionState::none) return; // Never a running or suspended game.
+    if (!canUninstall(game)) return; // Never a running or suspended game.
     // A game Aurelia manages is removed by it; every other Steam game by the Steam client below.
     if (aureliaManaged(game)) { aureliaUninstall(game); return; }
     dismissMenu();
@@ -300,6 +307,7 @@ void Launcher::uninstallGame(const Game& game) {
 }
 
 void Launcher::uninstallManagedGame(const Game& game, const GameAction& silent, const std::filesystem::path& prefix) {
+    if (gameInUse(game)) return; // It may have started during confirmation.
     const bool xbox_own = xbox_account::ownInstall(game);
     const bool gog_own = hostGameSystem() != GameSystem::windows && !silent && game.source == GameSource::gog &&
         gog::ownInstall(userConfigDirectory(), game.source_id, game.install_directory);

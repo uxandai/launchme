@@ -6,6 +6,21 @@
 
 enum class PowerAction { sleep, hibernate, restart, shutdown };
 
+#ifdef _WIN32
+namespace windows_hibernation {
+enum class State { unknown, unsupported, off, reduced, on };
+enum class Result { changed, cancelled, failed };
+constexpr State classify(bool s4, bool present, bool reduced) {
+    if (!s4) return State::unsupported;
+    if (!present) return State::off;
+    return reduced ? State::reduced : State::on;
+}
+State read();
+// Worker only, after confirmation. A reduced file supports Fast Startup alone.
+Result change(State confirmed);
+}
+#endif
+
 // Actions this machine offers right now: sleep/hibernate follow the power
 // capabilities (disabled S3, hibernation turned off), restart/shutdown always.
 // On Linux systemd-logind (or elogind) answers (CanSuspend, CanHibernate, ...).

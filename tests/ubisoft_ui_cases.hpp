@@ -6,6 +6,7 @@ int LauncherUiTest::ubisoft(HWND window) {
     app.hwnd_ = window; app.execute_ = fakeExecute;
     if (!app.renderer_.initialize(window)) return 1800;
     app.settings_.enabled_pc_sources.insert("ubisoft");
+    app.settings_.ubisoft_method = AppSettings::UbisoftMethod::connect;
     app.settings_.show_uninstalled = true;
     const auto capture = [&](const wchar_t* name) {
         wchar_t folder[4096]{};
@@ -51,5 +52,19 @@ int LauncherUiTest::ubisoft(HWND window) {
         return entry.id == settings_ui::Id::pc_platform && entry.source == GameSource::ubisoft;
     });
     if (plain == app.settings_rows_.end() || plain->description != L"Zainstalowane: 1") return 1808;
+#ifdef _WIN32
+    // A first install asks for a method before dispatching anything to the client.
+    app.settings_.ubisoft_method = AppSettings::UbisoftMethod::ask;
+    const auto before = dispatched.size();
+    app.ubiInstall(owned);
+    const auto& rows = app.settings_rows_;
+    if (app.settings_state_.platform() != GameSource::ubisoft || rows.size() != 2 ||
+        rows[0].id != settings_ui::Id::ubi_direct || rows[1].id != settings_ui::Id::ubi_connect ||
+        dispatched.size() != before) return 18051;
+    app.settings_.ubisoft_method = AppSettings::UbisoftMethod::connect;
+    app.buildSettingsRows();
+    if (rows.empty() || rows.front().control != settings_ui::Control::choice ||
+        rows.front().choices.size() != 2 || rows.front().choice != 1) return 18052;
+#endif
     return 0;
 }

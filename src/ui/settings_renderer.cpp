@@ -220,7 +220,10 @@ void Renderer::drawSettings() {
         const auto back_button = layout.pageBack();
         const auto ink = drawButton(box(back_button), state.pageBackFocused() ? 1.0f : 0.0f, 1, false);
         drawBackArrow(box(back_button), ink, 6.0f);
-        const float heading_left = back_button.right + 16;
+        float heading_left = back_button.right + 16;
+        if (state.at(Page::platform) && desktopBrand(brand_icons::sourceKey(*state.platform()),
+                heading_left + 18, (back_button.top + back_button.bottom) * 0.5f, 36, gray(0.96f)))
+            heading_left += 50;
         const std::wstring category = tr(categories[state.category].title);
         textGroup(context_->settings_title.empty() ? category : context_->settings_title,
                   context_->settings_title.empty() ? std::wstring{} : context_->settings_parent.empty() ? category : context_->settings_parent,

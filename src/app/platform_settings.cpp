@@ -1,7 +1,9 @@
 // PC settings: one store row on the overview; its account/library actions behind the cog.
 #include "launcher.hpp"
 #include "../library/openbnet.hpp"
-#ifndef _WIN32
+#ifdef _WIN32
+#include "ubisoft.hpp"
+#else
 #include "../platform/process_spawn.hpp"
 #include "../platform/system.hpp"
 #endif
@@ -30,14 +32,27 @@ std::wstring syncedAt(uint64_t seconds) {
 }
 
 void Launcher::pcSettingsRows() {
+    const auto steamInstalled = [&] {
+        const auto steam_installed = std::count_if(installed_library_.begin(), installed_library_.end(), [](const auto& game) {
+            return game.source == GameSource::steam && game.kind == GameKind::steam && game.installed;
+        });
+        return tr(L"Zainstalowane: ") + std::to_wstring(steam_installed);
+    };
     const auto installed = [&](GameSource source) {
         return std::count_if(store_library_.begin(), store_library_.end(), [&](const auto& game) { return game.source == source && game.installed; });
     };
+#ifdef _WIN32
+    const bool direct = settings_.ubisoft_method == AppSettings::UbisoftMethod::direct;
+    const bool linked_ubi = direct && settings_state_.platform().value_or(GameSource::ubisoft) == GameSource::ubisoft
+                            && ubisoft_direct::linked();
+#else
+    constexpr bool direct = false, linked_ubi = false;
+#endif
     const auto library = [&](GameSource source) {
         if (pc_scanning_) return std::wstring(tr(L"Skanowanie…"));
         const auto local = tr(L"Zainstalowane: ") + std::to_wstring(installed(source));
-        if (source == GameSource::ubisoft && ubisoft_unreadable_) return local + L" · " + tr(L"Nie udało się odczytać listy z Ubisoft Connect");
-        if ((source == GameSource::ubisoft && ubisoft_account_) || (source == GameSource::ea && ea_import_.snapshot)) {
+        if (source == GameSource::ubisoft && !direct && ubisoft_unreadable_) return local + L" · " + tr(L"Nie udało się odczytać listy z Ubisoft Connect");
+        if ((source == GameSource::ubisoft && (direct ? linked_ubi : ubisoft_account_)) || (source == GameSource::ea && ea_import_.snapshot)) {
             size_t owned = 0;
             for (const auto* list : {&store_library_, &store_private_library_})
                 owned += std::count_if(list->begin(), list->end(), [&](const auto& game) { return game.source == source; });
@@ -72,7 +87,9 @@ void Launcher::pcSettingsRows() {
             (source == GameSource::ea && (!ea_import_.snapshot || ea_import_.busy || ea_import_.awaiting))) summary += L" · " + library(source);
         if (source == GameSource::battlenet && battlenet_import_.snapshot)
             summary += L" · " + std::wstring(tr(L"Gry konta: ")) + std::to_wstring(battlenet_import_.snapshot->games.size());
-        Row row{Id::pc_platform, Control::platform, sourceName(source), std::move(summary), tr(L"Opcje"), settings_.enabled_pc_sources.contains(sourceSlug(source))};
+        if (source == GameSource::ubisoft && direct)
+            summary = std::wstring(L"Launchme · ") + (linked_ubi ? summary : tr(L"Konto niepołączone"));
+        Row row{Id::pc_platform, Control::platform, source == GameSource::ubisoft && direct ? L"Ubisoft" : sourceName(source), std::move(summary), tr(L"Opcje"), settings_.enabled_pc_sources.contains(sourceSlug(source))};
         row.source = source; row.indent = indent;
         settings_rows_.push_back(std::move(row));
     };
@@ -88,10 +105,7 @@ void Launcher::pcSettingsRows() {
             }
         };
         {
-            const auto steam_installed = std::count_if(installed_library_.begin(), installed_library_.end(), [](const auto& game) {
-                return game.source == GameSource::steam && game.kind == GameKind::steam && game.installed;
-            });
-            std::wstring summary = tr(L"Zainstalowane: ") + std::to_wstring(steam_installed);
+            auto summary = steamInstalled();
             if (aurelia_active_) summary += L" · Aurelia";
             Row steam{Id::pc_platform, Control::platform, L"Steam", std::move(summary), tr(L"Opcje"), settings_.steam_enabled};
             steam.source = GameSource::steam;
@@ -141,12 +155,20 @@ void Launcher::pcSettingsRows() {
     if (source == GameSource::drmfree) { drmSettingsRows(); return; }
     if (source == GameSource::app) { appsSettingsRows(); return; }
     const auto add = [&](Row row) { row.source = source; settings_rows_.push_back(std::move(row)); };
+    const auto addExcluded = [&] {
+        const auto prefix = std::string(sourceSlug(source)) + ':';
+        const auto count = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
+            [&](const auto& entry) { return entry.first.starts_with(prefix); });
+        add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
+             count ? tr(L"Poza wyszukiwaniem i listą ukrytych gier: ") + std::to_wstring(count)
+                   : std::wstring(tr(L"Brak wykluczonych gier")), tr(L"Zarządzaj")});
+    };
     const auto addInstallFolder = [&] {
         const auto* custom = storeInstallFolderSetting(source);
         if (!custom) return;
         const bool empty = custom->empty();
-        add({Id::store_install_folder, Control::action, tr(L"Domyślny folder instalacji"),
-             empty ? (std::wstring(tr(L"Domyślny: ")) + defaultStoreInstallRoot(source).wstring()) : custom->wstring(),
+        add({Id::store_install_folder, Control::action, tr(L"Folder instalacji"),
+             empty ? defaultStoreInstallRoot(source).wstring() : custom->wstring(),
              tr(L"Zmień…")});
         if (!empty) add({Id::store_install_reset, Control::action, tr(L"Przywróć domyślny folder"),
                          defaultStoreInstallRoot(source).wstring(), tr(L"Przywróć")});
@@ -155,7 +177,9 @@ void Launcher::pcSettingsRows() {
         // The Steam client's library and launch options, then Aurelia: optional, and only for the
         // games it is chosen for (or every game, with its default), the client keeps the rest.
         // Silent Steam launch and hiding Steam's transient "Launching…" window stay always on.
-        add({Id::steam_sync, Control::action, tr(L"Biblioteka"), steamSyncStatus(), refreshLabel(Id::steam_sync, source)});
+        auto status = steamSyncStatus();
+        if (steam_sync_error_.empty()) status = steamInstalled() + L" · " + status;
+        add({Id::steam_sync, Control::action, tr(L"Biblioteka"), std::move(status), refreshLabel(Id::steam_sync, source)});
         {
             std::error_code ec;
             const auto root = findSteamRoot();
@@ -164,48 +188,45 @@ void Launcher::pcSettingsRows() {
             const bool connected = steam_sync_snapshot_ && steam_sync_snapshot_->account == account_ && steam_sync_error_.empty();
             std::wstring desc;
             if (!has_root) desc = tr(L"Nie znaleziono folderu instalacji Steam.");
-            else if (cef_installed && connected) desc = tr(L"Plik .cef-enable-remote-debugging aktywny. Połączono ze Steam.");
-            else if (cef_installed) desc = tr(L"Plik .cef-enable-remote-debugging istnieje — zrestartuj Steam, aby aktywować mostek.");
-            else desc = tr(L"Kolekcje oraz ukryte i prywatne gry zapisują się od razu. Wymaga restartu Steama.");
+            else if (cef_installed && connected) desc = tr(L"Połączono. Zmiany kolekcji i prywatności trafiają od razu do Steam.");
+            else if (cef_installed) desc = tr(L"Uruchom Steam ponownie, aby połączyć mostek.");
+            else desc = tr(L"Synchronizuje kolekcje i prywatność gier. Włącza debugowanie CEF po restarcie Steam.");
             Row bridge{Id::steam_cef_bridge, Control::toggle, tr(L"Mostek Steam (CEF)"), std::move(desc), {}, cef_installed};
             bridge.locked = !has_root;
             add(std::move(bridge));
         }
-        add({Id::steam_account_switch, Control::toggle, tr(L"Przełączanie kont Steam"),
-            tr(L"Dla gry z innego konta Steam uruchomi się ponownie na tym koncie."),
+        add({Id::steam_account_switch, Control::toggle, tr(L"Automatyczna zmiana konta"),
+            tr(L"Jeśli gra należy do innego konta, Steam uruchomi się ponownie na tym koncie."),
             {}, settings_.steam_account_switch});
-        add({Id::steam_install_dialog, Control::toggle, tr(L"Instalacja Steam w launcherze"),
-            tr(L"Wybór biblioteki z wolnym miejscem. Steam pobiera grę po restarcie w tle."),
+        add({Id::steam_install_dialog, Control::toggle, tr(L"Wybór dysku w Launchme"),
+            tr(L"Wybierz bibliotekę przed instalacją. Steam zrestartuje się w tle i pobierze grę."),
             {}, settings_.steam_install_dialog});
-        add({Id::steam_collection_fallback, Control::toggle, tr(L"Pokaż gry z kolekcji spoza licencji Steam"),
-            tr(L"Wyświetla niezainstalowane gry zapisane w kolekcjach Steam, nawet jeśli klient Steam nie zgłasza dla nich licencji."),
+        add({Id::steam_collection_fallback, Control::toggle, tr(L"Gry bez potwierdzonej licencji"),
+            tr(L"Pokaż też niezainstalowane gry z kolekcji, dla których Steam nie zgłasza licencji."),
             {}, settings_.steam_collection_fallback});
         if (aurelia_authenticated_) {
-            Row integration{Id::aurelia, Control::toggle, tr(L"Rozszerzona integracja Aurelia"),
+            Row integration{Id::aurelia, Control::toggle, tr(L"Włącz integrację"),
                 tr(L"Instalacja, aktualizacje, zapisy w chmurze, DLC i Warsztat bez klienta Steam."), {}, settings_.aurelia};
             integration.section = L"Aurelia"; add(std::move(integration));
             // Aurelia instead of the Steam client: the library comes from it too (after a restart, as the
             // library worker starts once), and every game installs, updates and starts through it.
-            std::wstring replaces = tr(L"Biblioteka, instalacja i uruchamianie gier bez klienta Steam. Wyjątki ustawisz przy grze.");
-            replaces += L"\n" + std::wstring(tr(L"Gry z Family Sharing na Windows wymagają klienta Steam. Biblioteka przełącza się po ponownym uruchomieniu Launchme."));
+            std::wstring replaces = tr(L"Zmiana biblioteki po restarcie Launchme. Family Sharing w Windows wymaga Steam.");
             if (settings_.aurelia && settings_.aurelia_default != aurelia_library_source_ && aurelia_steam_client_)
-                replaces += L"\n" + std::wstring(tr(L"Wymaga ponownego uruchomienia Launchme"));
-            Row managed{Id::aurelia_default, Control::toggle, tr(L"Aurelia jako zamiennik Steam"), std::move(replaces), {}, settings_.aurelia_default};
-            managed.lines = 4;
+                replaces = tr(L"Uruchom Launchme ponownie. Family Sharing w Windows wymaga Steam.");
+            Row managed{Id::aurelia_default, Control::toggle, tr(L"Domyślnie używaj Aurelii"), std::move(replaces), {}, settings_.aurelia_default};
             managed.locked = !settings_.aurelia; add(std::move(managed));
             Row cloud{Id::aurelia_cloud, Control::toggle, tr(L"Zapisy w chmurze"),
-                tr(L"Stan i synchronizacja zapisów gier zarządzanych przez Aurelię."), {}, settings_.aurelia_cloud};
+                tr(L"Synchronizuj zapisy gier obsługiwanych przez Aurelię."), {}, settings_.aurelia_cloud};
             cloud.locked = !settings_.aurelia; add(std::move(cloud));
         }
         // Its version and who is signed in (or that nobody is).
-        std::wstring state = aurelia_version_.empty() ? std::wstring(tr(L"Instalacja i konto.")) : aurelia_version_;
+        std::wstring state = aurelia_version_.empty() ? std::wstring(tr(L"Instaluj gry i synchronizuj zapisy bez klienta Steam.")) : aurelia_version_;
         if (aurelia::support(aurelia_version_) == aurelia::Support::outdated)
             state += L" · " + std::wstring(tr(L"Wymagana aktualizacja Aurelii do ")) + std::wstring(aurelia::pinned_version);
         if (!aurelia_version_.empty() && aurelia_authenticated_)
             state += L" · " + (aurelia_account_name_.empty() ? std::wstring(tr(L"Zalogowano")) : tr(L"Zalogowano: ") + aurelia_account_name_);
         else if (!aurelia_version_.empty() && aurelia_session_known_) state += L" · " + std::wstring(tr(L"Nie zalogowano"));
-        Row open{Id::aurelia_open, Control::action, tr(L"Zarządzaj Aurelią"), std::move(state), tr(L"Otwórz")};
-        if (!aurelia_authenticated_) open.section = L"Aurelia";
+        Row open{Id::aurelia_open, Control::action, aurelia_authenticated_ ? tr(L"Konto i wersja") : L"Aurelia", std::move(state), tr(L"Otwórz")};
         add(std::move(open));
         return;
     }
@@ -222,24 +243,18 @@ void Launcher::pcSettingsRows() {
         const auto sync = syncedAt(is_gog ? gog_state_.synced_at : epic_state_.synced_at);
         const auto refresh = connected ? (is_gog ? Id::gog_refresh : Id::epic_refresh) : Id::pc_refresh;
         add({refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), refreshLabel(refresh, source)});
-        const auto prefix = std::string(sourceSlug(source)) + ':';
-        const auto excluded = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
-            [&](const auto& entry) { return entry.first.starts_with(prefix); });
-        add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
-            tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        addExcluded();
         addInstallFolder();
         if (!is_gog) {
             Row gifts{Id::epic_free_games, Control::toggle, tr(L"Darmowe gry w bibliotece"),
-                tr(L"Gry, które Epic rozdaje do wybranego dnia. „Odbierz” otwiera stronę gry i dodajesz ją do swojego konta."), {}, settings_.epic_free_games};
-            gifts.lines = 3;
+                tr(L"Pokaż czasowe promocje. Wybierz „Odbierz”, aby otworzyć stronę gry w Epic."), {}, settings_.epic_free_games};
             add(std::move(gifts));
         }
         if (is_gog) {
             // Comet: the games' Galaxy features with this account, without the Galaxy client.
             Row comet{Id::gog_comet, Control::toggle, tr(L"Osiągnięcia bez Galaxy"),
-                tr(L"Osiągnięcia, statystyki i rankingi GOG bez Galaxy. Pobierany raz, około 14 MB."),
+                tr(L"Comet obsługuje też statystyki i rankingi. Jednorazowe pobranie ok. 14 MB."),
                 {}, settings_.gog_comet};
-            comet.lines = 3;
             add(std::move(comet));
             std::vector<Row> service;
 #ifndef __APPLE__ // galaxy-helper, its way into Wine, is a Linux library.
@@ -255,7 +270,7 @@ void Launcher::pcSettingsRows() {
                 logout.key = user.id;
                 add(std::move(logout));
             }
-        } else if (connected || (!is_gog && epic_state_.failure == epic::Failure::storage)) add({is_gog ? Id::gog_logout : Id::epic_logout, Control::action, tr(L"Połączenie konta"),
+        } else if (connected || (!is_gog && epic_state_.failure == epic::Failure::storage)) add({is_gog ? Id::gog_logout : Id::epic_logout, Control::action, tr(L"Sesja w Launchme"),
             tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
         return;
     }
@@ -263,11 +278,11 @@ void Launcher::pcSettingsRows() {
         // Nile first: downloaded only when asked, needed for the account, downloads and updates.
         const auto& state = amazon_state_;
         const bool busy = working(state.state), connected = !state.account.empty();
-        Row helper{Id::amazon_helper, Control::action, L"Nile",
+        Row helper{Id::amazon_helper, Control::action, tr(L"Pomocnik Amazon Games"),
             state.downloading ? amazon::statusText(state) : state.helper ?
-                tr(L"Pomocnik Amazon Games, wersja ") + std::wstring(amazon::helper_version) :
-                std::wstring(tr(L"Pomocnik do logowania i pobierania gier Amazon (open source, około 12 MB).")),
-            state.helper ? std::wstring(tr(L"Usuń")) : std::wstring(tr(L"Pobierz"))};
+                std::wstring(L"Nile · ") + std::wstring(amazon::helper_version) :
+                std::wstring(tr(L"Nile umożliwia logowanie i pobieranie gier (ok. 12 MB).")),
+            state.downloading ? tr(L"Pobieranie…") : state.helper ? tr(L"Usuń") : tr(L"Pobierz")};
         helper.locked = state.downloading || (state.helper && amazon_service_ && amazon_service_->busy()); add(std::move(helper));
         add({Id::pc_connect, Control::action, tr(L"Konto"), account(source), busy ? tr(L"Anuluj") : connected ? tr(L"Zmień konto") : tr(L"Połącz")});
         if (state.state == amazon::State::signing_in) add({Id::amazon_callback, Control::secret, tr(L"Adres po logowaniu"),
@@ -275,13 +290,9 @@ void Launcher::pcSettingsRows() {
         const auto sync = syncedAt(state.synced_at);
         const auto refresh = connected ? Id::amazon_refresh : Id::pc_refresh;
         add({refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), refreshLabel(refresh, source)});
-        const auto prefix = std::string(sourceSlug(source)) + ':';
-        const auto excluded = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
-            [&](const auto& entry) { return entry.first.starts_with(prefix); });
-        add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
-            tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        addExcluded();
         addInstallFolder();
-        if (connected) add({Id::amazon_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
+        if (connected) add({Id::amazon_logout, Control::action, tr(L"Sesja w Launchme"), tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
         return;
     }
     if (source == GameSource::gacha) {
@@ -315,6 +326,42 @@ void Launcher::pcSettingsRows() {
         }
         return;
     }
+#ifdef _WIN32
+    if (source == GameSource::ubisoft) {
+        ubiSettings();
+        if (direct) {
+            const bool busy = ubi_busy_ || !!ubi_job_;
+            const auto info = linked_ubi ? tr(L"Konto połączone") : tr(L"W razie potrzeby Launchme pobierze pomocnika (5 MB).");
+            Row login{Id::ubi_login, Control::action, tr(L"Konto Ubisoft"),
+                ubi_busy_ ? tr(L"Łączenie…") : !ubi_status_.empty() ? ubi_status_ : info,
+                linked_ubi ? tr(L"Zmień konto") : tr(L"Połącz")};
+            login.locked = busy;
+            add(std::move(login));
+            if (linked_ubi) {
+                Row sync{Id::ubi_refresh, Control::action, tr(L"Biblioteka i aktualizacje"), library(source), tr(L"Odśwież")};
+                sync.locked = busy;
+                add(std::move(sync));
+            }
+            addInstallFolder();
+            if (!linked_ubi) return;
+            Row logout{Id::ubi_logout, Control::action, tr(L"Sesja w Launchme"), tr(L"Zainstalowane gry pozostaną na dysku."), tr(L"Wyloguj")};
+            logout.locked = busy;
+            add(std::move(logout));
+            bool first = true;
+            for (const auto& game : store_library_) {
+                if (game.source != source || !game.installed || game.account_id != "ubisoft-direct") continue;
+                Row repair{Id::ubi_repair, Control::action, game.name, tr(L"Sprawdź pliki i pobierz brakujące lub uszkodzone części."), tr(L"Napraw")};
+                if (first) repair.section = tr(L"Zainstalowane gry");
+                first = false;
+                repair.key = game.source_id;
+                repair.locked = busy;
+                add(std::move(repair));
+            }
+            return;
+        }
+        if (settings_.ubisoft_method == AppSettings::UbisoftMethod::ask) return;
+    }
+#endif
     if (source == GameSource::itch) {
         const bool has_key = !userSecret(L"ITCH_API_KEY", L"itch_api_key.txt").empty();
         add({Id::itch_key, Control::secret, tr(L"Klucz API itch.io"),
@@ -325,14 +372,10 @@ void Launcher::pcSettingsRows() {
                           : (!itch_status_.empty() ? itch_status_
                                                    : (tr(L"Gry konta: ") + std::to_wstring(itch_library_.size()))),
             refreshLabel(Id::itch_refresh, source)});
-        const auto prefix = std::string(sourceSlug(source)) + ':';
-        const auto excluded = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
-            [&](const auto& entry) { return entry.first.starts_with(prefix); });
-        add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
-            tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        addExcluded();
         addInstallFolder();
         if (has_key || !itch_library_.empty())
-            add({Id::itch_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń klucz API i lokalną listę gier itch.io."), tr(L"Wyloguj")});
+            add({Id::itch_logout, Control::action, tr(L"Sesja w Launchme"), tr(L"Usuń klucz API i lokalną listę gier itch.io."), tr(L"Wyloguj")});
         return;
     }
     if (source == GameSource::xbox) {
@@ -343,16 +386,16 @@ void Launcher::pcSettingsRows() {
         Row helper{Id::xbox_helper, Control::action, tr(L"Pomocnik Xbox"),
             state.downloading ? xbox_account::statusText(state) : state.helper ?
                 tr(L"Konto Xbox przez Xodus, wersja ") + std::wstring(xbox_account::helper_version) :
-                std::wstring(tr(L"Logowanie, biblioteka konta i Game Pass (open source, około 15 MB).")),
-            state.helper ? std::wstring(tr(L"Usuń")) : std::wstring(tr(L"Pobierz"))};
+                std::wstring(tr(L"Xodus obsługuje logowanie, bibliotekę i Game Pass (ok. 15 MB).")),
+            state.downloading ? tr(L"Pobieranie…") : state.helper ? tr(L"Usuń") : tr(L"Pobierz")};
         helper.locked = state.downloading || (state.helper && xbox_service_ && xbox_service_->busy()); add(std::move(helper));
         add({Id::pc_connect, Control::action, tr(L"Konto"), xbox_account::statusText(state), busy ? tr(L"Anuluj") : connected ? tr(L"Zmień konto") : tr(L"Połącz")});
         const auto sync = syncedAt(state.synced_at);
         const auto refresh = connected ? Id::xbox_refresh : Id::pc_refresh;
         add({refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), refreshLabel(refresh, source)});
 #ifdef _WIN32 // Elsewhere there is no Xbox app: the helper is the only way (xboxOwnInstall).
-        Row own{Id::xbox_own_install, Control::toggle, tr(L"Instalacja przez Launchme (eksperymentalne)"),
-            tr(L"Gry pobiera Xodus, bez aplikacji Xbox. Niektóre mogą wymagać Gaming Services."),
+        Row own{Id::xbox_own_install, Control::toggle, tr(L"Instaluj przez Launchme"),
+            tr(L"Tryb eksperymentalny. Niektóre gry wymagają Gaming Services."),
             {}, settings_.xbox_own_install};
         own.locked = !connected; add(std::move(own));
 #endif
@@ -374,13 +417,9 @@ void Launcher::pcSettingsRows() {
             row.locked = state.offline_busy || (offline.enabled && !*offline.enabled && offline.remaining && !*offline.remaining && !armed);
             add(std::move(row));
         }
-        const auto prefix = std::string(sourceSlug(source)) + ':';
-        const auto excluded = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
-            [&](const auto& entry) { return entry.first.starts_with(prefix); });
-        add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
-            tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        addExcluded();
         addInstallFolder();
-        if (connected) add({Id::xbox_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
+        if (connected) add({Id::xbox_logout, Control::action, tr(L"Sesja w Launchme"), tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
     } else if (source == GameSource::ea) {
         add({Id::pc_connect, Control::action, tr(L"Konto"), account(source), ea_import_.busy ? tr(L"Importowanie…") :
             ea_import_.awaiting ? tr(L"Anuluj") : ea_import_.snapshot ? tr(L"Zmień konto") : tr(L"Połącz")});
@@ -488,7 +527,7 @@ void Launcher::pcSettingsRows() {
     if (source == GameSource::xbox) return; // The Xbox app is Windows' own.
 #endif
     const bool client = std::any_of(pc_clients_.begin(), pc_clients_.end(), [&](const auto& entry) { return entry.source == source && !entry.executable.empty(); });
-    add({Id::pc_client, Control::action, tr(L"Klient"), {}, client ? tr(L"Otwórz klienta") : tr(L"Pobierz klienta")});
+    add({Id::pc_client, Control::action, tr(L"Oficjalny klient"), client ? tr(L"Zainstalowany na tym komputerze") : tr(L"Nie wykryto instalacji"), client ? tr(L"Otwórz") : tr(L"Pobierz")});
 }
 
 // The overview's order: the DRM-free folders, Steam, then the stores by their (translated) names
@@ -504,6 +543,9 @@ std::vector<GameSource> Launcher::platformOrder() const {
 
 void Launcher::openPlatformSettings(GameSource source) {
     openbnet_more_ = false;
+#ifdef _WIN32
+    ubi_enabling_ = false;
+#endif
     const auto order = platformOrder();
     const auto found = std::find(order.begin(), order.end(), source);
     if (found == order.end()) return;
@@ -521,11 +563,22 @@ void Launcher::openPlatformSettings(GameSource source) {
 }
 
 bool Launcher::pcSettingsActivate(const Row& row) {
+#ifdef _WIN32
+    if (ubiActivate(row)) return true;
+#endif
     if (drmSettingsActivate(row) || (row.id != Id::pc_platform && appsSettingsActivate(row))) return true;
     if (row.id == Id::pc_platform) {
         if (settings_state_.editing) openPlatformSettings(row.source);
         else {
             const auto source = row.source;
+#ifdef _WIN32
+            if (source == GameSource::ubisoft && !row.checked && settings_.ubisoft_method == AppSettings::UbisoftMethod::ask) {
+                openPlatformSettings(source);
+                ubi_enabling_ = true;
+                settings_state_.options = true;
+                return true;
+            }
+#endif
             bool enabled;
             if (source == GameSource::steam) {
                 enabled = settings_.steam_enabled = !settings_.steam_enabled;

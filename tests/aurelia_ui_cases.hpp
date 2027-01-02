@@ -621,7 +621,7 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     fake->account = 76561198000000003ULL; app.aureliaRescan();
     if (!wait([&] { return app.account_ == 76561198000000003ULL; }) || !app.friend_chat_drafts_.empty() || app.friend_chat_.open) return 10360;
     // Steam's page: "Aurelia jako zamiennik Steam" says what it takes over, in four lines;
-    // when signed out, only "Zarządzaj Aurelią" is shown (no Aurelia toggles without login).
+    // when signed out, only the Aurelia entry is shown (no Aurelia toggles without login).
     {
         app.closeFriendChat(); app.closeFriends();
         app.settings_.aurelia = true;
@@ -635,7 +635,8 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         app.aurelia_authenticated_ = true;
         app.buildSettingsRows();
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::aurelia_default; });
-        if (row == app.settings_rows_.end() || row->title != L"Aurelia jako zamiennik Steam" || row->lines != 4 ||
+        if (row == app.settings_rows_.end() || row->title != L"Domyślnie używaj Aurelii" || row->control != settings_ui::Control::toggle ||
+            row->description.find(L"Launchme") == std::wstring::npos ||
             row->description.find(L"Family Sharing") == std::wstring::npos) return 10428;
         app.settings_state_.options = true;
         app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(row - app.settings_rows_.begin()); app.ensureSettingVisible();

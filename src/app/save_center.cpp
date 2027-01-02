@@ -444,7 +444,7 @@ bool Launcher::saveCenterActivate(const Row& row) {
         if (entry->kind == 'U') entry->name = std::wstring(save_center::undo_backup); // Ludusavi's copy made before a restore.
         const auto* game = saveGame(entry->owner);
         if (!game) { showNotification(NotificationKind::error, tr(L"Gry nie ma w bibliotece"), {}); return true; }
-        if (sessionState(*game) != SessionState::none) {
+        if (gameInUse(*game)) {
             showNotification(NotificationKind::error, game->name, tr(L"Zamknij grę przed przywróceniem zapisów."), 0, {NoticeTarget::Action::temporary});
             return true;
         }

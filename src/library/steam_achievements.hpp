@@ -24,6 +24,7 @@ struct SteamAchievement {
     std::wstring gray_icon;         // Schemas only: the locked icon (empty: unknown, or `icon` is already it).
     std::wstring earned_icon;       // While locked: the colour icon it gets once earned (empty: unknown).
     bool kept = false;              // Earned as Launchme remembers it, not as the store says now (earned_achievements.hpp).
+    bool unknown = false;           // The account only provided counts for these public entries.
 };
 struct SteamAchievements {
     std::vector<SteamAchievement> items;
@@ -57,6 +58,12 @@ void applyGlobalPercentages(SteamAchievements& list, const std::vector<std::pair
 // (no key, private game details, no network); the caller keeps the local list then.
 SteamAchievements fetchSteamAchievements(const std::wstring& key, uint64_t steam_id, uint32_t app_id,
                                          std::string_view language, const SteamHttp& get = httpGetPrivate);
+
+// Public definitions and global rarity only. The optional disk cache holds no player state.
+SteamAchievements publicSteamSchema(uint32_t app_id, std::string_view language, const std::filesystem::path& cache,
+                                    const SteamHttp& get = httpGet);
+// Match the client's partial list by API name. Preserve counts and distinguish unknown unlocks from locked ones.
+SteamAchievements completeSteamList(SteamAchievements schema, const SteamAchievements& local);
 
 // GetSchemaForGame alone with the user's key (no account state): every achievement locked, the
 // colour icon in `icon` and the grey one in `gray_icon`. Empty on any failure.

@@ -367,6 +367,20 @@ void Launcher::settingsToggle(const Row& row) {
         settings_.focus_spring = !settings_.focus_spring;
         settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
     }
+    else if (row.id >= Id::flix_playtime && row.id <= Id::flix_achievements) {
+        const int fact = static_cast<int>(row.id) - static_cast<int>(Id::flix_playtime) + 1;
+        auto& fields = settings_.flix_fields;
+        const auto it = std::find(fields.begin(), fields.end(), fact);
+        if (it != fields.end()) {
+            std::move(it + 1, fields.end(), it);
+            fields.back() = 0;
+        } else if (auto slot = std::find(fields.begin(), fields.end(), 0); slot != fields.end()) *slot = fact;
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::xmb_achievements) {
+        settings_.xmb_achievements = !settings_.xmb_achievements;
+        settingsChanged(); audio_.context(); return;
+    }
     else if (row.id == Id::shelves_achievements) {
         settings_.shelves_achievements = !settings_.shelves_achievements;
         settingsChanged(); audio_.context(); return;
@@ -622,6 +636,12 @@ std::filesystem::path currentLauncherExe() {
 #endif
 }
 
+std::wstring sunshineShortcutError(const std::string& error) {
+    if (error == sunshine::shortcut_conflict) return tr(L"Skrót o tej nazwie już istnieje lub został zmieniony. Sprawdź go w Sunshine / Apollo.");
+    if (error == sunshine::shortcut_list_error) return tr(L"Nie udało się odczytać listy aplikacji z hosta.");
+    return text_encoding::wideLenient(error);
+}
+
 std::vector<uint8_t> sunshinePosterPng(const std::filesystem::path& source) {
     static constexpr uint32_t max_w = 600, max_h = 900;
     const auto image = image_codec::decodeFile(source, [](const image_codec::Info& info) -> std::optional<image_codec::Size> {
@@ -667,8 +687,13 @@ void Launcher::sunshineSyncLauncherShortcut(bool add) {
     }
     const auto exe = currentLauncherExe();
     std::vector<sunshine::AppEntry> desired;
-    std::set<std::wstring> managed{L"Launchme"};
-    if (add && !exe.empty()) {
+    const auto records = userConfigDirectory() / L"sunshine-shortcuts";
+    if (add && exe.empty()) {
+        sunshine_status_ = tr(L"Nie udało się zbudować polecenia uruchamiania tej gry.");
+        showNotification(NotificationKind::error, L"Sunshine / Apollo", sunshine_status_);
+        return;
+    }
+    if (add) {
         sunshine::AppEntry entry;
         entry.id = "launchme:tv";
         entry.name = L"Launchme";
@@ -680,7 +705,7 @@ void Launcher::sunshineSyncLauncherShortcut(bool add) {
     sunshine_status_ = tr(L"Łączenie z hostem…");
     if (settingsOpen()) buildSettingsRows();
     auto post = uiPost();
-    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), managed = std::move(managed), add] {
+    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), records, add] {
         if (!alive->load()) return;
         const auto session = sunshine::connect(url, {user, pass});
         if (!session.ok()) {
@@ -693,24 +718,12 @@ void Launcher::sunshineSyncLauncherShortcut(bool add) {
             });
             return;
         }
-        const auto existing = sunshine::listApps(session);
-        if (!existing) {
-            post([](Launcher& self) {
-                self.sunshine_syncing_ = false;
-                self.sunshine_status_ = tr(L"Nie udało się odczytać listy aplikacji z hosta.");
-                self.showNotification(NotificationKind::error, L"Sunshine / Apollo", self.sunshine_status_);
-                if (self.settingsOpen()) self.buildSettingsRows();
-            });
-            return;
-        }
-        const auto plan = sunshine::buildSyncPlan(*existing, desired, managed);
-        std::string err;
-        sunshine::applySyncPlan(session, plan, nullptr, &err);
+        const auto err = sunshine::syncShortcut(session, records, "launchme:tv", L"Launchme", desired);
         const std::wstring kind = session.kind == sunshine::HostKind::apollo ? L"Apollo" : L"Sunshine";
         post([kind, err, add](Launcher& self) {
             self.sunshine_syncing_ = false;
             if (!err.empty()) {
-                self.sunshine_status_ = text_encoding::wideLenient(err);
+                self.sunshine_status_ = sunshineShortcutError(err);
                 self.showNotification(NotificationKind::error, kind, self.sunshine_status_);
             } else {
                 self.sunshine_status_ = kind + L": " + std::wstring(add ? tr(L"dodano skrót Launchme.") : tr(L"usunięto skrót Launchme."));
@@ -759,7 +772,7 @@ void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
         return;
     }
     std::vector<sunshine::AppEntry> desired;
-    std::set<std::wstring> managed{game.name};
+    const auto records = userConfigDirectory() / L"sunshine-shortcuts";
     if (add) {
         sunshine::AppEntry entry;
         entry.id = key;
@@ -807,7 +820,7 @@ void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
     const auto fallback_dir = userConfigDirectory() / L"sunshine-covers";
     const std::wstring title = game.name;
     auto post = uiPost();
-    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), managed = std::move(managed),
+    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), records,
                  key, title, add, poster_source = std::move(poster_source), cover_slug, fallback_dir]() mutable {
         if (!alive->load()) return;
         const auto session = sunshine::connect(url, {user, pass});
@@ -829,37 +842,19 @@ void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
         }
         if (add && !desired.empty() && !poster_source.empty()) {
             desired[0].image_path = resolveSunshineCover(session, url, cover_slug, poster_source, fallback_dir);
-        } else if (!add && !cover_slug.empty()) {
+        }
+        const auto err = sunshine::syncShortcut(session, records, key, title, desired);
+        if (err.empty() && !add && sunshine::isLocalHostUrl(url) && !cover_slug.empty()) {
             std::error_code ec;
             std::filesystem::remove(fallback_dir / text_encoding::wideLenient("launchme_" + cover_slug + ".png"), ec);
         }
-        const auto existing = sunshine::listApps(session);
-        if (!existing) {
-            post([key, add](Launcher& self) {
-                if (add) self.settings_.sunshine_games.erase(key);
-                else self.settings_.sunshine_games.insert(key);
-                self.settingsChanged();
-                const std::wstring msg = tr(L"Nie udało się odczytać listy aplikacji z hosta.");
-                self.showNotification(NotificationKind::error, L"Sunshine / Apollo", msg);
-                if (self.custom_editor_.open && gameKey(self.launch_choices_.game) == key) {
-                    self.propsRefreshExtras();
-                    self.custom_editor_.note = msg;
-                    self.custom_editor_.note_failed = true;
-                    InvalidateRect(self.hwnd_, nullptr, FALSE);
-                }
-            });
-            return;
-        }
-        const auto plan = sunshine::buildSyncPlan(*existing, desired, managed);
-        std::string err;
-        sunshine::applySyncPlan(session, plan, nullptr, &err);
         const std::wstring kind = session.kind == sunshine::HostKind::apollo ? L"Apollo" : L"Sunshine";
         post([kind, err, key, title, add](Launcher& self) {
             if (!err.empty()) {
                 if (add) self.settings_.sunshine_games.erase(key);
                 else self.settings_.sunshine_games.insert(key);
                 self.settingsChanged();
-                const std::wstring msg = text_encoding::wideLenient(err);
+                const std::wstring msg = sunshineShortcutError(err);
                 self.showNotification(NotificationKind::error, kind, msg);
                 if (self.custom_editor_.open && gameKey(self.launch_choices_.game) == key) {
                     self.propsRefreshExtras();

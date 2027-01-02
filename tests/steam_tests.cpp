@@ -381,6 +381,29 @@ int main(int argc, char** argv) {
             full.items[0].unlocked_at != 300 || std::abs(full.items[0].global_percent - 48.5f) > 0.01f || !full.items[1].hidden) return 23;
         if (!fetchSteamAchievements(L"", steam_id, 1145350, "polish", fake).items.empty() ||
             !fetchSteamAchievements(L"bad&key", steam_id, 1145350, "polish", fake).items.empty()) return 24;
+        // A public schema is cached per language. A count alone must never mark a specific trophy locked.
+        int requests = 0;
+        const auto definitions = [&](const std::wstring& url, const std::wstring&, size_t) -> HttpResponse {
+            ++requests;
+            if (url != L"https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid=1145350&language=polish")
+                return {404, {}};
+            const std::string body = R"({"response":{"achievements":[{"internal_name":"A","localized_name":"Pierwsze","player_percent_unlocked":"48.5"},)"
+                                     R"({"internal_name":"S","hidden":true,"icon":"../bad.jpg"},{"internal_name":"A"},{"internal_name":"old","archived":true}]}})";
+            return {200, std::vector<uint8_t>(body.begin(), body.end())};
+        };
+        const auto public_cache = root / "public-schema";
+        const auto public_schema = publicSteamSchema(1145350, "polish", public_cache, definitions);
+        if (!public_schema.complete || public_schema.total != 2 || public_schema.items.front().name != L"Pierwsze" ||
+            public_schema.items.front().global_percent != 48.5f || !public_schema.items.back().hidden || !public_schema.items.back().icon.empty()) return 240;
+        if (!publicSteamSchema(1145350, "polish", public_cache, definitions).complete || requests != 1 ||
+            publicSteamSchema(1145350, "english", public_cache, definitions).complete || requests != 2) return 241;
+        SteamAchievements counts;
+        counts.total = 2; counts.unlocked = 1;
+        const auto count_only = completeSteamList(public_schema, counts);
+        if (count_only.unlocked != 1 || count_only.items.size() != 2 || !count_only.items[0].unknown || !count_only.items[1].unknown) return 242;
+        const auto merged = completeSteamList(public_schema, full);
+        if (merged.unlocked != 1 || merged.items.size() != 2 || merged.items[0].unlocked_at != 300 ||
+            !merged.items[0].achieved || merged.items[1].unknown || merged.items[1].achieved) return 243;
         // The client's own files (appcache/stats, binary KeyValues): the whole schema and the account's unlock bits.
         struct Kv {
             std::vector<uint8_t> bytes;

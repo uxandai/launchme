@@ -807,7 +807,7 @@ bool Launcher::canRemoveFromLibrary(const Game& game) const {
 
 void Launcher::askRemoveFromLibrary(const Game& game) {
     if (!profileMay(profiles::Action::uninstall)) return;
-    if (!canRemoveFromLibrary(game) || sessionState(game) != SessionState::none) return;
+    if (!canRemoveFromLibrary(game) || gameInUse(game)) return;
     if (appEntry(game)) { const Game app = game; removeApp(app); return; } // Cofnij instead of a question.
     if (game.past) { const Game past = game; forgetPastGame(past); return; }
     dismissMenu();

@@ -71,6 +71,7 @@ void Launcher::onLibrary(std::unique_ptr<LibraryMessage> library) {
         detail_games_.clear();
         store_loading_ = details_loading_ = false;
         account_ = library->account;
+        save_resume_.resetReads(); // Discard progress and in-flight reads from the previous Steam user.
         completed_installs_.clear();
         std::erase_if(completed_install_order_, [](const auto& entry) { return entry.first.starts_with("steam:"); });
         std::erase_if(completed_install_at_, [](const auto& entry) { return entry.first.starts_with("steam:"); });

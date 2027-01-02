@@ -1,4 +1,5 @@
 #include "game_index_sources.hpp"
+#include "rawg_names.hpp"
 #include "../platform/file_clock.hpp"
 #include "../platform/file_io.hpp"
 #include "../model/key_codec.hpp"
@@ -193,7 +194,10 @@ Patch fromRawg(std::string_view json) {
     const json::Value* root = parsed ? &*parsed : nullptr;
     if (root && root->get("launchme_cache")) root = root->get("response");
     if (!root || root->type != json::Value::Type::object || !numeric(root->get("id"))) return patch;
-    if (auto name = text(root->get("name")); !name.empty()) { patch.title = name; patch.aliases = std::vector<std::wstring>{std::move(name)}; }
+    const auto name = text(root->get("name"));
+    auto aliases = rawg::alternateNames(*root, name);
+    if (!name.empty()) { patch.title = name; aliases.insert(aliases.begin(), name); }
+    if (!aliases.empty()) patch.aliases = std::move(aliases);
     if (const auto* description = root->get("description_raw"); description && description->type == json::Value::Type::string)
         if (auto plain = plainDescription(description->text); !plain.empty()) patch.description = std::move(plain);
     if (const auto date = parseDate(text(root->get("released"))); date.known()) patch.release = date;

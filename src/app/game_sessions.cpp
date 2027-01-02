@@ -324,6 +324,17 @@ void Launcher::trackSession(const std::string& key, const Game& game, std::vecto
     game_activity_jobs_->active[key] = std::move(tracked);
     game_activity_jobs_->generation.fetch_add(1); game_activity_jobs_->wake.notify_one();
 }
+
+void Launcher::finishPlayedGame(const Game& game, uint64_t played_ms) {
+    companionSessionEnded(game, played_ms);
+    earnedSessionEnded(game);
+    saveResumeSessionEnded(game);
+    if (played_ms >= 60000 && saveAutomatic(game, settings_.save_backup_after_game)) gameSaves(game, false, true);
+    storeCloudAfter(game);
+    game_index_later_.push_back(gameKey(game));
+    game_index_later_at_ = GetTickCount64() + 8000;
+}
+
 void Launcher::onGameActivity(std::unique_ptr<GameActivityMessage> message) {
     if (message->generation != game_activity_jobs_->generation.load()) return;
     std::vector<std::string> finished;
@@ -413,16 +424,11 @@ void Launcher::onGameActivity(std::unique_ptr<GameActivityMessage> message) {
         game_activity_jobs_->generation.fetch_add(1); game_activity_jobs_->wake.notify_one();
     }
     if (frozen_finished) persistFrozenGames();
-    for (const auto& [game, ms] : played) companionSessionEnded(game, ms);
-    for (const auto& key : finished) endRecompSession(key);
-    for (const auto& [game, ms] : played) earnedSessionEnded(game); // Its achievements, before anything forgets them.
-    for (const auto& [game, ms] : played) saveResumeSessionEnded(game);
-    // Kopie zapisów: Ludusavi backs up what the game just saved (quietly when it knows no saves).
-    for (const auto& [game, ms] : played) if (ms >= 60 * 1000 && saveAutomatic(game, settings_.save_backup_after_game)) gameSaves(game, false, true);
-    for (const auto& [game, ms] : played) storeCloudAfter(game);
-    // The index learns the new play time and achievements once Steam has written them.
-    for (const auto& [game, ms] : played) game_index_later_.push_back(gameKey(game));
-    game_index_later_at_ = GetTickCount64() + 8000;
+    for (const auto& key : finished) {
+        frozen_missed_devices_.erase(key);
+        endRecompSession(key);
+    }
+    for (const auto& [game, ms] : played) finishPlayedGame(game, ms);
     // Alt+Tab has no role here. Resume only after the last observed game stops,
     // and never between dispatching two games in quick succession. A suspended
     // game makes no sound, so it does not keep the menu music off.

@@ -18,7 +18,7 @@
 namespace gog_install_ui {
 // Epic (Legendary), Amazon Games (Nile), Xbox (launchme-xbox) and itch.io: the download goes straight into
 // the game's folder, so there is no installer and no download folder to choose.
-inline bool helperInstall(GameSource source) { return source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox || source == GameSource::battlenet || source == GameSource::itch; }
+inline bool helperInstall(GameSource source) { return source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox || source == GameSource::battlenet || source == GameSource::itch || source == GameSource::ubisoft; }
 struct State {
     bool open = false;
     Game game;

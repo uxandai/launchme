@@ -370,7 +370,7 @@ private:
     void onRecompSessionResolved(const std::string& key, uint64_t generation, recomp_achievements::Resolved resolved);
     void onRecompChannelMessage(const std::string& key, uint64_t generation, recomp_achievements::Message message);
     void onRecompRexUnlocks(const std::string& key, uint64_t generation, std::map<uint32_t, uint64_t> unlocks, bool final_check);
-    void recordRecompUnlock(launcher_state::RecompSession& session, const std::string& ach_key, const std::wstring& title,
+    void recordRecompUnlock(launcher_state::RecompSession& session, const std::string& raw_key, const std::wstring& title,
                             const std::wstring& description, uint64_t at, std::string_view source, bool toast);
     void applyRecompListToUi(const std::string& key, const Game& game, SteamAchievements list);
     // Unlocks while such a game runs (src/app/achievement_toasts.cpp): its saves are looked at every

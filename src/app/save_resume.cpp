@@ -7,6 +7,14 @@
 
 #include <algorithm>
 
+namespace {
+auto synopsisKey(const save_resume::Entry& entry, uint64_t account) {
+    auto key = save_resume::synopsis::keyFor(entry, i18n::language());
+    key.game_id = std::to_string(account) + ":" + key.game_id;
+    return key;
+}
+}
+
 void Launcher::saveResumeEnsureCatalog() {
     if (!save_resume_.catalog_user_loaded) {
         save_resume_.catalog_user_loaded = true;
@@ -52,18 +60,19 @@ const save_resume::Entry* Launcher::saveResumePeek(const Game& game) const {
 
 void Launcher::saveResumeRequest(const std::string& id) {
     saveResumeEnsureCatalog();
-    if (!save_resume_.reader || save_resume_.pending.contains(id)) return;
+    if (save_resume_.pending.contains(id)) return;
+    auto reader = save_resume_.readerFor(account_);
+    if (!reader) return;
     save_resume_.pending.insert(id);
     const uint32_t generation = save_resume_.generation;
-    auto reader = save_resume_.reader;
     runOnWorker(
         [reader = std::move(reader), id]() { return reader(id); },
         [generation, id](Launcher& app, std::optional<std::optional<save_resume::Entry>> result) {
-            app.save_resume_.pending.erase(id);
             if (generation != app.save_resume_.generation) return;
+            app.save_resume_.pending.erase(id);
             auto entry = result ? *result : std::nullopt;
             if (entry && !entry->empty()) {
-                const auto key = save_resume::synopsis::keyFor(*entry, i18n::language());
+                const auto key = synopsisKey(*entry, app.account_);
                 if (const auto cached = app.save_resume_.synopsis_cache.find(key)) {
                     entry->synopsis = *cached;
                 }
@@ -81,7 +90,7 @@ void Launcher::saveResumeRequestSynopsis(const std::string& id, const save_resum
     if (!settings_.save_resume_ai || entry.empty()) return;
     saveResumeEnsureCatalog();
     const auto lang = i18n::language();
-    const auto cache_key = save_resume::synopsis::keyFor(entry, lang);
+    const auto cache_key = synopsisKey(entry, account_);
     if (const auto cached = save_resume_.synopsis_cache.find(cache_key)) {
         if (const auto it = save_resume_.entries.find(id); it != save_resume_.entries.end() && it->second) {
             it->second->synopsis = *cached;
@@ -91,6 +100,9 @@ void Launcher::saveResumeRequestSynopsis(const std::string& id, const save_resum
     }
     const std::string pending_key = cache_key.serialize();
     if (save_resume_.synopsis_pending.contains(pending_key)) return;
+    // The paint path asks on every frame. Retry a failed save twice, after 30 and 60 seconds.
+    if (const auto retry = save_resume_.synopsis_retries.find(pending_key); retry != save_resume_.synopsis_retries.end() &&
+        (retry->second.failures >= 3 || GetTickCount64() < retry->second.next_at)) return;
     const auto* spec = save_resume::findById(id);
     if (!spec) return;
 
@@ -125,9 +137,14 @@ void Launcher::saveResumeRequestSynopsis(const std::string& id, const save_resum
 #endif
         },
         [generation, id, cache_key, pending_key](Launcher& app, std::optional<std::optional<std::wstring>> result) {
-            app.save_resume_.synopsis_pending.erase(pending_key);
             if (generation != app.save_resume_.generation) return;
-            if (!result || !*result || (*result)->empty()) return;
+            app.save_resume_.synopsis_pending.erase(pending_key);
+            if (!result || !*result || (*result)->empty()) {
+                auto& retry = app.save_resume_.synopsis_retries[pending_key];
+                retry.next_at = GetTickCount64() + 30000ull * ++retry.failures;
+                return;
+            }
+            app.save_resume_.synopsis_retries.erase(pending_key);
             const std::wstring text = **result;
             app.save_resume_.synopsis_cache.put(cache_key, text, unix_time::now());
 #ifndef LAUNCHME_UI_TEST
@@ -144,17 +161,12 @@ void Launcher::saveResumeRequestSynopsis(const std::string& id, const save_resum
 }
 
 void Launcher::saveResumeRefreshAll() {
-    ++save_resume_.generation;
-    save_resume_.entries.clear();
-    save_resume_.pending.clear();
-    save_resume_.synopsis_pending.clear();
-    save_resume_.catalog_scanned = false;
-    save_resume_.catalog_scanning = false;
+    save_resume_.resetReads();
 #ifndef LAUNCHME_UI_TEST
     save_resume_.catalog_user_loaded = true;
     save_resume::setUserCatalogDirectory(userConfigDirectory() / L"save_resume");
 #endif
-    if (!save_resume_.reader) {
+    if (!save_resume_.readerFor(account_)) {
         if (settings_state_.at(settings_ui::Page::save_resume)) buildSettingsRows();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
@@ -164,11 +176,11 @@ void Launcher::saveResumeRefreshAll() {
 
 void Launcher::saveResumeScanCatalog(bool force) {
     saveResumeEnsureCatalog();
-    if (!save_resume_.reader) { save_resume_.catalog_scanned = true; return; }
+    auto reader = save_resume_.readerFor(account_);
+    if (!reader) { save_resume_.catalog_scanned = true; return; }
     if (!force && (save_resume_.catalog_scanned || save_resume_.catalog_scanning)) return;
     save_resume_.catalog_scanning = true;
     const uint32_t generation = save_resume_.generation;
-    auto reader = save_resume_.reader;
     std::vector<std::string> ids;
     for (const auto& item : save_resume::catalog()) ids.emplace_back(item.id);
     runOnWorker(
@@ -184,7 +196,7 @@ void Launcher::saveResumeScanCatalog(bool force) {
             if (result) {
                 for (auto& [id, entry] : *result) {
                     if (entry && !entry->empty()) {
-                        const auto key = save_resume::synopsis::keyFor(*entry, i18n::language());
+                        const auto key = synopsisKey(*entry, app.account_);
                         if (const auto cached = app.save_resume_.synopsis_cache.find(key)) entry->synopsis = *cached;
                     }
                     app.save_resume_.entries[id] = std::move(entry);

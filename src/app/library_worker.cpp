@@ -225,7 +225,7 @@ void Launcher::startLibraryWorker() {
                 // settle a few seconds after the first IPC answer without touching appinfo.vdf.
                 owned_followup = false;
                 owned_due = true;
-                next_owned = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+                next_owned = owned.nextRead(); // The first instant outside the 30-second cooldown.
             } else if (live_refresh && (last_process >> 32)) {
                 // Low-priority periodic check while Steam is running (in-memory subscription changes).
                 owned_due = true;
@@ -282,8 +282,14 @@ void Launcher::startLibraryWorker() {
                 if (now_stamps.appinfo != last.appinfo || now_stamps.user != last.user) {
                     owned_due = true; owned_attempts = 0; // A purchase, a free game, a removed licence, or updated collections.
                 }
-                const bool fetch_owned = requested || (focus_check && (last_process >> 32)) ||
-                                         (owned_due && std::chrono::steady_clock::now() >= next_owned);
+                const auto check_at = std::chrono::steady_clock::now();
+                if (focus_check && (last_process >> 32)) {
+                    owned_due = true;
+                    next_owned = owned.nextRead();
+                }
+                // A cache hit must not consume the delayed follow-up or count as a failed attempt.
+                if (next == previous && !reload && owned_due) next_owned = std::max(next_owned, owned.nextRead());
+                const bool fetch_owned = requested || (owned_due && check_at >= next_owned);
                 if (next == previous && !reload && !requested && now_stamps.user == last.user) {
                     const bool games_changed = now_stamps.manifests != last.manifests || now_stamps.folders != last.folders;
                     last = now_stamps;

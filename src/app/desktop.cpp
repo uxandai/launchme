@@ -459,6 +459,7 @@ void Launcher::rebuildDesktop(bool preserve_background) {
     // Kontynuuj grę: the last played lead as wide tiles, not again among the posters below.
     desktop_continue_count_ = 0;
     desktop_records_.clear();
+    desktop_table_resort_ = false;
     if (settings_.desktop_view == 4) desktopBuildTable(games);
     else if (desktopContinueShown())
         for (const auto& recent : desktop_recent_games_) {
@@ -864,18 +865,17 @@ bool Launcher::tickDesktop(float dt) {
     if (runtime_started_ && !cards_.empty()) preview_.request(cards_[selected_].game, account_);
     // Its achievements outside Steam (GOG, Epic, RetroAchievements…) once the selection rests.
     if (runtime_started_ && !cards_.empty() && preview_.settled()) requestFocusedAchievements(cards_[selected_].game);
-    // A row can gain its first progress count after the table was built.
-    if (settings_.desktop_view == 4 && selected_ < desktop_records_.size() && selected_ < cards_.size() && preview_.settled()) {
-        auto& current = desktop_records_[selected_];
-        const auto& game = cards_[selected_].game;
-        const int percent = achievementPercent(game);
-        if (percent >= 0 && current.percent != percent) { current.percent = percent; paint = true; }
-        if (const auto* info = preview_.find(game); info && info->playtime_minutes) {
-            const auto minutes = gamePlaytime(game, info->playtime_minutes).value_or(0);
-            if (minutes != current.minutes) {
-                current.minutes = minutes; current.hours = minutes ? formatPlaytime(minutes) : std::wstring{};
-                paint = true;
-            }
+    if (settings_.desktop_view == 4 && preview_.settled()) {
+        paint |= desktopRefreshTableRow(selected_);
+        // Do not move rows under a pressed mouse button or while dragging a column.
+        if (desktop_table_resort_ && GetCapture() != hwnd_ && table_drag_ < 0 && !desktop_menu_) {
+            const bool visible = selected_ >= first && selected_ < end;
+            const auto anchor = desktop_anchor_ < desktop_keys_.size() ? desktop_keys_[desktop_anchor_] : std::string{};
+            rebuildCards(true); // Remaps artwork and restores the selected game by key.
+            const auto at = std::find(desktop_keys_.begin(), desktop_keys_.end(), anchor);
+            desktop_anchor_ = at == desktop_keys_.end() ? selected_ : static_cast<size_t>(at - desktop_keys_.begin());
+            if (visible) desktopReflow();
+            paint = true;
         }
     }
     // Pobierania: the shortcut's ring and the open list follow the sources.

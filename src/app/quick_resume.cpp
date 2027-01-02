@@ -26,6 +26,11 @@ SessionState Launcher::sessionState(const Game& game) const {
     return settings_.quick_resume || settings_.guide_overlay || state == SessionState::frozen ? state : SessionState::none;
 }
 
+// File operations must respect confirmed sessions even when their UI is disabled.
+bool Launcher::gameInUse(const Game& game) const {
+    return ::sessionState(game_sessions_, gameKey(game)) != SessionState::none;
+}
+
 bool Launcher::anyActiveSession() const {
     return std::any_of(game_sessions_.begin(), game_sessions_.end(), [](const auto& entry) { return !entry.second.frozen(); });
 }
@@ -160,8 +165,8 @@ context_menu::Rows Launcher::gameMenuRows() const {
     if (studioMenuTile(game)) { context_menu::Rows rows; rows.studio = true; return rows; }
     if (screen_ == ScreenMode::details) {
         context_menu::Rows rows{false, 0, false, true, !gameFolder(game).empty(), canExclude(game), !hideableCopies(game).empty(), canToggleSteamPrivate(game)};
-        rows.uninstall = canUninstall(game) && sessionState(game) == SessionState::none; // Never while it runs.
-        rows.update = gameUpdateAvailable(game);
+        rows.uninstall = canUninstall(game); // Never while it runs.
+        rows.update = !gameInUse(game) && gameUpdateAvailable(game);
         rows.launch = launchEditable(game);
         rows.compat = compatMenu(game);
         rows.extras = extrasAvailable(game);
@@ -178,7 +183,7 @@ context_menu::Rows Launcher::gameMenuRows() const {
         rows.manual = menu_manual_;
         rows.identified = rows.identify && !unidentifiedGame(game);
         rows.plugins = static_cast<int>(pluginContext(game).size());
-        rows.remove = canRemoveFromLibrary(game) && sessionState(game) == SessionState::none; // Usuń z biblioteki, never while it runs.
+        rows.remove = canRemoveFromLibrary(game) && !gameInUse(game); // Usuń z biblioteki, never while it runs.
         rows.recent = inRecent(game);
         return rows;
     }
@@ -194,7 +199,7 @@ context_menu::Rows Launcher::gameMenuRows() const {
     context_menu::Rows rows{settings_.quick_resume && state == SessionState::running, static_cast<int>(pluginContext(game).size()), state != SessionState::none};
     rows.secondary_only = psfiveActive();
     rows.uninstall = canUninstall(game);
-    rows.update = gameUpdateAvailable(game);
+    rows.update = !gameInUse(game) && gameUpdateAvailable(game);
     rows.recent = inRecent(game) && state == SessionState::none; // A game in play keeps its place.
     // A game: every option at once (Details' "…" ones too), no Więcej opcji to go through.
     if (isGame(game) && game.kind != GameKind::catalog) {
@@ -220,7 +225,7 @@ context_menu::Rows Launcher::gameMenuRows() const {
         if (const auto* group = versions_.find(game); group && group->size() > 1) rows.versions = true;
         rows.identify = rows.metadata && !steamArtwork(game);
         rows.identified = rows.identify && !unidentifiedGame(game);
-        rows.remove = canRemoveFromLibrary(game) && state == SessionState::none;
+        rows.remove = canRemoveFromLibrary(game) && !gameInUse(game);
     }
     return rows;
 }
@@ -352,6 +357,29 @@ void Launcher::tickFrozenMemory() {
     moveSuspendedToDisk();
 }
 
+// Removing the session here bypasses the poller's normal end-of-game callback.
+void Launcher::forgetClosedGame(const std::string& key, const Game& game, std::wstring_view reason) {
+    const auto it = game_sessions_.find(key);
+    if (it == game_sessions_.end()) return;
+    const bool frozen = it->second.frozen();
+    const bool played = it->second.running() || frozen;
+    const auto ms = it->second.playedMs();
+    game_sessions_.erase(it);
+    launched_here_.erase(key);
+    frozen_missed_devices_.erase(key);
+    {
+        std::lock_guard lock(game_activity_jobs_->mutex);
+        game_activity_jobs_->active.erase(key);
+        game_activity_jobs_->generation.fetch_add(1);
+        game_activity_jobs_->wake.notify_one();
+    }
+    launchFlagsEnd(key, reason);
+    if (frozen) persistFrozenGames();
+    endRecompSession(key);
+    if (played) finishPlayedGame(game, ms);
+    updateAwake();
+}
+
 // "Zamknij grę": ends the game's processes at once, like quitting on a console.
 // A suspended game cannot answer a close request, so there is no graceful path.
 // A game launched through Aurelia is closed the same way: its processes, found under its folder,
@@ -377,15 +405,7 @@ void Launcher::closeGame(const Game& game) {
         // No live process (nor protected anti-cheat process) remains: clear the stale session so
         // updates and Play are never permanently deadlocked by a phantom running entry.
         diagnostics::log("info", "Cleared stale game session (no process found): " + text_encoding::utf8Lenient(tracked.name.empty() ? game.name : tracked.name));
-        game_sessions_.erase(session);
-        launched_here_.erase(key);
-        {
-            std::lock_guard lock(game_activity_jobs_->mutex);
-            game_activity_jobs_->active.erase(key);
-            game_activity_jobs_->generation.fetch_add(1); game_activity_jobs_->wake.notify_one();
-        }
-        launchFlagsEnd(key, L"Cleared stale session");
-        if (frozen) persistFrozenGames();
+        forgetClosedGame(key, tracked, L"Cleared stale session");
         if (!anyActiveSession() && !pending_launch_) audio_.resumeMusic();
         if (!categories_.empty()) refreshRecentGames();
         InvalidateRect(hwnd_, nullptr, FALSE);
@@ -396,16 +416,7 @@ void Launcher::closeGame(const Game& game) {
         return;
     }
     // An explicit close ends the session now, without the exit debounce.
-    frozen_missed_devices_.erase(key);
-    game_sessions_.erase(session);
-    {
-        std::lock_guard lock(game_activity_jobs_->mutex);
-        game_activity_jobs_->active.erase(key);
-        game_activity_jobs_->generation.fetch_add(1); game_activity_jobs_->wake.notify_one();
-    }
-    // The poll no longer sees it stop: its exit script and HDR end here, as after a natural exit.
-    launchFlagsEnd(key, L"Closed from Launchme");
-    if (frozen) persistFrozenGames();
+    forgetClosedGame(key, tracked, L"Closed from Launchme");
     if (!anyActiveSession() && !pending_launch_) audio_.resumeMusic();
     if (!categories_.empty()) refreshRecentGames(); // No longer pinned to the front of Recent.
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -435,14 +446,7 @@ bool Launcher::switchToGame(const Game& game) {
     if (processes.empty() && !quick_resume_.protected_alive(tracked) && !(job && readLaunchJob(job) == GameActivity::running)) {
         // Stale session with no live process: clear it so Play launches the game instead of doing nothing.
         diagnostics::log("info", "Play cleared stale game session (no process found): " + text_encoding::utf8Lenient(tracked.name.empty() ? game.name : tracked.name));
-        game_sessions_.erase(session);
-        launched_here_.erase(key);
-        {
-            std::lock_guard lock(game_activity_jobs_->mutex);
-            game_activity_jobs_->active.erase(key);
-            game_activity_jobs_->generation.fetch_add(1); game_activity_jobs_->wake.notify_one();
-        }
-        launchFlagsEnd(key, L"Cleared stale session on Play");
+        forgetClosedGame(key, tracked, L"Cleared stale session on Play");
         if (!categories_.empty()) refreshRecentGames();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return false;
@@ -625,6 +629,7 @@ void Launcher::exitPromptAccept() {
         const int index = static_cast<int>(choice); // 0 remove it from the library, 1 its editor, 2 cancel.
         const auto game = std::exchange(remove_game_, Game{});
         if (index == 0) {
+            if (gameInUse(game)) return;
             if (removeCustomGame(game.source_id)) showNotification(NotificationKind::launch, tr(L"Usunięto z biblioteki"), game.name);
             else showNotification(NotificationKind::error, tr(L"Nie udało się zapisać listy gier."), game.name);
         } else if (index == 1) openCustomEditor(game.source_id);

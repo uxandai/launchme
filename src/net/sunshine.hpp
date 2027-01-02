@@ -69,6 +69,7 @@ struct Session {
 
 struct SyncPlan {
     std::vector<AppEntry> to_upsert;
+    bool conflict = false;
     std::vector<AppEntry> to_remove; // Only previously Launchme-managed apps removed from selection.
 };
 
@@ -90,6 +91,15 @@ std::string serializeAppPayload(const AppEntry& app, HostKind kind);
 
 // Executes a SyncPlan (upserts then removes managed apps). Returns number of applied operations.
 int applySyncPlan(const Session& session, const SyncPlan& plan, Transport transport = nullptr, std::string* error = nullptr);
+
+inline constexpr char shortcut_conflict[] = "Shortcut name in use or changed on the host";
+inline constexpr char shortcut_list_error[] = "Cannot read the host application list";
+
+// Only change an entry whose host and saved identity match this shortcut.
+// An empty desired list means removal. Returns an error message on failure.
+std::string syncShortcut(const Session& session, const std::filesystem::path& directory,
+                         const std::string& id, const std::wstring& name,
+                         const std::vector<AppEntry>& desired, Transport transport = nullptr);
 
 // Pairs a Moonlight / Artemis client with the host via POST /api/pin.
 bool pairPin(const Session& session, const std::string& pin, const std::string& client_name = {},

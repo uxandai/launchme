@@ -161,7 +161,7 @@ const Game* Launcher::recompLibraryGame(const recomp::Installed& game, const std
 }
 bool Launcher::recompRunning(const recomp::Installed& game) const {
     return std::any_of(game.library.begin(), game.library.end(), [&](const auto& entry) {
-        const auto* item = recompLibraryGame(game, entry.first); return item && sessionState(*item) != SessionState::none; });
+        const auto* item = recompLibraryGame(game, entry.first); return item && gameInUse(*item); });
 }
 
 void Launcher::recompPlay(const std::string& id, const std::string& pack) {

@@ -83,7 +83,8 @@ void Renderer::drawAurelia() {
         if (auto* image = dialogImage(aurelia_cover_, s.cover)) fillPoster(*image, box(cover), 8, 1, false, nullptr);
         else desktopGlyph(0xE7FC, (cover.left + cover.right) * 0.5f, middle(cover), 24, gray(0.5f));
     }
-    const float title_left = art ? layout.cover().right + 20 : back.right + 20;
+    float title_left = art ? layout.cover().right + 20 : back.right + 20;
+    if (s.ubisoft && desktopBrand("ubisoft", title_left + 23, middle(back), 46, gray(0.96f))) title_left += 62;
     textGroup(s.confirmation ? s.confirmation->title : s.title, s.confirmation ? std::wstring{} : s.subtitle, title_left, middle(back),
               p.right - layout.pad - title_left, settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1, false,
               heading_group_gap);
@@ -156,7 +157,7 @@ void Renderer::drawAurelia() {
         }
         textGroup(row.title, row.description, left, y, right - left, menu_font_.Get(), ink, settings_body_font_.Get(), gray(0.58f), 1);
     }
-    if (s.rows.empty() && !s.busy)
+    if (s.rows.empty() && !s.busy && !s.ubisoft)
         textLine(tr(L"Brak pozycji"), p.left + layout.pad + 4, layout.rowsTop(s) + 24, p.right - p.left - 2 * layout.pad, settings_body_font_.Get(), gray(0.58f));
     if (static_cast<int>(s.rows.size()) > s.visible) {
         const float top = layout.rowsTop(s), track = layout.rowsRoom(s) - (layout.row_step - layout.row_height);
@@ -264,13 +265,18 @@ void Renderer::drawDesktopAurelia() {
     if (s.confirmation) capacity = 0;
     const int count = static_cast<int>(s.rows.size());
     // As tall as all the rows with their headings, or as the window allows.
-    float list_h = s.confirmation ? 0.0f : line_h * static_cast<float>(std::max(1, count) - cards);
+    float list_h = s.confirmation || s.ubisoft ? 0.0f : line_h * static_cast<float>(std::max(1, count) - cards);
     for (const auto& row : s.rows) list_h += row.heading.empty() ? 0.0f : heading_h;
     if (!cards) list_h = std::min(list_h, room);
     const float confirm_h = s.confirmation ? (s.confirmation->description.empty() ? 0.0f :
         paragraph(s.confirmation->description, 0, 0, text_width, desktop_font_.Get(), palette::muted(), 4, false) + 20) + 72 : 0.0f;
     const float height = s.confirmation ? sheet_header + 20 + confirm_h : chrome + cards_h + list_h;
-    const auto p = desktopDialogFrame(view, width, height, s.confirmation ? s.confirmation->title : s.title, inner && !s.confirmation);
+    const auto p = desktopDialogFrame(view, width, height, s.confirmation ? s.confirmation->title : s.ubisoft ? L"" : s.title, inner && !s.confirmation);
+    if (s.ubisoft && !s.confirmation) {
+        float left = p.left + (inner ? 56 : 22);
+        if (desktopBrand("ubisoft", left + 13, p.top + 28, 26, palette::text())) left += 36;
+        textLine(s.title, left, p.top + 28, p.right - left - 60, desktop_title_font_.Get(), palette::text());
+    }
     float y = p.top + sheet_header + 12;
     // Back on inner pages, else ✕, with the keyboard's or the pad's focus (Up from the first row).
     if (s.back_focus && !s.confirmation)
@@ -353,7 +359,7 @@ void Renderer::drawDesktopAurelia() {
     if (count > capacity) {
         draw(ui::Scrollbar{.x = p.right - 8, .top = y, .bottom = y + list_h - 8, .offset = static_cast<float>(s.first), .range = static_cast<float>(count - capacity), .page = static_cast<float>(capacity)});
     }
-    if (!count && !s.busy) textLine(tr(L"Brak pozycji"), p.left + 24, y + 22, p.right - p.left - 48, desktop_font_.Get(), palette::muted());
+    if (!count && !s.busy && !s.ubisoft) textLine(tr(L"Brak pozycji"), p.left + 24, y + 22, p.right - p.left - 48, desktop_font_.Get(), palette::muted());
     y += cards_h + list_h;
     if (status > 0) textLine(s.status, p.left + 22, y + 12, p.right - p.left - 44, desktop_small_font_.Get(), palette::muted());
     if (field_h > 0) {

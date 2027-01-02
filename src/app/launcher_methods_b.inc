@@ -1054,6 +1054,9 @@ private:
     context_menu::Rows gameMenuRows() const; // Whoever is playing.
     // Experimental quick resume (src/app/quick_resume.cpp).
     SessionState sessionState(const Game& game) const;
+    bool gameInUse(const Game& game) const;
+    void finishPlayedGame(const Game& game, uint64_t played_ms);
+    void forgetClosedGame(const std::string& key, const Game& game, std::wstring_view reason);
     bool anyActiveSession() const;
     struct BlockingGame { std::string key; Game game; std::wstring name; bool frozen = false; };
     enum class BlockedAction { update, steam_install, steam_switch };

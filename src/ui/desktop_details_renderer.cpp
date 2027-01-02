@@ -568,13 +568,13 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     std::wstring where = std::to_wstring(index + 1) + L" / " + std::to_wstring(state.items.size());
     if (!state.source.empty()) where = state.source + L"  ·  " + where;
     textLine(where, text_left, icon.top + 8, text_width, desktop_small_font_.Get(), palette::muted());
-    const auto description = item.description.empty() && !item.achieved ? std::wstring(tr(L"Opis pojawi się po zdobyciu.")) : item.description;
+    const auto description = item.description.empty() && !item.achieved && !item.unknown ? std::wstring(tr(L"Opis pojawi się po zdobyciu.")) : item.description;
     const float rarity_top = c.bottom - 128, name_top = icon.top + 26;
     const float room = rarity_top - 12 - name_top - typeMetrics(desktop_title_font_.Get()).line - 32; // 32: the state.
     const float described = textGroup(item.name, description, text_left, name_top, text_width, desktop_title_font_.Get(), item.achieved ? palette::text() : gray(0.8f),
                                       desktop_font_.Get(), item.description.empty() ? palette::muted() : gray(0.86f),
                                       std::max(1, static_cast<int>(room / typeMetrics(desktop_font_.Get()).line)), true);
-    const auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
+    const auto status = item.unknown ? std::wstring(tr(L"Brak danych o odblokowaniu")) : item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
     textLine(status, text_left, described + 18, text_width, desktop_font_.Get(), rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.55f));
     if (item.percent >= 0) {
         const float left = c.left + 28, right = c.right - 28;

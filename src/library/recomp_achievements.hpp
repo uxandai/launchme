@@ -46,7 +46,7 @@ struct Unlock {
     std::string source; // "native", "event", "memory", "rexglue".
 };
 struct GameStore {
-    std::map<std::string, Unlock> unlocks;           // Canonical achievement key ("21" or "event:foo") → unlock.
+    std::map<std::string, Unlock> unlocks;           // Achievement key ("21", "native:21" or "event:foo") → unlock.
     std::vector<xex_achievements::Achievement> native_list; // Last native_list reported by the game.
 };
 struct Store {
@@ -81,6 +81,10 @@ std::string buildListMessage(const std::vector<recomp::Achievement>& achievement
 struct Target {
     std::string game_id;
     std::string pack_id;
+    // Keep single-game records compatible. A shared install can contain independent schemas.
+    std::string storeKey() const {
+        return pack_id.empty() ? game_id : "pack:" + std::to_string(game_id.size()) + ":" + game_id + ":" + pack_id;
+    }
     std::string origin;
     std::string title_id;
     std::string achievements_folder;
@@ -103,5 +107,7 @@ struct Resolved {
     SteamAchievements achievements;
 };
 
+// Resolve native engine IDs and named events into schema IDs. Memory IDs are already canonical.
+std::string schemaKey(const std::vector<recomp::Achievement>& defs, const std::string& key, std::string_view source);
 Resolved resolve(const Target& target, const Store* store = nullptr);
 } // namespace recomp_achievements

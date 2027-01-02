@@ -19,8 +19,8 @@
 // - INI: [ACH_NAME] achieved=true timestamp=1747279005 (Stats\Achievements.ini), in the game
 //   folder or under Public Documents\OnlineFix\<AppID>\.
 // Names come from the game's own schema (steam_settings\achievements.json, icons beside it in
-// achievement_images\ or img\), else the Steam client's (readSteamSchema), else the Web API with the
-// user's key; the caller lays the unlocks over the schema it has (overlay).
+// achievement_images\ or img\), else the Steam client's (readSteamSchema), else Steam's public definitions.
+// The caller lays the unlocks over the schema it has (overlay).
 namespace local_achievements {
 enum class Format : uint8_t { none, json, ini };
 

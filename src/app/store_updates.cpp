@@ -35,6 +35,9 @@ std::string_view body(const HttpResponse& response) {
 bool Launcher::gameUpdateAvailable(const Game& game) const {
     if (!game.installed || game.install_directory.empty()) return false;
     switch (game.source) {
+#ifdef _WIN32
+    case GameSource::ubisoft: return settings_.ubisoft_method == AppSettings::UbisoftMethod::direct && game.client_update_waiting;
+#endif
     case GameSource::xbox: return xboxUpdateAvailable(game);
     case GameSource::battlenet: return game.client_update_waiting || (settings_.openbnet_enabled && game.openbnet_managed && store_updates_.contains(store_updates::key("bnet", game.source_id)));
     case GameSource::epic: return game.epic_managed && !epic_state_.account.empty() && store_updates_.contains(store_updates::key("epic", game.source_id));
@@ -49,8 +52,11 @@ bool Launcher::gameUpdateAvailable(const Game& game) const {
 
 void Launcher::openGameUpdate(const Game& game) {
     if (!profileMay(profiles::Action::install)) return;
-    if (!gameUpdateAvailable(game)) return;
+    if (gameInUse(game) || !gameUpdateAvailable(game)) return;
     switch (game.source) {
+#ifdef _WIN32
+    case GameSource::ubisoft: ubiInstall(game); return;
+#endif
     case GameSource::xbox: openXboxUpdate(game); return;
     case GameSource::battlenet:
         if (!game.client_update_waiting) { openBnetInstall(game); return; }

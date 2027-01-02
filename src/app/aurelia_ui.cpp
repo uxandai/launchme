@@ -144,6 +144,9 @@ void Launcher::aureliaAnswer(bool yes) {
 void Launcher::closeAurelia() {
     if (!aurelia_ui_.open) return;
     if (aurelia_ui_.confirmation) { aureliaAnswer(false); return; }
+#ifdef _WIN32
+    if (aurelia_ui_.ubisoft) { ubiClose(); return; }
+#endif
     const bool intro = aurelia_ui_.intro;
     aureliaCancelLogin(); // Closing the page ends a sign-in in progress.
     ++aurelia_page_generation_; closeKeyboard();
@@ -157,6 +160,7 @@ void Launcher::closeAurelia() {
 
 void Launcher::aureliaRows() {
     auto& s = aurelia_ui_; if (!s.open) return;
+    if (s.ubisoft) return;
     s.enabled = settings_.aurelia; s.active = aurelia_active_; s.installed = !aurelia_version_.empty(); s.authenticated = aurelia_authenticated_;
     s.rows.clear(); s.input_hint.clear(); s.submit.clear(); s.input_secret = false; s.title = L"Aurelia"; s.subtitle = s.game.name;
     const auto add = [&](A action, std::wstring title, std::wstring value = {}, uint64_t id = 0, std::wstring payload = {}) -> Row& {
@@ -961,6 +965,9 @@ void Launcher::aureliaCancelLogin() {
 }
 
 void Launcher::aureliaSubmit() {
+#ifdef _WIN32
+    if (aurelia_ui_.ubisoft) { ubiSubmit(); return; }
+#endif
     auto& s = aurelia_ui_;
     using L = aurelia_ui::State::Login;
     // The sign-in's steps: the account's name, its password (then its sign-in starts), a Steam Guard code.
@@ -997,7 +1004,7 @@ void Launcher::aureliaSubmit() {
 }
 
 void Launcher::aureliaCharacter(wchar_t c) {
-    if (!aureliaTyping() || c < 32 || c == 127 || aurelia_ui_.input.size() >= 4000) return;
+    if (!aureliaTyping() || c < 32 || c == 127 || aurelia_ui_.input.size() >= (aurelia_ui_.ubisoft ? 512u : 4000u)) return;
     aurelia_ui_.input.push_back(c); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 // The wheel scrolls the rows; the focus stays on a visible one.
@@ -1017,6 +1024,7 @@ void Launcher::aureliaKey(WPARAM key, bool repeated) {
         InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
     if (key == VK_ESCAPE || (key == VK_BACK && !s.input_focus)) {
+        if (s.ubisoft) { closeAurelia(); return; }
         if (s.page == P::setup && s.login != aurelia_ui::State::Login::none) { aureliaCancelLogin(); return; } // Back from a sign-in: the page's choices again.
         if (s.page == P::setup || s.page == P::game) closeAurelia();
         else if (s.page == P::branches) aureliaPage(P::versions);
@@ -1027,17 +1035,21 @@ void Launcher::aureliaKey(WPARAM key, bool repeated) {
     if (key == VK_F5 && !repeated && s.login == aurelia_ui::State::Login::none) { aureliaPage(s.page); return; }
     // Back (✕ on the desktop's first pages) above the rows: Up from the first row reaches it.
     if (s.back_focus) {
-        if (key == VK_DOWN || key == VK_TAB) { s.back_focus = false; audio_.navigate(); }
+        if (key == VK_DOWN || key == VK_TAB) { s.back_focus = false; if (s.ubisoft && !s.input_hint.empty()) s.input_focus = true; audio_.navigate(); }
         else if ((key == VK_RETURN || key == VK_SPACE) && !repeated) { s.back_focus = false; aureliaKey(VK_ESCAPE, false); return; }
         else if (key == VK_UP) { navigationBoundary(); return; }
         InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
+    if (s.ubisoft && key == VK_TAB && s.input_focus) { s.input_focus = false; s.back_focus = true; InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (key == VK_TAB && !s.input_hint.empty()) { s.input_focus = !s.input_focus; InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (key == VK_PRIOR || key == VK_NEXT) { aureliaScroll(key == VK_PRIOR ? -4 : 4); return; }
     if (s.input_focus) {
         if (key == VK_BACK && s.input.empty() && s.login == aurelia_ui::State::Login::form && !s.login_account.empty()) {
             // Back from the password to the account's name.
             s.input = s.login_account; s.login_account.clear();
+#ifdef _WIN32
+            if (s.ubisoft) { ubiForm(); return; }
+#endif
             aurelia_setup_status_.clear(); aureliaRows(); return;
         }
         if (key == VK_BACK && !s.input.empty()) {
@@ -1052,7 +1064,7 @@ void Launcher::aureliaKey(WPARAM key, bool repeated) {
             if (const auto handle = GetClipboardData(CF_UNICODETEXT)) {
                 if (const auto* text = static_cast<const wchar_t*>(GlobalLock(handle))) {
                     const auto count = std::min<size_t>(GlobalSize(handle) / sizeof(wchar_t), 4001);
-                    for (size_t i = 0; i < count && text[i] && s.input.size() < 4000; ++i) if (text[i] >= 32) s.input.push_back(text[i]);
+                    for (size_t i = 0; i < count && text[i] && s.input.size() < (s.ubisoft ? 512u : 4000u); ++i) if (text[i] >= 32) s.input.push_back(text[i]);
                     GlobalUnlock(handle);
                 }
             }

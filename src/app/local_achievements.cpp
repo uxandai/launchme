@@ -1,7 +1,7 @@
 // Local achievements of DRM-free games (and "Moje gry"): unlocks kept in files on this computer
 // (src/library/local_achievements.hpp). The achievements worker (achievements.cpp) finds them from
-// the game folder, reads them and a schema (the game's own, the Steam client's, or the Web API's
-// with the user's key), then the public shares of players. The answer feeds the Details card, the
+// the game folder, reads them and a schema (the game's own, the Steam client's, or the public
+// Steam catalog), then the public shares of players. The answer feeds the Details card, the
 // achievements screen, the desktop pane and the game index's counts, as an achievements plugin's
 // does; a game with local achievements does not ask the plugin.
 #include "launcher.hpp"
@@ -70,6 +70,7 @@ void Launcher::receiveLocalAchievements(std::unique_ptr<AchievementsMessage> mes
             if (shown) recordAchievements(key, detail_games_[0].name, cache.list); // The profile's history learns its unlocks.
         }
     } else cache.list = {};
+    desktopTableDataArrived(key);
     if (shown && cache.found) {
         details_.achievements_unlocked = cache.list.unlocked; details_.achievements_total = cache.list.total;
         desktop_details_key_.clear(); // The desktop pane reads them again.

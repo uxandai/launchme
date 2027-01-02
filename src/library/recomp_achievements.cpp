@@ -7,6 +7,7 @@
 #include "local_achievements.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdlib>
 #include <set>
 
@@ -452,6 +453,24 @@ std::string buildListMessage(const std::vector<recomp::Achievement>& achievement
 
 // ---- Resolution --------------------------------------------------------------------------------
 
+std::string schemaKey(const std::vector<recomp::Achievement>& defs, const std::string& key, std::string_view source) {
+    std::string_view raw = key;
+    if (raw.starts_with("event:")) {
+        raw.remove_prefix(6);
+        for (const auto& def : defs)
+            if (!def.event.empty() && def.event == raw) return std::to_string(def.id);
+        return key;
+    }
+    if (raw.starts_with("native:")) raw.remove_prefix(7);
+    else if (source != "native" && source != "rexglue") return key; // Legacy native records had bare IDs.
+    uint32_t native = 0;
+    const auto parsed = std::from_chars(raw.data(), raw.data() + raw.size(), native);
+    if (parsed.ec != std::errc{} || parsed.ptr != raw.data() + raw.size() || !native) return key;
+    for (const auto& def : defs)
+        if (def.native_id == native) return std::to_string(def.id);
+    return std::to_string(native);
+}
+
 Resolved resolve(const Target& target, const Store* store) {
     Resolved out;
     out.title_id = normalizeTitleId(target.title_id);
@@ -489,7 +508,7 @@ Resolved resolve(const Target& target, const Store* store) {
     std::vector<xex_achievements::Achievement> natives;
     const GameStore* stored = nullptr;
     if (store && !target.game_id.empty()) {
-        if (const auto it = store->games.find(target.game_id); it != store->games.end()) {
+        if (const auto it = store->games.find(target.storeKey()); it != store->games.end()) {
             stored = &it->second;
             natives = stored->native_list;
         }
@@ -539,18 +558,17 @@ Resolved resolve(const Target& target, const Store* store) {
 
     // 5. Gather unlocks from ReXGlue <TITLE_ID>.toml files and the local store.
     std::map<std::string, uint64_t> unlocked;
+    const auto add = [&](const std::string& key, uint64_t at, std::string_view source) {
+        auto [it, inserted] = unlocked.try_emplace(schemaKey(defs, key, source), at);
+        if (!inserted && at && (!it->second || at < it->second)) it->second = at;
+    };
     if (!out.title_id.empty()) {
         out.unlock_files = findUnlockFiles(target.install_folder, target.achievements_folder, out.title_id,
                                            target.search_user_roots, target.extra_roots);
         for (const auto& [id, at] : readRexUnlocks(out.unlock_files))
-            unlocked[std::to_string(id)] = at;
+            add(std::to_string(id), at, "rexglue");
     }
-    if (stored) {
-        for (const auto& [key, u] : stored->unlocks) {
-            auto [it, inserted] = unlocked.try_emplace(key, u.at);
-            if (!inserted && u.at && (!it->second || u.at < it->second)) it->second = u.at;
-        }
-    }
+    if (stored) for (const auto& [key, u] : stored->unlocks) add(key, u.at, u.source);
 
     out.definitions = std::move(defs);
     if (out.definitions.empty() && unlocked.empty()) return out;
@@ -567,13 +585,6 @@ Resolved resolve(const Target& target, const Store* store) {
             item.achieved = true;
             item.unlocked_at = it->second;
             emitted.insert(id_key);
-        } else if (!def.event.empty()) {
-            const std::string ev_key = "event:" + def.event;
-            if (const auto it2 = unlocked.find(ev_key); it2 != unlocked.end()) {
-                item.achieved = true;
-                item.unlocked_at = it2->second;
-                emitted.insert(ev_key);
-            }
         }
         out.achievements.items.push_back(std::move(item));
     }

@@ -361,7 +361,9 @@ int LauncherUiTest::gameMods(HWND window) {
     app.detail_action_ = details_layout::mods_action;
     app.launch();
     if (!editor.mods() || !app.modTip(suggested).empty()) return 23310;
-    if (!wait([&] { return editor.modCount() > 1 && editor.mod_rows[1].url.starts_with(L"https://www.nexusmods.com/"); })) return 23311; // Open from the line on its page.
+    // Recommendation links are drawn before the folder scan finishes. Actions require a completed scan.
+    if (!wait([&] { return app.mods_.scanned.contains(suggested_key) && editor.modCount() > 1 &&
+                           editor.mod_rows[1].url.starts_with(L"https://www.nexusmods.com/"); })) return 23311;
     if (!capture(L"mods-recommended-tv.png")) return 23312;
     app.desktop_mode_ = true;
     if (!capture(L"mods-recommended-desktop.png")) return 23313;

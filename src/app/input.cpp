@@ -855,7 +855,7 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         }
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); aureliaKey(VK_RETURN, false); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); aureliaKey(VK_ESCAPE, false); }
-        else if (pressed(XINPUT_GAMEPAD_X) && !aurelia_ui_.input_hint.empty()) { aurelia_ui_.input_focus = true; openKeyboard(); }
+        else if (pressed(XINPUT_GAMEPAD_X) && !aurelia_ui_.input_hint.empty()) { aurelia_ui_.back_focus = false; aurelia_ui_.input_focus = true; openKeyboard(); }
         else if (pressed(XINPUT_GAMEPAD_Y)) aureliaKey(VK_F5, false);
         else if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) aureliaScroll(-4);
         else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) aureliaScroll(4);

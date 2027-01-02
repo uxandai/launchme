@@ -144,18 +144,8 @@ void Launcher::themeChooseCard(int option, int card) {
     }
     const Id id = o.id;
     if (id == Id::home_layout) setHomeLayout(card);
-    else if (id == Id::xmb_achievements) {
-        settings_.xmb_achievements = card == 2;
-        if (card != 2) settings_.xmb_platform_badge = card == 1;
-        settingsChanged();
-    } else if (id == Id::flix_summary) {
+    else if (id == Id::flix_summary) {
         settings_.flix_summary = card;
-        settingsChanged();
-    } else if (id >= Id::flix_field1 && id <= Id::flix_field4) {
-        auto& fields = settings_.flix_fields;
-        auto& field = fields[static_cast<int>(id) - static_cast<int>(Id::flix_field1)];
-        if (card) for (auto& other : fields) if (other == card) other = field;
-        field = card;
         settingsChanged();
     }
     else if (id == Id::panel_mode || id == Id::details_mode) settingsPicture(id, card);

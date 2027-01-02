@@ -157,6 +157,9 @@ std::string settingsText(const AppSettings& settings) {
            << "amazon_install_folder=" << text_encoding::utf8Lenient(settings.amazon_install_folder.wstring()) << '\n'
            << "xbox_install_folder=" << text_encoding::utf8Lenient(settings.xbox_install_folder.wstring()) << '\n'
            << "itch_install_folder=" << text_encoding::utf8Lenient(settings.itch_install_folder.wstring()) << '\n'
+           << "ubisoft_install_folder=" << text_encoding::utf8Lenient(settings.ubisoft_install_folder.wstring()) << '\n'
+           << "ubisoft_method=" << (settings.ubisoft_method == AppSettings::UbisoftMethod::direct ? "direct" :
+            settings.ubisoft_method == AppSettings::UbisoftMethod::connect ? "connect" : "ask") << '\n'
            << "music_file=" << text_encoding::utf8Lenient(settings.music_file) << '\n'
            << "boot_file=" << text_encoding::utf8Lenient(settings.boot_file) << '\n'
            << "ui_sound_pack=" << text_encoding::utf8Lenient(settings.ui_sound_pack) << '\n'

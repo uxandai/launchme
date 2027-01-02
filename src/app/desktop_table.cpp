@@ -85,6 +85,39 @@ void Launcher::desktopBuildTable(std::vector<Game>& games) {
     games = std::move(ordered);
 }
 
+bool Launcher::desktopRefreshTableRow(size_t index) {
+    if (index >= desktop_records_.size() || index >= cards_.size()) return false;
+    auto& row = desktop_records_[index];
+    const auto& game = cards_[index].game;
+    bool changed = false;
+    const int percent = achievementPercent(game);
+    if (percent >= 0 && row.percent != percent) {
+        row.percent = percent;
+        changed = true;
+        desktop_table_resort_ |= desktop_table_.sort == Table::progress;
+    }
+    if (const auto* info = preview_.find(game); info && info->playtime_minutes) {
+        const auto minutes = gamePlaytime(game, info->playtime_minutes).value_or(0);
+        if (minutes != row.minutes) {
+            row.minutes = minutes;
+            row.hours = minutes ? formatPlaytime(minutes) : std::wstring{};
+            changed = true;
+            desktop_table_resort_ |= desktop_table_.sort == Table::time;
+        }
+    }
+    return changed;
+}
+
+void Launcher::desktopTableDataArrived(const std::string& key) {
+    // The selection may already have moved to another game while this request was in flight.
+    if (!desktopActive() || settings_.desktop_view != 4 || key.empty()) return;
+    for (size_t i = 0; i < cards_.size(); ++i) {
+        if (gameKey(cards_[i].game) != key) continue;
+        if (desktopRefreshTableRow(i)) InvalidateRect(hwnd_, nullptr, FALSE);
+        break;
+    }
+}
+
 void Launcher::desktopSaveTable(bool rebuild) {
     const auto& table = desktop_table_;
     std::ostringstream value;

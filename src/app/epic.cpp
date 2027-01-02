@@ -241,7 +241,7 @@ void Launcher::takeEpicExtras() {
 }
 // Dodatki gry…: the parts of an installed game, to add and to take away.
 bool Launcher::extrasAvailable(const Game& game) const {
-    if (!game.extras || !game.installed || !profileAllows(profiles::Action::install)) return false;
+    if (!game.extras || !game.installed || gameInUse(game) || !profileAllows(profiles::Action::install)) return false;
     return game.source == GameSource::epic ? game.epic_managed && epic_service_ && !epic_state_.account.empty() :
         game.source == GameSource::gog && gog_service_ && !gog_state_.account.empty();
 }

@@ -1247,7 +1247,11 @@ void Launcher::requestPreview() {
 }
 void Launcher::onPreview(std::unique_ptr<PreviewMessage> message) {
     if (message->app_id) gameIndexTouch({"steam:" + std::to_string(message->app_id)}); // Its store page is cached now.
-    if (preview_.accept(std::move(*message)) && (library_view::metadata(libraryPresentation()) || finderShown() || extraPreviewShown() || heroFactsShown() || psfiveDetailsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive()))
+    const auto app_id = message->app_id;
+    if (!preview_.accept(std::move(*message))) return;
+    if (app_id && desktopActive() && settings_.desktop_view == 4) desktopTableDataArrived("steam:" + std::to_string(app_id));
+    if (library_view::metadata(libraryPresentation()) || finderShown() || extraPreviewShown() || heroFactsShown() ||
+        psfiveDetailsShown() || psfiveSummaryShown() || mistSummaryShown() || showcaseActive())
         InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::noteFastScroll() {

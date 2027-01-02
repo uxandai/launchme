@@ -55,6 +55,7 @@ std::filesystem::path* Launcher::storeInstallFolderSetting(GameSource source) {
     case GameSource::epic: return &settings_.epic_install_folder;
     case GameSource::amazon: return &settings_.amazon_install_folder;
     case GameSource::xbox: return &settings_.xbox_install_folder;
+    case GameSource::ubisoft: return &settings_.ubisoft_install_folder;
     case GameSource::itch: return &settings_.itch_install_folder;
     default: return nullptr;
     }
@@ -141,7 +142,7 @@ void Launcher::gogInstallAccept() {
         return;
     }
     const bool epic = gog_install_ui::helperInstall(ui.game.source); // One game folder, the helper downloads.
-    if (bnet || itch ? false : xbox ? !xbox_service_ : amazon ? !amazon_service_ : ui.game.source == GameSource::epic ? !epic_service_ : !gog_service_) return;
+    if (bnet || itch || ui.game.source == GameSource::ubisoft ? false : xbox ? !xbox_service_ : amazon ? !amazon_service_ : ui.game.source == GameSource::epic ? !epic_service_ : !gog_service_) return;
     if (ui.picking && ui.row != install_card::action && ui.row != install_card::close) {
         auto& items = ui.extras.items;
         if (ui.row == install_card::picked) { ui.picking = false; ui.row = install_card::action; }
@@ -158,9 +159,17 @@ void Launcher::gogInstallAccept() {
     }
     if (ui.row == 4) { gogInstallKey(VK_ESCAPE, false); return; }
     if (ui.row == 3) {
+        if (!ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed &&
+            (ui.update || ui.extras_only) && gameInUse(ui.game)) {
+            showNotification(NotificationKind::error, ui.game.name, tr(L"Gra jest uruchomiona"));
+            return;
+        }
         if (bnet) { bnetInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (amazon) { amazonInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (xbox) { xboxInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+#ifdef _WIN32
+        if (ui.game.source == GameSource::ubisoft) { ubiAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+#endif
         if (itch) { itchInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (epic) { epicInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (ui.snapshot.state == gog::InstallState::installing) return;
@@ -180,10 +189,11 @@ void Launcher::gogInstallAccept() {
             ui.snapshot.state = gog::InstallState::loading; ui.snapshot.error = gog::InstallError::none;
         }
     } else if (!ui.snapshot.busy()) {
+        if (ui.game.source == GameSource::ubisoft && ui.update) return;
         if ((bnet && ui.update) || (epic && ((ui.row == 0 && ui.snapshot.choices.size() < 2) || ui.row == 2))) return;
         if (ui.row == 0) { gogInstallKey(VK_RIGHT, false); return; }
         const bool game = ui.row == 1;
-        const std::wstring title = bnet ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder OpenBNet") : xbox ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Xbox") : amazon ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Amazon") :
+        const std::wstring title = ui.game.source == GameSource::ubisoft ? tr(L"Wybierz folder gry") : bnet ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder OpenBNet") : xbox ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Xbox") : amazon ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Amazon") :
                                    itch ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder itch.io") :
                                    epic ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Epic") :
                                    game ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder GOG") :

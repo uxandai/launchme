@@ -7,6 +7,7 @@
 // Nintendo eShop (by its title ID in the file name, else a sure title match), its details saved the same way;
 // ScreenScraper's, ES-DE's and the player's own come first. A game nobody knew waits a week.
 #include "launcher.hpp"
+#include "rawg_identification.hpp"
 #include "identify_marks.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../library/drm_free.hpp"
@@ -141,7 +142,7 @@ void Launcher::identifyStoreGames() {
                 // TheGamesDB and RAWG, each with its key, each a sure match of the title on that console.
                 if (screenscraper::loadCached(game, paths.metadata).value_or(screenscraper::Cached{}).game) continue;
                 metadata_sources::Query query;
-                query.title = game.name;
+                query.title = identification::searchTitle(game.name);
                 query.platform = game.platform;
                 metadata_sources::addKeys(query);
                 const bool databases = metadata_sources::applicable(metadata_sources::Source::igdb, query) ||
@@ -171,13 +172,13 @@ void Launcher::identifyStoreGames() {
                 if (identified) continue;
                 if (rawg_key.empty()) { if (answered) identify_marks::markMiss(game, paths.metadata, now); continue; }
                 if (!pace()) return;
-                const auto found = rawg::search(game.name, rawg_key);
+                const auto found = rawg::search(query.title, rawg_key);
                 if (!alive->load()) return;
                 if (!found.error.empty()) { if (found.games.empty()) return; } // The network or the key: the rest at the next start.
                 const auto wanted = rawgPlatforms(game.platform);
                 const rawg::Candidate* sure = nullptr;
                 for (const auto& candidate : found.games)
-                    if (metadata_sources::titleScore(game.name, candidate.name) >= 930 && onRawgPlatform(candidate.platforms, wanted)) { sure = &candidate; break; }
+                    if (rawg_identification::score(query.title, candidate) >= 930 && onRawgPlatform(candidate.platforms, wanted)) { sure = &candidate; break; }
                 if (!sure) { identify_marks::markMiss(game, paths.metadata, now); continue; }
                 if (!pace()) return;
                 const auto details = rawg::fetch(sure->id, rawg_key);
@@ -191,7 +192,7 @@ void Launcher::identifyStoreGames() {
             if (eshopGame(game)) {
                 // The Nintendo eShop: its title ID's game, else only a sure match of the name (as Zidentyfikuj grę).
                 metadata_sources::Query query;
-                query.title = game.name;
+                query.title = identification::searchTitle(game.name);
                 query.switch_id = metadata_sources::titleId(game.rom.filename().wstring());
                 if (query.switch_id.empty()) query.switch_id = metadata_sources::titleId(game.rom.parent_path().filename().wstring());
                 if (query.switch_id.empty()) query.switch_id = metadata_sources::titleId(game.name);

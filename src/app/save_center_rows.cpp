@@ -68,7 +68,7 @@ std::vector<Row> Launcher::saveCenterRows() {
         const auto key = frame->key;
         const auto* game = saveGame(key);
         const bool busy = s.busy.contains(key);
-        const bool running = game && sessionState(*game) != SessionState::none;
+        const bool running = game && gameInUse(*game);
         if (game) {
             const auto status = saveStatus(*game);
             if (status.steam_cloud || status.aurelia || storeCloudGame(*game)) section = tr(L"Chmura");

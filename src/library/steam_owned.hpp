@@ -27,6 +27,7 @@ public:
     const std::vector<Game>& cached(uint64_t account);
     // Whether the last read() that asked Steam got an answer (false while Steam is closed).
     bool answered() const { return answered_; }
+    auto nextRead() const { return next_; }
 private:
     bool answered_ = false;
     std::filesystem::path root_, cache_;

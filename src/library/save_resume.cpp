@@ -1,5 +1,8 @@
 #include "save_resume.hpp"
 #include "save_resume_decoders.hpp"
+#include "steam.hpp"
+#include "steam_accounts.hpp"
+#include "visibility.hpp"
 
 #include "../i18n/i18n.hpp"
 #include "../net/json.hpp"
@@ -282,29 +285,8 @@ std::filesystem::path homeDir() {
 #endif
 }
 
-std::vector<std::filesystem::path> steamUserdataRoots() {
-    std::vector<std::filesystem::path> roots;
-#ifdef _WIN32
-    for (const auto& candidate : {
-             std::filesystem::path(L"C:/Program Files (x86)/Steam/userdata"),
-             std::filesystem::path(L"C:/Program Files/Steam/userdata")}) {
-        if (decoders::isSafeDirectory(candidate)) roots.push_back(candidate);
-    }
-#else
-    const auto home = homeDir();
-    if (!home.empty()) {
-        for (const auto& candidate : {
-                 home / ".local/share/Steam/userdata",
-                 home / ".steam/steam/userdata",
-                 home / ".var/app/com.valvesoftware.Steam/.local/share/Steam/userdata"}) {
-            if (decoders::isSafeDirectory(candidate)) roots.push_back(candidate);
-        }
-    }
-#endif
-    return roots;
-}
-
-std::vector<std::filesystem::path> expandPathTemplate(std::string_view tmpl, const std::vector<uint32_t>& app_ids) {
+std::vector<std::filesystem::path> expandPathTemplate(std::string_view tmpl, const std::vector<uint32_t>& app_ids,
+                                                       std::optional<uint64_t> steam_account) {
     std::vector<std::filesystem::path> out;
     const auto home = homeDir();
     if (home.empty()) return out;
@@ -316,17 +298,18 @@ std::vector<std::filesystem::path> expandPathTemplate(std::string_view tmpl, con
     if (tmpl.starts_with("{steam_remote}")) {
         const std::string_view rest = tmpl.substr(14);
         const std::string rel = rest.starts_with("/") ? std::string(rest.substr(1)) : std::string(rest);
-        for (const auto& ud : steamUserdataRoots()) {
-            std::error_code ec;
-            for (const auto& acct : std::filesystem::directory_iterator(ud, ec)) {
-                if (!decoders::isSafeDirectory(acct.path())) continue;
-                for (uint32_t app_id : app_ids) {
-                    if (!app_id) continue;
-                    auto p = acct.path() / std::to_string(app_id) / "remote";
-                    if (!rel.empty()) p /= std::filesystem::path(text_encoding::wideLenient(rel));
-                    pushIfDir(p);
-                }
-            }
+        // A shared PC can have newer saves for a different Steam user.
+        const auto steam = findSteamRoot();
+        if (steam.empty()) return out;
+        const auto account = steam_account ? *steam_account : activeSteamId(steam);
+        if (account <= steam_accounts::steam_id_offset || account - steam_accounts::steam_id_offset > UINT32_MAX) return out;
+        const auto user = steam / "userdata" / std::to_string(account - steam_accounts::steam_id_offset);
+        if (!decoders::isSafeDirectory(user)) return out;
+        for (const auto app_id : app_ids) {
+            if (!app_id) continue;
+            auto p = user / std::to_string(app_id) / "remote";
+            if (!rel.empty()) p /= std::filesystem::path(text_encoding::wideLenient(rel));
+            pushIfDir(p);
         }
         return out;
     }
@@ -374,7 +357,7 @@ std::vector<std::filesystem::path> expandPathTemplate(std::string_view tmpl, con
     return out;
 }
 
-std::vector<std::filesystem::path> defaultRootsFor(const GameSpec& spec) {
+std::vector<std::filesystem::path> defaultRootsFor(const GameSpec& spec, std::optional<uint64_t> steam_account) {
     std::vector<std::filesystem::path> roots;
 #ifdef _WIN32
     const auto& list = spec.paths_win;
@@ -384,7 +367,7 @@ std::vector<std::filesystem::path> defaultRootsFor(const GameSpec& spec) {
     const auto& list = spec.paths_linux;
 #endif
     for (const auto& tmpl : list) {
-        auto expanded = expandPathTemplate(tmpl, spec.info.steam_app_ids);
+        auto expanded = expandPathTemplate(tmpl, spec.info.steam_app_ids, steam_account);
         for (auto& p : expanded) {
             if (std::find(roots.begin(), roots.end(), p) == roots.end()) roots.push_back(std::move(p));
         }
@@ -1080,11 +1063,12 @@ std::optional<Entry> parseEsotericEbbFile(const std::filesystem::path& file) {
     return parseFileForGame("esoteric_ebb", file);
 }
 
-std::optional<Entry> readForGame(std::string_view id, const std::vector<std::filesystem::path>& roots_override) {
+std::optional<Entry> readForGame(std::string_view id, const std::vector<std::filesystem::path>& roots_override,
+                                 std::optional<uint64_t> steam_account) {
     const auto store = ensureCatalog();
     const auto* spec = findSpecById(*store, id);
     if (!spec) return std::nullopt;
-    const auto roots = roots_override.empty() ? defaultRootsFor(*spec) : roots_override;
+    const auto roots = roots_override.empty() ? defaultRootsFor(*spec, steam_account) : roots_override;
     if (roots.empty()) return std::nullopt;
 
     std::vector<std::filesystem::path> candidates;

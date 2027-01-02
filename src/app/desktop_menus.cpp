@@ -64,7 +64,7 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         const auto session = sessionState(game);
         if (settings_.quick_resume && session == SessionState::running) items.push_back({Action::suspend, tr(L"Wstrzymaj"), {}, glyph::pause});
         if (session != SessionState::none) items.push_back({Action::close_game, tr(L"Zamknij grę"), {}, glyph::stop});
-        if (session == SessionState::none && gameUpdateAvailable(game)) items.push_back({Action::xbox_update, tr(L"Aktualizuj"), {}, glyph::sync});
+        if (!gameInUse(game) && gameUpdateAvailable(game)) items.push_back({Action::xbox_update, tr(L"Aktualizuj"), {}, glyph::sync});
         separator();
         const bool favorite = isFavorite(game);
         if (favoritesShown()) items.push_back({Action::favorite, favorite ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych"), {}, favorite ? glyph::star_fill : glyph::star});
@@ -94,7 +94,7 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
             uninstall.danger = true;
             items.push_back(std::move(uninstall));
         }
-        if (canRemoveFromLibrary(game) && session == SessionState::none) { // A game added by hand: its entry, after a question.
+        if (canRemoveFromLibrary(game) && !gameInUse(game)) { // A game added by hand: its entry, after a question.
 
             MenuItem remove{Action::remove_game, tr(L"Usuń z biblioteki…"), {}, glyph::remove};
             remove.danger = true;
@@ -160,7 +160,7 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
         }
         if (gameManualAvailable(game)) items.push_back({Action::manual, tr(L"Instrukcja"), {}, glyph::manual});
         // Właściwości gry… lives at the top level of the menu now; keep Proton / Wine… on Linux.
-        if (extrasAvailable(game) && sessionState(game) == SessionState::none) items.push_back({Action::game_extras, tr(L"Dodatki gry…"), {}, glyph::add});
+        if (extrasAvailable(game)) items.push_back({Action::game_extras, tr(L"Dodatki gry…"), {}, glyph::add});
         if (compatMenu(game)) items.push_back({Action::compat_options, std::wstring(tr(L"Proton / Wine")) + L"…", {}, glyph::settings});
     } else if (group == 2) {
         // Skróty: the game started through Launchme from outside it (Pulpit, Menu Start, Steam), each a toggle.

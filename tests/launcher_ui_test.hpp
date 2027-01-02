@@ -150,6 +150,7 @@ public:
     static int gamingMode(HWND window);
     static int settingsDevices(HWND window);
     static int pcSettings(HWND window);
+    static int captureStoreSettings(HWND window);
     static int pcRefresh(HWND window);
     static int gogComet(HWND window);
     static int storeCloud(HWND window);

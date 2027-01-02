@@ -1741,7 +1741,16 @@ int LauncherUiTest::xmb(HWND window) {
         for (const auto id : {settings_ui::Id::xmb_recent_icon, settings_ui::Id::xmb_favorites_icon, settings_ui::Id::xmb_title_glow,
                               settings_ui::Id::xmb_icons_only})
             if (studioOption(app, id) < size_row + 3 || option().on) return 219;
-        if (studioOption(app, settings_ui::Id::xmb_achievements) < size_row + 3 || option().current != 1) return 219;
+        // Platform logos and progress are independent, including when both are shown.
+        if (studioOption(app, settings_ui::Id::xmb_platform_badge) < size_row + 3 || !option().on) return 21901;
+        if (studioOption(app, settings_ui::Id::xmb_achievements) < size_row + 3 || option().on) return 21902;
+        app.themeToggle(studioOption(app, settings_ui::Id::xmb_achievements));
+        if (!app.settings_.xmb_achievements || !app.settings_.xmb_platform_badge) return 21903;
+        app.themeToggle(studioOption(app, settings_ui::Id::xmb_platform_badge));
+        if (!app.settings_.xmb_achievements || app.settings_.xmb_platform_badge) return 21904;
+        app.themeToggle(studioOption(app, settings_ui::Id::xmb_platform_badge));
+        app.themeToggle(studioOption(app, settings_ui::Id::xmb_achievements));
+        if (app.settings_.xmb_achievements || !app.settings_.xmb_platform_badge) return 21905;
         app.themeToggle(studioOption(app, settings_ui::Id::xmb_landscape)); // Poziome kafle on.
         if (!app.settings_.xmb_landscape || app.settings_.xmb_posters) return 219;
         app.themeToggle(studioOption(app, settings_ui::Id::xmb_posters)); // Pionowe plakaty clears Poziome kafle.
@@ -2487,6 +2496,13 @@ int main(int argc, char** argv) {
             for (const int key : {VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LCONTROL, VK_RCONTROL, VK_MENU, VK_LMENU, VK_RMENU}) keys[key] = 0;
             SetKeyboardState(keys);
         }
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--capture-store-settings") {
+        std::filesystem::create_directories(root / L"steam");
+        const auto code = window ? LauncherUiTest::captureStoreSettings(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--pad-cursor") {
         std::filesystem::create_directories(root);

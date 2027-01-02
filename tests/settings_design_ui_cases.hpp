@@ -40,5 +40,61 @@ int LauncherUiTest::settingsDesign(HWND window) {
         if (plain.row(1, 0).bottom - plain.row(1, 0).top != settings_ui::Layout::row_height) return 1814;
         if (!capture((L"settings-unified-" + std::to_wstring(static_cast<int>(category)) + L".png").c_str())) return 1815;
     }
+#ifdef _WIN32
+    // Both sides of the Windows setting are fakes. Never run powercfg or show a UAC prompt in a test.
+    using H = windows_hibernation::State;
+    using R = windows_hibernation::Result;
+    static_assert(windows_hibernation::classify(true, true, true) == H::reduced);
+    static_assert(windows_hibernation::classify(true, false, false) == H::off);
+    static_assert(windows_hibernation::classify(true, true, false) == H::on);
+    static_assert(windows_hibernation::classify(false, false, false) == H::unsupported);
+    auto system = std::make_shared<std::atomic<H>>(H::off);
+    app.hibernation_read_ = [system] { return system->load(); };
+    app.hibernation_change_ = [](H) { return R::cancelled; };
+    app.settings_state_.options = true;
+    app.buildSettingsRows();
+    const auto found = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
+        [](const auto& r) { return r.id == settings_ui::Id::windows_hibernate; });
+    if (found == app.settings_rows_.end()) return 31980;
+    const auto index = static_cast<int>(found - app.settings_rows_.begin());
+    app.settings_state_.selected[app.settings_state_.category] = index;
+    const auto row = [&]() -> const settings_ui::Row& { return app.settings_rows_.at(index); };
+    const auto finished = [&] {
+        const auto until = GetTickCount64() + 3000;
+        while (app.hibernation_busy_ && GetTickCount64() < until) {
+            MSG msg{};
+            while (PeekMessageW(&msg, window, remote_message, remote_message, PM_REMOVE))
+                app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(msg.lParam)));
+            if (app.hibernation_busy_) Sleep(5);
+        }
+        return !app.hibernation_busy_ && !row().locked;
+    };
+    if (row().checked || row().locked || !capture(L"hibernate-off.png")) return 31981;
+    app.settingsActivate();
+    if (app.hibernation_busy_ || row().control != settings_ui::Control::action ||
+        row().value != L"Potwierdź" || !capture(L"hibernate-confirm.png")) return 31982;
+    app.settingsActivate();
+    if (!app.hibernation_busy_ || !row().locked || !finished() || row().checked) return 31983;
+    app.hibernation_change_ = [system](H from) {
+        if (from != system->load()) return R::failed;
+        system->store(from == H::on ? H::off : H::on);
+        return R::changed;
+    };
+    for (const auto from : {H::off, H::on, H::reduced}) {
+        system->store(from);
+        app.buildSettingsRows();
+        if (row().checked != (from == H::on)) return 31984;
+        app.settingsActivate();
+        app.settingsActivate();
+        if (!finished() || row().checked != (from != H::on)) return 31985;
+    }
+    if (!capture(L"hibernate-on.png")) return 31986;
+    for (const auto unavailable : {H::unknown, H::unsupported}) {
+        system->store(unavailable);
+        app.buildSettingsRows();
+        app.settingsActivate();
+        if (!row().locked || app.hibernation_busy_ || app.settings_confirm_id_) return 31987;
+    }
+#endif
     return 0;
 }

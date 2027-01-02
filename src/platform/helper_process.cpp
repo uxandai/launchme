@@ -40,13 +40,23 @@ Result run(const std::filesystem::path& executable, const std::filesystem::path&
            const std::vector<std::wstring>& arguments, const Environment& environment,
            const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line,
            const std::function<void(std::string_view)>& output_line, unsigned) {
+    return runInteractive(executable, working_directory, arguments, environment, cancel, error_line, output_line, {});
+}
+
+Result runInteractive(const std::filesystem::path& executable, const std::filesystem::path& working_directory,
+                      const std::vector<std::wstring>& arguments, const Environment& environment,
+                      const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line,
+                      const std::function<void(std::string_view)>& output_line, const Pump& pump) {
     Result result;
     if (cancel && cancel()) return result;
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     Handle out_read, out_write, err_read, err_write;
     if (!CreatePipe(&out_read.h, &out_write.h, &sa, 0) || !CreatePipe(&err_read.h, &err_write.h, &sa, 0)) return result;
     SetHandleInformation(out_read.h, HANDLE_FLAG_INHERIT, 0); SetHandleInformation(err_read.h, HANDLE_FLAG_INHERIT, 0);
-    Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr));
+    Handle input, writer;
+    if (pump) {
+        if (!CreatePipe(&input.h, &writer.h, &sa, 8192) || !SetHandleInformation(writer.h, HANDLE_FLAG_INHERIT, 0)) return result;
+    } else input.h = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
     if (!input) return result;
     // The environment block: Launchme's, with the helper's own variables on top.
     std::map<std::wstring, std::pair<std::wstring, std::wstring>> variables; // UPPER name → (name, value)
@@ -93,7 +103,12 @@ Result run(const std::filesystem::path& executable, const std::filesystem::path&
     if (!AssignProcessToJobObject(job.h, process.h)) { TerminateProcess(process.h, 1); WaitForSingleObject(process.h, INFINITE); return result; }
     result.started = true;
     CloseHandle(out_write.h); out_write.h = nullptr; CloseHandle(err_write.h); err_write.h = nullptr;
+    CloseHandle(input.h); input.h = nullptr;
     ResumeThread(thread.h);
+    const Write write = [&](std::string_view bytes) {
+        DWORD sent = 0;
+        return bytes.size() <= 4096 && WriteFile(writer.h, bytes.data(), static_cast<DWORD>(bytes.size()), &sent, nullptr) && sent == bytes.size();
+    };
     std::string pending; bool overflow = false; size_t seen = 0;
     const auto drain = [&](HANDLE pipe, bool output) {
         for (;;) {
@@ -118,7 +133,7 @@ Result run(const std::filesystem::path& executable, const std::filesystem::path&
     for (;;) {
         drain(out_read.h, true); drain(err_read.h, false);
         outputLines(result.output, seen, output_line, false);
-        if (cancelled() || overflow) { TerminateJobObject(job.h, 1); WaitForSingleObject(process.h, 5000); result.output.clear(); return result; }
+        if (cancelled() || overflow || (pump && !pump(write))) { TerminateJobObject(job.h, 1); WaitForSingleObject(process.h, 5000); result.output.clear(); return result; }
         if (WaitForSingleObject(process.h, 40) == WAIT_OBJECT_0) break;
     }
     drain(out_read.h, true); drain(err_read.h, false);

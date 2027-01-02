@@ -22,6 +22,7 @@ struct Item {
     float percent = -1;
     std::wstring share; // "12,4% graczy".
     bool kept = false;  // The store forgot it; Launchme's copy did not (earned_achievements.hpp).
+    bool unknown = false;
 };
 // A share of players as a word: Steam's "rare" is under 10%.
 // "4,2% graczy".
@@ -54,7 +55,7 @@ inline bool matchesFilter(const Item& item, Filter filter) {
     switch (filter) {
     case Filter::all: return true;
     case Filter::earned: return item.achieved;
-    case Filter::locked: return !item.achieved;
+    case Filter::locked: return !item.achieved && !item.unknown;
     case Filter::rare: return item.percent >= 0 && item.percent < 10.0f;
     }
     return true;

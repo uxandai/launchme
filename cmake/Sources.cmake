@@ -34,6 +34,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/drawer_page.cpp
     src/app/install_queue.cpp
     src/app/itch.cpp
+    src/app/ubisoft.cpp
     src/app/steam_sync.cpp
     src/app/versions.cpp
     src/ui/library_manager_renderer.cpp

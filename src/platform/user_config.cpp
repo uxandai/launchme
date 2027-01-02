@@ -882,8 +882,14 @@ AppSettings parseAppSettings(std::string_view text) {
         if (key == "pcgw_enabled") { settings.pcgw_enabled = value != "0"; continue; }
         if (key == "pcgw_badges") { settings.pcgw_badges = value != "0"; continue; }
         if (key == "protondb") { settings.protondb = value != "0"; continue; }
-        if (key == "flix_fields" && value.size() == 4 && value.find_first_not_of("0123456") == std::string_view::npos) {
-            for (size_t i = 0; i < 4; ++i) settings.flix_fields[i] = value[i] - '0';
+        if (key == "flix_fields" && (value.size() == 4 || value.size() == 6) && value.find_first_not_of("0123456") == std::string_view::npos) {
+            auto& fields = settings.flix_fields;
+            fields.fill(0);
+            size_t count = 0;
+            for (char digit : value) {
+                const int fact = digit - '0';
+                if (fact && std::find(fields.begin(), fields.end(), fact) == fields.end()) fields[count++] = fact;
+            }
             continue;
         }
         if (key == "flix_summary" && value.size() == 1 && value[0] >= '0' && value[0] <= '2') { settings.flix_summary = value[0] - '0'; continue; }
@@ -1012,6 +1018,11 @@ AppSettings parseAppSettings(std::string_view text) {
         }
         if (key == "store_cloud_skip" || key == "split_game") { // Game keys.
             if (!value.empty() && value.size() <= 600) (key == "split_game" ? settings.split_games : settings.store_cloud_skip).insert(std::string(value));
+            continue;
+        }
+        if (key == "ubisoft_method") {
+            using Method = AppSettings::UbisoftMethod;
+            settings.ubisoft_method = value == "direct" ? Method::direct : value == "connect" ? Method::connect : Method::ask;
             continue;
         }
         if (key == "download_limit") {
@@ -1386,7 +1397,7 @@ AppSettings parseAppSettings(std::string_view text) {
                 settings.gacha_pins.push_back(path);
         }
         else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "ui_sound_pack" || key == "multimc_path" || key == "openbnet_folder" || key == "gacha_folder" || key == "gacha_hoyo" || key == "gacha_kuro" ||
-                 key == "gog_install_folder" || key == "epic_install_folder" || key == "amazon_install_folder" || key == "xbox_install_folder" || key == "itch_install_folder") {
+                 key == "gog_install_folder" || key == "epic_install_folder" || key == "amazon_install_folder" || key == "xbox_install_folder" || key == "itch_install_folder" || key == "ubisoft_install_folder") {
             // UTF-8; a folder must be absolute, a file a plain name (no folders, no line breaks).
             const auto decoded = text_encoding::wide(value);
             if (key == "sound_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.sound_folder = decoded; }
@@ -1399,6 +1410,7 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (key == "epic_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.epic_install_folder = decoded; }
             else if (key == "amazon_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.amazon_install_folder = decoded; }
             else if (key == "xbox_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.xbox_install_folder = decoded; }
+            else if (key == "ubisoft_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.ubisoft_install_folder = decoded; }
             else if (key == "itch_install_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.itch_install_folder = decoded; }
             else if (key == "file_browser_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.file_browser_folder = decoded; }
             else if (!decoded.empty() && decoded.find_first_of(L"\\/:\r\n") == std::wstring::npos && decoded != L"." && decoded != L"..")

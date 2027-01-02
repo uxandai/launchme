@@ -689,7 +689,7 @@ bool Launcher::storageDeleteGame(const std::string& key) {
     };
     const Game* found = findByKey(key);
     if (!found) { audio_.navigate(); return false; }
-    if (sessionState(*found) != SessionState::none) {
+    if (gameInUse(*found)) {
         showNotification(NotificationKind::error, found->name, tr(L"Zamknij grę przed jej usunięciem."), 0, {NoticeTarget::Action::temporary});
         return true;
     }

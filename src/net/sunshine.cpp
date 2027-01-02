@@ -1,9 +1,13 @@
 #include "sunshine.hpp"
 #include "json.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/atomic_file.hpp"
+#include "../platform/file_io.hpp"
+#include "../platform/hashing.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <mutex>
 #include <sstream>
 
 namespace sunshine {
@@ -153,8 +157,19 @@ SyncPlan buildSyncPlan(const std::vector<AppEntry>& existing,
                        const std::set<std::wstring>& previously_managed_names) {
     SyncPlan plan;
     std::set<std::wstring> desired_names;
+    std::set<std::wstring> existing_names;
+    for (const auto& app : existing) {
+        if (!existing_names.insert(app.name).second && previously_managed_names.contains(app.name)) {
+            plan.conflict = true;
+            return plan;
+        }
+    }
     for (auto app : desired) {
-        desired_names.insert(app.name);
+        if (!desired_names.insert(app.name).second ||
+            (existing_names.contains(app.name) && !previously_managed_names.contains(app.name))) {
+            plan.conflict = true;
+            return plan;
+        }
         // Match existing entry by name to preserve its index/uuid for in-place update.
         auto it = std::find_if(existing.begin(), existing.end(), [&](const AppEntry& e) { return e.name == app.name; });
         if (it != existing.end()) {
@@ -206,10 +221,18 @@ std::string serializeAppPayload(const AppEntry& app, HostKind kind) {
 int applySyncPlan(const Session& session, const SyncPlan& plan, Transport transport, std::string* error) {
     if (!session.ok()) { if (error) *error = session.error; return -1; }
     const auto send = transport ? transport : Transport(defaultTransport);
+    if (plan.conflict) { if (error) *error = "Ambiguous or unmanaged shortcut name"; return -1; }
+    const auto rejected = [](const Reply& reply) {
+        if (reply.status < 200 || reply.status >= 300) return true;
+        const auto root = json::parse(reply.body);
+        const auto* status = root ? root->get("status") : nullptr;
+        return status && ((status->type == json::Value::Type::boolean && !status->flag) ||
+                          (status->type == json::Value::Type::string && status->text == "false"));
+    };
     int applied = 0;
     for (const auto& app : plan.to_upsert) {
         const auto reply = send({"POST", session.base_url + L"/api/apps", authHeader(session), serializeAppPayload(app, session.kind)});
-        if (reply.status < 200 || reply.status >= 300) {
+        if (rejected(reply)) {
             if (error) *error = "Failed to upsert app (HTTP " + std::to_string(reply.status) + ")";
             return -1;
         }
@@ -226,13 +249,71 @@ int applySyncPlan(const Session& session, const SyncPlan& plan, Transport transp
         } else {
             reply = send({"DELETE", session.base_url + L"/api/apps/" + std::to_wstring(app.index), authHeader(session), {}});
         }
-        if (reply.status < 200 || reply.status >= 300) {
+        if (rejected(reply)) {
             if (error) *error = "Failed to delete app (HTTP " + std::to_string(reply.status) + ")";
             return -1;
         }
         ++applied;
     }
     return applied;
+}
+
+std::string syncShortcut(const Session& session, const std::filesystem::path& directory,
+                         const std::string& id, const std::wstring& name,
+                         const std::vector<AppEntry>& desired, Transport transport) {
+    // Sunshine addresses apps by a mutable array index. Serialize the entire read/modify sequence.
+    static std::mutex sync_mutex;
+    std::lock_guard lock(sync_mutex);
+    if (!session.ok() || id.empty() || name.empty() || directory.empty() || desired.size() > 1 ||
+        (!desired.empty() && (desired.front().name != name || desired.front().id != id)))
+        return "Invalid shortcut";
+    const auto digest = [](const std::string& text) {
+        return hashing::bytesHex(hashing::Algorithm::sha256,
+            std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size()));
+    };
+    const auto owner = digest(json::quote(text_encoding::utf8Lenient(session.base_url)) + json::quote(id));
+    if (owner.empty()) return "Cannot identify shortcut";
+    const auto record = directory / (owner + ".txt");
+    // Never persist launch arguments. The index may move when another shortcut is deleted.
+    const auto identity = [&](AppEntry app) {
+        app.index = -1;
+        return digest(serializeAppPayload(app, session.kind));
+    };
+    const auto existing = listApps(session, transport);
+    if (!existing) return shortcut_list_error;
+    const auto saved = file_io::readText(record, 128);
+    std::set<std::wstring> managed;
+    for (const auto& app : *existing) {
+        if (app.name != name) continue;
+        if (saved.empty() || saved != identity(app) || !managed.insert(name).second)
+            return shortcut_conflict;
+    }
+    // If the host no longer has the name, a removal only clears our local record.
+    const auto plan = buildSyncPlan(*existing, desired, managed);
+    std::string error;
+    if (applySyncPlan(session, plan, transport, &error) < 0) return error;
+    if (desired.empty()) {
+        std::error_code ec;
+        std::filesystem::remove(record, ec);
+        return ec ? "Cannot clear shortcut ownership" : "";
+    }
+    if (plan.to_upsert.empty()) return {};
+    auto written = plan.to_upsert.front();
+    if (session.kind == HostKind::apollo && written.uuid.empty()) {
+        // New Apollo apps receive their UUID on the server.
+        const auto after = listApps(session, transport);
+        if (!after) return "Cannot verify the new Apollo shortcut";
+        for (const auto& app : *after) {
+            if (app.name != name) continue;
+            if (!written.uuid.empty() || app.uuid.empty()) return "Ambiguous Apollo shortcut";
+            written.uuid = app.uuid;
+            if (identity(app) != identity(written)) return "Apollo shortcut differs from the submitted entry";
+        }
+        if (written.uuid.empty()) return "Cannot find the new Apollo shortcut";
+    }
+    const auto signature = identity(written);
+    if (signature.empty() || !atomic_file::write(record, signature)) return "Cannot save shortcut ownership";
+    return {};
 }
 
 bool pairPin(const Session& session, const std::string& pin, const std::string& client_name,

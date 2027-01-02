@@ -58,7 +58,8 @@ const SupportedGame* findById(std::string_view id);
 
 // Reads the newest save for the supported game on this computer; nullopt when absent or unreadable.
 // Optional `roots` overrides default OS/Proton save folders (for tests).
-std::optional<Entry> readForGame(std::string_view id, const std::vector<std::filesystem::path>& roots = {});
+std::optional<Entry> readForGame(std::string_view id, const std::vector<std::filesystem::path>& roots = {},
+                                 std::optional<uint64_t> steam_account = std::nullopt);
 std::optional<Entry> readForGame(const Game& game, const std::vector<std::filesystem::path>& roots = {});
 
 // Direct single-file parser using the loaded JSON rule for `id` (exposed for unit tests & diagnostics).

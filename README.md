@@ -43,6 +43,8 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 - **One tile per game**, across stores and emulators. Install, update and start games of Steam, GOG, Epic, Amazon, Xbox,
   Battle.net ([OpenBNet](docs/openbnet.md)) and itch.io; the Mac or Linux version first, when there is one. Steam games
   also without the Steam client, through [Aurelia](docs/AURELIA.md).
+- **Ubisoft on Windows** offers a choice in Settings → Library → Ubisoft. Use Ubisoft Connect or opt into experimental downloads, updates and repairs in Launchme. Close Ubisoft Connect before signing in to Launchme. The optional helper downloads on first use.
+- **Game identification** recognizes abbreviations like GTA6 and alternative titles from IGDB and RAWG.
 - **Emulation** with a setup guide: your ES-DE, EmuDeck or RetroDECK folders, or everything prepared for you, and your own
   BIOS files checked ([guide](docs/emulation.md)). Your [RomM server](docs/emulation.md#your-romm-server) works too.
 - **Recomps**: thousands of PC ports of console games. Drop in your own disc or cartridge image, launchme does the rest
@@ -54,6 +56,7 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
 
 **On the couch**
 - **Ten home layouts**: Mist, Blades, PSfive, XMB, Flix, Metro, Glassy, Strips, Snitch and Showcase. Ten library views, from a plain grid to Big Box.
+- **Flix** lets you toggle individual game details. **XMB** can show achievement progress alongside the platform logo.
 - **Interface** saves the layout, colours, wallpaper, controller prompts, interface sounds and local music together in personal styles. In Sound, press A or Enter on a sound set to preview it. Browse AudioLoader sets from DeckThemes.
 - **Video wallpapers** include installed Wallpaper Engine projects. With Aurelia enabled and signed in, choose Steam Workshop in the video wallpaper gallery to search for videos tagged Everyone. Confirm a subscription to install and apply a video.
 - **Dark or light, rounded or square**, a CRT filter and 17 colour themes for the desktop window.
@@ -68,6 +71,7 @@ caches live in `%LOCALAPPDATA%\Launchme` (Linux: `~/.local/share/launchme`; any 
   [second screen](docs/SECOND_SCREEN.md) under *Now* to play by touch, or see a suggested game and its description between sessions.
 
 **Looking after your things**
+- **Windows hibernation** in Settings → System and storage lets you add Hibernate alongside Sleep on supported PCs. Changing it affects all Windows users and requires administrator approval.
 - **Saves** backed up by themselves: PC games (Ludusavi) and emulated ones, every backup listed and restorable.
 - **Achievements** of Steam, GOG, Epic, Xbox, RetroAchievements and more, with their own card, look and sounds.
 - **Profiles**, also for children: chosen games only, time limits, no settings — plus direct encrypted LAN profile transfer between two Launchme devices.
@@ -101,12 +105,13 @@ More in the [changelog](changelog/) and in [docs](docs/); how the code is laid o
 <details>
 <summary><b>API keys (optional, free)</b></summary>
 
-Nothing is needed to start; paste keys in **Settings → Media & data → Service keys** (or set the variable).
+You can start without keys. Add optional keys in **Settings → Media & data → Service keys** or set the corresponding environment variables.
+Launchme can fetch public Steam achievement names, descriptions, icons and rarity without a key. Unlocks come from the player's local files or account.
 
 | Service | Key | For |
 | --- | --- | --- |
 | [SteamGridDB](https://www.steamgriddb.com) (recommended) | Preferences → API | artwork |
-| [Steam Web API](https://steamcommunity.com/dev/apikey) | any domain, e.g. `localhost` | friends, uninstalled games, achievements |
+| [Steam Web API](https://steamcommunity.com/dev/apikey) | any domain, e.g. `localhost` | friends, uninstalled games, account unlocks missing from the Steam client cache |
 | [RAWG](https://rawg.io/apidocs) | *Get API key* | ratings and metadata outside Steam |
 | [ScreenScraper](https://www.screenscraper.fr) | account + developer credentials | emulated games |
 | [TheGamesDB](https://forums.thegamesdb.net) | public key from the forum | console games' descriptions, more artwork |

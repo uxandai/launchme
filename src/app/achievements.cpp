@@ -1,8 +1,8 @@
 // Szczegóły → Osiągnięcia: the signed-in account's achievements of one game over the details
 // screen. For Steam games a worker reads the Steam client's own files first (appcache/stats: the
 // full schema and the account's unlocks; else the cached game page), then the public shares of
-// players, or - only when the client has no schema - the Web API list with the user's key
-// (Ustawienia → Biblioteka). Other games get theirs from an achievements plugin
+// players. A partial page can use account data with a key or public definitions without one.
+// Other games get theirs from an achievements plugin
 // (plugin_achievements.cpp). Icons of the rows on screen are downloaded once into
 // achievements\<AppID or game cache key>\; a plugin may also point at a picture on this computer.
 #include "launcher.hpp"
@@ -88,8 +88,7 @@ void Launcher::initializeAchievements() {
                 auto local = found ? saves::localList(found, steam, language) : saves::Local{};
                 message->local = true; message->key = job.key; message->found = static_cast<bool>(found); message->app_id = found.app_id;
                 message->list = local.list;
-                // Online: names from the Web API (with the user's key) when no schema had them, and
-                // the public shares of players (which also complete a list of earned ones only).
+                // Missing definitions and player shares are also available without a Steam key.
                 const bool online = found && found.app_id;
                 message->final = !online;
                 post(std::move(message));
@@ -102,7 +101,7 @@ void Launcher::initializeAchievements() {
                     post(std::move(next));
                 };
                 const auto stop = [&] { return !alive->load() || queue->generation.load() != job.generation; };
-                if (!local.named)
+                if (!local.named) {
                     if (const auto key = userSecret(L"STEAM_WEB_API_KEY", L"steam_web_api_key.txt"); !key.empty()) {
                         SteamAchievements schema, other; // English, and the interface's language.
                         {
@@ -112,6 +111,7 @@ void Launcher::initializeAchievements() {
                         }
                         if (!schema.items.empty()) {
                             local.list = saves::overlay(other.items.empty() ? schema : other, saves::readUnlocks(found));
+                            local.named = true;
                             send(local.list, false); // The names at once; the icons follow.
                             // A Steam emulator's steam_settings without a schema: written there with its icons,
                             // so the game can unlock them; the list then shows the pictures from the game folder.
@@ -123,7 +123,15 @@ void Launcher::initializeAchievements() {
                             if (stop()) continue;
                         }
                     }
-                {
+                    if (!local.named && !stop()) {
+                        HttpBudget budget(10000);
+                        auto schema = publicSteamSchema(found.app_id, language, icons);
+                        if (schema.complete) local.list = saves::overlay(std::move(schema), saves::readUnlocks(found));
+                    }
+                }
+                if (stop()) continue;
+                if (!local.list.complete || std::any_of(local.list.items.begin(), local.list.items.end(),
+                    [](const auto& item) { return item.global_percent < 0; })) {
                     HttpBudget budget(15000);
                     saves::applyShares(local.list, fetchGlobalPercentages(found.app_id));
                 }
@@ -147,19 +155,22 @@ void Launcher::initializeAchievements() {
                     message->list.unlocked = stats.achievements_unlocked;
                 }
                 const auto key = userSecret(L"STEAM_WEB_API_KEY", L"steam_web_api_key.txt");
-                const bool full = !key.empty() && !message->list.complete;
+                const bool full = !message->list.complete && job.app_id != 0;
                 // Shares of players are public; ask for them when the local list lacks some.
                 const bool shares = message->list.complete &&
                     std::any_of(message->list.items.begin(), message->list.items.end(), [](const SteamAchievement& item) { return item.global_percent < 0; });
-                auto local = shares ? message->list : SteamAchievements{};
+                auto local = (full || shares) ? message->list : SteamAchievements{};
                 message->final = !full && !shares;
                 post(std::move(message));
                 if (!full && !shares) continue;
                 HttpBudget budget(20000);
                 auto next = std::make_unique<AchievementsMessage>();
                 next->generation = job.generation;
-                if (full) next->list = fetchSteamAchievements(key, job.account, job.app_id, language); // Empty: the local list stays.
-                else if (const auto global = fetchGlobalPercentages(job.app_id); !global.empty()) {
+                if (full) {
+                    if (!key.empty()) next->list = fetchSteamAchievements(key, job.account, job.app_id, language);
+                    if (next->list.items.empty() && alive->load() && queue->generation.load() == job.generation)
+                        next->list = completeSteamList(publicSteamSchema(job.app_id, language, icons), local);
+                } else if (const auto global = fetchGlobalPercentages(job.app_id); !global.empty()) {
                     applyGlobalPercentages(local, global);
                     next->list = std::move(local);
                 }
@@ -306,7 +317,7 @@ void Launcher::showAchievementList(const SteamAchievements& list, bool final) {
     state.loading = !final;
     if (list.total) { state.total = list.total; state.unlocked = list.unlocked; }
     // The first (cached) answer fills the list; a later full list replaces it.
-    if (!list.items.empty() && (state.all_items.empty() || list.complete)) {
+    if (!list.items.empty() && (state.all_items.empty() || list.complete || (!state.complete && list.items.size() > state.all_items.size()))) {
         auto sorted = list.items;
         sortAchievements(sorted);
         state.all_items.clear();
@@ -317,12 +328,13 @@ void Launcher::showAchievementList(const SteamAchievements& list, bool final) {
             const bool secret = item.hidden && !item.achieved;
             state.all_items.push_back({secret || item.name.empty() ? std::wstring(tr(L"Ukryte osiągnięcie")) : item.name,
                                        secret ? std::wstring{} : item.description,
+                                       item.unknown ? std::wstring(tr(L"Brak danych o odblokowaniu")) :
                                        item.achieved ? (item.unlocked_at ? tr(L"Zdobyte ") + localDate(item.unlocked_at) : std::wstring(tr(L"Zdobyte"))) :
                                        item.global_percent >= 0 ? achievements_ui::players(item.global_percent) : std::wstring{},
                                        item.achieved,
                                        item.achieved && item.unlocked_at ? localDate(item.unlocked_at) : std::wstring{},
                                        item.global_percent,
-                                       item.global_percent >= 0 ? achievements_ui::players(item.global_percent) : std::wstring{}, item.kept});
+                                       item.global_percent >= 0 ? achievements_ui::players(item.global_percent) : std::wstring{}, item.kept, item.unknown});
             state.all_icons.push_back(item.icon);
         }
         applyAchievementFilter();

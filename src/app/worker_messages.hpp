@@ -286,6 +286,7 @@ struct PcLibraryRequest {
     std::vector<std::filesystem::path> gacha_pins;
     bool openbnet_enabled = false;
     std::filesystem::path openbnet_folder;
+    bool ubisoft_direct = false;
 };
 struct PcLibraryMessage {
     uint32_t generation = 0;

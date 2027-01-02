@@ -12,6 +12,33 @@
 
 using namespace settings_ui;
 
+#ifdef _WIN32
+void Launcher::changeHibernation(const Row& row) {
+    using H = windows_hibernation::State;
+    using R = windows_hibernation::Result;
+    if (row.locked || row.control != Control::action || hibernation_busy_) { navigationBoundary(); return; }
+    const auto confirmed = row.checked ? H::on : row.key == "reduced" ? H::reduced : H::off;
+    if (hibernation_read_() != confirmed) { buildSettingsRows(); return; }
+    hibernation_busy_ = true;
+    const auto finish = [](Launcher& app, R result) {
+        app.hibernation_busy_ = false;
+        if (app.settingsOpen()) app.buildSettingsRows();
+        if (result == R::failed)
+            app.showNotification(NotificationKind::error, tr(L"Hibernacja w Windows"),
+                tr(L"Nie udało się zmienić ustawień hibernacji."), 0, {NoticeTarget::Action::temporary});
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
+    };
+    buildSettingsRows();
+    if (!work_.start([hwnd = hwnd_, alive = alive_, change = hibernation_change_, confirmed, finish] {
+        const auto result = change(confirmed);
+        if (!alive->load()) return;
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [finish, result](Launcher& app) { finish(app, result); };
+        if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    })) finish(*this, R::failed);
+}
+#endif
+
 // A switch of these settings; false: not one of them.
 bool Launcher::settingsExtraToggle(const Row& row) {
     if (gamingSettingActivate(row)) return true; // Tryb gry (suspended_games.cpp).

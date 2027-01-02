@@ -67,6 +67,7 @@ struct State {
     // rows of modules (1: dark), scanned or not.
     enum class Login { none, form, guard, waiting };
     Login login = Login::none;
+    bool ubisoft = false; // Shared sign-in dialog, without Steam setup or QR.
     std::wstring login_account; // Typed: the field then takes the password.
     bool guard_email = false, qr_scanned = false, qr_failed = false, input_secret = false;
     std::vector<uint8_t> qr;
@@ -111,10 +112,11 @@ inline float rowOffset(const State& s, int index, float step, float heading) {
 struct Layout {
     float width = 1600, height = 900;
     int cards = 0; // State::cards(): the panel is wider, with the cards in one line above the rows (layoutFor).
+    bool compact_login = false;
     static constexpr float card_gap = 16, card_height = 372, cards_gap = 22;
     static constexpr float pad = 40, row_height = 64, row_step = 72, heading = 40, header = 136, status_space = 40;
     settings_ui::Rect panel() const {
-        const float w = std::min(cards ? 1480.0f : 960.0f, width - 64), h = std::min(cards ? 852.0f : 808.0f, height - 32);
+        const float w = std::min(cards ? 1480.0f : 960.0f, width - 64), h = std::min(compact_login ? 276.0f : cards ? 852.0f : 808.0f, height - 32);
         return {(width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2};
     }
     settings_ui::Rect back() const { const auto p = panel(); return {p.left + pad, p.top + pad, p.left + pad + 48, p.top + pad + 48}; }
@@ -181,6 +183,7 @@ struct Layout {
 };
 inline Layout layoutFor(const State& s, float width, float height) {
     Layout layout{width, height};
+    layout.compact_login = s.ubisoft;
     if (!s.confirmation) layout.cards = s.cards();
     return layout;
 }

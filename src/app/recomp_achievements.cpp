@@ -29,6 +29,8 @@ struct RecompSession {
     recomp_achievements::Target target;
     recomp_achievements::Resolved resolved;
     std::set<std::string> known_unlocked;
+    // Reapply messages received while a worker was still reading its snapshot.
+    std::map<std::string, recomp_achievements::Unlock> live_unlocks;
     std::unique_ptr<recomp_channel::Server> server;
     uint64_t generation = 0;
     uint64_t rex_next_at = 0;
@@ -243,6 +245,25 @@ void Launcher::onRecompSessionResolved(const std::string& key, uint64_t generati
     auto& session = *it->second;
     session.resolved = std::move(resolved);
     session.resolved_ready = true;
+    auto& list = session.resolved.achievements;
+    for (const auto& [key_raw, unlock] : session.live_unlocks) {
+        const auto id = recomp_achievements::schemaKey(session.resolved.definitions, key_raw, unlock.source);
+        auto it_item = std::find_if(list.items.begin(), list.items.end(), [&](const auto& item) { return item.id == id; });
+        if (it_item == list.items.end()) {
+            auto& item = list.items.emplace_back();
+            item.id = id;
+            item.name = local_achievements::readableId(id);
+            it_item = list.items.end() - 1;
+        }
+        if (!it_item->achieved) {
+            it_item->achieved = true;
+            it_item->unlocked_at = unlock.at;
+            ++list.unlocked;
+        }
+        list.total = static_cast<uint32_t>(list.items.size());
+        session.resolved.found = true;
+    }
+    session.known_unlocked.clear();
     for (const auto& item : session.resolved.achievements.items)
         if (item.achieved) session.known_unlocked.insert(item.id);
     if (session.resolved.found) applyRecompListToUi(key, session.game, session.resolved.achievements);
@@ -274,7 +295,7 @@ void Launcher::onRecompChannelMessage(const std::string& key, uint64_t generatio
                 std::lock_guard lock(storeMutex());
                 const auto file = recompStoreFile(target.config_dir);
                 store = recomp_achievements::loadStore(file);
-                if (recomp_achievements::setNativeList(store, target.game_id, std::move(entries)))
+                if (recomp_achievements::setNativeList(store, target.storeKey(), std::move(entries)))
                     recomp_achievements::saveStore(store, file);
             }
             auto resolved = recomp_achievements::resolve(target, &store);
@@ -288,11 +309,12 @@ void Launcher::onRecompChannelMessage(const std::string& key, uint64_t generatio
 
     if (message.type == Type::native || message.type == Type::unlock) {
         if (!message.id) return;
-        const std::string ach_key = std::to_string(message.id);
+        const std::string ach_key = (message.type == Type::native ? "native:" : "") + std::to_string(message.id);
+        const auto id = recomp_achievements::schemaKey(session.resolved.definitions, ach_key, {});
         std::wstring title = L"#" + std::to_wstring(message.id);
         std::wstring description;
         for (const auto& def : session.resolved.definitions) {
-            if (def.id == message.id || def.native_id == message.id) {
+            if (std::to_string(def.id) == id) {
                 if (!def.title.empty()) title = def.title;
                 description = def.description;
                 break;
@@ -379,12 +401,13 @@ void Launcher::onRecompRexUnlocks(const std::string& key, uint64_t generation, s
     auto& session = *it->second;
     session.rex_pending = false;
     for (const auto& [id, at] : unlocks) {
-        const std::string ach_key = std::to_string(id);
-        if (session.known_unlocked.contains(ach_key)) continue;
+        const std::string ach_key = "native:" + std::to_string(id);
+        const auto schema_id = recomp_achievements::schemaKey(session.resolved.definitions, ach_key, "rexglue");
+        if (session.known_unlocked.contains(schema_id)) continue;
         std::wstring title = L"#" + std::to_wstring(id);
         std::wstring description;
         for (const auto& def : session.resolved.definitions) {
-            if (def.id == id || def.native_id == id) {
+            if (std::to_string(def.id) == schema_id) {
                 if (!def.title.empty()) title = def.title;
                 description = def.description;
                 break;
@@ -395,16 +418,18 @@ void Launcher::onRecompRexUnlocks(const std::string& key, uint64_t generation, s
     if (final_check) stopRecompSession(key);
 }
 
-void Launcher::recordRecompUnlock(launcher_state::RecompSession& session, const std::string& ach_key, const std::wstring& title,
+void Launcher::recordRecompUnlock(launcher_state::RecompSession& session, const std::string& raw_key, const std::wstring& title,
                                   const std::wstring& description, uint64_t at, std::string_view source, bool toast) {
+    const auto ach_key = recomp_achievements::schemaKey(session.resolved.definitions, raw_key, source);
     if (!session.known_unlocked.insert(ach_key).second) return;
+    session.live_unlocks[raw_key] = {at, std::string(source)};
 
     // Persist in <config>/recomps/achievements-store.json on a worker.
-    work_.start([config_dir = session.target.config_dir, game_id = session.target.game_id, ach_key, at, src = std::string(source)] {
+    work_.start([config_dir = session.target.config_dir, game_id = session.target.storeKey(), raw_key, at, src = std::string(source)] {
         std::lock_guard lock(storeMutex());
         const auto file = recompStoreFile(config_dir);
         auto store = recomp_achievements::loadStore(file);
-        if (recomp_achievements::recordUnlock(store, game_id, ach_key, at, src))
+        if (recomp_achievements::recordUnlock(store, game_id, raw_key, at, src))
             recomp_achievements::saveStore(store, file);
     });
 
@@ -432,7 +457,7 @@ void Launcher::recordRecompUnlock(launcher_state::RecompSession& session, const 
         [](const SteamAchievement& item) { return item.achieved; }));
     session.resolved.found = true;
 
-    applyRecompListToUi(session.key, session.game, session.resolved.achievements);
+    if (session.resolved_ready) applyRecompListToUi(session.key, session.game, session.resolved.achievements);
 
     if (toast && achievementCardsFor(achievement_watch::Source::recomp)) {
         queueAchievementToast({title, description, {}, -1.0f,
@@ -456,6 +481,7 @@ void Launcher::applyRecompListToUi(const std::string& key, const Game& game, Ste
         gameIndexMerge(key, game_index::Source::achievements, std::move(counts));
         recordAchievements(key, game.name, cache.list);
     }
+    desktopTableDataArrived(key);
     const bool shown = screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key;
     if (shown) {
         details_.achievements_unlocked = cache.list.unlocked;

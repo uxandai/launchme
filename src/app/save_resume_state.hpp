@@ -15,6 +15,8 @@ struct SaveResumeState {
     std::map<std::string, std::optional<save_resume::Entry>> entries;
     std::set<std::string> pending;
     std::set<std::string> synopsis_pending;
+    struct Retry { unsigned failures = 0; uint64_t next_at = 0; };
+    std::map<std::string, Retry> synopsis_retries;
     save_resume::synopsis::Cache synopsis_cache;
     bool synopsis_cache_loaded = false;
     bool catalog_user_loaded = false;
@@ -27,11 +29,22 @@ struct SaveResumeState {
     // Injectable AI synopsis generator: receives (game_name, entry, language), returns 1-2 sentence recap.
     using SynopsisGenerator = std::function<std::optional<std::wstring>(
         const std::wstring&, const save_resume::Entry&, i18n::Language)>;
-#ifdef LAUNCHME_UI_TEST
     Reader reader;
     SynopsisGenerator synopsis_generator;
-#else
-    Reader reader = [](std::string_view id) { return save_resume::readForGame(id); };
-    SynopsisGenerator synopsis_generator;
+
+    Reader readerFor([[maybe_unused]] uint64_t account) const {
+#ifndef LAUNCHME_UI_TEST
+        if (!reader) return [account](std::string_view id) { return save_resume::readForGame(id, {}, account); };
 #endif
+        return reader;
+    }
+
+    void resetReads() {
+        ++generation;
+        entries.clear();
+        pending.clear();
+        synopsis_pending.clear();
+        synopsis_retries.clear();
+        catalog_scanned = catalog_scanning = false;
+    }
 };

@@ -1,4 +1,5 @@
 #include "steamgriddb_search.hpp"
+#include "../library/identification_title.hpp"
 #include "../platform/ascii_text.hpp"
 #include "../net/json.hpp"
 #include "../net/url_encoding.hpp"
@@ -170,7 +171,7 @@ uint32_t gridGameId(std::wstring_view query) {
 }
 GridSearch search(const std::wstring& title, const std::wstring& key, const ArtworkHttp& get) {
     GridSearch result; std::set<uint32_t> seen;
-    for (const auto& query : queries(title)) {
+    for (const auto& query : queries(identification::searchTitle(title))) {
         auto page = fetch(query, key, get);
         if (!page.error.empty()) return {{}, std::move(page.error)}; // No retries/fuzzy requests after 401, 429 or network errors.
         for (auto& game : page.games) if (seen.insert(game.source.id).second) result.games.push_back(std::move(game));
@@ -188,7 +189,7 @@ bool validKey(const std::wstring& key) { return !key.empty() && key.size() <= 10
 std::wstring trimmed(const std::wstring& text) { return std::wstring(ascii_text::trim(text)); }
 }
 int gridTitleScore(std::wstring_view title, std::wstring_view candidate) {
-    const auto full_a = words(title), full_b = words(candidate);
+    const auto full_a = words(identification::searchTitle(title)), full_b = words(identification::searchTitle(candidate));
     if (full_a.empty() || full_b.empty()) return 0;
     auto a = core(full_a), b = core(full_b);
     if (a.empty() || b.empty() || numbers(a) != numbers(b) || qualifiers(a) != qualifiers(b)) return 0;

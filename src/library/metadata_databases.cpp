@@ -56,7 +56,7 @@ void add(std::wstring& list, const std::wstring& item) {
     list += item;
 }
 void ranked(std::vector<Offer>& offers, const Query& query) {
-    for (auto& offer : offers) offer.score = titleScore(query.title, offer.title);
+    for (auto& offer : offers) offer.score = std::max(offer.score, titleScore(query.title, offer.title));
     std::erase_if(offers, [](const Offer& offer) { return offer.score <= 0; });
     std::stable_sort(offers.begin(), offers.end(), [](const Offer& a, const Offer& b) { return a.score > b.score; });
     if (offers.size() > kept) offers.resize(kept);
@@ -126,6 +126,10 @@ std::vector<Offer> parseIgdb(std::string_view body, const Query& query) {
         offer.title = wide(field(&game, "name"));
         offer.id = std::to_string(number(&game, "id"));
         if (offer.title.empty() || offer.id == "0") continue;
+        // Keep the canonical display title when an alternate title matched the search.
+        if (const auto* aliases = game.get("alternative_names"); aliases && aliases->type == Type::array)
+            for (const auto& alias : aliases->elements)
+                offer.score = std::max(offer.score, titleScore(query.title, wide(field(&alias, "name"))));
         auto summary = field(&game, "summary");
         if (summary.empty()) summary = field(&game, "storyline");
         offer.details.description = wide(summary);
@@ -154,7 +158,7 @@ Found findIgdb(const Query& query, const HttpPost& post) {
     if (query.title.empty()) return found;
     const auto ids = platformIds(query.platform).igdb;
     std::string request = "search \"" + apicalypse(query.title) + "\"; "
-                          "fields name,summary,storyline,first_release_date,genres.name,involved_companies.developer,"
+                          "fields name,summary,storyline,first_release_date,genres.name,alternative_names.name,involved_companies.developer,"
                           "involved_companies.publisher,involved_companies.company.name,cover.image_id;";
     if (!ids.empty()) request += " where platforms = (" + text_encoding::utf8Lenient(joinedIds(ids)) + ");";
     request += " limit 12;";

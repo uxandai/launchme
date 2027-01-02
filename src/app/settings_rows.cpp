@@ -2,6 +2,7 @@
 // Settings 2.0: every category is split into titled sections (Row::section on a section's first row).
 #include "../model/counts.hpp"
 #include "launcher.hpp"
+#include "platform_settings_internal.hpp"
 #include "../platform/flac.hpp"
 #include "../platform/music_themes.hpp"
 #include "../platform/sound_cues.hpp"
@@ -57,6 +58,9 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::plugin: if (const auto* plugin = plugins_.find(frame->key)) return plugin->manifest.name.localized(); return {};
     case Page::platform: {
         const auto source = static_cast<GameSource>(frame->value);
+#ifdef _WIN32
+        if (source == GameSource::ubisoft) return L"Ubisoft";
+#endif
         return source != GameSource::drmfree ? std::wstring(sourceName(source)) : std::wstring(tr(L"Katalog DRM-free"));
     }
     case Page::drm_games: return tr(L"Znalezione gry");
@@ -1296,6 +1300,26 @@ void Launcher::buildSettingsRows() {
             add(std::move(mon));
         }
         pageRow(Page::system_updates, tr(L"Aktualizacje"), {}, diagnostics::version());
+#ifdef _WIN32
+        {
+            using H = windows_hibernation::State;
+            const auto state = hibernation_read_();
+            Row row{Id::windows_hibernate, Control::toggle, tr(L"Hibernacja w Windows")};
+            row.checked = state == H::on;
+            row.locked = hibernation_busy_ || state == H::unknown || state == H::unsupported;
+            row.key = row.checked ? "on" : state == H::reduced ? "reduced" : "off";
+            if (hibernation_busy_) row.description = tr(L"Trwa zmiana ustawień zasilania Windows…");
+            else if (state == H::unknown) row.description = tr(L"Nie udało się odczytać ustawień zasilania Windows.");
+            else if (state == H::unsupported) row.description = tr(L"Ten komputer nie obsługuje hibernacji.");
+            else if (settings_confirm_id_ == row.id && settings_confirm_key_ == row.key) {
+                row.control = Control::action;
+                row.description = row.checked
+                    ? tr(L"Wyłączyć hibernację dla całego komputera? Wyłączy to też szybkie uruchamianie i uśpienie hybrydowe.")
+                    : tr(L"Włączyć hibernację dla całego komputera? Windows zarezerwuje miejsce na dysku systemowym.");
+            } else row.description = tr(L"Dodaje „Hibernuj” obok „Uśpij” w menu zasilania. Zmiana wymaga uprawnień administratora.");
+            add(std::move(row));
+        }
+#endif
         add(storageSummaryRow());
         {
             Row limit{Id::download_limit, Control::choice, tr(L"Limit prędkości pobierania"), tr(L"Gry i narzędzia pobierane przez Launchme, razem. Steam ma własny limit w swoich ustawieniach.")};
@@ -1336,6 +1360,9 @@ void Launcher::buildSettingsRows() {
         settings_rows_page_ = settingsPage();
     }
     profileFilterSettings(settings_rows_);
+    if (settings_state_.at(Page::platform)) {
+        for (auto& row : settings_rows_) if (!row.icon) row.icon = platform_settings_ui::icon(row.id);
+    }
     if (selected_row) {
         const auto found = std::find_if(settings_rows_.begin(), settings_rows_.end(), [&](const Row& row) { return selected_row->matches(row); });
         if (found != settings_rows_.end()) settings_state_.selected[settings_state_.category] = static_cast<int>(found - settings_rows_.begin());

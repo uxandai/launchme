@@ -899,6 +899,9 @@ void Launcher::openDownloadSource(const Game& game, const downloads_ui::Row& row
     case GameSource::gog: openGogInstall(game); break;
     case GameSource::epic: openEpicInstall(game); break;
     case GameSource::amazon: openAmazonInstall(game); break;
+#ifdef _WIN32
+    case GameSource::ubisoft: ubiInstall(game); break;
+#endif
     case GameSource::itch: openItchInstall(game); break;
     case GameSource::xbox:
         if (xboxOwnInstall(game) && xboxConnected()) openXboxInstall(game); else launchGame(game);

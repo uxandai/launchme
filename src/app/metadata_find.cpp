@@ -5,6 +5,7 @@
 // Data premiery, Gatunki) go into the dialog's fields as ticked, and become the player's own with Zapisz.
 // Each source is asked on its own worker and answers when it can (RemoteMessage → metaFindResults).
 #include "launcher.hpp"
+#include "rawg_identification.hpp"
 #include "../library/metadata_sources.hpp"
 #include "../library/rawg.hpp"
 #include "../library/screenscraper.hpp"
@@ -96,10 +97,11 @@ void Launcher::metaFindClose() {
 void Launcher::metaFindSearch() {
     auto& find = desktop_meta_.find;
     if (!find.open || find.applying) return;
-    const std::wstring title(ascii_text::trim(find.query));
+    const std::wstring entered(ascii_text::trim(find.query));
+    const auto title = rawg_identification::titleFor(entered, rawg_metadata_);
     find.results.clear(); find.scores.clear(); find.chosen = 0; find.take = {}; find.fetching.clear();
     find.generation = ++metadata_find_generation_;
-    find.searched = title;
+    find.searched = entered;
     if (title.empty()) { find.busy = false; find.waiting = 0; find.status = tr(L"Wpisz tytuł gry."); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     metadata_sources::Query query;
     query.title = title;
@@ -108,7 +110,7 @@ void Launcher::metaFindSearch() {
     if (runtime_started_) metadata_sources::addKeys(query); // IGDB and TheGamesDB; never in UI tests (no network).
     query.switch_id = metadata_sources::titleId(title);
     const auto& game = desktop_meta_game_;
-    if (title == find.seed) { // The game's own ids: its file name, its store.
+    if (entered == find.seed) { // The game's own ids: its file name, its store.
         if (query.switch_id.empty() && !game.rom.empty()) query.switch_id = metadata_sources::titleId(game.rom.filename().wstring());
         if (query.switch_id.empty() && !game.rom.empty()) query.switch_id = metadata_sources::titleId(game.rom.parent_path().filename().wstring());
         if (query.switch_id.empty()) query.switch_id = metadata_sources::titleId(game.name);
@@ -148,7 +150,7 @@ void Launcher::metaFindSearch() {
         return rows;
     };
     if (rawg && !work_.start([title, deliver] {
-            auto search = rawg::search(title, userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt"));
+            auto search = rawg_identification::search(title, userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt"), true);
             Scored rows;
             for (auto& candidate : search.games) {
                 mf::Result result;
@@ -158,7 +160,7 @@ void Launcher::metaFindSearch() {
                 result.source = L"RAWG";
                 result.note = yearAnd(candidate.released, candidate.platforms);
                 result.image = rawgThumb(std::move(candidate.image));
-                rows.emplace_back(metadata_sources::titleScore(title, candidate.name), std::move(result));
+                rows.emplace_back(rawg_identification::score(title, candidate), std::move(result));
             }
             keepMatching(rows);
             deliver(std::move(rows), std::move(search.error));

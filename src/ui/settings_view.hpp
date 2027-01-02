@@ -68,7 +68,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    // Towarzyszka: her chat and Launchfeed in a phone's browser (companion_remote.cpp).
                    companion_remote, companion_remote_address,
                    // System: start with Windows; startup monitor; the version and the data folder (logs, crash reports).
-                   autostart, startup_monitor, about, logs, discord,
+                   autostart, startup_monitor, windows_hibernate, ubi_direct, ubi_connect, ubi_login, ubi_refresh, ubi_logout, ubi_repair, about, logs, discord,
                    // A tile grouping related settings on a page of their own (Control::page, Row::page).
                    page,
                    // Interfejs → Zaznaczona okładka: the glow's animation (still, pulsing or a travelling outline).
@@ -82,7 +82,7 @@ enum class Id { font, panel_mode, details_mode, settings_icons_top, glass_colour
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
                    theme_studio, theme_music_file, ready_look, theme_advanced, theme_focus_preset, theme_glass_preset, theme_transition_mode, theme_backdrop_preset, theme_hints_preset,
                    // Opcje układu: the default home's facts under the logo.
-                   shelves_achievements, xmb_achievements, flix_field1, flix_field2, flix_field3, flix_field4, flix_summary, shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, mist_summary, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, blades_shape, blades_art,
+                   shelves_achievements, xmb_achievements, flix_playtime, flix_last_played, flix_year, flix_platform, flix_rating, flix_achievements, flix_summary, shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, mist_summary, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, blades_categories, blades_shape, blades_art,
                    blades_library, blades_stores, blades_downloads, blades_shots, blades_glance, blades_assistant, blades_music, blades_achievements, blades_longest, blades_gallery, blades_phone,
                    strips_slanted, showcase_ground, showcase_letters, showcase_colour, showcase_order, showcase_across, showcase_timeline, showcase_consoles, showcase_pack, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // Integracje i AI: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).

@@ -2,6 +2,8 @@
 #include "../platform/float_text.hpp"
 #include "../platform/ascii_text.hpp"
 #include "../platform/file_io.hpp"
+#include "../platform/atomic_file.hpp"
+#include <chrono>
 #include "../net/json.hpp"
 #include "../platform/text_encoding.hpp"
 
@@ -24,7 +26,7 @@ double number(const json::Value* value) {
     if (value->type == json::Value::Type::string) { // Global percentages arrive as strings.
         double parsed = -1;
         const auto [end, error] = float_text::fromChars(value->text.data(), value->text.data() + value->text.size(), parsed);
-        return error == std::errc{} ? parsed : -1;
+        return error == std::errc{} && end == value->text.data() + value->text.size() ? parsed : -1;
     }
     return -1;
 }
@@ -248,6 +250,102 @@ SteamAchievement schemaItem(const json::Value& entry) {
     item.hidden = flag(entry.get("hidden"));
     return item;
 }
+}
+
+namespace {
+SteamAchievements publicDefinitions(std::string_view body, uint32_t app_id) {
+    SteamAchievements schema;
+    const auto root = json::parse(body);
+    const auto* response = root ? root->get("response") : nullptr;
+    const auto* list = response ? response->get("achievements") : nullptr;
+    if (!list || list->type != json::Value::Type::array || list->elements.size() > 10000) return {};
+    const auto prefix = L"https://shared.fastly.steamstatic.com/community_assets/images/apps/" + std::to_wstring(app_id) + L"/";
+    const auto icon = [&](const json::Value* field) {
+        const auto file = text(field);
+        if (file.empty() || file.find_first_of(L"/\\?#") != std::wstring::npos) return std::wstring{};
+        const auto url = prefix + file;
+        return achievementIconFile(url) == file ? url : std::wstring{};
+    };
+    std::unordered_set<std::string> seen;
+    for (const auto& entry : list->elements) {
+        const auto* name = entry.get("internal_name");
+        if (!name || name->type != json::Value::Type::string || name->text.empty() || name->text.size() > 512 ||
+            flag(entry.get("archived")) || !seen.insert(name->text).second) continue;
+        SteamAchievement item;
+        item.id = name->text;
+        item.name = text(entry.get("localized_name"));
+        if (item.name.empty()) item.name = text(name);
+        item.description = text(entry.get("localized_desc"));
+        item.hidden = flag(entry.get("hidden"));
+        item.icon = icon(entry.get("icon"));
+        item.gray_icon = icon(entry.get("icon_gray"));
+        const double percent = number(entry.get("player_percent_unlocked"));
+        if (percent >= 0 && percent <= 100) item.global_percent = static_cast<float>(percent);
+        schema.items.push_back(std::move(item));
+    }
+    schema.total = static_cast<uint32_t>(schema.items.size());
+    schema.complete = schema.total > 0;
+    return schema;
+}
+}
+
+SteamAchievements publicSteamSchema(uint32_t app_id, std::string_view language, const std::filesystem::path& cache, const SteamHttp& get) {
+    if (!app_id || app_id == 480 || language.empty() || language.size() > 32 ||
+        language.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string_view::npos) return {};
+    const auto app = std::to_wstring(app_id), lang = text_encoding::wideLenient(language);
+    const auto path = cache / app / (L"public-" + lang + L".json");
+    constexpr size_t limit = 4 * 1024 * 1024;
+    SteamAchievements fallback;
+    if (!cache.empty()) {
+        fallback = publicDefinitions(file_io::readText(path, limit), app_id);
+        if (fallback.complete) {
+            std::error_code ec;
+            const auto time = std::filesystem::last_write_time(path, ec);
+            const auto now = std::filesystem::file_time_type::clock::now();
+            if (!ec && time <= now && now - time < std::chrono::hours(24)) return fallback;
+        }
+    }
+    const auto reply = get(L"https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid=" + app +
+                           L"&language=" + lang, L"Accept: application/json\r\n", limit);
+    if (reply.status != 200 || reply.body.empty() || reply.body.size() > limit) return fallback;
+    const std::string_view body(reinterpret_cast<const char*>(reply.body.data()), reply.body.size());
+    auto schema = publicDefinitions(body, app_id);
+    if (!schema.complete) return fallback;
+    if (!cache.empty()) atomic_file::write(path, body);
+    return schema;
+}
+
+SteamAchievements completeSteamList(SteamAchievements schema, const SteamAchievements& local) {
+    if (!schema.complete) return {};
+    std::unordered_map<std::string, const SteamAchievement*> known;
+    uint32_t earned = 0;
+    for (const auto& item : local.items) {
+        known.emplace(item.id, &item);
+        if (item.achieved) ++earned;
+    }
+    // A cached count alone doesn't say which achievements were earned.
+    const bool ambiguous = !local.total || local.unlocked > earned;
+    for (auto& item : schema.items) {
+        if (auto match = known.find(item.id); match != known.end()) {
+            const auto& cached = *match->second;
+            item.achieved = cached.achieved;
+            item.unlocked_at = cached.unlocked_at;
+            if (item.description.empty()) item.description = cached.description;
+            if (item.global_percent < 0) item.global_percent = cached.global_percent;
+            if (item.icon.empty()) item.icon = cached.icon;
+            known.erase(match);
+        } else item.unknown = ambiguous;
+        if (!item.achieved && !item.gray_icon.empty()) {
+            item.earned_icon = item.icon;
+            item.icon = item.gray_icon;
+        }
+    }
+    for (const auto& item : local.items) if (known.contains(item.id)) schema.items.push_back(item);
+    schema.total = std::max(local.total, static_cast<uint32_t>(schema.items.size()));
+    schema.unlocked = std::max(earned, local.unlocked);
+    schema.complete = schema.total == schema.items.size();
+    sortAchievements(schema.items);
+    return schema;
 }
 
 SteamAchievements fetchSteamSchema(const std::wstring& key, uint32_t app_id, std::string_view language, const SteamHttp& get) {

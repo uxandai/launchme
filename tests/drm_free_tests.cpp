@@ -1,4 +1,5 @@
 #include "../src/library/drm_free.hpp"
+#include "../src/library/identification_title.hpp"
 #include "../src/artwork/cover_cache.hpp"
 #include "../src/platform/text_encoding.hpp"
 
@@ -242,6 +243,13 @@ int main() {
 
     // (6) RAWG: the best result wins, subtitles and years count, other media lose.
     using rawg::Candidate;
+    for (auto title : {L"GTA6", L"GTA 6", L"gta vi", L"Grand Theft Auto 6"})
+        if (identification::searchTitle(title) != L"Grand Theft Auto VI") return 512;
+    if (identification::searchTitle(L"GTA 6 mod") != L"GTA 6 mod") return 513;
+    const auto aliases = rawg::parseSearch(R"({"results":[{"id":42,"name":"Localized title","name_original":"Original title",)"
+                                           R"("alternative_names":["Short title","short title","Localized title",null]}]})");
+    if (aliases.games.size() != 1 || aliases.games.front().aliases.size() != 2 ||
+        bestMatch({L"Original title", 0}, aliases.games) != 0u || bestMatch({L"Short title", 0}, aliases.games) != 0u) return 514;
     const std::vector<Candidate> hades{{1, L"Hades II", L"2025-09-25", L"PC"}, {2, L"Hades", L"2020-09-17", L"PC, Nintendo Switch"},
                                        {3, L"Hades Original Soundtrack", L"2020-09-17", L"PC"}};
     if (bestMatch({L"Hades", 0}, hades) != 1u) return 50;

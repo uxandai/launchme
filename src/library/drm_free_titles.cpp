@@ -1,6 +1,7 @@
 // DRM-free games' names (src/library/drm_free.hpp): folder names cleaned into titles, engine
 // products told apart from real names, and RAWG matching for the catalog's games (identify).
 #include "drm_free.hpp"
+#include "identification_title.hpp"
 #include "../platform/unix_time.hpp"
 #include "drm_free_internal.hpp"
 #include "game_ratings.hpp"
@@ -195,6 +196,8 @@ int matchScore(const Title& query, const rawg::Candidate& candidate, size_t rank
     const auto query_key = significant(query_words), candidate_key = significant(candidate_words);
     int score = 0;
     if (wanted == offered) score = 1000;
+    else if (std::any_of(candidate.aliases.begin(), candidate.aliases.end(),
+                         [&](const auto& alias) { return ratings::normalizedTitle(alias) == wanted; })) score = 980;
     else if (!query_key.empty() && joined(query_key) == joined(candidate_key)) score = 950; // "Tom & Jerry", "The Witcher 3: Wild Hunt".
     else {
         size_t shared = 0;
@@ -360,7 +363,8 @@ Identity lookUp(const Lookup& lookup, const std::wstring& rawg_key, const Identi
     std::vector<Title> queries{lookup.title};
     if (!lookup.product.empty() && ratings::normalizedTitle(lookup.product) != ratings::normalizedTitle(lookup.title.text))
         queries.push_back({lookup.product, lookup.title.year});
-    for (const auto& query : queries) {
+    for (auto& query : queries) {
+        query.text = identification::searchTitle(query.text);
         if (query.text.empty() || pick.score >= 1000) continue;
         if (rawg_usable) {
             if (!request()) return result;
